@@ -2,6 +2,55 @@ namespace UnityEngine
 
 @derive(Copy) pub struct Camera { id:u64=0 }
 @derive(Copy) struct RenderCamera {
+    projection:Option<Matrix4x4> = .None
+    viewMatrix:Option<Matrix4x4> = .None
+    culling:Option<Matrix4x4> = .None
+    nonJittered:Option<Matrix4x4> = .None
+    buffer:RenderTexture=RenderTexture {}
+    previousVP:Matrix4x4=Matrix4x4 {}
+    lastVP:Matrix4x4=Matrix4x4 {}
+    lastFrame:i32= -1
+    stereo:u64=0
+    scene:SceneManagement.Scene=SceneManagement.Scene {}
+    sceneMask:u64=0
+    distances:u64=0
+    velocity:Vector3=Vector3 {}
+    previousPosition:Option<Vector3> = .None
+    cameraType:i32= 1
+    depthTextureMode:i32= 0
+    opaqueSortMode:i32= 0
+    layerCullSpherical:bool= false
+    renderCloudsInSceneView:bool= true
+    renderingPath:i32= -1
+    clearStencilAfterLightingPass:bool= false
+    useJitteredProjectionMatrixForTransparentRendering:bool= true
+    stereoSeparation:f32= 0.022
+    stereoConvergence:f32= 10.0
+    stereoTargetEye:i32= 3
+    customSort:bool=false
+    transparencySortMode:i32= 0
+    transparencySortAxis:Vector3= Vector3.forward()
+    allowHDR:bool= true
+    allowMSAA:bool= true
+    allowDynamicResolution:bool= false
+    forceIntoRenderTexture:bool= false
+    eventMask:i32= -1
+    targetDisplay:i32= 0
+    clearFlags:i32= 1
+    backgroundColor:Color= Color.new(0.19215687,0.3019608,0.4745098,0.0)
+    usePhysicalProperties:bool= false
+    sensorSize:Vector2= Vector2.new(36.0,24.0)
+    lensShift:Vector2= Vector2 {}
+    focalLength:f32= 50.0
+    iso:i32= 200
+    shutterSpeed:f32= 0.005
+    aperture:f32= 16.0
+    focusDistance:f32= 10.0
+    bladeCount:i32= 5
+    curvature:Vector2= Vector2.new(2.0,11.0)
+    barrelClipping:f32= 0.25
+    anamorphism:f32= 0.0
+    gateFit:i32= 2
     rect:Rect=Rect { width:1.0,height:1.0 }
     depth:f32=0.0
     aspect:f32=0.0
@@ -38,10 +87,14 @@ pub fn Camera.setFarClipPlane(c:Camera,value:f32) {
     s.farClipPlane=value
     std.web.store<RenderCamera>(c.data(),s)
 }
-pub fn Camera.fieldOfView(c:Camera) -> f32 { c.settings().fieldOfView }
+pub fn Camera.fieldOfView(c:Camera) -> f32 {
+    let s=c.settings()
+    if s.usePhysicalProperties { Camera.FocalLengthToFieldOfView(s.focalLength,s.sensorSize.y) } else { s.fieldOfView }
+}
 pub fn Camera.setFieldOfView(c:Camera,value:f32) {
     let s=c.settings()
     s.fieldOfView=value
+    if s.usePhysicalProperties { s.focalLength=Camera.FieldOfViewToFocalLength(value,s.sensorSize.y) }
     std.web.store<RenderCamera>(c.data(),s)
 }
 pub fn Camera.orthographicSize(c:Camera) -> f32 { c.settings().orthographicSize }
@@ -64,28 +117,43 @@ pub fn Camera.setOrthographic(c:Camera,value:bool) {
 }
 pub fn Camera.projectionMatrix(c:Camera) -> Matrix4x4 {
     let s=c.settings()
+    if s.projection is .Some(matrix) { return matrix }
     if s.orthographic {
         let y=s.orthographicSize
         let x=y*c.aspect()
         Matrix4x4.Ortho(-x,x,-y,y,s.nearClipPlane,s.farClipPlane)
+    } else if s.usePhysicalProperties {
+        let matrix=Matrix4x4 {}
+        Camera.CalculateProjectionMatrixFromPhysicalProperties(mut matrix,s.focalLength,s.sensorSize,s.lensShift,s.nearClipPlane,s.farClipPlane,Camera_GateFitParameters.new(s.gateFit,c.aspect()))
+        matrix
     } else { Matrix4x4.Perspective(s.fieldOfView,c.aspect(),s.nearClipPlane,s.farClipPlane) }
 }
 pub fn Camera.cameraToWorldMatrix(c:Camera) -> Matrix4x4 {
+    if c.settings().viewMatrix is .Some(matrix) { return matrix.inverse() }
     let t=c.transform()
     Matrix4x4.TRS(t.position(),t.rotation(),vec(1.0,1.0,-1.0))
 }
-pub fn Camera.worldToCameraMatrix(c:Camera) -> Matrix4x4 { c.cameraToWorldMatrix().inverse() }
-pub fn Camera.WorldToViewportPoint(c:Camera,position:Vector3) -> Vector3 {
-    let v=c.worldToCameraMatrix().MultiplyPoint3x4(position)
-    let p=c.projectionMatrix().MultiplyPoint(v)
+pub fn Camera.worldToCameraMatrix(c:Camera) -> Matrix4x4 {
+    if c.settings().viewMatrix is .Some(matrix) { return matrix }
+    c.cameraToWorldMatrix().inverse()
+}
+pub fn Camera.WorldToViewportPoint(c:Camera,position:Vector3,eye:i32=2) -> Vector3 {
+    let viewMatrix=if eye==2 { c.worldToCameraMatrix() } else { c.GetStereoViewMatrix(eye) }
+    let projection=if eye==2 { c.projectionMatrix() } else { c.GetStereoProjectionMatrix(eye) }
+    let v=viewMatrix.MultiplyPoint3x4(position)
+    let p=projection.MultiplyPoint(v)
     vec((p.x+1.0)*0.5,(p.y+1.0)*0.5,-v.z)
 }
-pub fn Camera.ViewportToWorldPoint(c:Camera,position:Vector3) -> Vector3 {
-    let p=c.projectionMatrix()
-    let d=if c.orthographic() { 1.0f32 } else { position.z }
-    c.cameraToWorldMatrix().MultiplyPoint3x4(vec((2.0*position.x-1.0)*d/p.m00,(2.0*position.y-1.0)*d/p.m11,-position.z))
+pub fn Camera.ViewportToWorldPoint(c:Camera,position:Vector3,eye:i32=2) -> Vector3 {
+    let p=if eye==2 { c.projectionMatrix() } else { c.GetStereoProjectionMatrix(eye) }
+    let inverse=if eye==2 { c.cameraToWorldMatrix() } else { c.GetStereoViewMatrix(eye).inverse() }
+    let d=p.m33-p.m32*position.z
+    inverse.MultiplyPoint3x4(vec(((2.0*position.x-1.0)*d+p.m02*position.z-p.m03)/p.m00,((2.0*position.y-1.0)*d+p.m12*position.z-p.m13)/p.m11,-position.z))
 }
-pub fn Camera.cullingMatrix(c:Camera) -> Matrix4x4 { Matrix4x4.op_Multiply(c.projectionMatrix(),c.worldToCameraMatrix()) }
+pub fn Camera.cullingMatrix(c:Camera) -> Matrix4x4 {
+    if c.settings().culling is .Some(matrix) { return matrix }
+    Matrix4x4.op_Multiply(c.projectionMatrix(),c.worldToCameraMatrix())
+}
 pub fn GeometryUtility.CalculateFrustumPlanes__Camera(camera:Camera) -> Vec<Plane> {
     GeometryUtility.CalculateFrustumPlanes__Matrix4x4(camera.cullingMatrix())
 }
@@ -93,6 +161,7 @@ pub fn GeometryUtility.CalculateFrustumPlanes__Camera_PlaneArray(camera:Camera,m
     GeometryUtility.CalculateFrustumPlanes__Matrix4x4_PlaneArray(camera.cullingMatrix(),mut planes)
 }
 fn Camera.drawNode(c:Camera) -> three.Object3D {
+    renderLODs(c)
     let s=c.settings()
     let y=s.orthographicSize.to_f64()
     let a=c.aspect().to_f64()
@@ -118,12 +187,25 @@ fn Camera.drawNode(c:Camera) -> three.Object3D {
             node.setBottom(-y)
         } else {
             node.setAspect(a)
-            node.setFov(s.fieldOfView.to_f64())
+            node.setFov(c.GetGateFittedFieldOfView().to_f64())
+            if s.usePhysicalProperties {
+                let p=c.projectionMatrix()
+                let width=(p.m11/p.m00).to_f64()
+                node.setViewOffset(width,1.0,width*p.m02.to_f64()*0.5,-p.m12.to_f64()*0.5,width,1.0)
+            } else { node.clearViewOffset() }
         }
         node.updateProjectionMatrix()
         node.layers().setMask(s.cullingMask.to_u32())
         let t=c.transform()
-        node.setMatrix(renderMatrix(trs(t.position(),t.rotation(),Vector3.one())))
+        let position=t.position()
+        if s.previousPosition is .Some(previous) {
+            let dt=Time.deltaTime()
+            if dt>0.0 { s.velocity=Vector3.op_Division(Vector3.op_Subtraction(position,previous),dt) }
+        }
+        s.previousPosition=.Some(position)
+        s.node=.Some(node)
+        std.web.store<RenderCamera>(c.data(),s)
+        node.setMatrix(renderMatrix(trs(position,t.rotation(),Vector3.one())))
         node.setMatrixWorldNeedsUpdate(true)
         return node
     }
@@ -137,7 +219,7 @@ pub fn Camera.setRect(c:Camera,value:Rect) {
 }
 // The pixels of the target texture, or of the screen.
 fn Camera.surface(c:Camera) -> Vector2 {
-    let t=c.targetTexture()
+    let t=c.renderTarget()
     if t.id!=0 { return Vector2 { x:t.width().to_f32(),y:t.height().to_f32() } }
     renderState().edit { s => Vector2 { x:s.width,y:s.height } }
 }
@@ -145,6 +227,7 @@ pub fn Camera.targetTexture(c:Camera) -> RenderTexture { c.settings().targetText
 pub fn Camera.setTargetTexture(c:Camera,value:RenderTexture) {
     let s=c.settings()
     s.targetTexture=value
+    s.buffer=RenderTexture {}
     std.web.store<RenderCamera>(c.data(),s)
 }
 pub fn Camera.pixelRect(c:Camera) -> Rect {
@@ -166,11 +249,11 @@ pub fn Camera.ViewportToScreenPoint(c:Camera,position:Vector3) -> Vector3 {
     let r=c.pixelRect()
     vec(r.x+position.x*r.width,r.y+position.y*r.height,position.z)
 }
-pub fn Camera.ScreenToWorldPoint(c:Camera,position:Vector3) -> Vector3 {
-    c.ViewportToWorldPoint(c.ScreenToViewportPoint(position))
+pub fn Camera.ScreenToWorldPoint(c:Camera,position:Vector3,eye:i32=2) -> Vector3 {
+    c.ViewportToWorldPoint(c.ScreenToViewportPoint(position),eye)
 }
-pub fn Camera.WorldToScreenPoint(c:Camera,position:Vector3) -> Vector3 {
-    c.ViewportToScreenPoint(c.WorldToViewportPoint(position))
+pub fn Camera.WorldToScreenPoint(c:Camera,position:Vector3,eye:i32=2) -> Vector3 {
+    c.ViewportToScreenPoint(c.WorldToViewportPoint(position,eye))
 }
 pub fn Camera.depth(c:Camera) -> f32 { c.settings().depth }
 pub fn Camera.setDepth(c:Camera,value:f32) {
@@ -194,11 +277,115 @@ pub fn Camera.VerticalToHorizontalFieldOfView(verticalFieldOfView:f32,aspectRati
 pub fn Camera.HorizontalToVerticalFieldOfView(horizontalFieldOfView:f32,aspectRatio:f32) -> f32 {
     Camera.VerticalToHorizontalFieldOfView(horizontalFieldOfView,1.0/aspectRatio)
 }
-pub fn Camera.ViewportPointToRay(c:Camera,pos:Vector3) -> Ray {
-    let origin=c.ViewportToWorldPoint(vec(pos.x,pos.y,c.nearClipPlane()))
+pub fn Camera.ViewportPointToRay(c:Camera,pos:Vector3,eye:i32=2) -> Ray {
+    let origin=c.ViewportToWorldPoint(vec(pos.x,pos.y,c.nearClipPlane()),eye)
+    if eye!=2 {
+        let far=c.ViewportToWorldPoint(vec(pos.x,pos.y,c.farClipPlane()),eye)
+        return Ray.new(origin,Vector3.op_Subtraction(far,origin))
+    }
     let t=c.transform()
     Ray.new(origin,if c.orthographic() { t.forward() } else { Vector3.op_Subtraction(origin,t.position()) })
 }
-pub fn Camera.ScreenPointToRay(c:Camera,pos:Vector3) -> Ray {
-    c.ViewportPointToRay(c.ScreenToViewportPoint(pos))
+pub fn Camera.ScreenPointToRay(c:Camera,pos:Vector3,eye:i32=2) -> Ray {
+    c.ViewportPointToRay(c.ScreenToViewportPoint(pos),eye)
+}
+pub fn Camera.ResetAspect(c:Camera) { c.setAspect(0.0) }
+pub fn Camera.scaledPixelWidth(c:Camera) -> i32 { c.pixelWidth() }
+pub fn Camera.scaledPixelHeight(c:Camera) -> i32 { c.pixelHeight() }
+pub fn Camera.FieldOfViewToFocalLength(fieldOfView:f32,sensorSize:f32) -> f32 {
+    sensorSize*0.5/Mathf.Tan(fieldOfView*0.00872664626)
+}
+pub fn Camera.FocalLengthToFieldOfView(focalLength:f32,sensorSize:f32) -> f32 {
+    Mathf.Atan(sensorSize*0.5/focalLength)*114.591559
+}
+fn renderClear(c:Camera,mut renderer:three.WebGPURenderer) {
+    let s=c.settings()
+    if s.customSort && s.transparencySortMode==3 { renderer.setTransparentSort(.Some(renderAxisSort)) }
+    else { renderer.setTransparentSort(.None) }
+    renderer.autoClearColor=s.clearFlags<=2
+    renderer.autoClearDepth=s.clearFlags!=4
+    renderer.autoClearStencil=s.clearFlags!=4
+    if renderer.autoClearColor {
+        let color=Color32.op_Implicit(s.backgroundColor)
+        let rgb=(color.r.to_u32()<<16)|(color.g.to_u32()<<8)|color.b.to_u32()
+        renderer.setClearColor(rgb,1.0)
+    }
+}
+pub fn Camera.setProjectionMatrix(c:Camera,value:Matrix4x4) {
+    let s=c.settings()
+    s.projection=.Some(value)
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.ResetProjectionMatrix(c:Camera) {
+    let s=c.settings()
+    s.projection=.None
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.setWorldToCameraMatrix(c:Camera,value:Matrix4x4) {
+    let s=c.settings()
+    s.viewMatrix=.Some(value)
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.ResetWorldToCameraMatrix(c:Camera) {
+    let s=c.settings()
+    s.viewMatrix=.None
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.setCullingMatrix(c:Camera,value:Matrix4x4) {
+    let s=c.settings()
+    s.culling=.Some(value)
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.ResetCullingMatrix(c:Camera) {
+    let s=c.settings()
+    s.culling=.None
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.setNonJitteredProjectionMatrix(c:Camera,value:Matrix4x4) {
+    let s=c.settings()
+    s.nonJittered=.Some(value)
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.nonJitteredProjectionMatrix(c:Camera) -> Matrix4x4 { c.settings().nonJittered ?? c.projectionMatrix() }
+pub fn Camera.CopyFrom(c:Camera,other:Camera) {
+    let s=other.settings()
+    s.node=.None
+    let custom=s.distances!=0
+    s.distances=0
+    std.web.store<RenderCamera>(c.data(),s)
+    if custom { c.setLayerCullDistances(other.layerCullDistances()) }
+}
+pub fn Camera.Reset(c:Camera) { std.web.store<RenderCamera>(c.data(),RenderCamera { distances:c.settings().distances }) }
+pub fn Camera.CalculateFrustumCorners(c:Camera,viewport:Rect,z:f32,eye:i32,mut outCorners:[Vector3]) {
+    assert outCorners.len>=4
+    let p=c.projectionMatrix()
+    let d=if c.orthographic() { 1.0f32 } else { z }
+    for i:u64 in 0..4 {
+        let u=if i<2 { viewport.x } else { viewport.xMax() }
+        let v=if i==1 || i==2 { viewport.yMax() } else { viewport.y }
+        outCorners[i]=vec(((2.0*u-1.0)*d+p.m02*z-p.m03)/p.m00,((2.0*v-1.0)*d+p.m12*z-p.m13)/p.m11,z)
+    }
+}
+pub fn Camera.allCameras() -> Vec<Camera> {
+    let cameras:Vec<Camera> = []
+    for i:u64 in 0..componentCount(36) {
+        let id=componentAt(36,i).id
+        if (Behaviour { id }).isActiveAndEnabled() { cameras.push(Camera { id }) }
+    }
+    cameras
+}
+pub fn Camera.allCamerasCount() -> i32 {
+    let count=0i32
+    for i:u64 in 0..componentCount(36) {
+        if (Behaviour { id:componentAt(36,i).id }).isActiveAndEnabled() { count+=1 }
+    }
+    count
+}
+pub fn Camera.GetAllCameras(mut cameras:[Camera]) -> i32 {
+    let j=0u64
+    for i:u64 in 0..componentCount(36) {
+        let id=componentAt(36,i).id
+        if (Behaviour { id }).isActiveAndEnabled() { cameras[j]=Camera { id }; j+=1 }
+    }
+    j.to_i32()
 }

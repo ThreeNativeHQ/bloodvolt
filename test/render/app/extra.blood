@@ -1,0 +1,68 @@
+namespace rendercase
+fn matricesAt(p:u64,c:UnityEngine.Camera) {
+    std.web.store<f32>(p,c.projectionMatrix.m11)
+    std.web.store<f32>(p+4,c.worldToCameraMatrix.m03)
+    std.web.store<f32>(p+8,c.cameraToWorldMatrix.m03)
+    std.web.store<f32>(p+12,c.cullingMatrix.m00)
+}
+fn arraysAt(p:u64,floats:[f32],vectors:[UnityEngine.Vector4],matrices:[UnityEngine.Matrix4x4]) {
+    std.web.store<f32>(p,floats[0])
+    std.web.store<f32>(p+4,floats[1])
+    std.web.store<UnityEngine.Vector4>(p+8,vectors[0])
+    std.web.store<f32>(p+24,matrices[0].m11)
+}
+@export("extra") pub fn extra() -> u64 {
+    let p=std.web.cells<f32>(53)
+    let c=GameObject.new().AddComponent<Camera>()
+    c.aspect=2.0
+    c.farClipPlane=32.0
+    c.projectionMatrix=Matrix4x4.Perspective(45.0,1.5,0.3,32.0)
+    c.worldToCameraMatrix=Matrix4x4.Translate(Vector3.right)
+    c.cullingMatrix=Matrix4x4.Scale(Vector3.one*3.0f32)
+    matricesAt(p,c)
+    c.ResetProjectionMatrix()
+    c.ResetWorldToCameraMatrix()
+    c.ResetCullingMatrix()
+    matricesAt(p+16,c)
+    c.nonJitteredProjectionMatrix=Matrix4x4.Scale(Vector3.one*2.0f32)
+    let dst=GameObject.new().AddComponent<Camera>()
+    dst.CopyFrom(c)
+    std.web.store<f32>(p+32,c.nonJitteredProjectionMatrix.m11)
+    std.web.store<f32>(p+36,dst.farClipPlane)
+    std.web.store<f32>(p+40,dst.aspect)
+    let corners=Vec.filled(4,UnityEngine.Vector3 {})
+    c.CalculateFrustumCorners(Rect.new(0.0,0.0,1.0,1.0),2.0,UnityEngine.Camera_MonoOrStereoscopicEye.Mono,mut corners)
+    for i:u64 in 0..4 { std.web.store<UnityEngine.Vector3>(p+44+i*12,corners[i]) }
+    let b=MaterialPropertyBlock.new()
+    let m=Material.new(Shader.Find("Standard"))
+    let array:Vec<f32> = [1.0,3.0]
+    let vectors:Vec<UnityEngine.Vector4> = [Vector4.one]
+    let matrices:Vec<UnityEngine.Matrix4x4> = [Matrix4x4.identity]
+    Shader.SetGlobalFloatArray("_Values",array)
+    Shader.SetGlobalVectorArray("_Vectors",vectors)
+    Shader.SetGlobalMatrixArray("_Matrices",matrices)
+    b.SetFloatArray("_Values",array)
+    b.SetVectorArray("_Vectors",vectors)
+    b.SetMatrixArray("_Matrices",matrices)
+    m.SetFloatArray("_Values",array)
+    m.SetVectorArray("_Vectors",vectors)
+    m.SetMatrixArray("_Matrices",matrices)
+    m.SetColorArray("_Colors",[Color.red])
+    array[0]=42.0
+    arraysAt(p+92,Shader.GetGlobalFloatArray("_Values"),Shader.GetGlobalVectorArray("_Vectors"),Shader.GetGlobalMatrixArray("_Matrices"))
+    arraysAt(p+120,b.GetFloatArray("_Values"),b.GetVectorArray("_Vectors"),b.GetMatrixArray("_Matrices"))
+    arraysAt(p+148,m.GetFloatArray("_Values"),m.GetVectorArray("_Vectors"),m.GetMatrixArray("_Matrices"))
+    let colors=m.GetColorArray("_Colors")
+    std.web.store<UnityEngine.Color>(p+176,colors[0])
+    m.SetInt("_SrcBlend",3)
+    m.SetInteger("_LaneInt",5)
+    m.SetMatrix("_LaneMatrix",Matrix4x4.identity)
+    m.SetOverrideTag("Lane","checked")
+    m.SetShaderPassEnabled("ShadowCaster",false)
+    std.web.store<f32>(p+192,m.GetInt("_SrcBlend").to_f32())
+    std.web.store<f32>(p+196,m.GetInteger("_LaneInt").to_f32())
+    std.web.store<f32>(p+200,m.GetMatrix("_LaneMatrix").m00)
+    std.web.store<f32>(p+204,bit(m.GetTag("Lane",false)=="checked"))
+    std.web.store<f32>(p+208,bit(m.GetShaderPassEnabled("ShadowCaster")))
+    p
+}

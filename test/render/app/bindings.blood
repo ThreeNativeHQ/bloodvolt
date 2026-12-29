@@ -1,0 +1,85 @@
+namespace rendercase
+@export("bindings") pub fn bindings() -> u64 {
+    let p=std.web.cells<f32>(54)
+    let cube=GameObject.CreatePrimitive(PrimitiveType.Cube)
+    let r=cube.GetComponent<Renderer>()
+    let a=Material.new(Shader.Find("Standard"))
+    let b=Material.new(a)
+    a.color=Color.red
+    b.color=Color.blue
+    let m=Material.new(a)
+    m.Lerp(a,b,0.25)
+    std.web.store<UnityEngine.Color>(p+0,m.color)
+    m.CopyPropertiesFromMaterial(b)
+    std.web.store<UnityEngine.Color>(p+16,m.color)
+    m.CopyMatchingPropertiesFromMaterial(a)
+    std.web.store<UnityEngine.Color>(p+32,m.color)
+    m.SetTextureScale("_MainTex",Vector2.new(4.0,5.0))
+    m.SetTextureOffset("_MainTex",Vector2.new(0.1,0.2))
+    m.shaderKeywords=["_EMISSION"]
+    let words=m.shaderKeywords
+    let ids=m.GetTexturePropertyNameIDs()
+    std.web.store<UnityEngine.Vector2>(p+48,m.mainTextureScale)
+    std.web.store<UnityEngine.Vector2>(p+56,m.mainTextureOffset)
+    std.web.store<f32>(p+64,words.len().to_f32())
+    std.web.store<f32>(p+68,ids.len().to_f32())
+    m.shader=Shader.Find("Unlit/Color")
+    std.web.store<f32>(p+72,bit(m.shader.id==Shader.Find("Unlit/Color").id))
+    std.web.store<UnityEngine.Color>(p+76,m.color)
+    r.sharedMaterials=[a,b]
+    let list:Vec<UnityEngine.Material> = []
+    r.GetSharedMaterials(mut list)
+    let shared=r.sharedMaterials
+    std.web.store<f32>(p+92,shared.len().to_f32())
+    std.web.store<f32>(p+96,bit(shared[1].id==b.id))
+    std.web.store<f32>(p+100,list.len().to_f32())
+    std.web.store<f32>(p+104,bit(list[0].id==a.id))
+    r.SetSharedMaterials([b,a])
+    let own=r.materials
+    r.GetMaterials(mut list)
+    let current=r.sharedMaterials
+    std.web.store<f32>(p+108,own.len().to_f32())
+    std.web.store<f32>(p+112,bit(own[0].id!=b.id))
+    std.web.store<f32>(p+116,bit(own[1].id!=a.id))
+    std.web.store<f32>(p+120,bit(list[0].id==own[0].id))
+    std.web.store<f32>(p+124,bit(current[1].id==own[1].id))
+    r.SetMaterials([a,b])
+    let assigned=r.sharedMaterials
+    std.web.store<f32>(p+128,bit(r.sharedMaterial.id==a.id))
+    std.web.store<f32>(p+132,assigned.len().to_f32())
+    let block=MaterialPropertyBlock.new()
+    block.SetFloat("_Glossiness",0.6)
+    r.SetPropertyBlock(block,1)
+    block.Clear()
+    r.GetPropertyBlock(mut block,1)
+    std.web.store<f32>(p+136,block.GetFloat("_Glossiness"))
+    std.web.store<f32>(p+140,bit(block.HasInt("_Glossiness")))
+    r.GetPropertyBlock(mut block,0)
+    std.web.store<f32>(p+144,bit(block.isEmpty))
+    r.probeAnchor=cube.transform
+    r.lightProbeProxyVolumeOverride=cube
+    cube.transform.position=Vector3.right
+    std.web.store<f32>(p+148,bit(r.probeAnchor.id==cube.transform.id))
+    std.web.store<f32>(p+152,bit(r.lightProbeProxyVolumeOverride.id==cube.id))
+    std.web.store<f32>(p+156,r.localToWorldMatrix.m03)
+    std.web.store<f32>(p+160,r.worldToLocalMatrix.m03)
+    std.web.store<f32>(p+164,r.rayTracingMode.to_f32())
+    std.web.store<f32>(p+168,bit(r.rayTracingAccelerationStructureBuildFlagsOverride))
+    std.web.store<f32>(p+172,r.rayTracingAccelerationStructureBuildFlags.to_f32())
+    let group=GameObject.new().AddComponent<LODGroup>()
+    group.SetLODs([LOD.new(0.2,[r])])
+    group.ForceLOD(0)
+    std.web.store<f32>(p+176,bit(r.LODGroup.id==group.id))
+    std.web.store<f32>(p+180,r.lodGroupMask.to_f32())
+    std.web.store<f32>(p+184,bit(r.isLOD0))
+    std.web.store<f32>(p+188,group.globalIlluminationLOD.to_f32())
+    std.web.store<f32>(p+192,bit(r.enabled))
+    Shader.EnableKeyword("LANE_TEST")
+    std.web.store<f32>(p+196,bit(Shader.IsKeywordEnabled("LANE_TEST")))
+    Shader.DisableKeyword("LANE_TEST")
+    std.web.store<f32>(p+200,bit(Shader.IsKeywordEnabled("LANE_TEST")))
+    std.web.store<f32>(p+204,UnityEngine.Shader.globalMaximumLOD().to_f32())
+    std.web.store<f32>(p+208,bit(Shader.globalRenderPipeline==""))
+    std.web.store<f32>(p+212,UnityEngine.Shader.maximumChunksOverride().to_f32())
+    p
+}

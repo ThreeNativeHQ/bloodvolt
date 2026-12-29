@@ -45,7 +45,7 @@ skip Texture2D.PackTextures: Unity does not document the layout of its packer, s
 skip Texture2D.GenerateAtlas: Unity does not document the layout of its packer, so a result cannot equal Unity. PRD-016 plans stb_rect_pack.
 skip Cubemap.SmoothEdges: Unity does not document the filter, and no function of this engine reads it. Cubemap faces keep their pixels.
 skip RenderTexture.ConvertToEquirect: It needs a shader that unwraps a cube, and this engine has no built-in shader for it yet.
-skip RenderTexture.SetGlobalShaderProperty: This engine has no global shader properties yet (Shader.SetGlobalTexture).
+test/render.mjs: RenderTexture.SetGlobalShaderProperty
 skip ImageConversion.EncodeToEXR: No EXR writer. No finished library for it is linked, and no other acceptance criterion needs it.
 skip ImageConversion.EncodeArrayToEXR: No EXR writer. No finished library for it is linked, and no other acceptance criterion needs it.
 skip ImageConversion.EncodeNativeArrayToEXR: No EXR writer. No finished library for it is linked, and no other acceptance criterion needs it.

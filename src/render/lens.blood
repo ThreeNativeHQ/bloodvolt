@@ -1,0 +1,145 @@
+namespace UnityEngine
+@derive(Copy) pub struct Camera_GateFitParameters { mode:i32=0, aspect:f32=0.0 }
+pub fn Camera_GateFitParameters.new(mode:i32,aspect:f32) -> Camera_GateFitParameters { Camera_GateFitParameters { mode,aspect } }
+fn renderSensor(sensor:Vector2,gate:Camera_GateFitParameters) -> Vector2 {
+    if gate.mode==0 || gate.aspect<=0.0 { return sensor }
+    let wide=gate.aspect>sensor.x/sensor.y
+    if gate.mode==2 || (gate.mode==3 && wide) || (gate.mode==4 && !wide) {
+        Vector2.new(sensor.x,sensor.x/gate.aspect)
+    } else { Vector2.new(sensor.y*gate.aspect,sensor.y) }
+}
+pub fn Camera.CalculateProjectionMatrixFromPhysicalProperties(mut output:Matrix4x4,focalLength:f32,sensorSize:Vector2,lensShift:Vector2,nearClip:f32,farClip:f32,gateFitParameters:Camera_GateFitParameters=Camera_GateFitParameters {}) {
+    let size=renderSensor(sensorSize,gateFitParameters)
+    output=Matrix4x4.Perspective(Camera.FocalLengthToFieldOfView(focalLength,size.y),size.x/size.y,nearClip,farClip)
+    output.m02=2.0*lensShift.x*sensorSize.x/size.x
+    output.m12=2.0*lensShift.y*sensorSize.y/size.y
+}
+pub fn Camera.GetGateFittedFieldOfView(c:Camera) -> f32 {
+    let s=c.settings()
+    if !s.usePhysicalProperties { return s.fieldOfView }
+    let size=renderSensor(s.sensorSize,Camera_GateFitParameters.new(s.gateFit,c.aspect()))
+    Camera.FocalLengthToFieldOfView(s.focalLength,size.y)
+}
+pub fn Camera.GetGateFittedLensShift(c:Camera) -> Vector2 {
+    let s=c.settings()
+    let size=renderSensor(s.sensorSize,Camera_GateFitParameters.new(if s.gateFit==0 { 1 } else { s.gateFit },c.aspect()))
+    Vector2.new(s.lensShift.x*s.sensorSize.x/size.x,s.lensShift.y*s.sensorSize.y/size.y)
+}
+pub fn Camera.kMinAperture() -> f32 { 0.7 }
+pub fn Camera.kMaxAperture() -> f32 { 32.0 }
+pub fn Camera.kMinBladeCount() -> i32 { 3 }
+pub fn Camera.kMaxBladeCount() -> i32 { 11 }
+pub fn Camera.layerCullDistances(c:Camera) -> Vec<f32> {
+    let p=c.settings().distances
+    let result:Vec<f32> = Vec.filled(32,0.0)
+    if p!=0 { for i:u64 in 0..32 { result[i]=std.web.load<f32>(p+4*i) } }
+    result
+}
+pub fn Camera.setLayerCullDistances(c:Camera,value:[f32]) {
+    assert value.len==32
+    let s=c.settings()
+    if s.distances==0 { s.distances=std.web.cells<f32>(32); std.web.store<RenderCamera>(c.data(),s) }
+    for i:u64 in 0..32 { std.web.store<f32>(s.distances+4*i,value[i]) }
+}
+pub fn Camera.actualRenderingPath(c:Camera) -> i32 { if c.renderingPath()== -1 { 1 } else { c.renderingPath() } }
+pub fn Camera.sceneViewFilterMode(c:Camera) -> i32 { 0 }
+pub fn Camera.commandBufferCount(c:Camera) -> i32 { 0 }
+pub fn Camera.stereoActiveEye(c:Camera) -> i32 { 2 }
+pub fn Camera.stereoEnabled(c:Camera) -> bool { false }
+pub fn Camera.areVRStereoViewMatricesWithinSingleCullTolerance(c:Camera) -> bool { false }
+pub fn Camera.current() -> Camera { renderState().edit { s => s.current } }
+pub fn Camera.SetupCurrent(cur:Camera) { renderState().edit { s => s.current=cur } }
+pub fn Camera.activeTexture(c:Camera) -> RenderTexture { if Camera.current().id==c.id { c.targetTexture() } else { RenderTexture {} } }
+pub fn Camera.velocity(c:Camera) -> Vector3 { c.settings().velocity }
+pub fn Camera.cameraType(c:Camera) -> i32 { c.settings().cameraType }
+pub fn Camera.setCameraType(c:Camera,value:i32) {
+    let s=c.settings()
+    s.cameraType=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.depthTextureMode(c:Camera) -> i32 { c.settings().depthTextureMode }
+pub fn Camera.setDepthTextureMode(c:Camera,value:i32) {
+    let s=c.settings()
+    s.depthTextureMode=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.opaqueSortMode(c:Camera) -> i32 { c.settings().opaqueSortMode }
+pub fn Camera.setOpaqueSortMode(c:Camera,value:i32) {
+    let s=c.settings()
+    s.opaqueSortMode=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.layerCullSpherical(c:Camera) -> bool { c.settings().layerCullSpherical }
+pub fn Camera.setLayerCullSpherical(c:Camera,value:bool) {
+    let s=c.settings()
+    s.layerCullSpherical=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.renderCloudsInSceneView(c:Camera) -> bool { c.settings().renderCloudsInSceneView }
+pub fn Camera.setRenderCloudsInSceneView(c:Camera,value:bool) {
+    let s=c.settings()
+    s.renderCloudsInSceneView=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.renderingPath(c:Camera) -> i32 { c.settings().renderingPath }
+pub fn Camera.setRenderingPath(c:Camera,value:i32) {
+    let s=c.settings()
+    s.renderingPath=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.clearStencilAfterLightingPass(c:Camera) -> bool { c.settings().clearStencilAfterLightingPass }
+pub fn Camera.setClearStencilAfterLightingPass(c:Camera,value:bool) {
+    let s=c.settings()
+    s.clearStencilAfterLightingPass=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.useJitteredProjectionMatrixForTransparentRendering(c:Camera) -> bool { c.settings().useJitteredProjectionMatrixForTransparentRendering }
+pub fn Camera.setUseJitteredProjectionMatrixForTransparentRendering(c:Camera,value:bool) {
+    let s=c.settings()
+    s.useJitteredProjectionMatrixForTransparentRendering=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.stereoSeparation(c:Camera) -> f32 { c.settings().stereoSeparation }
+pub fn Camera.setStereoSeparation(c:Camera,value:f32) {
+    let s=c.settings()
+    s.stereoSeparation=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.stereoConvergence(c:Camera) -> f32 { c.settings().stereoConvergence }
+pub fn Camera.setStereoConvergence(c:Camera,value:f32) {
+    let s=c.settings()
+    s.stereoConvergence=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.stereoTargetEye(c:Camera) -> i32 { c.settings().stereoTargetEye }
+pub fn Camera.setStereoTargetEye(c:Camera,value:i32) {
+    let s=c.settings()
+    s.stereoTargetEye=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.transparencySortMode(c:Camera) -> i32 { c.settings().transparencySortMode }
+pub fn Camera.setTransparencySortMode(c:Camera,value:i32) {
+    let s=c.settings()
+    s.customSort=true
+    s.transparencySortMode=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.transparencySortAxis(c:Camera) -> Vector3 { c.settings().transparencySortAxis }
+pub fn Camera.setTransparencySortAxis(c:Camera,value:Vector3) {
+    let s=c.settings()
+    s.transparencySortAxis=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+// Reset releases the override. Unity retains the last axis and mode in the getters.
+pub fn Camera.ResetTransparencySortSettings(c:Camera) {
+    let s=c.settings()
+    s.customSort=false
+    std.web.store<RenderCamera>(c.data(),s)
+}
+fn renderAxisSort(a:three.RenderItem,b:three.RenderItem) -> f64 {
+    if a.renderOrder!=b.renderOrder { return a.renderOrder-b.renderOrder }
+    let axis=Camera.current().transparencySortAxis()
+    let x=a.object.matrixWorld().get()
+    let y=b.object.matrixWorld().get()
+    (y.elements[12]-x.elements[12])*axis.x.to_f64()+(y.elements[13]-x.elements[13])*axis.y.to_f64()-(y.elements[14]-x.elements[14])*axis.z.to_f64()
+}

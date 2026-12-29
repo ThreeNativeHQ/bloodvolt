@@ -1,0 +1,93 @@
+namespace UnityEngine
+pub struct RenderTextureSubElement {}
+pub const RenderTextureSubElement.Color:i32=0
+pub const RenderTextureSubElement.Depth:i32=1
+pub const RenderTextureSubElement.Stencil:i32=2
+pub const RenderTextureSubElement.Default:i32=3
+fn renderElement(value:RenderTexture,element:i32) -> Texture {
+    // ThreeBlood exposes the color attachment of the target as a texture.
+    assert element==RenderTextureSubElement.Color || element==RenderTextureSubElement.Default
+    Texture { id:value.id }
+}
+pub fn Shader.SetGlobalTexture__String_RenderTexture_RenderTextureSubElement(name:str,value:RenderTexture,element:i32) { Shader.SetGlobalTexture(name,renderElement(value,element)) }
+pub fn Shader.SetGlobalTexture__Int32_RenderTexture_RenderTextureSubElement(nameID:i32,value:RenderTexture,element:i32) { Shader.SetGlobalTexture__Int32(nameID,renderElement(value,element)) }
+pub fn Material.SetTexture__String_RenderTexture_RenderTextureSubElement(m:Material,name:str,value:RenderTexture,element:i32) { m.SetTexture(name,renderElement(value,element)) }
+pub fn Material.SetTexture__Int32_RenderTexture_RenderTextureSubElement(m:Material,nameID:i32,value:RenderTexture,element:i32) { m.SetTexture__Int32(nameID,renderElement(value,element)) }
+pub fn MaterialPropertyBlock.SetTexture__String_RenderTexture_RenderTextureSubElement(b:MaterialPropertyBlock,name:str,value:RenderTexture,element:i32) { b.SetTexture(name,renderElement(value,element)) }
+pub fn MaterialPropertyBlock.SetTexture__Int32_RenderTexture_RenderTextureSubElement(b:MaterialPropertyBlock,nameID:i32,value:RenderTexture,element:i32) { b.SetTexture__Int32(nameID,renderElement(value,element)) }
+
+fn Camera.renderTarget(c:Camera) -> RenderTexture {
+    let s=c.settings()
+    if s.buffer.id!=0 { s.buffer } else { s.targetTexture }
+}
+pub fn Camera.SetTargetBuffers(c:Camera,colorBuffer:RenderBuffer,depthBuffer:RenderBuffer) {
+    assert colorBuffer.id==depthBuffer.id && !colorBuffer.depth && depthBuffer.depth
+    let s=c.settings()
+    s.buffer=RenderTexture { id:colorBuffer.id }
+    s.targetTexture=RenderTexture {}
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.SetTargetBuffers__RenderBufferArray_RenderBuffer(c:Camera,colorBuffer:[RenderBuffer],depthBuffer:RenderBuffer) {
+    assert colorBuffer.len==1
+    c.SetTargetBuffers(colorBuffer[0],depthBuffer)
+}
+pub fn Camera.reflectionProbeRendered(c:Camera) -> ReflectionProbe { ReflectionProbe {} }
+pub fn Renderer.GetClosestReflectionProbes(r:Renderer,mut result:Vec<Rendering.ReflectionProbeBlendInfo>) {
+    result.clear()
+    let box=r.bounds()
+    for i:u64 in 0..componentCount(82) {
+        let part=componentAt(82,i)
+        let probe=ReflectionProbe { id:part.id }
+        if !(Behaviour { id:part.id }).isActiveAndEnabled() || !box.Intersects(probe.bounds()) { continue }
+        let j=result.len()
+        result.push(Rendering.ReflectionProbeBlendInfo { probe,weight:1.0 })
+        while j>0 && result[j-1].probe.importance()<probe.importance() {
+            result[j]=result[j-1]
+            j-=1
+        }
+        result[j]=Rendering.ReflectionProbeBlendInfo { probe,weight:1.0 }
+    }
+    if result.len()>1 { result.truncate(2); result[0].weight=0.5; result[1].weight=0.5 }
+}
+pub fn Renderer.isVisible(r:Renderer) -> bool {
+    let g=Component { id:r.id }.gameObject()
+    if !r.enabled() || r.forceRenderingOff() || !g.activeInHierarchy() { return false }
+    let frame=Time.frameCount()
+    for i:u64 in 0..componentCount(36) {
+        let c=Camera { id:componentAt(36,i).id }
+        if c.settings().lastFrame!=frame || (c.cullingMask() & (1i32<<g.layer()))==0 { continue }
+        let planes=GeometryUtility.CalculateFrustumPlanes__Camera(c)
+        if GeometryUtility.TestPlanesAABB(planes,r.bounds()) { return true }
+    }
+    false
+}
+fn Camera.beginRender(c:Camera) {
+    Camera.SetupCurrent(c)
+    if Camera.onPreCull() is .Some(call) { call(c) }
+    let s=c.settings()
+    s.previousVP=s.lastVP
+    s.lastVP=Matrix4x4.op_Multiply(c.projectionMatrix(),c.worldToCameraMatrix())
+    s.lastFrame=Time.frameCount()
+    std.web.store<RenderCamera>(c.data(),s)
+    if Camera.onPreRender() is .Some(call) { call(c) }
+}
+fn Camera.endRender(c:Camera) {
+    if Camera.onPostRender() is .Some(call) { call(c) }
+    Camera.SetupCurrent(Camera {})
+}
+pub fn Camera.Render(c:Camera) {
+    let previous=Camera.current()
+    assert previous.id!=c.id
+    c.beginRender()
+    renderState().edit { s => s.manual.push(c) }
+    c.endRender()
+    Camera.SetupCurrent(previous)
+}
+pub fn Camera.onPreCull() -> Option<fn(Camera) -> ()> { renderCallbacks().edit { s => s.preCull } }
+pub fn Camera.setOnPreCull(value:Option<fn(Camera) -> ()>) { renderCallbacks().edit { s => s.preCull=value } }
+pub fn Camera.onPreRender() -> Option<fn(Camera) -> ()> { renderCallbacks().edit { s => s.preRender } }
+pub fn Camera.setOnPreRender(value:Option<fn(Camera) -> ()>) { renderCallbacks().edit { s => s.preRender=value } }
+pub fn Camera.onPostRender() -> Option<fn(Camera) -> ()> { renderCallbacks().edit { s => s.postRender } }
+pub fn Camera.setOnPostRender(value:Option<fn(Camera) -> ()>) { renderCallbacks().edit { s => s.postRender=value } }
+pub fn Camera.previousViewProjectionMatrix(c:Camera) -> Matrix4x4 { c.settings().previousVP }
+pub fn Camera.RenderDontRestore(c:Camera) { c.Render(); Camera.SetupCurrent(c) }

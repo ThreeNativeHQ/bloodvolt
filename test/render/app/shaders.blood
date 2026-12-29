@@ -1,0 +1,54 @@
+namespace rendercase
+fn quoted(value:str) -> str { "\"$value\"" }
+fn strings(values:[str]) -> str {
+    let text="["
+    for i:u64 in 0..values.len {
+        let value=quoted(values[i])
+        text="$text${if i==0 { "" } else { "," }}$value"
+    }
+    "$text]"
+}
+@export("shaders") pub fn shaders() -> u64 {
+    let text="{"
+    for name in ["Unlit/Color","Standard","Legacy Shaders/Diffuse","Sprites/Default","Unlit/Texture","Unlit/Transparent"] {
+        let s=Shader.Find(name)
+        let m=Material.new(s)
+        let textures=m.GetTexturePropertyNames()
+        putShader(mut text,name,[n(s.GetPropertyCount()),n(s.passCount),n(s.subshaderCount),n(s.renderQueue),n(s.maximumLOD),n(m.passCount),n(m.rawRenderQueue),flag(m.isVariant),flag(m.doubleSidedGI),n(m.globalIlluminationFlags),quoted(m.GetTag("RenderType",false,"")),strings(textures)])
+        for j:i32 in 0i32..s.subshaderCount { putShader(mut text,"$name sub $j",[n(s.GetPassCountInSubshader(j))]) }
+        for j:i32 in 0i32..m.passCount {
+            let pass=m.GetPassName(j)
+            putShader(mut text,"$name pass $j",[quoted(pass),n(m.FindPass(pass))])
+        }
+        for i:i32 in 0i32..s.GetPropertyCount() {
+            let t=s.GetPropertyType(i)
+            let id=s.GetPropertyNameId(i)
+            let key=s.GetPropertyName(i)
+            let attrs=s.GetPropertyAttributes(i)
+            let read=""
+            let ok=Shader.TryConvertPropertyIDToName(id,mut read)
+            let range=if t==3 { s.GetPropertyRangeLimits(i) } else { Vector2.zero }
+            let color=if t==0 || t==1 { s.GetPropertyDefaultVectorValue(i) } else { Vector4.zero }
+            let scalar=if t==2 || t==3 { s.GetPropertyDefaultFloatValue(i) } else { 0.0f32 }
+            putShader(mut text,"$name prop $i",[quoted(key),quoted(s.GetPropertyDescription(i)),n(t),n(s.GetPropertyFlags(i)),strings(attrs),
+                quoted(if t==4 { s.GetPropertyTextureDefaultName(i) } else { "" }),n(if t==4 { s.GetPropertyTextureDimension(i) } else { 0 }),
+                "[${range.x},${range.y}]","$scalar","[${color.x},${color.y},${color.z},${color.w}]",n(s.FindPropertyIndex(key)),
+                flag(Shader.PropertyIDToName(id)==key),flag(ok && read==key),flag(m.HasColor(id)),flag(m.HasVector(id)),flag(m.HasInt(id)),flag(m.HasFloat(id)),flag(m.HasInteger(id)),flag(m.HasMatrix(id)),flag(m.HasTexture(id))])
+        }
+    }
+    text="$text}"
+    let base=std.web.cells<u8>(text.len+4)
+    std.web.store<u32>(base,text.len.to_u32())
+    for i:u64 in 0..text.len { std.web.store<u8>(base+4+i,text.byte(i)) }
+    base
+}
+fn n(v:i32) -> str { "$v" }
+fn flag(v:bool) -> str { if v { "true" } else { "false" } }
+fn putShader(mut text:str,key:str,values:[str]) {
+    let sep=if text.len>1 { "," } else { "" }
+    text="$text$sep\"$key\":"
+    if values.len==1 { text="$text${values[0]}"; return }
+    text="$text["
+    for i:u64 in 0..values.len { text="$text${if i==0 { "" } else { "," }}${values[i]}" }
+    text="$text]"
+}

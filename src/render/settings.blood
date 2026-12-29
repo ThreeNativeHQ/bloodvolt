@@ -1,0 +1,277 @@
+namespace UnityEngine
+pub fn MeshRenderer.GetShaderUserValue(r:MeshRenderer) -> u32 { Renderer { id:r.id }.binding().shaderUserValue }
+pub fn MeshRenderer.SetShaderUserValue(r:MeshRenderer,v:u32) {
+    let data=Renderer { id:r.id }.binding()
+    data.shaderUserValue=v
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn MeshRenderer.receiveGI(r:MeshRenderer) -> i32 { Renderer { id:r.id }.binding().receiveGI }
+pub fn MeshRenderer.setReceiveGI(r:MeshRenderer,value:i32) {
+    let data=Renderer { id:r.id }.binding()
+    data.receiveGI=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn MeshRenderer.scaleInLightmap(r:MeshRenderer) -> f32 { Renderer { id:r.id }.binding().scaleInLightmap }
+pub fn MeshRenderer.setScaleInLightmap(r:MeshRenderer,value:f32) {
+    let data=Renderer { id:r.id }.binding()
+    data.scaleInLightmap=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn MeshRenderer.stitchLightmapSeams(r:MeshRenderer) -> bool { Renderer { id:r.id }.binding().stitchLightmapSeams }
+pub fn MeshRenderer.setStitchLightmapSeams(r:MeshRenderer,value:bool) {
+    let data=Renderer { id:r.id }.binding()
+    data.stitchLightmapSeams=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn MeshRenderer.additionalVertexStreams(r:MeshRenderer) -> Mesh { Renderer { id:r.id }.binding().additionalVertexStreams ?? Mesh.none() }
+pub fn MeshRenderer.setAdditionalVertexStreams(r:MeshRenderer,value:Mesh) {
+    let data=Renderer { id:r.id }.binding()
+    data.additionalVertexStreams=.Some(value)
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn MeshRenderer.globalIlluminationMeshLod(r:MeshRenderer) -> u16 { Renderer { id:r.id }.binding().globalIlluminationMeshLod }
+pub fn MeshRenderer.setGlobalIlluminationMeshLod(r:MeshRenderer,value:u16) {
+    let data=Renderer { id:r.id }.binding()
+    data.globalIlluminationMeshLod=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn Renderer.forceRenderingOff(r:Renderer) -> bool { r.binding().forceRenderingOff }
+pub fn Renderer.setForceRenderingOff(r:Renderer,value:bool) {
+    let data=r.binding()
+    data.forceRenderingOff=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+    let on=r.enabled() && !value
+    let g=Component { id:r.id }.gameObject()
+    world().edit { w => w.poses[poseIndex(w,g.id)].rendererEnabled=on }
+    mark(g.transform().id)
+}
+pub fn Renderer.rendererPriority(r:Renderer) -> i32 { r.binding().rendererPriority }
+pub fn Renderer.setRendererPriority(r:Renderer,value:i32) {
+    let data=r.binding()
+    data.rendererPriority=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn Renderer.renderingLayerMask(r:Renderer) -> u32 { r.binding().renderingLayerMask }
+pub fn Renderer.setRenderingLayerMask(r:Renderer,value:u32) {
+    let data=r.binding()
+    data.renderingLayerMask=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn Renderer.forceMeshLod(r:Renderer) -> i16 { r.binding().forceMeshLod }
+pub fn Renderer.setForceMeshLod(r:Renderer,value:i16) {
+    let data=r.binding()
+    data.forceMeshLod=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn Renderer.meshLodSelectionBias(r:Renderer) -> f32 { r.binding().meshLodSelectionBias }
+pub fn Renderer.setMeshLodSelectionBias(r:Renderer,value:f32) {
+    let data=r.binding()
+    data.meshLodSelectionBias=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn Renderer.lightmapIndex(r:Renderer) -> i32 { r.binding().lightmapIndex }
+pub fn Renderer.setLightmapIndex(r:Renderer,value:i32) {
+    let data=r.binding()
+    data.lightmapIndex=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn Renderer.lightmapScaleOffset(r:Renderer) -> Vector4 { r.binding().lightmapScaleOffset }
+pub fn Renderer.setLightmapScaleOffset(r:Renderer,value:Vector4) {
+    let data=r.binding()
+    data.lightmapScaleOffset=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn Renderer.receiveShadows(r:Renderer) -> bool { r.binding().receiveShadows }
+pub fn Renderer.setReceiveShadows(r:Renderer,value:bool) {
+    let data=r.binding()
+    data.receiveShadows=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn Renderer.staticShadowCaster(r:Renderer) -> bool { r.binding().staticShadowCaster }
+pub fn Renderer.setStaticShadowCaster(r:Renderer,value:bool) {
+    let data=r.binding()
+    data.staticShadowCaster=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn Renderer.shadowCastingMode(r:Renderer) -> i32 { r.binding().shadowCastingMode }
+pub fn Renderer.setShadowCastingMode(r:Renderer,value:i32) {
+    let data=r.binding()
+    data.shadowCastingMode=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn Renderer.motionVectorGenerationMode(r:Renderer) -> i32 { r.binding().motionVectorGenerationMode }
+pub fn Renderer.setMotionVectorGenerationMode(r:Renderer,value:i32) {
+    let data=r.binding()
+    data.motionVectorGenerationMode=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn Renderer.lightProbeUsage(r:Renderer) -> i32 { r.binding().lightProbeUsage }
+pub fn Renderer.setLightProbeUsage(r:Renderer,value:i32) {
+    let data=r.binding()
+    data.lightProbeUsage=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn Renderer.reflectionProbeUsage(r:Renderer) -> i32 { r.binding().reflectionProbeUsage }
+pub fn Renderer.setReflectionProbeUsage(r:Renderer,value:i32) {
+    let data=r.binding()
+    data.reflectionProbeUsage=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+}
+pub fn Camera.allowHDR(c:Camera) -> bool { c.settings().allowHDR }
+pub fn Camera.setAllowHDR(c:Camera,value:bool) {
+    let data=c.settings()
+    data.allowHDR=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.allowMSAA(c:Camera) -> bool { c.settings().allowMSAA }
+pub fn Camera.setAllowMSAA(c:Camera,value:bool) {
+    let data=c.settings()
+    data.allowMSAA=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.allowDynamicResolution(c:Camera) -> bool { c.settings().allowDynamicResolution }
+pub fn Camera.setAllowDynamicResolution(c:Camera,value:bool) {
+    let data=c.settings()
+    data.allowDynamicResolution=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.forceIntoRenderTexture(c:Camera) -> bool { c.settings().forceIntoRenderTexture }
+pub fn Camera.setForceIntoRenderTexture(c:Camera,value:bool) {
+    let data=c.settings()
+    data.forceIntoRenderTexture=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.eventMask(c:Camera) -> i32 { c.settings().eventMask }
+pub fn Camera.setEventMask(c:Camera,value:i32) {
+    let data=c.settings()
+    data.eventMask=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.targetDisplay(c:Camera) -> i32 { c.settings().targetDisplay }
+pub fn Camera.setTargetDisplay(c:Camera,value:i32) {
+    let data=c.settings()
+    data.targetDisplay=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.clearFlags(c:Camera) -> i32 { c.settings().clearFlags }
+pub fn Camera.setClearFlags(c:Camera,value:i32) {
+    let data=c.settings()
+    data.clearFlags=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.backgroundColor(c:Camera) -> Color { c.settings().backgroundColor }
+pub fn Camera.setBackgroundColor(c:Camera,value:Color) {
+    let data=c.settings()
+    data.backgroundColor=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.usePhysicalProperties(c:Camera) -> bool { c.settings().usePhysicalProperties }
+pub fn Camera.setUsePhysicalProperties(c:Camera,value:bool) {
+    let data=c.settings()
+    data.usePhysicalProperties=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.sensorSize(c:Camera) -> Vector2 { c.settings().sensorSize }
+pub fn Camera.setSensorSize(c:Camera,value:Vector2) {
+    let data=c.settings()
+    data.sensorSize=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.lensShift(c:Camera) -> Vector2 { c.settings().lensShift }
+pub fn Camera.setLensShift(c:Camera,value:Vector2) {
+    let data=c.settings()
+    data.lensShift=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.focalLength(c:Camera) -> f32 { c.settings().focalLength }
+pub fn Camera.setFocalLength(c:Camera,value:f32) {
+    let data=c.settings()
+    data.focalLength=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.iso(c:Camera) -> i32 { c.settings().iso }
+pub fn Camera.setIso(c:Camera,value:i32) {
+    let data=c.settings()
+    data.iso=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.shutterSpeed(c:Camera) -> f32 { c.settings().shutterSpeed }
+pub fn Camera.setShutterSpeed(c:Camera,value:f32) {
+    let data=c.settings()
+    data.shutterSpeed=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.aperture(c:Camera) -> f32 { c.settings().aperture }
+pub fn Camera.setAperture(c:Camera,value:f32) {
+    let data=c.settings()
+    data.aperture=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.focusDistance(c:Camera) -> f32 { c.settings().focusDistance }
+pub fn Camera.setFocusDistance(c:Camera,value:f32) {
+    let data=c.settings()
+    data.focusDistance=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.bladeCount(c:Camera) -> i32 { c.settings().bladeCount }
+pub fn Camera.setBladeCount(c:Camera,value:i32) {
+    let data=c.settings()
+    data.bladeCount=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.curvature(c:Camera) -> Vector2 { c.settings().curvature }
+pub fn Camera.setCurvature(c:Camera,value:Vector2) {
+    let data=c.settings()
+    data.curvature=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.barrelClipping(c:Camera) -> f32 { c.settings().barrelClipping }
+pub fn Camera.setBarrelClipping(c:Camera,value:f32) {
+    let data=c.settings()
+    data.barrelClipping=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.anamorphism(c:Camera) -> f32 { c.settings().anamorphism }
+pub fn Camera.setAnamorphism(c:Camera,value:f32) {
+    let data=c.settings()
+    data.anamorphism=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+pub fn Camera.gateFit(c:Camera) -> i32 { c.settings().gateFit }
+pub fn Camera.setGateFit(c:Camera,value:i32) {
+    let data=c.settings()
+    data.gateFit=value
+    std.web.store<RenderCamera>(c.data(),data)
+}
+
+pub fn MeshRenderer.subMeshStartIndex(r:MeshRenderer) -> i32 { 0 }
+pub fn Renderer.probeAnchor(r:Renderer) -> Transform { r.binding().probeAnchor }
+pub fn Renderer.setProbeAnchor(r:Renderer,value:Transform) {
+    let b=r.binding()
+    b.probeAnchor=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
+}
+pub fn Renderer.lightProbeProxyVolumeOverride(r:Renderer) -> GameObject { r.binding().lightProbeProxyVolumeOverride }
+pub fn Renderer.setLightProbeProxyVolumeOverride(r:Renderer,value:GameObject) {
+    let b=r.binding()
+    b.lightProbeProxyVolumeOverride=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
+}
+pub fn Renderer.rayTracingMode(r:Renderer) -> i32 { r.binding().rayTracingMode }
+pub fn Renderer.setRayTracingMode(r:Renderer,value:i32) {
+    let b=r.binding()
+    b.rayTracingMode=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
+}
+pub fn Renderer.rayTracingAccelerationStructureBuildFlagsOverride(r:Renderer) -> bool { r.binding().rayTracingAccelerationStructureBuildFlagsOverride }
+pub fn Renderer.setRayTracingAccelerationStructureBuildFlagsOverride(r:Renderer,value:bool) {
+    let b=r.binding()
+    b.rayTracingAccelerationStructureBuildFlagsOverride=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
+}
+pub fn Renderer.rayTracingAccelerationStructureBuildFlags(r:Renderer) -> i32 { r.binding().rayTracingAccelerationStructureBuildFlags }
+pub fn Renderer.setRayTracingAccelerationStructureBuildFlags(r:Renderer,value:i32) {
+    let b=r.binding()
+    b.rayTracingAccelerationStructureBuildFlags=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
+}

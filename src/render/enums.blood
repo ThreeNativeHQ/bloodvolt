@@ -1,0 +1,96 @@
+namespace UnityEngine
+
+pub struct Camera_FieldOfViewAxis {}
+pub const Camera_FieldOfViewAxis.Horizontal:i32= 1
+pub const Camera_FieldOfViewAxis.Vertical:i32= 0
+
+pub struct Camera_GateFitMode {}
+pub const Camera_GateFitMode.Fill:i32= 3
+pub const Camera_GateFitMode.Horizontal:i32= 2
+pub const Camera_GateFitMode.None:i32= 0
+pub const Camera_GateFitMode.Overscan:i32= 4
+pub const Camera_GateFitMode.Vertical:i32= 1
+
+pub struct Camera_MonoOrStereoscopicEye {}
+pub const Camera_MonoOrStereoscopicEye.Left:i32= 0
+pub const Camera_MonoOrStereoscopicEye.Mono:i32= 2
+pub const Camera_MonoOrStereoscopicEye.Right:i32= 1
+
+pub struct Camera_SceneViewFilterMode {}
+pub const Camera_SceneViewFilterMode.Off:i32= 0
+pub const Camera_SceneViewFilterMode.ShowFiltered:i32= 1
+
+pub struct Camera_StereoscopicEye {}
+pub const Camera_StereoscopicEye.Left:i32= 0
+pub const Camera_StereoscopicEye.Right:i32= 1
+
+pub struct CameraClearFlags {}
+pub const CameraClearFlags.Color:i32= 2
+pub const CameraClearFlags.Depth:i32= 3
+pub const CameraClearFlags.Nothing:i32= 4
+pub const CameraClearFlags.Skybox:i32= 1
+pub const CameraClearFlags.SolidColor:i32= 2
+
+pub struct CameraType {}
+pub const CameraType.Game:i32= 1
+pub const CameraType.Preview:i32= 4
+pub const CameraType.Reflection:i32= 16
+pub const CameraType.SceneView:i32= 2
+pub const CameraType.VR:i32= 8
+
+pub struct DepthTextureMode {}
+pub const DepthTextureMode.Depth:i32= 1
+pub const DepthTextureMode.DepthNormals:i32= 2
+pub const DepthTextureMode.MotionVectors:i32= 4
+pub const DepthTextureMode.None:i32= 0
+
+pub struct MaterialGlobalIlluminationFlags {}
+pub const MaterialGlobalIlluminationFlags.BakedEmission:i32= 2
+pub const MaterialGlobalIlluminationFlags.EmissiveIsBlack:i32= 4
+pub const MaterialGlobalIlluminationFlags.None:i32= 0
+pub const MaterialGlobalIlluminationFlags.RealtimeDirectEmission:i32= 8
+pub const MaterialGlobalIlluminationFlags.RealtimeIndirectEmission:i32= 1
+
+pub struct MaterialPropertyType {}
+pub const MaterialPropertyType.ComputeBuffer:i32= 6
+pub const MaterialPropertyType.ConstantBuffer:i32= 5
+pub const MaterialPropertyType.Float:i32= 0
+pub const MaterialPropertyType.Int:i32= 1
+pub const MaterialPropertyType.Matrix:i32= 3
+pub const MaterialPropertyType.Texture:i32= 4
+pub const MaterialPropertyType.Vector:i32= 2
+
+pub struct MotionVectorGenerationMode {}
+pub const MotionVectorGenerationMode.Camera:i32= 0
+pub const MotionVectorGenerationMode.ForceNoMotion:i32= 2
+pub const MotionVectorGenerationMode.Object:i32= 1
+
+pub struct ReceiveGI {}
+pub const ReceiveGI.LightProbes:i32= 2
+pub const ReceiveGI.Lightmaps:i32= 1
+
+pub struct RenderingPath {}
+pub const RenderingPath.DeferredShading:i32= 3
+pub const RenderingPath.Forward:i32= 1
+pub const RenderingPath.UsePlayerSettings:i32= -1
+pub const RenderingPath.VertexLit:i32= 0
+
+pub struct StereoTargetEyeMask {}
+pub const StereoTargetEyeMask.Both:i32= 3
+pub const StereoTargetEyeMask.Left:i32= 1
+pub const StereoTargetEyeMask.None:i32= 0
+pub const StereoTargetEyeMask.Right:i32= 2
+
+pub struct TexGenMode {}
+pub const TexGenMode.CubeNormal:i32= 5
+pub const TexGenMode.CubeReflect:i32= 4
+pub const TexGenMode.EyeLinear:i32= 3
+pub const TexGenMode.None:i32= 0
+pub const TexGenMode.Object:i32= 2
+pub const TexGenMode.SphereMap:i32= 1
+
+pub struct TransparencySortMode {}
+pub const TransparencySortMode.CustomAxis:i32= 3
+pub const TransparencySortMode.Default:i32= 0
+pub const TransparencySortMode.Orthographic:i32= 2
+pub const TransparencySortMode.Perspective:i32= 1

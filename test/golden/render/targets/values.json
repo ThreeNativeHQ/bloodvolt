@@ -1,0 +1,7 @@
+{
+"target":[false,64,32,true],
+"textures":[true,true,true],
+"keywords":[true,1,true,true,true],
+"renderer":[0,false],
+"render":[123,true]
+}

@@ -167,6 +167,5 @@ fn renderSetFragment(r:RenderMaterial,s:RenderState) {
         } else {
             r.node.setFragmentNode(if r.mode==3 { s.transparent } else if r.mode==2 { s.fade } else if r.mode==1 { s.cutout } else { s.standard })
         }
-    }
-    if r.shader.id==3 { r.node.setFragmentNode(s.diffuse) }
+    } else if r.shader.id==3 { r.node.setFragmentNode(s.diffuse) }
 }

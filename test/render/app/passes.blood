@@ -1,0 +1,56 @@
+namespace rendercase
+@export("passes") pub fn passes() -> u64 {
+    let p=std.web.cells<f32>(25)
+    let s=Shader.Find("Standard")
+    let m=Material.new(s)
+    let light=UnityEngine.Rendering.ShaderTagId.new("LightMode")
+    let renderType=UnityEngine.Rendering.ShaderTagId.new("RenderType")
+    std.web.store<f32>(p,bit(s.FindPassTagValue(0,light).name=="ForwardBase"))
+    std.web.store<f32>(p+4,bit(s.FindSubshaderTagValue(0,renderType).name=="Opaque"))
+    std.web.store<f32>(p+8,bit(s.keywordSpace.FindKeyword("_EMISSION").isValid))
+    m.SetPropertyLock("_Color",true)
+    std.web.store<f32>(p+12,bit(m.IsPropertyLocked("_Color")))
+    m.SetPropertyLock("_Color",false)
+    let child=Material.new(s)
+    child.parent=m
+    child.color=Color.red
+    std.web.store<f32>(p+16,bit(child.isVariant))
+    std.web.store<f32>(p+20,bit(child.IsChildOf(m)))
+    std.web.store<f32>(p+24,bit(child.IsPropertyOverriden("_Color")))
+    std.web.store<UnityEngine.Color>(p+28,child.color)
+    child.ApplyPropertyOverride(m,"_Color",false)
+    std.web.store<UnityEngine.Color>(p+44,m.color)
+    child.color=Color.blue
+    child.RevertPropertyOverride("_Color")
+    std.web.store<UnityEngine.Color>(p+60,child.color)
+    child.color=Color.green
+    child.RevertAllPropertyOverrides()
+    std.web.store<UnityEngine.Color>(p+76,child.color)
+    let c=GameObject.new().AddComponent<Camera>()
+    c.enabled=false
+    c.aspect=1.5
+    c.targetTexture=RenderTexture.new(64,32,16)
+    let cube=GameObject.CreatePrimitive(PrimitiveType.Cube)
+    cube.transform.position=Vector3.forward*5.0f32
+    let r=cube.GetComponent<Renderer>()
+    let group=cube.AddComponent<LODGroup>()
+    group.SetLODs([LOD.new(0.5,[r])])
+    group.RecalculateBounds()
+    group.ForceLOD(0)
+    c.Render()
+    c.Render()
+    std.web.store<f32>(p+92,bit(r.isVisible))
+    std.web.store<f32>(p+96,c.previousViewProjectionMatrix.m00)
+    p
+}
+@export("passNames") pub fn passNames() -> u64 {
+    let s=Shader.Find("Standard")
+    let key=UnityEngine.Rendering.ShaderTagId.new("LightMode")
+    let tags:Vec<str> = []
+    for i:i32 in 0i32..s.passCount { tags.push(s.FindPassTagValue(i,key).name) }
+    let text=strings(tags)
+    let base=std.web.cells<u8>(text.len+4)
+    std.web.store<u32>(base,text.len.to_u32())
+    for i:u64 in 0..text.len { std.web.store<u8>(base+4+i,text.byte(i)) }
+    base
+}

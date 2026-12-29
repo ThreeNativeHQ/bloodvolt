@@ -1,0 +1,10 @@
+{
+"passNames":["FORWARDBASE","FORWARDADD","SHADOWCASTER","DEFERRED","META"],
+"tags":[false,true,true],
+"lock":true,
+"child":[true,true,true,[1,0,0,1]],
+"apply":[1,0,0,1],
+"revert":[1,0,0,1],
+"all":[1,0,0,1],
+"force":[true,1.2990380525588989]
+}

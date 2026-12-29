@@ -1,0 +1,105 @@
+namespace UnityEngine
+@derive(Copy) pub struct MaterialPropertyBlock { priv ptr:u64=0 }
+@derive(Copy) struct RenderEntry {
+    id:i32=0
+    kind:i32=0
+    array:u64=0
+    length:u64=0
+    scalar:f32=0.0
+    integer:i32=0
+    vector:Vector4=Vector4 {}
+    matrix:Matrix4x4=Matrix4x4 {}
+    texture:Texture=Texture {}
+}
+struct RenderBlock { items:Vec<RenderEntry> = [] }
+pub fn MaterialPropertyBlock.new() -> MaterialPropertyBlock {
+    MaterialPropertyBlock { ptr:std.web.Ref.new(RenderBlock {}).id() }
+}
+fn MaterialPropertyBlock.entries(b:MaterialPropertyBlock) -> std.web.Ref<RenderBlock> { std.web.Ref.from_id<RenderBlock>(b.ptr) }
+pub fn MaterialPropertyBlock.isEmpty(b:MaterialPropertyBlock) -> bool {
+    if b.ptr==0 { return true }
+    b.entries().edit { s => s.items.len()==0 }
+}
+pub fn MaterialPropertyBlock.Clear(b:MaterialPropertyBlock) { b.entries().edit { s => s.items.truncate(0) } }
+fn MaterialPropertyBlock.copyBlock(b:MaterialPropertyBlock,source:MaterialPropertyBlock) {
+    if source.ptr==b.ptr { return }
+    if source.ptr==0 { b.Clear(); return }
+    source.entries().edit { src =>
+        b.entries().edit { dest =>
+            for i:u64 in 0..src.items.len() {
+                let item=src.items[i]
+                if item.array!=0 {
+                    let stride=if item.kind==1 { 1u64 } else if item.kind==4 { 16u64 } else { 4u64 }
+                    let words=item.length*stride
+                    let reuse=i<dest.items.len() && dest.items[i].kind==item.kind && dest.items[i].length==item.length
+                    let ptr=if reuse { dest.items[i].array } else { std.web.cells<u32>(words) }
+                    for j:u64 in 0..words { std.web.store<u32>(ptr+j*4,std.web.load<u32>(item.array+j*4)) }
+                    item.array=ptr
+                }
+                if i<dest.items.len() { dest.items[i]=item } else { dest.items.push(item) }
+            }
+            dest.items.truncate(src.items.len())
+        }
+    }
+}
+fn MaterialPropertyBlock.put(b:MaterialPropertyBlock,item:RenderEntry) {
+    b.entries().edit { s =>
+        let found=false
+        for i:u64 in 0..s.items.len() {
+            if s.items[i].id==item.id { s.items[i]=item; found=true; break }
+        }
+        if !found { s.items.push(item) }
+    }
+}
+fn MaterialPropertyBlock.entry(b:MaterialPropertyBlock,id:i32) -> RenderEntry {
+    if b.ptr==0 { return RenderEntry {} }
+    b.entries().edit { s =>
+        let result=RenderEntry {}
+        for item in s.items { if item.id==id { result=item; break } }
+        result
+    }
+}
+pub fn MaterialPropertyBlock.HasProperty(b:MaterialPropertyBlock,name:str) -> bool { b.entry(Shader.PropertyToID(name)).kind!=0 }
+pub fn MaterialPropertyBlock.HasProperty__Int32(b:MaterialPropertyBlock,nameID:i32) -> bool { b.entry(nameID).kind!=0 }
+pub fn MaterialPropertyBlock.GetFloat(b:MaterialPropertyBlock,name:str) -> f32 { b.GetFloat__Int32(Shader.PropertyToID(name)) }
+pub fn MaterialPropertyBlock.GetFloat__Int32(b:MaterialPropertyBlock,nameID:i32) -> f32 { b.entry(nameID).scalar }
+pub fn MaterialPropertyBlock.SetFloat(b:MaterialPropertyBlock,name:str,value:f32) { b.SetFloat__Int32(Shader.PropertyToID(name),value) }
+pub fn MaterialPropertyBlock.SetFloat__Int32(b:MaterialPropertyBlock,nameID:i32,value:f32) { b.put(RenderEntry { id:nameID,kind:1,scalar:value }) }
+pub fn MaterialPropertyBlock.HasFloat(b:MaterialPropertyBlock,name:str) -> bool { b.HasFloat__Int32(Shader.PropertyToID(name)) }
+pub fn MaterialPropertyBlock.HasFloat__Int32(b:MaterialPropertyBlock,nameID:i32) -> bool { b.entry(nameID).kind==1 }
+pub fn MaterialPropertyBlock.GetInt(b:MaterialPropertyBlock,name:str) -> i32 { b.GetInt__Int32(Shader.PropertyToID(name)) }
+pub fn MaterialPropertyBlock.GetInt__Int32(b:MaterialPropertyBlock,nameID:i32) -> i32 { b.entry(nameID).scalar.to_i32() }
+pub fn MaterialPropertyBlock.SetInt(b:MaterialPropertyBlock,name:str,value:i32) { b.SetInt__Int32(Shader.PropertyToID(name),value) }
+pub fn MaterialPropertyBlock.SetInt__Int32(b:MaterialPropertyBlock,nameID:i32,value:i32) { b.put(RenderEntry { id:nameID,kind:1,scalar:value.to_f32() }) }
+pub fn MaterialPropertyBlock.GetInteger(b:MaterialPropertyBlock,name:str) -> i32 { b.GetInteger__Int32(Shader.PropertyToID(name)) }
+pub fn MaterialPropertyBlock.GetInteger__Int32(b:MaterialPropertyBlock,nameID:i32) -> i32 { b.entry(nameID).integer }
+pub fn MaterialPropertyBlock.SetInteger(b:MaterialPropertyBlock,name:str,value:i32) { b.SetInteger__Int32(Shader.PropertyToID(name),value) }
+pub fn MaterialPropertyBlock.SetInteger__Int32(b:MaterialPropertyBlock,nameID:i32,value:i32) { b.put(RenderEntry { id:nameID,kind:2,integer:value }) }
+pub fn MaterialPropertyBlock.HasInteger(b:MaterialPropertyBlock,name:str) -> bool { b.HasInteger__Int32(Shader.PropertyToID(name)) }
+pub fn MaterialPropertyBlock.HasInteger__Int32(b:MaterialPropertyBlock,nameID:i32) -> bool { b.entry(nameID).kind==2 }
+pub fn MaterialPropertyBlock.GetVector(b:MaterialPropertyBlock,name:str) -> Vector4 { b.GetVector__Int32(Shader.PropertyToID(name)) }
+pub fn MaterialPropertyBlock.GetVector__Int32(b:MaterialPropertyBlock,nameID:i32) -> Vector4 { b.entry(nameID).vector }
+pub fn MaterialPropertyBlock.SetVector(b:MaterialPropertyBlock,name:str,value:Vector4) { b.SetVector__Int32(Shader.PropertyToID(name),value) }
+pub fn MaterialPropertyBlock.SetVector__Int32(b:MaterialPropertyBlock,nameID:i32,value:Vector4) { b.put(RenderEntry { id:nameID,kind:3,vector:value }) }
+pub fn MaterialPropertyBlock.HasVector(b:MaterialPropertyBlock,name:str) -> bool { b.HasVector__Int32(Shader.PropertyToID(name)) }
+pub fn MaterialPropertyBlock.HasVector__Int32(b:MaterialPropertyBlock,nameID:i32) -> bool { b.entry(nameID).kind==3 }
+pub fn MaterialPropertyBlock.GetColor(b:MaterialPropertyBlock,name:str) -> Color { b.GetColor__Int32(Shader.PropertyToID(name)) }
+pub fn MaterialPropertyBlock.GetColor__Int32(b:MaterialPropertyBlock,nameID:i32) -> Color { Color.op_Implicit__Vector4(b.entry(nameID).vector) }
+pub fn MaterialPropertyBlock.SetColor(b:MaterialPropertyBlock,name:str,value:Color) { b.SetColor__Int32(Shader.PropertyToID(name),value) }
+pub fn MaterialPropertyBlock.SetColor__Int32(b:MaterialPropertyBlock,nameID:i32,value:Color) { b.put(RenderEntry { id:nameID,kind:3,vector:Color.op_Implicit(value) }) }
+pub fn MaterialPropertyBlock.HasColor(b:MaterialPropertyBlock,name:str) -> bool { b.HasColor__Int32(Shader.PropertyToID(name)) }
+pub fn MaterialPropertyBlock.HasColor__Int32(b:MaterialPropertyBlock,nameID:i32) -> bool { b.entry(nameID).kind==3 }
+pub fn MaterialPropertyBlock.GetMatrix(b:MaterialPropertyBlock,name:str) -> Matrix4x4 { b.GetMatrix__Int32(Shader.PropertyToID(name)) }
+pub fn MaterialPropertyBlock.GetMatrix__Int32(b:MaterialPropertyBlock,nameID:i32) -> Matrix4x4 { b.entry(nameID).matrix }
+pub fn MaterialPropertyBlock.SetMatrix(b:MaterialPropertyBlock,name:str,value:Matrix4x4) { b.SetMatrix__Int32(Shader.PropertyToID(name),value) }
+pub fn MaterialPropertyBlock.SetMatrix__Int32(b:MaterialPropertyBlock,nameID:i32,value:Matrix4x4) { b.put(RenderEntry { id:nameID,kind:4,matrix:value }) }
+pub fn MaterialPropertyBlock.HasMatrix(b:MaterialPropertyBlock,name:str) -> bool { b.HasMatrix__Int32(Shader.PropertyToID(name)) }
+pub fn MaterialPropertyBlock.HasMatrix__Int32(b:MaterialPropertyBlock,nameID:i32) -> bool { b.entry(nameID).kind==4 }
+pub fn MaterialPropertyBlock.GetTexture(b:MaterialPropertyBlock,name:str) -> Texture { b.GetTexture__Int32(Shader.PropertyToID(name)) }
+pub fn MaterialPropertyBlock.GetTexture__Int32(b:MaterialPropertyBlock,nameID:i32) -> Texture { b.entry(nameID).texture }
+pub fn MaterialPropertyBlock.SetTexture(b:MaterialPropertyBlock,name:str,value:Texture) { b.SetTexture__Int32(Shader.PropertyToID(name),value) }
+pub fn MaterialPropertyBlock.SetTexture__Int32(b:MaterialPropertyBlock,nameID:i32,value:Texture) { b.put(RenderEntry { id:nameID,kind:5,texture:value }) }
+pub fn MaterialPropertyBlock.HasTexture(b:MaterialPropertyBlock,name:str) -> bool { b.HasTexture__Int32(Shader.PropertyToID(name)) }
+pub fn MaterialPropertyBlock.HasTexture__Int32(b:MaterialPropertyBlock,nameID:i32) -> bool { b.entry(nameID).kind==5 }
+pub fn MaterialPropertyBlock.HasInt(b:MaterialPropertyBlock,name:str) -> bool { b.HasFloat(name) }
+pub fn MaterialPropertyBlock.HasInt__Int32(b:MaterialPropertyBlock,nameID:i32) -> bool { b.HasFloat__Int32(nameID) }

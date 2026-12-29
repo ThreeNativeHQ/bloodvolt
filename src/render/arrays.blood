@@ -1,0 +1,97 @@
+namespace UnityEngine
+fn Material.properties(m:Material) -> MaterialPropertyBlock {
+    let row=m.row()
+    if row.values.ptr==0 {
+        row.values=MaterialPropertyBlock.new()
+        m.save(row)
+    }
+    row.values
+}
+fn renderGlobals() -> MaterialPropertyBlock { renderState().edit { s => s.globals } }
+fn renderSetArray<T: std.Clone>(block:MaterialPropertyBlock,id:i32,kind:i32,values:[T]) {
+    if values.len==0 { return }
+    let item=block.entry(id)
+    if item.kind!=kind || item.array==0 {
+        item=RenderEntry { id,kind,array:std.web.cells<T>(values.len),length:values.len }
+        block.put(item)
+    }
+    for i:u64 in 0..std.num.min(item.length,values.len) {
+        std.web.store<T>(item.array+i*std.mem.size_of<T>(),values[i].clone())
+    }
+}
+fn renderGetArray<T>(block:MaterialPropertyBlock,id:i32,kind:i32) -> Vec<T> {
+    let item=block.entry(id)
+    let result:Vec<T> = []
+    if item.kind==kind {
+        for i:u64 in 0..item.length { result.push(std.web.load<T>(item.array+i*std.mem.size_of<T>())) }
+    }
+    result
+}
+pub fn MaterialPropertyBlock.SetFloatArray(b:MaterialPropertyBlock,name:str,values:[f32]) { renderSetArray<f32>(b,Shader.PropertyToID(name),1,values) }
+pub fn MaterialPropertyBlock.GetFloatArray(b:MaterialPropertyBlock,name:str) -> Vec<f32> { renderGetArray<f32>(b,Shader.PropertyToID(name),1) }
+pub fn MaterialPropertyBlock.GetFloatArray__String_List(b:MaterialPropertyBlock,name:str,mut values:Vec<f32>) { values=renderGetArray<f32>(b,Shader.PropertyToID(name),1) }
+pub fn MaterialPropertyBlock.SetFloatArray__Int32(b:MaterialPropertyBlock,nameID:i32,values:[f32]) { renderSetArray<f32>(b,nameID,1,values) }
+pub fn MaterialPropertyBlock.GetFloatArray__Int32(b:MaterialPropertyBlock,nameID:i32) -> Vec<f32> { renderGetArray<f32>(b,nameID,1) }
+pub fn MaterialPropertyBlock.GetFloatArray__Int32_List(b:MaterialPropertyBlock,nameID:i32,mut values:Vec<f32>) { values=renderGetArray<f32>(b,nameID,1) }
+pub fn MaterialPropertyBlock.SetVectorArray(b:MaterialPropertyBlock,name:str,values:[Vector4]) { renderSetArray<Vector4>(b,Shader.PropertyToID(name),3,values) }
+pub fn MaterialPropertyBlock.GetVectorArray(b:MaterialPropertyBlock,name:str) -> Vec<Vector4> { renderGetArray<Vector4>(b,Shader.PropertyToID(name),3) }
+pub fn MaterialPropertyBlock.GetVectorArray__String_List(b:MaterialPropertyBlock,name:str,mut values:Vec<Vector4>) { values=renderGetArray<Vector4>(b,Shader.PropertyToID(name),3) }
+pub fn MaterialPropertyBlock.SetVectorArray__Int32(b:MaterialPropertyBlock,nameID:i32,values:[Vector4]) { renderSetArray<Vector4>(b,nameID,3,values) }
+pub fn MaterialPropertyBlock.GetVectorArray__Int32(b:MaterialPropertyBlock,nameID:i32) -> Vec<Vector4> { renderGetArray<Vector4>(b,nameID,3) }
+pub fn MaterialPropertyBlock.GetVectorArray__Int32_List(b:MaterialPropertyBlock,nameID:i32,mut values:Vec<Vector4>) { values=renderGetArray<Vector4>(b,nameID,3) }
+pub fn MaterialPropertyBlock.SetMatrixArray(b:MaterialPropertyBlock,name:str,values:[Matrix4x4]) { renderSetArray<Matrix4x4>(b,Shader.PropertyToID(name),4,values) }
+pub fn MaterialPropertyBlock.GetMatrixArray(b:MaterialPropertyBlock,name:str) -> Vec<Matrix4x4> { renderGetArray<Matrix4x4>(b,Shader.PropertyToID(name),4) }
+pub fn MaterialPropertyBlock.GetMatrixArray__String_List(b:MaterialPropertyBlock,name:str,mut values:Vec<Matrix4x4>) { values=renderGetArray<Matrix4x4>(b,Shader.PropertyToID(name),4) }
+pub fn MaterialPropertyBlock.SetMatrixArray__Int32(b:MaterialPropertyBlock,nameID:i32,values:[Matrix4x4]) { renderSetArray<Matrix4x4>(b,nameID,4,values) }
+pub fn MaterialPropertyBlock.GetMatrixArray__Int32(b:MaterialPropertyBlock,nameID:i32) -> Vec<Matrix4x4> { renderGetArray<Matrix4x4>(b,nameID,4) }
+pub fn MaterialPropertyBlock.GetMatrixArray__Int32_List(b:MaterialPropertyBlock,nameID:i32,mut values:Vec<Matrix4x4>) { values=renderGetArray<Matrix4x4>(b,nameID,4) }
+pub fn Material.SetFloatArray(m:Material,name:str,values:[f32]) { renderSetArray<f32>(m.properties(),Shader.PropertyToID(name),1,values) }
+pub fn Material.GetFloatArray(m:Material,name:str) -> Vec<f32> { renderGetArray<f32>(m.properties(),Shader.PropertyToID(name),1) }
+pub fn Material.GetFloatArray__String_List(m:Material,name:str,mut values:Vec<f32>) { values=renderGetArray<f32>(m.properties(),Shader.PropertyToID(name),1) }
+pub fn Material.SetFloatArray__Int32(m:Material,nameID:i32,values:[f32]) { renderSetArray<f32>(m.properties(),nameID,1,values) }
+pub fn Material.GetFloatArray__Int32(m:Material,nameID:i32) -> Vec<f32> { renderGetArray<f32>(m.properties(),nameID,1) }
+pub fn Material.GetFloatArray__Int32_List(m:Material,nameID:i32,mut values:Vec<f32>) { values=renderGetArray<f32>(m.properties(),nameID,1) }
+pub fn Material.SetVectorArray(m:Material,name:str,values:[Vector4]) { renderSetArray<Vector4>(m.properties(),Shader.PropertyToID(name),3,values) }
+pub fn Material.GetVectorArray(m:Material,name:str) -> Vec<Vector4> { renderGetArray<Vector4>(m.properties(),Shader.PropertyToID(name),3) }
+pub fn Material.GetVectorArray__String_List(m:Material,name:str,mut values:Vec<Vector4>) { values=renderGetArray<Vector4>(m.properties(),Shader.PropertyToID(name),3) }
+pub fn Material.SetVectorArray__Int32(m:Material,nameID:i32,values:[Vector4]) { renderSetArray<Vector4>(m.properties(),nameID,3,values) }
+pub fn Material.GetVectorArray__Int32(m:Material,nameID:i32) -> Vec<Vector4> { renderGetArray<Vector4>(m.properties(),nameID,3) }
+pub fn Material.GetVectorArray__Int32_List(m:Material,nameID:i32,mut values:Vec<Vector4>) { values=renderGetArray<Vector4>(m.properties(),nameID,3) }
+pub fn Material.SetMatrixArray(m:Material,name:str,values:[Matrix4x4]) { renderSetArray<Matrix4x4>(m.properties(),Shader.PropertyToID(name),4,values) }
+pub fn Material.GetMatrixArray(m:Material,name:str) -> Vec<Matrix4x4> { renderGetArray<Matrix4x4>(m.properties(),Shader.PropertyToID(name),4) }
+pub fn Material.GetMatrixArray__String_List(m:Material,name:str,mut values:Vec<Matrix4x4>) { values=renderGetArray<Matrix4x4>(m.properties(),Shader.PropertyToID(name),4) }
+pub fn Material.SetMatrixArray__Int32(m:Material,nameID:i32,values:[Matrix4x4]) { renderSetArray<Matrix4x4>(m.properties(),nameID,4,values) }
+pub fn Material.GetMatrixArray__Int32(m:Material,nameID:i32) -> Vec<Matrix4x4> { renderGetArray<Matrix4x4>(m.properties(),nameID,4) }
+pub fn Material.GetMatrixArray__Int32_List(m:Material,nameID:i32,mut values:Vec<Matrix4x4>) { values=renderGetArray<Matrix4x4>(m.properties(),nameID,4) }
+pub fn Material.SetColorArray(m:Material,name:str,values:[Color]) { renderSetArray<Color>(m.properties(),Shader.PropertyToID(name),6,values) }
+pub fn Material.GetColorArray(m:Material,name:str) -> Vec<Color> { renderGetArray<Color>(m.properties(),Shader.PropertyToID(name),6) }
+pub fn Material.GetColorArray__String_List(m:Material,name:str,mut values:Vec<Color>) { values=renderGetArray<Color>(m.properties(),Shader.PropertyToID(name),6) }
+pub fn Material.SetColorArray__Int32(m:Material,nameID:i32,values:[Color]) { renderSetArray<Color>(m.properties(),nameID,6,values) }
+pub fn Material.GetColorArray__Int32(m:Material,nameID:i32) -> Vec<Color> { renderGetArray<Color>(m.properties(),nameID,6) }
+pub fn Material.GetColorArray__Int32_List(m:Material,nameID:i32,mut values:Vec<Color>) { values=renderGetArray<Color>(m.properties(),nameID,6) }
+pub fn Shader.SetGlobalFloatArray(name:str,values:[f32]) { renderSetArray<f32>(renderGlobals(),Shader.PropertyToID(name),1,values) }
+pub fn Shader.GetGlobalFloatArray(name:str) -> Vec<f32> { renderGetArray<f32>(renderGlobals(),Shader.PropertyToID(name),1) }
+pub fn Shader.GetGlobalFloatArray__String_List(name:str,mut values:Vec<f32>) { values=renderGetArray<f32>(renderGlobals(),Shader.PropertyToID(name),1) }
+pub fn Shader.SetGlobalFloatArray__Int32(nameID:i32,values:[f32]) { renderSetArray<f32>(renderGlobals(),nameID,1,values) }
+pub fn Shader.GetGlobalFloatArray__Int32(nameID:i32) -> Vec<f32> { renderGetArray<f32>(renderGlobals(),nameID,1) }
+pub fn Shader.GetGlobalFloatArray__Int32_List(nameID:i32,mut values:Vec<f32>) { values=renderGetArray<f32>(renderGlobals(),nameID,1) }
+pub fn Shader.SetGlobalVectorArray(name:str,values:[Vector4]) { renderSetArray<Vector4>(renderGlobals(),Shader.PropertyToID(name),3,values) }
+pub fn Shader.GetGlobalVectorArray(name:str) -> Vec<Vector4> { renderGetArray<Vector4>(renderGlobals(),Shader.PropertyToID(name),3) }
+pub fn Shader.GetGlobalVectorArray__String_List(name:str,mut values:Vec<Vector4>) { values=renderGetArray<Vector4>(renderGlobals(),Shader.PropertyToID(name),3) }
+pub fn Shader.SetGlobalVectorArray__Int32(nameID:i32,values:[Vector4]) { renderSetArray<Vector4>(renderGlobals(),nameID,3,values) }
+pub fn Shader.GetGlobalVectorArray__Int32(nameID:i32) -> Vec<Vector4> { renderGetArray<Vector4>(renderGlobals(),nameID,3) }
+pub fn Shader.GetGlobalVectorArray__Int32_List(nameID:i32,mut values:Vec<Vector4>) { values=renderGetArray<Vector4>(renderGlobals(),nameID,3) }
+pub fn Shader.SetGlobalMatrixArray(name:str,values:[Matrix4x4]) { renderSetArray<Matrix4x4>(renderGlobals(),Shader.PropertyToID(name),4,values) }
+pub fn Shader.GetGlobalMatrixArray(name:str) -> Vec<Matrix4x4> { renderGetArray<Matrix4x4>(renderGlobals(),Shader.PropertyToID(name),4) }
+pub fn Shader.GetGlobalMatrixArray__String_List(name:str,mut values:Vec<Matrix4x4>) { values=renderGetArray<Matrix4x4>(renderGlobals(),Shader.PropertyToID(name),4) }
+pub fn Shader.SetGlobalMatrixArray__Int32(nameID:i32,values:[Matrix4x4]) { renderSetArray<Matrix4x4>(renderGlobals(),nameID,4,values) }
+pub fn Shader.GetGlobalMatrixArray__Int32(nameID:i32) -> Vec<Matrix4x4> { renderGetArray<Matrix4x4>(renderGlobals(),nameID,4) }
+pub fn Shader.GetGlobalMatrixArray__Int32_List(nameID:i32,mut values:Vec<Matrix4x4>) { values=renderGetArray<Matrix4x4>(renderGlobals(),nameID,4) }
+pub fn Material.SetInteger(m:Material,name:str,value:i32) { m.properties().SetInteger(name,value) }
+pub fn Material.GetInteger(m:Material,name:str) -> i32 { m.properties().GetInteger(name) }
+pub fn Material.SetInteger__Int32(m:Material,nameID:i32,value:i32) { m.properties().SetInteger__Int32(nameID,value) }
+pub fn Material.GetInteger__Int32(m:Material,nameID:i32) -> i32 { m.properties().GetInteger__Int32(nameID) }
+pub fn Material.SetMatrix(m:Material,name:str,value:Matrix4x4) { m.properties().SetMatrix(name,value) }
+pub fn Material.GetMatrix(m:Material,name:str) -> Matrix4x4 { m.properties().GetMatrix(name) }
+pub fn Material.SetMatrix__Int32(m:Material,nameID:i32,value:Matrix4x4) { m.properties().SetMatrix__Int32(nameID,value) }
+pub fn Material.GetMatrix__Int32(m:Material,nameID:i32) -> Matrix4x4 { m.properties().GetMatrix__Int32(nameID) }

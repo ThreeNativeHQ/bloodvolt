@@ -1,0 +1,58 @@
+using UnityEngine;
+using System.Collections;
+using System.Collections.Generic;
+public static class Bindings {
+    public static IEnumerator Run(Oracle o) {
+        var cube=GameObject.CreatePrimitive(PrimitiveType.Cube);
+        var r=cube.GetComponent<Renderer>();
+        var a=new Material(Shader.Find("Standard"));
+        var b=new Material(a);
+        a.color=Color.red;
+        b.color=Color.blue;
+        var m=new Material(a);
+        m.Lerp(a,b,.25f);
+        o.Write("lerp",m.color);
+        m.CopyPropertiesFromMaterial(b);
+        o.Write("copy",m.color);
+        m.CopyMatchingPropertiesFromMaterial(a);
+        o.Write("match",m.color);
+        m.SetTextureScale("_MainTex",new Vector2(4,5));
+        m.SetTextureOffset("_MainTex",new Vector2(.1f,.2f));
+        m.shaderKeywords=new[]{"_EMISSION"};
+        o.Write("texture",m.mainTextureScale,m.mainTextureOffset,m.shaderKeywords.Length,m.GetTexturePropertyNameIDs().Length);
+        m.shader=Shader.Find("Unlit/Color");
+        o.Write("change",m.shader==Shader.Find("Unlit/Color"),m.color);
+        r.sharedMaterials=new[]{a,b};
+        var list=new List<Material>();
+        r.GetSharedMaterials(list);
+        o.Write("shared",r.sharedMaterials.Length,r.sharedMaterials[1]==b,list.Count,list[0]==a);
+        r.SetSharedMaterials(new List<Material>{b,a});
+        var own=r.materials;
+        r.GetMaterials(list);
+        o.Write("own",own.Length,own[0]!=b,own[1]!=a,list[0]==own[0],r.sharedMaterials[1]==own[1]);
+        r.SetMaterials(new List<Material>{a,b});
+        o.Write("set",r.sharedMaterial==a,r.sharedMaterials.Length);
+        var block=new MaterialPropertyBlock();
+        block.SetFloat("_Glossiness",.6f);
+        r.SetPropertyBlock(block,1);
+        block.Clear();
+        r.GetPropertyBlock(block,1);
+        o.Write("index",block.GetFloat("_Glossiness"),block.HasInt("_Glossiness"));
+        r.GetPropertyBlock(block,0);
+        o.Write("other",block.isEmpty);
+        r.probeAnchor=cube.transform;
+        r.lightProbeProxyVolumeOverride=cube;
+        cube.transform.position=Vector3.right;
+        o.Write("probes",r.probeAnchor==cube.transform,r.lightProbeProxyVolumeOverride==cube,r.localToWorldMatrix.m03,r.worldToLocalMatrix.m03,(int)r.rayTracingMode,r.rayTracingAccelerationStructureBuildFlagsOverride,(int)r.rayTracingAccelerationStructureBuildFlags);
+        var group=new GameObject().AddComponent<LODGroup>();
+        group.SetLODs(new[]{new LOD(.2f,new[]{r})});
+        group.ForceLOD(0);
+        o.Write("group",r.LODGroup==group,r.lodGroupMask,r.isLOD0,group.globalIlluminationLOD,r.enabled);
+        Shader.EnableKeyword("LANE_TEST");
+        o.Write("enable",Shader.IsKeywordEnabled("LANE_TEST"));
+        Shader.DisableKeyword("LANE_TEST");
+        o.Write("disable",Shader.IsKeywordEnabled("LANE_TEST"));
+        o.Write("shader",Shader.globalMaximumLOD,Shader.globalRenderPipeline=="",Shader.maximumChunksOverride);
+        yield break;
+    }
+}

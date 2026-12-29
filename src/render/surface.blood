@@ -7,12 +7,19 @@ namespace UnityEngine
     emission:Color=Color {}
     mode:i32=0
     queue:i32=2000
+    rawQueue:i32= -1
+    parent:Material=Material {}
+    doubleSided:bool=false
+    giFlags:i32=4
+    values:MaterialPropertyBlock=MaterialPropertyBlock {}
     cutoff:f32=0.5
     metallic:f32=0.0
     gloss:f32=0.5
     normalScale:f32=1.0
     occlusionStrength:f32=1.0
     main:Texture=Texture {}
+    mainOffset:Vector2=Vector2 {}
+    mainScale:Vector2=Vector2.one()
     normal:Texture=Texture {}
     occlusion:Texture=Texture {}
     emissive:Texture=Texture {}
@@ -22,7 +29,8 @@ fn Material.save(m:Material,row:RenderMaterial) { renderState().edit { s => s.ma
 pub fn Material.renderQueue(m:Material) -> i32 { m.row().queue }
 pub fn Material.setRenderQueue(m:Material,value:i32) {
     let row=m.row()
-    row.queue=if value<0 { if row.shader.id==4 || row.shader.id==6 { 3000 } else { 2000 } } else { value }
+    row.rawQueue=value
+    row.queue=if value<0 { row.shader.renderQueue() } else { value }
     m.save(row)
     renderState().edit { s => s.queueDirty=true }
 }
@@ -113,7 +121,7 @@ pub fn Material.GetFloat(m:Material,name:str) -> f32 {
     else if name=="_Cutoff" { r.cutoff }
     else if name=="_BumpScale" { r.normalScale }
     else if name=="_OcclusionStrength" { r.occlusionStrength }
-    else { 0.0 }
+    else { r.values.GetFloat(name) }
 }
 pub fn Material.SetFloat(m:Material,name:str,value:f32) {
     let r=m.row()
@@ -137,6 +145,9 @@ pub fn Material.SetFloat(m:Material,name:str,value:f32) {
     } else if name=="_OcclusionStrength" {
         r.occlusionStrength=value
         r.node.setAoMapIntensity(value.to_f64())
+    } else {
+        if r.values.ptr==0 { r.values=MaterialPropertyBlock.new() }
+        r.values.SetFloat(name,value)
     }
     m.save(r)
 }
@@ -165,5 +176,90 @@ fn renderQueues() {
             let m=r.sharedMaterial()
             if m.id!=0 { r.node().setRenderOrder(renderOrder(m,r.sortingOrder())) }
         }
+    }
+}
+pub fn Shader.isSupported(s:Shader) -> bool { s.id>=1 && s.id<=6 }
+pub fn Shader.renderQueue(s:Shader) -> i32 { if s.id==4 || s.id==6 { 3000 } else { 2000 } }
+pub fn Material.mainTextureOffset(m:Material) -> Vector2 { m.row().mainOffset }
+pub fn Material.mainTextureScale(m:Material) -> Vector2 { m.row().mainScale }
+pub fn Material.setMainTextureOffset(m:Material,value:Vector2) { let r=m.row(); r.mainOffset=value; m.save(r) }
+pub fn Material.setMainTextureScale(m:Material,value:Vector2) { let r=m.row(); r.mainScale=value; m.save(r) }
+pub fn Material.GetTextureOffset(m:Material,name:str) -> Vector2 { if name=="_MainTex" { m.mainTextureOffset() } else { Vector2 {} } }
+pub fn Material.GetTextureScale(m:Material,name:str) -> Vector2 { if name=="_MainTex" { m.mainTextureScale() } else { Vector2.one() } }
+pub fn Material.SetTextureOffset(m:Material,name:str,value:Vector2) { if name=="_MainTex" { m.setMainTextureOffset(value) } }
+pub fn Material.SetTextureScale(m:Material,name:str,value:Vector2) { if name=="_MainTex" { m.setMainTextureScale(value) } }
+pub fn Material.SetVector(m:Material,name:str,value:Vector4) { m.SetColor(name,Color.op_Implicit__Vector4(value)) }
+pub fn Material.GetVector(m:Material,name:str) -> Vector4 { Color.op_Implicit(m.GetColor(name)) }
+pub fn Material.SetInt(m:Material,name:str,value:i32) { m.SetFloat(name,value.to_f32()) }
+pub fn Material.GetInt(m:Material,name:str) -> i32 { m.GetFloat(name).to_i32() }
+fn Material.propertyKind(m:Material,name:str) -> i32 {
+    let s=m.shader()
+    s.GetPropertyType(s.FindPropertyIndex(name))
+}
+pub fn Material.HasColor(m:Material,name:str) -> bool { let k=m.propertyKind(name); k==0 || k==1 }
+pub fn Material.HasVector(m:Material,name:str) -> bool { m.HasColor(name) }
+pub fn Material.HasTexture(m:Material,name:str) -> bool { m.propertyKind(name)==4 }
+pub fn Material.HasFloat(m:Material,name:str) -> bool { let k=m.propertyKind(name); k==2 || k==3 }
+pub fn Material.HasInt(m:Material,name:str) -> bool { m.HasFloat(name) }
+pub fn Material.HasInteger(m:Material,name:str) -> bool { m.propertyKind(name)==5 }
+pub fn Material.HasMatrix(m:Material,name:str) -> bool { m.propertyKind(name)==6 }
+pub fn Material.HasProperty(m:Material,name:str) -> bool { m.shader().FindPropertyIndex(name)>=0 }
+pub fn Material.HasColor__Int32(m:Material,nameID:i32) -> bool { m.HasColor(Shader.PropertyIDToName(nameID)) }
+pub fn Material.HasVector__Int32(m:Material,nameID:i32) -> bool { m.HasVector(Shader.PropertyIDToName(nameID)) }
+pub fn Material.HasTexture__Int32(m:Material,nameID:i32) -> bool { m.HasTexture(Shader.PropertyIDToName(nameID)) }
+pub fn Material.HasFloat__Int32(m:Material,nameID:i32) -> bool { m.HasFloat(Shader.PropertyIDToName(nameID)) }
+pub fn Material.HasInt__Int32(m:Material,nameID:i32) -> bool { m.HasInt(Shader.PropertyIDToName(nameID)) }
+pub fn Material.HasInteger__Int32(m:Material,nameID:i32) -> bool { m.HasInteger(Shader.PropertyIDToName(nameID)) }
+pub fn Material.HasMatrix__Int32(m:Material,nameID:i32) -> bool { m.HasMatrix(Shader.PropertyIDToName(nameID)) }
+pub fn Material.HasProperty__Int32(m:Material,nameID:i32) -> bool { m.HasProperty(Shader.PropertyIDToName(nameID)) }
+pub fn Material.GetColor__Int32(m:Material,nameID:i32) -> Color { m.GetColor(Shader.PropertyIDToName(nameID)) }
+pub fn Material.SetColor__Int32(m:Material,nameID:i32,value:Color) { m.SetColor(Shader.PropertyIDToName(nameID),value) }
+pub fn Material.GetVector__Int32(m:Material,nameID:i32) -> Vector4 { m.GetVector(Shader.PropertyIDToName(nameID)) }
+pub fn Material.SetVector__Int32(m:Material,nameID:i32,value:Vector4) { m.SetVector(Shader.PropertyIDToName(nameID),value) }
+pub fn Material.GetTexture__Int32(m:Material,nameID:i32) -> Texture { m.GetTexture(Shader.PropertyIDToName(nameID)) }
+pub fn Material.SetTexture__Int32(m:Material,nameID:i32,value:Texture) { m.SetTexture(Shader.PropertyIDToName(nameID),value) }
+pub fn Material.GetFloat__Int32(m:Material,nameID:i32) -> f32 { m.GetFloat(Shader.PropertyIDToName(nameID)) }
+pub fn Material.SetFloat__Int32(m:Material,nameID:i32,value:f32) { m.SetFloat(Shader.PropertyIDToName(nameID),value) }
+pub fn Material.GetInt__Int32(m:Material,nameID:i32) -> i32 { m.GetInt(Shader.PropertyIDToName(nameID)) }
+pub fn Material.SetInt__Int32(m:Material,nameID:i32,value:i32) { m.SetInt(Shader.PropertyIDToName(nameID),value) }
+pub fn Material.GetTextureOffset__Int32(m:Material,nameID:i32) -> Vector2 { m.GetTextureOffset(Shader.PropertyIDToName(nameID)) }
+pub fn Material.SetTextureOffset__Int32(m:Material,nameID:i32,value:Vector2) { m.SetTextureOffset(Shader.PropertyIDToName(nameID),value) }
+pub fn Material.GetTextureScale__Int32(m:Material,nameID:i32) -> Vector2 { m.GetTextureScale(Shader.PropertyIDToName(nameID)) }
+pub fn Material.SetTextureScale__Int32(m:Material,nameID:i32,value:Vector2) { m.SetTextureScale(Shader.PropertyIDToName(nameID),value) }
+pub fn Material.GetTexturePropertyNameIDs(m:Material) -> Vec<i32> {
+    let ids:Vec<i32> = []
+    let names=m.GetTexturePropertyNames()
+    for name in names { ids.push(Shader.PropertyToID(name)) }
+    ids
+}
+pub fn Material.Lerp(m:Material,start:Material,end:Material,t:f32) {
+    m.setColor(Color.Lerp(start.color().linear(),end.color().linear(),t).gamma())
+    m.setMainTextureOffset(Vector2.Lerp(start.mainTextureOffset(),end.mainTextureOffset(),t))
+    m.setMainTextureScale(Vector2.Lerp(start.mainTextureScale(),end.mainTextureScale(),t))
+    if m.shader().id==2 {
+        for key in ["_Metallic","_Glossiness","_BumpScale","_OcclusionStrength","_Cutoff"] {
+            m.SetFloat(key,Mathf.Lerp(start.GetFloat(key),end.GetFloat(key),t))
+        }
+        m.SetColor("_EmissionColor",Color.Lerp(start.GetColor("_EmissionColor"),end.GetColor("_EmissionColor"),t))
+    }
+}
+pub fn Material.CopyMatchingPropertiesFromMaterial(m:Material,mat:Material) {
+    if m.shader().id==mat.shader().id { m.CopyPropertiesFromMaterial(mat); return }
+    if m.HasColor("_Color") && mat.HasColor("_Color") { m.setColor(mat.color()) }
+    if m.HasTexture("_MainTex") && mat.HasTexture("_MainTex") {
+        m.setMainTexture(mat.mainTexture())
+        m.setMainTextureOffset(mat.mainTextureOffset())
+        m.setMainTextureScale(mat.mainTextureScale())
+    }
+}
+pub fn Material.setShader(m:Material,value:Shader) {
+    if m.shader().id==value.id { return }
+    let replacement=Material.new(value)
+    replacement.CopyMatchingPropertiesFromMaterial(m)
+    m.save(replacement.row())
+    m.setShaderKeywords([])
+    for i:u64 in 0..componentCount(72) {
+        let r=Renderer { id:componentAt(72,i).id }
+        if r.sharedMaterial().id==m.id { r.apply(r.binding()) }
     }
 }

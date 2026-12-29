@@ -1,0 +1,77 @@
+namespace UnityEngine
+
+pub fn Camera.CalculateObliqueMatrix(c:Camera,clipPlane:Vector4) -> Matrix4x4 {
+    let p=c.projectionMatrix()
+    let corner=Vector4.new(Mathf.Sign(clipPlane.x),Mathf.Sign(clipPlane.y),1.0,1.0)
+    let q=Matrix4x4.op_Multiply__Vector4(p.inverse(),corner)
+    let scaled=Vector4.op_Multiply(clipPlane,2.0f32/Vector4.Dot(clipPlane,q))
+    let row=Vector4.op_Subtraction(scaled,p.GetRow(3))
+    p.SetRow(2,row)
+    p
+}
+pub fn Camera.scene(c:Camera) -> SceneManagement.Scene { c.settings().scene }
+pub fn Camera.setScene(c:Camera,value:SceneManagement.Scene) {
+    let s=c.settings()
+    s.scene=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.overrideSceneCullingMask(c:Camera) -> u64 { c.settings().sceneMask }
+pub fn Camera.setOverrideSceneCullingMask(c:Camera,value:u64) {
+    let s=c.settings()
+    s.sceneMask=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.isProcessingRenderRequest(c:Camera) -> bool { false }
+
+@derive(Copy) struct RenderEye {
+    projection:Matrix4x4
+    viewMatrix:Matrix4x4
+    customProjection:bool=false
+    customView:bool=false
+}
+fn Camera.eye(c:Camera,index:i32) -> u64 {
+    assert index==0 || index==1
+    let s=c.settings()
+    if s.stereo==0 {
+        let initial=RenderEye { projection:c.projectionMatrix(),viewMatrix:c.worldToCameraMatrix() }
+        s.stereo=std.web.cells<RenderEye>(2)
+        std.web.store<RenderEye>(s.stereo,initial)
+        std.web.store<RenderEye>(s.stereo+std.mem.size_of<RenderEye>(),initial)
+        std.web.store<RenderCamera>(c.data(),s)
+    }
+    s.stereo+index.to_u64()*std.mem.size_of<RenderEye>()
+}
+pub fn Camera.GetStereoViewMatrix(c:Camera,eye:i32) -> Matrix4x4 { std.web.load<RenderEye>(c.eye(eye)).viewMatrix }
+pub fn Camera.GetStereoProjectionMatrix(c:Camera,eye:i32) -> Matrix4x4 { std.web.load<RenderEye>(c.eye(eye)).projection }
+pub fn Camera.GetStereoNonJitteredProjectionMatrix(c:Camera,eye:i32) -> Matrix4x4 { c.GetStereoProjectionMatrix(eye) }
+pub fn Camera.SetStereoProjectionMatrix(c:Camera,eye:i32,matrix:Matrix4x4) {
+    let ptr=c.eye(eye)
+    let data=std.web.load<RenderEye>(ptr)
+    data.projection=matrix
+    data.customProjection=true
+    std.web.store<RenderEye>(ptr,data)
+}
+pub fn Camera.SetStereoViewMatrix(c:Camera,eye:i32,matrix:Matrix4x4) {
+    let ptr=c.eye(eye)
+    let data=std.web.load<RenderEye>(ptr)
+    data.viewMatrix=matrix
+    data.customView=true
+    std.web.store<RenderEye>(ptr,data)
+}
+// Unity retains the last matrices until a stereo device supplies another frame.
+pub fn Camera.ResetStereoViewMatrices(c:Camera) {
+    for i:i32 in 0i32..2i32 {
+        let ptr=c.eye(i)
+        let data=std.web.load<RenderEye>(ptr)
+        data.customView=false
+        std.web.store<RenderEye>(ptr,data)
+    }
+}
+pub fn Camera.ResetStereoProjectionMatrices(c:Camera) {
+    for i:i32 in 0i32..2i32 {
+        let ptr=c.eye(i)
+        let data=std.web.load<RenderEye>(ptr)
+        data.customProjection=false
+        std.web.store<RenderEye>(ptr,data)
+    }
+}

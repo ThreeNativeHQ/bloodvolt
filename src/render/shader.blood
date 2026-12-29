@@ -1,0 +1,265 @@
+namespace UnityEngine
+
+// Built-in property descriptors measured through the public Shader API in test/render/shaders.
+struct RenderProperty {
+    name:str
+    description:str
+    kind:i32
+    flags:i32=0
+    attribute:str=""
+    texture:str=""
+    limits:Vector2=Vector2 {}
+    scalar:f32=0.0
+    vector:Vector4=Vector4 {}
+}
+fn Shader.property(s:Shader,index:i32) -> RenderProperty {
+    if s.id==1 {
+        if index==0 { return RenderProperty { name:"_Color",description:"Main Color",kind:0,vector:Vector4.new(1.0,1.0,1.0,1.0) } }
+    }
+    if s.id==2 {
+        if index==0 { return RenderProperty { name:"_Color",description:"Color",kind:0,vector:Vector4.new(1.0,1.0,1.0,1.0) } }
+        if index==1 { return RenderProperty { name:"_MainTex",description:"Albedo",kind:4,texture:"white" } }
+        if index==2 { return RenderProperty { name:"_Cutoff",description:"Alpha Cutoff",kind:3,limits:Vector2.new(0.0,1.0),scalar:0.5 } }
+        if index==3 { return RenderProperty { name:"_Glossiness",description:"Smoothness",kind:3,limits:Vector2.new(0.0,1.0),scalar:0.5 } }
+        if index==4 { return RenderProperty { name:"_GlossMapScale",description:"Smoothness Scale",kind:3,limits:Vector2.new(0.0,1.0),scalar:1.0 } }
+        if index==5 { return RenderProperty { name:"_SmoothnessTextureChannel",description:"Smoothness texture channel",kind:2,attribute:"Enum(Metallic Alpha,0,Albedo Alpha,1)" } }
+        if index==6 { return RenderProperty { name:"_Metallic",description:"Metallic",kind:3,flags:32,limits:Vector2.new(0.0,1.0) } }
+        if index==7 { return RenderProperty { name:"_MetallicGlossMap",description:"Metallic",kind:4,texture:"white" } }
+        if index==8 { return RenderProperty { name:"_SpecularHighlights",description:"Specular Highlights",kind:2,attribute:"ToggleOff",scalar:1.0 } }
+        if index==9 { return RenderProperty { name:"_GlossyReflections",description:"Glossy Reflections",kind:2,attribute:"ToggleOff",scalar:1.0 } }
+        if index==10 { return RenderProperty { name:"_BumpScale",description:"Scale",kind:2,scalar:1.0 } }
+        if index==11 { return RenderProperty { name:"_BumpMap",description:"Normal Map",kind:4,flags:8,texture:"bump" } }
+        if index==12 { return RenderProperty { name:"_Parallax",description:"Height Scale",kind:3,limits:Vector2.new(0.005,0.08),scalar:0.02 } }
+        if index==13 { return RenderProperty { name:"_ParallaxMap",description:"Height Map",kind:4,texture:"black" } }
+        if index==14 { return RenderProperty { name:"_OcclusionStrength",description:"Strength",kind:3,limits:Vector2.new(0.0,1.0),scalar:1.0 } }
+        if index==15 { return RenderProperty { name:"_OcclusionMap",description:"Occlusion",kind:4,texture:"white" } }
+        if index==16 { return RenderProperty { name:"_EmissionColor",description:"Color",kind:0,vector:Vector4.new(0.0,0.0,0.0,1.0) } }
+        if index==17 { return RenderProperty { name:"_EmissionMap",description:"Emission",kind:4,texture:"white" } }
+        if index==18 { return RenderProperty { name:"_DetailMask",description:"Detail Mask",kind:4,texture:"white" } }
+        if index==19 { return RenderProperty { name:"_DetailAlbedoMap",description:"Detail Albedo x2",kind:4,texture:"grey" } }
+        if index==20 { return RenderProperty { name:"_DetailNormalMapScale",description:"Scale",kind:2,scalar:1.0 } }
+        if index==21 { return RenderProperty { name:"_DetailNormalMap",description:"Normal Map",kind:4,flags:8,texture:"bump" } }
+        if index==22 { return RenderProperty { name:"_UVSec",description:"UV Set for secondary textures",kind:2,attribute:"Enum(UV0,0,UV1,1)" } }
+        if index==23 { return RenderProperty { name:"_Mode",description:"__mode",kind:2,flags:1 } }
+        if index==24 { return RenderProperty { name:"_SrcBlend",description:"__src",kind:2,flags:1,scalar:1.0 } }
+        if index==25 { return RenderProperty { name:"_DstBlend",description:"__dst",kind:2,flags:1 } }
+        if index==26 { return RenderProperty { name:"_ZWrite",description:"__zw",kind:2,flags:1,scalar:1.0 } }
+    }
+    if s.id==3 {
+        if index==0 { return RenderProperty { name:"_Color",description:"Main Color",kind:0,vector:Vector4.new(1.0,1.0,1.0,1.0) } }
+        if index==1 { return RenderProperty { name:"_MainTex",description:"Base (RGB)",kind:4,texture:"white" } }
+    }
+    if s.id==4 {
+        if index==0 { return RenderProperty { name:"_MainTex",description:"Sprite Texture",kind:4,flags:2,texture:"white" } }
+        if index==1 { return RenderProperty { name:"_Color",description:"Tint",kind:0,vector:Vector4.new(1.0,1.0,1.0,1.0) } }
+        if index==2 { return RenderProperty { name:"PixelSnap",description:"Pixel snap",kind:2,attribute:"MaterialToggle" } }
+        if index==3 { return RenderProperty { name:"_RendererColor",description:"RendererColor",kind:0,flags:1,vector:Vector4.new(1.0,1.0,1.0,1.0) } }
+        if index==4 { return RenderProperty { name:"_Flip",description:"Flip",kind:1,flags:1,vector:Vector4.new(1.0,1.0,1.0,1.0) } }
+        if index==5 { return RenderProperty { name:"_AlphaTex",description:"External Alpha",kind:4,flags:2,texture:"white" } }
+        if index==6 { return RenderProperty { name:"_EnableExternalAlpha",description:"Enable External Alpha",kind:2,flags:2 } }
+    }
+    if s.id==5 {
+        if index==0 { return RenderProperty { name:"_MainTex",description:"Base (RGB)",kind:4,texture:"white" } }
+    }
+    if s.id==6 {
+        if index==0 { return RenderProperty { name:"_MainTex",description:"Base (RGB) Trans (A)",kind:4,texture:"white" } }
+    }
+    RenderProperty { name:"",description:"",kind: -1 }
+}
+pub fn Shader.GetPropertyCount(s:Shader) -> i32 { match s.id { 1 => 1, 2 => 27, 3 => 2, 4 => 7, 5 => 1, 6 => 1, _ => 0 } }
+pub fn Shader.passCount(s:Shader) -> i32 { match s.id { 1 => 1, 2 => 5, 3 => 4, 4 => 1, 5 => 1, 6 => 1, _ => 0 } }
+pub fn Shader.subshaderCount(s:Shader) -> i32 { match s.id { 1 => 1, 2 => 3, 3 => 2, 4 => 1, 5 => 1, 6 => 1, _ => 0 } }
+pub fn Shader.GetPropertyName(s:Shader,propertyIndex:i32) -> str { s.property(propertyIndex).name }
+pub fn Shader.GetPropertyDescription(s:Shader,propertyIndex:i32) -> str { s.property(propertyIndex).description }
+pub fn Shader.GetPropertyFlags(s:Shader,propertyIndex:i32) -> i32 { s.property(propertyIndex).flags }
+pub fn Shader.GetPropertyType(s:Shader,propertyIndex:i32) -> i32 { s.property(propertyIndex).kind }
+pub fn Shader.GetPropertyRangeLimits(s:Shader,propertyIndex:i32) -> Vector2 { s.property(propertyIndex).limits }
+pub fn Shader.GetPropertyTextureDefaultName(s:Shader,propertyIndex:i32) -> str { s.property(propertyIndex).texture }
+pub fn Shader.GetPropertyDefaultFloatValue(s:Shader,propertyIndex:i32) -> f32 { s.property(propertyIndex).scalar }
+pub fn Shader.GetPropertyDefaultVectorValue(s:Shader,propertyIndex:i32) -> Vector4 { s.property(propertyIndex).vector }
+pub fn Material.GetTexturePropertyNames(m:Material) -> Vec<str> {
+    let names:Vec<str> = []
+    let shader=m.shader()
+    if shader.id==2 { names.push("_MainTex"); names.push("_BumpMap"); names.push("_DetailNormalMap"); names.push("_EmissionMap"); names.push("_MetallicGlossMap"); names.push("_ParallaxMap"); names.push("_OcclusionMap"); names.push("_DetailMask"); names.push("_DetailAlbedoMap") }
+    if shader.id==3 { names.push("_MainTex") }
+    if shader.id==4 { names.push("_MainTex"); names.push("_AlphaTex") }
+    if shader.id==5 { names.push("_MainTex") }
+    if shader.id==6 { names.push("_MainTex") }
+    names
+}
+pub fn Shader.GetPropertyTextureDimension(s:Shader,propertyIndex:i32) -> i32 { if s.GetPropertyType(propertyIndex)==4 { 2 } else { 0 } }
+pub fn Shader.GetPropertyAttributes(s:Shader,propertyIndex:i32) -> Vec<str> {
+    let attrs:Vec<str> = []
+    let p=s.property(propertyIndex)
+    if p.attribute!="" { attrs.push(p.attribute.clone()) }
+    attrs
+}
+pub fn Shader.GetPropertyNameId(s:Shader,propertyIndex:i32) -> i32 { Shader.PropertyToID(s.GetPropertyName(propertyIndex)) }
+pub fn Shader.FindPropertyIndex(s:Shader,propertyName:str) -> i32 {
+    for i:i32 in 0i32..s.GetPropertyCount() { if s.GetPropertyName(i)==propertyName { return i } }
+    -1
+}
+pub fn Shader.GetPassCountInSubshader(s:Shader,subshaderIndex:i32) -> i32 {
+    if subshaderIndex<0 || subshaderIndex>=s.subshaderCount() { 0 } else { s.passCount()-subshaderIndex }
+}
+pub fn Shader.maximumLOD(s:Shader) -> i32 { renderState().edit { state => state.maxLOD[s.id] } }
+pub fn Shader.setMaximumLOD(s:Shader,value:i32) { renderState().edit { state => state.maxLOD[s.id]=value } }
+pub fn Material.passCount(m:Material) -> i32 { m.shader().passCount() }
+pub fn Material.GetPassName(m:Material,pass:i32) -> str {
+    let s=m.shader()
+    if s.id==2 { match pass { 0 => "FORWARD", 1 => "FORWARD_DELTA", 2 => "ShadowCaster", 3 => "DEFERRED", 4 => "META", _ => "" } }
+    else if s.id==3 { match pass { 0 => "FORWARD", 1 => "FORWARD", 2 => "DEFERRED", 3 => "Meta", _ => "" } }
+    else if pass==0 { "<Unnamed Pass 0>" } else { "" }
+}
+pub fn Material.FindPass(m:Material,passName:str) -> i32 {
+    for i:i32 in 0i32..m.passCount() { if m.GetPassName(i)==passName { return i } }
+    -1
+}
+pub fn Material.GetTag(m:Material,tag:str,searchFallbacks:bool,defaultValue:str="") -> str {
+    let custom=m.renderTag(tag)
+    if custom!="" { return custom }
+    if tag=="RenderType" {
+        if m.renderQueue()==2450 { "TransparentCutout" } else if m.renderQueue()>=3000 { "Transparent" } else { "Opaque" }
+    } else { defaultValue.clone() }
+}
+pub fn Material.rawRenderQueue(m:Material) -> i32 { m.row().rawQueue }
+pub fn Material.isVariant(m:Material) -> bool { m.row().parent.id!=0 }
+pub fn Material.parent(m:Material) -> Material { m.row().parent }
+pub fn Material.setParent(m:Material,value:Material) {
+    if value.id==m.id || (value.id!=0 && value.IsChildOf(m)) { return }
+    if value.id!=0 { m.CopyPropertiesFromMaterial(value) }
+    let r=m.row()
+    r.parent=value
+    m.save(r)
+}
+pub fn Material.doubleSidedGI(m:Material) -> bool { m.row().doubleSided }
+pub fn Material.setDoubleSidedGI(m:Material,value:bool) { let r=m.row(); r.doubleSided=value; m.save(r) }
+pub fn Material.globalIlluminationFlags(m:Material) -> i32 { m.row().giFlags }
+pub fn Material.setGlobalIlluminationFlags(m:Material,value:i32) { let r=m.row(); r.giFlags=value; m.save(r) }
+struct RenderTag { name:str, value:str }
+fn Material.renderTag(m:Material,tag:str) -> str {
+    renderState().edit { s =>
+        let result=""
+        for item in s.tags[m.id-1] { if item.name==tag { result=item.value.clone(); break } }
+        result
+    }
+}
+pub fn Material.SetOverrideTag(m:Material,tag:str,val:str) {
+    renderState().edit { s =>
+        let row=m.id-1
+        let found=false
+        for i:u64 in 0..s.tags[row].len() {
+            if s.tags[row][i].name==tag { s.tags[row][i].value=val.clone(); found=true; break }
+        }
+        if !found { s.tags[row].push(RenderTag { name:tag.clone(),value:val.clone() }) }
+    }
+}
+pub fn Material.SetShaderPassEnabled(m:Material,passName:str,enabled:bool) {
+    m.SetOverrideTag("pass:$passName",if enabled { "" } else { "off" })
+}
+pub fn Material.GetShaderPassEnabled(m:Material,passName:str) -> bool { m.renderTag("pass:$passName")!="off" }
+// The six built-ins have no virtual texture stacks or buffer properties.
+pub fn Shader.GetDependency(s:Shader,name:str) -> Shader { Shader {} }
+pub fn Shader.FindTextureStack(s:Shader,propertyIndex:i32,mut stackName:str,mut layerIndex:i32) -> bool {
+    stackName=""
+    layerIndex= -1
+    false
+}
+pub fn Material.HasBuffer(m:Material,name:str) -> bool { false }
+pub fn Material.HasConstantBuffer(m:Material,name:str) -> bool { false }
+pub fn MaterialPropertyBlock.HasBuffer(b:MaterialPropertyBlock,name:str) -> bool { false }
+pub fn MaterialPropertyBlock.HasConstantBuffer(b:MaterialPropertyBlock,name:str) -> bool { false }
+pub fn Material.IsChildOf(m:Material,ancestor:Material) -> bool {
+    let parent=m.parent()
+    while parent.id!=0 {
+        if parent.id==ancestor.id { return true }
+        parent=parent.parent()
+    }
+    false
+}
+pub fn Material.SetPropertyLock(m:Material,name:str,value:bool) { m.SetOverrideTag("lock:$name",if value { "1" } else { "" }) }
+pub fn Material.IsPropertyLocked(m:Material,name:str) -> bool { m.renderTag("lock:$name")=="1" }
+pub fn Material.IsPropertyLockedByAncestor(m:Material,name:str) -> bool {
+    let parent=m.parent()
+    while parent.id!=0 {
+        if parent.IsPropertyLocked(name) { return true }
+        parent=parent.parent()
+    }
+    false
+}
+pub fn Material.IsPropertyOverriden(m:Material,name:str) -> bool {
+    if !m.isVariant() { return false }
+    let parent=m.parent()
+    if m.HasColor(name) { return !Color.op_Equality(m.GetColor(name),parent.GetColor(name)) }
+    if m.HasTexture(name) { return m.GetTexture(name).id!=parent.GetTexture(name).id }
+    m.GetFloat(name)!=parent.GetFloat(name)
+}
+pub fn Material.RevertAllPropertyOverrides(m:Material) { if m.isVariant() { m.CopyPropertiesFromMaterial(m.parent()) } }
+pub fn Material.RevertPropertyOverride(m:Material,name:str) {
+    if !m.isVariant() { return }
+    let parent=m.parent()
+    if m.HasColor(name) { m.SetColor(name,parent.GetColor(name)) }
+    else if m.HasTexture(name) { m.SetTexture(name,parent.GetTexture(name)) }
+    else { m.SetFloat(name,parent.GetFloat(name)) }
+}
+pub fn Material.ApplyPropertyOverride(m:Material,destination:Material,name:str,recordUndo:bool=true) {
+    if m.HasColor(name) { destination.SetColor(name,m.GetColor(name)) }
+    else if m.HasTexture(name) { destination.SetTexture(name,m.GetTexture(name)) }
+    else { destination.SetFloat(name,m.GetFloat(name)) }
+}
+pub fn Material.GetPropertyNames(m:Material,type:i32) -> Vec<str> {
+    if type==MaterialPropertyType.Texture { return m.GetTexturePropertyNames() }
+    let s=m.shader()
+    let names:Vec<str> = []
+    if s.id==2 && type==MaterialPropertyType.Float {
+        for key in ["_Cutoff","_SrcBlend","_DstBlend","_ZWrite","_Glossiness","_GlossMapScale","_SmoothnessTextureChannel","_Metallic","_SpecularHighlights","_GlossyReflections","_BumpScale","_Parallax","_OcclusionStrength","_DetailNormalMapScale","_UVSec","_Mode"] { names.push(key.clone()) }
+        return names
+    }
+    if s.id==2 && type==MaterialPropertyType.Vector {
+        for key in ["_Color","_MainTex_TexelSize","_MainTex_ST","_MainTex_HDR","_EmissionColor"] { names.push(key.clone()) }
+    }
+    for i:i32 in 0i32..s.GetPropertyCount() {
+        let key=s.GetPropertyName(i)
+        if type==MaterialPropertyType.Float && m.HasFloat(key) { names.push(key.clone()) }
+        if type==MaterialPropertyType.Vector {
+            if s.id!=2 && m.HasVector(key) { names.push(key.clone()) }
+            if m.HasTexture(key) && (s.id!=2 || key!="_MainTex") {
+                names.push("${key}_ST")
+                names.push("${key}_TexelSize")
+                names.push("${key}_HDR")
+            }
+        }
+    }
+    names
+}
+pub fn Material.GetTexturePropertyNames__StringList(m:Material,mut outNames:Vec<str>) { outNames=m.GetTexturePropertyNames() }
+pub fn Material.GetTexturePropertyNameIDs__Int32List(m:Material,mut outNames:Vec<i32>) { outNames=m.GetTexturePropertyNameIDs() }
+pub fn Material.ApplyPropertyOverride__Material_Int32(m:Material,destination:Material,nameID:i32,recordUndo:bool=true) {
+    m.ApplyPropertyOverride(destination,Shader.PropertyIDToName(nameID),recordUndo)
+}
+pub fn Material.SetPropertyLock__Int32(m:Material,nameID:i32,value:bool) { m.SetPropertyLock(Shader.PropertyIDToName(nameID),value) }
+pub fn Material.RevertPropertyOverride__Int32(m:Material,nameID:i32) { m.RevertPropertyOverride(Shader.PropertyIDToName(nameID)) }
+pub fn Material.HasBuffer__Int32(m:Material,nameID:i32) -> bool { m.HasBuffer(Shader.PropertyIDToName(nameID)) }
+pub fn Material.HasConstantBuffer__Int32(m:Material,nameID:i32) -> bool { m.HasConstantBuffer(Shader.PropertyIDToName(nameID)) }
+pub fn Material.IsPropertyLocked__Int32(m:Material,nameID:i32) -> bool { m.IsPropertyLocked(Shader.PropertyIDToName(nameID)) }
+pub fn Material.IsPropertyLockedByAncestor__Int32(m:Material,nameID:i32) -> bool { m.IsPropertyLockedByAncestor(Shader.PropertyIDToName(nameID)) }
+pub fn Material.IsPropertyOverriden__Int32(m:Material,nameID:i32) -> bool { m.IsPropertyOverriden(Shader.PropertyIDToName(nameID)) }
+pub fn MaterialPropertyBlock.HasBuffer__Int32(m:MaterialPropertyBlock,nameID:i32) -> bool { m.HasBuffer(Shader.PropertyIDToName(nameID)) }
+pub fn MaterialPropertyBlock.HasConstantBuffer__Int32(m:MaterialPropertyBlock,nameID:i32) -> bool { m.HasConstantBuffer(Shader.PropertyIDToName(nameID)) }
+pub fn Shader.keywordSpace(s:Shader) -> Rendering.LocalKeywordSpace { Rendering.LocalKeywordSpace { shader:s } }
+pub fn Shader.FindPassTagValue(s:Shader,passIndex:i32,tagName:Rendering.ShaderTagId) -> Rendering.ShaderTagId {
+    s.FindPassTagValue__Int32_Int32_ShaderTagId(0,passIndex,tagName)
+}
+pub fn Shader.FindPassTagValue__Int32_Int32_ShaderTagId(s:Shader,subshaderIndex:i32,passIndex:i32,tagName:Rendering.ShaderTagId) -> Rendering.ShaderTagId {
+    if tagName.name()!="LightMode" || passIndex<0 || passIndex>=s.GetPassCountInSubshader(subshaderIndex) { return Rendering.ShaderTagId {} }
+    if s.id!=2 && s.id!=3 { return Rendering.ShaderTagId {} }
+    let count=s.GetPassCountInSubshader(subshaderIndex)
+    let name=if passIndex==0 { "FORWARDBASE" } else if passIndex==1 { "FORWARDADD" }
+        else if passIndex==count-1 { "META" } else if s.id==2 && passIndex==2 { "SHADOWCASTER" } else { "DEFERRED" }
+    Rendering.ShaderTagId.new(name)
+}
+pub fn Shader.FindSubshaderTagValue(s:Shader,subshaderIndex:i32,tagName:Rendering.ShaderTagId) -> Rendering.ShaderTagId {
+    if subshaderIndex<0 || subshaderIndex>=s.subshaderCount() { return Rendering.ShaderTagId {} }
+    if tagName.name()=="RenderType" { return Rendering.ShaderTagId.new(if s.renderQueue()==3000 { "Transparent" } else { "Opaque" }) }
+    Rendering.ShaderTagId {}
+}

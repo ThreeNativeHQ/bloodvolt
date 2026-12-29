@@ -1,0 +1,119 @@
+namespace UnityEngine
+
+pub fn Shader.PropertyToID(name:str) -> i32 {
+    renderState().edit { s =>
+        let id=0i32
+        for i:u64 in 0..s.propertyNames.len() {
+            if s.propertyNames[i]==name { id=(i+1).to_i32(); break }
+        }
+        if id==0 {
+            s.propertyNames.push(name.clone())
+            id=s.propertyNames.len().to_i32()
+        }
+        id
+    }
+}
+pub fn Shader.PropertyIDToName(id:i32) -> str {
+    renderState().edit { s => if id>0 && id.to_u64()<=s.propertyNames.len() { s.propertyNames[id.to_u64()-1].clone() } else { "" } }
+}
+pub fn Shader.TryConvertPropertyIDToName(propertyID:i32,mut name:str) -> bool {
+    name=Shader.PropertyIDToName(propertyID)
+    name!=""
+}
+pub fn Shader.GetGlobalFloat(name:str) -> f32 { renderGlobals().GetFloat(name) }
+pub fn Shader.SetGlobalFloat(name:str,value:f32) { renderGlobals().SetFloat(name,value) }
+pub fn Shader.GetGlobalFloat__Int32(nameID:i32) -> f32 { renderGlobals().GetFloat__Int32(nameID) }
+pub fn Shader.SetGlobalFloat__Int32(nameID:i32,value:f32) { renderGlobals().SetFloat__Int32(nameID,value) }
+pub fn Shader.GetGlobalInt(name:str) -> i32 { renderGlobals().GetInt(name) }
+pub fn Shader.SetGlobalInt(name:str,value:i32) { renderGlobals().SetInt(name,value) }
+pub fn Shader.GetGlobalInt__Int32(nameID:i32) -> i32 { renderGlobals().GetInt__Int32(nameID) }
+pub fn Shader.SetGlobalInt__Int32(nameID:i32,value:i32) { renderGlobals().SetInt__Int32(nameID,value) }
+pub fn Shader.GetGlobalInteger(name:str) -> i32 { renderGlobals().GetInteger(name) }
+pub fn Shader.SetGlobalInteger(name:str,value:i32) { renderGlobals().SetInteger(name,value) }
+pub fn Shader.GetGlobalInteger__Int32(nameID:i32) -> i32 { renderGlobals().GetInteger__Int32(nameID) }
+pub fn Shader.SetGlobalInteger__Int32(nameID:i32,value:i32) { renderGlobals().SetInteger__Int32(nameID,value) }
+pub fn Shader.GetGlobalVector(name:str) -> Vector4 { renderGlobals().GetVector(name) }
+pub fn Shader.SetGlobalVector(name:str,value:Vector4) { renderGlobals().SetVector(name,value) }
+pub fn Shader.GetGlobalVector__Int32(nameID:i32) -> Vector4 { renderGlobals().GetVector__Int32(nameID) }
+pub fn Shader.SetGlobalVector__Int32(nameID:i32,value:Vector4) { renderGlobals().SetVector__Int32(nameID,value) }
+pub fn Shader.GetGlobalMatrix(name:str) -> Matrix4x4 { renderGlobals().GetMatrix(name) }
+pub fn Shader.SetGlobalMatrix(name:str,value:Matrix4x4) { renderGlobals().SetMatrix(name,value) }
+pub fn Shader.GetGlobalMatrix__Int32(nameID:i32) -> Matrix4x4 { renderGlobals().GetMatrix__Int32(nameID) }
+pub fn Shader.SetGlobalMatrix__Int32(nameID:i32,value:Matrix4x4) { renderGlobals().SetMatrix__Int32(nameID,value) }
+pub fn Shader.GetGlobalTexture(name:str) -> Texture { renderGlobals().GetTexture(name) }
+pub fn Shader.SetGlobalTexture(name:str,value:Texture) { renderGlobals().SetTexture(name,value) }
+pub fn Shader.GetGlobalTexture__Int32(nameID:i32) -> Texture { renderGlobals().GetTexture__Int32(nameID) }
+pub fn Shader.SetGlobalTexture__Int32(nameID:i32,value:Texture) { renderGlobals().SetTexture__Int32(nameID,value) }
+pub fn Shader.GetGlobalColor(name:str) -> Color { renderGlobals().GetColor(name) }
+pub fn Shader.SetGlobalColor(name:str,value:Color) { renderGlobals().SetColor(name,value) }
+pub fn Shader.GetGlobalColor__Int32(nameID:i32) -> Color { renderGlobals().GetColor__Int32(nameID) }
+pub fn Shader.SetGlobalColor__Int32(nameID:i32,value:Color) { renderGlobals().SetColor__Int32(nameID,value) }
+pub fn RenderTexture.SetGlobalShaderProperty(t:RenderTexture,propertyName:str) {
+    if t.IsCreated() { Shader.SetGlobalTexture(propertyName,Texture { id:t.id }) }
+}
+pub fn Shader.globalMaximumLOD() -> i32 { renderState().edit { s => s.maxLOD[0] } }
+pub fn Shader.setGlobalMaximumLOD(value:i32) { renderState().edit { s => s.maxLOD[0]=value } }
+pub fn Shader.maximumChunksOverride() -> i32 { renderState().edit { s => s.maxChunks } }
+pub fn Shader.setMaximumChunksOverride(value:i32) { renderState().edit { s => s.maxChunks=value } }
+pub fn Shader.globalRenderPipeline() -> str { renderState().edit { s => s.pipeline.clone() } }
+pub fn Shader.setGlobalRenderPipeline(value:str) { renderState().edit { s => s.pipeline=value.clone() } }
+pub fn Shader.IsKeywordEnabled(keyword:str) -> bool {
+    renderState().edit { s =>
+        let found=false
+        for k in s.globalKeywords { if k==keyword { found=true; break } }
+        found
+    }
+}
+pub fn Shader.EnableKeyword(keyword:str) {
+    let _=Rendering.GlobalKeyword.Create(keyword)
+    if !Shader.IsKeywordEnabled(keyword) { renderState().edit { s => s.globalKeywords.push(keyword.clone()) } }
+}
+pub fn Shader.DisableKeyword(keyword:str) {
+    renderState().edit { s =>
+        for i:u64 in 0..s.globalKeywords.len() {
+            if s.globalKeywords[i]==keyword { let _=s.globalKeywords.remove(i) ?? ""; break }
+        }
+    }
+}
+pub fn Shader.EnableKeyword__GlobalKeyword(keyword:Rendering.GlobalKeyword) { Shader.EnableKeyword(keyword.name()) }
+pub fn Shader.DisableKeyword__GlobalKeyword(keyword:Rendering.GlobalKeyword) { Shader.DisableKeyword(keyword.name()) }
+pub fn Shader.IsKeywordEnabled__GlobalKeyword(keyword:Rendering.GlobalKeyword) -> bool { Shader.IsKeywordEnabled(keyword.name()) }
+pub fn Shader.SetKeyword(keyword:Rendering.GlobalKeyword,value:bool) {
+    if value { Shader.EnableKeyword(keyword.name()) } else { Shader.DisableKeyword(keyword.name()) }
+}
+pub fn Shader.enabledGlobalKeywords() -> Vec<Rendering.GlobalKeyword> {
+    let names=renderState().edit { s => s.globalKeywords.clone() }
+    let result:Vec<Rendering.GlobalKeyword> = []
+    for name in names { result.push(Rendering.GlobalKeyword.new(name)) }
+    result
+}
+pub fn Material.EnableKeyword__LocalKeyword(m:Material,keyword:Rendering.LocalKeyword) {
+    if m.shader().id==keyword.shader.id { m.EnableKeyword(keyword.name()) }
+}
+pub fn Material.DisableKeyword__LocalKeyword(m:Material,keyword:Rendering.LocalKeyword) {
+    if m.shader().id==keyword.shader.id { m.DisableKeyword(keyword.name()) }
+}
+pub fn Material.IsKeywordEnabled__LocalKeyword(m:Material,keyword:Rendering.LocalKeyword) -> bool {
+    m.shader().id==keyword.shader.id && m.IsKeywordEnabled(keyword.name())
+}
+pub fn Material.SetKeyword(m:Material,keyword:Rendering.LocalKeyword,value:bool) {
+    if value { m.EnableKeyword__LocalKeyword(keyword) } else { m.DisableKeyword__LocalKeyword(keyword) }
+}
+pub fn Material.enabledKeywords(m:Material) -> Vec<Rendering.LocalKeyword> {
+    let result:Vec<Rendering.LocalKeyword> = []
+    let names=m.shaderKeywords()
+    for name in names { result.push(Rendering.LocalKeyword.new(m.shader(),name)) }
+    result
+}
+pub fn Material.setEnabledKeywords(m:Material,value:[Rendering.LocalKeyword]) {
+    m.setShaderKeywords([])
+    for k in value { m.EnableKeyword__LocalKeyword(k) }
+}
+pub fn renderRegisterKeyword(key:Rendering.GlobalKeyword) {
+    renderState().edit { s =>
+        let exists=false
+        for k in s.knownKeywords { if k.id==key.id { exists=true; break } }
+        if !exists { s.knownKeywords.push(key) }
+    }
+}
+pub fn Shader.globalKeywords() -> Vec<Rendering.GlobalKeyword> { renderState().edit { s => s.knownKeywords.clone() } }

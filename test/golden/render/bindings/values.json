@@ -1,0 +1,17 @@
+{
+"lerp":[0.8808249831199646,0,0.53709870576858521,1],
+"copy":[0,0,1,1],
+"match":[1,0,0,1],
+"texture":[[4,5],[0.10000000149011612,0.20000000298023224],1,9],
+"change":[true,[1,0,0,1]],
+"shared":[2,true,2,true],
+"own":[2,true,true,true,true],
+"set":[true,2],
+"index":[0.60000002384185791,true],
+"other":true,
+"probes":[true,true,1,-1,2,false,1],
+"group":[true,1,true,0,true],
+"enable":true,
+"disable":false,
+"shader":[2147483647,true,-1]
+}

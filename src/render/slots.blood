@@ -1,0 +1,89 @@
+namespace UnityEngine
+
+// Slot zero stays inline for the common single-material case.
+struct RenderSlots {
+    extra:Vec<Material> = []
+    owned:bool=false
+    blocks:Vec<MaterialPropertyBlock> = [MaterialPropertyBlock {}]
+}
+fn renderSlots(ptr:u64) -> std.web.Ref<RenderSlots> { std.web.Ref.from_id<RenderSlots>(ptr) }
+pub fn Renderer.SetSharedMaterials(r:Renderer,materials:[Material]) {
+    let b=r.binding()
+    if b.slots==0 && materials.len>1 { b.slots=std.web.Ref.new(RenderSlots {}).id() }
+    if b.slots!=0 {
+        renderSlots(b.slots).edit { s =>
+            s.owned=false
+            s.extra.clear()
+            for i:u64 in 1..materials.len { s.extra.push(materials[i]) }
+            let count=s.extra.len()+1
+            while s.blocks.len()<count { s.blocks.push(MaterialPropertyBlock {}) }
+            s.blocks.truncate(count)
+        }
+    }
+    b.shared=if materials.len==0 { Material {} } else { materials[0] }
+    b.own=Material {}
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
+    if b.shared.id!=0 {
+        meshShow(Component { id:r.id }.gameObject())
+        r.apply(b)
+    }
+}
+pub fn Renderer.SetMaterials(r:Renderer,materials:[Material]) { r.SetSharedMaterials(materials) }
+pub fn Renderer.setMaterials(r:Renderer,value:[Material]) { r.SetMaterials(value) }
+pub fn Renderer.setSharedMaterials(r:Renderer,value:[Material]) { r.SetSharedMaterials(value) }
+pub fn Renderer.GetSharedMaterials(r:Renderer,mut m:Vec<Material>) {
+    let b=r.binding()
+    m.clear()
+    if b.shared.id!=0 { m.push(b.shared) }
+    if b.slots!=0 { renderSlots(b.slots).edit { s => for mat in s.extra { m.push(mat) } } }
+}
+pub fn Renderer.sharedMaterials(r:Renderer) -> Vec<Material> {
+    let m:Vec<Material> = []
+    r.GetSharedMaterials(mut m)
+    m
+}
+pub fn Renderer.GetMaterials(r:Renderer,mut m:Vec<Material>) {
+    let b=r.binding()
+    if b.shared.id!=0 { let _=r.material() }
+    if b.slots!=0 {
+        renderSlots(b.slots).edit { s =>
+            if !s.owned {
+                for i:u64 in 0..s.extra.len() {
+                    let old=s.extra[i]
+                    if old.id!=0 { s.extra[i]=Material.new__Material(old) }
+                }
+                s.owned=true
+            }
+        }
+    }
+    r.GetSharedMaterials(mut m)
+}
+pub fn Renderer.materials(r:Renderer) -> Vec<Material> {
+    let m:Vec<Material> = []
+    r.GetMaterials(mut m)
+    m
+}
+pub fn Renderer.GetPropertyBlock__MaterialPropertyBlock_Int32(r:Renderer,mut properties:MaterialPropertyBlock,materialIndex:i32) {
+    let b=r.binding()
+    properties.Clear()
+    if b.slots==0 || materialIndex<0 { return }
+    renderSlots(b.slots).edit { s =>
+        if materialIndex.to_u64()<s.blocks.len() { properties.copyBlock(s.blocks[materialIndex.to_u64()]) }
+    }
+}
+pub fn Renderer.SetPropertyBlock__MaterialPropertyBlock_Int32(r:Renderer,properties:MaterialPropertyBlock,materialIndex:i32) {
+    let b=r.binding()
+    if materialIndex<0 || b.shared.id==0 { return }
+    if b.slots==0 {
+        if materialIndex!=0 { return }
+        b.slots=std.web.Ref.new(RenderSlots {}).id()
+    }
+    renderSlots(b.slots).edit { s =>
+        let i=materialIndex.to_u64()
+        if i<s.blocks.len() {
+            if s.blocks[i].ptr==0 { s.blocks[i]=MaterialPropertyBlock.new() }
+            s.blocks[i].copyBlock(properties)
+        }
+    }
+    r.apply(b)
+}

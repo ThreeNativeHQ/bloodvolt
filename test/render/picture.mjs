@@ -17,7 +17,7 @@ try {
   console.log({load:loadavg()})
   let minimum=1
   await browser(join(root, 'dist'), async page => {
-    for(let i=0;i<=27;i++){
+    for(let i=0;i<=28;i++){
       if(i) {
         await page.evaluate(i=>sessionStorage.scene=i,i)
         await page.reload()
@@ -28,7 +28,7 @@ try {
       await ready(page)
       for (const time of [0, 16, 32]) await page.evaluate(time => window.tick(time), time)
       const web = (await page.locator('canvas').screenshot()).toString('base64')
-      const reference=readFileSync('test/golden/render/'+(i===20?'chart':'scene'+i)+'.png').toString('base64')
+      const reference=readFileSync('test/golden/render/'+(i===20?'chart':i===28?'viewport/scene28':'scene'+i)+'.png').toString('base64')
       for(const [name,image] of [['browser',web],['Linux',readFileSync(png).toString('base64')]]){
         const match=await page.evaluate(async ([a,b,w,h])=>{
           async function pixels(s){

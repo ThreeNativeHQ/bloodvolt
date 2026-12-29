@@ -5,6 +5,20 @@ pub fn RuntimeInitializeOnLoadMethod() {
     let g=UnityEngine.GameObject.new()
     let c=g.AddComponent<Camera>()
     c.setFarClipPlane(32.0)
+    if i==28 {
+        c.rect=Rect.new(0.25,0.25,0.5,0.5)
+        c.aspect=16.0f32/9.0f32
+        c.orthographic=true
+        c.orthographicSize=2.0
+        let cube=GameObject.CreatePrimitive(PrimitiveType.Cube)
+        cube.transform.position=Vector3.forward*5.0f32
+        cube.transform.localScale=Vector3.one*2.0f32
+        let m=Material.new(Shader.Find("Unlit/Color"))
+        m.color=Color.red
+        let renderer=cube.GetComponent<Renderer>()
+        renderer.sharedMaterial=m
+        return
+    }
     if i>=20 {
         c.setOrthographic(true)
         c.setOrthographicSize(3.0)

@@ -1,0 +1,66 @@
+namespace rendercase
+@export("advanced") pub fn advanced() -> u64 {
+    let p=std.web.cells<f32>(84)
+    let c=GameObject.new().AddComponent<Camera>()
+    c.aspect=1.5
+    c.farClipPlane=50.0
+    let plane=Vector4.new(0.1f32,0.2f32,-1.0f32,-1.0f32)
+    std.web.store<UnityEngine.Matrix4x4>(p,c.CalculateObliqueMatrix(plane))
+    c.orthographic=true
+    std.web.store<UnityEngine.Matrix4x4>(p+64,c.CalculateObliqueMatrix(plane))
+    c.overrideSceneCullingMask=77
+    Camera.SetupCurrent(c)
+    std.web.store<f32>(p+128,bit(Camera.current.id==c.id))
+    std.web.store<f32>(p+132,bit(c.overrideSceneCullingMask==77))
+    std.web.store<f32>(p+136,bit(c.isProcessingRenderRequest))
+    std.web.store<f32>(p+140,bit(c.scene.IsValid()))
+    Camera.SetupCurrent(UnityEngine.Camera {})
+    let eye=UnityEngine.Camera_StereoscopicEye.Left
+    c.SetStereoViewMatrix(eye,Matrix4x4.Translate(Vector3.right))
+    c.SetStereoProjectionMatrix(eye,Matrix4x4.Scale(Vector3.one*4.0f32))
+    std.web.store<f32>(p+144,c.GetStereoViewMatrix(eye).m03)
+    std.web.store<f32>(p+148,c.GetStereoProjectionMatrix(eye).m00)
+    std.web.store<f32>(p+152,c.GetStereoNonJitteredProjectionMatrix(eye).m00)
+    c.ResetStereoProjectionMatrices()
+    c.ResetStereoViewMatrices()
+    std.web.store<f32>(p+156,c.GetStereoViewMatrix(eye).m03)
+    std.web.store<f32>(p+160,c.GetStereoProjectionMatrix(eye).m00)
+    let b=MaterialPropertyBlock.new()
+    b.CopyProbeOcclusionArrayFrom([Vector4.new(1.0,2.0,3.0,4.0)])
+    let sh=UnityEngine.Rendering.SphericalHarmonicsL2 {}
+    for i:u64 in 0..27 { sh.coefficients[i]=i.to_f32() }
+    b.CopySHCoefficientArraysFrom([sh])
+    let at=p+164
+    for key in ["unity_ProbesOcclusion","unity_SHAr","unity_SHAg","unity_SHAb","unity_SHBr","unity_SHBg","unity_SHBb","unity_SHC"] {
+        let values=b.GetVectorArray(key)
+        std.web.store<UnityEngine.Vector4>(at,values[0])
+        at+=16
+    }
+    let m=Material.new(Shader.Find("Standard"))
+    let stack=""
+    let layer=0i32
+    std.web.store<f32>(p+292,bit(m.shader.GetDependency("Absent").id==0))
+    std.web.store<f32>(p+296,bit(m.shader.FindTextureStack(1,mut stack,mut layer)))
+    std.web.store<f32>(p+300,bit(m.HasBuffer("_MainTex")))
+    std.web.store<f32>(p+304,bit(m.HasConstantBuffer("_MainTex")))
+    std.web.store<f32>(p+308,bit(b.HasBuffer("_MainTex")))
+    std.web.store<f32>(p+312,bit(b.HasConstantBuffer("_MainTex")))
+    std.web.store<f32>(p+316,bit(m.parent.id==0))
+    std.web.store<f32>(p+320,bit(m.IsPropertyLocked("_Color")))
+    std.web.store<f32>(p+324,bit(m.IsPropertyLockedByAncestor("_Color")))
+    std.web.store<f32>(p+328,bit(m.IsPropertyOverriden("_Color")))
+    std.web.store<f32>(p+332,bit(m.IsChildOf(m)))
+    p
+}
+@export("names") pub fn names() -> u64 {
+    let m=Material.new(Shader.Find("Standard"))
+    m.SetFloat("_Glossiness",0.2)
+    m.SetColor("_Color",Color.red)
+    let scalars=m.GetPropertyNames(UnityEngine.MaterialPropertyType.Float)
+    let vectors=m.GetPropertyNames(UnityEngine.MaterialPropertyType.Vector)
+    let text="[${strings(scalars)},${strings(vectors)}]"
+    let base=std.web.cells<u8>(text.len+4)
+    std.web.store<u32>(base,text.len.to_u32())
+    for i:u64 in 0..text.len { std.web.store<u8>(base+4+i,text.byte(i)) }
+    base
+}

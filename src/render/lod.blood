@@ -1,0 +1,144 @@
+namespace UnityEngine
+pub struct LODFadeMode {}
+pub const LODFadeMode.None:i32=0
+pub const LODFadeMode.CrossFade:i32=1
+pub const LODFadeMode.SpeedTree:i32=2
+
+pub struct LOD {
+    screenRelativeTransitionHeight:f32
+    fadeTransitionWidth:f32=0.0
+    renderers:Vec<Renderer> = []
+}
+pub fn LOD.new(screenRelativeTransitionHeight:f32,renderers:[Renderer]) -> LOD {
+    let lod=LOD { screenRelativeTransitionHeight }
+    for i:u64 in 0..renderers.len { lod.renderers.push(renderers[i]) }
+    lod
+}
+fn renderLevels(lods:[LOD]) -> Vec<LOD> {
+    let result:Vec<LOD> = []
+    for i:u64 in 0..lods.len {
+        let level=LOD.new(lods[i].screenRelativeTransitionHeight,lods[i].renderers)
+        level.fadeTransitionWidth=lods[i].fadeTransitionWidth
+        result.push(move level)
+    }
+    result
+}
+@derive(Copy) pub struct LODGroup { id:u64=0 }
+struct RenderLODs {
+    levels:Vec<LOD> = []
+    enabled:bool=true
+    size:f32=1.0
+    localReferencePoint:Vector3=Vector3 {}
+    fadeMode:i32=0
+    animateCrossFading:bool=false
+    lastLODBillboard:bool=false
+    globalIlluminationLOD:i32=0
+    forced:i32= -1
+}
+fn LODGroup.rows(g:LODGroup) -> std.web.Ref<RenderLODs> {
+    let p=componentData(Component { id:g.id })
+    if std.web.load<u64>(p)==0 { std.web.store<u64>(p,std.web.Ref.new(RenderLODs {}).id()) }
+    std.web.Ref.from_id<RenderLODs>(std.web.load<u64>(p))
+}
+pub fn LODGroup.SetLODs(g:LODGroup,lods:[LOD]) { g.rows().edit { s =>
+    for i:u64 in 0..s.levels.len() { for r in s.levels[i].renderers { renderLODVisible(r,true) } }
+    s.levels=renderLevels(lods)
+} }
+pub fn LODGroup.GetLODs(g:LODGroup) -> Vec<LOD> { g.rows().edit { s => renderLevels(s.levels) } }
+pub fn LODGroup.lodCount(g:LODGroup) -> i32 { g.rows().edit { s => s.levels.len().to_i32() } }
+pub fn LODGroup.ForceLOD(g:LODGroup,index:i32) { g.rows().edit { s => s.forced=index } }
+pub fn LODGroup.crossFadeAnimationDuration() -> f32 { renderState().edit { s => s.crossFadeDuration } }
+pub fn LODGroup.setCrossFadeAnimationDuration(value:f32) { renderState().edit { s => s.crossFadeDuration=value } }
+pub fn LODGroup.RecalculateBounds(g:LODGroup) {
+    let t=Component { id:g.id }.transform()
+    g.rows().edit { s =>
+        let first=true
+        let box=Bounds {}
+        for i:u64 in 0..s.levels.len() {
+            for r in s.levels[i].renderers {
+                let b=r.localBounds()
+                let m=Matrix4x4.op_Multiply(t.worldToLocalMatrix(),r.localToWorldMatrix())
+                let lo=b.min()
+                let hi=b.max()
+                for j:u64 in 0..8 {
+                    let p=m.MultiplyPoint3x4(vec(if j%2==0 { lo.x } else { hi.x },if j%4<2 { lo.y } else { hi.y },if j<4 { lo.z } else { hi.z }))
+                    if first { box.center=p; first=false }
+                    box.Encapsulate(p)
+                }
+            }
+        }
+        let d=box.size()
+        s.localReferencePoint=box.center
+        s.size=Mathf.Max(d.x,Mathf.Max(d.y,d.z))
+    }
+}
+pub fn LODGroup.enabled(g:LODGroup) -> bool { g.rows().edit { s => s.enabled } }
+pub fn LODGroup.setEnabled(g:LODGroup,value:bool) { g.rows().edit { s => s.enabled=value } }
+pub fn LODGroup.size(g:LODGroup) -> f32 { g.rows().edit { s => s.size } }
+pub fn LODGroup.setSize(g:LODGroup,value:f32) { g.rows().edit { s => s.size=value } }
+pub fn LODGroup.localReferencePoint(g:LODGroup) -> Vector3 { g.rows().edit { s => s.localReferencePoint } }
+pub fn LODGroup.setLocalReferencePoint(g:LODGroup,value:Vector3) { g.rows().edit { s => s.localReferencePoint=value } }
+pub fn LODGroup.fadeMode(g:LODGroup) -> i32 { g.rows().edit { s => s.fadeMode } }
+pub fn LODGroup.setFadeMode(g:LODGroup,value:i32) { g.rows().edit { s => s.fadeMode=value } }
+pub fn LODGroup.animateCrossFading(g:LODGroup) -> bool { g.rows().edit { s => s.animateCrossFading } }
+pub fn LODGroup.setAnimateCrossFading(g:LODGroup,value:bool) { g.rows().edit { s => s.animateCrossFading=value } }
+pub fn LODGroup.lastLODBillboard(g:LODGroup) -> bool { g.rows().edit { s => s.lastLODBillboard } }
+pub fn LODGroup.setLastLODBillboard(g:LODGroup,value:bool) { g.rows().edit { s => s.lastLODBillboard=value } }
+pub fn LODGroup.globalIlluminationLOD(g:LODGroup) -> i32 { g.rows().edit { s => s.globalIlluminationLOD } }
+pub fn LODGroup.setGlobalIlluminationLOD(g:LODGroup,value:i32) { g.rows().edit { s => s.globalIlluminationLOD=value } }
+
+fn renderLODVisible(r:Renderer,visible:bool) {
+    if !alive(r.id) { return }
+    let g=Component { id:r.id }.gameObject()
+    let show=visible && !r.forceRenderingOff() && r.enabled() && g.activeInHierarchy()
+    world().edit { w =>
+        if w.poses[poseIndex(w,g.id)].instance is .Some(entry) { entry.batch.setVisibleAt(entry.index,show) }
+        if w.poses[poseIndex(w,g.id)].mesh is .Some(node) { node.setVisible(show) }
+    }
+}
+fn renderLODs(c:Camera) {
+    for index:u64 in 0..componentCount(66) {
+        let part=componentAt(66,index)
+        let group=LODGroup { id:part.id }
+        let t=part.transform()
+        group.rows().edit { s =>
+            let selected=s.forced
+            if selected<0 && s.enabled {
+                let scale=t.lossyScale()
+                let size=s.size*Mathf.Max(Mathf.Abs(scale.x),Mathf.Max(Mathf.Abs(scale.y),Mathf.Abs(scale.z)))
+                let half=if c.orthographic() { c.orthographicSize() } else {
+                    Vector3.Distance(c.transform().position(),t.TransformPoint(s.localReferencePoint))*Mathf.Tan(c.fieldOfView()*0.00872664626)
+                }
+                for i:u64 in 0..s.levels.len() {
+                    if size>=2.0*half*s.levels[i].screenRelativeTransitionHeight { selected=i.to_i32(); break }
+                }
+            }
+            for i:u64 in 0..s.levels.len() {
+                for r in s.levels[i].renderers { renderLODVisible(r,!s.enabled || selected==i.to_i32()) }
+            }
+        }
+    }
+}
+pub fn Renderer.LODGroup(r:Renderer) -> LODGroup {
+    for i:u64 in 0..componentCount(66) {
+        let group=LODGroup { id:componentAt(66,i).id }
+        if group.mask(r)!=0 { return group }
+    }
+    LODGroup {}
+}
+fn LODGroup.mask(g:LODGroup,r:Renderer) -> u32 {
+    g.rows().edit { s =>
+        let mask=0u32
+        for i:u64 in 0..s.levels.len() {
+            for member in s.levels[i].renderers {
+                if member.id==r.id { mask=mask | (1u32 << i.to_u32()) }
+            }
+        }
+        mask
+    }
+}
+pub fn Renderer.lodGroupMask(r:Renderer) -> u32 {
+    let g=r.LODGroup()
+    if g.id==0 { 0 } else { g.mask(r) }
+}
+pub fn Renderer.isLOD0(r:Renderer) -> bool { let mask=r.lodGroupMask(); mask==0 || (mask & 1u32)!=0 }

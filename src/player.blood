@@ -36,17 +36,30 @@ pub fn Player.frame(mut player: Player, time: f64) {
             player.cameras[j]=c
         }
     }
-    for c in player.cameras {
-        let r=c.pixelRect()
-        let target=textureCameraTarget(c.targetTexture(),r)
-        if target is .None { player.renderer.setViewport(r.x.to_f64(),r.y.to_f64(),r.width.to_f64(),r.height.to_f64()) }
-        player.renderer.setRenderTarget(target)
-        ribbonsDraw(c)
-        player.renderer.render(player.scene,c.drawNode())
-        if target is .Some(_) { player.renderer.setRenderTarget(.None) }
+    let pending=renderState().edit { s => s.manual.len() }
+    for i:u64 in 0..pending {
+        let c=renderState().edit { s => s.manual[i] }
+        if alive(c.id) { renderCamera(mut player,c) }
+    }
+    if pending>0 { renderState().edit { s => s.manual.clear() } }
+    for index:u64 in 0..player.cameras.len() {
+        let c=player.cameras[index]
+        c.beginRender()
+        renderCamera(mut player,c)
+        c.endRender()
     }
     textureReadFrame(mut player.renderer)
     scriptEndOfFrame()
+}
+fn renderCamera(mut player:Player,c:Camera) {
+    let r=c.pixelRect()
+    let target=textureCameraTarget(c.renderTarget(),r)
+    if target is .None { player.renderer.setViewport(r.x.to_f64(),r.y.to_f64(),r.width.to_f64(),r.height.to_f64()) }
+    player.renderer.setRenderTarget(target)
+    renderClear(c,mut player.renderer)
+    ribbonsDraw(c)
+    player.renderer.render(player.scene,c.drawNode())
+    if target is .Some(_) { player.renderer.setRenderTarget(.None) }
 }
 pub fn Player.resize(mut player: Player, width: f64, height: f64) {
     renderState().edit { s => s.width=width.to_f32(); s.height=height.to_f32() }

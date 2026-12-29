@@ -1,0 +1,38 @@
+namespace UnityEngine
+fn renderProbe(b:MaterialPropertyBlock,key:str,index:u64,value:Vector4,length:u64) {
+    let id=Shader.PropertyToID(key)
+    let item=b.entry(id)
+    if item.length<length || item.kind!=3 {
+        let ptr=std.web.cells<Vector4>(length)
+        if item.kind==3 {
+            for i:u64 in 0..item.length {
+                std.web.store<Vector4>(ptr+i*16,std.web.load<Vector4>(item.array+i*16))
+            }
+        }
+        item=RenderEntry { id,kind:3,array:ptr,length }
+        b.put(item)
+    }
+    std.web.store<Vector4>(item.array+index*16,value)
+}
+pub fn MaterialPropertyBlock.CopyProbeOcclusionArrayFrom(b:MaterialPropertyBlock,occlusionProbes:[Vector4],sourceStart:i32=0,destStart:i32=0,count:i32= -1) {
+    let n=if count== -1 { occlusionProbes.len.to_i32()-sourceStart } else { count }
+    assert sourceStart>=0 && destStart>=0 && n>=0 && (sourceStart+n).to_u64()<=occlusionProbes.len
+    for i:i32 in 0i32..n { renderProbe(b,"unity_ProbesOcclusion",(destStart+i).to_u64(),occlusionProbes[(sourceStart+i).to_u64()],(destStart+n).to_u64()) }
+}
+pub fn MaterialPropertyBlock.CopySHCoefficientArraysFrom(b:MaterialPropertyBlock,lightProbes:[Rendering.SphericalHarmonicsL2],sourceStart:i32=0,destStart:i32=0,count:i32= -1) {
+    let n=if count== -1 { lightProbes.len.to_i32()-sourceStart } else { count }
+    assert sourceStart>=0 && destStart>=0 && n>=0 && (sourceStart+n).to_u64()<=lightProbes.len
+    let length=(destStart+n).to_u64()
+    for i:i32 in 0i32..n {
+        let sh=lightProbes[(sourceStart+i).to_u64()].coefficients
+        let index=(destStart+i).to_u64()
+        for k:u64 in 0..3 {
+            let j=k*9
+            let a=Vector4.new(sh[j+3],sh[j+1],sh[j+2],sh[j]-sh[j+6])
+            let v=Vector4.new(sh[j+4],sh[j+5],3.0*sh[j+6],sh[j+7])
+            renderProbe(b,if k==0 { "unity_SHAr" } else if k==1 { "unity_SHAg" } else { "unity_SHAb" },index,a,length)
+            renderProbe(b,if k==0 { "unity_SHBr" } else if k==1 { "unity_SHBg" } else { "unity_SHBb" },index,v,length)
+        }
+        renderProbe(b,"unity_SHC",index,Vector4.new(sh[8],sh[17],sh[26],1.0),length)
+    }
+}

@@ -10,10 +10,11 @@ pub fn Renderer.enabled(r:Renderer) -> bool { Behaviour { id:r.id }.enabled() }
 pub fn Renderer.setEnabled(r:Renderer,value:bool) {
     if r.enabled()==value { return }
     let g=Component { id:r.id }.gameObject()
+    let show=value && !r.forceRenderingOff()
     Behaviour { id:r.id }.setEnabled(value)
     world().edit { w =>
         let row=poseIndex(w,g.id)
-        w.poses[row].rendererEnabled=value
+        w.poses[row].rendererEnabled=show
     }
     mark(g.transform().id)
 }
@@ -36,6 +37,7 @@ pub fn Renderer.setLocalBounds(r:Renderer,value:Bounds) {
     std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
 }
 pub fn Renderer.bounds(r:Renderer) -> Bounds {
+    if r.binding().customBounds is .Some(custom) { return custom }
     let b=r.localBounds()
     let m=r.localToWorldMatrix()
     let e=b.extents
@@ -43,4 +45,19 @@ pub fn Renderer.bounds(r:Renderer) -> Bounds {
     let y=Mathf.Abs(m.m10)*e.x+Mathf.Abs(m.m11)*e.y+Mathf.Abs(m.m12)*e.z
     let z=Mathf.Abs(m.m20)*e.x+Mathf.Abs(m.m21)*e.y+Mathf.Abs(m.m22)*e.z
     Bounds { center:m.MultiplyPoint3x4(b.center),extents:vec(x,y,z) }
+}
+pub fn Renderer.setBounds(r:Renderer,value:Bounds) {
+    let b=r.binding()
+    b.customBounds=.Some(value)
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
+}
+pub fn Renderer.ResetBounds(r:Renderer) {
+    let b=r.binding()
+    b.customBounds=.None
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
+}
+pub fn Renderer.ResetLocalBounds(r:Renderer) {
+    let b=r.binding()
+    b.ownBounds=false
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
 }

@@ -1,0 +1,29 @@
+namespace UnityEngine.Rendering
+@derive(Copy) pub struct LocalKeyword { shader:UnityEngine.Shader, id:i32 }
+@derive(Copy) pub struct GlobalKeyword { id:i32 }
+pub fn LocalKeyword.new(shader:UnityEngine.Shader,name:str) -> LocalKeyword {
+    LocalKeyword { shader,id:UnityEngine.Shader.PropertyToID(name) }
+}
+pub fn GlobalKeyword.new(name:str) -> GlobalKeyword { GlobalKeyword { id:UnityEngine.Shader.PropertyToID(name) } }
+pub fn LocalKeyword.name(k:LocalKeyword) -> str { UnityEngine.Shader.PropertyIDToName(k.id) }
+pub fn GlobalKeyword.name(k:GlobalKeyword) -> str { UnityEngine.Shader.PropertyIDToName(k.id) }
+pub fn GlobalKeyword.Create(name:str) -> GlobalKeyword {
+    let key=GlobalKeyword.new(name)
+    UnityEngine.renderRegisterKeyword(key)
+    key
+}
+@derive(Copy) pub struct ReflectionProbeBlendInfo { probe:UnityEngine.ReflectionProbe, weight:f32 }
+@derive(Copy) pub struct ShaderTagId { id:i32=0 }
+pub fn ShaderTagId.new(name:str) -> ShaderTagId { ShaderTagId { id:UnityEngine.Shader.PropertyToID(name) } }
+pub fn ShaderTagId.name(t:ShaderTagId) -> str { UnityEngine.Shader.PropertyIDToName(t.id) }
+@derive(Copy) pub struct LocalKeywordSpace { shader:UnityEngine.Shader }
+pub fn LocalKeywordSpace.FindKeyword(space:LocalKeywordSpace,name:str) -> LocalKeyword { LocalKeyword.new(space.shader,name) }
+pub fn LocalKeyword.isValid(k:LocalKeyword) -> bool {
+    let word=k.name()
+    if k.shader.id==2 {
+        for key in ["_EMISSION","_NORMALMAP","_METALLICGLOSSMAP","_PARALLAXMAP","_DETAIL_MULX2","_ALPHATEST_ON","_ALPHABLEND_ON","_ALPHAPREMULTIPLY_ON","_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A","_SPECULARHIGHLIGHTS_OFF","_GLOSSYREFLECTIONS_OFF"] {
+            if key==word { return true }
+        }
+    }
+    k.shader.id==4 && (word=="PIXELSNAP_ON" || word=="ETC1_EXTERNAL_ALPHA")
+}

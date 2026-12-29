@@ -1,0 +1,62 @@
+namespace rendercase
+fn preCull(c:UnityEngine.Camera) { Shader.SetGlobalInteger("_Calls",1) }
+fn preRender(c:UnityEngine.Camera) { Shader.SetGlobalInteger("_Calls",Shader.GetGlobalInteger("_Calls")*10+2) }
+fn postRender(c:UnityEngine.Camera) { Shader.SetGlobalInteger("_Calls",Shader.GetGlobalInteger("_Calls")*10+3) }
+@export("targets") pub fn targets() -> u64 {
+    let p=std.web.cells<f32>(16)
+    let c=GameObject.new().AddComponent<Camera>()
+    let target=RenderTexture.new(64,32,16)
+    let _=target.Create()
+    c.SetTargetBuffers(target.colorBuffer,target.depthBuffer)
+    std.web.store<f32>(p,bit(c.targetTexture.id==target.id))
+    std.web.store<f32>(p+4,c.pixelWidth.to_f32())
+    std.web.store<f32>(p+8,c.pixelHeight.to_f32())
+    std.web.store<f32>(p+12,bit(c.reflectionProbeRendered.id==0))
+    let m=Material.new(Shader.Find("Standard"))
+    let b=MaterialPropertyBlock.new()
+    m.SetTexture("_MainTex",target,RenderTextureSubElement.Color)
+    b.SetTexture("_MainTex",target,RenderTextureSubElement.Color)
+    Shader.SetGlobalTexture("_Lane",target,RenderTextureSubElement.Color)
+    std.web.store<f32>(p+16,bit(m.GetTexture("_MainTex").id==target.id))
+    std.web.store<f32>(p+20,bit(b.GetTexture("_MainTex").id==target.id))
+    std.web.store<f32>(p+24,bit(Shader.GetGlobalTexture("_Lane").id==target.id))
+    let local=UnityEngine.Rendering.LocalKeyword.new(m.shader,"_EMISSION")
+    m.SetKeyword(local,true)
+    let global=UnityEngine.Rendering.GlobalKeyword.Create("LANE_ON")
+    Shader.SetKeyword(global,true)
+    let words=m.enabledKeywords
+    let enabled=Shader.enabledGlobalKeywords
+    let all=Shader.globalKeywords
+    let active=false
+    let exists=false
+    for k in enabled { if k.id==global.id { active=true } }
+    for k in all { if k.id==global.id { exists=true } }
+    std.web.store<f32>(p+28,bit(m.IsKeywordEnabled(local)))
+    std.web.store<f32>(p+32,words.len().to_f32())
+    std.web.store<f32>(p+36,bit(Shader.IsKeywordEnabled(global)))
+    std.web.store<f32>(p+40,bit(active))
+    std.web.store<f32>(p+44,bit(exists))
+    Shader.SetKeyword(global,false)
+    let cube=GameObject.CreatePrimitive(PrimitiveType.Cube)
+    let r=cube.GetComponent<Renderer>()
+    let list:Vec<UnityEngine.Rendering.ReflectionProbeBlendInfo> = []
+    r.GetClosestReflectionProbes(mut list)
+    std.web.store<f32>(p+48,list.len().to_f32())
+    std.web.store<f32>(p+52,bit(r.isVisible))
+    c.targetTexture=target
+    c.enabled=false
+    cube.transform.position=Vector3.forward*4.0f32
+    let beforeCull=UnityEngine.Camera.onPreCull()
+    let beforeRender=UnityEngine.Camera.onPreRender()
+    let afterRender=UnityEngine.Camera.onPostRender()
+    UnityEngine.Camera.setOnPreCull(.Some(preCull))
+    UnityEngine.Camera.setOnPreRender(.Some(preRender))
+    UnityEngine.Camera.setOnPostRender(.Some(postRender))
+    c.Render()
+    UnityEngine.Camera.setOnPreCull(beforeCull)
+    UnityEngine.Camera.setOnPreRender(beforeRender)
+    UnityEngine.Camera.setOnPostRender(afterRender)
+    std.web.store<f32>(p+56,Shader.GetGlobalInteger("_Calls").to_f32())
+    std.web.store<f32>(p+60,bit(r.isVisible))
+    p
+}

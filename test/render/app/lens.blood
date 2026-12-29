@@ -1,0 +1,93 @@
+namespace rendercase
+@export("lens") pub fn lens() -> u64 {
+    let c=GameObject.new().AddComponent<Camera>()
+    let p=std.web.cells<f32>(122)
+    std.web.store<f32>(p+0,Camera.kMinAperture)
+    std.web.store<f32>(p+4,Camera.kMaxAperture)
+    std.web.store<f32>(p+8,UnityEngine.Camera.kMinBladeCount().to_f32())
+    std.web.store<f32>(p+12,UnityEngine.Camera.kMaxBladeCount().to_f32())
+    std.web.store<f32>(p+16,c.cameraType.to_f32())
+    std.web.store<f32>(p+20,c.depthTextureMode.to_f32())
+    std.web.store<f32>(p+24,c.opaqueSortMode.to_f32())
+    std.web.store<f32>(p+28,bit(c.layerCullSpherical))
+    std.web.store<f32>(p+32,bit(c.renderCloudsInSceneView))
+    std.web.store<f32>(p+36,c.renderingPath.to_f32())
+    std.web.store<f32>(p+40,c.actualRenderingPath.to_f32())
+    std.web.store<f32>(p+44,c.sceneViewFilterMode.to_f32())
+    std.web.store<f32>(p+48,bit(c.clearStencilAfterLightingPass))
+    std.web.store<f32>(p+52,bit(c.useJitteredProjectionMatrixForTransparentRendering))
+    std.web.store<f32>(p+56,c.commandBufferCount.to_f32())
+    std.web.store<f32>(p+60,bit(c.activeTexture.id==0))
+    std.web.store<f32>(p+64,bit(Camera.current.id==0))
+    std.web.store<f32>(p+68,c.velocity.x)
+    std.web.store<f32>(p+72,c.velocity.y)
+    std.web.store<f32>(p+76,c.velocity.z)
+    std.web.store<f32>(p+80,c.stereoActiveEye.to_f32())
+    std.web.store<f32>(p+84,bit(c.stereoEnabled))
+    std.web.store<f32>(p+88,c.stereoSeparation)
+    std.web.store<f32>(p+92,c.stereoConvergence)
+    std.web.store<f32>(p+96,c.stereoTargetEye.to_f32())
+    std.web.store<f32>(p+100,bit(c.areVRStereoViewMatricesWithinSingleCullTolerance))
+    c.transparencySortMode=3
+    c.transparencySortAxis=Vector3.right
+    c.ResetTransparencySortSettings()
+    std.web.store<f32>(p+104,c.transparencySortMode.to_f32())
+    std.web.store<f32>(p+108,c.transparencySortAxis.x)
+    std.web.store<f32>(p+112,c.transparencySortAxis.y)
+    std.web.store<f32>(p+116,c.transparencySortAxis.z)
+    let distances=c.layerCullDistances
+    distances[7]=34.0
+    c.layerCullDistances=distances
+    distances[7]=55.0
+    let copy=c.layerCullDistances
+    std.web.store<f32>(p+120,copy.len().to_f32())
+    std.web.store<f32>(p+124,copy[7])
+    c.aspect=2.0
+    c.usePhysicalProperties=true
+    c.sensorSize=Vector2.new(36.0,24.0)
+    c.focalLength=40.0
+    c.lensShift=Vector2.new(0.2f32,-0.1f32)
+    for mode:i32 in 0i32..5i32 {
+        c.gateFit=mode
+        let gate=UnityEngine.Camera_GateFitParameters.new(mode,c.aspect)
+        let matrix=UnityEngine.Matrix4x4 {}
+        Camera.CalculateProjectionMatrixFromPhysicalProperties(mut matrix,40.0,c.sensorSize,c.lensShift,0.3,1000.0,gate)
+        let at=p+128+mode.to_u64()*64
+        std.web.store<f32>(at+0,gate.mode.to_f32())
+        std.web.store<f32>(at+4,gate.aspect)
+        std.web.store<f32>(at+8,c.fieldOfView)
+        std.web.store<f32>(at+12,c.GetGateFittedFieldOfView())
+        std.web.store<f32>(at+16,c.GetGateFittedLensShift().x)
+        std.web.store<f32>(at+20,c.GetGateFittedLensShift().y)
+        std.web.store<f32>(at+24,matrix.m00)
+        std.web.store<f32>(at+28,matrix.m11)
+        std.web.store<f32>(at+32,matrix.m02)
+        std.web.store<f32>(at+36,matrix.m12)
+        std.web.store<f32>(at+40,matrix.m22)
+        std.web.store<f32>(at+44,matrix.m23)
+        std.web.store<f32>(at+48,c.projectionMatrix.m00)
+        std.web.store<f32>(at+52,c.projectionMatrix.m11)
+        std.web.store<f32>(at+56,c.projectionMatrix.m02)
+        std.web.store<f32>(at+60,c.projectionMatrix.m12)
+    }
+    c.Reset()
+    let reset=c.layerCullDistances
+    std.web.store<f32>(p+448,bit(c.usePhysicalProperties))
+    std.web.store<f32>(p+452,c.fieldOfView)
+    std.web.store<f32>(p+456,reset[7])
+    let all=Vec.filled(UnityEngine.Camera.allCamerasCount().to_u64(),UnityEngine.Camera {})
+    let count=Camera.GetAllCameras(mut all)
+    let active=Camera.allCameras
+    let found=false
+    for item in all { if item.id==c.id { found=true } }
+    std.web.store<f32>(p+460,bit(count==active.len().to_i32()))
+    std.web.store<f32>(p+464,bit(found))
+    c.targetTexture=RenderTexture.new(64,32,16)
+    c.pixelRect=Rect.new(1.0,2.0,20.0,12.0)
+    std.web.store<f32>(p+468,c.pixelRect.x)
+    std.web.store<f32>(p+472,c.pixelRect.y)
+    std.web.store<f32>(p+476,c.pixelRect.width)
+    std.web.store<f32>(p+480,c.pixelRect.height)
+    std.web.store<f32>(p+484,c.targetTexture.width.to_f32())
+    p
+}

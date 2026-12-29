@@ -1,0 +1,50 @@
+using UnityEngine;
+using System.Collections;
+public static class Extra {
+    public static IEnumerator Run(Oracle o) {
+        var c=new GameObject().AddComponent<Camera>();
+        c.aspect=2;
+        c.farClipPlane=32;
+        c.projectionMatrix=Matrix4x4.Perspective(45,1.5f,.3f,32);
+        c.worldToCameraMatrix=Matrix4x4.Translate(Vector3.right);
+        c.cullingMatrix=Matrix4x4.Scale(Vector3.one*3);
+        o.Write("custom",c.projectionMatrix.m11,c.worldToCameraMatrix.m03,c.cameraToWorldMatrix.m03,c.cullingMatrix.m00);
+        c.ResetProjectionMatrix();
+        c.ResetWorldToCameraMatrix();
+        c.ResetCullingMatrix();
+        o.Write("reset",c.projectionMatrix.m11,c.worldToCameraMatrix.m03,c.cameraToWorldMatrix.m03,c.cullingMatrix.m00);
+        c.nonJitteredProjectionMatrix=Matrix4x4.Scale(Vector3.one*2);
+        var dst=new GameObject().AddComponent<Camera>();
+        dst.CopyFrom(c);
+        o.Write("copy",c.nonJitteredProjectionMatrix.m11,dst.farClipPlane,dst.aspect);
+        var corners=new Vector3[4];
+        c.CalculateFrustumCorners(new Rect(0,0,1,1),2,Camera.MonoOrStereoscopicEye.Mono,corners);
+        o.Write("corners",corners);
+        var b=new MaterialPropertyBlock();
+        var m=new Material(Shader.Find("Standard"));
+        var array=new[]{1f,3f};
+        var vectors=new[]{Vector4.one};
+        var matrices=new[]{Matrix4x4.identity};
+        Shader.SetGlobalFloatArray("_Values",array);
+        Shader.SetGlobalVectorArray("_Vectors",vectors);
+        Shader.SetGlobalMatrixArray("_Matrices",matrices);
+        b.SetFloatArray("_Values",array);
+        b.SetVectorArray("_Vectors",vectors);
+        b.SetMatrixArray("_Matrices",matrices);
+        m.SetFloatArray("_Values",array);
+        m.SetVectorArray("_Vectors",vectors);
+        m.SetMatrixArray("_Matrices",matrices);
+        m.SetColorArray("_Colors",new[]{Color.red});
+        array[0]=42;
+        o.Write("globals",Shader.GetGlobalFloatArray("_Values"),Shader.GetGlobalVectorArray("_Vectors")[0],Shader.GetGlobalMatrixArray("_Matrices")[0].m11);
+        o.Write("block",b.GetFloatArray("_Values"),b.GetVectorArray("_Vectors")[0],b.GetMatrixArray("_Matrices")[0].m11);
+        o.Write("mat",m.GetFloatArray("_Values"),m.GetVectorArray("_Vectors")[0],m.GetMatrixArray("_Matrices")[0].m11,m.GetColorArray("_Colors")[0]);
+        m.SetInt("_SrcBlend",3);
+        m.SetInteger("_LaneInt",5);
+        m.SetMatrix("_LaneMatrix",Matrix4x4.identity);
+        m.SetOverrideTag("Lane","checked");
+        m.SetShaderPassEnabled("ShadowCaster",false);
+        o.Write("props",m.GetInt("_SrcBlend"),m.GetInteger("_LaneInt"),m.GetMatrix("_LaneMatrix").m00,m.GetTag("Lane",false)=="checked",m.GetShaderPassEnabled("ShadowCaster"));
+        yield break;
+    }
+}
