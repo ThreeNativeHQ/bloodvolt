@@ -1,6 +1,6 @@
 # Roadmap to v1
 
-**v1 is the part of the Unity 6000.7 scripting API that a 3D game uses, in Blood, in the browser and on Linux, with the same behavior as Unity and faster.** [Status chart](README.md#api-status) · [work lists](docs/api/) · [charter](CHARTER.md) · [PRD index](docs/PRDs/README.md)
+**v1 is the part of the Unity 6000.7 scripting API that a 3D game uses, in Blood, in the browser and on Linux, with the same behavior as Unity and at least twice as fast as Unity and Godot.** [Status chart](README.md#api-status) · [work lists](docs/api/) · [charter](CHARTER.md) · [PRD index](docs/PRDs/README.md)
 
 **In v1:** 4,386 members in 14 groups. An enum counts as one member. **After v1:** Canvas and text, `SortingGroup`, Physics 2D, Terrain, Tilemap, UI Toolkit, Timeline and Playables, Video, VFX Graph, light baking, scriptable render pipelines, asset bundles, Awaitable (7,966 members). **Out of scope:** the Editor, XR, mobile and console platforms, vendor plugins.
 
@@ -27,6 +27,8 @@ graph LR
   024 --> 019
   005 --> 025[025 Call forms]
   025 --> 019
+  018 --> 026[026 Twice as fast]
+  026 --> 019
   002 --> 004
   003 --> 006[006 Cameras, materials, drawing]
   005 --> 006
@@ -65,6 +67,7 @@ graph LR
 | 3 | [022 Physics speed](docs/PRDs/PRD-022-physics-speed.md) | 010 | Astra medium | `src/physics/` |
 | 3 | [024 ThreeBlood access](docs/PRDs/PRD-024-threeblood-access.md) | 006, 007 | Sonnet high | `src/bridge.blood` |
 | 3 | [025 Call forms](docs/PRDs/PRD-025-call-forms.md) | 003, 004, 005 | Sonnet high | `tools/api-status.mjs`, `test/forms/` |
+| 3 | [026 At least twice as fast as Unity and Godot](docs/PRDs/PRD-026-twice-as-fast.md) | 018 | Sonnet high, then Astra medium | `rivals/godot/`, `bench/cases/`, `tools/speed-gate` |
 | 3 | [023 Physics on Box3D](docs/PRDs/PRD-023-box3d.md) | 010 | Astra medium | `src/physics/`, `tools/box3d/` |
 | 3 | [007 Lights and shadows](docs/PRDs/PRD-007-lights.md) | 006 | Astra medium | `src/lights/` |
 | 3 | [009 Textures and sprites](docs/PRDs/done/PRD-009-textures.md) | 006 | Sonnet high | `src/textures/` |
@@ -104,6 +107,7 @@ Finished open-source libraries, linked and not rewritten. Each one is pinned to 
 | Scripts | 10,000 `Update` calls in at most half the CPU time of the Unity release player (IL2CPP), with five normal game scripts | 004, 021 |
 | Physics | 1,000 falling boxes in at most the CPU time of Unity, with the same rest state within 2 cm | 010, 023 |
 | Frame | The stress scene has more frames per second than the Unity release player at 1280×720 with the same picture settings | 018 |
+| **Rivals** | At most half the time of the faster of Unity and Godot in each speed case, and twice the frames per second in the stress scene | 026 |
 | Frame boundary | One host call for each frame, zero Wasm imports, zero memory growth after warm-up | 004, 018 |
 | API | `node tools/api-status.mjs --prd <id>` exits 0 | all |
 
