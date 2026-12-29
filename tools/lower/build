@@ -31,7 +31,8 @@ files=$(find "$app" -name '*.blood' ! -name package.blood | sort)
 node "$root/tools/lower/hierarchy.mjs" > hierarchy.txt
 "$lower" rewrite $engine -- $files >&2
 # The workspace is temporary, so its compiler store is too. In ~/.cache/blood each build leaves 80 MB that no prune counts.
-if "$blood" build --db "$PWD/.store" "$@" > build.log 2>&1; then cat build.log; else
+# One compiler or Unity run at a time on this PC, with a low priority: several at once slow every lane and spoil speed numbers.
+if flock -o /tmp/threeblood-build.lock nice -n 15 "$blood" build --db "$PWD/.store" "$@" > build.log 2>&1; then cat build.log; else
     "$lower" report $files < build.log >&2
     exit 1
 fi

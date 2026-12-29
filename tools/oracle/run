@@ -19,7 +19,8 @@ cp "$root/tools/oracle/project/Assets/"* "$project/Assets/"
 rsync -a --delete --include='*/' --include='*.cs' --include='*.png' --include='*.fbx' --include='*.obj' --include='*.wav' --include='*.shader' --exclude='*' "$cases/" "$project/Assets/Cases/"
 # Pictures use the GPU. The shared GPU lock keeps speed numbers clean.
 status=0
-"$root/tools/gpu-lock" -s timeout "${ORACLE_TIMEOUT:-600}" "$unity" -batchmode -force-vulkan -projectPath "$project" -logFile "$project/unity.log" \
+# Take the build lock after the GPU lock, as a speed run that builds does. The other order can block both for ever.
+"$root/tools/gpu-lock" -s flock -o /tmp/threeblood-build.lock nice -n 15 timeout "${ORACLE_TIMEOUT:-600}" "$unity" -batchmode -force-vulkan -projectPath "$project" -logFile "$project/unity.log" \
     -executeMethod Oracle.Play -oracleOut "$out" 9>&- || status=$?
 grep -E "error CS|Oracle (case|finished|failed)" "$project/unity.log" | sort -u | head -40 >&2 || true
 exit "$status"
