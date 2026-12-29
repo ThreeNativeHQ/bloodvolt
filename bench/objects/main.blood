@@ -1,0 +1,26 @@
+namespace perf
+pub fn root() {}
+@export("make") pub fn make(n: u64) -> u64 {
+    let list: Vec<UnityEngine.GameObject> = Vec.new()
+    for i: u64 in 0..n { list.push(UnityEngine.GameObject.new("a")) }
+    std.web.Ref.id(std.web.Ref.new(move list))
+}
+fn all(p: u64) -> std.web.Ref<Vec<UnityEngine.GameObject>> { std.web.Ref.from_id<Vec<UnityEngine.GameObject>>(p) }
+@export("rotate") pub fn rotate(p: u64, a: f32) -> f32 {
+    all(p).edit { v =>
+        let s: f32 = 0.0
+        for g in v { let t = g.transform(); t.setLocalRotation(UnityEngine.Quaternion { x: 0.0, y: a, z: 0.0, w: 1.0 }); s += t.rotation().y }
+        s
+    }
+}
+@export("getc") pub fn getc(p: u64) -> u64 {
+    all(p).edit { v => let s: u64 = 0; for g in v { s += g.transform().gameObject().id & 1 }; s }
+}
+@export("wipe") pub fn wipe(p: u64) {
+    all(p).edit { v => { for g in v { UnityEngine.Object.Destroy(UnityEngine.Object { id: g.id }) } } }
+    UnityEngine.endFrame(0.016)
+}
+@export("churn") pub fn churn(n: u64) {
+    for i: u64 in 0..n { let g = UnityEngine.GameObject.new("b"); UnityEngine.Object.Destroy(UnityEngine.Object { id: g.id }) }
+    UnityEngine.endFrame(0.016)
+}

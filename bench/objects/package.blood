@@ -1,0 +1,1 @@
+Package { name: "perf", src: ".", entry: "perf.root", deps: [Dep { name: "UnityEngine", caps: [] }, Dep { name: "threeblood", caps: [] }], caps: [], ffi: Ffi { symbols: ["make", "rotate", "local", "getc", "wipe", "churn"] } }
