@@ -59,6 +59,9 @@ fn Table.registration(d: Table, ty: str) -> str {
         }
         offset = "${ty}__after_${field.name}()"
     }
+    if d.localUpdates.get_cloned("$ty.Update") ?? false {
+        refs.push("UnityEngine.registerReference($code, $offset); ")
+    }
     if d.names.contains("UnityEngine.MonoBehaviour") { refs.push("UnityEngine.registerScript($code, ${ty}__stride()-8, ${ty}__phase, ${ty}__notify, ${ty}__dispatch); ") }
     "UnityEngine.registerComponent($code, ${ty}__stride()$hooks); $refs"
 }
@@ -98,7 +101,7 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
     let shape = d.shapes.get_cloned(row) ?? return ""
     let src = "\nnamespace $ns\n@derive(Copy) pub struct $name { component: UnityEngine.Component }\n"
     let local=d.localUpdates.contains("$ty.Update")
-    if local { src.push("@derive(Copy) struct ${name}__View { ptr:u64 }\n") }
+    if local { src.push("@derive(Copy) struct ${name}__View { ptr:u64, delta:f32 }\n") }
     let init = "pub fn ${name}__AddComponent(c: UnityEngine.Component) -> $ty { let defaults = $row { component: c }; "
     let release = ""
     let duplicate = ""
@@ -109,7 +112,15 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
         if key == "component" { continue }
         let ft = field.ty.clone()
         let addr = "UnityEngine.componentData(instance.component) + $offset"
-        if local && isNumber(ft) {
+        if local && isNumber(element(ft)) {
+            let view="${name}__${key}Slice"
+            src.push("@derive(Copy) struct $view { ptr:u64 }\n")
+            src.push("fn ${name}__View.$key(x:${name}__View) -> $view { $view { ptr:x.ptr+$offset } }\n")
+            src.push("fn $view.len(x:$view) -> u64 { std.web.Ref.from_id<$ft>(x.ptr).edit { v => v.len() } }\n")
+            src.push("fn $view.setAt(x:$view,i:u64,value:${element(ft)}) { std.web.Ref.from_id<$ft>(x.ptr).edit { v => v[i]=value } }\n")
+            src.push("fn $view.at(x:$view,i:u64) -> ${element(ft)} { std.web.Ref.from_id<$ft>(x.ptr).edit { v => v[i] } }\n")
+        }
+        if local && (isNumber(ft) || d.isScript(ft) || ft=="UnityEngine.Transform") {
             src.push("fn ${name}__View.$key(x:${name}__View) -> $ft { std.web.load<$ft>(x.ptr+$offset) }\n")
             src.push("fn ${name}__View.set${capital(key)}(x:${name}__View,value:$ft) { std.web.store<$ft>(x.ptr+$offset,value) }\n")
         }
@@ -130,6 +141,12 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
         init.push("std.web.store<$ft>(UnityEngine.componentData(c) + $offset, move defaults.$key); ")
         src.push("pub fn ${name}__after_$key() -> u64 { $offset + (std.mem.size_of<$ft>() + 7) / 8 * 8 }\n")
         offset = "${name}__after_$key()"
+    }
+    if d.localUpdates.get_cloned("$ty.Update") ?? false {
+        src.push("@inline(always) fn ${name}__View.transform(x:${name}__View) -> UnityEngine.Transform { std.web.load<UnityEngine.Transform>(x.ptr+$offset) }\n")
+        init.push("std.web.store<UnityEngine.Transform>(UnityEngine.componentData(c)+$offset,c.transform()); ")
+        duplicate.push("std.web.store<u64>(b+$offset,std.web.load<u64>(a+$offset)); ")
+        offset="$offset + 8u64"
     }
     if release != "" {
         src.push("pub fn ${name}__drop(ptr: u64) { $release }\n")
@@ -163,7 +180,7 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
         for event in ["FixedUpdate","Update","LateUpdate"] {
             if d.has(ty,event) {
                 if local && event=="Update" {
-                    src.push("if event==$n && UnityEngine.dense(group) { let count=UnityEngine.scriptCount(group); if count==0 { return }; let base=UnityEngine.componentData(UnityEngine.scriptAt(group,0)); let stride=${name}__stride(); for j:u64 in 0..count { let x=${name}__View { ptr:base+j*stride }; ${name}__local(mut x) }; return }; ")
+                    src.push("if event==$n && UnityEngine.dense(group) { let count=UnityEngine.scriptCount(group); if count==0 { return }; let base=UnityEngine.componentData(UnityEngine.scriptAt(group,0)); let stride=${name}__stride(); let delta=UnityEngine.Time.deltaTime(); for j:u64 in 0..count { let x=${name}__View { ptr:base+j*stride,delta }; ${name}__local(mut x) }; return }; ")
                 }
                 src.push("if event==$n { let count=UnityEngine.scriptCount(group); for j:u64 in 0..count { let c=UnityEngine.scriptAt(group,j); if c.id!=0 { let x=$ty { component:c }; x.$event() } } }; ")
             }
@@ -202,9 +219,37 @@ fn Work.staticOwner(w: Work, t: blood.Surface, id: blood.SurfaceExprId) -> str {
     ""
 }
 
-// A callback restricted to its own numeric fields cannot relocate the column.
+// A row view is valid only while no call can move its column. Unknown
+// calls and escaping receivers keep the normal checked handle accessors.
 fn Table.findLocalUpdates(mut d:Table,t:blood.Surface) {
     if !d.names.contains("UnityEngine.MonoBehaviour") { return }
+    // A helper that only changes numbers cannot re-enter the scheduler.
+    let leaf:Map<str,bool> = Map.new()
+    for item in t.items {
+        if !item.name.contains(".") { continue }
+        let ty="${itemNs(t,item)}.${item.name.split(".")[0]}"
+        if !d.isScript(ty) { continue }
+        if item.kind is .Fn { body,.. } {
+            let span=t.exprs[body.index()].span
+            let ok=true
+            for e in t.exprs {
+                if e.span.lo<span.lo || e.span.hi>span.hi { continue }
+                match e.kind {
+                    .Closure { .. } => { ok=false }
+                    .Call { .. } => { ok=false }
+                    .DotCall { .. } => { ok=false }
+                    .Field { base,name } => {
+                        if !isNumber(d.field(ty,name) ?? "") { ok=false }
+                        if t.exprs[base.index()].kind is .Path { name:root } {
+                            if root!="this" { ok=false }
+                        } else { ok=false }
+                    }
+                    _ => {}
+                }
+            }
+            if ok { leaf.insert("${itemNs(t,item)}.${item.name}",true) }
+        }
+    }
     for item in t.items {
         if !item.name.ends_with(".Update") { continue }
         let ns=itemNs(t,item)
@@ -213,23 +258,48 @@ fn Table.findLocalUpdates(mut d:Table,t:blood.Surface) {
         if item.kind is .Fn { body,.. } {
             let span=t.exprs[body.index()].span
             let ok=true
+            let transform=false
             let fields:Map<u64,bool> = Map.new()
             let paths:u64=0
             for e in t.exprs {
                 if e.span.lo<span.lo || e.span.hi>span.hi { continue }
                 match e.kind {
-                    .Path { name } => { if name!="this" { ok=false }; paths+=1 }
-                    .Field { base,name } => {
-                        if !isNumber(d.field(ty,name) ?? "") { ok=false }
-                        if !(t.exprs[base.index()].kind is .Path { .. }) { ok=false }
-                        fields.insert(base.index(),true)
+                    .Path { name } => {
+                        if name=="this" { paths+=1 }
+                        if name=="transform" { transform=true }
+                        if name=="gameObject" { ok=false }
                     }
+                    .Field { base,name } => {
+                        if t.exprs[base.index()].kind is .Path { name:root } {
+                            if root=="this" {
+                                let ft=d.field(ty,name) ?? ""
+                                if !isNumber(ft) && !isNumber(element(ft)) && !d.isScript(ft) && ft!="UnityEngine.Transform" { ok=false }
+                                fields.insert(base.index(),true)
+                            } else if root!="Vector3" && root!="Time" && !(root=="transform" && name=="position") && name!="sqrMagnitude" && name!="normalized" { ok=false }
+                        } else if t.exprs[base.index()].kind is .Field { name:key,.. } {
+                            let ft=d.field(ty,key) ?? ""
+                            if !(ft=="UnityEngine.Transform" && name=="position") && !(d.isScript(ft) && isNumber(d.field(ft,name) ?? "")) { ok=false }
+                        } else { ok=false }
+                    }
+                    .Closure { .. } => { ok=false }
                     .Call { .. } => { ok=false }
-                    .DotCall { .. } => { ok=false }
+                    .DotCall { recv,member,.. } => {
+                        let allowed=false
+                        if t.exprs[recv.index()].kind is .Path { name } {
+                            allowed=name=="transform" && member=="Rotate"
+                        }
+                        if t.exprs[recv.index()].kind is .Field { base,name } {
+                            if t.exprs[base.index()].kind is .Path { name:root } {
+                                let ft=d.field(ty,name) ?? ""
+                                allowed=root=="this" && ((member=="len" && isNumber(element(ft))) || leaf.contains("$ft.$member"))
+                            }
+                        }
+                        if !allowed { ok=false }
+                    }
                     _ => {}
                 }
             }
-            if ok && paths>0 && paths==fields.len() { d.localUpdates.insert("$ty.Update",true) }
+            if ok && (paths>0 || transform) && paths==fields.len() { d.localUpdates.insert("$ty.Update",transform) }
         }
     }
 }

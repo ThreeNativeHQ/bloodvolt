@@ -117,7 +117,11 @@ priv fn lowerFile(mut w: Work, t: blood.Surface, end: u64) -> Vec<Piece> {
             if w.table.localUpdates.contains(full) {
                 let name=item.name.split(".")[0].clone()
                 local.push(text("\nnamespace ${w.ns}\nfn ${name}__local(mut this:${name}__View) "))
-                append(mut local,out.pieces)
+                for part in out.pieces {
+                    if part.text=="this.component" { local.push(text("this")) }
+                    else if part.text=="UnityEngine.Time.deltaTime()" { local.push(text("this.delta")) }
+                    else { local.push(part.clone()) }
+                }
             }
             if item.name == "RuntimeInitializeOnLoadMethod" && w.table.scripts.len() > 0 {
                 let init = "{ "

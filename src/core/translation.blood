@@ -10,7 +10,7 @@ priv const NEXT:u64=40
 const FLAGS:u64=44
 // GameObject links to Transform, each component links back to its owner.
 const PEER:u64=48
-priv const ROLE:u64=60
+const ROLE:u64=60
 priv const PREV:u64=56
 priv const MOVED:u32=1
 const STALE:u32=2
@@ -146,6 +146,9 @@ pub fn Transform.setHasChanged(t:Transform,value:bool) {
 @inline pub fn Transform.setLocalPosition(t:Transform,value:Vector3) {
     let base=translations()
     let at=addressOf(t,base)
+    writePosition(base,at,value)
+}
+@inline(always) fn writePosition(base:u64,at:u64,value:Vector3) {
     std.web.store<Vector3>(at+LOCAL,value)
     let flags=std.web.load<u32>(at+FLAGS)
     if (flags & MOVED)!=0 || ((flags & DRAW)==0 && link(at+CHILD)==0) { std.web.store<u32>(at+FLAGS,flags|MOVED|STALE|CHANGED) }
@@ -169,7 +172,9 @@ fn matrixPosition(at:u64) -> Vector3 {
     let m=Transform { id:std.web.load<u64>(at) }.packedWorld()
     vec(m.e[12],m.e[13],m.e[14])
 }
-@inline pub fn Transform.position(t:Transform) -> Vector3 {
+@inline(always) pub fn Transform.position(t:Transform) -> Vector3 {
     let base=translations()
-    resolvePosition(base,addressOf(t,base))
+    let at=addressOf(t,base)
+    if link(at+PARENT)==0 { return std.web.load<Vector3>(at+LOCAL) }
+    resolvePosition(base,at)
 }

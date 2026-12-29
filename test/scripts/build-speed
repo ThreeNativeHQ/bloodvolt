@@ -1,9 +1,14 @@
 #!/bin/sh
 set -eu
-p=$PWD/.blood/scripts-speed
+p=${1:-$PWD/.blood/scripts-speed}
 mkdir -p "$p/Assets" "$p/Packages" "$p/ProjectSettings"
 cp tools/oracle/project/manifest.json "$p/Packages/"
-cp test/scripts/speed/Counter.cs "$p/Assets/"
+if [ "$#" -eq 2 ]; then
+    cp "$2" "$p/Assets/"
+    sed -n '/^#if UNITY_EDITOR/,$p' test/scripts/speed/Counter.cs > "$p/Assets/SpeedBuild.cs"
+else
+    cp test/scripts/speed/Counter.cs "$p/Assets/"
+fi
 echo 'm_EditorVersion: 6000.7.0f1' > "$p/ProjectSettings/ProjectVersion.txt"
 if [ ! -e /usr/lib/libncurses.so.6 ] && [ -e /usr/lib/libncursesw.so.6 ]; then
     mkdir -p "$p/lib"

@@ -106,6 +106,17 @@ fn visit(obj:Object,action:fn(Component,u64) -> ()) {
         if i<count { action(part,i) }
         return
     }
+    // A leaf with one component needs no per-type query snapshots.
+    let only=world().edit { w =>
+        let j=idx(obj.id)
+        if w.slots[j].children.len()==0 && w.slots[j].parts.len()==2 { w.slots[j].parts[1] } else { 0u64 }
+    }
+    if only!=0 {
+        let c=Component { id:only }
+        let i=groupOf(c)
+        if i<count { action(c,i) }
+        return
+    }
     let go=GameObject { id:obj.id }
     for i:u64 in 0..count {
         let kind=scripts().edit { s => s.groups[i].kind }

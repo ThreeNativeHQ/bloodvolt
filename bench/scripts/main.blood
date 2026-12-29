@@ -18,15 +18,74 @@ fn Chaser.Update(mut this: Chaser) {
     if this.cooldown <= 0 { this.cooldown = 1; this.health.TakeDamage(0.01) }
 }
 
+pub struct Spinner { component: Component, speed: f32 = 45.0 }
+fn Spinner.Update(mut this: Spinner) { transform.Rotate(Vector3.up * this.speed * Time.deltaTime) }
+
+fn remember(i:u64, t:Transform) { std.web.store<Transform>(UnityEngine.stateRoot(21)+8*i,t) }
+pub struct Bullet { component: Component, life: i32 = 0, slot: u64 = 0 }
+fn Bullet.Update(mut this: Bullet) {
+    transform.position += Vector3.up * Time.deltaTime
+    this.life -= 1
+    if this.life == 0 {
+        let go = GameObject.new()
+        let next = go.AddComponent<Bullet>()
+        next.slot = this.slot
+        next.life = 120
+        remember(this.slot,go.transform)
+        Object.Destroy(gameObject)
+    }
+}
+
+pub struct PathSum { component: Component, weights: Vec<f32> = Vec.new() }
+fn PathSum.Update(mut this: PathSum) {
+    let sum:f32 = 0
+    for i:u64 in 0..this.weights.len() { sum += this.weights[i] }
+    transform.position += Vector3.up * sum * Time.deltaTime
+}
+
+pub struct Mutation { component: Component, value: i32 = 0 }
+fn Mutation.Update(mut this: Mutation) {
+    this.value = 1
+    for i:u64 in 0..64 {
+        let other = gameObject.AddComponent<Mutation>()
+        this.value += 1
+        Object.Destroy(other)
+    }
+    let clone = Instantiate(gameObject)
+    this.value += 1
+    assert clone.GetComponent<Mutation>().value == 65
+    Object.Destroy(clone)
+}
+@export("mutation") pub fn mutation() -> i32 {
+    RuntimeInitializeOnLoadMethod()
+    let go = GameObject.new()
+    let m = go.AddComponent<Mutation>()
+    tick()
+    m.value
+}
+
 @export("setup") pub fn setup(kind: u32) {
     RuntimeInitializeOnLoadMethod()
+    UnityEngine.setStateRoot(21,std.web.cells<u64>(10000))
     let target = GameObject.new("target")
     target.transform.position = Vector3.new(500, 0, 500)
     for i: u64 in 0..10000 {
         let go = GameObject.new("a")
         go.transform.position = Vector3.new(i.to_f32() * 0.01, 0, 0)
-        if kind == 0 { let _ = go.AddComponent<Mover>() } else { let _ = go.AddComponent<Health>(); let c = go.AddComponent<Chaser>(); c.target = target.transform }
+        remember(i,go.transform)
+        if kind == 0 { let _ = go.AddComponent<Mover>() }
+        if kind == 1 { let _ = go.AddComponent<Health>(); let c = go.AddComponent<Chaser>(); c.target = target.transform }
+        if kind == 2 { let _ = go.AddComponent<Spinner>() }
+        if kind == 3 { let b = go.AddComponent<Bullet>(); b.slot=i; b.life=(i%120).to_i32()+1 }
+        if kind == 4 { let p = go.AddComponent<PathSum>(); for j:u64 in 1..9 { p.weights.push(j.to_f32()) } }
     }
 }
 @export("tick") pub fn tick() { UnityEngine.scriptFrame(0.016f32) }
-@export("result") pub fn result() -> f32 { GameObject.Find("a").transform.position.x + GameObject.Find("a").transform.position.y }
+@export("result") pub fn result(i:u32) -> f32 {
+    let t:Transform=std.web.load<Transform>(UnityEngine.stateRoot(21)+8*(i/4).to_u64())
+    if i%4==0 { return t.position.x }
+    if i%4==1 { return t.position.y }
+    if i%4==2 { return t.position.z }
+    t.forward.x
+}
+@export("allocs") pub fn allocs() -> u64 { std.perf.heap_allocs() }

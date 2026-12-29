@@ -67,7 +67,7 @@ pub fn Time.timeSinceLevelLoadAsDouble() -> f64 { let c=clock(); Time.timeAsDoub
 pub fn Time.timeSinceLevelLoad() -> f32 { Time.timeSinceLevelLoadAsDouble().to_f32() }
 pub fn Time.frameCount() -> i32 { clock().frame }
 pub fn Time.inFixedTimeStep() -> bool { clock().fixed }
-pub fn Time.deltaTime() -> f32 { let c=clock(); if c.fixed { c.step } else { c.delta } }
+@inline pub fn Time.deltaTime() -> f32 { scripts().edit { s => if s.clock.fixed { s.clock.step } else { s.clock.delta } } }
 pub fn Time.fixedUnscaledDeltaTime() -> f32 { let c=clock(); c.step/c.scale }
 pub fn Time.unscaledDeltaTime() -> f32 { let c=clock(); if c.fixed { Time.fixedUnscaledDeltaTime() } else { c.raw } }
 pub fn Time.captureFramerate() -> i32 { let d=clock().cap; if d==0.0 { 0 } else { (1.0f32/d+0.5f32).to_i32() } }

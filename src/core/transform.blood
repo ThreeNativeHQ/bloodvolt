@@ -221,7 +221,13 @@ pub fn Transform.InverseTransformDirection(t:Transform,direction:Vector3) -> Vec
 pub fn Transform.right(t:Transform) -> Vector3 { t.TransformDirection(Vector3 { x:1.0 }) }
 pub fn Transform.up(t:Transform) -> Vector3 { t.TransformDirection(Vector3 { y:1.0 }) }
 pub fn Transform.forward(t:Transform) -> Vector3 { t.TransformDirection(Vector3 { z:1.0 }) }
-pub fn Transform.setPosition(t:Transform,value:Vector3) {
+@inline(always) pub fn Transform.setPosition(t:Transform,value:Vector3) {
+    let base=translations()
+    let at=addressOf(t,base)
+    if link(at+PARENT)==0 { writePosition(base,at,value); return }
+    t.setChildPosition(value)
+}
+fn Transform.setChildPosition(t:Transform,value:Vector3) {
     let p=t.parent()
     t.setLocalPosition(if p.id==0 { value } else { p.InverseTransformPoint(value) })
 }
@@ -244,6 +250,9 @@ fn axisAngle(axis:Vector3,angle:f32) -> Quaternion {
     Quaternion { x:axis.x*s,y:axis.y*s,z:axis.z*s,w:std.f32.cos(a) }
 }
 fn euler(v:Vector3) -> Quaternion {
+    if v.x==0.0 && v.z==0.0 { return axisAngle(Vector3 { y:1.0 },v.y) }
+    if v.y==0.0 && v.z==0.0 { return axisAngle(Vector3 { x:1.0 },v.x) }
+    if v.x==0.0 && v.y==0.0 { return axisAngle(Vector3 { z:1.0 },v.z) }
     product(product(axisAngle(Vector3 { y:1.0 },v.y),axisAngle(Vector3 { x:1.0 },v.x)),axisAngle(Vector3 { z:1.0 },v.z))
 }
 fn degrees(x:f32) -> f32 { let d=x*57.2957795; if d< -0.00573 { d+360.0 } else { d } }

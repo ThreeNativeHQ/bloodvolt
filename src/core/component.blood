@@ -24,9 +24,11 @@ struct Slot {
     fixed:bool = false
     flags:i32 = 0
 }
-struct Column { gap:u64 = 0, dropRow:Option<fn(u64) -> ()> = .None, cloneRow:Option<fn(u64,u64) -> ()> = .None, refs:Vec<u64> = [], messages:Vec<Message> = [], stride:u64 = 0, ids:Vec<u64> = [], words:Vec<u64> = [] }
+struct Column { base:u64 = 0, gap:u64 = 0, dropRow:Option<fn(u64) -> ()> = .None, cloneRow:Option<fn(u64,u64) -> ()> = .None, refs:Vec<u64> = [], messages:Vec<Message> = [], stride:u64 = 0, ids:Vec<u64> = [], words:Vec<u64> = [] }
 @derive(Copy) struct Pending { id:u64, delay:f32 }
+struct PartStorage { parts:Vec<u64>, table:u64 }
 struct World {
+    recycled:Vec<PartStorage> = []
     events:SceneManagement.SceneEvents=SceneManagement.SceneEvents {}
     builders:Vec<SceneManagement.SceneBuilder> = []
     loads:Vec<SceneManagement.LoadRequest> = []
@@ -69,7 +71,11 @@ fn checked(w:World,id:u64) -> u64 {
     if !valid(w,id) { std.web.stale() }
     idx(id)
 }
-pub fn alive(id:u64) -> bool { world().edit { w => valid(w,id) } }
+@inline pub fn alive(id:u64) -> bool {
+    if id==0 || stateRoot(3)==0 { return false }
+    let base=translations()
+    base!=0 && idx(id)<std.web.load<u64>(base) && std.web.load<u64>(location(base,id))==id
+}
 pub fn Object.op_Equality(x:Object,y:Object) -> bool {
     if x.id==0 { !alive(y.id) } else if y.id==0 { !alive(x.id) } else { x.id==y.id }
 }
@@ -88,6 +94,7 @@ pub fn registerComponent(typeId:u64,stride:u64,dropRow:Option<fn(u64) -> ()> = .
             } else { assert false }
         } else { if cloneRow is .Some(copy) { assert false } }
         w.columns[typeId].stride=stride/8
+        w.columns[typeId].base=std.web.cells<u64>(1)
     }
 }
 fn allocate(mut w:World,kind:u64,owner:u64) -> u64 {
@@ -103,13 +110,35 @@ fn allocate(mut w:World,kind:u64,owner:u64) -> u64 {
     w.columns[kind].ids.push(id)
     for j:u64 in 0..stride { w.columns[kind].words.push(0) }
     newLink(id,kind,owner)
-    if kind!=0 { w.slots[idx(owner)].parts.push(id) }
-    if kind>1 { indexPart(owner,kind,id) }
+    if kind==0 {
+        if w.recycled.len()!=0 {
+            let storage=w.recycled.pop() ?? PartStorage { parts:[],table:0 }
+            std.web.store<u64>(location(translations(),id)+8,storage.table)
+            w.slots[i].parts=move storage.parts
+        }
+    } else { w.slots[idx(owner)].parts.push(id) }
+    if kind>1 {
+        // A shared base follows Vec growth. Only compaction changes a row offset.
+        let base=w.columns[kind].base
+        std.web.store<u64>(base,std.web.address<u64>(w.columns[kind].words.view_of()))
+        let at=location(translations(),id)
+        std.web.store<u64>(at+8,base)
+        std.web.store<u64>(at+16,row*stride*8)
+        std.web.store<u64>(at+24,std.web.load<u64>(location(translations(),owner)+PEER))
+        indexPart(owner,kind,id)
+    }
     id
 }
 pub fn componentCount(typeId:u64) -> u64 { world().edit { w => w.columns[typeId].ids.len() } }
 pub fn componentAt(typeId:u64,index:u64) -> Component { world().edit { w => Component { id:w.columns[typeId].ids[index] } } }
-pub fn componentData(component:Component) -> u64 {
+@inline(always) pub fn componentData(component:Component) -> u64 {
+    let at=checkedLink(component.id,translations())
+    if std.web.load<u32>(at+ROLE)>1 {
+        return std.web.load<u64>(std.web.load<u64>(at+8))+std.web.load<u64>(at+16)
+    }
+    transformData(component)
+}
+fn transformData(component:Component) -> u64 {
     world().edit { w =>
         let i=checked(w,component.id)
         let k=w.slots[i].kind
@@ -178,7 +207,11 @@ pub fn GameObject.gameObject(g:GameObject) -> GameObject { g }
 @inline pub fn Component.gameObject(c:Component) -> GameObject {
     GameObject { id:std.web.load<u64>(checkedLink(c.id,translations())+PEER) }
 }
-pub fn Component.transform(c:Component) -> Transform { c.gameObject().transform() }
+@inline(always) pub fn Component.transform(c:Component) -> Transform {
+    let at=checkedLink(c.id,translations())
+    if std.web.load<u32>(at+ROLE)>1 { return Transform { id:std.web.load<u64>(at+24) } }
+    c.gameObject().transform()
+}
 pub fn Component.GetComponentIndex(c:Component) -> i32 { c.gameObject().GetComponentIndex(c) }
 pub fn Behaviour.enabled(b:Behaviour) -> bool { world().edit { w => w.slots[checked(w,b.id)].enabled } }
 pub fn Behaviour.setEnabled(b:Behaviour,value:bool) { world().edit { w => let i=checked(w,b.id); w.slots[i].enabled=value } }
@@ -242,6 +275,7 @@ fn compact(mut w:World) {
             if id==0 { continue }
             w.columns[k].ids[dst]=id
             w.slots[idx(id)].row=dst
+            if k>1 { std.web.store<u64>(location(translations(),id)+16,dst*stride*8) }
             if k==1 { let pose=w.poses[j]; w.poses[dst]=pose }
             for x:u64 in 0..stride {
                 let word=w.columns[k].words[j*stride+x]
@@ -266,7 +300,11 @@ fn destroy(mut w:World,id:u64,withOwner:bool=false) {
         for j:u64 in 0..w.slots[i].parts.len() { let c=w.slots[i].parts[j]; destroy(mut w,c,true) }
         if !withOwner { let p=idx(w.slots[i].parent); unlink(mut w,p,id) }
         let table=std.web.load<u64>(at+8)
-        if table!=0 { std.web.drop(table) }
+        if table!=0 {
+            for j:u64 in 1..std.web.load<u64>(table) { std.web.store<u64>(table+j*8,0) }
+            w.slots[i].parts.clear()
+            w.recycled.push(PartStorage { parts:std.mem.take(mut w.slots[i].parts),table })
+        }
     } else if !withOwner {
         let p=idx(w.slots[i].owner)
         erase(mut w.slots[p].parts,id)
