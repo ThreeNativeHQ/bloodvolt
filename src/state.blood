@@ -1,0 +1,22 @@
+// One root address for each part of the engine, so that constructors need no context argument.
+// The slot is the number of the PRD that owns it. The table hangs off word 44 of the runtime thread block:
+// ThreeBlood 1.0.0 uses the words 55 to 63.
+namespace UnityEngine
+
+priv const STATE_WORD: u64 = 44
+priv const STATE_SLOTS: u64 = 32
+
+pub fn stateRoot(slot: u64) -> u64 {
+    let table = std.web.spareWord(STATE_WORD)
+    if table == 0 { 0 } else { std.web.load<u64>(table + slot * 8) }
+}
+pub fn setStateRoot(slot: u64, ptr: u64) {
+    assert slot < STATE_SLOTS
+    let table = std.web.spareWord(STATE_WORD)
+    if table == 0 {
+        table = std.web.cells<u64>(STATE_SLOTS)
+        for i: u64 in 0..STATE_SLOTS { std.web.store<u64>(table + i * 8, 0) }
+        std.web.setSpareWord(STATE_WORD, table)
+    }
+    std.web.store<u64>(table + slot * 8, ptr)
+}

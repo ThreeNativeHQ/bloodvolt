@@ -1,0 +1,10 @@
+.tools/
+node_modules/
+dist/
+dist-*/
+target/
+.blood/
+.afk/
+.oracle*/
+.claude/
+.worktrees/

@@ -1,0 +1,16 @@
+#!/bin/sh
+# tools/web/build <app dir>   Builds a static page in dist/.
+set -eu
+root=$(cd "$(dirname "$0")/../.." && pwd)
+clang --version | grep -F 'clang version 23.1.7' >/dev/null
+wasm-ld --version | grep -F 'LLD 23.1.7' >/dev/null
+work=$(mktemp -d)
+trap 'rm -rf "${work:?}"' EXIT
+mkdir -p dist/assets
+"$root/tools/workspace" "$work" "$1"
+"$root/tools/lower/build" "$work" game web.root --release --emit cdylib --target wasm32-unknown-unknown -o app.wasm
+host=$root/.tools/threeblood/host/web
+cp "$work/app.wasm" "$host"/gpu/*.* "$host/input.js" dist/
+if [ -d "$1/assets" ]; then cp -R "$1/assets/." dist/assets/; fi
+cp "$host/assets/index.js" dist/assets/
+cp "$root/.tools/threeblood/src/core/LICENSE-three" dist/

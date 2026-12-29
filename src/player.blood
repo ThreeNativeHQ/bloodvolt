@@ -1,0 +1,19 @@
+// The player: one scene, one camera and one renderer of ThreeBlood behind the Unity API. The host entry drives it.
+namespace UnityEngine
+pub fn root() {}
+
+pub struct Player { priv scene: three.Object3D, priv camera: three.Object3D, renderer: three.WebGPURenderer }
+
+pub fn Player.new(width: f64, height: f64) -> Player {
+    let renderer = three.WebGPURenderer.new()
+    renderer.setSize(width, height)
+    // The default background of a Unity camera with a solid color.
+    renderer.setClearColor(0x314d79u32, 1.0)
+    Player { scene: three.Scene.new(), camera: three.PerspectiveCamera.new(60.0, width / height, 0.3, 1000.0), renderer }
+}
+pub fn Player.frame(mut player: Player, time: f64) { player.renderer.render(player.scene, player.camera) }
+pub fn Player.resize(mut player: Player, width: f64, height: f64) {
+    player.camera.setAspect(width / height)
+    player.camera.updateProjectionMatrix()
+    player.renderer.setSize(width, height)
+}

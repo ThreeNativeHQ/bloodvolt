@@ -1,0 +1,44 @@
+// The exports that the ThreeBlood hosts call, for the browser and for Linux.
+namespace web
+pub fn root() {}
+
+@export("start")
+pub fn start(width: f64, height: f64, time: f64, scale: f64) -> u64 {
+    three.setTime(time)
+    // The native canvas has `scale` pixels for each logical pixel. The browser gives no scale, which arrives as NaN.
+    let pixels = if scale > 0.0 { scale } else { 1.0 }
+    three.controlsSetElement(width / pixels, height / pixels)
+    let player = UnityEngine.Player.new(width, height)
+    GAME.RuntimeInitializeOnLoadMethod()
+    std.web.Ref.id(std.web.Ref.new(move player))
+}
+
+@export("frame")
+pub fn frame(app: u64, time: f64, mut output: [u32]) -> u32 {
+    three.setTime(time)
+    three.gpu.receive(mut output)
+    three.processAssets()
+    three.controlsDispatch()
+    provide { std.Unsafe } {
+        std.web.Ref.from_id<UnityEngine.Player>(app).edit { player =>
+            player.frame(time)
+            player.renderer.flush(mut output)
+        }
+    }
+}
+
+@export("resize")
+pub fn resize(app: u64, width: f64, height: f64) {
+    provide { std.Unsafe } { std.web.Ref.from_id<UnityEngine.Player>(app).edit { player => player.resize(width, height) } }
+}
+
+@export("dispose")
+pub fn dispose(app: u64) {
+    provide { std.Unsafe } { std.web.Ref.free(std.web.Ref.from_id<UnityEngine.Player>(app)) }
+}
+
+@export("seed_math")
+pub fn seed_math(a: u32, b: u32, c: u32, d: u32) { three.MathUtils.seedHostRandom(a, b, c, d) }
+
+@export("device_features")
+pub fn device_features(bits: u32) { three.setDeviceFeatures(bits) }

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Writes api/unity/api.json from the installed Unity Editor. Needed only for another Unity version.
+set -eu
+root=$(cd "$(dirname "$0")/../.." && pwd)
+data=${UNITY:-"$HOME/Unity/Hub/Editor/6000.7.0f1/Editor"}/Data
+work=$(mktemp -d)
+trap 'rm -rf "${work:?}"' EXIT
+cp "$root"/tools/inventory/*.cs* "$work/"
+cd "$work"
+DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_CLI_HOME="$work/home" "$data/DotNetSdk/dotnet" run -- "$data/Managed/UnityEngine" "$root/api/unity/api.json"

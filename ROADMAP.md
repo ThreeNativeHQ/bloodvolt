@@ -1,0 +1,109 @@
+# Roadmap to v1
+
+**v1 is the part of the Unity 6000.7 scripting API that a 3D game uses, in Blood, in the browser and on Linux, with the same behavior as Unity and faster.** [Status chart](README.md#api-status) · [work lists](docs/api/) · [charter](CHARTER.md) · [PRD index](docs/PRDs/README.md)
+
+**In v1:** 4,776 members in 15 groups. An enum counts as one member. **After v1:** Physics 2D, Terrain, Tilemap, UI Toolkit, Timeline and Playables, Video, VFX Graph, light baking, scriptable render pipelines, asset bundles, Awaitable (7,674 members). **Out of scope:** the Editor, XR, mobile and console platforms, vendor plugins.
+
+## Order
+
+Start a lane as soon as the PRDs it needs are merged. Run at most four lanes.
+
+```mermaid
+graph LR
+  001[001 Foundation] --> 002[002 Language layer]
+  001 --> 003[003 Objects and scenes]
+  001 --> 005[005 Math]
+  001 --> 018[018 Speed gate]
+  003 --> 004[004 Scripts and time]
+  002 --> 004
+  003 --> 006[006 Cameras, materials, drawing]
+  005 --> 006
+  005 --> 008[008 Meshes and lines]
+  003 --> 008
+  003 --> 010[010 Physics]
+  005 --> 010
+  004 --> 012[012 Input and screen]
+  004 --> 013[013 Audio]
+  006 --> 007[007 Lights and shadows]
+  006 --> 009[009 Textures and sprites]
+  004 --> 015[015 Assets and data]
+  008 --> 011[011 Animation]
+  004 --> 011
+  006 --> 014[014 Particles]
+  009 --> 016[016 Canvas and text]
+  010 --> 017[017 Navigation]
+  007 --> 018
+  010 --> 019[019 Sample game and release]
+  011 --> 019
+  012 --> 019
+  018 --> 019
+```
+
+| Wave | PRD | Needs | Lane | Main files |
+|---|---|---|---|---|
+| 1 | [002 Language layer](docs/PRDs/PRD-002-language.md) | [001](docs/PRDs/done/PRD-001-foundation.md) | Astra medium | `tools/lower/` |
+| 1 | [003 Objects and scenes](docs/PRDs/PRD-003-objects.md) | [001](docs/PRDs/done/PRD-001-foundation.md) | Astra medium | `src/core/` |
+| 1 | [005 Math](docs/PRDs/PRD-005-math.md) | [001](docs/PRDs/done/PRD-001-foundation.md) | Sonnet high | `src/math/` |
+| 1 | [018 Speed gate](docs/PRDs/PRD-018-speed.md) | [001](docs/PRDs/done/PRD-001-foundation.md), then 007 | Sonnet high | `rivals/unity/`, `examples/stress/` |
+| 2 | [004 Scripts and time](docs/PRDs/PRD-004-scripts.md) | 002, 003 | Astra medium | `src/scripting/` |
+| 2 | [006 Cameras, materials, drawing](docs/PRDs/PRD-006-render.md) | 003, 005 | Astra medium | `src/render/` |
+| 2 | [008 Meshes and lines](docs/PRDs/PRD-008-mesh.md) | 003, 005 | Sonnet high | `src/mesh/` |
+| 2 | [010 Physics](docs/PRDs/PRD-010-physics.md) | 003, 005 | Astra medium | `src/physics/` |
+| 3 | [007 Lights and shadows](docs/PRDs/PRD-007-lights.md) | 006 | Astra medium | `src/lights/` |
+| 3 | [009 Textures and sprites](docs/PRDs/PRD-009-textures.md) | 006 | Sonnet high | `src/textures/` |
+| 3 | [011 Animation](docs/PRDs/PRD-011-animation.md) | 004, 008 | Astra medium | `src/animation/` |
+| 3 | [012 Input and screen](docs/PRDs/PRD-012-input.md) | 004 | Sonnet high | `src/input/` |
+| 3 | [013 Audio](docs/PRDs/PRD-013-audio.md) | 004 | Sonnet high | `src/audio/` |
+| 3 | [015 Assets and data](docs/PRDs/PRD-015-assets.md) | 004 | Sonnet high | `src/assets/` |
+| 4 | [014 Particles](docs/PRDs/PRD-014-particles.md) | 006 | Astra medium | `src/particles/` |
+| 4 | [016 Canvas and text](docs/PRDs/PRD-016-canvas.md) | 009 | Sonnet high | `src/canvas/` |
+| 4 | [017 Navigation](docs/PRDs/PRD-017-navigation.md) | 010 | Astra medium | `src/ai/` |
+| 5 | [019 Sample game and release](docs/PRDs/PRD-019-release.md) | all | Sonnet high | `examples/game/` |
+
+## Gates
+
+| Gate | Limit | PRD |
+|---|---|---|
+| Values | Equal to Unity in `test/golden/`: floats within 1e-5 relative plus 1e-6 absolute, discrete results and callback order exact | all |
+| Pictures | At least 99% of the pixels within 8 levels of Unity, browser and Linux. A PRD can set a stricter limit | 006, 007, 009, 014 |
+| Object update | 10,000 moving transforms in at most half the CPU time of the Unity release player | 003 |
+| Scripts | 10,000 `Update` calls in at most half the CPU time of the Unity release player (IL2CPP) | 004 |
+| Physics | 1,000 falling boxes in at most the CPU time of Unity, with the same rest state within 2 cm | 010 |
+| Frame | The stress scene has more frames per second than the Unity release player at 1280×720 with the same picture settings | 018 |
+| Frame boundary | One host call for each frame, zero Wasm imports, zero memory growth after warm-up | 004, 018 |
+| API | `node tools/api-status.mjs --prd <id>` exits 0 | all |
+
+## API rules
+
+A person or an AI that knows Unity must be able to write the code from memory.
+
+1. Use the Unity name, argument order, argument names, defaults and property syntax. `tools/api-status.mjs` rejects a checked member with other parameters.
+2. These are the only general differences between a game file and C#. Do not invent more:
+
+| C# | Blood game file |
+|---|---|
+| `using UnityEngine;` | Nothing. The build step finds the names of `UnityEngine` |
+| `new Vector3(1, 2, 3)`, `new GameObject("Player")` | `Vector3.new(1, 2, 3)`, `GameObject.new("Player")` |
+| `transform.position += Vector3.up * speed * Time.deltaTime;` | The same without the semicolon. The build step rewrites properties and operators |
+| `var rb = GetComponent<Rigidbody>();` | `let rb = GetComponent<Rigidbody>()` |
+| `class Player : MonoBehaviour { public float speed = 5; void Update() { … } }` | PRD-002 and PRD-003 fix this spelling, as close as Blood allows |
+| `if (Physics.Raycast(ray, out hit, 100))` | PRD-002 fixes the spelling of `out` |
+| `if (target == null)` | PRD-002 fixes it. A destroyed object must compare as null |
+
+3. Inside the library: the namespace is `UnityEngine`. A nested type `A.B` is `A_B`. The property `x` is `x()` and `setX(value)`. An overload that default arguments cannot express is `Member__Type1_Type2`, with the Unity types of the parameters that tell it apart. An operator is `op_Addition` and so on. The build step maps the Unity spelling of a game file to these names.
+4. `Vector3`, `Quaternion`, `Color` and the other Unity structs are value structs with `f32` fields. `Object` and its derived types are `Copy` handles: two variables with one object see the same change.
+5. When Blood cannot express a signature, write a minimal example in the PRD and add `differs Class.member: reason` to your status file.
+
+## Lane rules
+
+1. Read the PRD, its work list and the Unity Manual or Scripting API page of each type. Work from the most used type down. The clean-room rule of [CLAUDE.md](CLAUDE.md) is absolute.
+2. Edit only the files that your PRD owns, your tests, your golden files and `api/unity/checked/<lane>.txt`. If you need a change elsewhere, make the smallest one and name it in your evidence.
+3. Compare with Unity: put C# cases in `test/<name>/unity/`, run `tools/oracle/run test/<name>/unity test/golden/<name>`, commit the result, and compare in `test/<name>.mjs`. One run takes about 15 seconds. List a member as checked only when that test compares its result with Unity.
+4. The status file has three kinds of lines: `test/x.mjs: Class.member …`, `differs Class.member: reason`, `skip Class.member: reason`. `skip` is for a member that has no meaning in Blood, not for hard work.
+5. Do not commit `docs/api/` or the README chart. The coordinator regenerates them after each merge.
+6. Build test programs with `tools/runtime/build` (Node), `tools/web/build` and `tools/native/build`. Run only the related tests. Use a unique port and temp folder in each test.
+7. Performance is a goal of this project: packed columns, no allocation for each frame, no work for objects that did not change, upload only what changed.
+8. Hold `flock /tmp/threeblood-gpu.lock` for a speed number and `flock -s` for a picture test. State the machine load beside each number.
+9. Setup in a new worktree: link `.tools` and `node_modules` from the main checkout. Do not write into them. `.oracle` is your own.
+10. `std.web.root` slots 0 to 15 and the spare words that ThreeBlood uses belong to ThreeBlood. This engine keeps its own state in `src/state.blood`: `stateRoot(slot)`, where the slot is the number of your PRD. Do not take another word.
+11. Push your branch after each commit. When all boxes pass, close the PRD with `git mv` into `docs/PRDs/done/` and fix its links.

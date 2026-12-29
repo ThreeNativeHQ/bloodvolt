@@ -1,0 +1,25 @@
+#!/bin/sh
+# tools/oracle/run <folder with .cs cases> <out folder>   Writes values.json and pictures from the real Unity Editor.
+# Commit the results in test/golden/<test>/, so a test needs no Unity. Run it again only when a case changes.
+set -eu
+root=$(cd "$(dirname "$0")/../.." && pwd)
+unity=${UNITY:-"$HOME/Unity/Hub/Editor/6000.7.0f1/Editor"}/Unity
+[ -x "$unity" ] || { echo "No Unity Editor at $unity. Set UNITY to its Editor folder." >&2; exit 2; }
+cases=$(cd "$1" && pwd)
+mkdir -p "$2"
+out=$(cd "$2" && pwd)
+project=$root/.oracle
+mkdir -p "$project/Assets/Cases" "$project/Packages" "$project/ProjectSettings"
+# One run at a time for each checkout: Unity locks its project.
+exec 9> "$project/run.lock"
+flock 9
+[ -f "$project/Packages/manifest.json" ] || cp "$root/tools/oracle/project/manifest.json" "$project/Packages/manifest.json"
+echo 'm_EditorVersion: 6000.7.0f1' > "$project/ProjectSettings/ProjectVersion.txt"
+cp "$root/tools/oracle/project/Assets/"* "$project/Assets/"
+rsync -a --delete --include='*/' --include='*.cs' --include='*.png' --include='*.fbx' --include='*.obj' --include='*.wav' --include='*.shader' --exclude='*' "$cases/" "$project/Assets/Cases/"
+# Pictures use the GPU. The shared GPU lock keeps speed numbers clean.
+status=0
+flock -s /tmp/threeblood-gpu.lock timeout "${ORACLE_TIMEOUT:-600}" "$unity" -batchmode -force-vulkan -projectPath "$project" -logFile "$project/unity.log" \
+    -executeMethod Oracle.Play -oracleOut "$out" 9>&- || status=$?
+grep -E "error CS|Oracle (case|finished|failed)" "$project/unity.log" | sort -u | head -40 >&2 || true
+exit "$status"

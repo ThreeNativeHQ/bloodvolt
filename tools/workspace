@@ -1,0 +1,25 @@
+#!/bin/sh
+# tools/workspace <work dir> [<app dir>]   Makes the Blood workspace of a build: std, ThreeBlood, this engine, and the app with its entry.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+three=$(cd "$root/.tools/threeblood" && pwd -P)
+blood=${BLOOD:-"$three/.tools/blood"}
+"$blood" --version | grep -F 'blood 0.0.23 (#304e45c1' >/dev/null
+work=$1
+mkdir -p "$work/tools"
+cp -R "$three/src" "$work/threeblood"
+cp -R "$three/.tools/blood-037eb2aa20363c98c916fedfe5dfd4d4d20b1e56/std" "$work/"
+cp "$three/tools/runtime/state.blood" "$work/std/threeblood.blood"
+cp -R "$root/src" "$work/src"
+members='"std", "threeblood", "src"'
+if [ $# -gt 1 ]; then
+    cp -R "$2" "$work/game"
+    name=$(grep -m1 -o 'name: "[A-Za-z0-9_]*"' "$2/package.blood")
+    name=${name#*\"} name=${name%\"}
+    mkdir "$work/tools/entry"
+    for file in entry package; do
+        sed "s/GAME/$name/g" "$root/tools/entry/$file.blood" > "$work/tools/entry/$file.blood"
+    done
+    members="$members, \"game\", \"tools/entry\""
+fi
+echo "Workspace { members: [$members] }" > "$work/workspace.blood"

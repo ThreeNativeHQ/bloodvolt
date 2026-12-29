@@ -1,0 +1,25 @@
+# PRD index
+
+The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the lane rules. The [charter](../../CHARTER.md) governs all PRDs.
+
+| PRD | Deliverable | Depends on | Lane |
+|---|---|---|---|
+| [001](done/PRD-001-foundation.md) | Done · Foundation: dependency, builds, inventory, chart, reference tool | — | coordinator |
+| [002](PRD-002-language.md) | Language layer: write Blood like C# for Unity | 001 | Astra 6.3 medium |
+| [003](PRD-003-objects.md) | Objects, components, transforms and scenes | 001 | Astra 6.3 medium |
+| [004](PRD-004-scripts.md) | Scripts, lifecycle, coroutines and time | 002, 003 | Astra 6.3 medium |
+| [005](PRD-005-math.md) | Math: vectors, quaternions, matrices, curves, random | 001 | Sonnet 5.6 high |
+| [006](PRD-006-render.md) | Cameras, renderers, materials and drawing | 003, 005 | Astra 6.3 medium |
+| [007](PRD-007-lights.md) | Lights, shadows, ambient light and reflections | 006 | Astra 6.3 medium |
+| [008](PRD-008-mesh.md) | Meshes, primitives, lines and trails | 003, 005 | Sonnet 5.6 high |
+| [009](PRD-009-textures.md) | Textures, render textures and sprites | 006 | Sonnet 5.6 high |
+| [010](PRD-010-physics.md) | Physics: rigid bodies, colliders, joints, queries | 003, 005 | Astra 6.3 medium |
+| [011](PRD-011-animation.md) | Animation: clips, Animator, skinned meshes | 004, 008 | Astra 6.3 medium |
+| [012](PRD-012-input.md) | Input, screen, cursor and application | 004 | Sonnet 5.6 high |
+| [013](PRD-013-audio.md) | Audio sources, clips, listener and filters | 004 | Sonnet 5.6 high |
+| [014](PRD-014-particles.md) | Particle system | 006 | Astra 6.3 medium |
+| [015](PRD-015-assets.md) | Resources, JSON and saved data | 004 | Sonnet 5.6 high |
+| [016](PRD-016-canvas.md) | Canvas, RectTransform and text | 009 | Sonnet 5.6 high |
+| [017](PRD-017-navigation.md) | Navigation mesh and agents | 010 | Astra 6.3 medium |
+| [018](PRD-018-speed.md) | Speed gate against the Unity release player | 001 | Sonnet 5.6 high |
+| [019](PRD-019-release.md) | Sample game and v1 release | 006, 007, 010, 011, 012, 015, 018 | Sonnet 5.6 high |

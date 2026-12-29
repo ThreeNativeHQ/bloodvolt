@@ -1,0 +1,6 @@
+// The smallest app: an empty scene.
+namespace hello
+pub fn root() {}
+
+// Unity calls a method with this attribute after the first scene loads.
+pub fn RuntimeInitializeOnLoadMethod() {}
