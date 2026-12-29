@@ -1,0 +1,2 @@
+// The linker takes the C libraries of the codecs from the manifest of this package.
+namespace codeclib

@@ -47,7 +47,7 @@ fn lightTerm(d:LightDraw,n:tsl.Node,v:tsl.Node,coverage:tsl.Node,legacy:bool) ->
     if d.kind==LightType.Directional { l=tsl.lightTargetDirection(d.node) }
     if d.id!=0 {
         let lamp=Light { id:d.id }
-        if lamp.cookie().node is .Some(cookie) {
+        if lamp.cookie().node() is .Some(cookie) {
             let rel=tsl.positionWorld.sub(tsl.lightPosition(d.node))
             if d.kind==LightType.Point { flux=flux.mul(tsl.cubeTexture(cookie,rel).w()) }
             else {

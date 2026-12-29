@@ -1,0 +1,93 @@
+// The GPU copy of a texture is a ThreeBlood texture. It exists from the first use by a material or a sprite.
+namespace UnityEngine
+
+fn textureFloatUpload(format:i32) -> bool {
+    format==TextureFormat.RHalf || format==TextureFormat.RGHalf || format==TextureFormat.RGBAHalf || format==TextureFormat.RFloat || format==TextureFormat.RGFloat || format==TextureFormat.RGBAFloat
+}
+// One level as RGBA8, or as RGBA16F for the float formats. Faces stay one after another.
+fn textureLevelBytes(row:TextureRow,mip:u64) -> Vec<u8> {
+    let at=textureLevelAt(row,mip)
+    let size=textureBytes(row.format)
+    let texels=textureMipSize(row.width,mip)*textureMipSize(row.height,mip)*textureDepth(row,mip)
+    let float=textureFloatUpload(row.format)
+    if row.format==TextureFormat.RGBA32 { return row.pixels.view_of()[at..at+texels*4].to_vec() }
+    let out:Vec<u8> = Vec.filled(texels*(if float { 8u64 } else { 4u64 }),0u8)
+    for i:u64 in 0..texels {
+        let c=if textureBlockBytes(row.format)==0 { textureDecode(row.format,row.pixels.view_of(),at+i*size) } else {
+            let w=textureMipSize(row.width,mip)
+            let h=textureMipSize(row.height,mip)
+            textureTexelColor(row,(i%w).to_i64(),(i/w%h).to_i64(),i/(w*h),mip)
+        }
+        if float { textureEncode(TextureFormat.RGBAHalf,mut out.slice_mut(0,out.len()),i*8,c) }
+        else {
+            // A shader reads 0 for a channel that the format does not have, but 1 for alpha.
+            textureEncode32(TextureFormat.RGBA32,mut out.slice_mut(0,out.len()),i*4,textureUnorm(c.r,255.0).to_u8(),textureUnorm(c.g,255.0).to_u8(),textureUnorm(c.b,255.0).to_u8(),textureUnorm(c.a,255.0).to_u8())
+        }
+    }
+    out
+}
+fn textureWrapConstant(mode:i32) -> u32 { if mode==TextureWrapMode.Repeat { 1000u32 } else if mode==TextureWrapMode.Clamp { 1001u32 } else { 1002u32 } }
+fn textureSampling(node:three.Texture,row:TextureRow,anisotropic:i32) {
+    node.setWrapS(textureWrapConstant(row.wrapU))
+    node.setWrapT(textureWrapConstant(row.wrapV))
+    let mips=row.mips>1
+    let point=row.filter==FilterMode.Point
+    node.setMagFilter(if point { 1003u32 } else { 1006u32 })
+    node.setMinFilter(if !mips { if point { 1003u32 } else { 1006u32 } } else if point { 1004u32 } else if row.filter==FilterMode.Bilinear { 1007u32 } else { 1008u32 })
+    // WebGPU wants linear filters for anisotropy.
+    let samples=if anisotropic==AnisotropicFiltering.Disable || row.filter!=FilterMode.Trilinear { 1i32 } else { std.num.clamp(row.aniso,1i32,16i32) }
+    node.setAnisotropy(samples.to_u32())
+}
+fn textureSync(mut row:TextureRow,anisotropic:i32) {
+    let node=row.node ?? return
+    let float=textureFloatUpload(row.format)
+    let layers=if row.dimension==4 { 6u32 } else { 0u32 }
+    let levels:Vec<three.Mipmap> = []
+    let first=textureLevelBytes(row,0)
+    let base=three.Image.new(first.view_of(),row.width.to_u32(),row.height.to_u32(),layers)
+    for m:u64 in 0..row.mips {
+        // The mipmaps of a cube hold no base level.
+        if row.mips==1 || (layers!=0 && m==0) { continue }
+        let bytes=textureLevelBytes(row,m)
+        let w=textureMipSize(row.width,m).to_u32()
+        let h=textureMipSize(row.height,m).to_u32()
+        let image=three.Image.new(bytes.view_of(),w,h,layers)
+        levels.push(three.Mipmap { data:image,width:w,height:h })
+    }
+    node.setImage(base)
+    base.dispose()
+    node.setMipmaps(levels.clone())
+    for level in levels { level.data.dispose() }
+    node.setType(if float { 1016u32 } else { 1009u32 })
+    node.setColorSpace(if !row.linear && !float { "srgb" } else { "" })
+    textureSampling(node,row,anisotropic)
+    node.setNeedsUpdate(true)
+}
+fn textureNode(id:u64) -> Option<three.Texture> {
+    if id==0 || stateRoot(9)==0 { return .None }
+    textureState().edit { s =>
+        if id>s.rows.len() { return Option.None }
+        let i=id-1
+        if s.rows[i].target is .Some(_) { return Option.Some(textureGpu(mut s.rows[i]).texture()) }
+        let dimension=s.rows[i].dimension
+        if s.rows[i].node is .None && (dimension==2 || dimension==4) {
+            let node=if dimension==4 { three.CubeTexture.new() } else { three.DataTexture.new() }
+            node.setGenerateMipmaps(false)
+            s.rows[i].node=.Some(node)
+            textureSync(mut s.rows[i],s.anisotropic)
+        }
+        s.rows[i].node
+    }
+}
+pub fn Texture.node(t:Texture) -> Option<three.Texture> { textureNode(t.id) }
+// Pushes new pixels or settings to the GPU copy, when there is one.
+fn textureRefresh(id:u64) {
+    textureState().edit { s => textureSync(mut s.rows[id-1],s.anisotropic) }
+}
+fn textureResample(id:u64) {
+    textureState().edit { s =>
+        let i=id-1
+        if s.rows[i].node is .Some(node) { textureSampling(node,s.rows[i],s.anisotropic); node.setNeedsUpdate(true) }
+        if s.rows[i].target is .Some(target) && target.gpu is .Some(gpu) { textureSampling(gpu.texture(),s.rows[i],s.anisotropic); gpu.texture().setNeedsUpdate(true) }
+    }
+}

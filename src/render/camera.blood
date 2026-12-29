@@ -11,6 +11,7 @@ namespace UnityEngine
     orthographicSize:f32=5.0
     cullingMask:i32= -1
     orthographic:bool=false
+    targetTexture:RenderTexture=RenderTexture {}
     node:Option<three.Object3D> = .None
 }
 fn Camera.data(c:Camera) -> u64 { componentData(Component { id:c.id }) }
@@ -134,13 +135,26 @@ pub fn Camera.setRect(c:Camera,value:Rect) {
     s.rect=value
     std.web.store<RenderCamera>(c.data(),s)
 }
+// The pixels of the target texture, or of the screen.
+fn Camera.surface(c:Camera) -> Vector2 {
+    let t=c.targetTexture()
+    if t.id!=0 { return Vector2 { x:t.width().to_f32(),y:t.height().to_f32() } }
+    renderState().edit { s => Vector2 { x:s.width,y:s.height } }
+}
+pub fn Camera.targetTexture(c:Camera) -> RenderTexture { c.settings().targetTexture }
+pub fn Camera.setTargetTexture(c:Camera,value:RenderTexture) {
+    let s=c.settings()
+    s.targetTexture=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
 pub fn Camera.pixelRect(c:Camera) -> Rect {
     let r=c.rect()
-    renderState().edit { s => Rect.new(r.x*s.width,r.y*s.height,r.width*s.width,r.height*s.height) }
+    let s=c.surface()
+    Rect.new(r.x*s.x,r.y*s.y,r.width*s.x,r.height*s.y)
 }
 pub fn Camera.setPixelRect(c:Camera,value:Rect) {
-    let r=renderState().edit { s => Rect.new(value.x/s.width,value.y/s.height,value.width/s.width,value.height/s.height) }
-    c.setRect(r)
+    let s=c.surface()
+    c.setRect(Rect.new(value.x/s.x,value.y/s.y,value.width/s.x,value.height/s.y))
 }
 pub fn Camera.pixelWidth(c:Camera) -> i32 { c.pixelRect().width.to_i32() }
 pub fn Camera.pixelHeight(c:Camera) -> i32 { c.pixelRect().height.to_i32() }

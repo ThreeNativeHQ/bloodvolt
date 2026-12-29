@@ -1,0 +1,112 @@
+// The same calls as test/textures/unity/RenderTargets.cs.
+namespace texturecase
+
+fn meta(mut out:Vec<str>,key:str,r:UnityEngine.RenderTexture) {
+    put(mut out,key,[n(r.width),n(r.height),n(r.depth),n(r.antiAliasing),n(r.format),b(r.sRGB),b(r.useMipMap),b(r.autoGenerateMips),n(r.dimension),n(r.volumeDepth),
+        b(r.useDynamicScale),b(r.useDynamicScaleExplicit),b(r.isPowerOfTwo),n(r.filterMode),n(r.wrapMode),n(r.anisoLevel),n(r.mipmapCount),
+        n(r.graphicsFormat),n(r.depthStencilFormat),n(r.stencilFormat),n(r.memorylessMode),n(r.vrUsage),b(r.bindTextureMS),
+        b(r.enableRandomWrite),b(r.enableShadingRate),b(r.isDataSRGB),b(r.isReadable),v2(r.texelSize),b(r.IsCreated())])
+}
+fn desc(mut out:Vec<str>,key:str,d:UnityEngine.RenderTextureDescriptor) {
+    put(mut out,key,[n(d.width),n(d.height),n(d.volumeDepth),n(d.msaaSamples),n(d.mipCount),n(d.colorFormat),n(d.graphicsFormat),n(d.depthStencilFormat),
+        n(d.depthBufferBits),b(d.sRGB),n(d.dimension),n(d.flags),n(d.memoryless),n(d.vrUsage),n(d.shadowSamplingMode),n(d.stencilFormat),
+        b(d.useMipMap),b(d.autoGenerateMips),b(d.enableRandomWrite),b(d.bindMS),b(d.useDynamicScale),b(d.useDynamicScaleExplicit),b(d.enableShadingRate)])
+}
+fn setup(mut out:Vec<str>,key:str,s:UnityEngine.RenderTargetSetup) {
+    put(mut out,key,[n(s.mipLevel),n(s.cubemapFace),n(s.depthSlice),n(s.color.len().to_i32()),n(s.colorLoad[0]),n(s.colorStore[0]),n(s.depthLoad),n(s.depthStore)])
+}
+
+fn targets(mut out:Vec<str>) {
+    put(mut out,"#rt",["0"])
+    let a=UnityEngine.RenderTexture.new(64,32,24)
+    meta(mut out,"a",a)
+    put(mut out,"create",[b(a.Create()),b(a.IsCreated())])
+    a.Release()
+    put(mut out,"released",[b(a.IsCreated())])
+    meta(mut out,"b",UnityEngine.RenderTexture.new(100,50,0,UnityEngine.RenderTextureFormat.ARGB32,UnityEngine.RenderTextureReadWrite.Linear))
+    meta(mut out,"c",UnityEngine.RenderTexture.new(8,8,16,UnityEngine.RenderTextureFormat.ARGBHalf))
+    meta(mut out,"d",UnityEngine.RenderTexture.new(16,16,32,UnityEngine.RenderTextureFormat.ARGBFloat))
+    meta(mut out,"e",UnityEngine.RenderTexture.new(16,16,24,UnityEngine.RenderTextureFormat.Depth))
+    meta(mut out,"f",UnityEngine.RenderTexture.new(32,16,24,UnityEngine.RenderTextureFormat.Default,UnityEngine.RenderTextureReadWrite.sRGB))
+    meta(mut out,"g",UnityEngine.RenderTexture.new(32,16,0,UnityEngine.RenderTextureFormat.R8))
+    meta(mut out,"h",UnityEngine.RenderTexture.new(32,32,0,UnityEngine.RenderTextureFormat.RFloat))
+    meta(mut out,"copy",UnityEngine.RenderTexture.new(a))
+    let m=UnityEngine.RenderTexture.new(64,64,24)
+    m.useMipMap=true
+    m.antiAliasing=4
+    m.filterMode=UnityEngine.FilterMode.Point
+    m.wrapMode=UnityEngine.TextureWrapMode.Repeat
+    m.anisoLevel=2
+    meta(mut out,"set",m)
+    m.width=16
+    m.height=8
+    m.depth=0
+    m.format=UnityEngine.RenderTextureFormat.ARGBHalf
+    m.volumeDepth=3
+    m.dimension=UnityEngine.Rendering.TextureDimension.Tex2DArray
+    m.autoGenerateMips=false
+    meta(mut out,"set2",m)
+
+    desc(mut out,"desc0",UnityEngine.RenderTextureDescriptor.new(20,10))
+    desc(mut out,"desc1",UnityEngine.RenderTextureDescriptor.new(20,10,UnityEngine.RenderTextureFormat.ARGB32))
+    desc(mut out,"desc2",UnityEngine.RenderTextureDescriptor.new(20,10,UnityEngine.RenderTextureFormat.ARGBHalf,24))
+    desc(mut out,"desc3",UnityEngine.RenderTextureDescriptor.new(20,10,UnityEngine.RenderTextureFormat.Depth,16,3))
+    desc(mut out,"desc4",UnityEngine.RenderTextureDescriptor.new(20,10,UnityEngine.RenderTextureFormat.Default,32,2,UnityEngine.RenderTextureReadWrite.Linear))
+    desc(mut out,"descA",a.descriptor)
+    desc(mut out,"descM",m.descriptor)
+    let dd=UnityEngine.RenderTextureDescriptor.new(4,6)
+    dd.colorFormat=UnityEngine.RenderTextureFormat.ARGBFloat
+    dd.sRGB=true
+    dd.useMipMap=true
+    dd.autoGenerateMips=false
+    dd.msaaSamples=2
+    dd.volumeDepth=2
+    dd.dimension=UnityEngine.Rendering.TextureDimension.Cube
+    dd.depthBufferBits=16
+    dd.enableRandomWrite=true
+    dd.bindMS=true
+    dd.mipCount=2
+    desc(mut out,"descSet",dd)
+    meta(mut out,"fromDesc",UnityEngine.RenderTexture.new(dd))
+
+    let t=UnityEngine.RenderTexture.GetTemporary(32,16,24)
+    meta(mut out,"temp",t)
+    let t2=UnityEngine.RenderTexture.GetTemporary(32,16,24)
+    put(mut out,"temp.distinct",[b(t==t2)])
+    UnityEngine.RenderTexture.ReleaseTemporary(t)
+    let t3=UnityEngine.RenderTexture.GetTemporary(32,16,24)
+    put(mut out,"temp.reused",[b(t3==t),b(t3==t2)])
+    UnityEngine.RenderTexture.ReleaseTemporary(t3)
+    UnityEngine.RenderTexture.ReleaseTemporary(t2)
+    let t4=UnityEngine.RenderTexture.GetTemporary(32,16,0)
+    put(mut out,"temp.other",[b(t4==t3),b(t4==t2)])
+    UnityEngine.RenderTexture.ReleaseTemporary(t4)
+    let t5=UnityEngine.RenderTexture.GetTemporary(UnityEngine.RenderTextureDescriptor.new(12,6,UnityEngine.RenderTextureFormat.ARGBHalf,0))
+    meta(mut out,"temp.desc",t5)
+    UnityEngine.RenderTexture.ReleaseTemporary(t5)
+    let t6=UnityEngine.RenderTexture.GetTemporary(8,8,16,UnityEngine.RenderTextureFormat.R8,UnityEngine.RenderTextureReadWrite.Linear,4)
+    meta(mut out,"temp.full",t6)
+    UnityEngine.RenderTexture.ReleaseTemporary(t6)
+
+    let none=UnityEngine.RenderTexture {}
+    put(mut out,"active0",[b(UnityEngine.RenderTexture.active==none)])
+    UnityEngine.RenderTexture.setActive(a)
+    put(mut out,"active1",[b(UnityEngine.RenderTexture.active==a),b(a.IsCreated())])
+    UnityEngine.RenderTexture.setActive(none)
+    put(mut out,"active2",[b(UnityEngine.RenderTexture.active==none)])
+    put(mut out,"stencil",[b(UnityEngine.RenderTexture.SupportsStencil(a)),b(UnityEngine.RenderTexture.SupportsStencil(UnityEngine.RenderTexture.new(4,4,0))),
+        b(UnityEngine.RenderTexture.SupportsStencil(UnityEngine.RenderTexture.new(4,4,16))),b(UnityEngine.RenderTexture.SupportsStencil(UnityEngine.RenderTexture.new(4,4,32)))])
+    a.DiscardContents()
+    a.DiscardContents(true,false)
+    a.GenerateMips()
+    a.ResolveAntiAliasedSurface()
+    a.ApplyDynamicScale()
+    put(mut out,"discard",[b(a.IsCreated())])
+
+    let empty=UnityEngine.RenderTargetSetup.new()
+    put(mut out,"setup.empty",[n(empty.mipLevel),n(empty.cubemapFace),n(empty.depthSlice),b(empty.color.len()==0),n(empty.depthLoad),n(empty.depthStore)])
+    setup(mut out,"setup.two",UnityEngine.RenderTargetSetup.new(a.colorBuffer,a.depthBuffer))
+    setup(mut out,"setup.four",UnityEngine.RenderTargetSetup.new([a.colorBuffer],a.depthBuffer,2,UnityEngine.CubemapFace.PositiveY))
+    setup(mut out,"setup.list",UnityEngine.RenderTargetSetup.new([a.colorBuffer],a.depthBuffer))
+    setup(mut out,"setup.deep",UnityEngine.RenderTargetSetup.new(a.colorBuffer,a.depthBuffer,1,UnityEngine.CubemapFace.PositiveX,2))
+}

@@ -1,0 +1,135 @@
+// A sprite is a rectangle of a texture with a pivot, and the mesh that shows it. Positions are in units around the pivot.
+namespace UnityEngine
+
+@derive(Copy) pub struct Sprite { id:u64=0 }
+struct SpriteRow {
+    texture:u64=0
+    rect:Rect=Rect {}
+    pivot:Vector2=Vector2 {}
+    ppu:f32=100.0
+    border:Vector4=Vector4 {}
+    vertices:Vec<Vector2> = []
+    uv:Vec<Vector2> = []
+    triangles:Vec<u16> = []
+    outlines:Vec<Vec<Vector2>> = []
+    objects:Vec<ScriptableObject> = []
+}
+fn spriteRow(s:Sprite) -> u64 {
+    let n=textureState().edit { t => t.sprites.len() }
+    if s.id==0 || s.id>n { std.web.stale() }
+    s.id-1
+}
+pub fn Sprite.op_Equality(x:Sprite,y:Sprite) -> bool { x.id==y.id }
+pub fn Sprite.op_Inequality(x:Sprite,y:Sprite) -> bool { x.id!=y.id }
+
+// ponytail: a Tight mesh is the whole rectangle, and extrude has no effect on it. Trace the alpha when overdraw shows in a profile.
+pub fn Sprite.Create(texture:Texture2D,rect:Rect,pivot:Vector2,pixelsPerUnit:f32=100.0,extrude:u32=0,meshType:i32=SpriteMeshType.Tight,border:Vector4=Vector4 {},generateFallbackPhysicsShape:bool=false) -> Sprite {
+    let size=textureLevel(texture.id,0)
+    assert rect.x>=0.0 && rect.y>=0.0 && rect.x+rect.width<=size[0].to_f32() && rect.y+rect.height<=size[1].to_f32() && pixelsPerUnit>0.0
+    let p=Vector2 { x:pivot.x*rect.width,y:pivot.y*rect.height }
+    let row=SpriteRow { texture:texture.id,rect,pivot:p,ppu:pixelsPerUnit,border }
+    let corners:[Vector2;4]=[Vector2 { x:0.0,y:rect.height },Vector2 { x:rect.width,y:rect.height },Vector2 { x:0.0,y:0.0 },Vector2 { x:rect.width,y:0.0 }]
+    spriteGeometry(mut row,corners,[0,1,2,2,1,3],size[0].to_f32(),size[1].to_f32())
+    if generateFallbackPhysicsShape { row.outlines.push([row.vertices[0],row.vertices[2],row.vertices[3],row.vertices[1]]) }
+    textureState().edit { t => t.sprites.push(row.clone()); Sprite { id:t.sprites.len() } }
+}
+// Vertices come in pixels from the lower left corner of the rectangle.
+fn spriteUnits(row:SpriteRow,v:Vector2) -> Vector2 { Vector2 { x:(v.x-row.pivot.x)/row.ppu,y:(v.y-row.pivot.y)/row.ppu } }
+fn spriteGeometry(mut row:SpriteRow,vertices:[Vector2],triangles:[u16],width:f32,height:f32) {
+    row.vertices.clear()
+    row.uv.clear()
+    row.triangles=triangles.to_vec()
+    for i:u64 in 0..vertices.len() {
+        let v=vertices[i]
+        row.vertices.push(spriteUnits(row,v))
+        row.uv.push(Vector2 { x:(row.rect.x+v.x)/width,y:(row.rect.y+v.y)/height })
+    }
+}
+pub fn Sprite.texture(s:Sprite) -> Texture2D { let i=spriteRow(s); textureState().edit { t => Texture2D { id:t.sprites[i].texture } } }
+pub fn Sprite.rect(s:Sprite) -> Rect { let i=spriteRow(s); textureState().edit { t => t.sprites[i].rect } }
+pub fn Sprite.textureRect(s:Sprite) -> Rect { s.rect() }
+pub fn Sprite.textureRectOffset(s:Sprite) -> Vector2 { Vector2 {} }
+pub fn Sprite.pivot(s:Sprite) -> Vector2 { let i=spriteRow(s); textureState().edit { t => t.sprites[i].pivot } }
+pub fn Sprite.border(s:Sprite) -> Vector4 { let i=spriteRow(s); textureState().edit { t => t.sprites[i].border } }
+pub fn Sprite.pixelsPerUnit(s:Sprite) -> f32 { let i=spriteRow(s); textureState().edit { t => t.sprites[i].ppu } }
+pub fn Sprite.bounds(s:Sprite) -> Bounds {
+    let r=s.rect()
+    let p=s.pivot()
+    let n=s.pixelsPerUnit()
+    Bounds.new(Vector3 { x:(r.width*0.5-p.x)/n,y:(r.height*0.5-p.y)/n,z:0.0 },Vector3 { x:r.width/n,y:r.height/n,z:0.2 })
+}
+pub fn Sprite.vertices(s:Sprite) -> Vec<Vector2> { let i=spriteRow(s); textureState().edit { t => t.sprites[i].vertices.clone() } }
+pub fn Sprite.uv(s:Sprite) -> Vec<Vector2> { let i=spriteRow(s); textureState().edit { t => t.sprites[i].uv.clone() } }
+pub fn Sprite.triangles(s:Sprite) -> Vec<u16> { let i=spriteRow(s); textureState().edit { t => t.sprites[i].triangles.clone() } }
+// The engine has no sprite atlas, so no sprite is packed.
+pub fn Sprite.packed(s:Sprite) -> bool { false }
+pub fn Sprite.packingMode(s:Sprite) -> i32 { SpritePackingMode.Tight }
+pub fn Sprite.packingRotation(s:Sprite) -> i32 { SpritePackingRotation.None }
+pub fn Sprite.spriteAtlasTextureScale(s:Sprite) -> f32 { 1.0 }
+pub fn Sprite.associatedAlphaSplitTexture(s:Sprite) -> Texture2D { Texture2D {} }
+pub fn Sprite.blendShapeCount(s:Sprite) -> i32 { 0 }
+pub fn Sprite.GetSecondaryTextureCount(s:Sprite) -> i32 { 0 }
+pub fn Sprite.OverrideGeometry(s:Sprite,vertices:[Vector2],triangles:[u16]) {
+    let i=spriteRow(s)
+    let size=textureLevel(s.texture().id,0)
+    textureState().edit { t =>
+        spriteGeometry(mut t.sprites[i],vertices,triangles,size[0].to_f32(),size[1].to_f32())
+        t.spritesDirty=true
+    }
+}
+pub fn Sprite.GetPhysicsOutlineCount(s:Sprite) -> i32 { let i=spriteRow(s); textureState().edit { t => t.sprites[i].outlines.len().to_i32() } }
+pub fn Sprite.GetPhysicsOutlinePointCount(s:Sprite,outlineIndex:i32) -> i32 { let i=spriteRow(s); textureState().edit { t => t.sprites[i].outlines[outlineIndex.to_u64()].len().to_i32() } }
+pub fn Sprite.GetPhysicsOutline(s:Sprite,outlineIndex:i32,mut physicsOutline:Vec<Vector2>) -> i32 {
+    let i=spriteRow(s)
+    physicsOutline=textureState().edit { t => t.sprites[i].outlines[outlineIndex.to_u64()].clone() }
+    physicsOutline.len().to_i32()
+}
+pub fn Sprite.OverridePhysicsOutline(s:Sprite,physicsOutlines:[Vec<Vector2>]) {
+    let i=spriteRow(s)
+    textureState().edit { t =>
+        t.sprites[i].outlines.clear()
+        for k:u64 in 0..physicsOutlines.len() {
+            let outline:Vec<Vector2> = []
+            for j:u64 in 0..physicsOutlines[k].len() { outline.push(spriteUnits(t.sprites[i],physicsOutlines[k][j])) }
+            t.sprites[i].outlines.push(move outline)
+        }
+    }
+}
+
+@derive(Copy) pub struct SpriteParams { pub sprite:Sprite=Sprite {}, pub color:Color=Color {}, pub maskInteraction:i32=0 }
+pub fn SpriteParams.new(s:Sprite,spriteColor:Color=Color.white(),mask:i32=0) -> SpriteParams { SpriteParams { sprite:s,color:spriteColor,maskInteraction:mask } }
+
+// A sprite holds each ScriptableObject once.
+pub fn Sprite.AddScriptableObject(s:Sprite,obj:ScriptableObject) -> bool {
+    let i=spriteRow(s)
+    textureState().edit { t =>
+        if t.sprites[i].objects.contains(obj) { return false }
+        t.sprites[i].objects.push(obj)
+        true
+    }
+}
+pub fn Sprite.GetScriptableObjectsCount(s:Sprite) -> u32 { let i=spriteRow(s); textureState().edit { t => t.sprites[i].objects.len().to_u32() } }
+// Fills the start of the array and returns the number of objects written.
+pub fn Sprite.GetScriptableObjects(s:Sprite,mut scriptableObjects:[ScriptableObject]) -> u32 {
+    let i=spriteRow(s)
+    let n=std.num.min(scriptableObjects.len(),textureState().edit { t => t.sprites[i].objects.len() })
+    for k:u64 in 0..n { scriptableObjects[k]=textureState().edit { t => t.sprites[i].objects[k] } }
+    n.to_u32()
+}
+pub fn Sprite.SetScriptableObjectAt(s:Sprite,obj:ScriptableObject,i:u32) -> bool {
+    let row=spriteRow(s)
+    textureState().edit { t =>
+        if i.to_u64()>=t.sprites[row].objects.len() || t.sprites[row].objects.contains(obj) { return false }
+        t.sprites[row].objects[i.to_u64()]=obj
+        true
+    }
+}
+pub fn Sprite.RemoveScriptableObjectAt(s:Sprite,i:u32) -> bool {
+    let row=spriteRow(s)
+    textureState().edit { t =>
+        if i.to_u64()>=t.sprites[row].objects.len() { return false }
+        for k:u64 in i.to_u64()..t.sprites[row].objects.len()-1 { t.sprites[row].objects[k]=t.sprites[row].objects[k+1] }
+        t.sprites[row].objects.truncate(t.sprites[row].objects.len()-1)
+        true
+    }
+}

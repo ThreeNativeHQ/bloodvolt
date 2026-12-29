@@ -106,7 +106,7 @@ fn lightCapture(mut player:Player) {
         if r.camera is .None {
             let target=three.CubeRenderTarget.new(r.resolution.to_u32(),three.RenderTargetOptions { generateMipmaps:true })
             r.camera=.Some(three.CubeCamera.new(r.nearClipPlane.to_f64(),r.farClipPlane.to_f64(),target))
-            r.realtimeTexture=Texture { id:h.id,node:.Some(target.texture()) }
+            r.realtimeTexture=Texture { id:textureTargetWrap(target,r.resolution) }
             ReflectionProbe.UpdateCachedState()
         }
         if r.camera is .Some(camera) {
@@ -135,16 +135,16 @@ fn lightReflection(r:RenderSettingsRow) -> tsl.Node {
     let level=p.mul(p.mul(-0.7f64).add(1.7f64)).mul(6f64)
     let radiance=tsl.vec3(0f64)
     if r.defaultReflectionMode==Rendering.DefaultReflectionMode.Custom {
-        if r.customReflectionTexture.node is .Some(map) { radiance=tsl.cubeTexture(map,direction,level).xyz() }
+        if r.customReflectionTexture.node() is .Some(map) { radiance=tsl.cubeTexture(map,direction,level).xyz() }
     } else if r.skybox.id!=0 && r.reflectionIntensity>0.0 {
-        if r.skybox.GetTexture("_MainTex").node is .Some(map) { radiance=tsl.cubeTexture(map,direction,level).xyz() }
+        if r.skybox.GetTexture("_MainTex").node() is .Some(map) { radiance=tsl.cubeTexture(map,direction,level).xyz() }
         else { radiance=lightSky(direction.negate(),lightVector(0.0,0.0,1.0)) }
     }
     radiance=radiance.mul(r.reflectionIntensity.to_f64())
     for i:u64 in 0..componentCount(82) {
         let h=ReflectionProbe { id:componentAt(82,i).id }
         if !(Behaviour { id:h.id }).isActiveAndEnabled() { continue }
-        if h.texture().node is .Some(map) {
+        if h.texture().node() is .Some(map) {
             let box=h.bounds()
             let c=box.center
             let e=box.extents

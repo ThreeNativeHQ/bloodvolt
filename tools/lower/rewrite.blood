@@ -1165,7 +1165,13 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
             let ty = w.table.typeOf(t,types[0],w.ns)
             return w.component(inner,member,ty,end-member.len)
         }
-        return w.unityCall(t,inner,member,args,end-member.len)
+        let out=w.unityCall(t,inner,member,args,end-member.len)
+        // GetPixelData<Color32>(0): the type argument stays on the call.
+        if types.len()==1 && out.pieces.len()>0 {
+            let head=out.pieces[0].text.clone()
+            out.pieces[0]=text("${sub(head,0,head.len-1)}<${w.table.typeOf(t,types[0],w.ns)}>(")
+        }
+        return out
     }
     if inner.ty == "" && path != "" { inner.ty = w.constant(t, recv) }
     if inner.ty == "Vec<>" && member == "push" && args.len() == 1 {

@@ -1,1 +1,1 @@
-Package { name: "UnityEngine", src: ".", deps: [Dep { name: "box", caps: [], allow_ffi: true }, Dep { name: "threeblood", caps: [] }], caps: [] }
+Package { name: "UnityEngine", src: ".", deps: [Dep { name: "box", caps: [], allow_ffi: true }, Dep { name: "codeclib", caps: [], allow_ffi: true }, Dep { name: "threeblood", caps: [] }], caps: [] }

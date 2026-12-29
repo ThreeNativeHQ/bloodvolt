@@ -1,0 +1,96 @@
+// The same calls as test/textures/unity/Volumes.cs.
+namespace texturecase
+
+fn pattern3(w:i32,h:i32,k:i32) -> Vec<UnityEngine.Color> {
+    let c:Vec<UnityEngine.Color> = []
+    for i:i32 in 0..w*h { c.push(UnityEngine.Color.new(((i*7+k)%11).to_f32()/10.0,((i*5+k*3)%7).to_f32()/6.0,((i+k)%5).to_f32()/4.0,(((i+k*2)%4)+1).to_f32()/4.0)) }
+    c
+}
+fn metav(mut out:Vec<str>,key:str,t:UnityEngine.Texture) {
+    put(mut out,key,[n(t.width),n(t.height),n(t.mipmapCount),n(t.dimension),n(t.filterMode),n(t.wrapMode),n(t.anisoLevel),b(t.isReadable),b(t.isDataSRGB),v2(t.texelSize),u(t.updateCount)])
+}
+
+fn volumes(mut out:Vec<str>) {
+    put(mut out,"#vol",["0"])
+    let c=UnityEngine.Cubemap.new(4,UnityEngine.TextureFormat.RGBA32,true)
+    metav(mut out,"cube",c)
+    put(mut out,"cube.format",[n(c.format)])
+    for face:i32 in 0..6 { c.SetPixels(pattern3(4,4,face).view_of(),face) }
+    put(mut out,"cube.get",[col(c.GetPixel(UnityEngine.CubemapFace.PositiveY,1,2)),col(c.GetPixel(UnityEngine.CubemapFace.NegativeZ,5,-1)),col(c.GetPixel(UnityEngine.CubemapFace.PositiveX,0,0,0))])
+    put(mut out,"cube.pixels",[colors(c.GetPixels(UnityEngine.CubemapFace.NegativeX).view_of())])
+    c.SetPixel(UnityEngine.CubemapFace.PositiveZ,2,3,UnityEngine.Color.new(0.5,0.25,1.0,0.75))
+    c.SetPixel(UnityEngine.CubemapFace.PositiveZ,1,1,UnityEngine.Color.green,1)
+    put(mut out,"cube.set",[col(c.GetPixel(UnityEngine.CubemapFace.PositiveZ,2,3)),colors(c.GetPixels(UnityEngine.CubemapFace.PositiveZ,1).view_of())])
+    c.Apply()
+    put(mut out,"cube.mips",[colors(c.GetPixels(UnityEngine.CubemapFace.PositiveY,1).view_of()),colors(c.GetPixels(UnityEngine.CubemapFace.PositiveY,2).view_of())])
+    put(mut out,"cube.meta",[u(c.updateCount),b(c.streamingMipmaps),n(c.streamingMipmapsPriority),n(c.requestedMipmapLevel),n(c.desiredMipmapLevel),
+        n(c.loadingMipmapLevel),n(c.loadedMipmapLevel),b(c.IsRequestedMipmapLevelLoaded())])
+    c.requestedMipmapLevel=1
+    c.ClearRequestedMipmapLevel()
+    put(mut out,"cube.requested",[n(c.requestedMipmapLevel)])
+    let cc=UnityEngine.Cubemap.new(4,UnityEngine.TextureFormat.RGBA32,true)
+    cc.CopyPixels(c)
+    put(mut out,"cube.copy",[colors(cc.GetPixels(UnityEngine.CubemapFace.PositiveY,1).view_of()),colors(cc.GetPixels(UnityEngine.CubemapFace.NegativeY).view_of())])
+    cc.SetPixelData([c32(1,2,3,4),c32(5,6,7,8),c32(9,10,11,12),c32(13,14,15,16)],1,UnityEngine.CubemapFace.PositiveX)
+    put(mut out,"cube.data",[colors(cc.GetPixels(UnityEngine.CubemapFace.PositiveX,1).view_of()),pixels32(cc.GetPixelData<UnityEngine.Color32>(1,UnityEngine.CubemapFace.PositiveX).view_of())])
+    let cn=UnityEngine.Cubemap.new(2,UnityEngine.TextureFormat.RGB24,false)
+    cn.Apply(false,true)
+    put(mut out,"cube.gone",[b(cn.isReadable),n(cn.format),n(cn.mipmapCount)])
+
+    let v=UnityEngine.Texture3D.new(4,3,2,UnityEngine.TextureFormat.RGBA32,true)
+    metav(mut out,"vol",v)
+    put(mut out,"vol.shape",[n(v.depth),n(v.format)])
+    v.SetPixels(pattern3(4,6,1).view_of())
+    put(mut out,"vol.get",[col(v.GetPixel(1,2,1)),col(v.GetPixel(5,-1,3)),col(v.GetPixel(0,0,0,1))])
+    v.SetPixel(3,2,1,UnityEngine.Color.green)
+    v.SetPixel(0,0,0,UnityEngine.Color.new(0.3,0.6,0.9,1.0),1)
+    put(mut out,"vol.set",[col(v.GetPixel(3,2,1)),col(v.GetPixel(0,0,0,1)),colors(v.GetPixels(1).view_of())])
+    put(mut out,"vol.bilinear",[col(v.GetPixelBilinear(0.3,0.7,0.4)),col(v.GetPixelBilinear(1.3,-0.2f32,0.9)),col(v.GetPixelBilinear(0.4,0.2,0.1,1))])
+    v.wrapMode=UnityEngine.TextureWrapMode.Clamp
+    put(mut out,"vol.clamp",[col(v.GetPixelBilinear(1.3,-0.2f32,0.9)),col(v.GetPixel(5,-1,3))])
+    v.Apply()
+    put(mut out,"vol.mips",[colors(v.GetPixels(1).view_of()),colors(v.GetPixels(2).view_of())])
+    v.SetPixels32(Vec.filled(24,c32(0,0,0,0)).view_of(),0)
+    v.SetPixels32([c32(1,2,3,4),c32(5,6,7,8)],1)
+    put(mut out,"vol.32",[pixels32(v.GetPixels32(1).view_of()),pixels32(v.GetPixels32().view_of())])
+    v.SetPixelData([c32(9,9,9,9),c32(8,8,8,8)],1)
+    put(mut out,"vol.data",[pixels32(v.GetPixelData<UnityEngine.Color32>(1).view_of()),u(v.updateCount)])
+    let other=UnityEngine.Texture3D.new(4,3,2,UnityEngine.TextureFormat.RGBA32,true)
+    other.CopyPixels(v)
+    put(mut out,"vol.copy",[colors(other.GetPixels(1).view_of())])
+
+    let ar=UnityEngine.Texture2DArray.new(4,2,3,UnityEngine.TextureFormat.RGBA32,true,false)
+    metav(mut out,"array",ar)
+    put(mut out,"array.shape",[n(ar.depth),n(ar.format),n(ar.activeMipmapLimit),b(ar.ignoreMipmapLimit),b(ar.mipmapLimitGroup=="")])
+    for e:i32 in 0..3 { ar.SetPixels(pattern3(4,2,e).view_of(),e) }
+    ar.Apply()
+    put(mut out,"array.get",[colors(ar.GetPixels(1).view_of()),colors(ar.GetPixels(2,1).view_of())])
+    put(mut out,"array.get32",[pixels32(ar.GetPixels32(1).view_of()),pixels32(ar.GetPixels32(2,1).view_of())])
+    ar.SetPixels32([c32(1,2,3,4),c32(5,6,7,8)],0,1)
+    put(mut out,"array.set32",[pixels32(ar.GetPixels32(0,1).view_of())])
+    ar.SetPixelData([c32(9,9,9,9),c32(8,8,8,8)],1,2)
+    put(mut out,"array.data",[pixels32(ar.GetPixelData<UnityEngine.Color32>(1,2).view_of()),u(ar.updateCount)])
+    let ar2=UnityEngine.Texture2DArray.new(4,2,3,UnityEngine.TextureFormat.RGBA32,true,false)
+    ar2.CopyPixels(ar)
+    put(mut out,"array.copy",[pixels32(ar2.GetPixels32(2,0).view_of())])
+    ar2.CopyPixels(ar,0,0,2,0)
+    put(mut out,"array.copyElement",[pixels32(ar2.GetPixels32(2,0).view_of())])
+    let two=UnityEngine.Texture2D.new(4,2,UnityEngine.TextureFormat.RGBA32,true)
+    two.CopyPixels(ar,1,0,0)
+    put(mut out,"array.to2d",[pixels32(two.GetPixels32().view_of())])
+    ar.Apply(false,true)
+    put(mut out,"array.gone",[b(ar.isReadable)])
+
+    let ca=UnityEngine.CubemapArray.new(2,2,UnityEngine.TextureFormat.RGBA32,false)
+    metav(mut out,"cubes",ca)
+    put(mut out,"cubes.shape",[n(ca.cubemapCount),n(ca.format)])
+    ca.SetPixels(pattern3(2,2,3).view_of(),UnityEngine.CubemapFace.NegativeY,1)
+    ca.SetPixels32([c32(1,2,3,4),c32(5,6,7,8),c32(9,10,11,12),c32(13,14,15,16)],UnityEngine.CubemapFace.PositiveZ,0)
+    ca.Apply()
+    put(mut out,"cubes.get",[colors(ca.GetPixels(UnityEngine.CubemapFace.NegativeY,1).view_of()),colors(ca.GetPixels(UnityEngine.CubemapFace.PositiveZ,0).view_of()),pixels32(ca.GetPixels32(UnityEngine.CubemapFace.PositiveZ,0).view_of())])
+    ca.SetPixelData([c32(7,7,7,7),c32(6,6,6,6),c32(5,5,5,5),c32(4,4,4,4)],0,UnityEngine.CubemapFace.PositiveX,1)
+    put(mut out,"cubes.data",[pixels32(ca.GetPixelData<UnityEngine.Color32>(0,UnityEngine.CubemapFace.PositiveX,1).view_of()),u(ca.updateCount)])
+    let ca2=UnityEngine.CubemapArray.new(2,2,UnityEngine.TextureFormat.RGBA32,false)
+    ca2.CopyPixels(ca)
+    put(mut out,"cubes.copy",[pixels32(ca2.GetPixels32(UnityEngine.CubemapFace.PositiveX,1).view_of())])
+}

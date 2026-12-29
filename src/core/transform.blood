@@ -71,6 +71,8 @@ pub fn updateTransforms() {
                 } else if w.poses[r].mesh is .Some(mesh) {
                     mesh.setMatrixWorld(matrix)
                     mesh.setVisible(w.poses[r].rendererEnabled && active(w,id))
+                    // A sprite has a group for its node.
+                    if mesh.isGroup() { textureSpritesChanged() }
                 }
             }
         }

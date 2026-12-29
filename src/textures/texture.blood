@@ -1,0 +1,294 @@
+// The members that every texture has.
+namespace UnityEngine
+
+fn textureSize(t:Texture) -> [u64;2] { let i=textureRow(t.id); textureState().edit { s => [s.rows[i].width,s.rows[i].height] } }
+pub fn Texture.width(t:Texture) -> i32 { textureSize(t)[0].to_i32() }
+pub fn Texture.height(t:Texture) -> i32 { textureSize(t)[1].to_i32() }
+// Only a render texture has a size that a game can set.
+pub fn Texture.setWidth(t:Texture,value:i32) { RenderTexture { id:t.id }.setWidth(value) }
+pub fn Texture.setHeight(t:Texture,value:i32) { RenderTexture { id:t.id }.setHeight(value) }
+pub fn Texture.texelSize(t:Texture) -> Vector2 {
+    let size=textureSize(t)
+    Vector2 { x:1.0f32/size[0].to_f32(),y:1.0f32/size[1].to_f32() }
+}
+// The GraphicsFormat number of each texture format, with sRGB data and with linear data, as Unity reports it.
+pub fn Texture.graphicsFormat(t:Texture) -> i32 {
+    let i=textureRow(t.id)
+    if (textureState().edit { s => s.rows[i].target is .Some(_) }) { return (RenderTexture { id:t.id }).graphicsFormat() }
+    let f=textureState().edit { s => s.rows[i].format }
+    let linear=textureState().edit { s => s.rows[i].linear }
+    let formats:[[i32;3];21]=[
+        [TextureFormat.Alpha8,54,54],[TextureFormat.ARGB4444,67,67],[TextureFormat.RGB24,3,7],[TextureFormat.RGBA32,4,8],[TextureFormat.ARGB32,87,88],
+        [TextureFormat.RGB565,69,69],[TextureFormat.R16,21,21],[TextureFormat.RGBA4444,66,66],[TextureFormat.BGRA32,57,59],[TextureFormat.RHalf,45,45],
+        [TextureFormat.RGHalf,46,46],[TextureFormat.RGBAHalf,48,48],[TextureFormat.RFloat,49,49],[TextureFormat.RGFloat,50,50],[TextureFormat.RGBAFloat,52,52],
+        [TextureFormat.R8,1,5],[TextureFormat.RG16,2,6],[TextureFormat.DXT1,96,97],[TextureFormat.DXT5,100,101],[TextureFormat.BC4,102,102],[TextureFormat.BC5,104,104]]
+    for row in formats { if row[0]==f { return if linear { row[2] } else { row[1] } } }
+    0
+}
+// Only a render texture can change its dimension.
+pub fn Texture.setDimension(t:Texture,value:i32) { RenderTexture { id:t.id }.setDimension(value) }
+pub fn Texture.dimension(t:Texture) -> i32 { let i=textureRow(t.id); textureState().edit { s => s.rows[i].dimension } }
+pub fn Texture.mipmapCount(t:Texture) -> i32 { let i=textureRow(t.id); textureState().edit { s => s.rows[i].mips.to_i32() } }
+pub fn Texture.isReadable(t:Texture) -> bool { let i=textureRow(t.id); textureState().edit { s => s.rows[i].readable } }
+// Unity reports false for the volume and cube textures that a script makes.
+pub fn Texture.isDataSRGB(t:Texture) -> bool { let i=textureRow(t.id); textureState().edit { s => !s.rows[i].linear && s.rows[i].dimension!=3 && s.rows[i].dimension!=4 } }
+pub fn Texture.filterMode(t:Texture) -> i32 { let i=textureRow(t.id); textureState().edit { s => s.rows[i].filter } }
+pub fn Texture.setFilterMode(t:Texture,value:i32) { let i=textureRow(t.id); textureState().edit { s => s.rows[i].filter=value }; textureResample(t.id) }
+pub fn Texture.wrapMode(t:Texture) -> i32 { let i=textureRow(t.id); textureState().edit { s => s.rows[i].wrapU } }
+pub fn Texture.setWrapMode(t:Texture,value:i32) {
+    let i=textureRow(t.id)
+    textureState().edit { s => s.rows[i].wrapU=value; s.rows[i].wrapV=value; s.rows[i].wrapW=value }
+    textureResample(t.id)
+}
+pub fn Texture.wrapModeU(t:Texture) -> i32 { let i=textureRow(t.id); textureState().edit { s => s.rows[i].wrapU } }
+pub fn Texture.setWrapModeU(t:Texture,value:i32) { let i=textureRow(t.id); textureState().edit { s => s.rows[i].wrapU=value }; textureResample(t.id) }
+pub fn Texture.wrapModeV(t:Texture) -> i32 { let i=textureRow(t.id); textureState().edit { s => s.rows[i].wrapV } }
+pub fn Texture.setWrapModeV(t:Texture,value:i32) { let i=textureRow(t.id); textureState().edit { s => s.rows[i].wrapV=value }; textureResample(t.id) }
+pub fn Texture.wrapModeW(t:Texture) -> i32 { let i=textureRow(t.id); textureState().edit { s => s.rows[i].wrapW } }
+pub fn Texture.setWrapModeW(t:Texture,value:i32) { let i=textureRow(t.id); textureState().edit { s => s.rows[i].wrapW=value }; textureResample(t.id) }
+pub fn Texture.anisoLevel(t:Texture) -> i32 { let i=textureRow(t.id); textureState().edit { s => s.rows[i].aniso } }
+pub fn Texture.setAnisoLevel(t:Texture,value:i32) { let i=textureRow(t.id); textureState().edit { s => s.rows[i].aniso=value }; textureResample(t.id) }
+pub fn Texture.mipMapBias(t:Texture) -> f32 { let i=textureRow(t.id); textureState().edit { s => s.rows[i].bias } }
+pub fn Texture.setMipMapBias(t:Texture,value:f32) { let i=textureRow(t.id); textureState().edit { s => s.rows[i].bias=value } }
+pub fn Texture.updateCount(t:Texture) -> u32 { let i=textureRow(t.id); textureState().edit { s => s.rows[i].updates } }
+pub fn Texture.IncrementUpdateCount(t:Texture) { textureCount(t.id,1) }
+fn textureCount(id:u64,n:u32) { let i=textureRow(id); textureState().edit { s => s.rows[i].updates+=n } }
+
+pub fn Texture.GenerateAllMips() -> i32 { -1 }
+pub fn Texture.anisotropicFiltering() -> i32 { textureState().edit { s => s.anisotropic } }
+pub fn Texture.setAnisotropicFiltering(value:i32) {
+    let n=textureState().edit { s => s.anisotropic=value; s.rows.len() }
+    for id:u64 in 1..n+1 { textureResample(id) }
+}
+// ponytail: WebGPU takes the level of each sampler, so the two limits have no effect.
+pub fn Texture.SetGlobalAnisotropicFilteringLimits(forcedMin:i32,globalMax:i32) {}
+pub fn Texture.allowThreadedTextureCreation() -> bool { textureState().edit { s => s.allowThreaded } }
+pub fn Texture.setAllowThreadedTextureCreation(value:bool) { textureState().edit { s => s.allowThreaded=value } }
+pub fn Texture.streamingTextureDiscardUnusedMips() -> bool { textureState().edit { s => s.discardMips } }
+pub fn Texture.setStreamingTextureDiscardUnusedMips(value:bool) { textureState().edit { s => s.discardMips=value } }
+pub fn Texture.streamingTextureForceLoadAll() -> bool { textureState().edit { s => s.forceAll } }
+pub fn Texture.setStreamingTextureForceLoadAll(value:bool) { textureState().edit { s => s.forceAll=value } }
+
+// ---------- rows with pixels ----------
+
+fn textureMake(dimension:i32,width:i32,height:i32,layers:i32,format:i32,mipCount:i32,linear:bool) -> u64 {
+    assert width>0 && height>0 && layers>0
+    assert textureBytes(format)>0 || textureBlockBytes(format)>0
+    let row=TextureRow { dimension,width:width.to_u64(),height:height.to_u64(),layers:layers.to_u64(),format,linear }
+    let size=std.num.max(row.width,row.height)
+    if dimension==3 { size=std.num.max(size,row.layers) }
+    let full=textureFullChain(size)
+    row.mips=if mipCount<0 { full } else { std.num.clamp(mipCount.to_u64(),1u64,full) }
+    if dimension==4 { row.wrapU=TextureWrapMode.Clamp; row.wrapV=TextureWrapMode.Clamp; row.wrapW=TextureWrapMode.Clamp }
+    // Unity fills a new texture with 0xCD bytes, and a script can read them.
+    row.pixels=Vec.filled(textureTotal(row),205u8)
+    textureAdd(row)
+}
+// The byte place of one texel. x and y follow the wrap modes, as CPU reads of Unity do.
+fn textureTexel(row:TextureRow,x:i64,y:i64,z:u64,mip:u64) -> u64 {
+    let w=textureMipSize(row.width,mip)
+    let h=textureMipSize(row.height,mip)
+    let column=textureWrapped(x,w,row.wrapU)
+    let line=textureWrapped(y,h,row.wrapV)
+    let block=textureBlockBytes(row.format)
+    if block==0 { return textureLevelAt(row,mip)+((z*h+line)*w+column)*textureBytes(row.format) }
+    (textureLevelAt(row,mip)+z*textureLayerBytes(row,mip)+(line/4*((w+3)/4)+column/4)*block)*16+line%4*4+column%4
+}
+fn textureGet(id:u64,x:i32,y:i32,z:u64,mip:i32) -> Color {
+    let i=textureRow(id)
+    textureState().edit { s =>
+        assert s.rows[i].readable
+        textureDecode(s.rows[i].format,s.rows[i].pixels.view_of(),textureTexel(s.rows[i],x.to_i64(),y.to_i64(),z,mip.to_u64()))
+    }
+}
+fn textureSet(id:u64,x:i32,y:i32,z:u64,color:Color,mip:i32) {
+    let i=textureRow(id)
+    textureState().edit { s =>
+        assert s.rows[i].readable && textureBlockBytes(s.rows[i].format)==0
+        let at=textureTexel(s.rows[i],x.to_i64(),y.to_i64(),z,mip.to_u64())
+        textureEncode(s.rows[i].format,mut s.rows[i].pixels.slice_mut(0,s.rows[i].pixels.len()),at,color)
+    }
+}
+// count texels from a rectangle of one layer, row by row from the bottom.
+fn textureRead(id:u64,x:i32,y:i32,z:u64,width:i32,height:i32,mip:i32) -> Vec<Color> {
+    let i=textureRow(id)
+    textureState().edit { s =>
+        assert s.rows[i].readable
+        let out:Vec<Color> = []
+        for row:i32 in 0..height {
+            for column:i32 in 0..width {
+                out.push(textureDecode(s.rows[i].format,s.rows[i].pixels.view_of(),textureTexel(s.rows[i],(x+column).to_i64(),(y+row).to_i64(),z,mip.to_u64())))
+            }
+        }
+        out
+    }
+}
+fn textureRead32(id:u64,z:u64,mip:i32) -> Vec<Color32> {
+    let i=textureRow(id)
+    textureState().edit { s =>
+        assert s.rows[i].readable
+        let m=mip.to_u64()
+        let size=textureBytes(s.rows[i].format)
+        let texels=textureMipSize(s.rows[i].width,m)*textureMipSize(s.rows[i].height,m)
+        let at=textureLevelAt(s.rows[i],m)+z*texels*size
+        let out:Vec<Color32> = []
+        let w=textureMipSize(s.rows[i].width,m)
+        let block=textureBlockBytes(s.rows[i].format)
+        for k:u64 in 0..texels {
+            let place=if block==0 { at+k*size } else { textureTexel(s.rows[i],(k%w).to_i64(),(k/w).to_i64(),z,m) }
+            out.push(textureDecode32(s.rows[i].format,s.rows[i].pixels.view_of(),place))
+        }
+        out
+    }
+}
+// The layers z..z+depth of a level, or a rectangle of one layer. The colors are in the same order.
+fn textureWrite(id:u64,x:i32,y:i32,z:u64,width:i32,height:i32,depth:u64,colors:[Color],mip:i32) {
+    let i=textureRow(id)
+    textureState().edit { s =>
+        assert s.rows[i].readable && textureBlockBytes(s.rows[i].format)==0
+        let k:u64=0
+        for layer:u64 in z..z+depth {
+            for row:i32 in 0..height {
+                for column:i32 in 0..width {
+                    let at=textureTexel(s.rows[i],(x+column).to_i64(),(y+row).to_i64(),layer,mip.to_u64())
+                    textureEncode(s.rows[i].format,mut s.rows[i].pixels.slice_mut(0,s.rows[i].pixels.len()),at,colors[k])
+                    k+=1
+                }
+            }
+        }
+    }
+}
+fn textureWrite32(id:u64,x:i32,y:i32,z:u64,width:i32,height:i32,depth:u64,colors:[Color32],mip:i32) {
+    let i=textureRow(id)
+    textureState().edit { s =>
+        assert s.rows[i].readable && textureBlockBytes(s.rows[i].format)==0
+        let k:u64=0
+        for layer:u64 in z..z+depth {
+            for row:i32 in 0..height {
+                for column:i32 in 0..width {
+                    let at=textureTexel(s.rows[i],(x+column).to_i64(),(y+row).to_i64(),layer,mip.to_u64())
+                    let c=colors[k]
+                    textureEncode32(s.rows[i].format,mut s.rows[i].pixels.slice_mut(0,s.rows[i].pixels.len()),at,c.r,c.g,c.b,c.a)
+                    k+=1
+                }
+            }
+        }
+    }
+}
+fn textureLevel(id:u64,mip:i32) -> [i32;3] {
+    let i=textureRow(id)
+    textureState().edit { s =>
+        let m=mip.to_u64()
+        [textureMipSize(s.rows[i].width,m).to_i32(),textureMipSize(s.rows[i].height,m).to_i32(),textureDepth(s.rows[i],m).to_i32()]
+    }
+}
+fn textureTexelColor(row:TextureRow,x:i64,y:i64,z:u64,mip:u64) -> Color {
+    textureDecode(row.format,row.pixels.view_of(),textureTexel(row,x,y,z,mip))
+}
+fn texturePlane(row:TextureRow,x:i64,y:i64,fx:f32,fy:f32,z:u64,mip:u64) -> Color {
+    let low=textureLerp(textureTexelColor(row,x,y,z,mip),textureTexelColor(row,x+1,y,z,mip),fx)
+    let high=textureLerp(textureTexelColor(row,x,y+1,z,mip),textureTexelColor(row,x+1,y+1,z,mip),fx)
+    textureLerp(low,high,fy)
+}
+fn textureBilinear(id:u64,u:f32,v:f32,w:f32,mip:i32) -> Color {
+    let i=textureRow(id)
+    textureState().edit { s =>
+        assert s.rows[i].readable
+        let m=mip.to_u64()
+        let x=u*textureMipSize(s.rows[i].width,m).to_f32()
+        let y=v*textureMipSize(s.rows[i].height,m).to_f32()
+        let x0=Mathf.Floor(x)
+        let y0=Mathf.Floor(y)
+        let ix=x0.to_i64()
+        let iy=y0.to_i64()
+        if s.rows[i].dimension!=3 { return texturePlane(s.rows[i],ix,iy,x-x0,y-y0,0,m) }
+        let depth=textureDepth(s.rows[i],m)
+        let z=w*depth.to_f32()
+        let z0=Mathf.Floor(z)
+        let near=texturePlane(s.rows[i],ix,iy,x-x0,y-y0,textureWrapped(z0.to_i64(),depth,s.rows[i].wrapW),m)
+        let far=texturePlane(s.rows[i],ix,iy,x-x0,y-y0,textureWrapped(z0.to_i64()+1,depth,s.rows[i].wrapW),m)
+        textureLerp(near,far,z-z0)
+    }
+}
+fn textureApply(id:u64,updateMipmaps:bool,makeNoLongerReadable:bool) {
+    let i=textureRow(id)
+    textureState().edit { s =>
+        assert s.rows[i].readable
+        // Unity does not make the mipmaps of a block format again.
+        if updateMipmaps && textureBlockBytes(s.rows[i].format)==0 { for m:u64 in 1..s.rows[i].mips { textureReduce(mut s.rows[i],m) } }
+        textureSync(mut s.rows[i],s.anisotropic)
+        if makeNoLongerReadable { s.rows[i].readable=false }
+    }
+}
+// The bytes of one level and layer, as values of T.
+fn textureData<T>(id:u64,z:u64,mip:i32) -> Vec<T> {
+    let bytes=textureBytesOf(id,z,mip)
+    let at=std.web.address<u8>(bytes.view_of())
+    let size=std.mem.size_of<T>()
+    let out:Vec<T> = []
+    for k:u64 in 0..bytes.len()/size { out.push(std.web.load<T>(at+k*size)) }
+    // The address does not keep the bytes alive, this use does.
+    assert bytes.len()%size==0
+    out
+}
+fn textureBytesOf(id:u64,z:u64,mip:i32) -> Vec<u8> {
+    let i=textureRow(id)
+    textureState().edit { s =>
+        assert s.rows[i].readable
+        let m=mip.to_u64()
+        let layer=textureLayerBytes(s.rows[i],m)
+        let count=if s.rows[i].dimension==3 { textureDepth(s.rows[i],m) } else { 1u64 }
+        let at=textureLevelAt(s.rows[i],m)+z*layer
+        s.rows[i].pixels.view_of()[at..at+layer*count].to_vec()
+    }
+}
+fn textureSetData<T>(id:u64,z:u64,mip:i32,data:[T],sourceDataStartIndex:i32) {
+    let i=textureRow(id)
+    let size=std.mem.size_of<T>()
+    let from=std.web.address<T>(data)+sourceDataStartIndex.to_u64()*size
+    let have=(data.len()-sourceDataStartIndex.to_u64())*size
+    textureState().edit { s =>
+        assert s.rows[i].readable
+        let m=mip.to_u64()
+        let layer=textureLayerBytes(s.rows[i],m)
+        let count=if s.rows[i].dimension==3 { textureDepth(s.rows[i],m) } else { 1u64 }
+        let at=textureLevelAt(s.rows[i],m)+z*layer
+        assert have>=layer*count
+        for k:u64 in 0..layer*count { s.rows[i].pixels[at+k]=std.web.load<u8>(from+k) }
+        s.rows[i].updates+=1
+    }
+}
+// Copies the texels of a rectangle. Both formats have to be the same.
+fn textureCopy(src:u64,srcElement:i32,srcMip:i32,srcX:i32,srcY:i32,srcWidth:i32,srcHeight:i32,dst:u64,dstElement:i32,dstMip:i32,dstX:i32,dstY:i32) {
+    let a=textureRow(src)
+    let b=textureRow(dst)
+    textureState().edit { s =>
+        assert s.rows[a].format==s.rows[b].format
+        // A block format copies whole blocks: the rectangle starts and ends on a block.
+        let block=textureBlockBytes(s.rows[a].format)
+        let step:i32=if block==0 { 1 } else { 4 }
+        assert srcX%step==0 && srcY%step==0 && dstX%step==0 && dstY%step==0
+        let line=if block==0 { srcWidth.to_u64()*textureBytes(s.rows[a].format) } else { (srcWidth.to_u64()+3)/4*block }
+        for y:i32 in 0..(srcHeight+step-1)/step {
+            let from=textureTexel(s.rows[a],srcX.to_i64(),(srcY+y*step).to_i64(),srcElement.to_u64(),srcMip.to_u64())/(if block==0 { 1u64 } else { 16u64 })
+            let to=textureTexel(s.rows[b],dstX.to_i64(),(dstY+y*step).to_i64(),dstElement.to_u64(),dstMip.to_u64())/(if block==0 { 1u64 } else { 16u64 })
+            for k:u64 in 0..line { s.rows[b].pixels[to+k]=s.rows[a].pixels[from+k] }
+        }
+        textureSync(mut s.rows[b],s.anisotropic)
+    }
+}
+// Every element and level that both textures have.
+fn textureCopyAll(src:u64,dst:u64) {
+    let a=textureRow(src)
+    let b=textureRow(dst)
+    textureState().edit { s =>
+        assert s.rows[a].format==s.rows[b].format && s.rows[a].width==s.rows[b].width && s.rows[a].height==s.rows[b].height
+        for m:u64 in 0..std.num.min(s.rows[a].mips,s.rows[b].mips) {
+            let from=textureLevelAt(s.rows[a],m)
+            let to=textureLevelAt(s.rows[b],m)
+            let bytes=textureLayerBytes(s.rows[a],m)*std.num.min(textureDepth(s.rows[a],m),textureDepth(s.rows[b],m))
+            for k:u64 in 0..bytes { s.rows[b].pixels[to+k]=s.rows[a].pixels[from+k] }
+        }
+        textureSync(mut s.rows[b],s.anisotropic)
+    }
+}

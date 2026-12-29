@@ -1,0 +1,171 @@
+// Cubemaps, volume textures and texture arrays. A layer is a face, a slice or an element.
+namespace UnityEngine
+
+fn textureFormatOf(id:u64) -> i32 { let i=textureRow(id); textureState().edit { s => s.rows[i].format } }
+
+pub fn Cubemap.new(width:i32,textureFormat:i32,mipChain:bool) -> Cubemap {
+    Cubemap { id:textureMake(4,width,width,6,textureFormat,if mipChain { -1 } else { 1 },false) }
+}
+pub fn Cubemap.new__Int32_TextureFormat_Int32(width:i32,format:i32,mipCount:i32) -> Cubemap { Cubemap { id:textureMake(4,width,width,6,format,mipCount,false) } }
+pub fn Cubemap.format(t:Cubemap) -> i32 { textureFormatOf(t.id) }
+pub fn Cubemap.isReadable(t:Cubemap) -> bool { (Texture { id:t.id }).isReadable() }
+pub fn Cubemap.Apply(t:Cubemap,updateMipmaps:bool=true,makeNoLongerReadable:bool=false) { textureApply(t.id,updateMipmaps,makeNoLongerReadable) }
+pub fn Cubemap.GetPixel(t:Cubemap,face:i32,x:i32,y:i32,mip:i32=0) -> Color { textureGet(t.id,x,y,face.to_u64(),mip) }
+pub fn Cubemap.SetPixel(t:Cubemap,face:i32,x:i32,y:i32,color:Color,mip:i32=0) { textureSet(t.id,x,y,face.to_u64(),color,mip); textureCount(t.id,2) }
+pub fn Cubemap.GetPixels(t:Cubemap,face:i32,miplevel:i32=0) -> Vec<Color> {
+    let size=textureLevel(t.id,miplevel)
+    textureRead(t.id,0,0,face.to_u64(),size[0],size[1],miplevel)
+}
+pub fn Cubemap.SetPixels(t:Cubemap,colors:[Color],face:i32,miplevel:i32=0) {
+    let size=textureLevel(t.id,miplevel)
+    textureWrite(t.id,0,0,face.to_u64(),size[0],size[1],1,colors,miplevel)
+    textureCount(t.id,1)
+}
+pub fn Cubemap.GetPixelData<T>(t:Cubemap,mipLevel:i32,face:i32) -> Vec<T> { textureData<T>(t.id,face.to_u64(),mipLevel) }
+pub fn Cubemap.SetPixelData<T>(t:Cubemap,data:[T],mipLevel:i32,face:i32,sourceDataStartIndex:i32=0) { textureSetData<T>(t.id,face.to_u64(),mipLevel,data,sourceDataStartIndex) }
+pub fn Cubemap.streamingMipmaps(t:Cubemap) -> bool { false }
+pub fn Cubemap.streamingMipmapsPriority(t:Cubemap) -> i32 { 0 }
+pub fn Cubemap.requestedMipmapLevel(t:Cubemap) -> i32 { -1 }
+pub fn Cubemap.setRequestedMipmapLevel(t:Cubemap,value:i32) {}
+pub fn Cubemap.desiredMipmapLevel(t:Cubemap) -> i32 { -1 }
+pub fn Cubemap.loadingMipmapLevel(t:Cubemap) -> i32 { 0 }
+pub fn Cubemap.loadedMipmapLevel(t:Cubemap) -> i32 { 0 }
+pub fn Cubemap.IsRequestedMipmapLevelLoaded(t:Cubemap) -> bool { true }
+pub fn Cubemap.ClearRequestedMipmapLevel(t:Cubemap) {}
+pub fn Cubemap.CopyPixels(t:Cubemap,src:Texture) { textureCopyAll(src.id,t.id) }
+pub fn Cubemap.CopyPixels__Int32(t:Cubemap,src:Texture,srcElement:i32,srcMip:i32,dstFace:i32,dstMip:i32) {
+    let size=textureLevel(src.id,srcMip)
+    textureCopy(src.id,srcElement,srcMip,0,0,size[0],size[1],t.id,dstFace,dstMip,0,0)
+}
+pub fn Cubemap.CopyPixels__Int32_Rect(t:Cubemap,src:Texture,srcElement:i32,srcMip:i32,srcX:i32,srcY:i32,srcWidth:i32,srcHeight:i32,dstFace:i32,dstMip:i32,dstX:i32,dstY:i32) {
+    textureCopy(src.id,srcElement,srcMip,srcX,srcY,srcWidth,srcHeight,t.id,dstFace,dstMip,dstX,dstY)
+}
+
+pub fn CubemapArray.new(width:i32,cubemapCount:i32,textureFormat:i32,mipChain:bool,linear:bool=false) -> CubemapArray {
+    CubemapArray { id:textureMake(6,width,width,cubemapCount*6,textureFormat,if mipChain { -1 } else { 1 },linear) }
+}
+pub fn CubemapArray.new__Int32_Int32_TextureFormat_Int32_Boolean(width:i32,cubemapCount:i32,textureFormat:i32,mipCount:i32,linear:bool) -> CubemapArray {
+    CubemapArray { id:textureMake(6,width,width,cubemapCount*6,textureFormat,mipCount,linear) }
+}
+pub fn CubemapArray.cubemapCount(t:CubemapArray) -> i32 { textureLevel(t.id,0)[2]/6 }
+pub fn CubemapArray.format(t:CubemapArray) -> i32 { textureFormatOf(t.id) }
+pub fn CubemapArray.isReadable(t:CubemapArray) -> bool { (Texture { id:t.id }).isReadable() }
+pub fn CubemapArray.Apply(t:CubemapArray,updateMipmaps:bool=true,makeNoLongerReadable:bool=false) { textureApply(t.id,updateMipmaps,makeNoLongerReadable) }
+fn textureFace(face:i32,arrayElement:i32) -> u64 { (arrayElement*6+face).to_u64() }
+pub fn CubemapArray.GetPixels(t:CubemapArray,face:i32,arrayElement:i32,miplevel:i32=0) -> Vec<Color> {
+    let size=textureLevel(t.id,miplevel)
+    textureRead(t.id,0,0,textureFace(face,arrayElement),size[0],size[1],miplevel)
+}
+pub fn CubemapArray.SetPixels(t:CubemapArray,colors:[Color],face:i32,arrayElement:i32,miplevel:i32=0) {
+    let size=textureLevel(t.id,miplevel)
+    textureWrite(t.id,0,0,textureFace(face,arrayElement),size[0],size[1],1,colors,miplevel)
+    textureCount(t.id,1)
+}
+pub fn CubemapArray.GetPixels32(t:CubemapArray,face:i32,arrayElement:i32,miplevel:i32=0) -> Vec<Color32> { textureRead32(t.id,textureFace(face,arrayElement),miplevel) }
+pub fn CubemapArray.SetPixels32(t:CubemapArray,colors:[Color32],face:i32,arrayElement:i32,miplevel:i32=0) {
+    let size=textureLevel(t.id,miplevel)
+    textureWrite32(t.id,0,0,textureFace(face,arrayElement),size[0],size[1],1,colors,miplevel)
+    textureCount(t.id,1)
+}
+pub fn CubemapArray.GetPixelData<T>(t:CubemapArray,mipLevel:i32,face:i32,element:i32) -> Vec<T> { textureData<T>(t.id,textureFace(face,element),mipLevel) }
+pub fn CubemapArray.SetPixelData<T>(t:CubemapArray,data:[T],mipLevel:i32,face:i32,element:i32,sourceDataStartIndex:i32=0) { textureSetData<T>(t.id,textureFace(face,element),mipLevel,data,sourceDataStartIndex) }
+pub fn CubemapArray.CopyPixels(t:CubemapArray,src:Texture) { textureCopyAll(src.id,t.id) }
+pub fn CubemapArray.CopyPixels__Int32(t:CubemapArray,src:Texture,srcElement:i32,srcMip:i32,dstElement:i32,dstMip:i32) {
+    let size=textureLevel(src.id,srcMip)
+    textureCopy(src.id,srcElement,srcMip,0,0,size[0],size[1],t.id,dstElement,dstMip,0,0)
+}
+pub fn CubemapArray.CopyPixels__Int32_Rect(t:CubemapArray,src:Texture,srcElement:i32,srcMip:i32,srcX:i32,srcY:i32,srcWidth:i32,srcHeight:i32,dstElement:i32,dstMip:i32,dstX:i32,dstY:i32) {
+    textureCopy(src.id,srcElement,srcMip,srcX,srcY,srcWidth,srcHeight,t.id,dstElement,dstMip,dstX,dstY)
+}
+
+pub fn Texture3D.new(width:i32,height:i32,depth:i32,textureFormat:i32,mipChain:bool) -> Texture3D {
+    Texture3D { id:textureMake(3,width,height,depth,textureFormat,if mipChain { -1 } else { 1 },false) }
+}
+pub fn Texture3D.new__Int32_Int32_Int32_TextureFormat_Int32(width:i32,height:i32,depth:i32,textureFormat:i32,mipCount:i32) -> Texture3D {
+    Texture3D { id:textureMake(3,width,height,depth,textureFormat,mipCount,false) }
+}
+pub fn Texture3D.depth(t:Texture3D) -> i32 { textureLevel(t.id,0)[2] }
+pub fn Texture3D.format(t:Texture3D) -> i32 { textureFormatOf(t.id) }
+pub fn Texture3D.isReadable(t:Texture3D) -> bool { (Texture { id:t.id }).isReadable() }
+pub fn Texture3D.Apply(t:Texture3D,updateMipmaps:bool=true,makeNoLongerReadable:bool=false) { textureApply(t.id,updateMipmaps,makeNoLongerReadable) }
+pub fn Texture3D.GetPixel(t:Texture3D,x:i32,y:i32,z:i32,mipLevel:i32=0) -> Color {
+    textureGet(t.id,x,y,textureWrapped(z.to_i64(),textureLevel(t.id,mipLevel)[2].to_u64(),t.wrapW()),mipLevel)
+}
+fn Texture3D.wrapW(t:Texture3D) -> i32 { (Texture { id:t.id }).wrapModeW() }
+pub fn Texture3D.SetPixel(t:Texture3D,x:i32,y:i32,z:i32,color:Color,mipLevel:i32=0) {
+    textureSet(t.id,x,y,textureWrapped(z.to_i64(),textureLevel(t.id,mipLevel)[2].to_u64(),t.wrapW()),color,mipLevel)
+    textureCount(t.id,1)
+}
+pub fn Texture3D.GetPixelBilinear(t:Texture3D,u:f32,v:f32,w:f32,mipLevel:i32=0) -> Color { textureBilinear(t.id,u,v,w,mipLevel) }
+pub fn Texture3D.GetPixels(t:Texture3D,miplevel:i32=0) -> Vec<Color> {
+    let size=textureLevel(t.id,miplevel)
+    let out:Vec<Color> = []
+    for z:i32 in 0..size[2] { for c in textureRead(t.id,0,0,z.to_u64(),size[0],size[1],miplevel) { out.push(c) } }
+    out
+}
+pub fn Texture3D.SetPixels(t:Texture3D,colors:[Color],miplevel:i32=0) {
+    let size=textureLevel(t.id,miplevel)
+    textureWrite(t.id,0,0,0,size[0],size[1],size[2].to_u64(),colors,miplevel)
+    textureCount(t.id,1)
+}
+pub fn Texture3D.GetPixels32(t:Texture3D,miplevel:i32=0) -> Vec<Color32> {
+    let out:Vec<Color32> = []
+    for z:i32 in 0..textureLevel(t.id,miplevel)[2] { for c in textureRead32(t.id,z.to_u64(),miplevel) { out.push(c) } }
+    out
+}
+pub fn Texture3D.SetPixels32(t:Texture3D,colors:[Color32],miplevel:i32=0) {
+    let size=textureLevel(t.id,miplevel)
+    textureWrite32(t.id,0,0,0,size[0],size[1],size[2].to_u64(),colors,miplevel)
+    textureCount(t.id,1)
+}
+pub fn Texture3D.GetPixelData<T>(t:Texture3D,mipLevel:i32) -> Vec<T> { textureData<T>(t.id,0,mipLevel) }
+pub fn Texture3D.SetPixelData<T>(t:Texture3D,data:[T],mipLevel:i32,sourceDataStartIndex:i32=0) { textureSetData<T>(t.id,0,mipLevel,data,sourceDataStartIndex) }
+pub fn Texture3D.CopyPixels(t:Texture3D,src:Texture) { textureCopyAll(src.id,t.id) }
+pub fn Texture3D.CopyPixels__Int32(t:Texture3D,src:Texture,srcElement:i32,srcMip:i32,dstElement:i32,dstMip:i32) {
+    let size=textureLevel(src.id,srcMip)
+    textureCopy(src.id,srcElement,srcMip,0,0,size[0],size[1],t.id,dstElement,dstMip,0,0)
+}
+pub fn Texture3D.CopyPixels__Int32_Rect(t:Texture3D,src:Texture,srcElement:i32,srcMip:i32,srcX:i32,srcY:i32,srcWidth:i32,srcHeight:i32,dstElement:i32,dstMip:i32,dstX:i32,dstY:i32) {
+    textureCopy(src.id,srcElement,srcMip,srcX,srcY,srcWidth,srcHeight,t.id,dstElement,dstMip,dstX,dstY)
+}
+
+pub fn Texture2DArray.new(width:i32,height:i32,depth:i32,textureFormat:i32,mipChain:bool,linear:bool=false) -> Texture2DArray {
+    Texture2DArray { id:textureMake(5,width,height,depth,textureFormat,if mipChain { -1 } else { 1 },linear) }
+}
+pub fn Texture2DArray.new__Int32_Int32_Int32_TextureFormat_Int32_Boolean(width:i32,height:i32,depth:i32,textureFormat:i32,mipCount:i32,linear:bool) -> Texture2DArray {
+    Texture2DArray { id:textureMake(5,width,height,depth,textureFormat,mipCount,linear) }
+}
+pub fn Texture2DArray.depth(t:Texture2DArray) -> i32 { textureLevel(t.id,0)[2] }
+pub fn Texture2DArray.allSlices() -> i32 { -1 }
+pub fn Texture2DArray.activeMipmapLimit(t:Texture2DArray) -> i32 { 0 }
+pub fn Texture2DArray.ignoreMipmapLimit(t:Texture2DArray) -> bool { true }
+pub fn Texture2DArray.setIgnoreMipmapLimit(t:Texture2DArray,value:bool) {}
+pub fn Texture2DArray.mipmapLimitGroup(t:Texture2DArray) -> str { "" }
+pub fn Texture2DArray.format(t:Texture2DArray) -> i32 { textureFormatOf(t.id) }
+pub fn Texture2DArray.isReadable(t:Texture2DArray) -> bool { (Texture { id:t.id }).isReadable() }
+pub fn Texture2DArray.Apply(t:Texture2DArray,updateMipmaps:bool=true,makeNoLongerReadable:bool=false) { textureApply(t.id,updateMipmaps,makeNoLongerReadable) }
+pub fn Texture2DArray.GetPixels(t:Texture2DArray,arrayElement:i32,miplevel:i32=0) -> Vec<Color> {
+    let size=textureLevel(t.id,miplevel)
+    textureRead(t.id,0,0,arrayElement.to_u64(),size[0],size[1],miplevel)
+}
+pub fn Texture2DArray.SetPixels(t:Texture2DArray,colors:[Color],arrayElement:i32,miplevel:i32=0) {
+    let size=textureLevel(t.id,miplevel)
+    textureWrite(t.id,0,0,arrayElement.to_u64(),size[0],size[1],1,colors,miplevel)
+    textureCount(t.id,1)
+}
+pub fn Texture2DArray.GetPixels32(t:Texture2DArray,arrayElement:i32,miplevel:i32=0) -> Vec<Color32> { textureRead32(t.id,arrayElement.to_u64(),miplevel) }
+pub fn Texture2DArray.SetPixels32(t:Texture2DArray,colors:[Color32],arrayElement:i32,miplevel:i32=0) {
+    let size=textureLevel(t.id,miplevel)
+    textureWrite32(t.id,0,0,arrayElement.to_u64(),size[0],size[1],1,colors,miplevel)
+    textureCount(t.id,1)
+}
+pub fn Texture2DArray.GetPixelData<T>(t:Texture2DArray,mipLevel:i32,element:i32) -> Vec<T> { textureData<T>(t.id,element.to_u64(),mipLevel) }
+pub fn Texture2DArray.SetPixelData<T>(t:Texture2DArray,data:[T],mipLevel:i32,element:i32,sourceDataStartIndex:i32=0) { textureSetData<T>(t.id,element.to_u64(),mipLevel,data,sourceDataStartIndex) }
+pub fn Texture2DArray.CopyPixels(t:Texture2DArray,src:Texture) { textureCopyAll(src.id,t.id) }
+pub fn Texture2DArray.CopyPixels__Int32(t:Texture2DArray,src:Texture,srcElement:i32,srcMip:i32,dstElement:i32,dstMip:i32) {
+    let size=textureLevel(src.id,srcMip)
+    textureCopy(src.id,srcElement,srcMip,0,0,size[0],size[1],t.id,dstElement,dstMip,0,0)
+}
+pub fn Texture2DArray.CopyPixels__Int32_Rect(t:Texture2DArray,src:Texture,srcElement:i32,srcMip:i32,srcX:i32,srcY:i32,srcWidth:i32,srcHeight:i32,dstElement:i32,dstMip:i32,dstX:i32,dstY:i32) {
+    textureCopy(src.id,srcElement,srcMip,srcX,srcY,srcWidth,srcHeight,t.id,dstElement,dstMip,dstX,dstY)
+}

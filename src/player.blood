@@ -19,6 +19,7 @@ pub fn Player.frame(mut player: Player, time: f64) {
     player.previous=time
     scriptFrame(dt.to_f32())
     updateTransforms()
+    textureSpriteFrame(player.scene)
     renderQueues()
     lightFrame(mut player)
     if componentCount(36)==0 { player.renderer.render(player.scene,player.camera) }
@@ -37,10 +38,14 @@ pub fn Player.frame(mut player: Player, time: f64) {
     }
     for c in player.cameras {
         let r=c.pixelRect()
-        player.renderer.setViewport(r.x.to_f64(),r.y.to_f64(),r.width.to_f64(),r.height.to_f64())
+        let target=textureCameraTarget(c.targetTexture(),r)
+        if target is .None { player.renderer.setViewport(r.x.to_f64(),r.y.to_f64(),r.width.to_f64(),r.height.to_f64()) }
+        player.renderer.setRenderTarget(target)
         ribbonsDraw(c)
         player.renderer.render(player.scene,c.drawNode())
+        if target is .Some(_) { player.renderer.setRenderTarget(.None) }
     }
+    textureReadFrame(mut player.renderer)
     scriptEndOfFrame()
 }
 pub fn Player.resize(mut player: Player, width: f64, height: f64) {

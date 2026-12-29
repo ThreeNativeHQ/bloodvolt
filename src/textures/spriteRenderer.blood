@@ -1,0 +1,331 @@
+// SpriteRenderer (component 94) and the meshes that draw the sprites. One mesh holds every sprite of a run with the
+// same texture, material and layer in draw order, and the meshes change only when a sprite changes.
+namespace UnityEngine
+
+@derive(Copy) pub struct SpriteRenderer { id:u64=0 }
+// The renderer part comes first, so that the members of Renderer work on a sprite.
+@derive(Copy) struct SpriteData {
+    binding:RenderBinding
+    sprite:u64=0
+    color:Color=Color { r:1.0,g:1.0,b:1.0,a:1.0 }
+    size:Vector2=Vector2 { x:1.0,y:1.0 }
+    drawMode:i32=0
+    tileMode:i32=0
+    threshold:f32=0.5
+    maskInteraction:i32=0
+    sortPoint:i32=0
+    flipX:bool=false
+    flipY:bool=false
+}
+@derive(Copy) struct SpriteListener { id:u64,call:fn(SpriteRenderer) -> () }
+@derive(Copy) struct SpriteBatch {
+    mesh:three.Object3D
+    node:three.Material
+    texture:u64=0
+    material:u64=0
+    layer:i32=0
+}
+@derive(Copy) struct SpriteItem { id:u64,order:i32,depth:f32,texture:u64,material:u64,layer:i32 }
+
+fn textureSpriteRegister() {
+    if (textureState().edit { s => s.registered }) { return }
+    registerComponent(94,(std.mem.size_of<SpriteData>()+7)/8*8,.Some(textureSpriteDrop),.Some(textureSpriteClone))
+    textureState().edit { s => s.registered=true }
+}
+fn textureSpritesChanged() { if stateRoot(9)!=0 { textureState().edit { s => s.spritesDirty=true } } }
+fn textureSpriteDrop(row:u64) { textureSpritesChanged() }
+fn textureSpriteClone(from:u64,to:u64) {
+    for i:u64 in 0..(std.mem.size_of<SpriteData>()+7)/8 { std.web.store<u64>(to+i*8,std.web.load<u64>(from+i*8)) }
+    textureSpritesChanged()
+}
+// The node only carries the transform. A group draws nothing.
+fn textureSpriteAttach(g:GameObject,part:Component) {
+    let m=textureState().edit { s => s.spriteMaterial }
+    let material=Material { id:m }
+    if m==0 {
+        material=Material.new(Shader.Find("Sprites/Default"))
+        textureState().edit { s => s.spriteMaterial=material.id }
+    }
+    std.web.store<SpriteData>(componentData(part),SpriteData { binding:RenderBinding { shared:material } })
+    let node=three.Group.new()
+    node.setMatrixAutoUpdate(false)
+    node.setMatrixWorldAutoUpdate(false)
+    world().edit { w => attachMesh(mut w,g.id,node) }
+    textureSpritesChanged()
+}
+fn textureSpriteData(r:SpriteRenderer) -> SpriteData { std.web.load<SpriteData>(componentData(Component { id:r.id })) }
+fn textureSpriteSave(r:SpriteRenderer,data:SpriteData) {
+    let d=data
+    d.binding.local=textureSpriteBounds(d)
+    std.web.store<SpriteData>(componentData(Component { id:r.id }),d)
+    textureSpritesChanged()
+}
+// The size in units that the renderer draws: the sprite itself, or the size property when sliced or tiled.
+fn textureSpriteBounds(d:SpriteData) -> Bounds {
+    if d.sprite==0 { return Bounds {} }
+    let s=Sprite { id:d.sprite }
+    let b=s.bounds()
+    let size=Vector3 { x:b.size().x,y:b.size().y,z:0.2 }
+    let center=b.center
+    if d.drawMode!=SpriteDrawMode.Simple {
+        let r=s.rect()
+        let p=s.pivot()
+        size=Vector3 { x:d.size.x,y:d.size.y,z:0.2 }
+        center=Vector3 { x:(0.5-p.x/r.width)*d.size.x,y:(0.5-p.y/r.height)*d.size.y,z:0.0 }
+    }
+    Bounds.new(Vector3 { x:if d.flipX { -center.x } else { center.x },y:if d.flipY { -center.y } else { center.y },z:center.z },size)
+}
+
+pub fn SpriteRenderer.sprite(r:SpriteRenderer) -> Sprite { Sprite { id:textureSpriteData(r).sprite } }
+pub fn SpriteRenderer.setSprite(r:SpriteRenderer,value:Sprite) {
+    let d=textureSpriteData(r)
+    if d.sprite==value.id { return }
+    d.sprite=value.id
+    if value.id!=0 && d.drawMode==SpriteDrawMode.Simple {
+        let size=value.bounds().size()
+        d.size=Vector2 { x:size.x,y:size.y }
+    }
+    textureSpriteSave(r,d)
+    // A callback can register or remove callbacks, so walk a copy.
+    let listeners=textureState().edit { s => s.listeners.clone() }
+    for i:u64 in 0..listeners.len() {
+        if listeners[i].id!=r.id { continue }
+        let call=listeners[i].call
+        call(r)
+    }
+}
+pub fn SpriteRenderer.RegisterSpriteChangeCallback(r:SpriteRenderer,callback:fn(SpriteRenderer) -> ()) {
+    textureState().edit { s => s.listeners.push(SpriteListener { id:r.id,call:callback }) }
+}
+// Blood function values have no equality operator. Compare the stored function words, as UnityEvent does.
+struct SpriteCall { call:fn(SpriteRenderer) -> () }
+pub fn SpriteRenderer.UnregisterSpriteChangeCallback(r:SpriteRenderer,callback:fn(SpriteRenderer) -> ()) {
+    let size=std.mem.size_of<SpriteCall>()
+    let p=std.web.cells<SpriteCall>(2)
+    std.web.store<SpriteCall>(p,SpriteCall { call:callback })
+    textureState().edit { s => s.listeners.retain { listener =>
+        std.web.store<SpriteCall>(p+size,SpriteCall { call:listener.call })
+        let different=listener.id!=r.id
+        for i:u64 in 0..size/4 { if std.web.load<u32>(p+i*4)!=std.web.load<u32>(p+size+i*4) { different=true } }
+        different
+    } }
+    std.web.drop(p)
+}
+pub fn SpriteRenderer.color(r:SpriteRenderer) -> Color { textureSpriteData(r).color }
+pub fn SpriteRenderer.setColor(r:SpriteRenderer,value:Color) { let d=textureSpriteData(r); d.color=value; textureSpriteSave(r,d) }
+pub fn SpriteRenderer.size(r:SpriteRenderer) -> Vector2 { textureSpriteData(r).size }
+pub fn SpriteRenderer.setSize(r:SpriteRenderer,value:Vector2) { let d=textureSpriteData(r); d.size=value; textureSpriteSave(r,d) }
+pub fn SpriteRenderer.drawMode(r:SpriteRenderer) -> i32 { textureSpriteData(r).drawMode }
+pub fn SpriteRenderer.setDrawMode(r:SpriteRenderer,value:i32) { let d=textureSpriteData(r); d.drawMode=value; textureSpriteSave(r,d) }
+pub fn SpriteRenderer.tileMode(r:SpriteRenderer) -> i32 { textureSpriteData(r).tileMode }
+pub fn SpriteRenderer.setTileMode(r:SpriteRenderer,value:i32) { let d=textureSpriteData(r); d.tileMode=value; textureSpriteSave(r,d) }
+pub fn SpriteRenderer.adaptiveModeThreshold(r:SpriteRenderer) -> f32 { textureSpriteData(r).threshold }
+pub fn SpriteRenderer.setAdaptiveModeThreshold(r:SpriteRenderer,value:f32) { let d=textureSpriteData(r); d.threshold=value; textureSpriteSave(r,d) }
+// The value is stored. Masks are out of scope until SpriteMask exists.
+pub fn SpriteRenderer.maskInteraction(r:SpriteRenderer) -> i32 { textureSpriteData(r).maskInteraction }
+pub fn SpriteRenderer.setMaskInteraction(r:SpriteRenderer,value:i32) { let d=textureSpriteData(r); d.maskInteraction=value; textureSpriteSave(r,d) }
+pub fn SpriteRenderer.spriteSortPoint(r:SpriteRenderer) -> i32 { textureSpriteData(r).sortPoint }
+pub fn SpriteRenderer.setSpriteSortPoint(r:SpriteRenderer,value:i32) { let d=textureSpriteData(r); d.sortPoint=value; textureSpriteSave(r,d) }
+pub fn SpriteRenderer.flipX(r:SpriteRenderer) -> bool { textureSpriteData(r).flipX }
+pub fn SpriteRenderer.setFlipX(r:SpriteRenderer,value:bool) { let d=textureSpriteData(r); d.flipX=value; textureSpriteSave(r,d) }
+pub fn SpriteRenderer.flipY(r:SpriteRenderer) -> bool { textureSpriteData(r).flipY }
+pub fn SpriteRenderer.setFlipY(r:SpriteRenderer,value:bool) { let d=textureSpriteData(r); d.flipY=value; textureSpriteSave(r,d) }
+
+// ---------- drawing ----------
+
+struct SpriteMesh { position:Vec<f32> = [], uv:Vec<f32> = [], color:Vec<f32> = [], index:Vec<u32> = [] }
+// One part of an axis: from a to b in units, and from u to v of the texture.
+@derive(Copy) struct SpriteSpan { a:f32,b:f32,u:f32,v:f32 }
+// The parts of one axis of a sliced or tiled sprite. low and high are the borders in pixels, start and pixels the
+// rectangle on the texture of that many texels.
+fn textureSpans(total:f32,low:f32,high:f32,start:f32,pixels:f32,texture:f32,ppu:f32,bordered:bool,data:SpriteData) -> Vec<SpriteSpan> {
+    let a=low/ppu
+    let b=high/ppu
+    // A size smaller than both borders squeezes them.
+    if a+b>total && a+b>0.0 { let k=total/(a+b); a*=k; b*=k }
+    let out:Vec<SpriteSpan> = []
+    if low>0.0 { out.push(SpriteSpan { a:0.0,b:a,u:start/texture,v:(start+low)/texture }) }
+    let from=a
+    let to=total-b
+    let u=(start+low)/texture
+    let v=(start+pixels-high)/texture
+    if to>from {
+        if data.drawMode!=SpriteDrawMode.Tiled { out.push(SpriteSpan { a:from,b:to,u,v }) }
+        else {
+            let tile=(pixels-low-high)/ppu
+            let count=(to-from)/tile
+            let step=tile
+            // Adaptive mode stretches the tiles to a whole number of them. Unity rounds a sprite without a border
+            // by another rule than one with a border (measured with pictures).
+            if data.tileMode==SpriteTileMode.Adaptive {
+                let extra=if bordered { 1.0-data.threshold } else { std.num.max(1.0-data.threshold*2.0,0.0) }
+                step=(to-from)/std.num.max(Mathf.Floor(count+extra),1.0)
+            }
+            let at=from
+            while at<to-step*0.0001 {
+                let end=std.num.min(at+step,to)
+                out.push(SpriteSpan { a:at,b:end,u,v:u+(v-u)*(end-at)/step })
+                at=end
+            }
+        }
+    }
+    if high>0.0 { out.push(SpriteSpan { a:total-b,b:total,u:v,v:(start+pixels)/texture }) }
+    out
+}
+fn textureSpritePoint(mut out:SpriteMesh,m:Matrix4x4,data:SpriteData,color:Color,x:f32,y:f32,u:f32,v:f32) {
+    let p=m.MultiplyPoint3x4(Vector3 { x:if data.flipX { -x } else { x },y:if data.flipY { -y } else { y },z:0.0 })
+    out.position.push(p.x)
+    out.position.push(p.y)
+    out.position.push(-p.z)
+    out.uv.push(u)
+    out.uv.push(v)
+    out.color.push(color.r)
+    out.color.push(color.g)
+    out.color.push(color.b)
+    out.color.push(color.a)
+}
+fn textureSpriteAppend(mut out:SpriteMesh,r:SpriteRenderer) {
+    let data=textureSpriteData(r)
+    let i=spriteRow(Sprite { id:data.sprite })
+    let m=Component { id:r.id }.transform().localToWorldMatrix()
+    let color=data.color.linear()
+    if data.drawMode==SpriteDrawMode.Simple {
+        textureState().edit { s =>
+            let first=(out.position.len()/3).to_u32()
+            for k:u64 in 0..s.sprites[i].vertices.len() {
+                let p=s.sprites[i].vertices[k]
+                let t=s.sprites[i].uv[k]
+                textureSpritePoint(mut out,m,data,color,p.x,p.y,t.x,t.y)
+            }
+            for k:u64 in 0..s.sprites[i].triangles.len() { out.index.push(first+s.sprites[i].triangles[k].to_u32()) }
+        }
+        return
+    }
+    let sprite=Sprite { id:data.sprite }
+    let size=textureLevel(sprite.texture().id,0)
+    let rect=sprite.rect()
+    let border=sprite.border()
+    let ppu=sprite.pixelsPerUnit()
+    let pivot=sprite.pivot()
+    let width=Mathf.Abs(data.size.x)
+    let height=Mathf.Abs(data.size.y)
+    let bordered=border.x+border.y+border.z+border.w>0.0
+    let xs=textureSpans(width,border.x,border.z,rect.x,rect.width,size[0].to_f32(),ppu,bordered,data)
+    let ys=textureSpans(height,border.y,border.w,rect.y,rect.height,size[1].to_f32(),ppu,bordered,data)
+    let left=-pivot.x/rect.width*data.size.x
+    let bottom=-pivot.y/rect.height*data.size.y
+    let sx:f32=if data.size.x<0.0 { -1.0 } else { 1.0 }
+    let sy:f32=if data.size.y<0.0 { -1.0 } else { 1.0 }
+    for y in ys {
+        for x in xs {
+            let first=(out.position.len()/3).to_u32()
+            textureSpritePoint(mut out,m,data,color,left+sx*x.a,bottom+sy*y.b,x.u,y.v)
+            textureSpritePoint(mut out,m,data,color,left+sx*x.b,bottom+sy*y.b,x.v,y.v)
+            textureSpritePoint(mut out,m,data,color,left+sx*x.a,bottom+sy*y.a,x.u,y.u)
+            textureSpritePoint(mut out,m,data,color,left+sx*x.b,bottom+sy*y.a,x.v,y.u)
+            for k:u32 in [0u32,1,2,2,1,3] { out.index.push(first+k) }
+        }
+    }
+}
+// The visible sprites, back to front.
+fn textureSpriteItems() -> Vec<SpriteItem> {
+    let items:Vec<SpriteItem> = []
+    for i:u64 in 0..componentCount(94) {
+        let part=componentAt(94,i)
+        let r=SpriteRenderer { id:part.id }
+        let data=textureSpriteData(r)
+        let g=part.gameObject()
+        if data.sprite==0 || !(Behaviour { id:part.id }).enabled() || !g.activeInHierarchy() { continue }
+        // ponytail: SpriteMask is after v1. With no mask, Unity hides a sprite that shows only inside one.
+        if data.maskInteraction==SpriteMaskInteraction.VisibleInsideMask { continue }
+        let p=part.transform().position()
+        // ponytail: the depth is world z, which is right for a camera that looks along z. Sort for each camera when one does not.
+        let texture=Sprite { id:data.sprite }.texture().id
+        items.push(SpriteItem { id:part.id,order:data.binding.sorting,depth:p.z,texture,material:data.binding.shared.id,layer:g.layer() })
+    }
+    // Stable merge sort: the higher order is nearer, then the smaller z.
+    let n=items.len()
+    let from=items.clone()
+    let width:u64=1
+    while width<n {
+        let at:u64=0
+        while at<n {
+            let mid=std.num.min(at+width,n)
+            let end=std.num.min(at+width*2,n)
+            let a=at
+            let b=mid
+            for k:u64 in at..end {
+                let second=b<end && (a>=mid || items[b].order<items[a].order || (items[b].order==items[a].order && items[b].depth>items[a].depth))
+                if second { from[k]=items[b]; b+=1 } else { from[k]=items[a]; a+=1 }
+            }
+            at=end
+        }
+        for k:u64 in 0..n { items[k]=from[k] }
+        width*=2
+    }
+    items
+}
+fn textureSpriteNode(item:SpriteItem) -> three.Material {
+    let node=three.MeshBasicMaterial.new()
+    node.setMap(textureNode(item.texture))
+    node.setTransparent(true)
+    node.setDepthWrite(false)
+    node.setSide(three.DoubleSide)
+    node.setVertexColors(true)
+    if item.material!=0 {
+        let color=Material { id:item.material }.color().linear()
+        node.color().setRGB(color.r.to_f64(),color.g.to_f64(),color.b.to_f64())
+        node.setOpacity(color.a.to_f64())
+    }
+    node
+}
+// Called once a frame, after the transforms. It does nothing until a sprite changes.
+fn textureSpriteFrame(scene:three.Object3D) {
+    if stateRoot(9)==0 || !(textureState().edit { s => s.spritesDirty }) { return }
+    textureState().edit { s => s.spritesDirty=false }
+    let items=textureSpriteItems()
+    let at:u64=0
+    let run:u64=0
+    while at<items.len() {
+        let item=items[at]
+        let mesh=SpriteMesh {}
+        while at<items.len() && items[at].texture==item.texture && items[at].material==item.material && items[at].layer==item.layer {
+            textureSpriteAppend(mut mesh,SpriteRenderer { id:items[at].id })
+            at+=1
+        }
+        let have=textureState().edit { s => if run<s.batches.len() { Option.Some(s.batches[run]) } else { Option.None } }
+        let geometry=three.BufferGeometry.new()
+        geometry.setAttribute("position",three.Float32BufferAttribute.new(mesh.position.clone(),3.0))
+        geometry.setAttribute("uv",three.Float32BufferAttribute.new(mesh.uv.clone(),2.0))
+        geometry.setAttribute("color",three.Float32BufferAttribute.new(mesh.color.clone(),4.0))
+        geometry.setIndex(mesh.index.clone())
+        let batch=if have is .Some(old) {
+            let kept=old
+            kept.mesh.geometry().dispose()
+            kept.mesh.setGeometry(geometry)
+            if kept.texture!=item.texture || kept.material!=item.material {
+                let node=textureSpriteNode(item)
+                kept.mesh.setMaterial(node)
+                kept.node.dispose()
+                kept.node=node
+                kept.texture=item.texture
+                kept.material=item.material
+            }
+            kept
+        } else {
+            let node=textureSpriteNode(item)
+            let part=three.Mesh.new(geometry,.Some(node))
+            part.setFrustumCulled(false)
+            let _=scene.add(part)
+            SpriteBatch { mesh:part,node,texture:item.texture,material:item.material,layer:item.layer }
+        }
+        batch.layer=item.layer
+        batch.mesh.setVisible(true)
+        batch.mesh.layers().setMask(1u32<<item.layer.to_u32())
+        // Runs of one sorting order keep their order below the next one.
+        batch.mesh.setRenderOrder(renderOrder(Material { id:item.material },item.order)+run.to_f64()*0.000001)
+        textureState().edit { s => if run<s.batches.len() { s.batches[run]=batch } else { s.batches.push(batch) } }
+        run+=1
+    }
+    textureState().edit { s => for k:u64 in run..s.batches.len() { s.batches[k].mesh.setVisible(false) } }
+}

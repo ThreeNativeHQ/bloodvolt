@@ -1,0 +1,184 @@
+// The same scenes as test/textures/unity/Pictures.cs. Scene 13 holds 1,000 sprites of one texture, for the draw calls.
+namespace scenes
+
+fn art(filter:i32) -> UnityEngine.Texture2D {
+    let t=UnityEngine.Texture2D.new(16,16,UnityEngine.TextureFormat.RGBA32,false)
+    let c:Vec<UnityEngine.Color32> = []
+    for i:i32 in 0..256 {
+        let x=i%16
+        let y=i/16
+        c.push(UnityEngine.Color32.new(((x*16)&255).to_u8(),((y*16)&255).to_u8(),(((x/4+y/4)%2*255)&255).to_u8(),if x<3 && y<3 { 0u8 } else { 255u8 }))
+    }
+    t.SetPixels32(c.view_of())
+    t.Apply()
+    t.filterMode=filter
+    t.wrapMode=UnityEngine.TextureWrapMode.Clamp
+    t
+}
+fn show(s:UnityEngine.Sprite,x:f32,y:f32,z:f32=5.0f32) -> SpriteRenderer {
+    let r=UnityEngine.GameObject.new().AddComponent<SpriteRenderer>()
+    r.transform.position=UnityEngine.Vector3.new(x,y,z)
+    r.sprite=s
+    r
+}
+fn quad(m:UnityEngine.Material,x:f32,y:f32,sx:f32,sy:f32) -> UnityEngine.GameObject {
+    let q=UnityEngine.GameObject.CreatePrimitive(UnityEngine.PrimitiveType.Quad)
+    q.transform.position=UnityEngine.Vector3.new(x,y,5.0f32)
+    q.transform.localScale=UnityEngine.Vector3.new(sx,sy,1.0f32)
+    q.GetComponent<MeshRenderer>().sharedMaterial=m
+    q
+}
+fn unlit(t:UnityEngine.Texture,shader:str) -> UnityEngine.Material {
+    let m=UnityEngine.Material.new(UnityEngine.Shader.Find(shader))
+    m.mainTexture=t
+    m
+}
+fn eye(x:f32,size:f32) -> Camera {
+    let c=UnityEngine.GameObject.new().AddComponent<Camera>()
+    c.transform.position=UnityEngine.Vector3.new(x,0.0f32,0.0f32)
+    c.orthographic=true
+    c.orthographicSize=size
+    c
+}
+fn v(x:f32,y:f32) -> UnityEngine.Vector2 { UnityEngine.Vector2.new(x,y) }
+fn size3(x:f32,y:f32) -> UnityEngine.Vector3 { UnityEngine.Vector3.new(x,y,1.0f32) }
+fn turn(z:f32) -> UnityEngine.Quaternion { UnityEngine.Quaternion.Euler(0.0f32,0.0f32,z) }
+fn tint(r:f32,g:f32,b:f32,a:f32=1.0f32) -> UnityEngine.Color { UnityEngine.Color.new(r,g,b,a) }
+fn piece(t:UnityEngine.Texture2D,x:f32,y:f32,w:f32,h:f32,pivot:UnityEngine.Vector2) -> UnityEngine.Sprite {
+    UnityEngine.Sprite.Create(t,UnityEngine.Rect.new(x,y,w,h),pivot,4.0f32,0,UnityEngine.SpriteMeshType.FullRect)
+}
+fn sliced(s:UnityEngine.Sprite,x:f32,y:f32,w:f32,h:f32) -> SpriteRenderer {
+    let r=show(s,x,y)
+    r.drawMode=UnityEngine.SpriteDrawMode.Sliced
+    r.size=v(w,h)
+    r
+}
+fn tiled(s:UnityEngine.Sprite,x:f32,y:f32,w:f32,h:f32) -> SpriteRenderer {
+    let r=show(s,x,y)
+    r.drawMode=UnityEngine.SpriteDrawMode.Tiled
+    r.size=v(w,h)
+    r
+}
+
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {
+    let i=(three.time()/1000.0).to_i32()
+    let _=eye(0.0f32,3.0f32)
+    let image=art(UnityEngine.FilterMode.Point)
+    let soft=art(UnityEngine.FilterMode.Bilinear)
+    let half=v(0.5f32,0.5f32)
+    let whole=UnityEngine.Rect.new(0.0f32,0.0f32,16.0f32,16.0f32)
+    let full=UnityEngine.Sprite.Create(image,whole,half,8.0f32,0,UnityEngine.SpriteMeshType.FullRect)
+    let bordered=UnityEngine.Sprite.Create(image,whole,half,16.0f32,0,UnityEngine.SpriteMeshType.FullRect,UnityEngine.Vector4.new(4.0f32,4.0f32,4.0f32,4.0f32))
+    let uneven=UnityEngine.Sprite.Create(image,whole,v(0.25f32,0.75f32),16.0f32,0,UnityEngine.SpriteMeshType.FullRect,UnityEngine.Vector4.new(2.0f32,3.0f32,5.0f32,4.0f32))
+    if i==0 {
+        show(full,0.0f32,0.0f32).transform.localScale=size3(2.0f32,2.0f32)
+        // With no SpriteMask, the first stays hidden and the second shows.
+        show(full,-3.7f32,0.0f32).maskInteraction=UnityEngine.SpriteMaskInteraction.VisibleInsideMask
+        show(full,3.7f32,0.0f32).maskInteraction=UnityEngine.SpriteMaskInteraction.VisibleOutsideMask
+    }
+    if i==1 {
+        show(full,-3.0f32,1.0f32).transform.rotation=turn(30.0f32)
+        show(full,0.0f32,1.0f32).transform.localScale=size3(1.5f32,0.75f32)
+        show(full,3.0f32,1.0f32).flipX=true
+        show(full,-1.5f32,-1.5f32).flipY=true
+        let r=show(full,2.0f32,-1.5f32)
+        r.flipX=true
+        r.flipY=true
+        r.transform.rotation=turn(-100.0f32)
+    }
+    if i==2 {
+        let a=show(full,-0.6f32,0.0f32)
+        a.color=tint(1.0f32,0.3f32,0.3f32,0.7f32)
+        a.sortingOrder=2
+        let b=show(full,0.2f32,0.6f32)
+        b.color=tint(0.3f32,1.0f32,0.3f32,0.7f32)
+        b.sortingOrder=0
+        let c=show(full,0.6f32,-0.4f32)
+        c.color=tint(0.4f32,0.4f32,1.0f32,0.5f32)
+        c.sortingOrder=1
+        show(full,3.0f32,0.0f32).color=tint(1.0f32,1.0f32,1.0f32,0.25f32)
+        let e=show(full,-3.0f32,0.0f32)
+        e.color=tint(0.5f32,0.5f32,0.5f32)
+        e.sortingOrder=-3
+    }
+    if i==3 {
+        let _=show(full,0.0f32,0.0f32,5.0f32)
+        show(full,0.8f32,0.5f32,6.0f32).color=tint(1.0f32,0.4f32,0.4f32)
+        show(full,-0.8f32,-0.5f32,4.0f32).color=tint(0.4f32,1.0f32,0.4f32)
+        show(full,-0.5f32,0.8f32,7.0f32).color=tint(0.4f32,0.4f32,1.0f32)
+    }
+    if i==4 {
+        let _=show(piece(soft,0.0f32,0.0f32,8.0f32,8.0f32,v(0.0f32,0.0f32)),-4.0f32,-2.0f32)
+        let _=show(piece(soft,8.0f32,8.0f32,8.0f32,8.0f32,v(1.0f32,1.0f32)),4.0f32,2.0f32)
+        let _=show(piece(soft,4.0f32,4.0f32,8.0f32,8.0f32,half),0.0f32,0.0f32)
+        let _=show(UnityEngine.Sprite.Create(image,UnityEngine.Rect.new(8.0f32,0.0f32,8.0f32,4.0f32),v(0.0f32,1.0f32),4.0f32),2.0f32,-1.0f32)
+    }
+    if i==5 {
+        let _=sliced(bordered,-2.0f32,0.0f32,4.0f32,4.5f32)
+        let _=sliced(uneven,1.5f32,1.0f32,3.0f32,2.0f32)
+    }
+    if i==6 {
+        sliced(bordered,-3.0f32,1.0f32,0.375f32,0.25f32).transform.localScale=size3(4.0f32,4.0f32)
+        sliced(uneven,1.0f32,0.0f32,4.0f32,3.0f32).flipX=true
+        let w=sliced(uneven,3.0f32,-1.0f32,2.0f32,1.5f32)
+        w.flipY=true
+        w.color=tint(1.0f32,1.0f32,1.0f32,0.5f32)
+    }
+    if i==7 {
+        let _=tiled(bordered,-2.503f32,0.003f32,3.75f32,4.3f32)
+        let _=tiled(full,2.503f32,0.003f32,4.5f32,3.2f32)
+    }
+    if i==8 {
+        tiled(bordered,-2.5f32,0.0f32,3.8f32,4.3f32).tileMode=UnityEngine.SpriteTileMode.Adaptive
+        let u=tiled(full,2.5f32,0.0f32,4.5f32,3.2f32)
+        u.tileMode=UnityEngine.SpriteTileMode.Adaptive
+        u.adaptiveModeThreshold=0.2f32
+        u.size=v(4.5f32,3.2f32)
+    }
+    if i==9 {
+        let m=UnityEngine.Material.new(UnityEngine.Shader.Find("Sprites/Default"))
+        m.color=tint(1.0f32,0.6f32,0.2f32,0.8f32)
+        show(full,-3.0f32,0.0f32).sharedMaterial=m
+        show(full,-2.0f32,-1.0f32).sortingOrder=-1
+        let _=quad(unlit(soft,"Unlit/Texture"),0.5f32,0.5f32,2.0f32,2.0f32)
+        let _=quad(unlit(image,"Unlit/Transparent"),3.0f32,-0.5f32,2.5f32,2.5f32)
+    }
+    if i==10 || i==11 {
+        let second=eye(100.0f32,2.0f32)
+        second.depth=-1.0f32
+        let target=if i==10 { UnityEngine.RenderTexture.new(256,256,24) } else { UnityEngine.RenderTexture.GetTemporary(64,32,16) }
+        if i==10 {
+            let _=show(full,100.0f32,0.0f32)
+            show(full,101.0f32,1.0f32).color=tint(0.3f32,1.0f32,1.0f32,0.6f32)
+        } else {
+            target.filterMode=UnityEngine.FilterMode.Point
+            let _=show(full,99.0f32,0.0f32)
+            let _=show(uneven,102.0f32,0.0f32)
+        }
+        second.targetTexture=target
+        let m=unlit(target,"Unlit/Texture")
+        let _=quad(m,-2.5f32,0.0f32,3.0f32,3.0f32)
+        quad(m,1.5f32,0.5f32,4.0f32,2.0f32).transform.rotation=turn(20.0f32)
+        if i==11 { show(full,0.0f32,-1.0f32,4.0f32).color=tint(1.0f32,1.0f32,1.0f32,0.7f32) }
+    }
+    if i==12 {
+        // ReadPixels of a part of a render texture into a part of a texture.
+        let second=eye(100.0f32,2.0f32)
+        second.depth=-1.0f32
+        let target=UnityEngine.RenderTexture.new(256,256,24)
+        second.targetTexture=target
+        let _=show(full,100.0f32,0.0f32)
+        show(full,101.0f32,1.0f32).color=tint(0.3f32,1.0f32,1.0f32,0.6f32)
+        let copy=UnityEngine.Texture2D.new(256,256,UnityEngine.TextureFormat.RGBA32,false)
+        UnityEngine.RenderTexture.setActive(target)
+        copy.ReadPixels(UnityEngine.Rect.new(32.0f32,64.0f32,192.0f32,160.0f32),48,16)
+        UnityEngine.RenderTexture.setActive(UnityEngine.RenderTexture {})
+        let _=quad(unlit(copy,"Unlit/Texture"),-1.0f32,0.0f32,4.0f32,4.0f32)
+    }
+    if i==13 {
+        for k:i32 in 0..1000 {
+            show(full,((k%40).to_f32()-20.0f32)*0.25f32,((k/40).to_f32()-12.0f32)*0.22f32).transform.localScale=size3(0.1f32,0.1f32)
+        }
+    }
+}

@@ -1,0 +1,382 @@
+// Render textures: a descriptor is the whole set of settings, and the texture keeps one.
+namespace UnityEngine
+
+@derive(Copy) pub struct RenderTextureDescriptor {
+    pub width:i32=0
+    pub height:i32=0
+    pub volumeDepth:i32=1
+    pub msaaSamples:i32=1
+    pub mipCount:i32= -1
+    pub colorFormat:i32=0
+    pub depthStencilFormat:i32=0
+    pub dimension:i32=2
+    // AllowVerticalFlip and AutoGenerateMips.
+    pub flags:i32=130
+    pub memoryless:i32=0
+    pub vrUsage:i32=0
+    pub shadowSamplingMode:i32=2
+    pub stencilFormat:i32=0
+}
+fn textureColorFormat(format:i32) -> i32 {
+    if format==RenderTextureFormat.Default { RenderTextureFormat.ARGB32 }
+    else if format==RenderTextureFormat.DefaultHDR { RenderTextureFormat.ARGBHalf }
+    else { format }
+}
+fn textureDepthFormat(bits:i32) -> i32 { if bits<=0 { 0 } else if bits<=16 { 90 } else { 94 } }
+pub fn RenderTextureDescriptor.new(width:i32,height:i32,colorFormat:i32=RenderTextureFormat.Default,depthBufferBits:i32=0,mipCount:i32= -1,readWrite:i32=RenderTextureReadWrite.Linear) -> RenderTextureDescriptor {
+    let d=RenderTextureDescriptor { width,height,mipCount,colorFormat:textureColorFormat(colorFormat),depthStencilFormat:textureDepthFormat(depthBufferBits) }
+    if colorFormat==RenderTextureFormat.Depth { d.depthStencilFormat=textureDepthFormat(if depthBufferBits==0 { 24 } else { depthBufferBits }) }
+    d.setSRGB(readWrite!=RenderTextureReadWrite.Linear)
+    d
+}
+fn textureFlag(d:RenderTextureDescriptor,bit:i32) -> bool { d.flags&bit!=0 }
+fn textureSetFlag(mut d:RenderTextureDescriptor,bit:i32,on:bool) { d.flags=if on { d.flags|bit } else { d.flags&(-1-bit) } }
+// Only an 8 bit color has an sRGB form.
+pub fn RenderTextureDescriptor.sRGB(d:RenderTextureDescriptor) -> bool { textureFlag(d,4) && d.colorFormat==RenderTextureFormat.ARGB32 }
+pub fn RenderTextureDescriptor.setSRGB(mut d:RenderTextureDescriptor,value:bool) { textureSetFlag(mut d,4,value && d.colorFormat==RenderTextureFormat.ARGB32) }
+pub fn RenderTextureDescriptor.useMipMap(d:RenderTextureDescriptor) -> bool { textureFlag(d,1) }
+pub fn RenderTextureDescriptor.setUseMipMap(mut d:RenderTextureDescriptor,value:bool) { textureSetFlag(mut d,1,value) }
+pub fn RenderTextureDescriptor.autoGenerateMips(d:RenderTextureDescriptor) -> bool { textureFlag(d,2) }
+pub fn RenderTextureDescriptor.setAutoGenerateMips(mut d:RenderTextureDescriptor,value:bool) { textureSetFlag(mut d,2,value) }
+pub fn RenderTextureDescriptor.enableRandomWrite(d:RenderTextureDescriptor) -> bool { textureFlag(d,16) }
+pub fn RenderTextureDescriptor.setEnableRandomWrite(mut d:RenderTextureDescriptor,value:bool) { textureSetFlag(mut d,16,value) }
+pub fn RenderTextureDescriptor.useDynamicScale(d:RenderTextureDescriptor) -> bool { textureFlag(d,1024) }
+pub fn RenderTextureDescriptor.setUseDynamicScale(mut d:RenderTextureDescriptor,value:bool) { textureSetFlag(mut d,1024,value) }
+pub fn RenderTextureDescriptor.bindMS(d:RenderTextureDescriptor) -> bool { textureFlag(d,2048) }
+pub fn RenderTextureDescriptor.setBindMS(mut d:RenderTextureDescriptor,value:bool) { textureSetFlag(mut d,2048,value) }
+pub fn RenderTextureDescriptor.enableShadingRate(d:RenderTextureDescriptor) -> bool { textureFlag(d,16384) }
+pub fn RenderTextureDescriptor.setEnableShadingRate(mut d:RenderTextureDescriptor,value:bool) { textureSetFlag(mut d,16384,value) }
+pub fn RenderTextureDescriptor.useDynamicScaleExplicit(d:RenderTextureDescriptor) -> bool { textureFlag(d,131072) }
+pub fn RenderTextureDescriptor.setUseDynamicScaleExplicit(mut d:RenderTextureDescriptor,value:bool) { textureSetFlag(mut d,131072,value) }
+pub fn RenderTextureDescriptor.depthBufferBits(d:RenderTextureDescriptor) -> i32 { if d.depthStencilFormat==94 { 32 } else if d.depthStencilFormat==90 { 16 } else { 0 } }
+pub fn RenderTextureDescriptor.setDepthBufferBits(mut d:RenderTextureDescriptor,value:i32) { d.depthStencilFormat=textureDepthFormat(value) }
+pub fn RenderTextureDescriptor.graphicsFormat(d:RenderTextureDescriptor) -> i32 {
+    let f=d.colorFormat
+    if f==RenderTextureFormat.ARGB32 { if d.sRGB() { 4 } else { 8 } }
+    else if f==RenderTextureFormat.ARGBHalf { 48 }
+    else if f==RenderTextureFormat.ARGBFloat { 52 }
+    else if f==RenderTextureFormat.R8 { 5 }
+    else if f==RenderTextureFormat.RFloat { 49 }
+    else { 0 }
+}
+pub fn RenderTextureDescriptor.setGraphicsFormat(mut d:RenderTextureDescriptor,value:i32) {
+    d.colorFormat=if value==48 { RenderTextureFormat.ARGBHalf } else if value==52 { RenderTextureFormat.ARGBFloat } else if value==5 { RenderTextureFormat.R8 }
+        else if value==49 { RenderTextureFormat.RFloat } else if value==0 { RenderTextureFormat.Depth } else { RenderTextureFormat.ARGB32 }
+    d.setSRGB(value==4)
+}
+
+struct TargetRow {
+    d:RenderTextureDescriptor=RenderTextureDescriptor {}
+    created:bool=false
+    gpu:Option<three.RenderTarget> = .None
+}
+fn textureTargetOf(row:TextureRow) -> TargetRow {
+    assert row.target is .Some(_)
+    row.target ?? TargetRow {}
+}
+fn textureMips(d:RenderTextureDescriptor) -> u64 {
+    if !d.useMipMap() { return 1 }
+    let full=textureFullChain(std.num.max(d.width,d.height).to_u64())
+    if d.mipCount<0 { full } else { std.num.clamp(d.mipCount.to_u64(),1u64,full) }
+}
+fn textureTargetShape(mut row:TextureRow,d:RenderTextureDescriptor) {
+    row.dimension=d.dimension
+    row.width=d.width.to_u64()
+    row.height=d.height.to_u64()
+    row.layers=d.volumeDepth.to_u64()
+    row.mips=textureMips(d)
+}
+fn textureTargetAdd(desc:RenderTextureDescriptor,aniso:i32) -> RenderTexture {
+    let d=desc
+    assert d.width>0 && d.height>0
+    d.flags=d.flags|32
+    let row=TextureRow { linear:true,aniso,wrapU:TextureWrapMode.Clamp,wrapV:TextureWrapMode.Clamp,wrapW:TextureWrapMode.Clamp,target:.Some(TargetRow { d }) }
+    textureTargetShape(mut row,d)
+    RenderTexture { id:textureAdd(row) }
+}
+// The GPU target exists from the first use. WebGPU has 1 or 4 samples only.
+fn textureGpu(mut row:TextureRow) -> three.RenderTarget {
+    let target=textureTargetOf(row)
+    if target.gpu is .Some(gpu) { return gpu }
+    let d=target.d
+    let f=d.colorFormat
+    let one=f==RenderTextureFormat.R8 || f==RenderTextureFormat.RFloat
+    let kind:u32=if f==RenderTextureFormat.ARGBHalf { 1016 } else if f==RenderTextureFormat.ARGBFloat || f==RenderTextureFormat.RFloat { 1015 } else { 1009 }
+    let options=three.RenderTargetOptions {
+        depthBuffer:d.depthStencilFormat!=0,stencilBuffer:d.depthStencilFormat==94,samples:if d.msaaSamples>1 { 4u32 } else { 0u32 },
+        generateMipmaps:row.mips>1 && d.autoGenerateMips(),type:.Some(kind),format:.Some(if one { 1028u32 } else { 1023u32 }),colorSpace:.Some(if d.sRGB() { "srgb" } else { "" }),
+    }
+    let gpu=if d.dimension==4 { three.CubeRenderTarget.new(row.width.to_u32(),options) } else { three.RenderTarget.new(row.width.to_u32(),row.height.to_u32(),options) }
+    target.gpu=.Some(gpu)
+    target.created=true
+    row.target=.Some(target)
+    textureSampling(gpu.texture(),row,textureState().edit { s => s.anisotropic })
+    // WebGPU keeps the top row of a target first. A texture of Unity starts at the bottom.
+    if d.dimension!=4 {
+        gpu.texture().setRepeat(three.Vector2 { x:1.0f64,y:-1.0f64 })
+        gpu.texture().setOffset(three.Vector2 { x:0.0f64,y:1.0f64 })
+    }
+    gpu
+}
+fn textureDrop(mut row:TextureRow) {
+    let target=row.target ?? return
+    if target.gpu is .Some(gpu) { gpu.dispose() }
+    target.gpu=.None
+    target.created=false
+    row.target=.Some(target)
+}
+
+// A cube that the engine renders itself, such as the one of a realtime reflection probe.
+fn textureTargetWrap(gpu:three.RenderTarget,size:i32) -> u64 {
+    let t=textureTargetAdd(RenderTextureDescriptor { width:size,height:size,dimension:4,flags:131 },1)
+    let i=textureRow(t.id)
+    textureState().edit { s => s.rows[i].target=.Some(TargetRow { d:textureTargetOf(s.rows[i]).d,created:true,gpu:.Some(gpu) }) }
+    t.id
+}
+
+pub fn RenderTexture.new(width:i32,height:i32,depth:i32,format:i32=RenderTextureFormat.Default,readWrite:i32=RenderTextureReadWrite.Default) -> RenderTexture {
+    assert readWrite>=0 && readWrite<=2
+    // Unity makes an sRGB ARGB32 when R8 has no sRGB form.
+    let color=if format==RenderTextureFormat.R8 && readWrite!=RenderTextureReadWrite.Linear { RenderTextureFormat.ARGB32 } else { format }
+    textureTargetAdd(RenderTextureDescriptor.new(width,height,color,depth,-1,readWrite),1)
+}
+pub fn RenderTexture.new__RenderTextureDescriptor(desc:RenderTextureDescriptor) -> RenderTexture { textureTargetAdd(desc,1) }
+pub fn RenderTexture.new__RenderTexture(textureToCopy:RenderTexture) -> RenderTexture { textureTargetAdd(textureToCopy.descriptor(),1) }
+
+fn textureSettings(t:RenderTexture) -> RenderTextureDescriptor {
+    let i=textureRow(t.id)
+    textureState().edit { s => textureTargetOf(s.rows[i]).d }
+}
+// A change of a created texture releases it. It comes back at the next use.
+fn textureChange(t:RenderTexture,d:RenderTextureDescriptor) {
+    let i=textureRow(t.id)
+    textureState().edit { s =>
+        textureDrop(mut s.rows[i])
+        let target=textureTargetOf(s.rows[i])
+        target.d=d
+        s.rows[i].target=.Some(target)
+        textureTargetShape(mut s.rows[i],d)
+    }
+}
+pub fn RenderTexture.descriptor(t:RenderTexture) -> RenderTextureDescriptor { textureSettings(t) }
+pub fn RenderTexture.setDescriptor(t:RenderTexture,value:RenderTextureDescriptor) {
+    let d=value
+    d.flags=d.flags|32
+    textureChange(t,d)
+}
+pub fn RenderTexture.width(t:RenderTexture) -> i32 { textureSettings(t).width }
+pub fn RenderTexture.height(t:RenderTexture) -> i32 { textureSettings(t).height }
+pub fn RenderTexture.format(t:RenderTexture) -> i32 { textureSettings(t).colorFormat }
+pub fn RenderTexture.setFormat(t:RenderTexture,value:i32) { let d=textureSettings(t); d.colorFormat=textureColorFormat(value); textureChange(t,d) }
+pub fn RenderTexture.depth(t:RenderTexture) -> i32 { textureSettings(t).depthBufferBits() }
+pub fn RenderTexture.setDepth(t:RenderTexture,value:i32) { let d=textureSettings(t); d.setDepthBufferBits(value); textureChange(t,d) }
+pub fn RenderTexture.antiAliasing(t:RenderTexture) -> i32 { textureSettings(t).msaaSamples }
+pub fn RenderTexture.setAntiAliasing(t:RenderTexture,value:i32) { let d=textureSettings(t); d.msaaSamples=value; textureChange(t,d) }
+pub fn RenderTexture.bindTextureMS(t:RenderTexture) -> bool { textureSettings(t).bindMS() }
+pub fn RenderTexture.setBindTextureMS(t:RenderTexture,value:bool) { let d=textureSettings(t); d.setBindMS(value); textureChange(t,d) }
+pub fn RenderTexture.sRGB(t:RenderTexture) -> bool { textureSettings(t).sRGB() }
+pub fn RenderTexture.memorylessMode(t:RenderTexture) -> i32 { textureSettings(t).memoryless }
+pub fn RenderTexture.setMemorylessMode(t:RenderTexture,value:i32) { let d=textureSettings(t); d.memoryless=value; textureChange(t,d) }
+pub fn RenderTexture.graphicsFormat(t:RenderTexture) -> i32 { textureSettings(t).graphicsFormat() }
+pub fn RenderTexture.setGraphicsFormat(t:RenderTexture,value:i32) { let d=textureSettings(t); d.setGraphicsFormat(value); textureChange(t,d) }
+pub fn RenderTexture.useMipMap(t:RenderTexture) -> bool { textureSettings(t).useMipMap() }
+pub fn RenderTexture.setUseMipMap(t:RenderTexture,value:bool) { let d=textureSettings(t); d.setUseMipMap(value); textureChange(t,d) }
+pub fn RenderTexture.autoGenerateMips(t:RenderTexture) -> bool { textureSettings(t).autoGenerateMips() }
+pub fn RenderTexture.setAutoGenerateMips(t:RenderTexture,value:bool) { let d=textureSettings(t); d.setAutoGenerateMips(value); textureChange(t,d) }
+pub fn RenderTexture.enableRandomWrite(t:RenderTexture) -> bool { textureSettings(t).enableRandomWrite() }
+pub fn RenderTexture.setEnableRandomWrite(t:RenderTexture,value:bool) { let d=textureSettings(t); d.setEnableRandomWrite(value); textureChange(t,d) }
+pub fn RenderTexture.useDynamicScale(t:RenderTexture) -> bool { textureSettings(t).useDynamicScale() }
+pub fn RenderTexture.setUseDynamicScale(t:RenderTexture,value:bool) { let d=textureSettings(t); d.setUseDynamicScale(value); textureChange(t,d) }
+pub fn RenderTexture.useDynamicScaleExplicit(t:RenderTexture) -> bool { textureSettings(t).useDynamicScaleExplicit() }
+pub fn RenderTexture.setUseDynamicScaleExplicit(t:RenderTexture,value:bool) { let d=textureSettings(t); d.setUseDynamicScaleExplicit(value); textureChange(t,d) }
+pub fn RenderTexture.enableShadingRate(t:RenderTexture) -> bool { textureSettings(t).enableShadingRate() }
+pub fn RenderTexture.setEnableShadingRate(t:RenderTexture,value:bool) { let d=textureSettings(t); d.setEnableShadingRate(value); textureChange(t,d) }
+pub fn RenderTexture.volumeDepth(t:RenderTexture) -> i32 { textureSettings(t).volumeDepth }
+pub fn RenderTexture.setVolumeDepth(t:RenderTexture,value:i32) { let d=textureSettings(t); d.volumeDepth=value; textureChange(t,d) }
+pub fn RenderTexture.dimension(t:RenderTexture) -> i32 { textureSettings(t).dimension }
+pub fn RenderTexture.setDimension(t:RenderTexture,value:i32) { let d=textureSettings(t); d.dimension=value; textureChange(t,d) }
+pub fn RenderTexture.vrUsage(t:RenderTexture) -> i32 { textureSettings(t).vrUsage }
+pub fn RenderTexture.setVrUsage(t:RenderTexture,value:i32) { let d=textureSettings(t); d.vrUsage=value; textureChange(t,d) }
+pub fn RenderTexture.depthStencilFormat(t:RenderTexture) -> i32 { textureSettings(t).depthStencilFormat }
+pub fn RenderTexture.setDepthStencilFormat(t:RenderTexture,value:i32) { let d=textureSettings(t); d.depthStencilFormat=value; textureChange(t,d) }
+pub fn RenderTexture.stencilFormat(t:RenderTexture) -> i32 { textureSettings(t).stencilFormat }
+pub fn RenderTexture.setStencilFormat(t:RenderTexture,value:i32) { let d=textureSettings(t); d.stencilFormat=value; textureChange(t,d) }
+pub fn RenderTexture.setWidth(t:RenderTexture,value:i32) { let d=textureSettings(t); d.width=value; textureChange(t,d) }
+pub fn RenderTexture.setHeight(t:RenderTexture,value:i32) { let d=textureSettings(t); d.height=value; textureChange(t,d) }
+pub fn RenderTexture.isPowerOfTwo(t:RenderTexture) -> bool { let d=textureSettings(t); d.width&(d.width-1)==0 && d.height&(d.height-1)==0 }
+pub fn RenderTexture.setIsPowerOfTwo(t:RenderTexture,value:bool) {}
+
+pub fn RenderTexture.Create(t:RenderTexture) -> bool {
+    let i=textureRow(t.id)
+    textureState().edit { s => let _=textureGpu(mut s.rows[i]) }
+    true
+}
+pub fn RenderTexture.IsCreated(t:RenderTexture) -> bool { let i=textureRow(t.id); textureState().edit { s => textureTargetOf(s.rows[i]).created } }
+pub fn RenderTexture.Release(t:RenderTexture) { let i=textureRow(t.id); textureState().edit { s => textureDrop(mut s.rows[i]) } }
+// WebGPU passes say what they load and store, so there is nothing to discard or to scale later.
+pub fn RenderTexture.DiscardContents(t:RenderTexture,discardColor:bool=true,discardDepth:bool=true) {}
+pub fn RenderTexture.ApplyDynamicScale(t:RenderTexture) {}
+// The end of each pass resolves the samples and makes the mipmaps.
+pub fn RenderTexture.ResolveAntiAliasedSurface(t:RenderTexture) {}
+pub fn RenderTexture.GenerateMips(t:RenderTexture) {}
+pub fn RenderTexture.SupportsStencil(rt:RenderTexture) -> bool { textureSettings(rt).depthStencilFormat==94 }
+
+pub fn RenderTexture.active() -> RenderTexture { RenderTexture { id:textureState().edit { s => s.active } } }
+pub fn RenderTexture.setActive(value:RenderTexture) {
+    if value.id!=0 { let _=value.Create() }
+    textureState().edit { s => s.active=value.id }
+}
+
+fn textureSame(a:RenderTextureDescriptor,b:RenderTextureDescriptor) -> bool {
+    a.width==b.width && a.height==b.height && a.volumeDepth==b.volumeDepth && a.msaaSamples==b.msaaSamples && a.mipCount==b.mipCount && a.colorFormat==b.colorFormat && a.depthStencilFormat==b.depthStencilFormat && a.dimension==b.dimension && a.flags==b.flags && a.memoryless==b.memoryless && a.vrUsage==b.vrUsage
+}
+pub fn RenderTexture.GetTemporary__RenderTextureDescriptor(desc:RenderTextureDescriptor) -> RenderTexture {
+    let d=desc
+    d.flags=d.flags|32
+    let found=textureState().edit { s =>
+        let found:u64=0
+        for i:u64 in 0..s.temporary.len() {
+            let row=s.temporary[i]-1
+            if textureSame(textureTargetOf(s.rows[row]).d,d) {
+                found=s.temporary[i]
+                s.temporary[i]=s.temporary[s.temporary.len()-1]
+                s.temporary.truncate(s.temporary.len()-1)
+                break
+            }
+        }
+        found
+    }
+    if found!=0 { return RenderTexture { id:found } }
+    textureTargetAdd(d,0)
+}
+pub fn RenderTexture.GetTemporary(width:i32,height:i32,depthBuffer:i32=0,format:i32=RenderTextureFormat.Default,readWrite:i32=RenderTextureReadWrite.Default,antiAliasing:i32=1,memorylessMode:i32=0,vrUsage:i32=0,useDynamicScale:bool=false) -> RenderTexture {
+    let d=RenderTextureDescriptor.new(width,height,format,depthBuffer,-1,readWrite)
+    d.msaaSamples=antiAliasing
+    d.memoryless=memorylessMode
+    d.vrUsage=vrUsage
+    d.setUseDynamicScale(useDynamicScale)
+    RenderTexture.GetTemporary__RenderTextureDescriptor(d)
+}
+pub fn RenderTexture.ReleaseTemporary(temp:RenderTexture) {
+    let _=textureRow(temp.id)
+    textureState().edit { s => if !s.temporary.contains(temp.id) { s.temporary.push(temp.id) } }
+}
+
+// The target that a camera draws into, with its viewport.
+fn textureCameraTarget(t:RenderTexture,rect:Rect) -> Option<three.RenderTarget> {
+    if t.id==0 { return .None }
+    let i=textureRow(t.id)
+    textureState().edit { s =>
+        let gpu=textureGpu(mut s.rows[i])
+        gpu.setViewport(three.Vector4.new(rect.x.to_f64(),rect.y.to_f64(),rect.width.to_f64(),rect.height.to_f64()))
+        Option.Some(gpu)
+    }
+}
+
+@derive(Copy) pub struct RenderBuffer { id:u64=0, depth:bool=false }
+pub fn RenderTexture.colorBuffer(t:RenderTexture) -> RenderBuffer { RenderBuffer { id:t.id } }
+pub fn RenderTexture.depthBuffer(t:RenderTexture) -> RenderBuffer { RenderBuffer { id:t.id,depth:true } }
+
+pub struct RenderTargetSetup {
+    pub color:Vec<RenderBuffer> = []
+    pub depth:RenderBuffer=RenderBuffer {}
+    pub mipLevel:i32=0
+    pub cubemapFace:i32=0
+    pub depthSlice:i32=0
+    pub colorLoad:Vec<i32> = []
+    pub colorStore:Vec<i32> = []
+    pub depthLoad:i32=0
+    pub depthStore:i32=0
+}
+pub fn RenderTargetSetup.new__Void() -> RenderTargetSetup { RenderTargetSetup {} }
+pub fn RenderTargetSetup.new(color:RenderBuffer,depth:RenderBuffer) -> RenderTargetSetup {
+    RenderTargetSetup { color:[color],depth,cubemapFace:CubemapFace.Unknown,colorLoad:[2],colorStore:[0],depthLoad:2 }
+}
+pub fn RenderTargetSetup.new__RenderBuffer_RenderBuffer_Int32(color:RenderBuffer,depth:RenderBuffer,mipLevel:i32,face:i32=CubemapFace.Unknown,depthSlice:i32=0) -> RenderTargetSetup {
+    RenderTargetSetup { color:[color],depth,mipLevel,cubemapFace:face,depthSlice,colorLoad:[0],colorStore:[0],depthLoad:2 }
+}
+pub fn RenderTargetSetup.new__RenderBufferArray_RenderBuffer(move color:Vec<RenderBuffer>,depth:RenderBuffer,mip:i32=0,face:i32=CubemapFace.Unknown) -> RenderTargetSetup {
+    let n=color.len()
+    RenderTargetSetup { color:move color,depth,mipLevel:mip,cubemapFace:face,colorLoad:Vec.filled(n,0),colorStore:Vec.filled(n,0),depthLoad:2 }
+}
+
+// Texture2D.ReadPixels of the active render texture. WebGPU gives pixels back only later, so the copy starts at the end
+// of the frame, after the cameras, and the texture gets the pixels some frames after that.
+@derive(Copy) struct TextureRead {
+    texture:u64
+    target:u64
+    x:u32
+    y:u32
+    width:u32
+    height:u32
+    destX:i32
+    destY:i32
+    mips:bool
+    buffer:Option<three.ReadbackBuffer> = .None
+}
+// ponytail: it does not read the screen, which a WebGPU canvas does not give back. Render into a texture first.
+pub fn Texture2D.ReadPixels(t:Texture2D,source:Rect,destX:i32,destY:i32,recalculateMipMaps:bool=true) {
+    let i=textureRow(t.id)
+    textureState().edit { s =>
+        assert s.rows[i].readable && textureBlockBytes(s.rows[i].format)==0
+        if s.active==0 { return }
+        let from=s.active-1
+        let x=std.num.clamp(source.x.to_i64(),0i64,s.rows[from].width.to_i64())
+        let y=std.num.clamp(source.y.to_i64(),0i64,s.rows[from].height.to_i64())
+        let width=std.num.clamp(source.width.to_i64(),0i64,s.rows[from].width.to_i64()-x)
+        let height=std.num.clamp(source.height.to_i64(),0i64,s.rows[from].height.to_i64()-y)
+        if width==0 || height==0 { return }
+        // A target keeps its top row first.
+        s.reads.push(TextureRead { texture:t.id,target:s.active,x:x.to_u32(),y:(s.rows[from].height.to_i64()-y-height).to_u32(),width:width.to_u32(),height:height.to_u32(),destX,destY,mips:recalculateMipMaps })
+    }
+}
+// Called once a frame after the cameras.
+fn textureReadFrame(mut renderer:three.WebGPURenderer) {
+    if stateRoot(9)==0 { return }
+    let n=textureState().edit { s => s.reads.len() }
+    let done=0u64
+    for k:u64 in 0..n {
+        let at=k-done
+        let read=textureState().edit { s => s.reads[at] }
+        if read.buffer is .Some(buffer) {
+            let words=buffer.buffer()
+            if words is .Some(got) {
+                textureReadStore(read,got.view_of())
+                buffer.dispose()
+                textureState().edit { s => for j:u64 in at..s.reads.len()-1 { s.reads[j]=s.reads[j+1] }; s.reads.truncate(s.reads.len()-1) }
+                done+=1
+            }
+        } else {
+            let gpu=textureState().edit { s => textureGpu(mut s.rows[read.target-1]) }
+            let buffer=renderer.readRenderTargetPixelsAsync(gpu,read.x,read.y,read.width,read.height)
+            textureState().edit { s => s.reads[at].buffer=.Some(buffer) }
+        }
+    }
+}
+fn textureReadStore(read:TextureRead,words:[u32]) {
+    let i=textureRow(read.texture)
+    textureState().edit { s =>
+        let bytes:Vec<u8> = []
+        for k:u64 in 0..words.len() { for b:u32 in [0u32,8,16,24] { bytes.push(((words[k]>>b)&255u32).to_u8()) } }
+        let kind=s.rows[read.target-1].format
+        let size=textureBytes(kind)
+        let width=read.width.to_u64()
+        for row:u64 in 0..read.height.to_u64() {
+            let y=read.destY.to_i64()+(read.height.to_u64()-1-row).to_i64()
+            if y<0 || y>=s.rows[i].height.to_i64() { continue }
+            for column:u64 in 0..width {
+                let x=read.destX.to_i64()+column.to_i64()
+                if x<0 || x>=s.rows[i].width.to_i64() { continue }
+                let at=textureTexel(s.rows[i],x,y,0,0)
+                let from=(row*width+column)*size
+                // An 8 bit target has RGBA texels, the order of the bytes of an RGBA32 texture.
+                let color=textureDecode32(if size==4 && !textureFloatUpload(kind) { TextureFormat.RGBA32 } else { kind },bytes.view_of(),from)
+                if textureFloatUpload(kind) { textureEncode(s.rows[i].format,mut s.rows[i].pixels.slice_mut(0,s.rows[i].pixels.len()),at,textureDecode(kind,bytes.view_of(),from)) }
+                else { textureEncode32(s.rows[i].format,mut s.rows[i].pixels.slice_mut(0,s.rows[i].pixels.len()),at,color.r,color.g,color.b,color.a) }
+            }
+        }
+        if read.mips { for m:u64 in 1..s.rows[i].mips { textureReduce(mut s.rows[i],m) } }
+        s.rows[i].updates+=1
+        textureSync(mut s.rows[i],s.anisotropic)
+    }
+}

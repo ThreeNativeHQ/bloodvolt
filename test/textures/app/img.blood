@@ -1,0 +1,114 @@
+// The same calls as test/textures/unity/Images.cs.
+namespace texturecase
+
+fn make(format:i32) -> UnityEngine.Texture2D {
+    let t=UnityEngine.Texture2D.new(5,3,format,false)
+    let c:Vec<UnityEngine.Color32> = []
+    for i:i32 in 0..15 { c.push(c32(((i*17)&255).to_u8(),((255-i*11)&255).to_u8(),((i*i)&255).to_u8(),((100+i*10)&255).to_u8())) }
+    t.SetPixels32(c.view_of())
+    t.Apply()
+    t
+}
+fn images(mut out:Vec<str>) {
+    put(mut out,"#img",["0"])
+    let names=["rgba","rgb","r8"]
+    let formats=[UnityEngine.TextureFormat.RGBA32,UnityEngine.TextureFormat.RGB24,UnityEngine.TextureFormat.R8]
+    for i:u64 in 0..3 {
+        let name=names[i]
+        let t=make(formats[i])
+        let png=t.EncodeToPNG()
+        put(mut out,"$name.png",[bytes(png.view_of())])
+        put(mut out,"$name.tga",[bytes(t.EncodeToTGA().view_of())])
+        let l=UnityEngine.Texture2D.new(2,2)
+        put(mut out,"$name.loaded",[b(l.LoadImage(png.view_of())),n(l.width),n(l.height),n(l.format),n(l.mipmapCount),b(l.isReadable),pixels32(l.GetPixels32().view_of()),pixels32(l.GetPixels32(1).view_of())])
+    }
+    let none=UnityEngine.Texture2D.new(2,2,UnityEngine.TextureFormat.RGBA32,false)
+    put(mut out,"loadedNoMip",[b(none.LoadImage(make(UnityEngine.TextureFormat.RGBA32).EncodeToPNG().view_of(),true)),n(none.width),n(none.format),n(none.mipmapCount),b(none.isReadable)])
+    let bad=UnityEngine.Texture2D.new(2,2)
+    let junk:[u8;3]=[1,2,3]
+    put(mut out,"loadedBad",[b(bad.LoadImage(junk)),n(bad.width),n(bad.format)])
+    let j=UnityEngine.Texture2D.new(16,8,UnityEngine.TextureFormat.RGB24,false)
+    let jc:Vec<UnityEngine.Color32> = []
+    for i:i32 in 0..128 { jc.push(c32((i%16*16).to_u8(),(i/16*32).to_u8(),(255-i).to_u8(),255)) }
+    j.SetPixels32(jc.view_of())
+    j.Apply()
+    let gray=UnityEngine.Texture2D.new(16,8,UnityEngine.TextureFormat.R8,false)
+    gray.SetPixels32(jc.view_of())
+    gray.Apply()
+    let files:Vec<Vec<u8>> = [j.EncodeToJPG(),j.EncodeToJPG(100),gray.EncodeToJPG()]
+    for i:u64 in 0..3 {
+        put(mut out,"jpg$i",[bytes(files[i].view_of())])
+        put(mut out,"jpg$i.loaded",[loaded(files[i].view_of())])
+    }
+    compressed(mut out)
+}
+fn smooth(w:i32,h:i32,format:i32) -> UnityEngine.Texture2D {
+    let t=UnityEngine.Texture2D.new(w,h,format,true)
+    let c:Vec<UnityEngine.Color32> = []
+    for i:i32 in 0..w*h { c.push(c32((i%w*12+20).to_u8(),(i/w*12+30).to_u8(),(200-i%w*6).to_u8(),(255-i/w*10).to_u8())) }
+    t.SetPixels32(c.view_of())
+    t.Apply()
+    t
+}
+fn made(format:i32,data:[u8]) -> UnityEngine.Texture2D {
+    let t=UnityEngine.Texture2D.new(4,4,format,false)
+    t.LoadRawTextureData(data)
+    t
+}
+fn compressed(mut out:Vec<str>) {
+    put(mut out,"#dxt",["0"])
+    let names=["RGBA32","RGB24","ARGB32","R8","Alpha8","RGB565","RGBA4444","RG16","RGBAHalf","ARGB4444","BGRA32","R16","RHalf","RGHalf","RFloat","RGFloat","RGBAFloat"]
+    let formats=[UnityEngine.TextureFormat.RGBA32,UnityEngine.TextureFormat.RGB24,UnityEngine.TextureFormat.ARGB32,UnityEngine.TextureFormat.R8,UnityEngine.TextureFormat.Alpha8,UnityEngine.TextureFormat.RGB565,UnityEngine.TextureFormat.RGBA4444,UnityEngine.TextureFormat.RG16,UnityEngine.TextureFormat.RGBAHalf,UnityEngine.TextureFormat.ARGB4444,UnityEngine.TextureFormat.BGRA32,UnityEngine.TextureFormat.R16,UnityEngine.TextureFormat.RHalf,UnityEngine.TextureFormat.RGHalf,UnityEngine.TextureFormat.RFloat,UnityEngine.TextureFormat.RGFloat,UnityEngine.TextureFormat.RGBAFloat]
+    for k:u64 in 0..17 {
+        let t=smooth(8,8,formats[k])
+        t.Compress(false)
+        let name=names[k]
+        put(mut out,"dxt.$name",[n(t.format),n(t.width),n(t.height),n(t.mipmapCount),b(t.isReadable),n(t.GetRawTextureData().len().to_i32())])
+    }
+    let widths:[i32;5]=[8,16,6,12,2]
+    let heights:[i32;5]=[8,4,5,8,2]
+    for k:u64 in 0..5 {
+        let t=smooth(widths[k],heights[k],UnityEngine.TextureFormat.RGBA32)
+        t.Compress(k%2==1)
+        put(mut out,"size$k",[n(t.format),n(t.width),n(t.height),n(t.mipmapCount),n(t.GetRawTextureData().len().to_i32())])
+        put(mut out,"size$k.pixels",[pixels32(t.GetPixels32().view_of())])
+        let rgb=smooth(widths[k],heights[k],UnityEngine.TextureFormat.RGB24)
+        rgb.Compress(true)
+        put(mut out,"rgb$k",[n(rgb.format),n(rgb.GetRawTextureData().len().to_i32())])
+        put(mut out,"rgb$k.pixels",[pixels32(rgb.GetPixels32().view_of())])
+    }
+    let m=smooth(8,8,UnityEngine.TextureFormat.RGBA32)
+    m.Compress(false)
+    put(mut out,"mip1.pixels",[pixels32(m.GetPixels32(1).view_of())])
+    put(mut out,"texel.pixels",[col(m.GetPixel(3,5)),col(m.GetPixelBilinear(0.4f32,0.6f32))])
+    let first:[u8;8]=[0,248,31,0,0,85,170,255]
+    let one=made(UnityEngine.TextureFormat.DXT1,first)
+    put(mut out,"made",[n(one.format),n(one.GetRawTextureData().len().to_i32()),pixels32(one.GetPixels32().view_of())])
+    let second:[u8;16]=[200,40,136,198,250,136,198,250,0,248,31,0,0,85,170,255]
+    let five=made(UnityEngine.TextureFormat.DXT5,second)
+    put(mut out,"made5",[n(five.format),pixels32(five.GetPixels32().view_of())])
+    let third:[u8;16]=[40,200,136,198,250,136,198,250,31,0,0,248,0,85,170,255]
+    five.LoadRawTextureData(third)
+    put(mut out,"made5b",[pixels32(five.GetPixels32().view_of())])
+    let three:[u8;8]=[31,0,0,248,0,85,170,255]
+    put(mut out,"madeThree",[pixels32(made(UnityEngine.TextureFormat.DXT1,three).GetPixels32().view_of())])
+    let blocks:[[u8;8];3]=[[0x5a,0xbd,0x34,0x12,0x1b,0xe4,0x4e,0xb1],[0x34,0x12,0x5a,0xbd,0x1b,0xe4,0x4e,0xb1],[0xff,0x07,0x01,0x00,0xe4,0xe4,0xe4,0xe4]]
+    for k:u64 in 0..3 { put(mut out,"block$k",[pixels32(made(UnityEngine.TextureFormat.DXT1,blocks[k]).GetPixels32().view_of())]) }
+    let bc4:[u8;8]=[201,34,136,198,250,136,198,250]
+    let four=made(UnityEngine.TextureFormat.BC4,bc4)
+    put(mut out,"block4",[n(four.format),pixels32(four.GetPixels32().view_of())])
+    let bc5:[u8;16]=[201,34,136,198,250,136,198,250,34,201,136,198,250,136,198,250]
+    let two=made(UnityEngine.TextureFormat.BC5,bc5)
+    put(mut out,"block5",[n(two.format),pixels32(two.GetPixels32().view_of())])
+}
+fn loaded(data:[u8]) -> str {
+    let l=UnityEngine.Texture2D.new(2,2)
+    list([b(l.LoadImage(data)),n(l.width),n(l.height),n(l.format),n(l.mipmapCount),b(l.isReadable),pixels32(l.GetPixels32().view_of())])
+}
+// LoadImage of a file that the test puts in memory, such as the one that Unity wrote.
+@export("cells") pub fn cells(length:u64) -> u64 { std.web.cells<u8>(length) }
+@export("load") pub fn load(at:u64,length:u64) -> u64 {
+    let data:Vec<u8> = []
+    for i:u64 in 0..length { data.push(std.web.load<u8>(at+i)) }
+    packed(loaded(data.view_of()))
+}

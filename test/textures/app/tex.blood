@@ -1,0 +1,261 @@
+// The same calls as test/textures/unity/Textures.cs and Mips.cs.
+namespace texturecase
+
+fn bytes(v:[u8]) -> str {
+    let out:Vec<str> = []
+    for i:u64 in 0..v.len() { out.push(x(v[i])) }
+    list(out.view_of())
+}
+fn pixels32(v:[UnityEngine.Color32]) -> str {
+    let out:Vec<str> = []
+    for i:u64 in 0..v.len() { let c=v[i]; out.push(x(c.r)); out.push(x(c.g)); out.push(x(c.b)); out.push(x(c.a)) }
+    list(out.view_of())
+}
+fn colors(v:[UnityEngine.Color]) -> str {
+    let out:Vec<str> = []
+    for i:u64 in 0..v.len() { out.push(col(v[i])) }
+    list(out.view_of())
+}
+fn meta2d(mut out:Vec<str>,key:str,t:UnityEngine.Texture2D) {
+    put(mut out,key,[n(t.width),n(t.height),n(t.format),n(t.mipmapCount),n(t.filterMode),n(t.wrapMode),n(t.wrapModeU),n(t.wrapModeV),n(t.wrapModeW),
+        n(t.anisoLevel),f(t.mipMapBias),b(t.isReadable),b(t.isDataSRGB),n(t.dimension),v2(t.texelSize),u(t.updateCount)])
+}
+fn pattern(w:i32,h:i32) -> Vec<UnityEngine.Color> {
+    let c:Vec<UnityEngine.Color> = []
+    for y:i32 in 0..h { for x:i32 in 0..w {
+        c.push(UnityEngine.Color.new(((x*7+y*3)%11).to_f32()/10.0,((x*5+y*9)%7).to_f32()/6.0,((x+y*13)%5).to_f32()/4.0,(((x*3+y)%4)+1).to_f32()/4.0))
+    } }
+    c
+}
+fn c32(r:u8,g:u8,blue:u8,a:u8) -> UnityEngine.Color32 { UnityEngine.Color32.new(r,g,blue,a) }
+
+fn tex(mut out:Vec<str>) {
+    put(mut out,"#tex",["0"])
+    meta2d(mut out,"new4",UnityEngine.Texture2D.new(4,4))
+    meta2d(mut out,"newLinear",UnityEngine.Texture2D.new(8,2,UnityEngine.TextureFormat.RGB24,false,true))
+    meta2d(mut out,"newFloat",UnityEngine.Texture2D.new(3,5,UnityEngine.TextureFormat.RGBAFloat,true,false))
+    meta2d(mut out,"newMipCount",UnityEngine.Texture2D.new(16,16,UnityEngine.TextureFormat.RGBA32,3,false))
+    meta2d(mut out,"new1",UnityEngine.Texture2D.new(1,1))
+
+    let probe:[UnityEngine.Color;4]=[UnityEngine.Color.new(0.2,0.55,0.9,0.4),UnityEngine.Color.new(1.2,-0.1f32,0.5,1.0),
+        UnityEngine.Color.new(0.001,0.999,0.498,0.502),UnityEngine.Color.new(0.75,0.25,0.0627,0.0039)]
+    let names=["Alpha8","ARGB4444","RGB24","RGBA32","ARGB32","RGB565","R16","RGBA4444","BGRA32","RHalf","RGHalf","RGBAHalf","RFloat","RGFloat","RGBAFloat","R8","RG16"]
+    let formats=[UnityEngine.TextureFormat.Alpha8,UnityEngine.TextureFormat.ARGB4444,UnityEngine.TextureFormat.RGB24,UnityEngine.TextureFormat.RGBA32,
+        UnityEngine.TextureFormat.ARGB32,UnityEngine.TextureFormat.RGB565,UnityEngine.TextureFormat.R16,UnityEngine.TextureFormat.RGBA4444,
+        UnityEngine.TextureFormat.BGRA32,UnityEngine.TextureFormat.RHalf,UnityEngine.TextureFormat.RGHalf,UnityEngine.TextureFormat.RGBAHalf,
+        UnityEngine.TextureFormat.RFloat,UnityEngine.TextureFormat.RGFloat,UnityEngine.TextureFormat.RGBAFloat,UnityEngine.TextureFormat.R8,UnityEngine.TextureFormat.RG16]
+    for k:u64 in 0..17 {
+        let name=names[k]
+        let t=UnityEngine.Texture2D.new(2,2,formats[k],false,false)
+        for i:i32 in 0..4 { t.SetPixel(i%2,i/2,probe[i.to_u64()]) }
+        put(mut out,"$name.raw",[bytes(t.GetRawTextureData().view_of())])
+        let got:Vec<str> = []
+        for i:i32 in 0..4 { got.push(col(t.GetPixel(i%2,i/2))) }
+        put(mut out,"$name.get",[list(got.view_of())])
+        put(mut out,"$name.get32",[pixels32(t.GetPixels32().view_of())])
+        let t2=UnityEngine.Texture2D.new(2,2,formats[k],false,false)
+        t2.SetPixels32([c32(51,140,229,102),c32(255,0,128,255),c32(1,254,127,128),c32(191,64,16,1)])
+        put(mut out,"$name.raw32",[bytes(t2.GetRawTextureData().view_of())])
+    }
+
+    let widths:[i32;4]=[8,5,7,1]
+    let heights:[i32;4]=[8,3,6,8]
+    for k:u64 in 0..4 { for j:i32 in 0..2 {
+        let t=UnityEngine.Texture2D.new(widths[k],heights[k],UnityEngine.TextureFormat.RGBA32,true,j==1)
+        t.SetPixels(pattern(widths[k],heights[k]).view_of())
+        t.Apply()
+        let key="mip${widths[k]}x${heights[k]}${if j==1 { "L" } else { "S" }}"
+        put(mut out,"$key.count",[n(t.mipmapCount)])
+        for m:i32 in 1..t.mipmapCount { put(mut out,"$key.$m",[pixels32(t.GetPixels32(m).view_of())]) }
+    } }
+    let mf=UnityEngine.Texture2D.new(5,5,UnityEngine.TextureFormat.RGBAFloat,true,false)
+    mf.SetPixels(pattern(5,5).view_of())
+    mf.Apply()
+    put(mut out,"mipFloat",[colors(mf.GetPixels(1).view_of())])
+    put(mut out,"mipFloat2",[colors(mf.GetPixels(2).view_of())])
+
+    let s=UnityEngine.Texture2D.new(4,3,UnityEngine.TextureFormat.RGBA32,true,false)
+    s.SetPixels(pattern(4,3).view_of())
+    s.Apply()
+    let uvs:[f32;13]=[-1.3,-0.6,-0.1,0.0,0.05,0.125,0.4,0.5,0.9,1.0,1.1,1.7,2.3]
+    let modes=[UnityEngine.TextureWrapMode.Repeat,UnityEngine.TextureWrapMode.Clamp,UnityEngine.TextureWrapMode.Mirror,UnityEngine.TextureWrapMode.MirrorOnce]
+    let modeNames=["Repeat","Clamp","Mirror","MirrorOnce"]
+    for k:u64 in 0..4 {
+        s.wrapMode=modes[k]
+        let name=modeNames[k]
+        let a:Vec<str> = []
+        for i:u64 in 0..13 { a.push(col(s.GetPixelBilinear(uvs[i],0.3))) }
+        for i:u64 in 0..13 { a.push(col(s.GetPixelBilinear(0.3,uvs[i]))) }
+        put(mut out,"bilinear$name",[list(a.view_of())])
+        let p:Vec<str> = []
+        for x:i32 in -5..9 { p.push(col(s.GetPixel(x,1))) }
+        for y:i32 in -4..7 { p.push(col(s.GetPixel(2,y))) }
+        put(mut out,"point$name",[list(p.view_of())])
+        put(mut out,"bilinearMip$name",[col(s.GetPixelBilinear(0.3,0.7,1)),col(s.GetPixel(1,0,1)),col(s.GetPixel(-1,0,1))])
+    }
+    s.wrapModeU=UnityEngine.TextureWrapMode.Clamp
+    s.wrapModeV=UnityEngine.TextureWrapMode.Mirror
+    put(mut out,"mixed",[n(s.wrapMode),col(s.GetPixelBilinear(1.4,1.4)),col(s.GetPixel(-2,4))])
+    s.filterMode=UnityEngine.FilterMode.Point
+    put(mut out,"filterPoint",[n(s.filterMode),col(s.GetPixelBilinear(0.3,0.6))])
+    s.filterMode=UnityEngine.FilterMode.Trilinear
+    put(mut out,"filterTrilinear",[n(s.filterMode),col(s.GetPixelBilinear(0.3,0.6))])
+    s.anisoLevel=4
+    s.mipMapBias=0.5
+    put(mut out,"aniso",[n(s.anisoLevel),f(s.mipMapBias)])
+    s.anisoLevel=99
+    put(mut out,"anisoClamp",[n(s.anisoLevel)])
+    s.anisoLevel= -3
+    put(mut out,"anisoLow",[n(s.anisoLevel)])
+
+    let bl=UnityEngine.Texture2D.new(6,4,UnityEngine.TextureFormat.RGBA32,true,false)
+    bl.SetPixels(pattern(6,4).view_of())
+    bl.SetPixels(1,1,3,2,pattern(3,2).view_of())
+    put(mut out,"block",[pixels32(bl.GetPixels32().view_of())])
+    put(mut out,"blockGet",[colors(bl.GetPixels(2,1,3,2).view_of())])
+    bl.SetPixels(pattern(3,2).view_of(),1)
+    put(mut out,"blockMip",[colors(bl.GetPixels(1).view_of())])
+    bl.SetPixels(0,0,2,1,pattern(2,1).view_of(),1)
+    put(mut out,"blockMipRect",[colors(bl.GetPixels(0,0,2,2,1).view_of())])
+    bl.SetPixels32(1,2,2,1,[c32(1,2,3,4),c32(5,6,7,8)])
+    put(mut out,"block32",[pixels32(bl.GetPixels32(0).view_of())])
+    bl.SetPixel(1,1,UnityEngine.Color.red,1)
+    bl.SetPixel(9,-1,UnityEngine.Color.green)
+    put(mut out,"setMip",[col(bl.GetPixel(1,1,1)),col(bl.GetPixel(3,3))])
+    put(mut out,"data32",[pixels32(bl.GetPixelData<UnityEngine.Color32>(1).view_of())])
+    bl.Apply(false)
+    put(mut out,"apply",[u(bl.updateCount),b(bl.isReadable),pixels32(bl.GetPixels32(1).view_of())])
+    bl.IncrementUpdateCount()
+    put(mut out,"increment",[u(bl.updateCount)])
+
+    let r=UnityEngine.Texture2D.new(4,4)
+    put(mut out,"reinit",[b(r.Reinitialize(3,2))])
+    meta2d(mut out,"reinit3x2",r)
+    let _=r.Reinitialize(5,5,UnityEngine.TextureFormat.RGB24,false)
+    meta2d(mut out,"reinit5x5",r)
+    let _=r.Reinitialize(2,2,UnityEngine.TextureFormat.RGBA32,true)
+    meta2d(mut out,"reinit2x2",r)
+
+    let load=UnityEngine.Texture2D.new(2,2,UnityEngine.TextureFormat.RGBA32,false)
+    let raw:[u8;16]=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]
+    load.LoadRawTextureData(raw)
+    put(mut out,"loadRaw",[colors(load.GetPixels().view_of())])
+    let more:[u8;18]=[0,0,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55]
+    load.SetPixelData(more,0,2)
+    put(mut out,"setData",[bytes(load.GetRawTextureData().view_of())])
+    let pm=UnityEngine.Texture2D.new(4,4,UnityEngine.TextureFormat.RGBA32,true)
+    pm.SetPixelData([c32(9,8,7,6),c32(5,4,3,2),c32(1,0,1,0),c32(2,3,4,5)],1)
+    put(mut out,"setDataMip",[pixels32(pm.GetPixels32(1).view_of())])
+
+    let src=UnityEngine.Texture2D.new(4,4,UnityEngine.TextureFormat.RGBA32,true)
+    src.SetPixels(pattern(4,4).view_of())
+    src.Apply()
+    let dst=UnityEngine.Texture2D.new(4,4,UnityEngine.TextureFormat.RGBA32,true)
+    dst.CopyPixels(src)
+    put(mut out,"copyAll",[pixels32(dst.GetPixels32(0).view_of()),pixels32(dst.GetPixels32(2).view_of())])
+    let d2=UnityEngine.Texture2D.new(2,2,UnityEngine.TextureFormat.RGBA32,false)
+    d2.CopyPixels(src,0,1,0)
+    put(mut out,"copyMip",[pixels32(d2.GetPixels32().view_of())])
+    let d3=UnityEngine.Texture2D.new(4,4,UnityEngine.TextureFormat.RGBA32,false)
+    d3.SetPixels(Vec.filled(16,UnityEngine.Color {}).view_of())
+    d3.CopyPixels(src,0,0,1,2,2,2,0,0,1)
+    put(mut out,"copyRect",[pixels32(d3.GetPixels32().view_of())])
+
+    let gone=UnityEngine.Texture2D.new(2,2)
+    gone.Apply(true,true)
+    put(mut out,"gone",[b(gone.isReadable),u(gone.updateCount)])
+
+    let st=[UnityEngine.Texture2D.whiteTexture,UnityEngine.Texture2D.blackTexture,UnityEngine.Texture2D.redTexture,UnityEngine.Texture2D.grayTexture,UnityEngine.Texture2D.linearGrayTexture,UnityEngine.Texture2D.normalTexture]
+    for i:u64 in 0..6 {
+        let t=st[i]
+        put(mut out,"static$i",[n(t.width),n(t.height),n(t.format),n(t.mipmapCount),b(t.isDataSRGB),b(t.isReadable)])
+        put(mut out,"static$i.pixel",[col(t.GetPixel(0,0)),col(t.GetPixel(t.width-1,t.height-1))])
+    }
+    put(mut out,"same",[b(UnityEngine.Texture2D.whiteTexture==UnityEngine.Texture2D.whiteTexture),b(UnityEngine.Texture2D.whiteTexture==UnityEngine.Texture2D {})])
+
+    let d=UnityEngine.Texture2D.new(2,2)
+    put(mut out,"defaultsExtra",[b(d.alphaIsTransparency),n(d.minimumMipmapLevel),n(d.requestedMipmapLevel),b(d.streamingMipmaps),n(d.streamingMipmapsPriority),
+        b(d.ignoreMipmapLimit),n(d.activeMipmapLimit),n(d.desiredMipmapLevel),n(d.loadingMipmapLevel),n(d.loadedMipmapLevel),n(d.calculatedMipmapLevel),b(d.vtOnly),
+        b(d.IsRequestedMipmapLevelLoaded()),b(d.mipmapLimitGroup=="")])
+    d.minimumMipmapLevel=1
+    d.requestedMipmapLevel=2
+    d.alphaIsTransparency=true
+    put(mut out,"defaultsSet",[n(d.minimumMipmapLevel),n(d.requestedMipmapLevel),b(d.alphaIsTransparency)])
+    d.ClearMinimumMipmapLevel()
+    d.ClearRequestedMipmapLevel()
+    put(mut out,"cleared",[n(d.minimumMipmapLevel),n(d.requestedMipmapLevel)])
+    put(mut out,"statics",[n(UnityEngine.Texture.GenerateAllMips),n(UnityEngine.Texture.anisotropicFiltering),b(UnityEngine.Texture.allowThreadedTextureCreation),n(UnityEngine.Texture2DArray.allSlices),
+        b(UnityEngine.Texture.streamingTextureDiscardUnusedMips),b(UnityEngine.Texture.streamingTextureForceLoadAll),b(UnityEngine.ImageConversion.EnableLegacyPngGammaRuntimeLoadBehavior)])
+    UnityEngine.Texture.setAnisotropicFiltering(UnityEngine.AnisotropicFiltering.ForceEnable)
+    UnityEngine.Texture.SetGlobalAnisotropicFilteringLimits(2,8)
+    put(mut out,"staticsSet",[n(UnityEngine.Texture.anisotropicFiltering)])
+    UnityEngine.Texture.setAnisotropicFiltering(UnityEngine.AnisotropicFiltering.Enable)
+    let all=[UnityEngine.TextureFormat.Alpha8,UnityEngine.TextureFormat.ARGB4444,UnityEngine.TextureFormat.RGB24,UnityEngine.TextureFormat.RGBA32,UnityEngine.TextureFormat.ARGB32,UnityEngine.TextureFormat.RGB565,UnityEngine.TextureFormat.R16,UnityEngine.TextureFormat.RGBA4444,UnityEngine.TextureFormat.BGRA32,UnityEngine.TextureFormat.RHalf,UnityEngine.TextureFormat.RGHalf,UnityEngine.TextureFormat.RGBAHalf,UnityEngine.TextureFormat.RFloat,UnityEngine.TextureFormat.RGFloat,UnityEngine.TextureFormat.RGBAFloat,UnityEngine.TextureFormat.R8,UnityEngine.TextureFormat.RG16,UnityEngine.TextureFormat.DXT1,UnityEngine.TextureFormat.DXT5,UnityEngine.TextureFormat.BC4,UnityEngine.TextureFormat.BC5]
+    let gf:Vec<str> = []
+    for k:u64 in 0..21 {
+        gf.push(n(UnityEngine.Texture2D.new(4,4,all[k],false,false).graphicsFormat))
+        gf.push(n(UnityEngine.Texture2D.new(4,4,all[k],false,true).graphicsFormat))
+    }
+    put(mut out,"graphicsFormats",[list(gf.view_of())])
+}
+
+fn mips(mut out:Vec<str>) {
+    put(mut out,"#mip",["0"])
+    for size:i32 in [2i32,3,4,5,6,7,9] {
+        let all:Vec<str> = []
+        for i:i32 in 0..size {
+            let t=UnityEngine.Texture2D.new(size,1,UnityEngine.TextureFormat.RGBAFloat,true,true)
+            let c=Vec.filled(size.to_u64(),UnityEngine.Color {})
+            c[i.to_u64()]=UnityEngine.Color.new(1.0,1.0,1.0,1.0)
+            t.SetPixels(c.view_of())
+            t.Apply()
+            let level=t.GetPixels(1)
+            for j:u64 in 0..level.len() { all.push(f(level[j].r)) }
+        }
+        put(mut out,"weights$size",[list(all.view_of())])
+    }
+    let q=UnityEngine.Texture2D.new(2,2,UnityEngine.TextureFormat.RGBA32,true,true)
+    let sums:Vec<str> = []
+    let quads:[[u8;4];7]=[[128,43,213,128],[85,0,170,85],[170,85,255,170],[255,255,255,255],[1,2,3,2],[10,20,30,41],[200,100,100,200]]
+    for k:u64 in 0..7 {
+        let v=quads[k]
+        let c=Vec.filled(4,c32(0,0,0,0))
+        for i:u64 in 0..4 { c[i]=c32(v[i],v[3-i],v[(i+1)%4],v[(i+2)%4]) }
+        q.SetPixels32(c.view_of())
+        q.Apply()
+        let p=q.GetPixels32(1)[0]
+        sums.push(x(p.r)); sums.push(x(p.g)); sums.push(x(p.b)); sums.push(x(p.a))
+    }
+    put(mut out,"sums",[list(sums.view_of())])
+    let counts:Vec<str> = []
+    let t=UnityEngine.Texture2D.new(4,4,UnityEngine.TextureFormat.RGBA32,true)
+    counts.push(u(t.updateCount))
+    t.SetPixels(Vec.filled(16,UnityEngine.Color {}).view_of())
+    counts.push(u(t.updateCount))
+    t.SetPixel(0,0,UnityEngine.Color.red)
+    counts.push(u(t.updateCount))
+    t.SetPixels32(Vec.filled(16,c32(0,0,0,0)).view_of())
+    counts.push(u(t.updateCount))
+    t.Apply()
+    counts.push(u(t.updateCount))
+    t.Apply(false)
+    counts.push(u(t.updateCount))
+    let _=t.GetPixels()
+    counts.push(u(t.updateCount))
+    let _=t.GetPixelData<UnityEngine.Color32>(0)
+    counts.push(u(t.updateCount))
+    t.LoadRawTextureData(Vec.filled(t.GetRawTextureData().len(),0u8).view_of())
+    counts.push(u(t.updateCount))
+    t.SetPixelData(Vec.filled(16,c32(0,0,0,0)).view_of(),0)
+    counts.push(u(t.updateCount))
+    let _=t.Reinitialize(2,2)
+    counts.push(u(t.updateCount))
+    t.filterMode=UnityEngine.FilterMode.Point
+    t.wrapMode=UnityEngine.TextureWrapMode.Clamp
+    counts.push(u(t.updateCount))
+    t.CopyPixels(UnityEngine.Texture2D.new(2,2,UnityEngine.TextureFormat.RGBA32,true))
+    counts.push(u(t.updateCount))
+    t.IncrementUpdateCount()
+    counts.push(u(t.updateCount))
+    put(mut out,"updateCounts",[list(counts.view_of())])
+}

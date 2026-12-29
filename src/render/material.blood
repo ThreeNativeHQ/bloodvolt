@@ -103,6 +103,7 @@ fn Renderer.apply(r:Renderer,binding:RenderBinding) {
     if (Component { id:r.id }).isType(69) || (Component { id:r.id }).isType(101) { return }
     let node=r.node()
     node.setRenderOrder(renderOrder(m,b.sorting))
+    if node.isGroup() { textureSpritesChanged(); return }
     if node.material()!=m.row().node { node.setMaterial(m.row().node) }
 }
 pub fn Material.new__Material(source:Material) -> Material {

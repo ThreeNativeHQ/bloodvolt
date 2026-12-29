@@ -1,0 +1,113 @@
+// The same calls as test/textures/unity/Sprites.cs.
+namespace texturecase
+
+fn points(v:[UnityEngine.Vector2]) -> str {
+    let out:Vec<str> = []
+    for i:u64 in 0..v.len() { out.push(v2(v[i])) }
+    list(out.view_of())
+}
+fn p2(x:f32,y:f32) -> UnityEngine.Vector2 { UnityEngine.Vector2.new(x,y) }
+fn outline(s:UnityEngine.Sprite,i:i32) -> Vec<UnityEngine.Vector2> {
+    let l:Vec<UnityEngine.Vector2> = []
+    let _=s.GetPhysicsOutline(i,mut l)
+    l
+}
+fn smeta(mut out:Vec<str>,key:str,s:UnityEngine.Sprite) {
+    put(mut out,key,[f(s.rect.x),f(s.rect.y),f(s.rect.width),f(s.rect.height),v2(s.pivot),v4(s.border),v3(s.bounds.center),v3(s.bounds.size),f(s.pixelsPerUnit),
+        f(s.textureRect.x),f(s.textureRect.y),f(s.textureRect.width),f(s.textureRect.height),v2(s.textureRectOffset),b(s.packed),n(s.packingMode),n(s.packingRotation),
+        f(s.spriteAtlasTextureScale),b(s.associatedAlphaSplitTexture==UnityEngine.Texture2D {}),n(s.GetPhysicsOutlineCount()),n(s.GetSecondaryTextureCount()),n(s.blendShapeCount)])
+    let tri=s.triangles
+    let indices:Vec<str> = []
+    for i:u64 in 0..tri.len() { indices.push(n(tri[i].to_i32())) }
+    put(mut out,"$key.mesh",[points(s.vertices.view_of()),points(s.uv.view_of()),list(indices.view_of())])
+}
+fn sheet(w:i32,h:i32) -> UnityEngine.Texture2D {
+    let t=UnityEngine.Texture2D.new(w,h,UnityEngine.TextureFormat.RGBA32,false)
+    let c:Vec<UnityEngine.Color32> = []
+    for i:i32 in 0..w*h { c.push(c32(((i*3)&255).to_u8(),((255-i)&255).to_u8(),128,255)) }
+    t.SetPixels32(c.view_of())
+    t.Apply()
+    t
+}
+// The count of calls goes into the sorting order, which is set again before it is read.
+fn changed(r:UnityEngine.SpriteRenderer) { r.sortingOrder=r.sortingOrder+1 }
+
+fn sprites(mut out:Vec<str>) {
+    put(mut out,"#spr",["0"])
+    let tex=sheet(16,8)
+    let half=UnityEngine.Vector2.new(0.5,0.5)
+    smeta(mut out,"full",UnityEngine.Sprite.Create(tex,UnityEngine.Rect.new(0.0,0.0,16.0,8.0),half,8.0))
+    smeta(mut out,"def",UnityEngine.Sprite.Create(tex,UnityEngine.Rect.new(0.0,0.0,16.0,8.0),half))
+    smeta(mut out,"sub",UnityEngine.Sprite.Create(tex,UnityEngine.Rect.new(4.0,2.0,8.0,4.0),p2(0.0,1.0),4.0,1,UnityEngine.SpriteMeshType.FullRect))
+    smeta(mut out,"border",UnityEngine.Sprite.Create(tex,UnityEngine.Rect.new(2.0,0.0,12.0,8.0),p2(0.25,0.75),100.0,1,UnityEngine.SpriteMeshType.FullRect,UnityEngine.Vector4.new(1.0,2.0,3.0,2.0)))
+    smeta(mut out,"tight",UnityEngine.Sprite.Create(tex,UnityEngine.Rect.new(0.0,0.0,16.0,8.0),half,16.0,0,UnityEngine.SpriteMeshType.Tight))
+    let p=UnityEngine.Sprite.Create(tex,UnityEngine.Rect.new(0.0,0.0,8.0,8.0),half,8.0,0,UnityEngine.SpriteMeshType.FullRect,UnityEngine.Vector4 {},true)
+    smeta(mut out,"phys",p)
+    put(mut out,"phys.outline",[points(outline(p,0).view_of()),n(p.GetPhysicsOutlinePointCount(0))])
+    let outlines:Vec<Vec<UnityEngine.Vector2>> = [[p2(-4.0,-4.0),p2(4.0,-4.0),p2(0.0,4.0)],[p2(0.0,0.0),p2(1.0,0.0),p2(1.0,1.0),p2(0.0,1.0)]]
+    p.OverridePhysicsOutline(outlines.view_of())
+    put(mut out,"phys.override",[n(p.GetPhysicsOutlineCount()),n(p.GetPhysicsOutlinePointCount(1)),points(outline(p,0).view_of()),points(outline(p,1).view_of())])
+    let g=UnityEngine.Sprite.Create(tex,UnityEngine.Rect.new(0.0,0.0,8.0,8.0),half,8.0,0,UnityEngine.SpriteMeshType.FullRect)
+    let corners:Vec<UnityEngine.Vector2> = [p2(0.0,0.0),p2(8.0,0.0),p2(0.0,8.0)]
+    let order:Vec<u16> = [0,2,1]
+    g.OverrideGeometry(corners.view_of(),order.view_of())
+    smeta(mut out,"geometry",g)
+
+    put(mut out,"sprite.texture",[b(UnityEngine.Sprite.Create(tex,UnityEngine.Rect.new(0.0,0.0,16.0,8.0),half).texture==tex)])
+    let held=UnityEngine.Sprite.Create(tex,UnityEngine.Rect.new(0.0,0.0,16.0,8.0),half)
+    let one=UnityEngine.ScriptableObject.CreateInstance("Held")
+    let two=UnityEngine.ScriptableObject.CreateInstance("Held")
+    let three=UnityEngine.ScriptableObject.CreateInstance("Held")
+    put(mut out,"objects.add",[b(held.AddScriptableObject(one)),b(held.AddScriptableObject(two)),b(held.AddScriptableObject(one)),n(held.GetScriptableObjectsCount())])
+    let into=Vec.filled(3,UnityEngine.ScriptableObject.CreateInstance("Empty"))
+    let empty=into[2]
+    let count=held.GetScriptableObjects(into.slice_mut(0,3))
+    put(mut out,"objects.get",[n(count),b(into[0]==one),b(into[1]==two),b(into[2]==empty)])
+    put(mut out,"objects.set",[b(held.SetScriptableObjectAt(two,0)),n(held.GetScriptableObjects(into.slice_mut(0,3))),b(into[0]==two)])
+    put(mut out,"objects.remove",[b(held.RemoveScriptableObjectAt(0)),n(held.GetScriptableObjectsCount())])
+    put(mut out,"objects.new",[b(held.SetScriptableObjectAt(three,0)),n(held.GetScriptableObjects(into.slice_mut(0,3))),b(into[0]==three)])
+    put(mut out,"objects.end",[b(held.SetScriptableObjectAt(one,1)),n(held.GetScriptableObjectsCount()),b(held.SetScriptableObjectAt(two,9)),b(held.RemoveScriptableObjectAt(9)),n(held.GetScriptableObjectsCount())])
+    let small=Vec.filled(1,empty)
+    put(mut out,"objects.small",[n(held.GetScriptableObjects(small.slice_mut(0,1))),b(small[0]==three)])
+    let s=UnityEngine.GameObject.new("s").AddComponent<SpriteRenderer>()
+    let call:fn(UnityEngine.SpriteRenderer) -> () = changed
+    s.RegisterSpriteChangeCallback(call)
+    let none=UnityEngine.Sprite {}
+    put(mut out,"sr.defaults",[b(s.sprite==none),col(s.color),n(s.drawMode),v2(s.size),b(s.flipX),b(s.flipY),n(s.maskInteraction),n(s.spriteSortPoint),
+        n(s.tileMode),f(s.adaptiveModeThreshold),n(s.sortingOrder),b(s.enabled),v3(s.bounds.center),v3(s.bounds.size)])
+    let full=UnityEngine.Sprite.Create(tex,UnityEngine.Rect.new(0.0,0.0,16.0,8.0),p2(0.25,0.5),4.0,0,UnityEngine.SpriteMeshType.FullRect,UnityEngine.Vector4.new(2.0,2.0,2.0,2.0))
+    s.sprite=full
+    put(mut out,"sr.assigned",[b(s.sprite==full),v2(s.size),v3(s.localBounds.center),v3(s.localBounds.size),v3(s.bounds.center),v3(s.bounds.size),n(s.sortingOrder)])
+    s.sprite=full
+    put(mut out,"sr.same",[n(s.sortingOrder)])
+    s.flipX=true
+    s.flipY=true
+    put(mut out,"sr.flip",[v3(s.localBounds.center),v3(s.localBounds.size)])
+    s.flipX=false
+    s.flipY=false
+    s.drawMode=UnityEngine.SpriteDrawMode.Sliced
+    put(mut out,"sr.sliced",[v2(s.size),v3(s.localBounds.center),v3(s.localBounds.size)])
+    s.size=UnityEngine.Vector2.new(10.0,6.0)
+    put(mut out,"sr.size",[v2(s.size),v3(s.localBounds.center),v3(s.localBounds.size)])
+    s.drawMode=UnityEngine.SpriteDrawMode.Tiled
+    put(mut out,"sr.tiled",[v2(s.size),v3(s.localBounds.center),v3(s.localBounds.size)])
+    s.drawMode=UnityEngine.SpriteDrawMode.Simple
+    put(mut out,"sr.simple",[v2(s.size),v3(s.localBounds.center),v3(s.localBounds.size)])
+    s.UnregisterSpriteChangeCallback(call)
+    s.sprite=none
+    put(mut out,"sr.none",[n(s.sortingOrder),b(s.sprite==none),v2(s.size),v3(s.localBounds.size)])
+    s.color=UnityEngine.Color.new(0.5,0.25,0.75,0.5)
+    s.maskInteraction=UnityEngine.SpriteMaskInteraction.VisibleOutsideMask
+    s.spriteSortPoint=UnityEngine.SpriteSortPoint.Pivot
+    s.tileMode=UnityEngine.SpriteTileMode.Adaptive
+    s.adaptiveModeThreshold=0.25
+    s.sortingOrder=3
+    put(mut out,"sr.set",[col(s.color),n(s.maskInteraction),n(s.spriteSortPoint),n(s.tileMode),f(s.adaptiveModeThreshold),n(s.sortingOrder)])
+    s.size=UnityEngine.Vector2.new(-2.0f32,3.0)
+    put(mut out,"sr.negative",[v2(s.size)])
+
+    let a=UnityEngine.SpriteParams.new(full)
+    let bb=UnityEngine.SpriteParams.new(full,UnityEngine.Color.red,UnityEngine.SpriteMaskInteraction.VisibleInsideMask)
+    let c=UnityEngine.SpriteParams.new(full,UnityEngine.Color.blue)
+    put(mut out,"params",[b(a.sprite==full),col(a.color),n(a.maskInteraction),col(bb.color),n(bb.maskInteraction),col(c.color),n(c.maskInteraction)])
+}

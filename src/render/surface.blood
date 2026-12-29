@@ -1,7 +1,5 @@
 namespace UnityEngine
 
-// PRD-009 can supply the ThreeBlood texture without changing the material slots.
-@derive(Copy) pub struct Texture { id:u64=0,node:Option<three.Texture> = .None }
 @derive(Copy) struct RenderMaterial {
     shader:Shader
     node:three.Material
@@ -70,10 +68,10 @@ fn Material.refreshMaps(m:Material) {
     let emit=m.IsKeywordEnabled("_EMISSION")
     let color=if emit { r.emission.linear() } else { Color {} }
     r.node.emissive().setRGB(color.r.to_f64(),color.g.to_f64(),color.b.to_f64())
-    r.node.setMap(r.main.node)
-    r.node.setNormalMap(if m.IsKeywordEnabled("_NORMALMAP") { r.normal.node } else { .None })
-    r.node.setAoMap(r.occlusion.node)
-    r.node.setEmissiveMap(if emit { r.emissive.node } else { .None })
+    r.node.setMap(r.main.node())
+    r.node.setNormalMap(if m.IsKeywordEnabled("_NORMALMAP") { r.normal.node() } else { .None })
+    r.node.setAoMap(r.occlusion.node())
+    r.node.setEmissiveMap(if emit { r.emissive.node() } else { .None })
 }
 pub fn Material.SetTexture(m:Material,name:str,value:Texture) {
     let r=m.row()

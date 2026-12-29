@@ -32,7 +32,7 @@ fn lightBackground(scene:three.Object3D,r:RenderSettingsRow) {
     let m=Skybox { id:componentAt(88,0).id }.material()
     if m.id==0 { m=r.skybox }
     if m.id==0 { scene.setBackgroundNode(.None); return }
-    if m.GetTexture("_MainTex").node is .Some(cube) {
+    if m.GetTexture("_MainTex").node() is .Some(cube) {
         scene.setBackgroundNode(.Some(tsl.cubeTexture(cube,tsl.normalWorld)))
     } else {
         let sun=if alive(r.sun.id) { r.sun.transform().forward() } else { Vector3.forward() }

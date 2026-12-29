@@ -1,0 +1,8 @@
+Package {
+    name: "texturecase"
+    src: "."
+    entry: "texturecase.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["values","cells","load"] }
+}

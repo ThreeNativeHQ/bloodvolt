@@ -1,0 +1,22 @@
+// The C codecs of this engine. The build puts this file into its own copy of std, because only std may give the
+// authority for C calls to plain functions. So LoadImage and EncodeToJPG keep the signatures of Unity.
+namespace std.codecs
+
+pub extern service Codec {
+    fn jpegSize(data:[u8],mut out:[u32]) -> i32 = "jpeg_read_size";
+    fn jpegRead(data:[u8],mut pixels:[u8]) -> i32 = "jpeg_read";
+    fn jpegWrite(pixels:[u8],width:i32,height:i32,channels:i32,quality:i32,mut out:[u8]) -> u64 = "jpeg_write";
+    fn blockWrite(rgba:[u8],width:i32,height:i32,kind:i32,high:i32,mut out:[u8]) = "bc_write";
+}
+// 1 and the width and height, or 0 for a file that is not a JPEG of at most 16384 by 16384 pixels.
+pub fn jpegSize(data:[u8],mut out:[u32]) -> i32 { provide { std.Unsafe } { provide { Codec } { Codec.jpegSize(data,mut out) } } }
+// RGBA rows from the top into pixels, which holds width*height*4 bytes. 1 for a whole image.
+pub fn jpegRead(data:[u8],mut pixels:[u8]) -> i32 { provide { std.Unsafe } { provide { Codec } { Codec.jpegRead(data,mut pixels) } } }
+// Rows from the bottom in pixels. Returns the length of the file, and writes it when out holds that much.
+pub fn jpegWrite(pixels:[u8],width:i32,height:i32,channels:i32,quality:i32,mut out:[u8]) -> u64 {
+    provide { std.Unsafe } { provide { Codec } { Codec.jpegWrite(pixels,width,height,channels,quality,mut out) } }
+}
+// One level of RGBA texels as 4x4 blocks. kind is 1 for DXT1, 5 for DXT5, 4 for BC4 and 2 for BC5.
+pub fn blockWrite(rgba:[u8],width:i32,height:i32,kind:i32,high:i32,mut out:[u8]) {
+    provide { std.Unsafe } { provide { Codec } { Codec.blockWrite(rgba,width,height,kind,high,mut out) } }
+}

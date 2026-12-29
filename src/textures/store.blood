@@ -1,0 +1,68 @@
+// All textures in one table. A handle is the row number plus one, so zero is null.
+namespace UnityEngine
+
+@derive(Copy) pub struct Texture { id:u64=0 }
+@derive(Copy) pub struct Texture2D { id:u64=0 }
+@derive(Copy) pub struct Cubemap { id:u64=0 }
+@derive(Copy) pub struct CubemapArray { id:u64=0 }
+@derive(Copy) pub struct Texture3D { id:u64=0 }
+@derive(Copy) pub struct Texture2DArray { id:u64=0 }
+@derive(Copy) pub struct RenderTexture { id:u64=0 }
+
+// The kinds are the values of TextureDimension.
+struct TextureRow {
+    dimension:i32=2
+    width:u64=0
+    height:u64=0
+    // Faces, array elements or depth slices.
+    layers:u64=1
+    format:i32=4
+    mips:u64=1
+    linear:bool=false
+    readable:bool=true
+    filter:i32=1
+    wrapU:i32=0
+    wrapV:i32=0
+    wrapW:i32=0
+    aniso:i32=1
+    bias:f32=0.0
+    updates:u32=0
+    alphaIsTransparency:bool=false
+    // Level after level, each with all its layers. Rows start at the bottom.
+    pixels:Vec<u8> = []
+    node:Option<three.Texture> = .None
+    target:Option<TargetRow> = .None
+}
+struct TextureState {
+    rows:Vec<TextureRow> = []
+    statics:[u64;6] = [0;6]
+    anisotropic:i32=2
+    allowThreaded:bool=true
+    discardMips:bool=false
+    forceAll:bool=false
+    legacyGamma:bool=false
+    active:u64=0
+    sprites:Vec<SpriteRow> = []
+    registered:bool=false
+    spritesDirty:bool=false
+    spriteMaterial:u64=0
+    listeners:Vec<SpriteListener> = []
+    batches:Vec<SpriteBatch> = []
+    reads:Vec<TextureRead> = []
+    temporary:Vec<u64> = []
+}
+fn textureState() -> std.web.Ref<TextureState> {
+    if stateRoot(9)==0 { setStateRoot(9,std.web.Ref.new(TextureState {}).id()) }
+    std.web.Ref.from_id<TextureState>(stateRoot(9))
+}
+fn textureAdd(row:TextureRow) -> u64 {
+    textureState().edit { s => s.rows.push(row.clone()); s.rows.len() }
+}
+fn textureRow(id:u64) -> u64 {
+    let n=textureState().edit { s => s.rows.len() }
+    if id==0 || id>n { std.web.stale() }
+    id-1
+}
+
+pub fn Texture.op_Equality(x:Texture,y:Texture) -> bool { x.id==y.id }
+pub fn Texture.op_Inequality(x:Texture,y:Texture) -> bool { x.id!=y.id }

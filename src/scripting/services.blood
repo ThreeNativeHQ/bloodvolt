@@ -7,6 +7,9 @@ namespace UnityEngine
 pub fn ScriptableObject.CreateInstance(className:str) -> ScriptableObject {
     ScriptableObject { id:std.web.Ref.new(className.clone()).id() }
 }
+// Without these, the build step compares two of them as UnityEngine.Object and refuses the app.
+pub fn ScriptableObject.op_Equality(x:ScriptableObject,y:ScriptableObject) -> bool { x.id==y.id }
+pub fn ScriptableObject.op_Inequality(x:ScriptableObject,y:ScriptableObject) -> bool { x.id!=y.id }
 pub struct Debug {}
 pub fn Debug.Log(message:str) { logMessage(.Log,message) }
 pub fn Debug.LogWarning(message:str) { logMessage(.Warning,message) }

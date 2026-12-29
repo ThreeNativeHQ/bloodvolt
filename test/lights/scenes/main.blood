@@ -33,10 +33,10 @@ pub fn RuntimeInitializeOnLoadMethod() {
         if i==13 { l.cullingMask=256 }
         if i>=8 && i<=10 { l.setShadows(if i==10 { UnityEngine.LightShadows.Soft } else { UnityEngine.LightShadows.Hard }) }
         if i==14 {
-            let bytes=Vec.filled(8*8*4,128u8)
-            let cookie=three.DataTexture.new(.Some(bytes.view_of()),8,8)
-            cookie.setNeedsUpdate(true)
-            l.setCookie(UnityEngine.Texture { id:2,node:.Some(cookie) })
+            let cookie=UnityEngine.Texture2D.new(8,8,UnityEngine.TextureFormat.RGBA32,false,true)
+            cookie.SetPixels32__Color32Array(Vec.filled(64,UnityEngine.Color32.new(128,128,128,128)).view_of())
+            cookie.Apply()
+            l.setCookie(UnityEngine.Texture { id:cookie.id })
         }
         if i==15 || i==16 {
             l.shadows=UnityEngine.LightShadows.Hard
@@ -96,10 +96,10 @@ pub fn RuntimeInitializeOnLoadMethod() {
         sky.material=UnityEngine.RenderSettings.skybox()
     }
     if i==12 {
-        let bytes=Vec.filled(16*16*6*4,255u8)
-        let cube=three.CubeTexture.new(three.Image.new(bytes.view_of(),16,16,6))
-        cube.setNeedsUpdate(true)
-        let map=UnityEngine.Texture { id:1,node:.Some(cube) }
+        let cube=UnityEngine.Cubemap.new(16,UnityEngine.TextureFormat.RGBA32,false)
+        for face:i32 in 0..6 { cube.SetPixels(Vec.filled(256,UnityEngine.Color.white()).view_of(),face) }
+        cube.Apply()
+        let map=UnityEngine.Texture { id:cube.id }
         let sky=UnityEngine.GameObject.new().AddComponent<Skybox>()
         let material=UnityEngine.Material.new(UnityEngine.Shader.Find("Unlit/Texture"))
         material.SetTexture("_MainTex",map)

@@ -1,0 +1,162 @@
+// Texture2D.
+namespace UnityEngine
+
+pub fn ImageConversion.EnableLegacyPngGammaRuntimeLoadBehavior() -> bool { textureState().edit { s => s.legacyGamma } }
+pub fn ImageConversion.setEnableLegacyPngGammaRuntimeLoadBehavior(value:bool) { textureState().edit { s => s.legacyGamma=value } }
+
+pub fn Texture2D.new(width:i32,height:i32,textureFormat:i32=TextureFormat.RGBA32,mipChain:bool=true,linear:bool=false) -> Texture2D {
+    Texture2D { id:textureMake(2,width,height,1,textureFormat,if mipChain { -1 } else { 1 },linear) }
+}
+pub fn Texture2D.new__Int32_Int32_TextureFormat_Int32_Boolean(width:i32,height:i32,textureFormat:i32,mipCount:i32,linear:bool) -> Texture2D {
+    Texture2D { id:textureMake(2,width,height,1,textureFormat,mipCount,linear) }
+}
+pub fn Texture2D.format(t:Texture2D) -> i32 { textureFormatOf(t.id) }
+pub fn Texture2D.isReadable(t:Texture2D) -> bool { (Texture { id:t.id }).isReadable() }
+pub fn Texture2D.Apply(t:Texture2D,updateMipmaps:bool=true,makeNoLongerReadable:bool=false) { textureApply(t.id,updateMipmaps,makeNoLongerReadable) }
+pub fn Texture2D.SetPixel(t:Texture2D,x:i32,y:i32,color:Color,mipLevel:i32=0) { textureSet(t.id,x,y,0,color,mipLevel); textureCount(t.id,2) }
+pub fn Texture2D.GetPixel(t:Texture2D,x:i32,y:i32,mipLevel:i32=0) -> Color { textureGet(t.id,x,y,0,mipLevel) }
+pub fn Texture2D.GetPixelBilinear(t:Texture2D,u:f32,v:f32,mipLevel:i32=0) -> Color { textureBilinear(t.id,u,v,0.0,mipLevel) }
+pub fn Texture2D.SetPixels(t:Texture2D,x:i32,y:i32,blockWidth:i32,blockHeight:i32,colors:[Color],miplevel:i32=0) {
+    textureWrite(t.id,x,y,0,blockWidth,blockHeight,1,colors,miplevel)
+    textureCount(t.id,1)
+}
+pub fn Texture2D.SetPixels__ColorArray(t:Texture2D,colors:[Color],miplevel:i32=0) {
+    let size=textureLevel(t.id,miplevel)
+    t.SetPixels(0,0,size[0],size[1],colors,miplevel)
+}
+pub fn Texture2D.GetPixels(t:Texture2D,x:i32,y:i32,blockWidth:i32,blockHeight:i32,miplevel:i32=0) -> Vec<Color> { textureRead(t.id,x,y,0,blockWidth,blockHeight,miplevel) }
+pub fn Texture2D.GetPixels__Int32(t:Texture2D,miplevel:i32=0) -> Vec<Color> {
+    let size=textureLevel(t.id,miplevel)
+    textureRead(t.id,0,0,0,size[0],size[1],miplevel)
+}
+pub fn Texture2D.SetPixels32(t:Texture2D,x:i32,y:i32,blockWidth:i32,blockHeight:i32,colors:[Color32],miplevel:i32=0) {
+    textureWrite32(t.id,x,y,0,blockWidth,blockHeight,1,colors,miplevel)
+    textureCount(t.id,1)
+}
+pub fn Texture2D.SetPixels32__Color32Array(t:Texture2D,colors:[Color32],miplevel:i32=0) {
+    let size=textureLevel(t.id,miplevel)
+    t.SetPixels32(0,0,size[0],size[1],colors,miplevel)
+}
+pub fn Texture2D.GetPixels32(t:Texture2D,miplevel:i32=0) -> Vec<Color32> { textureRead32(t.id,0,miplevel) }
+pub fn Texture2D.GetPixelData<T>(t:Texture2D,mipLevel:i32) -> Vec<T> { textureData<T>(t.id,0,mipLevel) }
+pub fn Texture2D.SetPixelData<T>(t:Texture2D,data:[T],mipLevel:i32,sourceDataStartIndex:i32=0) { textureSetData<T>(t.id,0,mipLevel,data,sourceDataStartIndex) }
+pub fn Texture2D.GetRawTextureData(t:Texture2D) -> Vec<u8> {
+    let i=textureRow(t.id)
+    textureState().edit { s => assert s.rows[i].readable; s.rows[i].pixels.clone() }
+}
+pub fn Texture2D.LoadRawTextureData(t:Texture2D,data:[u8]) {
+    let i=textureRow(t.id)
+    textureState().edit { s =>
+        assert s.rows[i].readable
+        let n=s.rows[i].pixels.len()
+        assert data.len()>=n
+        for k:u64 in 0..n { s.rows[i].pixels[k]=data[k] }
+    }
+}
+pub fn Texture2D.Reinitialize(t:Texture2D,width:i32,height:i32) -> bool {
+    let i=textureRow(t.id)
+    let format=textureState().edit { s => s.rows[i].format }
+    let mips=textureState().edit { s => s.rows[i].mips>1 }
+    t.Reinitialize__TextureFormat_Boolean(width,height,format,mips)
+}
+pub fn Texture2D.Reinitialize__TextureFormat_Boolean(t:Texture2D,width:i32,height:i32,format:i32,hasMipMap:bool) -> bool {
+    let i=textureRow(t.id)
+    if width<=0 || height<=0 || textureBytes(format)==0 { return false }
+    textureState().edit { s =>
+        assert s.rows[i].readable
+        s.rows[i].width=width.to_u64()
+        s.rows[i].height=height.to_u64()
+        s.rows[i].format=format
+        s.rows[i].mips=if hasMipMap { textureFullChain(std.num.max(width,height).to_u64()) } else { 1u64 }
+        s.rows[i].pixels=Vec.filled(textureTotal(s.rows[i]),205u8)
+        textureSync(mut s.rows[i],s.anisotropic)
+    }
+    true
+}
+pub fn Texture2D.CopyPixels(t:Texture2D,src:Texture) { textureCopyAll(src.id,t.id) }
+pub fn Texture2D.CopyPixels__Int32(t:Texture2D,src:Texture,srcElement:i32,srcMip:i32,dstMip:i32) {
+    let size=textureLevel(src.id,srcMip)
+    textureCopy(src.id,srcElement,srcMip,0,0,size[0],size[1],t.id,0,dstMip,0,0)
+}
+pub fn Texture2D.CopyPixels__Int32_Rect(t:Texture2D,src:Texture,srcElement:i32,srcMip:i32,srcX:i32,srcY:i32,srcWidth:i32,srcHeight:i32,dstMip:i32,dstX:i32,dstY:i32) {
+    textureCopy(src.id,srcElement,srcMip,srcX,srcY,srcWidth,srcHeight,t.id,0,dstMip,dstX,dstY)
+}
+
+// Without mipmap streaming these stay as Unity reports them.
+pub fn Texture2D.minimumMipmapLevel(t:Texture2D) -> i32 { -1 }
+pub fn Texture2D.setMinimumMipmapLevel(t:Texture2D,value:i32) {}
+pub fn Texture2D.requestedMipmapLevel(t:Texture2D) -> i32 { -1 }
+pub fn Texture2D.setRequestedMipmapLevel(t:Texture2D,value:i32) {}
+pub fn Texture2D.ClearMinimumMipmapLevel(t:Texture2D) {}
+pub fn Texture2D.ClearRequestedMipmapLevel(t:Texture2D) {}
+pub fn Texture2D.IsRequestedMipmapLevelLoaded(t:Texture2D) -> bool { true }
+pub fn Texture2D.streamingMipmaps(t:Texture2D) -> bool { false }
+pub fn Texture2D.streamingMipmapsPriority(t:Texture2D) -> i32 { 0 }
+pub fn Texture2D.ignoreMipmapLimit(t:Texture2D) -> bool { true }
+pub fn Texture2D.setIgnoreMipmapLimit(t:Texture2D,value:bool) {}
+pub fn Texture2D.activeMipmapLimit(t:Texture2D) -> i32 { 0 }
+pub fn Texture2D.desiredMipmapLevel(t:Texture2D) -> i32 { -1 }
+pub fn Texture2D.loadingMipmapLevel(t:Texture2D) -> i32 { 0 }
+pub fn Texture2D.loadedMipmapLevel(t:Texture2D) -> i32 { 0 }
+pub fn Texture2D.calculatedMipmapLevel(t:Texture2D) -> i32 { -1 }
+pub fn Texture2D.vtOnly(t:Texture2D) -> bool { false }
+pub fn Texture2D.mipmapLimitGroup(t:Texture2D) -> str { "" }
+pub fn Texture2D.alphaIsTransparency(t:Texture2D) -> bool { let i=textureRow(t.id); textureState().edit { s => s.rows[i].alphaIsTransparency } }
+pub fn Texture2D.setAlphaIsTransparency(t:Texture2D,value:bool) { let i=textureRow(t.id); textureState().edit { s => s.rows[i].alphaIsTransparency=value } }
+
+// The built-in textures are 4 by 4 and one color.
+fn textureStatic(index:u64,color:Color32,mipCount:i32,linear:bool) -> Texture2D {
+    let known=textureState().edit { s => s.statics[index] }
+    if known!=0 { return Texture2D { id:known } }
+    let t=Texture2D { id:textureMake(2,4,4,1,TextureFormat.RGBA32,mipCount,linear) }
+    t.SetPixels32__Color32Array(Vec.filled(16,color).view_of())
+    let i=textureRow(t.id)
+    textureState().edit { s =>
+        for m:u64 in 1..s.rows[i].mips { textureReduce(mut s.rows[i],m) }
+        s.rows[i].updates=0
+        s.statics[index]=t.id
+    }
+    t
+}
+pub fn Texture2D.whiteTexture() -> Texture2D { textureStatic(0,Color32.new(255,255,255,255),1,false) }
+pub fn Texture2D.blackTexture() -> Texture2D { textureStatic(1,Color32.new(0,0,0,0),1,false) }
+pub fn Texture2D.redTexture() -> Texture2D { textureStatic(2,Color32.new(255,0,0,0),-1,false) }
+pub fn Texture2D.grayTexture() -> Texture2D { textureStatic(3,Color32.new(127,127,127,127),1,false) }
+pub fn Texture2D.linearGrayTexture() -> Texture2D { textureStatic(4,Color32.new(127,127,127,127),1,true) }
+pub fn Texture2D.normalTexture() -> Texture2D { textureStatic(5,Color32.new(127,127,255,255),1,true) }
+pub struct ImageConversion {}
+// Unity compresses a texture whose sides are multiples of 4, and keeps any other one as it is.
+pub fn Texture2D.Compress(t:Texture2D,highQuality:bool) {
+    let i=textureRow(t.id)
+    textureState().edit { s =>
+        assert s.rows[i].readable
+        let f=s.rows[i].format
+        if textureBlockBytes(f)>0 || s.rows[i].width%4!=0 || s.rows[i].height%4!=0 { return }
+        // The format that Unity picks for each source format, and its number for the codec.
+        let one=f==TextureFormat.RGB24 || f==TextureFormat.RGB565 || f==TextureFormat.R16 || f==TextureFormat.RHalf || f==TextureFormat.RGHalf || f==TextureFormat.RFloat || f==TextureFormat.RGFloat
+        let format=if f==TextureFormat.R8 { TextureFormat.BC4 } else if f==TextureFormat.RG16 { TextureFormat.BC5 } else if one { TextureFormat.DXT1 } else { TextureFormat.DXT5 }
+        let kind:i32=if format==TextureFormat.BC4 { 4 } else if format==TextureFormat.BC5 { 2 } else if one { 1 } else { 5 }
+        let bytes:Vec<u8> = []
+        for m:u64 in 0..s.rows[i].mips {
+            let w=textureMipSize(s.rows[i].width,m)
+            let h=textureMipSize(s.rows[i].height,m)
+            let at=textureLevelAt(s.rows[i],m)
+            let size=textureBytes(f)
+            let rgba:Vec<u8> = []
+            for k:u64 in 0..w*h {
+                let c=textureDecode32(f,s.rows[i].pixels.view_of(),at+k*size)
+                rgba.push(c.r)
+                rgba.push(c.g)
+                rgba.push(c.b)
+                rgba.push(c.a)
+            }
+            let out:Vec<u8> = Vec.filled((w+3)/4*((h+3)/4)*textureBlockBytes(format),0u8)
+            std.codecs.blockWrite(rgba.view_of(),w.to_i32(),h.to_i32(),kind,if highQuality { 1 } else { 0 },mut out.slice_mut(0,out.len()))
+            for k:u64 in 0..out.len() { bytes.push(out[k]) }
+        }
+        s.rows[i].format=format
+        s.rows[i].pixels=bytes
+        s.rows[i].updates+=1
+        textureSync(mut s.rows[i],s.anisotropic)
+    }
+}

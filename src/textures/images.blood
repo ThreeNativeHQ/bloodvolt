@@ -1,0 +1,204 @@
+// PNG, TGA and JPEG files. PNG and JPEG hold the top row first, TGA and a texture the bottom row first.
+namespace UnityEngine
+
+// 0 gray, 2 color, 6 color with alpha, as in the PNG header.
+fn textureFileKind(format:i32) -> u8 {
+    if format==TextureFormat.R8 { 0 } else if format==TextureFormat.RGB24 || format==TextureFormat.RGB565 { 2 } else { 6 }
+}
+fn textureBig(mut out:Vec<u8>,v:u32) { for i:u32 in 0..4 { out.push(((v>>(24-i*8))&255).to_u8()) } }
+fn textureChunk(mut out:Vec<u8>,name:str,data:[u8]) {
+    textureBig(mut out,data.len().to_u32())
+    let body:Vec<u8> = []
+    for i:u64 in 0..name.len { body.push(name.byte(i)) }
+    for i:u64 in 0..data.len() { body.push(data[i]) }
+    for i:u64 in 0..body.len() { out.push(body[i]) }
+    textureBig(mut out,std.hash.crc32(body.view_of()))
+}
+pub fn ImageConversion.EncodeToPNG(tex:Texture2D) -> Vec<u8> {
+    let size=textureLevel(tex.id,0)
+    let w=size[0].to_u64()
+    let h=size[1].to_u64()
+    let kind=textureFileKind(tex.format())
+    let pixels=textureRead32(tex.id,0,0)
+    let rows:Vec<u8> = []
+    for y:u64 in 0..h {
+        rows.push(0)
+        for x:u64 in 0..w {
+            let c=pixels[(h-1-y)*w+x]
+            rows.push(c.r)
+            if kind!=0 { rows.push(c.g); rows.push(c.b) }
+            if kind==6 { rows.push(c.a) }
+        }
+    }
+    let out:Vec<u8> = [137,80,78,71,13,10,26,10]
+    let head:Vec<u8> = []
+    textureBig(mut head,w.to_u32())
+    textureBig(mut head,h.to_u32())
+    for v:u8 in [8u8,kind,0,0,0] { head.push(v) }
+    textureChunk(mut out,"IHDR",head.view_of())
+    let packed=std.compress.deflate.deflate_zlib(rows.view_of())
+    textureChunk(mut out,"IDAT",packed.view_of())
+    textureChunk(mut out,"IEND",[])
+    out
+}
+pub fn ImageConversion.EncodeToTGA(tex:Texture2D) -> Vec<u8> {
+    let size=textureLevel(tex.id,0)
+    let w=size[0].to_u32()
+    let h=size[1].to_u32()
+    let kind=textureFileKind(tex.format())
+    let out:Vec<u8> = [0,0,if kind==0 { 3u8 } else { 2u8 },0,0,0,0,0,0,0,0,0,(w&255).to_u8(),(w>>8).to_u8(),(h&255).to_u8(),(h>>8).to_u8(),if kind==0 { 8u8 } else if kind==2 { 24u8 } else { 32u8 },0]
+    let pixels=textureRead32(tex.id,0,0)
+    for i:u64 in 0..pixels.len() {
+        let c=pixels[i]
+        if kind==0 { out.push(c.r); continue }
+        out.push(c.b); out.push(c.g); out.push(c.r)
+        if kind==6 { out.push(c.a) }
+    }
+    out
+}
+
+struct TextureImage { width:u64=0, height:u64=0, pixels:Vec<Color32> = [] }
+fn textureBig32(d:[u8],at:u64) -> u64 { (d[at].to_u64()<<24)|(d[at+1].to_u64()<<16)|(d[at+2].to_u64()<<8)|d[at+3].to_u64() }
+fn texturePaeth(a:i32,b:i32,c:i32) -> i32 {
+    let p=a+b-c
+    let pa=(p-a).abs()
+    let pb=(p-b).abs()
+    let pc=(p-c).abs()
+    if pa<=pb && pa<=pc { a } else if pb<=pc { b } else { c }
+}
+// A file comes from outside: every length is checked, and a bad file gives .None.
+// ponytail: no interlaced PNG. Add it when a game ships such a file.
+fn textureDecodePng(d:[u8]) -> Option<TextureImage> {
+    let magic:[u8;8]=[137,80,78,71,13,10,26,10]
+    if d.len()<33 { return .None }
+    for i:u64 in 0..8 { if d[i]!=magic[i] { return .None } }
+    let w:u64=0
+    let h:u64=0
+    let depth:u64=0
+    let kind:u8=0
+    let palette:Vec<Color32> = []
+    let alpha:Vec<u8> = []
+    let packed:Vec<u8> = []
+    let at:u64=8
+    while at+12<=d.len() {
+        let n=textureBig32(d,at)
+        if n>d.len()-at-12 { return .None }
+        let body=at+8
+        let name=textureBig32(d,at+4)
+        // IHDR, PLTE, tRNS, IDAT and IEND.
+        if name==0x49484452 && n==13 {
+            w=textureBig32(d,body)
+            h=textureBig32(d,body+4)
+            depth=d[body+8].to_u64()
+            kind=d[body+9]
+            if d[body+12]!=0 { return .None }
+        } else if name==0x504c5445 {
+            for i:u64 in 0..n/3 { palette.push(Color32.new(d[body+i*3],d[body+i*3+1],d[body+i*3+2],255)) }
+        } else if name==0x74524e53 {
+            for i:u64 in 0..n { alpha.push(d[body+i]) }
+        } else if name==0x49444154 {
+            for i:u64 in 0..n { packed.push(d[body+i]) }
+        } else if name==0x49454e44 { break }
+        at+=n+12
+    }
+    let channels:u64=if kind==0 || kind==3 { 1 } else if kind==4 { 2 } else if kind==2 { 3 } else if kind==6 { 4 } else { 0 }
+    if channels==0 || w==0 || h==0 || w>16384 || h>16384 { return .None }
+    if !(depth==8 || (depth==16 && kind!=3) || ((depth==1 || depth==2 || depth==4) && channels==1)) { return .None }
+    let line=(w*channels*depth+7)/8
+    let step=std.num.max(channels*depth/8,1u64)
+    let raw=try { std.compress.deflate.inflate_zlib(packed.view_of(),std.compress.deflate.Options { max_out:(line+1)*h })? } catch { _ => return .None }
+    if raw.len()!=(line+1)*h { return .None }
+    let bytes:Vec<u8> = Vec.filled(line*h,0u8)
+    for y:u64 in 0..h {
+        let filter=raw[y*(line+1)]
+        if filter>4 { return .None }
+        for x:u64 in 0..line {
+            let a:i32=if x>=step { bytes[y*line+x-step].to_i32() } else { 0 }
+            let b:i32=if y>0 { bytes[(y-1)*line+x].to_i32() } else { 0 }
+            let c:i32=if x>=step && y>0 { bytes[(y-1)*line+x-step].to_i32() } else { 0 }
+            let guess=if filter==1 { a } else if filter==2 { b } else if filter==3 { (a+b)/2 } else if filter==4 { texturePaeth(a,b,c) } else { 0 }
+            bytes[y*line+x]=((raw[y*(line+1)+1+x].to_i32()+guess)&255).to_u8()
+        }
+    }
+    let out=TextureImage { width:w,height:h }
+    for row:u64 in 0..h {
+        let y=h-1-row
+        for x:u64 in 0..w {
+            let v:[u8;4]=[0,0,0,255]
+            for k:u64 in 0..channels {
+                v[k]=if depth>=8 { bytes[y*line+(x*channels+k)*(depth/8)] } else {
+                    let bit=x*depth
+                    ((bytes[y*line+bit/8].to_u64()>>(8-depth-bit%8))&((1u64<<depth)-1)).to_u8()
+                }
+            }
+            if kind==3 {
+                let i=v[0].to_u64()
+                if i>=palette.len() { return .None }
+                let c=palette[i]
+                if i<alpha.len() { c.a=alpha[i] }
+                out.pixels.push(c)
+            } else if kind==0 || kind==4 {
+                let g=if depth<8 { (v[0].to_u64()*255/((1u64<<depth)-1)).to_u8() } else { v[0] }
+                out.pixels.push(Color32.new(g,g,g,if kind==4 { v[1] } else { 255u8 }))
+            } else { out.pixels.push(Color32.new(v[0],v[1],v[2],v[3])) }
+        }
+    }
+    .Some(out)
+}
+fn textureDecodeJpeg(d:[u8]) -> Option<TextureImage> {
+    let size:Vec<u32> = [0,0]
+    if std.codecs.jpegSize(d,mut size.slice_mut(0,2))==0 { return Option.None }
+    let w=size[0].to_u64()
+    let h=size[1].to_u64()
+    let bytes:Vec<u8> = Vec.filled(w*h*4,0u8)
+    if std.codecs.jpegRead(d,mut bytes.slice_mut(0,bytes.len()))==0 { return Option.None }
+    let out=TextureImage { width:w,height:h }
+    for row:u64 in 0..h {
+        let y=h-1-row
+        for x:u64 in 0..w {
+            let at=(y*w+x)*4
+            out.pixels.push(Color32.new(bytes[at],bytes[at+1],bytes[at+2],255))
+        }
+    }
+    Option.Some(out)
+}
+pub fn ImageConversion.EncodeToJPG(tex:Texture2D,quality:i32=75) -> Vec<u8> {
+    let size=textureLevel(tex.id,0)
+    let channels:i32=if textureFileKind(tex.format())==0 { 1 } else { 3 }
+    let pixels=textureRead32(tex.id,0,0)
+    let rows:Vec<u8> = []
+    for i:u64 in 0..pixels.len() {
+        let c=pixels[i]
+        rows.push(c.r)
+        if channels==3 { rows.push(c.g); rows.push(c.b) }
+    }
+    // Most files are smaller than the pixels. A larger one gets a second pass with the room that it asked for.
+    let out:Vec<u8> = Vec.filled(rows.len()+1024,0u8)
+    let q=std.num.clamp(quality,1,100)
+    let length=std.codecs.jpegWrite(rows.view_of(),size[0],size[1],channels,q,mut out.slice_mut(0,out.len()))
+    if length>out.len() {
+        out=Vec.filled(length,0u8)
+        let _=std.codecs.jpegWrite(rows.view_of(),size[0],size[1],channels,q,mut out.slice_mut(0,out.len()))
+    }
+    out.truncate(length)
+    out
+}
+pub fn ImageConversion.LoadImage(tex:Texture2D,data:[u8],markNonReadable:bool=false) -> bool {
+    let i=textureRow(tex.id)
+    let mips=textureState().edit { s => s.rows[i].readable=true; s.rows[i].mips>1 }
+    // A JPEG starts with FF D8 and has no alpha, so Unity makes an RGB24 texture of it.
+    let jpg=data.len()>2 && data[0]==0xff && data[1]==0xd8
+    let image=(if jpg { textureDecodeJpeg(data) } else { textureDecodePng(data) }) ?? TextureImage {}
+    if image.width==0 {
+        let _=tex.Reinitialize__TextureFormat_Boolean(8,8,TextureFormat.RGB24,false)
+        return false
+    }
+    let _=tex.Reinitialize__TextureFormat_Boolean(image.width.to_i32(),image.height.to_i32(),if jpg { TextureFormat.RGB24 } else { TextureFormat.ARGB32 },mips)
+    textureWrite32(tex.id,0,0,0,image.width.to_i32(),image.height.to_i32(),1,image.pixels.view_of(),0)
+    textureApply(tex.id,true,markNonReadable)
+    true
+}
+pub fn Texture2D.EncodeToPNG(t:Texture2D) -> Vec<u8> { ImageConversion.EncodeToPNG(t) }
+pub fn Texture2D.EncodeToTGA(t:Texture2D) -> Vec<u8> { ImageConversion.EncodeToTGA(t) }
+pub fn Texture2D.LoadImage(t:Texture2D,data:[u8],markNonReadable:bool=false) -> bool { ImageConversion.LoadImage(t,data,markNonReadable) }
+pub fn Texture2D.EncodeToJPG(t:Texture2D,quality:i32=75) -> Vec<u8> { ImageConversion.EncodeToJPG(t,quality) }
