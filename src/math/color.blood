@@ -1,0 +1,343 @@
+namespace UnityEngine
+
+@derive(Copy)
+pub struct Color { r: f32 = 0.0f32, g: f32 = 0.0f32, b: f32 = 0.0f32, a: f32 = 0.0f32 }
+pub fn Color.new(r: f32, g: f32, b: f32, a: f32 = 1.0f32) -> Color { Color { r, g, b, a } }
+
+pub fn Color.op_Addition(a: Color, b: Color) -> Color { Color { r: a.r + b.r, g: a.g + b.g, b: a.b + b.b, a: a.a + b.a } }
+pub fn Color.op_Subtraction(a: Color, b: Color) -> Color { Color { r: a.r - b.r, g: a.g - b.g, b: a.b - b.b, a: a.a - b.a } }
+pub fn Color.op_Multiply(a: Color, b: Color) -> Color { Color { r: a.r * b.r, g: a.g * b.g, b: a.b * b.b, a: a.a * b.a } }
+pub fn Color.op_Multiply__Color_Vector4(a: Color, b: Vector4) -> Color { Color { r: a.r * b.x, g: a.g * b.y, b: a.b * b.z, a: a.a * b.w } }
+pub fn Color.op_Multiply__Color_Single(a: Color, b: f32) -> Color { Color { r: a.r * b, g: a.g * b, b: a.b * b, a: a.a * b } }
+pub fn Color.op_Multiply__Single_Color(b: f32, a: Color) -> Color { Color.op_Multiply__Color_Single(a, b) }
+pub fn Color.op_Division(a: Color, b: f32) -> Color { Color { r: a.r / b, g: a.g / b, b: a.b / b, a: a.a / b } }
+pub fn Color.op_Equality(lhs: Color, rhs: Color) -> bool { Vector4.op_Equality(Color.op_Implicit(lhs), Color.op_Implicit(rhs)) }
+pub fn Color.op_Inequality(lhs: Color, rhs: Color) -> bool { !Color.op_Equality(lhs, rhs) }
+// float.Equals of C#: NaN equals NaN.
+fn equalFloat(a: f32, b: f32) -> bool { a == b || (std.f32.is_nan(a) && std.f32.is_nan(b)) }
+pub fn Color.Equals(c: Color, other: Color) -> bool { equalFloat(c.r, other.r) && equalFloat(c.g, other.g) && equalFloat(c.b, other.b) && equalFloat(c.a, other.a) }
+pub fn Color.op_Implicit(c: Color) -> Vector4 { Vector4 { x: c.r, y: c.g, z: c.b, w: c.a } }
+pub fn Color.op_Implicit__Vector4(v: Vector4) -> Color { Color { r: v.x, g: v.y, b: v.z, a: v.w } }
+
+pub fn Color.get_Item(c: Color, index: i32) -> f32 {
+    match index { 0 => c.r, 1 => c.g, 2 => c.b, 3 => c.a, _ => indexOutOfRange() }
+}
+pub fn Color.set_Item(mut c: Color, index: i32, value: f32) {
+    match index {
+        0 => { c.r = value }
+        1 => { c.g = value }
+        2 => { c.b = value }
+        3 => { c.a = value }
+        _ => { let failed = indexOutOfRange() }
+    }
+}
+
+pub fn Color.Lerp(a: Color, b: Color, t: f32) -> Color { Color.LerpUnclamped(a, b, Mathf.Clamp01(t)) }
+pub fn Color.LerpUnclamped(a: Color, b: Color, t: f32) -> Color {
+    Color { r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t, a: a.a + (b.a - a.a) * t }
+}
+pub fn Color.grayscale(c: Color) -> f32 { 0.299f32 * c.r + 0.587f32 * c.g + 0.114f32 * c.b }
+pub fn Color.maxColorComponent(c: Color) -> f32 { Mathf.Max(Mathf.Max(c.r, c.g), c.b) }
+pub fn Color.linear(c: Color) -> Color { Color { r: Mathf.GammaToLinearSpace(c.r), g: Mathf.GammaToLinearSpace(c.g), b: Mathf.GammaToLinearSpace(c.b), a: c.a } }
+pub fn Color.gamma(c: Color) -> Color { Color { r: Mathf.LinearToGammaSpace(c.r), g: Mathf.LinearToGammaSpace(c.g), b: Mathf.LinearToGammaSpace(c.b), a: c.a } }
+
+pub fn Color.RGBToHSV(rgbColor: Color, mut H: f32, mut S: f32, mut V: f32) {
+    let c = rgbColor
+    let (offset, top, one, two) = if c.b > c.g && c.b > c.r { (4.0f32, c.b, c.r, c.g) } else if c.g > c.r { (2.0f32, c.g, c.b, c.r) } else { (0.0f32, c.r, c.g, c.b) }
+    V = top
+    S = 0.0f32
+    H = 0.0f32
+    if top == 0.0f32 { return }
+    let spread = top - (if one > two { two } else { one })
+    if spread != 0.0f32 {
+        S = spread / top
+        H = offset + (one - two) / spread
+    } else {
+        H = offset + (one - two)
+    }
+    H = H / 6.0f32
+    if H < 0.0f32 { H = H + 1.0f32 }
+}
+pub fn Color.HSVToRGB(H: f32, S: f32, V: f32, hdr: bool = true) -> Color {
+    let c = Color { r: V, g: V, b: V, a: 1.0f32 }
+    if S != 0.0f32 {
+        if V == 0.0f32 { c = Color { r: 0.0f32, g: 0.0f32, b: 0.0f32, a: 1.0f32 } }
+        else {
+            let h = H * 6.0f32
+            let sector = Mathf.FloorToInt(h)
+            let part = h - sector.to_f32()
+            let p = V * (1.0f32 - S)
+            let q = V * (1.0f32 - S * part)
+            let t = V * (1.0f32 - S * (1.0f32 - part))
+            c = match sector {
+                0 => Color.new(V, t, p), 1 => Color.new(q, V, p), 2 => Color.new(p, V, t), 3 => Color.new(p, q, V)
+                4 => Color.new(t, p, V), 5 => Color.new(V, p, q), 6 => Color.new(V, t, p), -1 => Color.new(V, p, q)
+                _ => Color.new(0.0f32, 0.0f32, 0.0f32)
+            }
+        }
+    }
+    if !hdr { return Color { r: Mathf.Clamp01(c.r), g: Mathf.Clamp01(c.g), b: Mathf.Clamp01(c.b), a: c.a } }
+    c
+}
+pub fn Color.ToString(c: Color, format: str = "F3") -> str {
+    "RGBA(${formatNumber(c.r, format)}, ${formatNumber(c.g, format)}, ${formatNumber(c.b, format)}, ${formatNumber(c.a, format)})"
+}
+
+@derive(Copy)
+pub struct Color32 { r: u8 = 0u8, g: u8 = 0u8, b: u8 = 0u8, a: u8 = 0u8 }
+pub fn Color32.new(r: u8, g: u8, b: u8, a: u8) -> Color32 { Color32 { r, g, b, a } }
+
+// The byte of a channel: 0..1 is 0..255. NaN gives 0.
+priv fn channel(value: f32) -> u8 { std.f32.to_i32(std.f32.round_ties_even(Mathf.Clamp01(value) * 255.0f32)).to_u8() }
+pub fn Color32.op_Implicit(c: Color) -> Color32 { Color32 { r: channel(c.r), g: channel(c.g), b: channel(c.b), a: channel(c.a) } }
+pub fn Color32.op_Implicit__Color32(c: Color32) -> Color {
+    Color { r: c.r.to_f32() / 255.0f32, g: c.g.to_f32() / 255.0f32, b: c.b.to_f32() / 255.0f32, a: c.a.to_f32() / 255.0f32 }
+}
+// C# casts the sum to a byte: it cuts the fraction and keeps the low 8 bits.
+priv fn mixed(a: u8, b: u8, t: f32) -> u8 {
+    (std.f32.to_i32(a.to_f32() + (b.to_i32() - a.to_i32()).to_f32() * t) & 255i32).to_u8()
+}
+pub fn Color32.Lerp(a: Color32, b: Color32, t: f32) -> Color32 { Color32.LerpUnclamped(a, b, Mathf.Clamp01(t)) }
+pub fn Color32.LerpUnclamped(a: Color32, b: Color32, t: f32) -> Color32 {
+    Color32 { r: mixed(a.r, b.r, t), g: mixed(a.g, b.g, t), b: mixed(a.b, b.b, t), a: mixed(a.a, b.a, t) }
+}
+pub fn Color32.Equals(c: Color32, other: Color32) -> bool { c.r == other.r && c.g == other.g && c.b == other.b && c.a == other.a }
+pub fn Color32.get_Item(c: Color32, index: i32) -> u8 {
+    match index {
+        0 => c.r, 1 => c.g, 2 => c.b, 3 => c.a
+        _ => { let failed = indexOutOfRange()
+            0u8 }
+    }
+}
+pub fn Color32.set_Item(mut c: Color32, index: i32, value: u8) {
+    match index {
+        0 => { c.r = value }
+        1 => { c.g = value }
+        2 => { c.b = value }
+        3 => { c.a = value }
+        _ => { let failed = indexOutOfRange() }
+    }
+}
+pub fn Color32.ToString(c: Color32, format: str = "G") -> str {
+    "RGBA(${formatInt(c.r.to_i32(), format)}, ${formatInt(c.g.to_i32(), format)}, ${formatInt(c.b.to_i32(), format)}, ${formatInt(c.a.to_i32(), format)})"
+}
+
+// Unlike the Color32 conversion, a value that has no int (NaN, infinity) gives 00.
+priv fn hex(channel: f32) -> str {
+    let value = Mathf.Clamp__Int32(Mathf.RoundToInt(channel * 255.0f32), 0, 255).to_u8()
+    let digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F"]
+    "${digits[(value >> 4u8).to_u64()]}${digits[(value & 15u8).to_u64()]}"
+}
+pub fn ColorUtility.ToHtmlStringRGB(color: Color) -> str { "${hex(color.r)}${hex(color.g)}${hex(color.b)}" }
+pub fn ColorUtility.ToHtmlStringRGBA(color: Color) -> str { "${hex(color.r)}${hex(color.g)}${hex(color.b)}${hex(color.a)}" }
+
+// 0..15, or -1 for a byte that is not a hex digit.
+priv fn nibble(c: u8) -> i32 {
+    let n = c.to_i32()
+    if n >= 48i32 && n <= 57i32 { return n - 48i32 }
+    let low = n | 32i32
+    if low >= 97i32 && low <= 102i32 { return low - 87i32 }
+    -1i32
+}
+priv fn parseHex(text: str, mut color: Color32) -> bool {
+    let n = text.len - 1
+    if n != 3 && n != 4 && n != 6 && n != 8 { return false }
+    let values: [i32; 8] = [15, 15, 15, 15, 15, 15, 15, 15]
+    let short = n < 5
+    for i: u64 in 0..n {
+        let v = nibble(text.byte(i + 1))
+        if v < 0i32 { return false }
+        if short {
+            values[i * 2] = v
+            values[i * 2 + 1] = v
+        } else {
+            values[i] = v
+        }
+    }
+    color = Color32 { r: (values[0] * 16i32 + values[1]).to_u8(), g: (values[2] * 16i32 + values[3]).to_u8(), b: (values[4] * 16i32 + values[5]).to_u8(), a: (values[6] * 16i32 + values[7]).to_u8() }
+    true
+}
+// The color names of the ColorUtility.TryParseHtmlString documentation, without case.
+priv const HTML_NAMES: [str; 22] = ["red", "cyan", "blue", "darkblue", "lightblue", "purple", "yellow", "lime", "fuchsia", "white", "silver", "grey", "black", "orange", "brown", "maroon", "green", "olive", "navy", "teal", "aqua", "magenta"]
+priv const HTML_VALUES: [u32; 22] = [0xff0000ff, 0x00ffffff, 0x0000ffff, 0x00008bff, 0xadd8e6ff, 0x800080ff, 0xffff00ff, 0x00ff00ff, 0xff00ffff, 0xffffffff, 0xc0c0c0ff, 0x808080ff, 0x000000ff, 0xffa500ff, 0xa52a2aff, 0x800000ff, 0x008000ff, 0x808000ff, 0x000080ff, 0x008080ff, 0x00ffffff, 0xff00ffff]
+priv fn sameWord(text: str, word: str) -> bool {
+    if text.len != word.len { return false }
+    for i: u64 in 0..word.len { if (text.byte(i).to_i32() | 32i32) != word.byte(i).to_i32() { return false } }
+    true
+}
+pub fn ColorUtility.TryParseHtmlString(htmlString: str, mut color: Color) -> bool {
+    let bytes = Color32 {}
+    let found = false
+    if htmlString.len > 0 && htmlString.byte(0).to_i32() == 35i32 {
+        found = parseHex(htmlString, mut bytes)
+    } else {
+        for i: u64 in 0..22 {
+            if sameWord(htmlString, HTML_NAMES[i]) {
+                let v = HTML_VALUES[i]
+                bytes = Color32 { r: (v >> 24u32).to_u8(), g: ((v >> 16u32) & 255u32).to_u8(), b: ((v >> 8u32) & 255u32).to_u8(), a: (v & 255u32).to_u8() }
+                found = true
+            }
+        }
+    }
+    color = if found { Color32.op_Implicit__Color32(bytes) } else { Color.new(1.0f32, 1.0f32, 1.0f32) }
+    found
+}
+
+// The named colors, with the values that Unity gives.
+pub fn Color.aliceBlue() -> Color { Color { r: 0.9411764740943909f32, g: 0.9725490808486938f32, b: 1.0f32, a: 1.0f32 } }
+pub fn Color.antiqueWhite() -> Color { Color { r: 0.9803922176361084f32, g: 0.9215686917304993f32, b: 0.8431373238563538f32, a: 1.0f32 } }
+pub fn Color.aquamarine() -> Color { Color { r: 0.498039186000824f32, g: 1.0f32, b: 0.8313726186752319f32, a: 1.0f32 } }
+pub fn Color.azure() -> Color { Color { r: 0.9411764740943909f32, g: 1.0f32, b: 1.0f32, a: 1.0f32 } }
+pub fn Color.beige() -> Color { Color { r: 0.960784375667572f32, g: 0.960784375667572f32, b: 0.8627452254295349f32, a: 1.0f32 } }
+pub fn Color.bisque() -> Color { Color { r: 1.0f32, g: 0.8941177129745483f32, b: 0.7686275243759155f32, a: 1.0f32 } }
+pub fn Color.black() -> Color { Color { r: 0.0f32, g: 0.0f32, b: 0.0f32, a: 1.0f32 } }
+pub fn Color.blanchedAlmond() -> Color { Color { r: 1.0f32, g: 0.9215686917304993f32, b: 0.8039215803146362f32, a: 1.0f32 } }
+pub fn Color.blue() -> Color { Color { r: 0.0f32, g: 0.0f32, b: 1.0f32, a: 1.0f32 } }
+pub fn Color.blueViolet() -> Color { Color { r: 0.5411764979362488f32, g: 0.16862750053405762f32, b: 0.8862745761871338f32, a: 1.0f32 } }
+pub fn Color.brown() -> Color { Color { r: 0.6470587849617004f32, g: 0.16470590233802795f32, b: 0.16470590233802795f32, a: 1.0f32 } }
+pub fn Color.burlywood() -> Color { Color { r: 0.8705883026123047f32, g: 0.7215685844421387f32, b: 0.529411792755127f32, a: 1.0f32 } }
+pub fn Color.cadetBlue() -> Color { Color { r: 0.37254899740219116f32, g: 0.6196079254150391f32, b: 0.6274510025978088f32, a: 1.0f32 } }
+pub fn Color.chartreuse() -> Color { Color { r: 0.498039186000824f32, g: 1.0f32, b: 0.0f32, a: 1.0f32 } }
+pub fn Color.chocolate() -> Color { Color { r: 0.8235294818878174f32, g: 0.4117647111415863f32, b: 0.11764709651470184f32, a: 1.0f32 } }
+pub fn Color.clear() -> Color { Color { r: 0.0f32, g: 0.0f32, b: 0.0f32, a: 0.0f32 } }
+pub fn Color.coral() -> Color { Color { r: 1.0f32, g: 0.498039186000824f32, b: 0.3137255012989044f32, a: 1.0f32 } }
+pub fn Color.cornflowerBlue() -> Color { Color { r: 0.3921568989753723f32, g: 0.5843138098716736f32, b: 0.9294118285179138f32, a: 1.0f32 } }
+pub fn Color.cornsilk() -> Color { Color { r: 1.0f32, g: 0.9725490808486938f32, b: 0.8627452254295349f32, a: 1.0f32 } }
+pub fn Color.crimson() -> Color { Color { r: 0.8627452254295349f32, g: 0.0784313827753067f32, b: 0.23529410362243652f32, a: 1.0f32 } }
+pub fn Color.cyan() -> Color { Color { r: 0.0f32, g: 1.0f32, b: 1.0f32, a: 1.0f32 } }
+pub fn Color.darkBlue() -> Color { Color { r: 0.0f32, g: 0.0f32, b: 0.5450981259346008f32, a: 1.0f32 } }
+pub fn Color.darkCyan() -> Color { Color { r: 0.0f32, g: 0.5450981259346008f32, b: 0.5450981259346008f32, a: 1.0f32 } }
+pub fn Color.darkGoldenRod() -> Color { Color { r: 0.7215685844421387f32, g: 0.5254902243614197f32, b: 0.043137259781360626f32, a: 1.0f32 } }
+pub fn Color.darkGray() -> Color { Color { r: 0.6627451181411743f32, g: 0.6627451181411743f32, b: 0.6627451181411743f32, a: 1.0f32 } }
+pub fn Color.darkGreen() -> Color { Color { r: 0.0f32, g: 0.3921568989753723f32, b: 0.0f32, a: 1.0f32 } }
+pub fn Color.darkKhaki() -> Color { Color { r: 0.7411764860153198f32, g: 0.7176470756530762f32, b: 0.41960790753364563f32, a: 1.0f32 } }
+pub fn Color.darkMagenta() -> Color { Color { r: 0.5450981259346008f32, g: 0.0f32, b: 0.5450981259346008f32, a: 1.0f32 } }
+pub fn Color.darkOliveGreen() -> Color { Color { r: 0.3333333134651184f32, g: 0.41960790753364563f32, b: 0.18431369960308075f32, a: 1.0f32 } }
+pub fn Color.darkOrange() -> Color { Color { r: 1.0f32, g: 0.5490195751190186f32, b: 0.0f32, a: 1.0f32 } }
+pub fn Color.darkOrchid() -> Color { Color { r: 0.6000000238418579f32, g: 0.19607840478420258f32, b: 0.8000000715255737f32, a: 1.0f32 } }
+pub fn Color.darkRed() -> Color { Color { r: 0.5450981259346008f32, g: 0.0f32, b: 0.0f32, a: 1.0f32 } }
+pub fn Color.darkSalmon() -> Color { Color { r: 0.9137256145477295f32, g: 0.5882353186607361f32, b: 0.4784314036369324f32, a: 1.0f32 } }
+pub fn Color.darkSeaGreen() -> Color { Color { r: 0.5607842803001404f32, g: 0.7372549176216125f32, b: 0.5607842803001404f32, a: 1.0f32 } }
+pub fn Color.darkSlateBlue() -> Color { Color { r: 0.282353013753891f32, g: 0.2392157018184662f32, b: 0.5450981259346008f32, a: 1.0f32 } }
+pub fn Color.darkSlateGray() -> Color { Color { r: 0.18431369960308075f32, g: 0.30980390310287476f32, b: 0.30980390310287476f32, a: 1.0f32 } }
+pub fn Color.darkTurquoise() -> Color { Color { r: 0.0f32, g: 0.8078432083129883f32, b: 0.8196079134941101f32, a: 1.0f32 } }
+pub fn Color.darkViolet() -> Color { Color { r: 0.5803921818733215f32, g: 0.0f32, b: 0.8274511098861694f32, a: 1.0f32 } }
+pub fn Color.deepPink() -> Color { Color { r: 1.0f32, g: 0.0784313827753067f32, b: 0.5764706134796143f32, a: 1.0f32 } }
+pub fn Color.deepSkyBlue() -> Color { Color { r: 0.0f32, g: 0.7490196228027344f32, b: 1.0f32, a: 1.0f32 } }
+pub fn Color.dimGray() -> Color { Color { r: 0.4117647111415863f32, g: 0.4117647111415863f32, b: 0.4117647111415863f32, a: 1.0f32 } }
+pub fn Color.dodgerBlue() -> Color { Color { r: 0.11764709651470184f32, g: 0.5647059082984924f32, b: 1.0f32, a: 1.0f32 } }
+pub fn Color.firebrick() -> Color { Color { r: 0.698039174079895f32, g: 0.13333329558372498f32, b: 0.13333329558372498f32, a: 1.0f32 } }
+pub fn Color.floralWhite() -> Color { Color { r: 1.0f32, g: 0.9803922176361084f32, b: 0.9411764740943909f32, a: 1.0f32 } }
+pub fn Color.forestGreen() -> Color { Color { r: 0.13333329558372498f32, g: 0.5450981259346008f32, b: 0.13333329558372498f32, a: 1.0f32 } }
+pub fn Color.gainsboro() -> Color { Color { r: 0.8627452254295349f32, g: 0.8627452254295349f32, b: 0.8627452254295349f32, a: 1.0f32 } }
+pub fn Color.ghostWhite() -> Color { Color { r: 0.9725490808486938f32, g: 0.9725490808486938f32, b: 1.0f32, a: 1.0f32 } }
+pub fn Color.gold() -> Color { Color { r: 1.0f32, g: 0.8431373238563538f32, b: 0.0f32, a: 1.0f32 } }
+pub fn Color.goldenRod() -> Color { Color { r: 0.8549020290374756f32, g: 0.6470587849617004f32, b: 0.125490203499794f32, a: 1.0f32 } }
+pub fn Color.gray() -> Color { Color { r: 0.5f32, g: 0.5f32, b: 0.5f32, a: 1.0f32 } }
+pub fn Color.gray1() -> Color { Color { r: 0.10000000149011612f32, g: 0.10000000149011612f32, b: 0.10000000149011612f32, a: 1.0f32 } }
+pub fn Color.gray2() -> Color { Color { r: 0.20000000298023224f32, g: 0.20000000298023224f32, b: 0.20000000298023224f32, a: 1.0f32 } }
+pub fn Color.gray3() -> Color { Color { r: 0.30000001192092896f32, g: 0.30000001192092896f32, b: 0.30000001192092896f32, a: 1.0f32 } }
+pub fn Color.gray4() -> Color { Color { r: 0.4000000059604645f32, g: 0.4000000059604645f32, b: 0.4000000059604645f32, a: 1.0f32 } }
+pub fn Color.gray5() -> Color { Color { r: 0.5f32, g: 0.5f32, b: 0.5f32, a: 1.0f32 } }
+pub fn Color.gray6() -> Color { Color { r: 0.6000000238418579f32, g: 0.6000000238418579f32, b: 0.6000000238418579f32, a: 1.0f32 } }
+pub fn Color.gray7() -> Color { Color { r: 0.699999988079071f32, g: 0.699999988079071f32, b: 0.699999988079071f32, a: 1.0f32 } }
+pub fn Color.gray8() -> Color { Color { r: 0.800000011920929f32, g: 0.800000011920929f32, b: 0.800000011920929f32, a: 1.0f32 } }
+pub fn Color.gray9() -> Color { Color { r: 0.8999999761581421f32, g: 0.8999999761581421f32, b: 0.8999999761581421f32, a: 1.0f32 } }
+pub fn Color.green() -> Color { Color { r: 0.0f32, g: 1.0f32, b: 0.0f32, a: 1.0f32 } }
+pub fn Color.greenYellow() -> Color { Color { r: 0.6784313917160034f32, g: 1.0f32, b: 0.18431369960308075f32, a: 1.0f32 } }
+pub fn Color.grey() -> Color { Color { r: 0.5f32, g: 0.5f32, b: 0.5f32, a: 1.0f32 } }
+pub fn Color.honeydew() -> Color { Color { r: 0.9411764740943909f32, g: 1.0f32, b: 0.9411764740943909f32, a: 1.0f32 } }
+pub fn Color.hotPink() -> Color { Color { r: 1.0f32, g: 0.4117647111415863f32, b: 0.7058823704719543f32, a: 1.0f32 } }
+pub fn Color.indianRed() -> Color { Color { r: 0.8039215803146362f32, g: 0.36078429222106934f32, b: 0.36078429222106934f32, a: 1.0f32 } }
+pub fn Color.indigo() -> Color { Color { r: 0.29411768913269043f32, g: 0.0f32, b: 0.5098040103912354f32, a: 1.0f32 } }
+pub fn Color.ivory() -> Color { Color { r: 1.0f32, g: 1.0f32, b: 0.9411764740943909f32, a: 1.0f32 } }
+pub fn Color.khaki() -> Color { Color { r: 0.9411764740943909f32, g: 0.9019607901573181f32, b: 0.5490195751190186f32, a: 1.0f32 } }
+pub fn Color.lavender() -> Color { Color { r: 0.9019607901573181f32, g: 0.9019607901573181f32, b: 0.9803922176361084f32, a: 1.0f32 } }
+pub fn Color.lavenderBlush() -> Color { Color { r: 1.0f32, g: 0.9411764740943909f32, b: 0.960784375667572f32, a: 1.0f32 } }
+pub fn Color.lawnGreen() -> Color { Color { r: 0.48627451062202454f32, g: 0.9882354140281677f32, b: 0.0f32, a: 1.0f32 } }
+pub fn Color.lemonChiffon() -> Color { Color { r: 1.0f32, g: 0.9803922176361084f32, b: 0.8039215803146362f32, a: 1.0f32 } }
+pub fn Color.lightBlue() -> Color { Color { r: 0.6784313917160034f32, g: 0.847058892250061f32, b: 0.9019607901573181f32, a: 1.0f32 } }
+pub fn Color.lightCoral() -> Color { Color { r: 0.9411764740943909f32, g: 0.501960813999176f32, b: 0.501960813999176f32, a: 1.0f32 } }
+pub fn Color.lightCyan() -> Color { Color { r: 0.8784313797950745f32, g: 1.0f32, b: 1.0f32, a: 1.0f32 } }
+pub fn Color.lightGoldenRod() -> Color { Color { r: 0.9333333969116211f32, g: 0.8666666746139526f32, b: 0.5098040103912354f32, a: 1.0f32 } }
+pub fn Color.lightGoldenRodYellow() -> Color { Color { r: 0.9803922176361084f32, g: 0.9803922176361084f32, b: 0.8235294818878174f32, a: 1.0f32 } }
+pub fn Color.lightGray() -> Color { Color { r: 0.8274511098861694f32, g: 0.8274511098861694f32, b: 0.8274511098861694f32, a: 1.0f32 } }
+pub fn Color.lightGreen() -> Color { Color { r: 0.5647059082984924f32, g: 0.9333333969116211f32, b: 0.5647059082984924f32, a: 1.0f32 } }
+pub fn Color.lightPink() -> Color { Color { r: 1.0f32, g: 0.7137255072593689f32, b: 0.7568628191947937f32, a: 1.0f32 } }
+pub fn Color.lightSalmon() -> Color { Color { r: 1.0f32, g: 0.6274510025978088f32, b: 0.4784314036369324f32, a: 1.0f32 } }
+pub fn Color.lightSeaGreen() -> Color { Color { r: 0.125490203499794f32, g: 0.698039174079895f32, b: 0.6666666865348816f32, a: 1.0f32 } }
+pub fn Color.lightSkyBlue() -> Color { Color { r: 0.529411792755127f32, g: 0.8078432083129883f32, b: 0.9803922176361084f32, a: 1.0f32 } }
+pub fn Color.lightSlateBlue() -> Color { Color { r: 0.5176470875740051f32, g: 0.43921568989753723f32, b: 1.0f32, a: 1.0f32 } }
+pub fn Color.lightSlateGray() -> Color { Color { r: 0.46666669845581055f32, g: 0.533333420753479f32, b: 0.6000000238418579f32, a: 1.0f32 } }
+pub fn Color.lightSteelBlue() -> Color { Color { r: 0.6901960968971252f32, g: 0.7686275243759155f32, b: 0.8705883026123047f32, a: 1.0f32 } }
+pub fn Color.lightYellow() -> Color { Color { r: 1.0f32, g: 1.0f32, b: 0.8784313797950745f32, a: 1.0f32 } }
+pub fn Color.limeGreen() -> Color { Color { r: 0.19607840478420258f32, g: 0.8039215803146362f32, b: 0.19607840478420258f32, a: 1.0f32 } }
+pub fn Color.linen() -> Color { Color { r: 0.9803922176361084f32, g: 0.9411764740943909f32, b: 0.9019607901573181f32, a: 1.0f32 } }
+pub fn Color.magenta() -> Color { Color { r: 1.0f32, g: 0.0f32, b: 1.0f32, a: 1.0f32 } }
+pub fn Color.maroon() -> Color { Color { r: 0.6901960968971252f32, g: 0.1882352977991104f32, b: 0.3764705955982208f32, a: 1.0f32 } }
+pub fn Color.mediumAquamarine() -> Color { Color { r: 0.4000000059604645f32, g: 0.8039215803146362f32, b: 0.6666666865348816f32, a: 1.0f32 } }
+pub fn Color.mediumBlue() -> Color { Color { r: 0.0f32, g: 0.0f32, b: 0.8039215803146362f32, a: 1.0f32 } }
+pub fn Color.mediumOrchid() -> Color { Color { r: 0.729411780834198f32, g: 0.3333333134651184f32, b: 0.8274511098861694f32, a: 1.0f32 } }
+pub fn Color.mediumPurple() -> Color { Color { r: 0.5764706134796143f32, g: 0.43921568989753723f32, b: 0.8588235974311829f32, a: 1.0f32 } }
+pub fn Color.mediumSeaGreen() -> Color { Color { r: 0.23529410362243652f32, g: 0.7019608020782471f32, b: 0.4431372880935669f32, a: 1.0f32 } }
+pub fn Color.mediumSlateBlue() -> Color { Color { r: 0.48235300183296204f32, g: 0.4078432023525238f32, b: 0.9333333969116211f32, a: 1.0f32 } }
+pub fn Color.mediumSpringGreen() -> Color { Color { r: 0.0f32, g: 0.9803922176361084f32, b: 0.6039215922355652f32, a: 1.0f32 } }
+pub fn Color.mediumTurquoise() -> Color { Color { r: 0.282353013753891f32, g: 0.8196079134941101f32, b: 0.8000000715255737f32, a: 1.0f32 } }
+pub fn Color.mediumVioletRed() -> Color { Color { r: 0.7803922295570374f32, g: 0.08235294371843338f32, b: 0.5215687155723572f32, a: 1.0f32 } }
+pub fn Color.midnightBlue() -> Color { Color { r: 0.09803921729326248f32, g: 0.09803921729326248f32, b: 0.43921568989753723f32, a: 1.0f32 } }
+pub fn Color.mintCream() -> Color { Color { r: 0.960784375667572f32, g: 1.0f32, b: 0.9803922176361084f32, a: 1.0f32 } }
+pub fn Color.mistyRose() -> Color { Color { r: 1.0f32, g: 0.8941177129745483f32, b: 0.8823530077934265f32, a: 1.0f32 } }
+pub fn Color.moccasin() -> Color { Color { r: 1.0f32, g: 0.8941177129745483f32, b: 0.7098038792610168f32, a: 1.0f32 } }
+pub fn Color.navajoWhite() -> Color { Color { r: 1.0f32, g: 0.8705883026123047f32, b: 0.6784313917160034f32, a: 1.0f32 } }
+pub fn Color.navyBlue() -> Color { Color { r: 0.0f32, g: 0.0f32, b: 0.501960813999176f32, a: 1.0f32 } }
+pub fn Color.oldLace() -> Color { Color { r: 0.9921569228172302f32, g: 0.960784375667572f32, b: 0.9019607901573181f32, a: 1.0f32 } }
+pub fn Color.olive() -> Color { Color { r: 0.501960813999176f32, g: 0.501960813999176f32, b: 0.0f32, a: 1.0f32 } }
+pub fn Color.oliveDrab() -> Color { Color { r: 0.41960790753364563f32, g: 0.5568627715110779f32, b: 0.13725489377975464f32, a: 1.0f32 } }
+pub fn Color.orange() -> Color { Color { r: 1.0f32, g: 0.6470587849617004f32, b: 0.0f32, a: 1.0f32 } }
+pub fn Color.orangeRed() -> Color { Color { r: 1.0f32, g: 0.2705881893634796f32, b: 0.0f32, a: 1.0f32 } }
+pub fn Color.orchid() -> Color { Color { r: 0.8549020290374756f32, g: 0.43921568989753723f32, b: 0.8392158150672913f32, a: 1.0f32 } }
+pub fn Color.paleGoldenRod() -> Color { Color { r: 0.9333333969116211f32, g: 0.9098039865493774f32, b: 0.6666666865348816f32, a: 1.0f32 } }
+pub fn Color.paleGreen() -> Color { Color { r: 0.5960785150527954f32, g: 0.9843137860298157f32, b: 0.5960785150527954f32, a: 1.0f32 } }
+pub fn Color.paleTurquoise() -> Color { Color { r: 0.686274528503418f32, g: 0.9333333969116211f32, b: 0.9333333969116211f32, a: 1.0f32 } }
+pub fn Color.paleVioletRed() -> Color { Color { r: 0.8588235974311829f32, g: 0.43921568989753723f32, b: 0.5764706134796143f32, a: 1.0f32 } }
+pub fn Color.papayaWhip() -> Color { Color { r: 1.0f32, g: 0.9372550249099731f32, b: 0.8352941870689392f32, a: 1.0f32 } }
+pub fn Color.peachPuff() -> Color { Color { r: 1.0f32, g: 0.8549020290374756f32, b: 0.7254902124404907f32, a: 1.0f32 } }
+pub fn Color.peru() -> Color { Color { r: 0.8039215803146362f32, g: 0.5215687155723572f32, b: 0.24705879390239716f32, a: 1.0f32 } }
+pub fn Color.pink() -> Color { Color { r: 1.0f32, g: 0.7529413104057312f32, b: 0.7960785031318665f32, a: 1.0f32 } }
+pub fn Color.plum() -> Color { Color { r: 0.8666666746139526f32, g: 0.6274510025978088f32, b: 0.8666666746139526f32, a: 1.0f32 } }
+pub fn Color.powderBlue() -> Color { Color { r: 0.6901960968971252f32, g: 0.8784313797950745f32, b: 0.9019607901573181f32, a: 1.0f32 } }
+pub fn Color.purple() -> Color { Color { r: 0.6274510025978088f32, g: 0.125490203499794f32, b: 0.9411764740943909f32, a: 1.0f32 } }
+pub fn Color.rebeccaPurple() -> Color { Color { r: 0.4000000059604645f32, g: 0.20000000298023224f32, b: 0.6000000238418579f32, a: 1.0f32 } }
+pub fn Color.red() -> Color { Color { r: 1.0f32, g: 0.0f32, b: 0.0f32, a: 1.0f32 } }
+pub fn Color.rosyBrown() -> Color { Color { r: 0.7372549176216125f32, g: 0.5607842803001404f32, b: 0.5607842803001404f32, a: 1.0f32 } }
+pub fn Color.royalBlue() -> Color { Color { r: 0.2549020051956177f32, g: 0.4117647111415863f32, b: 0.8823530077934265f32, a: 1.0f32 } }
+pub fn Color.saddleBrown() -> Color { Color { r: 0.5450981259346008f32, g: 0.2705881893634796f32, b: 0.07450980693101883f32, a: 1.0f32 } }
+pub fn Color.salmon() -> Color { Color { r: 0.9803922176361084f32, g: 0.501960813999176f32, b: 0.44705888628959656f32, a: 1.0f32 } }
+pub fn Color.sandyBrown() -> Color { Color { r: 0.9568628072738647f32, g: 0.6431372761726379f32, b: 0.3764705955982208f32, a: 1.0f32 } }
+pub fn Color.seaGreen() -> Color { Color { r: 0.18039220571517944f32, g: 0.5450981259346008f32, b: 0.34117650985717773f32, a: 1.0f32 } }
+pub fn Color.seashell() -> Color { Color { r: 1.0f32, g: 0.960784375667572f32, b: 0.9333333969116211f32, a: 1.0f32 } }
+pub fn Color.sienna() -> Color { Color { r: 0.6274510025978088f32, g: 0.3215686082839966f32, b: 0.1764705926179886f32, a: 1.0f32 } }
+pub fn Color.silver() -> Color { Color { r: 0.7529413104057312f32, g: 0.7529413104057312f32, b: 0.7529413104057312f32, a: 1.0f32 } }
+pub fn Color.skyBlue() -> Color { Color { r: 0.529411792755127f32, g: 0.8078432083129883f32, b: 0.9215686917304993f32, a: 1.0f32 } }
+pub fn Color.slateBlue() -> Color { Color { r: 0.41568630933761597f32, g: 0.3529411852359772f32, b: 0.8039215803146362f32, a: 1.0f32 } }
+pub fn Color.slateGray() -> Color { Color { r: 0.43921568989753723f32, g: 0.501960813999176f32, b: 0.5647059082984924f32, a: 1.0f32 } }
+pub fn Color.snow() -> Color { Color { r: 1.0f32, g: 0.9803922176361084f32, b: 0.9803922176361084f32, a: 1.0f32 } }
+pub fn Color.softBlue() -> Color { Color { r: 0.1882352977991104f32, g: 0.6823530197143555f32, b: 0.7490196228027344f32, a: 1.0f32 } }
+pub fn Color.softGreen() -> Color { Color { r: 0.5490195751190186f32, g: 0.7882354259490967f32, b: 0.1411765068769455f32, a: 1.0f32 } }
+pub fn Color.softRed() -> Color { Color { r: 0.8627452254295349f32, g: 0.19215689599514008f32, b: 0.19607840478420258f32, a: 1.0f32 } }
+pub fn Color.softYellow() -> Color { Color { r: 1.0f32, g: 0.9333333969116211f32, b: 0.5490195751190186f32, a: 1.0f32 } }
+pub fn Color.springGreen() -> Color { Color { r: 0.0f32, g: 1.0f32, b: 0.498039186000824f32, a: 1.0f32 } }
+pub fn Color.steelBlue() -> Color { Color { r: 0.2745097875595093f32, g: 0.5098040103912354f32, b: 0.7058823704719543f32, a: 1.0f32 } }
+pub fn Color.tan() -> Color { Color { r: 0.8235294818878174f32, g: 0.7058823704719543f32, b: 0.5490195751190186f32, a: 1.0f32 } }
+pub fn Color.teal() -> Color { Color { r: 0.0f32, g: 0.501960813999176f32, b: 0.501960813999176f32, a: 1.0f32 } }
+pub fn Color.thistle() -> Color { Color { r: 0.847058892250061f32, g: 0.7490196228027344f32, b: 0.847058892250061f32, a: 1.0f32 } }
+pub fn Color.tomato() -> Color { Color { r: 1.0f32, g: 0.38823530077934265f32, b: 0.27843138575553894f32, a: 1.0f32 } }
+pub fn Color.turquoise() -> Color { Color { r: 0.250980406999588f32, g: 0.8784313797950745f32, b: 0.8156862854957581f32, a: 1.0f32 } }
+pub fn Color.violet() -> Color { Color { r: 0.9333333969116211f32, g: 0.5098040103912354f32, b: 0.9333333969116211f32, a: 1.0f32 } }
+pub fn Color.violetRed() -> Color { Color { r: 0.8156862854957581f32, g: 0.125490203499794f32, b: 0.5647059082984924f32, a: 1.0f32 } }
+pub fn Color.wheat() -> Color { Color { r: 0.960784375667572f32, g: 0.8705883026123047f32, b: 0.7019608020782471f32, a: 1.0f32 } }
+pub fn Color.white() -> Color { Color { r: 1.0f32, g: 1.0f32, b: 1.0f32, a: 1.0f32 } }
+pub fn Color.whiteSmoke() -> Color { Color { r: 0.960784375667572f32, g: 0.960784375667572f32, b: 0.960784375667572f32, a: 1.0f32 } }
+pub fn Color.yellow() -> Color { Color { r: 1.0f32, g: 0.9215686321258545f32, b: 0.01568627543747425f32, a: 1.0f32 } }
+pub fn Color.yellowGreen() -> Color { Color { r: 0.6039215922355652f32, g: 0.8039215803146362f32, b: 0.19607840478420258f32, a: 1.0f32 } }
+pub fn Color.yellowNice() -> Color { Color { r: 1.0f32, g: 0.9215686321258545f32, b: 0.01568627543747425f32, a: 1.0f32 } }

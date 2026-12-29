@@ -1,0 +1,73 @@
+// Vector3Int. Written by hand in the same form as the other one; keep them alike. int arithmetic of C# wraps.
+namespace UnityEngine
+
+@derive(Copy)
+pub struct Vector3Int { x: i32 = 0i32, y: i32 = 0i32, z: i32 = 0i32 }
+
+pub fn Vector3Int.new(x: i32 = 0i32, y: i32 = 0i32, z: i32 = 0i32) -> Vector3Int { Vector3Int { x, y, z } }
+pub fn Vector3Int.zero() -> Vector3Int { Vector3Int { x: 0i32, y: 0i32, z: 0i32 } }
+pub fn Vector3Int.one() -> Vector3Int { Vector3Int { x: 1i32, y: 1i32, z: 1i32 } }
+pub fn Vector3Int.up() -> Vector3Int { Vector3Int { x: 0i32, y: 1i32, z: 0i32 } }
+pub fn Vector3Int.down() -> Vector3Int { Vector3Int { x: 0i32, y: -1i32, z: 0i32 } }
+pub fn Vector3Int.left() -> Vector3Int { Vector3Int { x: -1i32, y: 0i32, z: 0i32 } }
+pub fn Vector3Int.right() -> Vector3Int { Vector3Int { x: 1i32, y: 0i32, z: 0i32 } }
+pub fn Vector3Int.forward() -> Vector3Int { Vector3Int { x: 0i32, y: 0i32, z: 1i32 } }
+pub fn Vector3Int.back() -> Vector3Int { Vector3Int { x: 0i32, y: 0i32, z: -1i32 } }
+@overflow(wrap) pub fn Vector3Int.op_Addition(a: Vector3Int, b: Vector3Int) -> Vector3Int { Vector3Int { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+@overflow(wrap) pub fn Vector3Int.op_Subtraction(a: Vector3Int, b: Vector3Int) -> Vector3Int { Vector3Int { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+@overflow(wrap) pub fn Vector3Int.op_UnaryNegation(a: Vector3Int) -> Vector3Int { Vector3Int { x: 0i32 - a.x, y: 0i32 - a.y, z: 0i32 - a.z } }
+@overflow(wrap) pub fn Vector3Int.op_Multiply(a: Vector3Int, b: Vector3Int) -> Vector3Int { Vector3Int { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z } }
+@overflow(wrap) pub fn Vector3Int.op_Multiply__Vector3Int_Int32(a: Vector3Int, b: i32) -> Vector3Int { Vector3Int { x: a.x * b, y: a.y * b, z: a.z * b } }
+@overflow(wrap) pub fn Vector3Int.op_Multiply__Int32_Vector3Int(a: i32, b: Vector3Int) -> Vector3Int { Vector3Int { x: a * b.x, y: a * b.y, z: a * b.z } }
+pub fn Vector3Int.op_Division(a: Vector3Int, b: i32) -> Vector3Int { Vector3Int { x: a.x / b, y: a.y / b, z: a.z / b } }
+pub fn Vector3Int.op_Equality(lhs: Vector3Int, rhs: Vector3Int) -> bool { lhs.x == rhs.x && lhs.y == rhs.y && lhs.z == rhs.z }
+pub fn Vector3Int.op_Inequality(lhs: Vector3Int, rhs: Vector3Int) -> bool { !Vector3Int.op_Equality(lhs, rhs) }
+pub fn Vector3Int.Equals(v: Vector3Int, other: Vector3Int) -> bool { Vector3Int.op_Equality(v, other) }
+@overflow(wrap) pub fn Vector3Int.sqrMagnitude(v: Vector3Int) -> i32 { v.x * v.x + v.y * v.y + v.z * v.z }
+pub fn Vector3Int.magnitude(v: Vector3Int) -> f32 { std.f32.sqrt(v.sqrMagnitude().to_f32()) }
+@overflow(wrap) pub fn Vector3Int.Distance(a: Vector3Int, b: Vector3Int) -> f32 { Vector3Int.op_Subtraction(a, b).magnitude() }
+pub fn Vector3Int.Min(lhs: Vector3Int, rhs: Vector3Int) -> Vector3Int { Vector3Int { x: Mathf.Min__Int32_Int32(lhs.x, rhs.x), y: Mathf.Min__Int32_Int32(lhs.y, rhs.y), z: Mathf.Min__Int32_Int32(lhs.z, rhs.z) } }
+pub fn Vector3Int.Max(lhs: Vector3Int, rhs: Vector3Int) -> Vector3Int { Vector3Int { x: Mathf.Max__Int32_Int32(lhs.x, rhs.x), y: Mathf.Max__Int32_Int32(lhs.y, rhs.y), z: Mathf.Max__Int32_Int32(lhs.z, rhs.z) } }
+@overflow(wrap) pub fn Vector3Int.Scale(a: Vector3Int, b: Vector3Int) -> Vector3Int { Vector3Int { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z } }
+pub fn Vector3Int.Scale__Vector3Int(mut v: Vector3Int, scale: Vector3Int) { v = Vector3Int.Scale(v, scale) }
+pub fn Vector3Int.Clamp(mut v: Vector3Int, min: Vector3Int, max: Vector3Int) {
+    v.x = Mathf.Clamp__Int32(v.x, min.x, max.x)
+    v.y = Mathf.Clamp__Int32(v.y, min.y, max.y)
+    v.z = Mathf.Clamp__Int32(v.z, min.z, max.z)
+}
+pub fn Vector3Int.Set(mut v: Vector3Int, x: i32, y: i32, z: i32) {
+    v.x = x
+    v.y = y
+    v.z = z
+}
+pub fn Vector3Int.CeilToInt(v: Vector3) -> Vector3Int { Vector3Int { x: Mathf.CeilToInt(v.x), y: Mathf.CeilToInt(v.y), z: Mathf.CeilToInt(v.z) } }
+pub fn Vector3Int.FloorToInt(v: Vector3) -> Vector3Int { Vector3Int { x: Mathf.FloorToInt(v.x), y: Mathf.FloorToInt(v.y), z: Mathf.FloorToInt(v.z) } }
+pub fn Vector3Int.RoundToInt(v: Vector3) -> Vector3Int { Vector3Int { x: Mathf.RoundToInt(v.x), y: Mathf.RoundToInt(v.y), z: Mathf.RoundToInt(v.z) } }
+pub fn Vector3Int.get_Item(v: Vector3Int, index: i32) -> i32 {
+    match index {
+        0 => v.x
+        1 => v.y
+        2 => v.z
+        _ => indexOutOfRange().to_i32()
+    }
+}
+pub fn Vector3Int.set_Item(mut v: Vector3Int, index: i32, value: i32) {
+    match index {
+        0 => { v.x = value }
+        1 => { v.y = value }
+        2 => { v.z = value }
+        _ => { let _ = indexOutOfRange() }
+    }
+}
+pub fn Vector3Int.ToString(v: Vector3Int, format: str = "") -> str {
+    let text = "("
+    text.push(formatInt(v.x, format))
+    text.push(", ")
+    text.push(formatInt(v.y, format))
+    text.push(", ")
+    text.push(formatInt(v.z, format))
+    text.push(")")
+    text
+}
+pub fn Vector3Int.op_Implicit(v: Vector3Int) -> Vector3 { Vector3 { x: v.x.to_f32(), y: v.y.to_f32(), z: v.z.to_f32() } }
+pub fn Vector3Int.op_Explicit(v: Vector3Int) -> Vector2Int { Vector2Int { x: v.x, y: v.y } }

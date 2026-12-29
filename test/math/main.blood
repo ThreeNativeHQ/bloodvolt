@@ -1,0 +1,12 @@
+// The export that test/math.mjs calls: case n with these inputs. Returns the number of results.
+namespace math_test
+pub fn root() {}
+
+@export("run")
+pub fn run(n: u32, input: [f64], mut out: [f64]) -> u32 {
+    let data: Vec<f64> = Vec.new()
+    for i: u64 in 0..input.len { data.push(input[i]) }
+    let w = UnityEngine.mathTestRun(n, move data)
+    for i: u64 in 0..w.len() { out[i] = w[i] }
+    w.len().to_u32()
+}

@@ -1,0 +1,112 @@
+// Unity's Random: xorshift128 over four words at stateRoot(5). The seeding, the draw counts and the formulas are
+// measured with tools/oracle/run.
+namespace UnityEngine
+
+// A copy of the generator, as Random.state gives it.
+@derive(Copy)
+pub struct Random_State { priv s0: u32 = 0u32, priv s1: u32 = 0u32, priv s2: u32 = 0u32, priv s3: u32 = 0u32 }
+
+@overflow(wrap)
+priv fn spread(value: u32) -> u32 { 1812433253u32 * value + 1u32 }
+pub fn Random.InitState(seed: i32) {
+    let word = seed.to_u32()
+    for i: u64 in 0..4 {
+        mathStore(i, word)
+        word = spread(word)
+    }
+    mathStore(4, 1u32)
+}
+// Unity starts from a new seed at each run. Here it is 0 until something calls InitState.
+priv fn seeded() { if mathLoad(4) == 0u32 { Random.InitState(0) } }
+
+pub fn Random.state() -> Random_State {
+    seeded()
+    Random_State { s0: mathLoad(0), s1: mathLoad(1), s2: mathLoad(2), s3: mathLoad(3) }
+}
+pub fn Random.setState(value: Random_State) {
+    mathStore(0, value.s0)
+    mathStore(1, value.s1)
+    mathStore(2, value.s2)
+    mathStore(3, value.s3)
+    mathStore(4, 1u32)
+}
+
+priv fn draw() -> u32 {
+    seeded()
+    let first = mathLoad(0)
+    let t = first ^ (first << 11u32)
+    let last = mathLoad(3)
+    let next = last ^ (last >> 19u32) ^ (t ^ (t >> 8u32))
+    mathStore(0, mathLoad(1))
+    mathStore(1, mathLoad(2))
+    mathStore(2, last)
+    mathStore(3, next)
+    next
+}
+
+// 0 to 1, both ends included.
+pub fn Random.value() -> f32 { (draw() & 0x7fffffu32).to_f32() / 8388607.0f32 }
+pub fn Random.Range(minInclusive: f32, maxInclusive: f32) -> f32 {
+    let t = Random.value()
+    minInclusive * t + (1.0f32 - t) * maxInclusive
+}
+// The high end is excluded. A reversed range counts down from minInclusive. Equal ends draw nothing.
+pub fn Random.Range__Int32_Int32(minInclusive: i32, maxExclusive: i32) -> i32 {
+    let span = maxExclusive.to_i64() - minInclusive.to_i64()
+    if span > 0i64 { return (minInclusive.to_i64() + draw().to_i64() % span).to_i32() }
+    if span < 0i64 { return (minInclusive.to_i64() - draw().to_i64() % (-span)).to_i32() }
+    minInclusive
+}
+
+// A point of the unit circle. The turn goes clockwise.
+priv fn turn() -> Vector2 {
+    let angle = Random.value() * 6.2831853f32
+    Vector2.new(Mathf.Cos(angle), -Mathf.Sin(angle))
+}
+pub fn Random.onUnitCircle() -> Vector2 { turn() }
+pub fn Random.insideUnitCircle() -> Vector2 {
+    let c = turn()
+    let radius = Mathf.Sqrt(1.0f32 - Random.value())
+    Vector2.new(radius * c.x, radius * c.y)
+}
+pub fn Random.onUnitSphere() -> Vector3 {
+    let z = 1.0f32 - 2.0f32 * Random.value()
+    let c = turn()
+    let ring = Mathf.Sqrt(1.0f32 - z * z)
+    Vector3.new(ring * c.x, ring * c.y, z)
+}
+pub fn Random.insideUnitSphere() -> Vector3 {
+    let on = Random.onUnitSphere()
+    let radius = std.f64.pow(Random.value().to_f64(), 1.0 / 3.0).to_f32()
+    Vector3.new(radius * on.x, radius * on.y, radius * on.z)
+}
+
+// A quaternion and its opposite are one rotation. Unity gives the one with w >= 0.
+priv fn upper(x: f32, y: f32, z: f32, w: f32) -> Quaternion {
+    if w < 0.0f32 { Quaternion.new(-x, -y, -z, -w) } else { Quaternion.new(x, y, z, w) }
+}
+pub fn Random.rotation() -> Quaternion {
+    let x = 1.0f32 - 2.0f32 * Random.value()
+    let y = 1.0f32 - 2.0f32 * Random.value()
+    let z = 1.0f32 - 2.0f32 * Random.value()
+    let w = 1.0f32 - 2.0f32 * Random.value()
+    upper(x, y, z, w).normalized()
+}
+// Uniform over all rotations (Shoemake).
+pub fn Random.rotationUniform() -> Quaternion {
+    let u = Random.value()
+    let a = turn()
+    let b = turn()
+    let first = Mathf.Sqrt(u)
+    let second = Mathf.Sqrt(1.0f32 - u)
+    upper(first * a.y, first * a.x, second * b.y, second * b.x)
+}
+
+pub fn Random.ColorHSV(hueMin: f32 = 0.0f32, hueMax: f32 = 1.0f32, saturationMin: f32 = 0.0f32, saturationMax: f32 = 1.0f32, valueMin: f32 = 0.0f32, valueMax: f32 = 1.0f32, alphaMin: f32 = 1.0f32, alphaMax: f32 = 1.0f32) -> Color {
+    let h = Mathf.Lerp(hueMin, hueMax, Random.value())
+    let s = Mathf.Lerp(saturationMin, saturationMax, Random.value())
+    let v = Mathf.Lerp(valueMin, valueMax, Random.value())
+    let c = Color.HSVToRGB(h, s, v)
+    c.a = Mathf.Lerp(alphaMin, alphaMax, Random.value())
+    c
+}

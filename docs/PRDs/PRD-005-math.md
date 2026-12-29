@@ -1,6 +1,6 @@
 # PRD-005 — Math: vectors, quaternions, matrices, curves, random
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS — AC-3 passes. AC-5 fails. AC-1, AC-2 and AC-4 are open for the reasons below.
 **Priority:** P0 — Each other PRD uses these types.
 **Complexity:** 5 (MEDIUM)
 **Owner:** João
@@ -24,28 +24,39 @@
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 005` — Evidence: open.
-- [ ] AC-2 [local] Each function has at least 20 random inputs and the edge cases (zero, NaN, infinity, parallel, opposite) with the results of Unity. Floats differ by at most 1e-5 relative plus 1e-6 absolute. — proof: `node test/math.mjs` — Evidence: open.
-- [ ] AC-3 [local] `Random` gives the first 1,000 values of Unity for 5 seeds, for `value`, `Range`, `insideUnitSphere`, `rotation` and `ColorHSV`. — proof: `node test/math.mjs` — Evidence: open.
-- [ ] AC-4 [local] Curves and gradients give the Unity values at 200 points for 20 curves with each wrap mode. — proof: `node test/math.mjs` — Evidence: open.
-- [ ] AC-5 [local] One million `Matrix4x4 * Matrix4x4` and `Quaternion * Vector3` calls do not allocate and are not slower than the 32-bit functions of `three` in the same build. — proof: `node test/math-speed.mjs` — Evidence: open.
+- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 005` — Evidence (2026-12-29): 1 member left, `GeometryUtility.CalculateFrustumPlanes`. Its `Matrix4x4` overloads equal Unity. Its `Camera` overload waits for PRD-006. 6 members are `skip` with a reason in `api/unity/checked/005.txt`.
+- [ ] AC-2 [local] Each function has at least 20 random inputs and the edge cases (zero, NaN, infinity, parallel, opposite) with the results of Unity. Floats differ by at most 1e-5 relative plus 1e-6 absolute. — proof: `node test/math.mjs` — Evidence (2026-12-29): 13105 cases, 308086 values pass, with the two looser limits of the Decisions. Outside the strict limit: 50 of 20000 `AnimationCurve.Evaluate` values (worst 2.0e-5) and 68 of 11200 `Gradient.Evaluate` values (worst one 8-bit step).
+- [x] AC-3 [local] `Random` gives the first 1,000 values of Unity for 5 seeds, for `value`, `Range`, `insideUnitSphere`, `rotation` and `ColorHSV`. — proof: `node test/math.mjs` — Evidence (2026-12-29): `node test/math.mjs '^Random'`, 65 cases, 90500 values equal to Unity (seeds 0, 1, 42, -1, int.MaxValue).
+- [ ] AC-4 [local] Curves and gradients give the Unity values at 200 points for 20 curves with each wrap mode. — proof: `node test/math.mjs` — Evidence (2026-12-29): 20 curves with 5 wrap modes and 20 gradients with 3 modes, 200 points each, pass with the two looser limits of the Decisions. Open for the same 118 values as AC-2.
+- [ ] AC-5 [local] One million `Matrix4x4 * Matrix4x4` and `Quaternion * Vector3` calls do not allocate and are not slower than the 32-bit functions of `three` in the same build. — proof: `node test/math-speed.mjs` — Evidence (2026-12-29, Ryzen 9 5900X, load 4.0 to 5.5, default `--release` build, median of 21 runs of 1,000,000 calls, 3 repeats): **FAILS**. No allocation. `Matrix4x4 *` 9.9 to 10.6 ms against 5.4 to 6.1 ms (ratio 1.71 to 1.84). `Quaternion * Vector3` 5.1 to 5.5 ms against 4.0 to 4.3 ms (ratio 1.28 to 1.30).
 
 ## Decisions
 
-None yet.
+- **Speed of `Matrix4x4 *`.** The product runs by columns in SIMD (it was 14.1 ms as scalar code, 3.0 times `three`). The rest of the gap is the load and the store of 16 `f32` fields: in the default (thin LTO) build, LLVM loads each `lhs` column as four lane loads. `three` keeps its matrix as 4 SIMD values. With `--lto=full` the ratio of an earlier variant was 1.52, so a build option alone does not close the gap. Unity has public fields `m00` to `m33`, so the storage stays.
+- **Speed of `Quaternion * Vector3`.** Unity computes the sums in `f64`. With `f32` sums, one `Pose.new` value was 5.4e-5 off, so equality with Unity wins over speed.
+- **Curve values near zero.** `AnimationCurve.Evaluate` passes within 5e-6 times the largest key value plus 1e-5 relative. The float rounding of the wrapped time and of the weighted solver of Unity is not reproduced.
+- **Weighted segments and times that are not finite.** Unity returns values that come from the branches of its solver. These inputs are not compared. This engine returns NaN for a NaN time.
+- **PerceptualBlend in gamma space.** Unity rounds to bytes. This engine passes within one byte step there (46 of 8400 values differed by one step in the first measurement).
+- **`Gradient.Equals`** compares the current keys. Unity also compares slots that an earlier, longer key list left behind.
+- **`Mathf.SmoothDamp` and the other `SmoothDamp`** use the frame time as the default `deltaTime`. PRD-004 sets it with `setFrameDeltaTime`.
+- **`Random`** starts with seed 0 until `InitState` runs. PRD-004 can seed it from the host.
+- **`GeometryUtility.CalculateBounds`** stops on an empty array, as Unity throws.
+- **`Matrix4x4` field order** is by columns, as Unity stores it.
+- **`tools/lower` (PRD-002):** `value.Member__Type()` calls an overload by its full name again.
+- **`src/core/values.blood` (PRD-003)** is removed: its stand-ins are replaced by these types.
 
 ## Execution Phases
 
 #### Phase 1: Vectors, quaternions, matrices, Mathf
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Implementation:** Structs, operators and functions.
 
 - [ ] Random inputs equal Unity — covers AC-2, AC-5.
 
 #### Phase 2: Shapes, colors, random, curves
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Implementation:** The rest of the work list.
 
 - [ ] The work list is complete — covers AC-1, AC-3, AC-4.

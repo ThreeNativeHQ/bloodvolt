@@ -1,0 +1,261 @@
+// Reads the inputs of a case and writes its results as flat numbers, as test/math/unity/Gen.cs does.
+// In the namespace of the engine, so that the calls use its short names.
+namespace UnityEngine
+
+pub fn mathTestRun(n: u32, move data: Vec<f64>) -> Vec<f64> {
+    let r = In { data }
+    let w: Vec<f64> = Vec.new()
+    call(n, mut r, mut w)
+    w
+}
+
+pub struct In { data: Vec<f64>, at: u64 = 0 }
+
+fn In.d(mut r: In) -> f64 {
+    let v = r.data[r.at]
+    r.at += 1
+    v
+}
+fn In.f(mut r: In) -> f32 { r.d().to_f32() }
+fn In.u(mut r: In) -> f32 { r.f() }
+fn In.t(mut r: In) -> f32 { r.f() }
+fn In.ang(mut r: In) -> f32 { r.f() }
+fn In.p(mut r: In) -> f32 { r.f() }
+fn In.kel(mut r: In) -> f32 { r.f() }
+fn In.i(mut r: In) -> i32 { r.d().to_i32() }
+fn In.ip(mut r: In) -> i32 { r.i() }
+fn In.u16x(mut r: In) -> u16 { r.d().to_u16() }
+fn In.b(mut r: In) -> bool { r.d() != 0.0 }
+fn In.v2(mut r: In) -> Vector2 {
+    let x = r.f()
+    let y = r.f()
+    Vector2.new(x, y)
+}
+fn In.v3(mut r: In) -> Vector3 {
+    let x = r.f()
+    let y = r.f()
+    let z = r.f()
+    Vector3.new(x, y, z)
+}
+fn In.v4(mut r: In) -> Vector4 {
+    let x = r.f()
+    let y = r.f()
+    let z = r.f()
+    let w = r.f()
+    Vector4.new(x, y, z, w)
+}
+fn In.v2i(mut r: In) -> Vector2Int {
+    let x = r.i()
+    let y = r.i()
+    Vector2Int.new(x, y)
+}
+fn In.v3i(mut r: In) -> Vector3Int {
+    let x = r.i()
+    let y = r.i()
+    let z = r.i()
+    Vector3Int.new(x, y, z)
+}
+fn In.q(mut r: In) -> Quaternion {
+    let x = r.f()
+    let y = r.f()
+    let z = r.f()
+    let w = r.f()
+    Quaternion.new(x, y, z, w)
+}
+fn In.m(mut r: In) -> Matrix4x4 {
+    let m = Matrix4x4 {}
+    for i: i32 in 0i32..16i32 { m.set_Item(i, r.f()) }
+    m
+}
+fn In.plane(mut r: In) -> Plane {
+    // Gen.cs records the normal and the distance that the constructor received.
+    let n = r.v3()
+    let d = r.f()
+    Plane { normal: n.normalized(), distance: d }
+}
+fn In.fs(mut r: In) -> Vec<f32> {
+    let count = r.i()
+    let out: Vec<f32> = Vec.new()
+    for i: i32 in 0i32..count { out.push(r.f()) }
+    out
+}
+fn In.r#is(mut r: In) -> Vec<i32> {
+    let count = r.i()
+    let out: Vec<i32> = Vec.new()
+    for i: i32 in 0i32..count { out.push(r.i()) }
+    out
+}
+
+fn In.c(mut r: In) -> Color {
+    let red = r.f()
+    let green = r.f()
+    let blue = r.f()
+    let alpha = r.f()
+    Color.new(red, green, blue, alpha)
+}
+fn In.c32(mut r: In) -> Color32 {
+    let red = r.u16x().to_u8()
+    let green = r.u16x().to_u8()
+    let blue = r.u16x().to_u8()
+    let alpha = r.u16x().to_u8()
+    Color32.new(red, green, blue, alpha)
+}
+fn In.html(mut r: In) -> str {
+    let count = r.i()
+    let out: Vec<u8> = Vec.new()
+    for i: i32 in 0i32..count { out.push(r.u16x().to_u8()) }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+pub trait Put { fn put(v: Self, mut to: Vec<f64>) }
+pub fn emit<T: Put>(mut to: Vec<f64>, v: T) { v.put(mut to) }
+
+impl Put for f32 { fn put(v: f32, mut to: Vec<f64>) { to.push(v.to_f64()) } }
+impl Put for f64 { fn put(v: f64, mut to: Vec<f64>) { to.push(v) } }
+impl Put for i32 { fn put(v: i32, mut to: Vec<f64>) { to.push(v.to_f64()) } }
+impl Put for u32 { fn put(v: u32, mut to: Vec<f64>) { to.push(v.to_f64()) } }
+impl Put for u16 { fn put(v: u16, mut to: Vec<f64>) { to.push(v.to_f64()) } }
+impl Put for u8 { fn put(v: u8, mut to: Vec<f64>) { to.push(v.to_f64()) } }
+impl Put for bool { fn put(v: bool, mut to: Vec<f64>) { to.push(if v { 1.0 } else { 0.0 }) } }
+impl Put for str {
+    fn put(v: str, mut to: Vec<f64>) {
+        to.push(v.len.to_f64())
+        for i: u64 in 0..v.len { to.push(v.byte(i).to_f64()) }
+    }
+}
+impl Put for Vector2 { fn put(v: Vector2, mut to: Vec<f64>) {
+    emit(mut to, v.x)
+    emit(mut to, v.y)
+} }
+impl Put for Vector3 { fn put(v: Vector3, mut to: Vec<f64>) {
+    emit(mut to, v.x)
+    emit(mut to, v.y)
+    emit(mut to, v.z)
+} }
+impl Put for Vector4 { fn put(v: Vector4, mut to: Vec<f64>) {
+    emit(mut to, v.x)
+    emit(mut to, v.y)
+    emit(mut to, v.z)
+    emit(mut to, v.w)
+} }
+impl Put for Vector2Int { fn put(v: Vector2Int, mut to: Vec<f64>) {
+    emit(mut to, v.x)
+    emit(mut to, v.y)
+} }
+impl Put for Vector3Int { fn put(v: Vector3Int, mut to: Vec<f64>) {
+    emit(mut to, v.x)
+    emit(mut to, v.y)
+    emit(mut to, v.z)
+} }
+impl Put for Quaternion { fn put(v: Quaternion, mut to: Vec<f64>) {
+    emit(mut to, v.x)
+    emit(mut to, v.y)
+    emit(mut to, v.z)
+    emit(mut to, v.w)
+} }
+impl Put for Matrix4x4 { fn put(v: Matrix4x4, mut to: Vec<f64>) {
+    for i: i32 in 0i32..16i32 { emit(mut to, v.get_Item(i)) }
+} }
+impl Put for Plane { fn put(v: Plane, mut to: Vec<f64>) {
+    emit(mut to, v.normal)
+    emit(mut to, v.distance)
+} }
+impl Put for Color { fn put(v: Color, mut to: Vec<f64>) {
+    emit(mut to, v.r)
+    emit(mut to, v.g)
+    emit(mut to, v.b)
+    emit(mut to, v.a)
+} }
+impl Put for Color32 { fn put(v: Color32, mut to: Vec<f64>) {
+    emit(mut to, v.r)
+    emit(mut to, v.g)
+    emit(mut to, v.b)
+    emit(mut to, v.a)
+} }
+fn In.bounds(mut r: In) -> Bounds {
+    let center = r.v3()
+    let size = r.v3()
+    Bounds.new(center, size)
+}
+fn In.rect(mut r: In) -> Rect {
+    let x = r.f()
+    let y = r.f()
+    let width = r.f()
+    let height = r.f()
+    Rect.new(x, y, width, height)
+}
+fn In.recti(mut r: In) -> RectInt {
+    let x = r.i()
+    let y = r.i()
+    let width = r.i()
+    let height = r.i()
+    RectInt.new(x, y, width, height)
+}
+fn In.boundsi(mut r: In) -> BoundsInt {
+    let position = r.v3i()
+    let size = r.v3i()
+    BoundsInt.new__Vector3Int_Vector3Int(position, size)
+}
+fn In.ray(mut r: In) -> Ray {
+    let origin = r.v3()
+    let direction = r.v3()
+    Ray.new(origin, direction)
+}
+fn In.ray2(mut r: In) -> Ray2D {
+    let origin = r.v2()
+    let direction = r.v2()
+    Ray2D.new(origin, direction)
+}
+fn In.pose(mut r: In) -> Pose {
+    let position = r.v3()
+    let rotation = r.q()
+    Pose.new(position, rotation)
+}
+fn In.v3s(mut r: In) -> Vec<Vector3> {
+    let count = r.i()
+    let out: Vec<Vector3> = Vec.new()
+    for i: i32 in 0i32..count { out.push(r.v3()) }
+    out
+}
+fn In.v2s(mut r: In) -> Vec<Vector2> {
+    let count = r.i()
+    let out: Vec<Vector2> = Vec.new()
+    for i: i32 in 0i32..count { out.push(r.v2()) }
+    out
+}
+impl Put for Bounds { fn put(v: Bounds, mut to: Vec<f64>) {
+    emit(mut to, v.center)
+    emit(mut to, v.extents)
+} }
+impl Put for BoundsInt { fn put(v: BoundsInt, mut to: Vec<f64>) {
+    emit(mut to, v.position)
+    emit(mut to, v.size)
+} }
+impl Put for Rect { fn put(v: Rect, mut to: Vec<f64>) {
+    emit(mut to, v.x)
+    emit(mut to, v.y)
+    emit(mut to, v.width)
+    emit(mut to, v.height)
+} }
+impl Put for RectInt { fn put(v: RectInt, mut to: Vec<f64>) {
+    emit(mut to, v.x)
+    emit(mut to, v.y)
+    emit(mut to, v.width)
+    emit(mut to, v.height)
+} }
+impl Put for Ray { fn put(v: Ray, mut to: Vec<f64>) {
+    emit(mut to, v.origin)
+    emit(mut to, v.direction())
+} }
+impl Put for Ray2D { fn put(v: Ray2D, mut to: Vec<f64>) {
+    emit(mut to, v.origin)
+    emit(mut to, v.direction())
+} }
+impl Put for Pose { fn put(v: Pose, mut to: Vec<f64>) {
+    emit(mut to, v.position)
+    emit(mut to, v.rotation)
+} }
+pub fn emitList<T: Put>(mut to: Vec<f64>, list: [T]) {
+    to.push(list.len.to_f64())
+    for i: u64 in 0..list.len { emit(mut to, list[i]) }
+}

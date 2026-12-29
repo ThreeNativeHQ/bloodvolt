@@ -1,0 +1,65 @@
+// Vector2Int. Written by hand in the same form as the other one; keep them alike. int arithmetic of C# wraps.
+namespace UnityEngine
+
+@derive(Copy)
+pub struct Vector2Int { x: i32 = 0i32, y: i32 = 0i32 }
+
+pub fn Vector2Int.new(x: i32 = 0i32, y: i32 = 0i32) -> Vector2Int { Vector2Int { x, y } }
+pub fn Vector2Int.zero() -> Vector2Int { Vector2Int { x: 0i32, y: 0i32 } }
+pub fn Vector2Int.one() -> Vector2Int { Vector2Int { x: 1i32, y: 1i32 } }
+pub fn Vector2Int.up() -> Vector2Int { Vector2Int { x: 0i32, y: 1i32 } }
+pub fn Vector2Int.down() -> Vector2Int { Vector2Int { x: 0i32, y: -1i32 } }
+pub fn Vector2Int.left() -> Vector2Int { Vector2Int { x: -1i32, y: 0i32 } }
+pub fn Vector2Int.right() -> Vector2Int { Vector2Int { x: 1i32, y: 0i32 } }
+@overflow(wrap) pub fn Vector2Int.op_Addition(a: Vector2Int, b: Vector2Int) -> Vector2Int { Vector2Int { x: a.x + b.x, y: a.y + b.y } }
+@overflow(wrap) pub fn Vector2Int.op_Subtraction(a: Vector2Int, b: Vector2Int) -> Vector2Int { Vector2Int { x: a.x - b.x, y: a.y - b.y } }
+@overflow(wrap) pub fn Vector2Int.op_UnaryNegation(v: Vector2Int) -> Vector2Int { Vector2Int { x: 0i32 - v.x, y: 0i32 - v.y } }
+@overflow(wrap) pub fn Vector2Int.op_Multiply(a: Vector2Int, b: Vector2Int) -> Vector2Int { Vector2Int { x: a.x * b.x, y: a.y * b.y } }
+@overflow(wrap) pub fn Vector2Int.op_Multiply__Vector2Int_Int32(a: Vector2Int, b: i32) -> Vector2Int { Vector2Int { x: a.x * b, y: a.y * b } }
+@overflow(wrap) pub fn Vector2Int.op_Multiply__Int32_Vector2Int(a: i32, b: Vector2Int) -> Vector2Int { Vector2Int { x: a * b.x, y: a * b.y } }
+pub fn Vector2Int.op_Division(a: Vector2Int, b: i32) -> Vector2Int { Vector2Int { x: a.x / b, y: a.y / b } }
+pub fn Vector2Int.op_Equality(lhs: Vector2Int, rhs: Vector2Int) -> bool { lhs.x == rhs.x && lhs.y == rhs.y }
+pub fn Vector2Int.op_Inequality(lhs: Vector2Int, rhs: Vector2Int) -> bool { !Vector2Int.op_Equality(lhs, rhs) }
+pub fn Vector2Int.Equals(v: Vector2Int, other: Vector2Int) -> bool { Vector2Int.op_Equality(v, other) }
+@overflow(wrap) pub fn Vector2Int.sqrMagnitude(v: Vector2Int) -> i32 { v.x * v.x + v.y * v.y }
+pub fn Vector2Int.magnitude(v: Vector2Int) -> f32 { std.f32.sqrt(v.sqrMagnitude().to_f32()) }
+@overflow(wrap) pub fn Vector2Int.Distance(a: Vector2Int, b: Vector2Int) -> f32 { Vector2Int.op_Subtraction(a, b).magnitude() }
+pub fn Vector2Int.Min(lhs: Vector2Int, rhs: Vector2Int) -> Vector2Int { Vector2Int { x: Mathf.Min__Int32_Int32(lhs.x, rhs.x), y: Mathf.Min__Int32_Int32(lhs.y, rhs.y) } }
+pub fn Vector2Int.Max(lhs: Vector2Int, rhs: Vector2Int) -> Vector2Int { Vector2Int { x: Mathf.Max__Int32_Int32(lhs.x, rhs.x), y: Mathf.Max__Int32_Int32(lhs.y, rhs.y) } }
+@overflow(wrap) pub fn Vector2Int.Scale(a: Vector2Int, b: Vector2Int) -> Vector2Int { Vector2Int { x: a.x * b.x, y: a.y * b.y } }
+pub fn Vector2Int.Scale__Vector2Int(mut v: Vector2Int, scale: Vector2Int) { v = Vector2Int.Scale(v, scale) }
+pub fn Vector2Int.Clamp(mut v: Vector2Int, min: Vector2Int, max: Vector2Int) {
+    v.x = Mathf.Clamp__Int32(v.x, min.x, max.x)
+    v.y = Mathf.Clamp__Int32(v.y, min.y, max.y)
+}
+pub fn Vector2Int.Set(mut v: Vector2Int, x: i32, y: i32) {
+    v.x = x
+    v.y = y
+}
+pub fn Vector2Int.CeilToInt(v: Vector2) -> Vector2Int { Vector2Int { x: Mathf.CeilToInt(v.x), y: Mathf.CeilToInt(v.y) } }
+pub fn Vector2Int.FloorToInt(v: Vector2) -> Vector2Int { Vector2Int { x: Mathf.FloorToInt(v.x), y: Mathf.FloorToInt(v.y) } }
+pub fn Vector2Int.RoundToInt(v: Vector2) -> Vector2Int { Vector2Int { x: Mathf.RoundToInt(v.x), y: Mathf.RoundToInt(v.y) } }
+pub fn Vector2Int.get_Item(v: Vector2Int, index: i32) -> i32 {
+    match index {
+        0 => v.x
+        1 => v.y
+        _ => indexOutOfRange().to_i32()
+    }
+}
+pub fn Vector2Int.set_Item(mut v: Vector2Int, index: i32, value: i32) {
+    match index {
+        0 => { v.x = value }
+        1 => { v.y = value }
+        _ => { let _ = indexOutOfRange() }
+    }
+}
+pub fn Vector2Int.ToString(v: Vector2Int, format: str = "") -> str {
+    let text = "("
+    text.push(formatInt(v.x, format))
+    text.push(", ")
+    text.push(formatInt(v.y, format))
+    text.push(")")
+    text
+}
+pub fn Vector2Int.op_Implicit(v: Vector2Int) -> Vector2 { Vector2 { x: v.x.to_f32(), y: v.y.to_f32() } }
+pub fn Vector2Int.op_Explicit(v: Vector2Int) -> Vector3Int { Vector3Int { x: v.x, y: v.y } }

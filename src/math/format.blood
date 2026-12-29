@@ -1,0 +1,174 @@
+// The number formats of ToString: F, N, E, G and D, with the invariant culture. Unity's runtime rounds a float to
+// seven digits first and then applies the format, so 279883.15625 gives "279883.20".
+namespace UnityEngine
+
+// Seven significant digits of a finite value that is not zero, and the power of ten of the first one.
+priv fn sevenDigits(value: f64) -> (u64, i32) {
+    let x = std.f64.abs(value)
+    let exponent = std.f64.floor(std.f64.log10(x)).to_i32()
+    let scaled = if exponent <= 6i32 { x * std.f64.pow(10.0, (6i32 - exponent).to_f64()) } else { x / std.f64.pow(10.0, (exponent - 6i32).to_f64()) }
+    let digits = std.f64.round(scaled).to_u64()
+    if digits >= 10000000u64 { return (digits / 10u64, exponent + 1i32) }
+    if digits < 1000000u64 { return (std.f64.round(scaled * 10.0).to_u64(), exponent - 1i32) }
+    (digits, exponent)
+}
+
+// The digits of the value as one list, with `point` digits before the decimal point.
+priv struct Decimal { digits: Vec<u8>, point: i32 }
+
+priv fn decimal(value: f64) -> Decimal {
+    let d = Decimal { digits: Vec.new(), point: 1i32 }
+    if value == 0.0 {
+        d.digits.push(0u8)
+        return d
+    }
+    let (seven, exponent) = sevenDigits(value)
+    let rest = seven
+    let scale = 1000000u64
+    while scale > 0u64 {
+        d.digits.push((rest / scale).to_u8())
+        rest = rest % scale
+        scale /= 10u64
+    }
+    while d.digits.len() > 1 && d.digits[d.digits.len() - 1] == 0u8 { d.digits.truncate(d.digits.len() - 1) }
+    d.point = exponent + 1i32
+    d
+}
+
+// The digit at a place counted from the first one. Places outside the list are zero.
+priv fn digit(d: Decimal, at: i32) -> u8 {
+    if at < 0i32 || at.to_u64() >= d.digits.len() { 0u8 } else { d.digits[at.to_u64()] }
+}
+
+// Keeps `count` digits, rounds half away from zero.
+priv fn roundAt(mut d: Decimal, count: i32) {
+    if count >= d.digits.len().to_i32() { return }
+    let up = count >= 0i32 && digit(d, count) >= 5u8
+    d.digits.truncate(if count < 0i32 { 0 } else { count.to_u64() })
+    if !up { return }
+    let i = d.digits.len()
+    while i > 0 {
+        i -= 1
+        if d.digits[i] < 9u8 {
+            d.digits[i] += 1u8
+            return
+        }
+        d.digits[i] = 0u8
+    }
+    let grown: Vec<u8> = Vec.new()
+    grown.push(1u8)
+    for x in d.digits { grown.push(x) }
+    d.digits = grown
+    d.point += 1i32
+}
+
+priv fn pushDigit(mut text: str, value: u8) { text.push_byte(48u8 + value) }
+
+priv fn fixed(value: f64, decimals: i32, groups: bool) -> str {
+    let d = decimal(value)
+    roundAt(mut d, d.point + decimals)
+    let zero = true
+    for x in d.digits { if x != 0u8 { zero = false } }
+    let text = ""
+    if value < 0.0 && !zero { text.push("-") }
+    if d.point <= 0i32 { text.push("0") }
+    for i: i32 in 0i32..d.point {
+        if groups && i != 0i32 && (d.point - i) % 3i32 == 0i32 { text.push(",") }
+        pushDigit(mut text, digit(d, i))
+    }
+    if decimals > 0i32 {
+        text.push(".")
+        for i: i32 in d.point..d.point + decimals { pushDigit(mut text, digit(d, i)) }
+    }
+    text
+}
+
+priv fn exponentText(mut text: str, exponent: i32, width: i32) {
+    text.push(if exponent < 0i32 { "E-" } else { "E+" })
+    let value = if exponent < 0i32 { 0i32 - exponent } else { exponent }
+    if width > 2i32 || value >= 100i32 { pushDigit(mut text, (value / 100i32 % 10i32).to_u8()) }
+    pushDigit(mut text, (value / 10i32 % 10i32).to_u8())
+    pushDigit(mut text, (value % 10i32).to_u8())
+}
+
+priv fn scientific(value: f64, decimals: i32) -> str {
+    let d = decimal(value)
+    roundAt(mut d, decimals + 1i32)
+    let text = ""
+    if value < 0.0 { text.push("-") }
+    pushDigit(mut text, digit(d, 0i32))
+    if decimals > 0i32 {
+        text.push(".")
+        for i: i32 in 1i32..decimals + 1i32 { pushDigit(mut text, digit(d, i)) }
+    }
+    exponentText(mut text, if value == 0.0 { 0i32 } else { d.point - 1i32 }, 3i32)
+    text
+}
+
+priv fn general(value: f64, precision: i32) -> str {
+    let d = decimal(value)
+    roundAt(mut d, precision)
+    let exponent = if value == 0.0 { 0i32 } else { d.point - 1i32 }
+    let count = d.digits.len().to_i32()
+    while count > 1i32 && digit(d, count - 1i32) == 0u8 { count -= 1i32 }
+    let text = ""
+    if value < 0.0 { text.push("-") }
+    if exponent < -5i32 || exponent >= precision {
+        pushDigit(mut text, digit(d, 0i32))
+        if count > 1i32 {
+            text.push(".")
+            for i: i32 in 1i32..count { pushDigit(mut text, digit(d, i)) }
+        }
+        exponentText(mut text, exponent, 2i32)
+        return text
+    }
+    if exponent < 0i32 {
+        text.push("0.")
+        for i: i32 in exponent..-1i32 { pushDigit(mut text, 0u8) }
+        for i: i32 in 0i32..count { pushDigit(mut text, digit(d, i)) }
+        return text
+    }
+    for i: i32 in 0i32..d.point { pushDigit(mut text, digit(d, i)) }
+    if count > d.point {
+        text.push(".")
+        for i: i32 in d.point..count { pushDigit(mut text, digit(d, i)) }
+    }
+    text
+}
+
+// The precision after the letter of a format, or `missing` when there is none.
+priv fn precision(format: str, missing: i32) -> i32 {
+    let value = 0i32
+    if format.len < 2 { return missing }
+    for i: u64 in 1..format.len {
+        let b = format.byte(i)
+        if b < '0' || b > '9' { return missing }
+        value = value * 10i32 + (b - '0').to_i32()
+    }
+    value
+}
+
+priv fn formatNumber(value: f32, format: str) -> str {
+    if std.f32.is_nan(value) { return "NaN" }
+    if std.f32.is_infinite(value) { return if value > 0.0f32 { "Infinity" } else { "-Infinity" } }
+    let x = value.to_f64()
+    let letter = if format.len == 0 { 'G' } else { format.byte(0) }
+    if letter == 'F' || letter == 'f' { fixed(x, precision(format, 2i32), false) }
+    else if letter == 'N' || letter == 'n' { fixed(x, precision(format, 2i32), true) }
+    else if letter == 'E' || letter == 'e' { scientific(x, precision(format, 6i32)) }
+    else { general(x, precision(format, 7i32)) }
+}
+
+priv fn formatInt(value: i32, format: str) -> str {
+    if format.len != 0 && (format.byte(0) == 'D' || format.byte(0) == 'd') {
+        let width = precision(format, 0i32)
+        let size = if value < 0i32 { 0i64 - value.to_i64() } else { value.to_i64() }
+        let digits = "$size"
+        let text = if value < 0i32 { "-" } else { "" }
+        for i: i32 in digits.len.to_i32()..width { text.push("0") }
+        text.push(digits)
+        return text
+    }
+    if format.len != 0 && format.byte(0) != 'G' && format.byte(0) != 'g' { return formatNumber(value.to_f32(), format) }
+    "$value"
+}

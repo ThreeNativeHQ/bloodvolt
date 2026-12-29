@@ -1,0 +1,448 @@
+// Bounds, BoundsInt, BoundingSphere, Rect, RectInt, RangeInt, RectOffset, Ray, Ray2D and Pose.
+namespace UnityEngine
+
+// ---------- Bounds ----------
+@derive(Copy)
+pub struct Bounds { center: Vector3 = Vector3 {}, extents: Vector3 = Vector3 {} }
+pub fn Bounds.new(center: Vector3, size: Vector3) -> Bounds { Bounds { center, extents: Vector3.op_Multiply(size, 0.5f32) } }
+pub fn Bounds.size(b: Bounds) -> Vector3 { Vector3.op_Multiply(b.extents, 2.0f32) }
+pub fn Bounds.setSize(mut b: Bounds, value: Vector3) { b.extents = Vector3.op_Multiply(value, 0.5f32) }
+pub fn Bounds.min(b: Bounds) -> Vector3 { Vector3.op_Subtraction(b.center, b.extents) }
+pub fn Bounds.max(b: Bounds) -> Vector3 { Vector3.op_Addition(b.center, b.extents) }
+pub fn Bounds.setMin(mut b: Bounds, value: Vector3) { b.SetMinMax(value, b.max()) }
+pub fn Bounds.setMax(mut b: Bounds, value: Vector3) { b.SetMinMax(b.min(), value) }
+pub fn Bounds.SetMinMax(mut b: Bounds, min: Vector3, max: Vector3) {
+    b.extents = Vector3.op_Multiply(Vector3.op_Subtraction(max, min), 0.5f32)
+    b.center = Vector3.op_Addition(min, b.extents)
+}
+pub fn Bounds.Encapsulate(mut b: Bounds, point: Vector3) { b.SetMinMax(Vector3.Min(b.min(), point), Vector3.Max(b.max(), point)) }
+pub fn Bounds.Encapsulate__Bounds(mut b: Bounds, bounds: Bounds) {
+    b.Encapsulate(bounds.min())
+    b.Encapsulate(bounds.max())
+}
+pub fn Bounds.Expand(mut b: Bounds, amount: f32) { b.Expand__Vector3(Vector3.new(amount, amount, amount)) }
+pub fn Bounds.Expand__Vector3(mut b: Bounds, amount: Vector3) { b.extents = Vector3.op_Addition(b.extents, Vector3.op_Multiply(amount, 0.5f32)) }
+// Negated, so that NaN counts as inside, as in Unity.
+pub fn Bounds.Contains(b: Bounds, point: Vector3) -> bool {
+    let low = b.min()
+    let high = b.max()
+    !(point.x < low.x || point.x > high.x || point.y < low.y || point.y > high.y || point.z < low.z || point.z > high.z)
+}
+pub fn Bounds.ClosestPoint(b: Bounds, point: Vector3) -> Vector3 {
+    Vector3.new(
+        b.center.x + Mathf.Clamp(point.x - b.center.x, -b.extents.x, b.extents.x)
+        b.center.y + Mathf.Clamp(point.y - b.center.y, -b.extents.y, b.extents.y)
+        b.center.z + Mathf.Clamp(point.z - b.center.z, -b.extents.z, b.extents.z))
+}
+// Each axis counts how far |point - center| is beyond the extent. Written with Max, so that negative, infinite
+// and NaN values give what Unity gives.
+priv fn outside(value: f32, center: f32, extent: f32) -> f32 { Mathf.Max(std.f32.abs(value - center), extent) - extent }
+pub fn Bounds.SqrDistance(b: Bounds, point: Vector3) -> f32 {
+    Vector3.new(outside(point.x, b.center.x, b.extents.x), outside(point.y, b.center.y, b.extents.y), outside(point.z, b.center.z, b.extents.z)).sqrMagnitude()
+}
+pub fn Bounds.Intersects(b: Bounds, bounds: Bounds) -> bool {
+    let a = b.min()
+    let c = b.max()
+    let low = bounds.min()
+    let high = bounds.max()
+    a.x <= high.x && c.x >= low.x && a.y <= high.y && c.y >= low.y && a.z <= high.z && c.z >= low.z
+}
+pub fn Bounds.IntersectRay(b: Bounds, ray: Ray) -> bool {
+    let distance = 0.0f32
+    b.IntersectRay__Ray_Single(ray, mut distance)
+}
+// The slab test. The distance is negative when the ray starts inside.
+pub fn Bounds.IntersectRay__Ray_Single(b: Bounds, ray: Ray, mut distance: f32) -> bool {
+    let low = b.min()
+    let high = b.max()
+    let near = -std.f32.INFINITY
+    let far = std.f32.INFINITY
+    distance = 0.0f32
+    for axis: i32 in 0i32..3i32 {
+        let origin = ray.origin.get_Item(axis)
+        let inverse = 1.0f32 / ray.direction().get_Item(axis)
+        let first = (low.get_Item(axis) - origin) * inverse
+        let second = (high.get_Item(axis) - origin) * inverse
+        let enter = if first < second { first } else { second }
+        let leave = if first < second { second } else { first }
+        if enter > near { near = enter }
+        if leave < far { far = leave }
+    }
+    if near > far || far < 0.0f32 { return false }
+    distance = near
+    true
+}
+pub fn Bounds.op_Equality(lhs: Bounds, rhs: Bounds) -> bool { Vector3.op_Equality(lhs.center, rhs.center) && Vector3.op_Equality(lhs.extents, rhs.extents) }
+pub fn Bounds.op_Inequality(lhs: Bounds, rhs: Bounds) -> bool { !Bounds.op_Equality(lhs, rhs) }
+pub fn Bounds.Equals(b: Bounds, other: Bounds) -> bool { b.center.Equals(other.center) && b.extents.Equals(other.extents) }
+pub fn Bounds.ToString(b: Bounds, format: str = "F2") -> str { "Center: ${b.center.ToString(format)}, Extents: ${b.extents.ToString(format)}" }
+
+// ---------- BoundsInt ----------
+@derive(Copy)
+pub struct BoundsInt { position: Vector3Int = Vector3Int {}, size: Vector3Int = Vector3Int {} }
+pub fn BoundsInt.new(xMin: i32, yMin: i32, zMin: i32, sizeX: i32, sizeY: i32, sizeZ: i32) -> BoundsInt {
+    BoundsInt { position: Vector3Int.new(xMin, yMin, zMin), size: Vector3Int.new(sizeX, sizeY, sizeZ) }
+}
+pub fn BoundsInt.new__Vector3Int_Vector3Int(position: Vector3Int, size: Vector3Int) -> BoundsInt { BoundsInt { position, size } }
+pub fn BoundsInt.x(b: BoundsInt) -> i32 { b.position.x }
+pub fn BoundsInt.y(b: BoundsInt) -> i32 { b.position.y }
+pub fn BoundsInt.z(b: BoundsInt) -> i32 { b.position.z }
+pub fn BoundsInt.setX(mut b: BoundsInt, value: i32) { b.position.x = value }
+pub fn BoundsInt.setY(mut b: BoundsInt, value: i32) { b.position.y = value }
+pub fn BoundsInt.setZ(mut b: BoundsInt, value: i32) { b.position.z = value }
+@overflow(wrap)
+priv fn low(start: i32, size: i32) -> i32 { Mathf.Min__Int32_Int32(start, start + size) }
+@overflow(wrap)
+priv fn high(start: i32, size: i32) -> i32 { Mathf.Max__Int32_Int32(start, start + size) }
+pub fn BoundsInt.xMin(b: BoundsInt) -> i32 { low(b.position.x, b.size.x) }
+pub fn BoundsInt.yMin(b: BoundsInt) -> i32 { low(b.position.y, b.size.y) }
+pub fn BoundsInt.zMin(b: BoundsInt) -> i32 { low(b.position.z, b.size.z) }
+pub fn BoundsInt.xMax(b: BoundsInt) -> i32 { high(b.position.x, b.size.x) }
+pub fn BoundsInt.yMax(b: BoundsInt) -> i32 { high(b.position.y, b.size.y) }
+pub fn BoundsInt.zMax(b: BoundsInt) -> i32 { high(b.position.z, b.size.z) }
+// Setting one end keeps the other end.
+@overflow(wrap)
+pub fn BoundsInt.setXMin(mut b: BoundsInt, value: i32) {
+    let end = b.xMax()
+    b.position.x = value
+    b.size.x = end - value
+}
+@overflow(wrap)
+pub fn BoundsInt.setYMin(mut b: BoundsInt, value: i32) {
+    let end = b.yMax()
+    b.position.y = value
+    b.size.y = end - value
+}
+@overflow(wrap)
+pub fn BoundsInt.setZMin(mut b: BoundsInt, value: i32) {
+    let end = b.zMax()
+    b.position.z = value
+    b.size.z = end - value
+}
+@overflow(wrap)
+pub fn BoundsInt.setXMax(mut b: BoundsInt, value: i32) { b.size.x = value - b.position.x }
+@overflow(wrap)
+pub fn BoundsInt.setYMax(mut b: BoundsInt, value: i32) { b.size.y = value - b.position.y }
+@overflow(wrap)
+pub fn BoundsInt.setZMax(mut b: BoundsInt, value: i32) { b.size.z = value - b.position.z }
+pub fn BoundsInt.min(b: BoundsInt) -> Vector3Int { Vector3Int.new(b.xMin(), b.yMin(), b.zMin()) }
+pub fn BoundsInt.max(b: BoundsInt) -> Vector3Int { Vector3Int.new(b.xMax(), b.yMax(), b.zMax()) }
+pub fn BoundsInt.setMin(mut b: BoundsInt, value: Vector3Int) {
+    b.setXMin(value.x)
+    b.setYMin(value.y)
+    b.setZMin(value.z)
+}
+pub fn BoundsInt.setMax(mut b: BoundsInt, value: Vector3Int) {
+    b.setXMax(value.x)
+    b.setYMax(value.y)
+    b.setZMax(value.z)
+}
+pub fn BoundsInt.center(b: BoundsInt) -> Vector3 {
+    Vector3.new(b.position.x.to_f32() + b.size.x.to_f32() / 2.0f32, b.position.y.to_f32() + b.size.y.to_f32() / 2.0f32, b.position.z.to_f32() + b.size.z.to_f32() / 2.0f32)
+}
+pub fn BoundsInt.SetMinMax(mut b: BoundsInt, minPosition: Vector3Int, maxPosition: Vector3Int) {
+    b.setMin(minPosition)
+    b.setMax(maxPosition)
+}
+pub fn BoundsInt.Contains(b: BoundsInt, position: Vector3Int) -> bool {
+    position.x >= b.xMin() && position.y >= b.yMin() && position.z >= b.zMin() && position.x < b.xMax() && position.y < b.yMax() && position.z < b.zMax()
+}
+@overflow(wrap)
+pub fn BoundsInt.ClampToBounds(mut b: BoundsInt, bounds: BoundsInt) {
+    b.position = Vector3Int.new(
+        Mathf.Max__Int32_Int32(Mathf.Min__Int32_Int32(bounds.xMax(), b.position.x), bounds.xMin())
+        Mathf.Max__Int32_Int32(Mathf.Min__Int32_Int32(bounds.yMax(), b.position.y), bounds.yMin())
+        Mathf.Max__Int32_Int32(Mathf.Min__Int32_Int32(bounds.zMax(), b.position.z), bounds.zMin()))
+    b.size = Vector3Int.new(
+        Mathf.Min__Int32_Int32(bounds.xMax() - b.position.x, b.size.x)
+        Mathf.Min__Int32_Int32(bounds.yMax() - b.position.y, b.size.y)
+        Mathf.Min__Int32_Int32(bounds.zMax() - b.position.z, b.size.z))
+}
+pub fn BoundsInt.op_Equality(lhs: BoundsInt, rhs: BoundsInt) -> bool { Vector3Int.op_Equality(lhs.position, rhs.position) && Vector3Int.op_Equality(lhs.size, rhs.size) }
+pub fn BoundsInt.op_Inequality(lhs: BoundsInt, rhs: BoundsInt) -> bool { !BoundsInt.op_Equality(lhs, rhs) }
+pub fn BoundsInt.Equals(b: BoundsInt, other: BoundsInt) -> bool { BoundsInt.op_Equality(b, other) }
+pub fn BoundsInt.ToString(b: BoundsInt, format: str = "G") -> str { "Position: ${b.position.ToString(format)}, Size: ${b.size.ToString(format)}" }
+
+// Walks the positions with x fastest, then y, then z. No allocation.
+@derive(Copy)
+pub struct BoundsInt_PositionEnumerator { min: Vector3Int = Vector3Int {}, max: Vector3Int = Vector3Int {}, current: Vector3Int = Vector3Int {}, started: bool = false }
+pub fn BoundsInt.allPositionsWithin(b: BoundsInt) -> BoundsInt_PositionEnumerator { BoundsInt_PositionEnumerator { min: b.min(), max: b.max() } }
+pub fn BoundsInt_PositionEnumerator.Current(e: BoundsInt_PositionEnumerator) -> Vector3Int { e.current }
+pub fn BoundsInt_PositionEnumerator.MoveNext(mut e: BoundsInt_PositionEnumerator) -> bool {
+    if !e.started {
+        e.started = true
+        e.current = e.min
+        return e.min.x < e.max.x && e.min.y < e.max.y && e.min.z < e.max.z
+    }
+    if e.current.z >= e.max.z { return false }
+    e.current.x = e.current.x + 1i32
+    if e.current.x >= e.max.x {
+        e.current.x = e.min.x
+        e.current.y = e.current.y + 1i32
+        if e.current.y >= e.max.y {
+            e.current.y = e.min.y
+            e.current.z = e.current.z + 1i32
+        }
+    }
+    e.current.z < e.max.z
+}
+
+// ---------- BoundingSphere ----------
+@derive(Copy)
+pub struct BoundingSphere { position: Vector3 = Vector3 {}, radius: f32 = 0.0f32 }
+pub fn BoundingSphere.new(pos: Vector3, rad: f32) -> BoundingSphere { BoundingSphere { position: pos, radius: rad } }
+pub fn BoundingSphere.new__Vector4(packedSphere: Vector4) -> BoundingSphere {
+    BoundingSphere { position: Vector3.new(packedSphere.x, packedSphere.y, packedSphere.z), radius: packedSphere.w }
+}
+
+// ---------- Rect ----------
+@derive(Copy)
+pub struct Rect { x: f32 = 0.0f32, y: f32 = 0.0f32, width: f32 = 0.0f32, height: f32 = 0.0f32 }
+pub fn Rect.new(x: f32, y: f32, width: f32, height: f32) -> Rect { Rect { x, y, width, height } }
+pub fn Rect.new__Vector2_Vector2(position: Vector2, size: Vector2) -> Rect { Rect { x: position.x, y: position.y, width: size.x, height: size.y } }
+pub fn Rect.new__Rect(source: Rect) -> Rect { source }
+pub fn Rect.zero() -> Rect { Rect {} }
+pub fn Rect.MinMaxRect(xmin: f32, ymin: f32, xmax: f32, ymax: f32) -> Rect { Rect { x: xmin, y: ymin, width: xmax - xmin, height: ymax - ymin } }
+pub fn Rect.Set(mut r: Rect, x: f32, y: f32, width: f32, height: f32) { r = Rect { x, y, width, height } }
+pub fn Rect.position(r: Rect) -> Vector2 { Vector2.new(r.x, r.y) }
+pub fn Rect.setPosition(mut r: Rect, value: Vector2) {
+    r.x = value.x
+    r.y = value.y
+}
+pub fn Rect.size(r: Rect) -> Vector2 { Vector2.new(r.width, r.height) }
+pub fn Rect.setSize(mut r: Rect, value: Vector2) {
+    r.width = value.x
+    r.height = value.y
+}
+pub fn Rect.center(r: Rect) -> Vector2 { Vector2.new(r.x + r.width / 2.0f32, r.y + r.height / 2.0f32) }
+pub fn Rect.setCenter(mut r: Rect, value: Vector2) {
+    r.x = value.x - r.width / 2.0f32
+    r.y = value.y - r.height / 2.0f32
+}
+pub fn Rect.xMin(r: Rect) -> f32 { r.x }
+pub fn Rect.yMin(r: Rect) -> f32 { r.y }
+pub fn Rect.xMax(r: Rect) -> f32 { r.width + r.x }
+pub fn Rect.yMax(r: Rect) -> f32 { r.height + r.y }
+pub fn Rect.setXMin(mut r: Rect, value: f32) {
+    let end = r.xMax()
+    r.x = value
+    r.width = end - r.x
+}
+pub fn Rect.setYMin(mut r: Rect, value: f32) {
+    let end = r.yMax()
+    r.y = value
+    r.height = end - r.y
+}
+pub fn Rect.setXMax(mut r: Rect, value: f32) { r.width = value - r.x }
+pub fn Rect.setYMax(mut r: Rect, value: f32) { r.height = value - r.y }
+pub fn Rect.min(r: Rect) -> Vector2 { Vector2.new(r.x, r.y) }
+pub fn Rect.max(r: Rect) -> Vector2 { Vector2.new(r.xMax(), r.yMax()) }
+pub fn Rect.setMin(mut r: Rect, value: Vector2) {
+    r.setXMin(value.x)
+    r.setYMin(value.y)
+}
+pub fn Rect.setMax(mut r: Rect, value: Vector2) {
+    r.setXMax(value.x)
+    r.setYMax(value.y)
+}
+// The low edge is inside, the high edge is not. With allowInverse, a negative size swaps the two.
+pub fn Rect.Contains(r: Rect, point: Vector2) -> bool { point.x >= r.xMin() && point.x < r.xMax() && point.y >= r.yMin() && point.y < r.yMax() }
+priv fn within(value: f32, start: f32, end: f32, size: f32, allowInverse: bool) -> bool {
+    if allowInverse && size < 0.0f32 { value <= start && value > end } else { value >= start && value < end }
+}
+pub fn Rect.Contains__Vector3(r: Rect, point: Vector3, allowInverse: bool = false) -> bool {
+    within(point.x, r.xMin(), r.xMax(), r.width, allowInverse) && within(point.y, r.yMin(), r.yMax(), r.height, allowInverse)
+}
+priv fn ordered(r: Rect) -> Rect {
+    let out = r
+    if out.width < 0.0f32 { out = Rect.MinMaxRect(out.xMax(), out.yMin(), out.xMin(), out.yMax()) }
+    if out.height < 0.0f32 { out = Rect.MinMaxRect(out.xMin(), out.yMax(), out.xMax(), out.yMin()) }
+    out
+}
+pub fn Rect.Overlaps(r: Rect, other: Rect, allowInverse: bool = false) -> bool {
+    let a = if allowInverse { ordered(r) } else { r }
+    let b = if allowInverse { ordered(other) } else { other }
+    b.xMax() > a.xMin() && b.xMin() < a.xMax() && b.yMax() > a.yMin() && b.yMin() < a.yMax()
+}
+pub fn Rect.NormalizedToPoint(rectangle: Rect, normalizedRectCoordinates: Vector2) -> Vector2 {
+    Vector2.new(Mathf.Lerp(rectangle.x, rectangle.xMax(), normalizedRectCoordinates.x), Mathf.Lerp(rectangle.y, rectangle.yMax(), normalizedRectCoordinates.y))
+}
+pub fn Rect.PointToNormalized(rectangle: Rect, point: Vector2) -> Vector2 {
+    Vector2.new(Mathf.InverseLerp(rectangle.x, rectangle.xMax(), point.x), Mathf.InverseLerp(rectangle.y, rectangle.yMax(), point.y))
+}
+pub fn Rect.op_Equality(lhs: Rect, rhs: Rect) -> bool { lhs.x == rhs.x && lhs.y == rhs.y && lhs.width == rhs.width && lhs.height == rhs.height }
+pub fn Rect.op_Inequality(lhs: Rect, rhs: Rect) -> bool { !Rect.op_Equality(lhs, rhs) }
+pub fn Rect.Equals(r: Rect, other: Rect) -> bool { equalFloat(r.x, other.x) && equalFloat(r.y, other.y) && equalFloat(r.width, other.width) && equalFloat(r.height, other.height) }
+pub fn Rect.ToString(r: Rect, format: str = "F2") -> str {
+    "(x:${formatNumber(r.x, format)}, y:${formatNumber(r.y, format)}, width:${formatNumber(r.width, format)}, height:${formatNumber(r.height, format)})"
+}
+
+// ---------- RectInt ----------
+@derive(Copy)
+pub struct RectInt { x: i32 = 0i32, y: i32 = 0i32, width: i32 = 0i32, height: i32 = 0i32 }
+pub fn RectInt.new(xMin: i32, yMin: i32, width: i32, height: i32) -> RectInt { RectInt { x: xMin, y: yMin, width, height } }
+pub fn RectInt.new__Vector2Int_Vector2Int(position: Vector2Int, size: Vector2Int) -> RectInt { RectInt { x: position.x, y: position.y, width: size.x, height: size.y } }
+pub fn RectInt.zero() -> RectInt { RectInt {} }
+pub fn RectInt.position(r: RectInt) -> Vector2Int { Vector2Int.new(r.x, r.y) }
+pub fn RectInt.setPosition(mut r: RectInt, value: Vector2Int) {
+    r.x = value.x
+    r.y = value.y
+}
+pub fn RectInt.size(r: RectInt) -> Vector2Int { Vector2Int.new(r.width, r.height) }
+pub fn RectInt.setSize(mut r: RectInt, value: Vector2Int) {
+    r.width = value.x
+    r.height = value.y
+}
+pub fn RectInt.center(r: RectInt) -> Vector2 { Vector2.new(r.x.to_f32() + r.width.to_f32() / 2.0f32, r.y.to_f32() + r.height.to_f32() / 2.0f32) }
+pub fn RectInt.xMin(r: RectInt) -> i32 { low(r.x, r.width) }
+pub fn RectInt.yMin(r: RectInt) -> i32 { low(r.y, r.height) }
+pub fn RectInt.xMax(r: RectInt) -> i32 { high(r.x, r.width) }
+pub fn RectInt.yMax(r: RectInt) -> i32 { high(r.y, r.height) }
+@overflow(wrap)
+pub fn RectInt.setXMin(mut r: RectInt, value: i32) {
+    let end = r.xMax()
+    r.x = value
+    r.width = end - value
+}
+@overflow(wrap)
+pub fn RectInt.setYMin(mut r: RectInt, value: i32) {
+    let end = r.yMax()
+    r.y = value
+    r.height = end - value
+}
+@overflow(wrap)
+pub fn RectInt.setXMax(mut r: RectInt, value: i32) { r.width = value - r.x }
+@overflow(wrap)
+pub fn RectInt.setYMax(mut r: RectInt, value: i32) { r.height = value - r.y }
+pub fn RectInt.min(r: RectInt) -> Vector2Int { Vector2Int.new(r.xMin(), r.yMin()) }
+pub fn RectInt.max(r: RectInt) -> Vector2Int { Vector2Int.new(r.xMax(), r.yMax()) }
+pub fn RectInt.setMin(mut r: RectInt, value: Vector2Int) {
+    r.setXMin(value.x)
+    r.setYMin(value.y)
+}
+pub fn RectInt.setMax(mut r: RectInt, value: Vector2Int) {
+    r.setXMax(value.x)
+    r.setYMax(value.y)
+}
+pub fn RectInt.SetMinMax(mut r: RectInt, minPosition: Vector2Int, maxPosition: Vector2Int) {
+    r.setMin(minPosition)
+    r.setMax(maxPosition)
+}
+pub fn RectInt.Contains(r: RectInt, position: Vector2Int) -> bool { position.x >= r.xMin() && position.y >= r.yMin() && position.x < r.xMax() && position.y < r.yMax() }
+pub fn RectInt.Overlaps(r: RectInt, other: RectInt) -> bool { other.xMin() < r.xMax() && other.xMax() > r.xMin() && other.yMin() < r.yMax() && other.yMax() > r.yMin() }
+@overflow(wrap)
+pub fn RectInt.ClampToBounds(mut r: RectInt, bounds: RectInt) {
+    r.x = Mathf.Max__Int32_Int32(Mathf.Min__Int32_Int32(bounds.xMax(), r.x), bounds.xMin())
+    r.y = Mathf.Max__Int32_Int32(Mathf.Min__Int32_Int32(bounds.yMax(), r.y), bounds.yMin())
+    r.width = Mathf.Min__Int32_Int32(bounds.xMax() - r.x, r.width)
+    r.height = Mathf.Min__Int32_Int32(bounds.yMax() - r.y, r.height)
+}
+pub fn RectInt.op_Equality(lhs: RectInt, rhs: RectInt) -> bool { lhs.x == rhs.x && lhs.y == rhs.y && lhs.width == rhs.width && lhs.height == rhs.height }
+pub fn RectInt.op_Inequality(lhs: RectInt, rhs: RectInt) -> bool { !RectInt.op_Equality(lhs, rhs) }
+pub fn RectInt.Equals(r: RectInt, other: RectInt) -> bool { RectInt.op_Equality(r, other) }
+pub fn RectInt.ToString(r: RectInt, format: str = "G") -> str {
+    "(x:${formatInt(r.x, format)}, y:${formatInt(r.y, format)}, width:${formatInt(r.width, format)}, height:${formatInt(r.height, format)})"
+}
+
+@derive(Copy)
+pub struct RectInt_PositionEnumerator { min: Vector2Int = Vector2Int {}, max: Vector2Int = Vector2Int {}, current: Vector2Int = Vector2Int {}, started: bool = false }
+pub fn RectInt.allPositionsWithin(r: RectInt) -> RectInt_PositionEnumerator { RectInt_PositionEnumerator { min: r.min(), max: r.max() } }
+pub fn RectInt_PositionEnumerator.Current(e: RectInt_PositionEnumerator) -> Vector2Int { e.current }
+pub fn RectInt_PositionEnumerator.MoveNext(mut e: RectInt_PositionEnumerator) -> bool {
+    if !e.started {
+        e.started = true
+        e.current = e.min
+        return e.min.x < e.max.x && e.min.y < e.max.y
+    }
+    if e.current.y >= e.max.y { return false }
+    e.current.x = e.current.x + 1i32
+    if e.current.x >= e.max.x {
+        e.current.x = e.min.x
+        e.current.y = e.current.y + 1i32
+    }
+    e.current.y < e.max.y
+}
+
+// ---------- RangeInt ----------
+@derive(Copy)
+pub struct RangeInt { start: i32 = 0i32, length: i32 = 0i32 }
+pub fn RangeInt.new(start: i32, length: i32) -> RangeInt { RangeInt { start, length } }
+@overflow(wrap)
+pub fn RangeInt.end(r: RangeInt) -> i32 { r.start + r.length }
+
+// ---------- RectOffset ----------
+// A class in Unity, so a Copy handle to one shared value.
+@derive(Copy)
+priv struct Sides { left: i32 = 0i32, right: i32 = 0i32, top: i32 = 0i32, bottom: i32 = 0i32 }
+@derive(Copy)
+pub struct RectOffset { priv sides: std.web.Ref<Sides> }
+pub fn RectOffset.new(left: i32 = 0i32, right: i32 = 0i32, top: i32 = 0i32, bottom: i32 = 0i32) -> RectOffset {
+    RectOffset { sides: std.web.Ref.new(Sides { left, right, top, bottom }) }
+}
+pub fn RectOffset.left(o: RectOffset) -> i32 { o.sides.edit { s => s.left } }
+pub fn RectOffset.right(o: RectOffset) -> i32 { o.sides.edit { s => s.right } }
+pub fn RectOffset.top(o: RectOffset) -> i32 { o.sides.edit { s => s.top } }
+pub fn RectOffset.bottom(o: RectOffset) -> i32 { o.sides.edit { s => s.bottom } }
+pub fn RectOffset.setLeft(o: RectOffset, value: i32) { o.sides.edit { s => s.left = value } }
+pub fn RectOffset.setRight(o: RectOffset, value: i32) { o.sides.edit { s => s.right = value } }
+pub fn RectOffset.setTop(o: RectOffset, value: i32) { o.sides.edit { s => s.top = value } }
+pub fn RectOffset.setBottom(o: RectOffset, value: i32) { o.sides.edit { s => s.bottom = value } }
+@overflow(wrap)
+pub fn RectOffset.horizontal(o: RectOffset) -> i32 { o.left() + o.right() }
+@overflow(wrap)
+pub fn RectOffset.vertical(o: RectOffset) -> i32 { o.top() + o.bottom() }
+pub fn RectOffset.Add(o: RectOffset, rect: Rect) -> Rect {
+    Rect { x: rect.x - o.left().to_f32(), y: rect.y - o.top().to_f32(), width: rect.width + o.horizontal().to_f32(), height: rect.height + o.vertical().to_f32() }
+}
+pub fn RectOffset.Remove(o: RectOffset, rect: Rect) -> Rect {
+    Rect { x: rect.x + o.left().to_f32(), y: rect.y + o.top().to_f32(), width: rect.width - o.horizontal().to_f32(), height: rect.height - o.vertical().to_f32() }
+}
+pub fn RectOffset.ToString(o: RectOffset, format: str = "G") -> str {
+    "RectOffset (l:${formatInt(o.left(), format)} r:${formatInt(o.right(), format)} t:${formatInt(o.top(), format)} b:${formatInt(o.bottom(), format)})"
+}
+
+// ---------- Ray ----------
+@derive(Copy)
+pub struct Ray { origin: Vector3 = Vector3 {}, priv ahead: Vector3 = Vector3 {} }
+pub fn Ray.new(origin: Vector3, direction: Vector3) -> Ray { Ray { origin, ahead: direction.normalized() } }
+pub fn Ray.direction(r: Ray) -> Vector3 { r.ahead }
+pub fn Ray.setDirection(mut r: Ray, value: Vector3) { r.ahead = value.normalized() }
+pub fn Ray.GetPoint(r: Ray, distance: f32) -> Vector3 { Vector3.op_Addition(r.origin, Vector3.op_Multiply(r.ahead, distance)) }
+pub fn Ray.ToString(r: Ray, format: str = "F2") -> str { "Origin: ${r.origin.ToString(format)}, Dir: ${r.ahead.ToString(format)}" }
+
+@derive(Copy)
+pub struct Ray2D { origin: Vector2 = Vector2 {}, priv ahead: Vector2 = Vector2 {} }
+pub fn Ray2D.new(origin: Vector2, direction: Vector2) -> Ray2D { Ray2D { origin, ahead: direction.normalized() } }
+pub fn Ray2D.direction(r: Ray2D) -> Vector2 { r.ahead }
+pub fn Ray2D.setDirection(mut r: Ray2D, value: Vector2) { r.ahead = value.normalized() }
+pub fn Ray2D.GetPoint(r: Ray2D, distance: f32) -> Vector2 { Vector2.op_Addition(r.origin, Vector2.op_Multiply(r.ahead, distance)) }
+pub fn Ray2D.ToString(r: Ray2D, format: str = "F2") -> str { "Origin: ${r.origin.ToString(format)}, Dir: ${r.ahead.ToString(format)}" }
+
+// ---------- Pose ----------
+@derive(Copy)
+pub struct Pose { position: Vector3 = Vector3 {}, rotation: Quaternion = Quaternion {} }
+pub fn Pose.new(position: Vector3, rotation: Quaternion) -> Pose { Pose { position, rotation } }
+pub fn Pose.identity() -> Pose { Pose { position: Vector3 {}, rotation: Quaternion.identity() } }
+pub fn Pose.forward(p: Pose) -> Vector3 { Quaternion.op_Multiply__Vector3(p.rotation, Vector3.forward()) }
+pub fn Pose.right(p: Pose) -> Vector3 { Quaternion.op_Multiply__Vector3(p.rotation, Vector3.right()) }
+pub fn Pose.up(p: Pose) -> Vector3 { Quaternion.op_Multiply__Vector3(p.rotation, Vector3.up()) }
+pub fn Pose.GetTransformedBy(p: Pose, lhs: Pose) -> Pose {
+    Pose {
+        position: Vector3.op_Addition(lhs.position, Quaternion.op_Multiply__Vector3(lhs.rotation, p.position))
+        rotation: Quaternion.op_Multiply(lhs.rotation, p.rotation)
+    }
+}
+// The position goes through TransformPoint, so the scale of the transform counts.
+pub fn Pose.GetTransformedBy__Transform(p: Pose, lhs: Transform) -> Pose {
+    Pose { position: lhs.TransformPoint(p.position), rotation: Quaternion.op_Multiply(lhs.rotation(), p.rotation) }
+}
+// Unity compares the position approximately, and the rotation exactly with NaN equal to NaN.
+priv fn sameRotation(a: Quaternion, b: Quaternion) -> bool { equalFloat(a.x, b.x) && equalFloat(a.y, b.y) && equalFloat(a.z, b.z) && equalFloat(a.w, b.w) }
+pub fn Pose.op_Equality(a: Pose, b: Pose) -> bool { Vector3.op_Equality(a.position, b.position) && sameRotation(a.rotation, b.rotation) }
+pub fn Pose.op_Inequality(a: Pose, b: Pose) -> bool { !Pose.op_Equality(a, b) }
+pub fn Pose.Equals(p: Pose, other: Pose) -> bool { p.position.Equals(other.position) && sameRotation(p.rotation, other.rotation) }
+// Without a format, each part uses its own default.
+pub fn Pose.ToString(p: Pose, format: str = "") -> str {
+    if format == "" { return "(${p.position.ToString()}, ${p.rotation.ToString()})" }
+    "(${p.position.ToString(format)}, ${p.rotation.ToString(format)})"
+}

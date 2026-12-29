@@ -58,7 +58,7 @@ fn Table.derives(d: Table, child: str, parent: str) -> bool {
 fn Table.owner(d: Table, ty: str, member: str) -> str {
     let current = ty.clone()
     while current != "" {
-        if d.overloads.contains("$current.$member") { return current }
+        if d.overloads.contains("$current.$member") || d.funs.contains("$current.$member") { return current }
         current = d.parents.get_cloned(current) ?? ""
     }
     ""
@@ -74,7 +74,10 @@ fn handle(move value: Out, ty: str) -> Out {
 
 struct Choice { path: str, f: Fun }
 fn Table.choose(d: Table, path: str, args: Vec<Out>, first: u64) -> Option<Choice> {
-    let list = d.overloads.get_cloned(path) ?? return .None
+    // A full overload name, as Scale__Vector2, is filed under its base name only: it then names itself.
+    let exact: Vec<str> = Vec.new()
+    if d.funs.contains(path) { exact.push(path.clone()) }
+    let list = d.overloads.get_cloned(path) ?? exact
     let best: Option<Choice> = .None
     let min: u64 = 1000000
     for name in list {

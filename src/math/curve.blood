@@ -1,0 +1,253 @@
+// AnimationCurve and Keyframe. The rules of keys, tangents and wrap modes are measured with tools/oracle/run.
+namespace UnityEngine
+
+@derive(Copy, Eq)
+pub enum WrapMode { Default, Once, Loop, PingPong, ClampForever }
+pub const WrapMode.Clamp: WrapMode = WrapMode.Once
+@derive(Copy, Eq)
+pub enum WeightedMode { None, In, Out, Both }
+
+@derive(Copy)
+pub struct Keyframe {
+    time: f32 = 0.0f32, value: f32 = 0.0f32, inTangent: f32 = 0.0f32, outTangent: f32 = 0.0f32,
+    inWeight: f32 = 0.0f32, outWeight: f32 = 0.0f32, weightedMode: WeightedMode = WeightedMode.None
+}
+pub fn Keyframe.new(time: f32, value: f32, inTangent: f32 = 0.0f32, outTangent: f32 = 0.0f32) -> Keyframe {
+    Keyframe { time, value, inTangent, outTangent }
+}
+pub fn Keyframe.new__Single_Single_Single_Single_Single_Single(time: f32, value: f32, inTangent: f32, outTangent: f32, inWeight: f32, outWeight: f32) -> Keyframe {
+    Keyframe { time, value, inTangent, outTangent, inWeight, outWeight, weightedMode: WeightedMode.Both }
+}
+priv fn sameKey(a: Keyframe, b: Keyframe) -> bool {
+    a.time == b.time && a.value == b.value && a.inTangent == b.inTangent && a.outTangent == b.outTangent && a.inWeight == b.inWeight && a.outWeight == b.outWeight && a.weightedMode == b.weightedMode
+}
+
+priv struct CurveData { keys: Vec<Keyframe>, pre: WrapMode, post: WrapMode }
+// A class in Unity, so a Copy handle. ponytail: no collector, a curve lives as long as the app; free with PRD-003 objects.
+@derive(Copy)
+pub struct AnimationCurve { priv ptr: u64 = 0 }
+priv fn data(c: AnimationCurve) -> std.web.Ref<CurveData> { std.web.Ref.from_id<CurveData>(c.ptr) }
+
+pub fn AnimationCurve.new() -> AnimationCurve {
+    let keys: Vec<Keyframe> = Vec.new()
+    AnimationCurve { ptr: std.web.Ref.new(CurveData { keys, pre: WrapMode.ClampForever, post: WrapMode.ClampForever }).id() }
+}
+pub fn AnimationCurve.new__KeyframeArray(keys: [Keyframe]) -> AnimationCurve {
+    let c = AnimationCurve.new()
+    c.SetKeys(keys)
+    c
+}
+
+// Where a new key at `time` goes: after all keys that are not later.
+priv fn place(keys: [Keyframe], time: f32) -> u64 {
+    let at: u64 = 0
+    while at < keys.len && keys[at].time <= time { at += 1 }
+    at
+}
+priv fn taken(keys: [Keyframe], time: f32) -> bool {
+    for i: u64 in 0..keys.len { if keys[i].time == time { return true } }
+    false
+}
+priv fn insert(mut keys: Vec<Keyframe>, key: Keyframe) -> u64 {
+    let at = place(keys.view_of(), key.time)
+    keys.push(key)
+    let i = keys.len() - 1
+    while i > at {
+        keys[i] = keys[i - 1]
+        i -= 1
+    }
+    keys[at] = key
+    at
+}
+priv fn drop(mut keys: Vec<Keyframe>, index: u64) {
+    for i: u64 in index + 1..keys.len() { keys[i - 1] = keys[i] }
+    keys.truncate(keys.len() - 1)
+}
+// Two keys of one time give a flat side.
+priv fn slope(a: Keyframe, b: Keyframe) -> f32 { if a.time == b.time { 0.0f32 } else { (b.value - a.value) / (b.time - a.time) } }
+// The tangent through a key: the slopes of its two sides, mixed by weight. A side that has a neighbor gets the weight 1/3.
+priv fn smooth(mut keys: Vec<Keyframe>, index: u64, weight: f32) {
+    let count = keys.len()
+    if count < 2 { return }
+    let key = keys[index]
+    let tangent = if index == 0 {
+        slope(key, keys[1])
+    } else if index == count - 1 {
+        slope(keys[index - 1], key)
+    } else {
+        slope(keys[index - 1], key) * ((1.0f32 + weight) * 0.5f32) + slope(key, keys[index + 1]) * ((1.0f32 - weight) * 0.5f32)
+    }
+    key.inTangent = tangent
+    key.outTangent = tangent
+    if index > 0 { key.inWeight = 1.0f32 / 3.0f32 }
+    if index < count - 1 { key.outWeight = 1.0f32 / 3.0f32 }
+    keys[index] = key
+}
+
+pub fn AnimationCurve.length(c: AnimationCurve) -> i32 { data(c).edit { d => d.keys.len().to_i32() } }
+pub fn AnimationCurve.get_Item(c: AnimationCurve, index: i32) -> Keyframe {
+    data(c).edit { d => d.keys[index.to_u64()] }
+}
+pub fn AnimationCurve.keys(c: AnimationCurve) -> Vec<Keyframe> {
+    let out: Vec<Keyframe> = Vec.new()
+    for i: i32 in 0i32..c.length() { out.push(c.get_Item(i)) }
+    out
+}
+pub fn AnimationCurve.setKeys(c: AnimationCurve, value: [Keyframe]) { c.SetKeys(value) }
+pub fn AnimationCurve.GetKeys(c: AnimationCurve, mut keys: [Keyframe]) {
+    assert keys.len.to_i32() >= c.length()
+    for i: i32 in 0i32..c.length() { keys[i.to_u64()] = c.get_Item(i) }
+}
+// The keys are sorted by time. Keys of one time keep their order.
+pub fn AnimationCurve.SetKeys(c: AnimationCurve, keys: [Keyframe]) {
+    data(c).edit { d =>
+        d.keys.truncate(0)
+        for i: u64 in 0..keys.len { let at = insert(mut d.keys, keys[i]) }
+    }
+}
+pub fn AnimationCurve.ClearKeys(c: AnimationCurve) { data(c).edit { d => d.keys.truncate(0) } }
+
+pub fn AnimationCurve.AddKey(c: AnimationCurve, time: f32, value: f32) -> i32 {
+    data(c).edit { d =>
+        if taken(d.keys.view_of(), time) { return -1i32 }
+        let at = insert(mut d.keys, Keyframe { time, value, inWeight: 1.0f32 / 3.0f32, outWeight: 1.0f32 / 3.0f32 })
+        if at > 0 { smooth(mut d.keys, at - 1, 0.0f32) }
+        smooth(mut d.keys, at, 0.0f32)
+        if at + 1 < d.keys.len() { smooth(mut d.keys, at + 1, 0.0f32) }
+        at.to_i32()
+    }
+}
+pub fn AnimationCurve.AddKey__Keyframe(c: AnimationCurve, key: Keyframe) -> i32 {
+    data(c).edit { d => if taken(d.keys.view_of(), key.time) { -1i32 } else { insert(mut d.keys, key).to_i32() } }
+}
+// Onto the time of another key: an inner key of the rest keeps the old time of the moved key, an end key does not.
+// When the time is still taken, the moved key is gone and the result is -1.
+pub fn AnimationCurve.MoveKey(c: AnimationCurve, index: i32, key: Keyframe) -> i32 {
+    data(c).edit { d =>
+        let at = index.to_u64()
+        let moved = key
+        let old = d.keys[at].time
+        drop(mut d.keys, at)
+        let count = d.keys.len()
+        let same = count
+        for i: u64 in 0..count { if d.keys[i].time == key.time { same = i } }
+        if same > 0 && same + 1 < count { moved.time = old }
+        if taken(d.keys.view_of(), moved.time) { -1i32 } else { insert(mut d.keys, moved).to_i32() }
+    }
+}
+pub fn AnimationCurve.RemoveKey(c: AnimationCurve, index: i32) { data(c).edit { d => drop(mut d.keys, index.to_u64()) } }
+pub fn AnimationCurve.SmoothTangents(c: AnimationCurve, index: i32, weight: f32) {
+    data(c).edit { d =>
+        assert index.to_u64() < d.keys.len()
+        smooth(mut d.keys, index.to_u64(), weight)
+    }
+}
+
+pub fn AnimationCurve.preWrapMode(c: AnimationCurve) -> WrapMode { data(c).edit { d => d.pre } }
+pub fn AnimationCurve.postWrapMode(c: AnimationCurve) -> WrapMode { data(c).edit { d => d.post } }
+// Once and Clamp read back as ClampForever.
+priv fn kept(mode: WrapMode) -> WrapMode { if mode == WrapMode.Once { WrapMode.ClampForever } else { mode } }
+pub fn AnimationCurve.setPreWrapMode(c: AnimationCurve, value: WrapMode) { data(c).edit { d => d.pre = kept(value) } }
+pub fn AnimationCurve.setPostWrapMode(c: AnimationCurve, value: WrapMode) { data(c).edit { d => d.post = kept(value) } }
+
+pub fn AnimationCurve.CopyFrom(c: AnimationCurve, other: AnimationCurve) {
+    let keys = other.keys()
+    c.SetKeys(keys.view_of())
+    c.setPreWrapMode(other.preWrapMode())
+    c.setPostWrapMode(other.postWrapMode())
+}
+pub fn AnimationCurve.Equals(c: AnimationCurve, other: AnimationCurve) -> bool {
+    if c.length() != other.length() || c.preWrapMode() != other.preWrapMode() || c.postWrapMode() != other.postWrapMode() { return false }
+    for i: i32 in 0i32..c.length() { if !sameKey(c.get_Item(i), other.get_Item(i)) { return false } }
+    true
+}
+
+pub fn AnimationCurve.Linear(timeStart: f32, valueStart: f32, timeEnd: f32, valueEnd: f32) -> AnimationCurve {
+    let c = AnimationCurve.new()
+    if timeStart == timeEnd {
+        let first = c.AddKey__Keyframe(Keyframe.new(timeStart, valueStart))
+        return c
+    }
+    let tangent = (valueEnd - valueStart) / (timeEnd - timeStart)
+    let first = c.AddKey__Keyframe(Keyframe.new(timeStart, valueStart, 0.0f32, tangent))
+    let second = c.AddKey__Keyframe(Keyframe.new(timeEnd, valueEnd, tangent, 0.0f32))
+    c
+}
+pub fn AnimationCurve.Constant(timeStart: f32, timeEnd: f32, value: f32) -> AnimationCurve { AnimationCurve.Linear(timeStart, value, timeEnd, value) }
+pub fn AnimationCurve.EaseInOut(timeStart: f32, valueStart: f32, timeEnd: f32, valueEnd: f32) -> AnimationCurve {
+    let c = AnimationCurve.new()
+    let first = c.AddKey__Keyframe(Keyframe.new(timeStart, valueStart))
+    let second = c.AddKey__Keyframe(Keyframe.new(timeEnd, valueEnd))
+    c
+}
+
+// One segment at `time`. Unweighted keys give a Hermite spline, weighted keys a Bezier curve whose x is solved for.
+priv fn segment(a: Keyframe, b: Keyframe, time: f32) -> f32 {
+    if a.outTangent == std.f32.INFINITY || b.inTangent == std.f32.INFINITY { return a.value }
+    if a.outTangent == -std.f32.INFINITY || b.inTangent == -std.f32.INFINITY { return b.value }
+    let span = b.time - a.time
+    let outWeighted = a.weightedMode == WeightedMode.Out || a.weightedMode == WeightedMode.Both
+    let inWeighted = b.weightedMode == WeightedMode.In || b.weightedMode == WeightedMode.Both
+    if !outWeighted && !inWeighted {
+        // The order of the float operations gives the bits of Unity.
+        let x = time - a.time
+        let rise = b.value - a.value
+        let inverse = 1.0f32 / span
+        let square = inverse * inverse
+        let first = a.outTangent * span
+        let last = b.inTangent * span
+        let c3 = (first + last - rise - rise) * square * inverse
+        let c2 = (rise + rise + rise - first - first - last) * square
+        return x * (x * (x * c3 + c2) + a.outTangent) + a.value
+    }
+    let first = if outWeighted { a.outWeight } else { 1.0f32 / 3.0f32 }
+    let last = if inWeighted { b.inWeight } else { 1.0f32 / 3.0f32 }
+    let target = (time - a.time).to_f64() / span.to_f64()
+    let x1 = first.to_f64()
+    let x2 = 1.0 - last.to_f64()
+    let low: f64 = 0.0
+    let high: f64 = 1.0
+    for step: u32 in 0..48 {
+        let u = (low + high) * 0.5
+        let v = 1.0 - u
+        if 3.0 * v * v * u * x1 + 3.0 * v * u * u * x2 + u * u * u < target { low = u } else { high = u }
+    }
+    let u = (low + high) * 0.5
+    let v = 1.0 - u
+    let y1 = (a.value + first * span * a.outTangent).to_f64()
+    let y2 = (b.value - last * span * b.inTangent).to_f64()
+    (v * v * v * a.value.to_f64() + 3.0 * v * v * u * y1 + 3.0 * v * u * u * y2 + u * u * u * b.value.to_f64()).to_f32()
+}
+
+pub fn AnimationCurve.Evaluate(c: AnimationCurve, time: f32) -> f32 {
+    data(c).edit { d =>
+        let count = d.keys.len()
+        if count == 0 { return 0.0f32 }
+        if std.f32.is_nan(time) && count > 1 { return time }
+        if count == 1 { return d.keys[0].value }
+        let start = d.keys[0].time
+        let end = d.keys[count - 1].time
+        let length = end - start
+        let t = time
+        if t < start || t >= end {
+            let mode = if t < start { d.pre } else { d.post }
+            if std.f32.is_infinite(t) {
+                return if mode == WrapMode.Default || mode == WrapMode.PingPong { d.keys[count - 1].value } else { std.f32.NAN }
+            }
+            if mode == WrapMode.ClampForever || mode == WrapMode.Once {
+                return if t < start { d.keys[0].value } else { d.keys[count - 1].value }
+            }
+            if length == 0.0f32 { return d.keys[0].value }
+            t = start + if mode == WrapMode.PingPong { Mathf.PingPong(t - start, length) } else { Mathf.Repeat(t - start, length) }
+        }
+        // The last key that is not later than t.
+        let low: u64 = 0
+        let high = count - 1
+        while high - low > 1 {
+            let middle = (low + high) / 2
+            if d.keys[middle].time <= t { low = middle } else { high = middle }
+        }
+        if t >= d.keys[high].time { return d.keys[high].value }
+        segment(d.keys[low], d.keys[high], t)
+    }
+}

@@ -1,0 +1,51 @@
+// Plane and FrustumPlanes. A point p is on the plane when Dot(normal, p) + distance == 0.
+namespace UnityEngine
+
+@derive(Copy)
+pub struct Plane { normal: Vector3 = Vector3 {}, distance: f32 = 0.0f32 }
+
+@derive(Copy)
+pub struct FrustumPlanes { left: f32 = 0.0f32, right: f32 = 0.0f32, bottom: f32 = 0.0f32, top: f32 = 0.0f32, zNear: f32 = 0.0f32, zFar: f32 = 0.0f32 }
+
+pub fn Plane.new(inNormal: Vector3, inPoint: Vector3) -> Plane {
+    let normal = inNormal.normalized()
+    Plane { normal, distance: -Vector3.Dot(normal, inPoint) }
+}
+pub fn Plane.new__Vector3_Single(inNormal: Vector3, d: f32) -> Plane { Plane { normal: inNormal.normalized(), distance: d } }
+pub fn Plane.new__Vector3_Vector3_Vector3(a: Vector3, b: Vector3, c: Vector3) -> Plane {
+    Plane.new(Vector3.Cross(Vector3.op_Subtraction(b, a), Vector3.op_Subtraction(c, a)), a)
+}
+pub fn Plane.SetNormalAndPosition(mut p: Plane, inNormal: Vector3, inPoint: Vector3) { p = Plane.new(inNormal, inPoint) }
+pub fn Plane.Set3Points(mut p: Plane, a: Vector3, b: Vector3, c: Vector3) { p = Plane.new__Vector3_Vector3_Vector3(a, b, c) }
+pub fn Plane.Flip(mut p: Plane) { p = Plane { normal: Vector3.op_UnaryNegation(p.normal), distance: -p.distance } }
+// A new plane, so the normal is normalized again. Flip only changes the signs.
+pub fn Plane.flipped(p: Plane) -> Plane { Plane.new__Vector3_Single(Vector3.op_UnaryNegation(p.normal), -p.distance) }
+pub fn Plane.Translate(mut p: Plane, translation: Vector3) { p.distance = p.distance + Vector3.Dot(p.normal, translation) }
+pub fn Plane.Translate__Plane_Vector3(plane: Plane, translation: Vector3) -> Plane {
+    Plane.new__Vector3_Single(plane.normal, plane.distance + Vector3.Dot(plane.normal, translation))
+}
+pub fn Plane.GetDistanceToPoint(p: Plane, point: Vector3) -> f32 { Vector3.Dot(p.normal, point) + p.distance }
+pub fn Plane.ClosestPointOnPlane(p: Plane, point: Vector3) -> Vector3 {
+    Vector3.op_Subtraction(point, Vector3.op_Multiply(p.normal, p.GetDistanceToPoint(point)))
+}
+pub fn Plane.GetSide(p: Plane, point: Vector3) -> bool { p.GetDistanceToPoint(point) > 0.0f32 }
+pub fn Plane.SameSide(p: Plane, inPt0: Vector3, inPt1: Vector3) -> bool {
+    let first = p.GetDistanceToPoint(inPt0)
+    let second = p.GetDistanceToPoint(inPt1)
+    (first > 0.0f32 && second > 0.0f32) || (first <= 0.0f32 && second <= 0.0f32)
+}
+// False for a ray along the plane or away from it. enter is then 0 or negative.
+pub fn Plane.Raycast(p: Plane, ray: Ray, mut enter: f32) -> bool {
+    let along = Vector3.Dot(ray.direction(), p.normal)
+    let height = -Vector3.Dot(ray.origin, p.normal) - p.distance
+    if Mathf.Approximately(along, 0.0f32) {
+        enter = 0.0f32
+        return false
+    }
+    enter = height / along
+    enter > 0.0f32
+}
+pub fn Plane.op_Equality(lhs: Plane, rhs: Plane) -> bool { Vector3.op_Equality(lhs.normal, rhs.normal) && lhs.distance == rhs.distance }
+pub fn Plane.op_Inequality(lhs: Plane, rhs: Plane) -> bool { !Plane.op_Equality(lhs, rhs) }
+pub fn Plane.Equals(p: Plane, other: Plane) -> bool { p.normal.Equals(other.normal) && equalFloat(p.distance, other.distance) }
+pub fn Plane.ToString(p: Plane, format: str = "F2") -> str { "(normal:${p.normal.ToString(format)}, distance:${formatNumber(p.distance, format)})" }

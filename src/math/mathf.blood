@@ -1,0 +1,222 @@
+// Mathf. C# computes these in double and returns float.
+namespace UnityEngine
+
+pub struct Mathf {}
+
+pub const Mathf.PI: f32 = 3.14159274f32
+pub const Mathf.Deg2Rad: f32 = 0.0174532924f32
+pub const Mathf.Rad2Deg: f32 = 57.29578f32
+pub const Mathf.Epsilon: f32 = 1.401298464e-45f32
+pub const Mathf.Infinity: f32 = std.f32.INFINITY
+pub const Mathf.NegativeInfinity: f32 = std.f32.NEG_INFINITY
+
+// (int)value of C# on x86: NaN and values out of range give the smallest int.
+pub fn Mathf.cast(value: f64) -> i32 {
+    if value > -2147483649.0 && value < 2147483648.0 { value.to_i32() } else { -2147483648i32 }
+}
+
+pub fn Mathf.Sin(f: f32) -> f32 { std.f64.sin(f.to_f64()).to_f32() }
+pub fn Mathf.Cos(f: f32) -> f32 { std.f64.cos(f.to_f64()).to_f32() }
+pub fn Mathf.Tan(f: f32) -> f32 {
+    let (s, c) = std.f64.sin_cos(f.to_f64())
+    (s / c).to_f32()
+}
+pub fn Mathf.Asin(f: f32) -> f32 { std.f64.asin(f.to_f64()).to_f32() }
+pub fn Mathf.Acos(f: f32) -> f32 { std.f64.acos(f.to_f64()).to_f32() }
+pub fn Mathf.Atan(f: f32) -> f32 { std.f64.atan(f.to_f64()).to_f32() }
+pub fn Mathf.Atan2(y: f32, x: f32) -> f32 { std.f64.atan2(y.to_f64(), x.to_f64()).to_f32() }
+pub fn Mathf.Sqrt(f: f32) -> f32 { std.f32.sqrt(f) }
+pub fn Mathf.Abs(f: f32) -> f32 { std.f32.abs(f) }
+pub fn Mathf.Abs__Int32(value: i32) -> i32 { if value < 0i32 { 0i32 - value } else { value } }
+pub fn Mathf.Min(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+pub fn Mathf.Max(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+pub fn Mathf.Min__Int32_Int32(a: i32, b: i32) -> i32 { if a < b { a } else { b } }
+pub fn Mathf.Max__Int32_Int32(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
+pub fn Mathf.Min__SingleArray(values: [f32]) -> f32 {
+    if values.len == 0 { return 0.0f32 }
+    let m = values[0]
+    for i: u64 in 1..values.len { if values[i] < m { m = values[i] } }
+    m
+}
+pub fn Mathf.Max__SingleArray(values: [f32]) -> f32 {
+    if values.len == 0 { return 0.0f32 }
+    let m = values[0]
+    for i: u64 in 1..values.len { if values[i] > m { m = values[i] } }
+    m
+}
+pub fn Mathf.Min__Int32Array(values: [i32]) -> i32 {
+    if values.len == 0 { return 0i32 }
+    let m = values[0]
+    for i: u64 in 1..values.len { if values[i] < m { m = values[i] } }
+    m
+}
+pub fn Mathf.Max__Int32Array(values: [i32]) -> i32 {
+    if values.len == 0 { return 0i32 }
+    let m = values[0]
+    for i: u64 in 1..values.len { if values[i] > m { m = values[i] } }
+    m
+}
+pub fn Mathf.Pow(f: f32, p: f32) -> f32 { std.f64.pow(f.to_f64(), p.to_f64()).to_f32() }
+pub fn Mathf.Exp(power: f32) -> f32 { std.f64.exp(power.to_f64()).to_f32() }
+pub fn Mathf.Log(f: f32, p: f32 = 2.71828175f32) -> f32 {
+    if p == 2.71828175f32 { return std.f64.ln(f.to_f64()).to_f32() }
+    // Math.Log(a, newBase) of C#.
+    if f != 1.0f32 && (p == 0.0f32 || p == std.f32.INFINITY) { return std.f32.NAN }
+    (std.f64.ln(f.to_f64()) / std.f64.ln(p.to_f64())).to_f32()
+}
+pub fn Mathf.Log10(f: f32) -> f32 { std.f64.log10(f.to_f64()).to_f32() }
+pub fn Mathf.Ceil(f: f32) -> f32 { std.f64.ceil(f.to_f64()).to_f32() }
+pub fn Mathf.Floor(f: f32) -> f32 { std.f32.floor(f) }
+pub fn Mathf.Round(f: f32) -> f32 { std.f32.round_ties_even(f) }
+pub fn Mathf.CeilToInt(f: f32) -> i32 { Mathf.cast(std.f64.ceil(f.to_f64())) }
+pub fn Mathf.FloorToInt(f: f32) -> i32 { Mathf.cast(std.f64.floor(f.to_f64())) }
+pub fn Mathf.RoundToInt(f: f32) -> i32 { Mathf.cast(std.f64.round_ties_even(f.to_f64())) }
+pub fn Mathf.Sign(f: f32) -> f32 { if f >= 0.0f32 { 1.0f32 } else { -1.0f32 } }
+
+pub fn Mathf.Clamp(value: f32, min: f32, max: f32) -> f32 {
+    if value < min { min } else if value > max { max } else { value }
+}
+pub fn Mathf.Clamp__Int32(value: i32, min: i32, max: i32) -> i32 {
+    if value < min { min } else if value > max { max } else { value }
+}
+pub fn Mathf.Clamp01(value: f32) -> f32 {
+    if value < 0.0f32 { 0.0f32 } else if value > 1.0f32 { 1.0f32 } else { value }
+}
+pub fn Mathf.Lerp(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * Mathf.Clamp01(t) }
+pub fn Mathf.LerpUnclamped(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn Mathf.Repeat(t: f32, length: f32) -> f32 {
+    Mathf.Clamp(t - std.f32.floor(t / length) * length, 0.0f32, length)
+}
+pub fn Mathf.PingPong(t: f32, length: f32) -> f32 {
+    let u = Mathf.Repeat(t, length * 2.0f32)
+    length - std.f32.abs(u - length)
+}
+pub fn Mathf.LerpAngle(a: f32, b: f32, t: f32) -> f32 {
+    let delta = Mathf.Repeat(b - a, 360.0f32)
+    if delta > 180.0f32 { delta -= 360.0f32 }
+    a + delta * Mathf.Clamp01(t)
+}
+pub fn Mathf.DeltaAngle(current: f32, target: f32) -> f32 {
+    let delta = Mathf.Repeat(target - current, 360.0f32)
+    if delta > 180.0f32 { delta -= 360.0f32 }
+    delta
+}
+pub fn Mathf.InverseLerp(a: f32, b: f32, value: f32) -> f32 {
+    if a != b { Mathf.Clamp01((value - a) / (b - a)) } else { 0.0f32 }
+}
+pub fn Mathf.MoveTowards(current: f32, target: f32, maxDelta: f32) -> f32 {
+    if std.f32.abs(target - current) <= maxDelta { return target }
+    current + Mathf.Sign(target - current) * maxDelta
+}
+pub fn Mathf.MoveTowardsAngle(current: f32, target: f32, maxDelta: f32) -> f32 {
+    let delta = Mathf.DeltaAngle(current, target)
+    if 0.0f32 - maxDelta < delta && delta < maxDelta { return target }
+    Mathf.MoveTowards(current, current + delta, maxDelta)
+}
+pub fn Mathf.SmoothStep(r#from: f32, to: f32, t: f32) -> f32 {
+    let u = Mathf.Clamp01(t)
+    let v = -2.0f32 * u * u * u + 3.0f32 * u * u
+    to * v + r#from * (1.0f32 - v)
+}
+pub fn Mathf.Approximately(a: f32, b: f32) -> bool {
+    std.f32.abs(b - a) < Mathf.Max(0.000001f32 * Mathf.Max(std.f32.abs(a), std.f32.abs(b)), Mathf.Epsilon * 8.0f32)
+}
+pub fn Mathf.Gamma(value: f32, absmax: f32, gamma: f32) -> f32 {
+    let negative = value < 0.0f32
+    let size = std.f32.abs(value)
+    if size > absmax { return if negative { 0.0f32 - size } else { size } }
+    let result = Mathf.Pow(size / absmax, gamma) * absmax
+    if negative { 0.0f32 - result } else { result }
+}
+pub fn Mathf.GammaToLinearSpace(value: f32) -> f32 {
+    if value <= 0.04045f32 { value / 12.92f32 }
+    else if value < 1.0f32 { Mathf.Pow((value + 0.055f32) / 1.055f32, 2.4f32) }
+    else if value == 1.0f32 { 1.0f32 }
+    else { Mathf.Pow(value, 2.2f32) }
+}
+pub fn Mathf.LinearToGammaSpace(value: f32) -> f32 {
+    if value <= 0.0f32 { 0.0f32 }
+    else if value <= 0.0031308f32 { 12.92f32 * value }
+    else if value < 1.0f32 { 1.055f32 * Mathf.Pow(value, 0.41666667f32) - 0.055f32 }
+    else if value == 1.0f32 { 1.0f32 }
+    else { Mathf.Pow(value, 0.45454545f32) }
+}
+
+pub fn Mathf.IsPowerOfTwo(value: i32) -> bool { value == -2147483648i32 || (value & (value.wrapping_sub(1i32))) == 0i32 }
+@overflow(wrap) pub fn Mathf.NextPowerOfTwo(value: i32) -> i32 {
+    let v = value - 1i32
+    v = v | (v >> 16i32)
+    v = v | (v >> 8i32)
+    v = v | (v >> 4i32)
+    v = v | (v >> 2i32)
+    v = v | (v >> 1i32)
+    v + 1i32
+}
+@overflow(wrap) pub fn Mathf.ClosestPowerOfTwo(value: i32) -> i32 {
+    let next = Mathf.NextPowerOfTwo(value)
+    let previous = next >> 1i32
+    if value - previous < next - value { previous } else { next }
+}
+
+// IEEE 754 half. Rounds to the nearest, ties to even.
+pub fn Mathf.FloatToHalf(val: f32) -> u16 {
+    let bits = std.f32.to_bits(val)
+    let sign = (bits >> 16u32) & 0x8000u32
+    let exponent = (bits >> 23u32) & 0xffu32
+    let mantissa = bits & 0x7fffffu32
+    // Each NaN gives the half of float.NaN of C#.
+    if exponent == 255u32 { return if mantissa != 0u32 { 0xff00u16 } else { (sign | 0x7c00u32).to_u16() } }
+    let e = exponent.to_i32() - 112i32
+    if e >= 31i32 { return (sign | 0x7c00u32).to_u16() }
+    if e <= 0i32 {
+        if e < -10i32 { return sign.to_u16() }
+        let full = mantissa | 0x800000u32
+        let shift = (14i32 - e).to_u32()
+        let half = full >> shift
+        let rest = full & ((1u32 << shift) - 1u32)
+        let tie = 1u32 << (shift - 1u32)
+        let up = if rest > tie || (rest == tie && (half & 1u32) == 1u32) { 1u32 } else { 0u32 }
+        return (sign | (half + up)).to_u16()
+    }
+    let half = (e.to_u32() << 10u32) | (mantissa >> 13u32)
+    let rest = mantissa & 0x1fffu32
+    let up = if rest > 0x1000u32 || (rest == 0x1000u32 && (half & 1u32) == 1u32) { 1u32 } else { 0u32 }
+    (sign | (half + up)).to_u16()
+}
+pub fn Mathf.HalfToFloat(val: u16) -> f32 {
+    let h = val.to_u32()
+    let sign = (h & 0x8000u32) << 16u32
+    let exponent = (h >> 10u32) & 0x1fu32
+    let mantissa = h & 0x3ffu32
+    if exponent == 31u32 { return std.f32.from_bits(sign | 0x7f800000u32 | (mantissa << 13u32)) }
+    if exponent == 0u32 {
+        let small = mantissa.to_f32() * 5.9604644775390625e-8f32
+        return if sign != 0u32 { 0.0f32 - small } else { small }
+    }
+    std.f32.from_bits(sign | ((exponent + 112u32) << 23u32) | (mantissa << 13u32))
+}
+
+pub fn Mathf.SmoothDamp(current: f32, target: f32, mut currentVelocity: f32, smoothTime: f32, maxSpeed: f32 = std.f32.INFINITY, deltaTime: f32 = -3.40282347e38f32) -> f32 {
+    let dt = frameDelta(deltaTime)
+    let time = Mathf.Max(0.0001f32, smoothTime)
+    let omega = 2.0f32 / time
+    let x = omega * dt
+    let exp = 1.0f32 / (1.0f32 + x + 0.48f32 * x * x + 0.235f32 * x * x * x)
+    let change = current - target
+    let original = target
+    let maxChange = maxSpeed * time
+    change = Mathf.Clamp(change, 0.0f32 - maxChange, maxChange)
+    let goal = current - change
+    let temp = (currentVelocity + omega * change) * dt
+    currentVelocity = (currentVelocity - omega * temp) * exp
+    let output = goal + (change + temp) * exp
+    if (original - current > 0.0f32) == (output > original) {
+        output = original
+        currentVelocity = if dt == 0.0f32 { 0.0f32 } else { (output - original) / dt }
+    }
+    output
+}
+pub fn Mathf.SmoothDampAngle(current: f32, target: f32, mut currentVelocity: f32, smoothTime: f32, maxSpeed: f32 = std.f32.INFINITY, deltaTime: f32 = -3.40282347e38f32) -> f32 {
+    let goal = current + Mathf.DeltaAngle(current, target)
+    Mathf.SmoothDamp(current, goal, mut currentVelocity, smoothTime, maxSpeed, deltaTime)
+}

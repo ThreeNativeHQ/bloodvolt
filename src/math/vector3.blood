@@ -1,0 +1,235 @@
+// Vector3. Written by hand in the same form as the other two; keep them alike.
+namespace UnityEngine
+
+@derive(Copy)
+pub struct Vector3 { x: f32 = 0.0f32, y: f32 = 0.0f32, z: f32 = 0.0f32 }
+
+pub const Vector3.kEpsilon: f32 = 0.00001f32
+pub const Vector3.kEpsilonNormalSqrt: f32 = 1e-15f32
+
+pub fn Vector3.new(x: f32 = 0.0f32, y: f32 = 0.0f32, z: f32 = 0.0f32) -> Vector3 { Vector3 { x, y, z } }
+pub fn Vector3.zero() -> Vector3 { Vector3 { x: 0.0f32, y: 0.0f32, z: 0.0f32 } }
+pub fn Vector3.one() -> Vector3 { Vector3 { x: 1.0f32, y: 1.0f32, z: 1.0f32 } }
+pub fn Vector3.positiveInfinity() -> Vector3 { Vector3 { x: std.f32.INFINITY, y: std.f32.INFINITY, z: std.f32.INFINITY } }
+pub fn Vector3.negativeInfinity() -> Vector3 { Vector3 { x: std.f32.NEG_INFINITY, y: std.f32.NEG_INFINITY, z: std.f32.NEG_INFINITY } }
+pub fn Vector3.up() -> Vector3 { Vector3 { x: 0.0f32, y: 1.0f32, z: 0.0f32 } }
+pub fn Vector3.down() -> Vector3 { Vector3 { x: 0.0f32, y: -1.0f32, z: 0.0f32 } }
+pub fn Vector3.left() -> Vector3 { Vector3 { x: -1.0f32, y: 0.0f32, z: 0.0f32 } }
+pub fn Vector3.right() -> Vector3 { Vector3 { x: 1.0f32, y: 0.0f32, z: 0.0f32 } }
+pub fn Vector3.forward() -> Vector3 { Vector3 { x: 0.0f32, y: 0.0f32, z: 1.0f32 } }
+pub fn Vector3.back() -> Vector3 { Vector3 { x: 0.0f32, y: 0.0f32, z: -1.0f32 } }
+pub fn Vector3.op_Addition(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+pub fn Vector3.op_Subtraction(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+pub fn Vector3.op_UnaryNegation(a: Vector3) -> Vector3 { Vector3 { x: -a.x, y: -a.y, z: -a.z } }
+pub fn Vector3.op_Multiply(a: Vector3, d: f32) -> Vector3 { Vector3 { x: a.x * d, y: a.y * d, z: a.z * d } }
+pub fn Vector3.op_Multiply__Single_Vector3(d: f32, a: Vector3) -> Vector3 { Vector3 { x: a.x * d, y: a.y * d, z: a.z * d } }
+pub fn Vector3.op_Division(a: Vector3, d: f32) -> Vector3 { Vector3 { x: a.x / d, y: a.y / d, z: a.z / d } }
+// == allows a difference of kEpsilon. Equals does not.
+pub fn Vector3.op_Equality(lhs: Vector3, rhs: Vector3) -> bool {
+    let dx = lhs.x - rhs.x
+    let dy = lhs.y - rhs.y
+    let dz = lhs.z - rhs.z
+    dx * dx + dy * dy + dz * dz < Vector3.kEpsilon * Vector3.kEpsilon
+}
+pub fn Vector3.op_Inequality(lhs: Vector3, rhs: Vector3) -> bool { !Vector3.op_Equality(lhs, rhs) }
+pub fn Vector3.Equals(vector: Vector3, other: Vector3) -> bool { vector.x == other.x && vector.y == other.y && vector.z == other.z }
+pub fn Vector3.Set(mut vector: Vector3, newX: f32, newY: f32, newZ: f32) {
+    vector.x = newX
+    vector.y = newY
+    vector.z = newZ
+}
+pub fn Vector3.get_Item(vector: Vector3, index: i32) -> f32 {
+    match index {
+        0 => vector.x
+        1 => vector.y
+        2 => vector.z
+        _ => indexOutOfRange()
+    }
+}
+pub fn Vector3.set_Item(mut vector: Vector3, index: i32, value: f32) {
+    match index {
+        0 => { vector.x = value }
+        1 => { vector.y = value }
+        2 => { vector.z = value }
+        _ => { let _ = indexOutOfRange() }
+    }
+}
+
+pub fn Vector3.Dot(lhs: Vector3, rhs: Vector3) -> f32 { lhs.x * rhs.x + lhs.y * rhs.y + lhs.z * rhs.z }
+pub fn Vector3.SqrMagnitude(vector: Vector3) -> f32 { vector.x * vector.x + vector.y * vector.y + vector.z * vector.z }
+pub fn Vector3.sqrMagnitude(vector: Vector3) -> f32 { vector.x * vector.x + vector.y * vector.y + vector.z * vector.z }
+pub fn Vector3.magnitude(vector: Vector3) -> f32 { std.f32.sqrt(vector.x * vector.x + vector.y * vector.y + vector.z * vector.z) }
+pub fn Vector3.Magnitude(vector: Vector3) -> f32 { std.f32.sqrt(vector.x * vector.x + vector.y * vector.y + vector.z * vector.z) }
+pub fn Vector3.normalized(vector: Vector3) -> Vector3 {
+    let size = vector.magnitude()
+    if size > Vector3.kEpsilon { Vector3.op_Division(vector, size) } else { Vector3 {} }
+}
+// C# has a static Normalize(value) and an instance Normalize(). The instance one keeps the name.
+pub fn Vector3.Normalize(mut value: Vector3) { value = value.normalized() }
+pub fn Vector3.Normalize__Vector3(value: Vector3) -> Vector3 { value.normalized() }
+pub fn Vector3.Distance(a: Vector3, b: Vector3) -> f32 {
+    let dx = a.x - b.x
+    let dy = a.y - b.y
+    let dz = a.z - b.z
+    std.f32.sqrt(dx * dx + dy * dy + dz * dz)
+}
+pub fn Vector3.LerpUnclamped(a: Vector3, b: Vector3, t: f32) -> Vector3 { Vector3 { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t } }
+pub fn Vector3.Lerp(a: Vector3, b: Vector3, t: f32) -> Vector3 { Vector3.LerpUnclamped(a, b, Mathf.Clamp01(t)) }
+pub fn Vector3.Min(lhs: Vector3, rhs: Vector3) -> Vector3 { Vector3 { x: Mathf.Min(lhs.x, rhs.x), y: Mathf.Min(lhs.y, rhs.y), z: Mathf.Min(lhs.z, rhs.z) } }
+pub fn Vector3.Max(lhs: Vector3, rhs: Vector3) -> Vector3 { Vector3 { x: Mathf.Max(lhs.x, rhs.x), y: Mathf.Max(lhs.y, rhs.y), z: Mathf.Max(lhs.z, rhs.z) } }
+pub fn Vector3.MoveTowards(current: Vector3, target: Vector3, maxDistanceDelta: f32) -> Vector3 {
+    let dx = target.x - current.x
+    let dy = target.y - current.y
+    let dz = target.z - current.z
+    let square = dx * dx + dy * dy + dz * dz
+    if square == 0.0f32 || (maxDistanceDelta >= 0.0f32 && square <= maxDistanceDelta * maxDistanceDelta) { return target }
+    let distance = std.f32.sqrt(square)
+    Vector3 { x: current.x + dx / distance * maxDistanceDelta, y: current.y + dy / distance * maxDistanceDelta, z: current.z + dz / distance * maxDistanceDelta }
+}
+pub fn Vector3.Scale(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z } }
+pub fn Vector3.Scale__Vector3(mut vector: Vector3, scale: Vector3) { vector = Vector3.Scale(vector, scale) }
+pub fn Vector3.ToString(vector: Vector3, format: str = "F2") -> str {
+    let text = "("
+    text.push(formatNumber(vector.x, format))
+    text.push(", ")
+    text.push(formatNumber(vector.y, format))
+    text.push(", ")
+    text.push(formatNumber(vector.z, format))
+    text.push(")")
+    text
+}
+
+pub fn Vector3.Cross(lhs: Vector3, rhs: Vector3) -> Vector3 {
+    Vector3 { x: lhs.y * rhs.z - lhs.z * rhs.y, y: lhs.z * rhs.x - lhs.x * rhs.z, z: lhs.x * rhs.y - lhs.y * rhs.x }
+}
+pub fn Vector3.Angle(r#from: Vector3, to: Vector3) -> f32 {
+    let ax = r#from.x.to_f64()
+    let ay = r#from.y.to_f64()
+    let az = r#from.z.to_f64()
+    let bx = to.x.to_f64()
+    let by = to.y.to_f64()
+    let bz = to.z.to_f64()
+    let size = std.f64.sqrt((ax * ax + ay * ay + az * az) * (bx * bx + by * by + bz * bz))
+    if size < 1e-15 { return 0.0f32 }
+    let dot = std.f64.clamp((ax * bx + ay * by + az * bz) / size, -1.0, 1.0)
+    std.f64.acos(dot).to_f32() * Mathf.Rad2Deg
+}
+pub fn Vector3.SignedAngle(r#from: Vector3, to: Vector3, axis: Vector3) -> f32 {
+    Vector3.Angle(r#from, to) * Mathf.Sign(Vector3.Dot(axis, Vector3.Cross(r#from, to)))
+}
+pub fn Vector3.ClampMagnitude(vector: Vector3, maxLength: f32) -> Vector3 {
+    let square = vector.sqrMagnitude()
+    if square > maxLength * maxLength {
+        let size = std.f32.sqrt(square)
+        return Vector3 { x: vector.x / size * maxLength, y: vector.y / size * maxLength, z: vector.z / size * maxLength }
+    }
+    vector
+}
+pub fn Vector3.Reflect(inDirection: Vector3, inNormal: Vector3) -> Vector3 {
+    let factor = -2.0f32 * Vector3.Dot(inNormal, inDirection)
+    Vector3 { x: factor * inNormal.x + inDirection.x, y: factor * inNormal.y + inDirection.y, z: factor * inNormal.z + inDirection.z }
+}
+pub fn Vector3.Project(vector: Vector3, onNormal: Vector3) -> Vector3 {
+    let square = Vector3.Dot(onNormal, onNormal)
+    if square < Mathf.Epsilon { return Vector3 {} }
+    let dot = Vector3.Dot(vector, onNormal)
+    Vector3 { x: onNormal.x * dot / square, y: onNormal.y * dot / square, z: onNormal.z * dot / square }
+}
+pub fn Vector3.ProjectOnPlane(vector: Vector3, planeNormal: Vector3) -> Vector3 {
+    let square = Vector3.Dot(planeNormal, planeNormal)
+    if square < Mathf.Epsilon { return vector }
+    let dot = Vector3.Dot(vector, planeNormal)
+    Vector3 { x: vector.x - planeNormal.x * dot / square, y: vector.y - planeNormal.y * dot / square, z: vector.z - planeNormal.z * dot / square }
+}
+
+// A direction at right angles to v.
+priv fn perpendicular(v: Vector3) -> Vector3 {
+    if std.f32.abs(v.z) > 0.70710678f32 {
+        let size = std.f32.sqrt(v.y * v.y + v.z * v.z)
+        Vector3.new(0.0f32, -v.z / size, v.y / size)
+    } else {
+        let size = std.f32.sqrt(v.x * v.x + v.y * v.y)
+        Vector3.new(-v.y / size, v.x / size)
+    }
+}
+
+// from turned by `angle` toward the unit direction `side`, which is at right angles to it.
+priv fn turned(r#from: Vector3, side: Vector3, angle: f32, size: f32) -> Vector3 {
+    let s = Mathf.Sin(angle)
+    let c = Mathf.Cos(angle)
+    Vector3.new((r#from.x * c + side.x * s) * size, (r#from.y * c + side.y * s) * size, (r#from.z * c + side.z * s) * size)
+}
+
+pub fn Vector3.SlerpUnclamped(a: Vector3, b: Vector3, t: f32) -> Vector3 {
+    let lengthA = a.magnitude()
+    let lengthB = b.magnitude()
+    if lengthA < Vector3.kEpsilon || lengthB < Vector3.kEpsilon { return Vector3.LerpUnclamped(a, b, t) }
+    let size = lengthA + (lengthB - lengthA) * t
+    let from = Vector3.op_Division(a, lengthA)
+    let to = Vector3.op_Division(b, lengthB)
+    let dot = Mathf.Clamp(Vector3.Dot(from, to), -1.0f32, 1.0f32)
+    if dot > 0.99999f32 {
+        let direction = Vector3.LerpUnclamped(from, to, t).normalized()
+        return Vector3.op_Multiply(direction, size)
+    }
+    let side = if dot < -0.99999f32 { Vector3.Cross(perpendicular(from), from) } else {
+        Vector3 { x: to.x - from.x * dot, y: to.y - from.y * dot, z: to.z - from.z * dot }.normalized()
+    }
+    turned(from, side, Mathf.Acos(dot) * t, size)
+}
+pub fn Vector3.Slerp(a: Vector3, b: Vector3, t: f32) -> Vector3 { Vector3.SlerpUnclamped(a, b, Mathf.Clamp01(t)) }
+
+pub fn Vector3.RotateTowards(current: Vector3, target: Vector3, maxRadiansDelta: f32, maxMagnitudeDelta: f32) -> Vector3 {
+    let lengthA = current.magnitude()
+    let lengthB = target.magnitude()
+    if std.f32.is_nan(lengthA) || std.f32.is_nan(lengthB) { return target }
+    if lengthA < Vector3.kEpsilon || lengthB < Vector3.kEpsilon { return Vector3.MoveTowards(current, target, maxMagnitudeDelta) }
+    let from = Vector3.op_Division(current, lengthA)
+    let to = Vector3.op_Division(target, lengthB)
+    let dot = Mathf.Clamp(Vector3.Dot(from, to), -1.0f32, 1.0f32)
+    let size = if lengthA == lengthB { lengthA } else { Mathf.MoveTowards(lengthA, lengthB, maxMagnitudeDelta) }
+    let angle = Mathf.Acos(dot)
+    // Opposite directions turn by the whole step, about an axis at right angles.
+    if dot < -0.99999f32 { return turned(from, Vector3.Cross(perpendicular(from), from), maxRadiansDelta, size) }
+    // A negative step turns away from the target.
+    let turn = Mathf.Min(maxRadiansDelta, angle)
+    if dot > 0.99999f32 { return Vector3.op_Multiply(to, size) }
+    turned(from, Vector3 { x: to.x - from.x * dot, y: to.y - from.y * dot, z: to.z - from.z * dot }.normalized(), turn, size)
+}
+
+pub fn Vector3.OrthoNormalize(mut normal: Vector3, mut tangent: Vector3) {
+    normal = if normal.magnitude() > Vector3.kEpsilon { normal.normalized() } else { Vector3.right() }
+    let dot = Vector3.Dot(tangent, normal)
+    tangent = Vector3 { x: tangent.x - normal.x * dot, y: tangent.y - normal.y * dot, z: tangent.z - normal.z * dot }
+    let length = tangent.magnitude()
+    tangent = if length < Vector3.kEpsilon { perpendicular(normal) } else { Vector3.op_Division(tangent, length) }
+}
+pub fn Vector3.OrthoNormalize__Vector3_Vector3_Vector3(mut normal: Vector3, mut tangent: Vector3, mut binormal: Vector3) {
+    Vector3.OrthoNormalize(mut normal, mut tangent)
+    // With three vectors, a tangent that is NaN is replaced.
+    if std.f32.is_nan(tangent.sqrMagnitude()) { tangent = perpendicular(normal) }
+    let a = Vector3.Dot(binormal, normal)
+    let b = Vector3.Dot(binormal, tangent)
+    binormal = Vector3 { x: binormal.x - normal.x * a - tangent.x * b, y: binormal.y - normal.y * a - tangent.y * b, z: binormal.z - normal.z * a - tangent.z * b }
+    binormal = if binormal.magnitude() > Vector3.kEpsilon { binormal.normalized() } else { Vector3.Cross(normal, tangent) }
+}
+
+pub fn Vector3.SmoothDamp(current: Vector3, target: Vector3, mut currentVelocity: Vector3, smoothTime: f32, maxSpeed: f32 = std.f32.INFINITY, deltaTime: f32 = -3.40282347e38f32) -> Vector3 {
+    let dt = frameDelta(deltaTime)
+    let time = Mathf.Max(0.0001f32, smoothTime)
+    let omega = 2.0f32 / time
+    let x = omega * dt
+    let exp = 1.0f32 / (1.0f32 + x + 0.48f32 * x * x + 0.235f32 * x * x * x)
+    let change = Vector3.op_Subtraction(current, target)
+    let maxChange = maxSpeed * time
+    change = Vector3.ClampMagnitude(change, maxChange)
+    let goal = Vector3.op_Subtraction(current, change)
+    let temp = Vector3.op_Multiply(Vector3.op_Addition(currentVelocity, Vector3.op_Multiply(change, omega)), dt)
+    currentVelocity = Vector3.op_Multiply(Vector3.op_Subtraction(currentVelocity, Vector3.op_Multiply(temp, omega)), exp)
+    let output = Vector3.op_Addition(goal, Vector3.op_Multiply(Vector3.op_Addition(change, temp), exp))
+    if Vector3.Dot(Vector3.op_Subtraction(target, current), Vector3.op_Subtraction(output, target)) > 0.0f32 {
+        output = target
+        currentVelocity = Vector3.op_Division(Vector3.op_Subtraction(output, target), dt)
+    }
+    output
+}

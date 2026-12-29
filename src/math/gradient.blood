@@ -1,0 +1,196 @@
+// Gradient. Unity keeps the key times in 16 bits and blends PerceptualBlend in the Oklab color space.
+namespace UnityEngine
+
+@derive(Copy, Eq)
+pub enum GradientMode { Blend, Fixed, PerceptualBlend }
+// PRD-006 owns color spaces. Gradient.colorSpace needs the type now.
+@derive(Copy, Eq)
+pub enum ColorSpace { Uninitialized, Gamma, Linear }
+
+@derive(Copy)
+pub struct GradientColorKey { color: Color = Color {}, time: f32 = 0.0f32 }
+pub fn GradientColorKey.new(col: Color, time: f32) -> GradientColorKey { GradientColorKey { color: col, time } }
+@derive(Copy)
+pub struct GradientAlphaKey { alpha: f32 = 0.0f32, time: f32 = 0.0f32 }
+pub fn GradientAlphaKey.new(alpha: f32, time: f32) -> GradientAlphaKey { GradientAlphaKey { alpha, time } }
+
+// A key: the 16-bit time and a color, or an alpha in `a`.
+@derive(Copy)
+priv struct Stop { at: f32 = 0.0f32, r: f32 = 0.0f32, g: f32 = 0.0f32, b: f32 = 0.0f32, a: f32 = 0.0f32 }
+priv struct GradientData { colors: Vec<Stop>, alphas: Vec<Stop>, mode: GradientMode, space: ColorSpace }
+@derive(Copy)
+pub struct Gradient { priv ptr: u64 = 0 }
+priv fn ramp(g: Gradient) -> std.web.Ref<GradientData> { std.web.Ref.from_id<GradientData>(g.ptr) }
+
+priv fn quantized(time: f32) -> f32 { std.f32.floor(Mathf.Clamp01(time) * 65535.0f32 + 0.5f32) }
+// Sorts the new keys into the list. Unity refuses more than 8 keys and doubles a single key to both ends.
+priv fn replace(mut list: Vec<Stop>, incoming: [Stop]) {
+    let first = incoming.len
+    let only = if first > 0 { incoming[0] } else { list[0] }
+    list.truncate(0)
+    if incoming.len < 2 {
+        let a = only
+        let b = only
+        a.at = 0.0f32
+        b.at = 65535.0f32
+        list.push(a)
+        list.push(b)
+        return
+    }
+    for i: u64 in 0..incoming.len {
+        list.push(incoming[i])
+        let at = i
+        while at > 0 && list[at - 1].at > incoming[i].at {
+            list[at] = list[at - 1]
+            at -= 1
+        }
+        list[at] = incoming[i]
+    }
+}
+priv fn colorStops(keys: [GradientColorKey]) -> Vec<Stop> {
+    let out: Vec<Stop> = Vec.new()
+    for i: u64 in 0..keys.len { out.push(Stop { at: quantized(keys[i].time), r: keys[i].color.r, g: keys[i].color.g, b: keys[i].color.b, a: 1.0f32 }) }
+    out
+}
+priv fn alphaStops(keys: [GradientAlphaKey]) -> Vec<Stop> {
+    let out: Vec<Stop> = Vec.new()
+    for i: u64 in 0..keys.len { out.push(Stop { at: quantized(keys[i].time), a: keys[i].alpha }) }
+    out
+}
+
+pub fn Gradient.new() -> Gradient {
+    let colors: Vec<Stop> = Vec.new()
+    colors.push(Stop { at: 0.0f32, r: 1.0f32, g: 1.0f32, b: 1.0f32, a: 1.0f32 })
+    colors.push(Stop { at: 65535.0f32, r: 1.0f32, g: 1.0f32, b: 1.0f32, a: 1.0f32 })
+    let alphas: Vec<Stop> = Vec.new()
+    alphas.push(Stop { at: 0.0f32, a: 1.0f32 })
+    alphas.push(Stop { at: 65535.0f32, a: 1.0f32 })
+    Gradient { ptr: std.web.Ref.new(GradientData { colors, alphas, mode: GradientMode.Blend, space: ColorSpace.Uninitialized }).id() }
+}
+pub fn Gradient.SetKeys(g: Gradient, colorKeys: [GradientColorKey], alphaKeys: [GradientAlphaKey]) {
+    if colorKeys.len > 8 || alphaKeys.len > 8 { return }
+    g.SetColorKeys(colorKeys)
+    g.SetAlphaKeys(alphaKeys)
+}
+pub fn Gradient.SetColorKeys(g: Gradient, keys: [GradientColorKey]) {
+    if keys.len > 8 { return }
+    let stops = colorStops(keys)
+    ramp(g).edit { d => replace(mut d.colors, stops.view_of()) }
+}
+pub fn Gradient.SetAlphaKeys(g: Gradient, keys: [GradientAlphaKey]) {
+    if keys.len > 8 { return }
+    let stops = alphaStops(keys)
+    ramp(g).edit { d => replace(mut d.alphas, stops.view_of()) }
+}
+pub fn Gradient.setColorKeys(g: Gradient, value: [GradientColorKey]) { g.SetColorKeys(value) }
+pub fn Gradient.setAlphaKeys(g: Gradient, value: [GradientAlphaKey]) { g.SetAlphaKeys(value) }
+pub fn Gradient.colorKeyCount(g: Gradient) -> i32 { ramp(g).edit { d => d.colors.len().to_i32() } }
+pub fn Gradient.alphaKeyCount(g: Gradient) -> i32 { ramp(g).edit { d => d.alphas.len().to_i32() } }
+priv fn colorKey(g: Gradient, index: u64) -> GradientColorKey {
+    let s = ramp(g).edit { d => d.colors[index] }
+    GradientColorKey { color: Color.new(s.r, s.g, s.b), time: s.at / 65535.0f32 }
+}
+priv fn alphaKey(g: Gradient, index: u64) -> GradientAlphaKey {
+    let s = ramp(g).edit { d => d.alphas[index] }
+    GradientAlphaKey { alpha: s.a, time: s.at / 65535.0f32 }
+}
+pub fn Gradient.GetColorKeys(g: Gradient, mut keys: [GradientColorKey]) {
+    let count = g.colorKeyCount().to_u64()
+    assert keys.len >= count
+    for i: u64 in 0..count { keys[i] = colorKey(g, i) }
+}
+pub fn Gradient.GetAlphaKeys(g: Gradient, mut keys: [GradientAlphaKey]) {
+    let count = g.alphaKeyCount().to_u64()
+    assert keys.len >= count
+    for i: u64 in 0..count { keys[i] = alphaKey(g, i) }
+}
+pub fn Gradient.colorKeys(g: Gradient) -> Vec<GradientColorKey> {
+    let out: Vec<GradientColorKey> = Vec.new()
+    for i: u64 in 0..g.colorKeyCount().to_u64() { out.push(colorKey(g, i)) }
+    out
+}
+pub fn Gradient.alphaKeys(g: Gradient) -> Vec<GradientAlphaKey> {
+    let out: Vec<GradientAlphaKey> = Vec.new()
+    for i: u64 in 0..g.alphaKeyCount().to_u64() { out.push(alphaKey(g, i)) }
+    out
+}
+pub fn Gradient.mode(g: Gradient) -> GradientMode { ramp(g).edit { d => d.mode } }
+pub fn Gradient.setMode(g: Gradient, value: GradientMode) { ramp(g).edit { d => d.mode = value } }
+pub fn Gradient.colorSpace(g: Gradient) -> ColorSpace { ramp(g).edit { d => d.space } }
+pub fn Gradient.setColorSpace(g: Gradient, value: ColorSpace) { ramp(g).edit { d => d.space = value } }
+pub fn Gradient.Equals(g: Gradient, other: Gradient) -> bool {
+    if g.mode() != other.mode() || g.colorSpace() != other.colorSpace() || g.colorKeyCount() != other.colorKeyCount() || g.alphaKeyCount() != other.alphaKeyCount() { return false }
+    for i: u64 in 0..g.colorKeyCount().to_u64() {
+        let a = colorKey(g, i)
+        let b = colorKey(other, i)
+        if a.time != b.time || !a.color.Equals(b.color) { return false }
+    }
+    for i: u64 in 0..g.alphaKeyCount().to_u64() {
+        let a = alphaKey(g, i)
+        let b = alphaKey(other, i)
+        if a.time != b.time || a.alpha != b.alpha { return false }
+    }
+    true
+}
+
+// The two keys around `at` and how far between them. Fixed takes the later key.
+priv fn around(list: [Stop], at: f32, fixed: bool) -> (Stop, Stop, f32) {
+    let last = list.len - 1
+    let i: u64 = 0
+    while i < last && list[i].at < at { i += 1 }
+    // Past the end: the first of the keys that share the last time.
+    while i > 0 && list[i - 1].at == list[i].at { i -= 1 }
+    let next = list[i]
+    if fixed || i == 0 || at >= next.at { return (next, next, 0.0f32) }
+    let before = list[i - 1]
+    (before, next, (at - before.at) / (next.at - before.at))
+}
+
+// Oklab (Björn Ottosson), from and to linear RGB.
+priv fn lab(r: f64, g: f64, b: f64) -> (f64, f64, f64) {
+    let l = std.f64.pow(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b, 1.0 / 3.0)
+    let m = std.f64.pow(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b, 1.0 / 3.0)
+    let s = std.f64.pow(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b, 1.0 / 3.0)
+    (0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s)
+}
+priv fn perceptual(a: Stop, b: Stop, t: f32, linear: bool) -> (f32, f32, f32) {
+    let (al, aa, ab) = if linear { lab(a.r.to_f64(), a.g.to_f64(), a.b.to_f64()) } else {
+        lab(Mathf.GammaToLinearSpace(a.r).to_f64(), Mathf.GammaToLinearSpace(a.g).to_f64(), Mathf.GammaToLinearSpace(a.b).to_f64())
+    }
+    let (bl, ba, bb) = if linear { lab(b.r.to_f64(), b.g.to_f64(), b.b.to_f64()) } else {
+        lab(Mathf.GammaToLinearSpace(b.r).to_f64(), Mathf.GammaToLinearSpace(b.g).to_f64(), Mathf.GammaToLinearSpace(b.b).to_f64())
+    }
+    let k = t.to_f64()
+    let big = al + (bl - al) * k
+    let green = aa + (ba - aa) * k
+    let blue = ab + (bb - ab) * k
+    let x = big + 0.3963377774 * green + 0.2158037573 * blue
+    let y = big - 0.1055613458 * green - 0.0638541728 * blue
+    let z = big - 0.0894841775 * green - 1.291485548 * blue
+    let l = x * x * x
+    let m = y * y * y
+    let s = z * z * z
+    let red = (4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s).to_f32()
+    let mid = (-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s).to_f32()
+    let last = (-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s).to_f32()
+    if linear { return (red, mid, last) }
+    // In gamma space Unity rounds the result to bytes.
+    (byteStep(Mathf.LinearToGammaSpace(red)), byteStep(Mathf.LinearToGammaSpace(mid)), byteStep(Mathf.LinearToGammaSpace(last)))
+}
+priv fn byteStep(value: f32) -> f32 { std.f32.round_ties_even(Mathf.Clamp01(value) * 255.0f32) / 255.0f32 }
+
+pub fn Gradient.Evaluate(g: Gradient, time: f32) -> Color {
+    if std.f32.is_nan(time) { return Color {} }
+    ramp(g).edit { d =>
+        let at = Mathf.Clamp01(time) * 65535.0f32
+        let fixed = d.mode == GradientMode.Fixed
+        let (a, b, t) = around(d.colors.view_of(), at, fixed)
+        let (c, e, u) = around(d.alphas.view_of(), at, fixed)
+        let alpha = c.a + (e.a - c.a) * u
+        if d.mode == GradientMode.PerceptualBlend {
+            let (red, green, blue) = perceptual(a, b, t, d.space == ColorSpace.Linear)
+            return Color.new(red, green, blue, alpha)
+        }
+        Color.new(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, alpha)
+    }
+}

@@ -1,0 +1,125 @@
+// Vector2. Written by hand in the same form as the other two; keep them alike.
+namespace UnityEngine
+
+@derive(Copy)
+pub struct Vector2 { x: f32 = 0.0f32, y: f32 = 0.0f32 }
+
+pub const Vector2.kEpsilon: f32 = 0.00001f32
+pub const Vector2.kEpsilonNormalSqrt: f32 = 1e-15f32
+
+pub fn Vector2.new(x: f32 = 0.0f32, y: f32 = 0.0f32) -> Vector2 { Vector2 { x, y } }
+pub fn Vector2.zero() -> Vector2 { Vector2 { x: 0.0f32, y: 0.0f32 } }
+pub fn Vector2.one() -> Vector2 { Vector2 { x: 1.0f32, y: 1.0f32 } }
+pub fn Vector2.positiveInfinity() -> Vector2 { Vector2 { x: std.f32.INFINITY, y: std.f32.INFINITY } }
+pub fn Vector2.negativeInfinity() -> Vector2 { Vector2 { x: std.f32.NEG_INFINITY, y: std.f32.NEG_INFINITY } }
+pub fn Vector2.up() -> Vector2 { Vector2 { x: 0.0f32, y: 1.0f32 } }
+pub fn Vector2.down() -> Vector2 { Vector2 { x: 0.0f32, y: -1.0f32 } }
+pub fn Vector2.left() -> Vector2 { Vector2 { x: -1.0f32, y: 0.0f32 } }
+pub fn Vector2.right() -> Vector2 { Vector2 { x: 1.0f32, y: 0.0f32 } }
+pub fn Vector2.op_Addition(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x + b.x, y: a.y + b.y } }
+pub fn Vector2.op_Subtraction(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x - b.x, y: a.y - b.y } }
+pub fn Vector2.op_UnaryNegation(a: Vector2) -> Vector2 { Vector2 { x: -a.x, y: -a.y } }
+pub fn Vector2.op_Multiply(a: Vector2, d: f32) -> Vector2 { Vector2 { x: a.x * d, y: a.y * d } }
+pub fn Vector2.op_Multiply__Single_Vector2(d: f32, a: Vector2) -> Vector2 { Vector2 { x: a.x * d, y: a.y * d } }
+pub fn Vector2.op_Division(a: Vector2, d: f32) -> Vector2 { Vector2 { x: a.x / d, y: a.y / d } }
+// == allows a difference of kEpsilon. Equals does not.
+pub fn Vector2.op_Equality(lhs: Vector2, rhs: Vector2) -> bool {
+    let dx = lhs.x - rhs.x
+    let dy = lhs.y - rhs.y
+    dx * dx + dy * dy < Vector2.kEpsilon * Vector2.kEpsilon
+}
+pub fn Vector2.op_Inequality(lhs: Vector2, rhs: Vector2) -> bool { !Vector2.op_Equality(lhs, rhs) }
+pub fn Vector2.Equals(vector: Vector2, other: Vector2) -> bool { vector.x == other.x && vector.y == other.y }
+pub fn Vector2.Set(mut vector: Vector2, newX: f32, newY: f32) {
+    vector.x = newX
+    vector.y = newY
+}
+pub fn Vector2.get_Item(vector: Vector2, index: i32) -> f32 {
+    match index {
+        0 => vector.x
+        1 => vector.y
+        _ => indexOutOfRange()
+    }
+}
+pub fn Vector2.set_Item(mut vector: Vector2, index: i32, value: f32) {
+    match index {
+        0 => { vector.x = value }
+        1 => { vector.y = value }
+        _ => { let _ = indexOutOfRange() }
+    }
+}
+
+pub fn Vector2.Dot(lhs: Vector2, rhs: Vector2) -> f32 { lhs.x * rhs.x + lhs.y * rhs.y }
+pub fn Vector2.SqrMagnitude(vector: Vector2) -> f32 { vector.x * vector.x + vector.y * vector.y }
+pub fn Vector2.sqrMagnitude(vector: Vector2) -> f32 { vector.x * vector.x + vector.y * vector.y }
+pub fn Vector2.magnitude(vector: Vector2) -> f32 { std.f32.sqrt(vector.x * vector.x + vector.y * vector.y) }
+pub fn Vector2.normalized(vector: Vector2) -> Vector2 {
+    let size = vector.magnitude()
+    if size > Vector2.kEpsilon { Vector2.op_Division(vector, size) } else { Vector2 {} }
+}
+// C# has a static Normalize(value) and an instance Normalize(). The instance one keeps the name.
+pub fn Vector2.Normalize(mut value: Vector2) { value = value.normalized() }
+pub fn Vector2.Distance(a: Vector2, b: Vector2) -> f32 {
+    let dx = a.x - b.x
+    let dy = a.y - b.y
+    std.f32.sqrt(dx * dx + dy * dy)
+}
+pub fn Vector2.LerpUnclamped(a: Vector2, b: Vector2, t: f32) -> Vector2 { Vector2 { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t } }
+pub fn Vector2.Lerp(a: Vector2, b: Vector2, t: f32) -> Vector2 { Vector2.LerpUnclamped(a, b, Mathf.Clamp01(t)) }
+pub fn Vector2.Min(lhs: Vector2, rhs: Vector2) -> Vector2 { Vector2 { x: Mathf.Min(lhs.x, rhs.x), y: Mathf.Min(lhs.y, rhs.y) } }
+pub fn Vector2.Max(lhs: Vector2, rhs: Vector2) -> Vector2 { Vector2 { x: Mathf.Max(lhs.x, rhs.x), y: Mathf.Max(lhs.y, rhs.y) } }
+pub fn Vector2.MoveTowards(current: Vector2, target: Vector2, maxDistanceDelta: f32) -> Vector2 {
+    let dx = target.x - current.x
+    let dy = target.y - current.y
+    let square = dx * dx + dy * dy
+    if square == 0.0f32 || (maxDistanceDelta >= 0.0f32 && square <= maxDistanceDelta * maxDistanceDelta) { return target }
+    let distance = std.f32.sqrt(square)
+    Vector2 { x: current.x + dx / distance * maxDistanceDelta, y: current.y + dy / distance * maxDistanceDelta }
+}
+pub fn Vector2.Scale(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x * b.x, y: a.y * b.y } }
+pub fn Vector2.Scale__Vector2(mut vector: Vector2, scale: Vector2) { vector = Vector2.Scale(vector, scale) }
+pub fn Vector2.ToString(vector: Vector2, format: str = "F2") -> str {
+    let text = "("
+    text.push(formatNumber(vector.x, format))
+    text.push(", ")
+    text.push(formatNumber(vector.y, format))
+    text.push(")")
+    text
+}
+
+pub fn Vector2.op_Multiply__Vector2_Vector2(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x * b.x, y: a.y * b.y } }
+pub fn Vector2.op_Division__Vector2_Vector2(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x / b.x, y: a.y / b.y } }
+pub fn Vector2.op_Implicit(v: Vector3) -> Vector2 { Vector2 { x: v.x, y: v.y } }
+pub fn Vector2.op_Implicit__Vector2(v: Vector2) -> Vector3 { Vector3 { x: v.x, y: v.y } }
+pub fn Vector2.Angle(r#from: Vector2, to: Vector2) -> f32 {
+    let ax = r#from.x.to_f64()
+    let ay = r#from.y.to_f64()
+    let bx = to.x.to_f64()
+    let by = to.y.to_f64()
+    let size = std.f64.sqrt((ax * ax + ay * ay) * (bx * bx + by * by))
+    if size < 1e-15 { return 0.0f32 }
+    let dot = std.f64.clamp((ax * bx + ay * by) / size, -1.0, 1.0)
+    std.f64.acos(dot).to_f32() * Mathf.Rad2Deg
+}
+pub fn Vector2.SignedAngle(r#from: Vector2, to: Vector2) -> f32 {
+    Vector2.Angle(r#from, to) * Mathf.Sign(r#from.x * to.y - r#from.y * to.x)
+}
+pub fn Vector2.ClampMagnitude(vector: Vector2, maxLength: f32) -> Vector2 {
+    let square = vector.sqrMagnitude()
+    if square > maxLength * maxLength {
+        let size = std.f32.sqrt(square)
+        return Vector2 { x: vector.x / size * maxLength, y: vector.y / size * maxLength }
+    }
+    vector
+}
+pub fn Vector2.Perpendicular(inDirection: Vector2) -> Vector2 { Vector2 { x: -inDirection.y, y: inDirection.x } }
+pub fn Vector2.Reflect(inDirection: Vector2, inNormal: Vector2) -> Vector2 {
+    let factor = -2.0f32 * Vector2.Dot(inNormal, inDirection)
+    Vector2 { x: factor * inNormal.x + inDirection.x, y: factor * inNormal.y + inDirection.y }
+}
+pub fn Vector2.SmoothDamp(current: Vector2, target: Vector2, mut currentVelocity: Vector2, smoothTime: f32, maxSpeed: f32 = std.f32.INFINITY, deltaTime: f32 = -3.40282347e38f32) -> Vector2 {
+    let velocity = Vector3 { x: currentVelocity.x, y: currentVelocity.y }
+    let r = Vector3.SmoothDamp(Vector2.op_Implicit__Vector2(current), Vector2.op_Implicit__Vector2(target), mut velocity, smoothTime, maxSpeed, deltaTime)
+    currentVelocity = Vector2 { x: velocity.x, y: velocity.y }
+    Vector2 { x: r.x, y: r.y }
+}

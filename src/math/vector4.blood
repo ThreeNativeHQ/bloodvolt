@@ -1,0 +1,111 @@
+// Vector4. Written by hand in the same form as the other two; keep them alike.
+namespace UnityEngine
+
+@derive(Copy)
+pub struct Vector4 { x: f32 = 0.0f32, y: f32 = 0.0f32, z: f32 = 0.0f32, w: f32 = 0.0f32 }
+
+pub const Vector4.kEpsilon: f32 = 0.00001f32
+
+pub fn Vector4.new(x: f32 = 0.0f32, y: f32 = 0.0f32, z: f32 = 0.0f32, w: f32 = 0.0f32) -> Vector4 { Vector4 { x, y, z, w } }
+pub fn Vector4.zero() -> Vector4 { Vector4 { x: 0.0f32, y: 0.0f32, z: 0.0f32, w: 0.0f32 } }
+pub fn Vector4.one() -> Vector4 { Vector4 { x: 1.0f32, y: 1.0f32, z: 1.0f32, w: 1.0f32 } }
+pub fn Vector4.positiveInfinity() -> Vector4 { Vector4 { x: std.f32.INFINITY, y: std.f32.INFINITY, z: std.f32.INFINITY, w: std.f32.INFINITY } }
+pub fn Vector4.negativeInfinity() -> Vector4 { Vector4 { x: std.f32.NEG_INFINITY, y: std.f32.NEG_INFINITY, z: std.f32.NEG_INFINITY, w: std.f32.NEG_INFINITY } }
+pub fn Vector4.op_Addition(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z, w: a.w + b.w } }
+pub fn Vector4.op_Subtraction(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z, w: a.w - b.w } }
+pub fn Vector4.op_UnaryNegation(a: Vector4) -> Vector4 { Vector4 { x: -a.x, y: -a.y, z: -a.z, w: -a.w } }
+pub fn Vector4.op_Multiply(a: Vector4, d: f32) -> Vector4 { Vector4 { x: a.x * d, y: a.y * d, z: a.z * d, w: a.w * d } }
+pub fn Vector4.op_Multiply__Single_Vector4(d: f32, a: Vector4) -> Vector4 { Vector4 { x: a.x * d, y: a.y * d, z: a.z * d, w: a.w * d } }
+pub fn Vector4.op_Division(a: Vector4, d: f32) -> Vector4 { Vector4 { x: a.x / d, y: a.y / d, z: a.z / d, w: a.w / d } }
+// == allows a difference of kEpsilon. Equals does not.
+pub fn Vector4.op_Equality(lhs: Vector4, rhs: Vector4) -> bool {
+    let dx = lhs.x - rhs.x
+    let dy = lhs.y - rhs.y
+    let dz = lhs.z - rhs.z
+    let dw = lhs.w - rhs.w
+    dx * dx + dy * dy + dz * dz + dw * dw < Vector4.kEpsilon * Vector4.kEpsilon
+}
+pub fn Vector4.op_Inequality(lhs: Vector4, rhs: Vector4) -> bool { !Vector4.op_Equality(lhs, rhs) }
+pub fn Vector4.Equals(vector: Vector4, other: Vector4) -> bool { vector.x == other.x && vector.y == other.y && vector.z == other.z && vector.w == other.w }
+pub fn Vector4.Set(mut vector: Vector4, newX: f32, newY: f32, newZ: f32, newW: f32) {
+    vector.x = newX
+    vector.y = newY
+    vector.z = newZ
+    vector.w = newW
+}
+pub fn Vector4.get_Item(vector: Vector4, index: i32) -> f32 {
+    match index {
+        0 => vector.x
+        1 => vector.y
+        2 => vector.z
+        3 => vector.w
+        _ => indexOutOfRange()
+    }
+}
+pub fn Vector4.set_Item(mut vector: Vector4, index: i32, value: f32) {
+    match index {
+        0 => { vector.x = value }
+        1 => { vector.y = value }
+        2 => { vector.z = value }
+        3 => { vector.w = value }
+        _ => { let _ = indexOutOfRange() }
+    }
+}
+
+pub fn Vector4.Dot(a: Vector4, b: Vector4) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w }
+pub fn Vector4.SqrMagnitude(a: Vector4) -> f32 { a.x * a.x + a.y * a.y + a.z * a.z + a.w * a.w }
+pub fn Vector4.sqrMagnitude(vector: Vector4) -> f32 { vector.x * vector.x + vector.y * vector.y + vector.z * vector.z + vector.w * vector.w }
+pub fn Vector4.magnitude(vector: Vector4) -> f32 { std.f32.sqrt(vector.x * vector.x + vector.y * vector.y + vector.z * vector.z + vector.w * vector.w) }
+pub fn Vector4.Magnitude(a: Vector4) -> f32 { std.f32.sqrt(a.x * a.x + a.y * a.y + a.z * a.z + a.w * a.w) }
+pub fn Vector4.normalized(vector: Vector4) -> Vector4 {
+    let size = vector.magnitude()
+    if size > Vector4.kEpsilon { Vector4.op_Division(vector, size) } else { Vector4 {} }
+}
+// C# has a static Normalize(value) and an instance Normalize(). The instance one keeps the name.
+pub fn Vector4.Normalize(mut a: Vector4) { a = a.normalized() }
+pub fn Vector4.Normalize__Vector4(a: Vector4) -> Vector4 { a.normalized() }
+pub fn Vector4.Distance(a: Vector4, b: Vector4) -> f32 {
+    let dx = a.x - b.x
+    let dy = a.y - b.y
+    let dz = a.z - b.z
+    let dw = a.w - b.w
+    std.f32.sqrt(dx * dx + dy * dy + dz * dz + dw * dw)
+}
+pub fn Vector4.LerpUnclamped(a: Vector4, b: Vector4, t: f32) -> Vector4 { Vector4 { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, w: a.w + (b.w - a.w) * t } }
+pub fn Vector4.Lerp(a: Vector4, b: Vector4, t: f32) -> Vector4 { Vector4.LerpUnclamped(a, b, Mathf.Clamp01(t)) }
+pub fn Vector4.Min(lhs: Vector4, rhs: Vector4) -> Vector4 { Vector4 { x: Mathf.Min(lhs.x, rhs.x), y: Mathf.Min(lhs.y, rhs.y), z: Mathf.Min(lhs.z, rhs.z), w: Mathf.Min(lhs.w, rhs.w) } }
+pub fn Vector4.Max(lhs: Vector4, rhs: Vector4) -> Vector4 { Vector4 { x: Mathf.Max(lhs.x, rhs.x), y: Mathf.Max(lhs.y, rhs.y), z: Mathf.Max(lhs.z, rhs.z), w: Mathf.Max(lhs.w, rhs.w) } }
+pub fn Vector4.MoveTowards(current: Vector4, target: Vector4, maxDistanceDelta: f32) -> Vector4 {
+    let dx = target.x - current.x
+    let dy = target.y - current.y
+    let dz = target.z - current.z
+    let dw = target.w - current.w
+    let square = dx * dx + dy * dy + dz * dz + dw * dw
+    if square == 0.0f32 || (maxDistanceDelta >= 0.0f32 && square <= maxDistanceDelta * maxDistanceDelta) { return target }
+    let distance = std.f32.sqrt(square)
+    Vector4 { x: current.x + dx / distance * maxDistanceDelta, y: current.y + dy / distance * maxDistanceDelta, z: current.z + dz / distance * maxDistanceDelta, w: current.w + dw / distance * maxDistanceDelta }
+}
+pub fn Vector4.Scale(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z, w: a.w * b.w } }
+pub fn Vector4.Scale__Vector4(mut vector: Vector4, scale: Vector4) { vector = Vector4.Scale(vector, scale) }
+pub fn Vector4.ToString(vector: Vector4, format: str = "F2") -> str {
+    let text = "("
+    text.push(formatNumber(vector.x, format))
+    text.push(", ")
+    text.push(formatNumber(vector.y, format))
+    text.push(", ")
+    text.push(formatNumber(vector.z, format))
+    text.push(", ")
+    text.push(formatNumber(vector.w, format))
+    text.push(")")
+    text
+}
+
+pub fn Vector4.Project(a: Vector4, b: Vector4) -> Vector4 {
+    let dot = Vector4.Dot(a, b)
+    let square = Vector4.Dot(b, b)
+    Vector4 { x: b.x * dot / square, y: b.y * dot / square, z: b.z * dot / square, w: b.w * dot / square }
+}
+pub fn Vector4.op_Implicit(v: Vector3) -> Vector4 { Vector4 { x: v.x, y: v.y, z: v.z } }
+pub fn Vector4.op_Implicit__Vector4(v: Vector4) -> Vector3 { Vector3 { x: v.x, y: v.y, z: v.z } }
+pub fn Vector4.op_Implicit__Vector2(v: Vector2) -> Vector4 { Vector4 { x: v.x, y: v.y } }
+pub fn Vector4.op_Implicit__Vector4_Vector2(v: Vector4) -> Vector2 { Vector2 { x: v.x, y: v.y } }

@@ -1,0 +1,488 @@
+// Matrix4x4: column vectors, m23 is the third row and the fourth column. this[int] counts down the columns.
+namespace UnityEngine
+
+// Declared by columns, as Unity stores them: a column loads as one SIMD value.
+@derive(Copy)
+pub struct Matrix4x4 {
+    m00: f32 = 0.0f32, m10: f32 = 0.0f32, m20: f32 = 0.0f32, m30: f32 = 0.0f32
+    m01: f32 = 0.0f32, m11: f32 = 0.0f32, m21: f32 = 0.0f32, m31: f32 = 0.0f32
+    m02: f32 = 0.0f32, m12: f32 = 0.0f32, m22: f32 = 0.0f32, m32: f32 = 0.0f32
+    m03: f32 = 0.0f32, m13: f32 = 0.0f32, m23: f32 = 0.0f32, m33: f32 = 0.0f32
+}
+
+pub fn Matrix4x4.new(column0: Vector4, column1: Vector4, column2: Vector4, column3: Vector4) -> Matrix4x4 {
+    Matrix4x4 {
+        m00: column0.x, m01: column1.x, m02: column2.x, m03: column3.x
+        m10: column0.y, m11: column1.y, m12: column2.y, m13: column3.y
+        m20: column0.z, m21: column1.z, m22: column2.z, m23: column3.z
+        m30: column0.w, m31: column1.w, m32: column2.w, m33: column3.w
+    }
+}
+pub fn Matrix4x4.zero() -> Matrix4x4 { Matrix4x4 {} }
+pub fn Matrix4x4.identity() -> Matrix4x4 { Matrix4x4 { m00: 1.0f32, m11: 1.0f32, m22: 1.0f32, m33: 1.0f32 } }
+// One column at a time in SIMD: each element has the same float operations, in the same order, as the scalar formula.
+@inline(never) pub fn Matrix4x4.op_Multiply(lhs: Matrix4x4, rhs: Matrix4x4) -> Matrix4x4 {
+    let c0 = std.simd.f32x4.from_array([lhs.m00, lhs.m10, lhs.m20, lhs.m30])
+    let c1 = std.simd.f32x4.from_array([lhs.m01, lhs.m11, lhs.m21, lhs.m31])
+    let c2 = std.simd.f32x4.from_array([lhs.m02, lhs.m12, lhs.m22, lhs.m32])
+    let c3 = std.simd.f32x4.from_array([lhs.m03, lhs.m13, lhs.m23, lhs.m33])
+    let o0 = std.simd.f32x4.to_array(c0 * std.simd.f32x4.splat(rhs.m00) + c1 * std.simd.f32x4.splat(rhs.m10) + c2 * std.simd.f32x4.splat(rhs.m20) + c3 * std.simd.f32x4.splat(rhs.m30))
+    let o1 = std.simd.f32x4.to_array(c0 * std.simd.f32x4.splat(rhs.m01) + c1 * std.simd.f32x4.splat(rhs.m11) + c2 * std.simd.f32x4.splat(rhs.m21) + c3 * std.simd.f32x4.splat(rhs.m31))
+    let o2 = std.simd.f32x4.to_array(c0 * std.simd.f32x4.splat(rhs.m02) + c1 * std.simd.f32x4.splat(rhs.m12) + c2 * std.simd.f32x4.splat(rhs.m22) + c3 * std.simd.f32x4.splat(rhs.m32))
+    let o3 = std.simd.f32x4.to_array(c0 * std.simd.f32x4.splat(rhs.m03) + c1 * std.simd.f32x4.splat(rhs.m13) + c2 * std.simd.f32x4.splat(rhs.m23) + c3 * std.simd.f32x4.splat(rhs.m33))
+    Matrix4x4 {
+        m00: o0[0], m10: o0[1], m20: o0[2], m30: o0[3]
+        m01: o1[0], m11: o1[1], m21: o1[2], m31: o1[3]
+        m02: o2[0], m12: o2[1], m22: o2[2], m32: o2[3]
+        m03: o3[0], m13: o3[1], m23: o3[2], m33: o3[3]
+    }
+}
+pub fn Matrix4x4.op_Multiply__Vector4(lhs: Matrix4x4, vector: Vector4) -> Vector4 {
+    Vector4 {
+        x: lhs.m00 * vector.x + lhs.m01 * vector.y + lhs.m02 * vector.z + lhs.m03 * vector.w
+        y: lhs.m10 * vector.x + lhs.m11 * vector.y + lhs.m12 * vector.z + lhs.m13 * vector.w
+        z: lhs.m20 * vector.x + lhs.m21 * vector.y + lhs.m22 * vector.z + lhs.m23 * vector.w
+        w: lhs.m30 * vector.x + lhs.m31 * vector.y + lhs.m32 * vector.z + lhs.m33 * vector.w
+    }
+}
+pub fn Matrix4x4.Equals(matrix: Matrix4x4, other: Matrix4x4) -> bool {
+    matrix.m00 == other.m00 && matrix.m10 == other.m10 && matrix.m20 == other.m20 && matrix.m30 == other.m30 && matrix.m01 == other.m01 && matrix.m11 == other.m11 && matrix.m21 == other.m21 && matrix.m31 == other.m31 && matrix.m02 == other.m02 && matrix.m12 == other.m12 && matrix.m22 == other.m22 && matrix.m32 == other.m32 && matrix.m03 == other.m03 && matrix.m13 == other.m13 && matrix.m23 == other.m23 && matrix.m33 == other.m33
+}
+pub fn Matrix4x4.op_Equality(lhs: Matrix4x4, rhs: Matrix4x4) -> bool {
+    Vector4.op_Equality(lhs.GetColumn(0), rhs.GetColumn(0)) && Vector4.op_Equality(lhs.GetColumn(1), rhs.GetColumn(1)) && Vector4.op_Equality(lhs.GetColumn(2), rhs.GetColumn(2)) && Vector4.op_Equality(lhs.GetColumn(3), rhs.GetColumn(3))
+}
+pub fn Matrix4x4.op_Inequality(lhs: Matrix4x4, rhs: Matrix4x4) -> bool { !Matrix4x4.op_Equality(lhs, rhs) }
+pub fn Matrix4x4.get_Item(matrix: Matrix4x4, index: i32) -> f32 {
+    match index {
+        0 => matrix.m00
+        1 => matrix.m10
+        2 => matrix.m20
+        3 => matrix.m30
+        4 => matrix.m01
+        5 => matrix.m11
+        6 => matrix.m21
+        7 => matrix.m31
+        8 => matrix.m02
+        9 => matrix.m12
+        10 => matrix.m22
+        11 => matrix.m32
+        12 => matrix.m03
+        13 => matrix.m13
+        14 => matrix.m23
+        15 => matrix.m33
+        _ => indexOutOfRange()
+    }
+}
+pub fn Matrix4x4.set_Item(mut matrix: Matrix4x4, index: i32, value: f32) {
+    match index {
+        0 => { matrix.m00 = value }
+        1 => { matrix.m10 = value }
+        2 => { matrix.m20 = value }
+        3 => { matrix.m30 = value }
+        4 => { matrix.m01 = value }
+        5 => { matrix.m11 = value }
+        6 => { matrix.m21 = value }
+        7 => { matrix.m31 = value }
+        8 => { matrix.m02 = value }
+        9 => { matrix.m12 = value }
+        10 => { matrix.m22 = value }
+        11 => { matrix.m32 = value }
+        12 => { matrix.m03 = value }
+        13 => { matrix.m13 = value }
+        14 => { matrix.m23 = value }
+        15 => { matrix.m33 = value }
+        _ => { let _ = indexOutOfRange() }
+    }
+}
+pub fn Matrix4x4.get_Item__Int32_Int32(matrix: Matrix4x4, row: i32, column: i32) -> f32 { matrix.get_Item(row + column * 4i32) }
+pub fn Matrix4x4.set_Item__Int32_Int32(mut matrix: Matrix4x4, row: i32, column: i32, value: f32) { matrix.set_Item(row + column * 4i32, value) }
+pub fn Matrix4x4.GetColumn(matrix: Matrix4x4, index: i32) -> Vector4 {
+    match index {
+        0 => Vector4 { x: matrix.m00, y: matrix.m10, z: matrix.m20, w: matrix.m30 }
+        1 => Vector4 { x: matrix.m01, y: matrix.m11, z: matrix.m21, w: matrix.m31 }
+        2 => Vector4 { x: matrix.m02, y: matrix.m12, z: matrix.m22, w: matrix.m32 }
+        3 => Vector4 { x: matrix.m03, y: matrix.m13, z: matrix.m23, w: matrix.m33 }
+        _ => { let _ = indexOutOfRange()
+            Vector4 {} }
+    }
+}
+pub fn Matrix4x4.SetColumn(mut matrix: Matrix4x4, index: i32, column: Vector4) {
+    match index {
+        0 => {
+            matrix.m00 = column.x
+            matrix.m10 = column.y
+            matrix.m20 = column.z
+            matrix.m30 = column.w
+        }
+        1 => {
+            matrix.m01 = column.x
+            matrix.m11 = column.y
+            matrix.m21 = column.z
+            matrix.m31 = column.w
+        }
+        2 => {
+            matrix.m02 = column.x
+            matrix.m12 = column.y
+            matrix.m22 = column.z
+            matrix.m32 = column.w
+        }
+        3 => {
+            matrix.m03 = column.x
+            matrix.m13 = column.y
+            matrix.m23 = column.z
+            matrix.m33 = column.w
+        }
+        _ => { let _ = indexOutOfRange() }
+    }
+}
+pub fn Matrix4x4.GetRow(matrix: Matrix4x4, index: i32) -> Vector4 {
+    match index {
+        0 => Vector4 { x: matrix.m00, y: matrix.m01, z: matrix.m02, w: matrix.m03 }
+        1 => Vector4 { x: matrix.m10, y: matrix.m11, z: matrix.m12, w: matrix.m13 }
+        2 => Vector4 { x: matrix.m20, y: matrix.m21, z: matrix.m22, w: matrix.m23 }
+        3 => Vector4 { x: matrix.m30, y: matrix.m31, z: matrix.m32, w: matrix.m33 }
+        _ => { let _ = indexOutOfRange()
+            Vector4 {} }
+    }
+}
+pub fn Matrix4x4.SetRow(mut matrix: Matrix4x4, index: i32, row: Vector4) {
+    match index {
+        0 => {
+            matrix.m00 = row.x
+            matrix.m01 = row.y
+            matrix.m02 = row.z
+            matrix.m03 = row.w
+        }
+        1 => {
+            matrix.m10 = row.x
+            matrix.m11 = row.y
+            matrix.m12 = row.z
+            matrix.m13 = row.w
+        }
+        2 => {
+            matrix.m20 = row.x
+            matrix.m21 = row.y
+            matrix.m22 = row.z
+            matrix.m23 = row.w
+        }
+        3 => {
+            matrix.m30 = row.x
+            matrix.m31 = row.y
+            matrix.m32 = row.z
+            matrix.m33 = row.w
+        }
+        _ => { let _ = indexOutOfRange() }
+    }
+}
+pub fn Matrix4x4.Transpose(m: Matrix4x4) -> Matrix4x4 {
+    Matrix4x4 {
+        m00: m.m00, m01: m.m10, m02: m.m20, m03: m.m30
+        m10: m.m01, m11: m.m11, m12: m.m21, m13: m.m31
+        m20: m.m02, m21: m.m12, m22: m.m22, m23: m.m32
+        m30: m.m03, m31: m.m13, m32: m.m23, m33: m.m33
+    }
+}
+pub fn Matrix4x4.transpose(matrix: Matrix4x4) -> Matrix4x4 { Matrix4x4.Transpose(matrix) }
+pub fn Matrix4x4.Determinant(m: Matrix4x4) -> f32 {
+    let s0 = m.m00 * m.m11 - m.m10 * m.m01
+    let s1 = m.m00 * m.m12 - m.m10 * m.m02
+    let s2 = m.m00 * m.m13 - m.m10 * m.m03
+    let s3 = m.m01 * m.m12 - m.m11 * m.m02
+    let s4 = m.m01 * m.m13 - m.m11 * m.m03
+    let s5 = m.m02 * m.m13 - m.m12 * m.m03
+    let c0 = m.m20 * m.m31 - m.m30 * m.m21
+    let c1 = m.m20 * m.m32 - m.m30 * m.m22
+    let c2 = m.m20 * m.m33 - m.m30 * m.m23
+    let c3 = m.m21 * m.m32 - m.m31 * m.m22
+    let c4 = m.m21 * m.m33 - m.m31 * m.m23
+    let c5 = m.m22 * m.m33 - m.m32 * m.m23
+    s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0
+}
+pub fn Matrix4x4.determinant(matrix: Matrix4x4) -> f32 { Matrix4x4.Determinant(matrix) }
+// LU elimination with partial pivoting and back substitution, in float. A singular matrix gives zero.
+pub fn Matrix4x4.Inverse(m: Matrix4x4) -> Matrix4x4 {
+    let a: [f32; 32] = [m.m00, m.m01, m.m02, m.m03, 1.0f32, 0.0f32, 0.0f32, 0.0f32, m.m10, m.m11, m.m12, m.m13, 0.0f32, 1.0f32, 0.0f32, 0.0f32, m.m20, m.m21, m.m22, m.m23, 0.0f32, 0.0f32, 1.0f32, 0.0f32, m.m30, m.m31, m.m32, m.m33, 0.0f32, 0.0f32, 0.0f32, 1.0f32]
+    for col: u64 in 0..4 {
+        let best = col
+        for r: u64 in col + 1..4 { if std.f32.abs(a[r * 8 + col]) > std.f32.abs(a[best * 8 + col]) { best = r } }
+        if best != col {
+            for j: u64 in 0..8 {
+                let t = a[col * 8 + j]
+                a[col * 8 + j] = a[best * 8 + j]
+                a[best * 8 + j] = t
+            }
+        }
+        if a[col * 8 + col] == 0.0f32 { return Matrix4x4 {} }
+        for r: u64 in col + 1..4 {
+            let k = a[r * 8 + col] / a[col * 8 + col]
+            for j: u64 in col..8 { a[r * 8 + j] = a[r * 8 + j] - k * a[col * 8 + j] }
+        }
+    }
+    let col: u64 = 4
+    while col > 0 {
+        col -= 1
+        let k = 1.0f32 / a[col * 8 + col]
+        for j: u64 in 4..8 { a[col * 8 + j] = a[col * 8 + j] * k }
+        for r: u64 in 0..col {
+            let g = a[r * 8 + col]
+            for j: u64 in 4..8 { a[r * 8 + j] = a[r * 8 + j] - g * a[col * 8 + j] }
+        }
+    }
+    Matrix4x4 {
+        m00: a[4], m01: a[5], m02: a[6], m03: a[7]
+        m10: a[12], m11: a[13], m12: a[14], m13: a[15]
+        m20: a[20], m21: a[21], m22: a[22], m23: a[23]
+        m30: a[28], m31: a[29], m32: a[30], m33: a[31]
+    }
+}
+pub fn Matrix4x4.inverse(matrix: Matrix4x4) -> Matrix4x4 { Matrix4x4.Inverse(matrix) }
+pub fn Matrix4x4.Inverse3DAffine(input: Matrix4x4, mut result: Matrix4x4) -> bool {
+    let a = Vector3 { x: input.m00, y: input.m10, z: input.m20 }
+    let b = Vector3 { x: input.m01, y: input.m11, z: input.m21 }
+    let c = Vector3 { x: input.m02, y: input.m12, z: input.m22 }
+    let bc = Vector3.Cross(b, c)
+    // Expanded along the first row, so that two equal columns give exactly zero.
+    let det = input.m00 * bc.x - input.m01 * (input.m10 * input.m22 - input.m12 * input.m20) + input.m02 * (input.m10 * input.m21 - input.m11 * input.m20)
+    if std.f32.abs(det) < 1e-15f32 {
+        result = Matrix4x4 {}
+        return false
+    }
+    if std.f32.is_nan(det) {
+        let n = Vector4 { x: det, y: det, z: det, w: det }
+        result = Matrix4x4.new(n, n, n, n)
+        result.m33 = 1.0f32
+        return true
+    }
+    let k = 1.0f32 / det
+    let ca = Vector3.Cross(c, a)
+    let ab = Vector3.Cross(a, b)
+    let r0 = Vector3 { x: bc.x * k, y: bc.y * k, z: bc.z * k }
+    let r1 = Vector3 { x: ca.x * k, y: ca.y * k, z: ca.z * k }
+    let r2 = Vector3 { x: ab.x * k, y: ab.y * k, z: ab.z * k }
+    let t = Vector3 { x: input.m03, y: input.m13, z: input.m23 }
+    result = Matrix4x4 {
+        m00: r0.x, m01: r0.y, m02: r0.z, m03: -Vector3.Dot(r0, t)
+        m10: r1.x, m11: r1.y, m12: r1.z, m13: -Vector3.Dot(r1, t)
+        m20: r2.x, m21: r2.y, m22: r2.z, m23: -Vector3.Dot(r2, t)
+        m33: 1.0f32
+    }
+    true
+}
+
+pub fn Matrix4x4.TRS(pos: Vector3, q: Quaternion, s: Vector3) -> Matrix4x4 {
+    let x = q.x * 2.0f32
+    let y = q.y * 2.0f32
+    let z = q.z * 2.0f32
+    let xx = q.x * x
+    let yy = q.y * y
+    let zz = q.z * z
+    let xy = q.x * y
+    let xz = q.x * z
+    let yz = q.y * z
+    let wx = q.w * x
+    let wy = q.w * y
+    let wz = q.w * z
+    Matrix4x4 {
+        m00: (1.0f32 - (yy + zz)) * s.x, m10: (xy + wz) * s.x, m20: (xz - wy) * s.x
+        m01: (xy - wz) * s.y, m11: (1.0f32 - (xx + zz)) * s.y, m21: (yz + wx) * s.y
+        m02: (xz + wy) * s.z, m12: (yz - wx) * s.z, m22: (1.0f32 - (xx + yy)) * s.z
+        m03: pos.x, m13: pos.y, m23: pos.z, m33: 1.0f32
+    }
+}
+pub fn Matrix4x4.SetTRS(mut matrix: Matrix4x4, pos: Vector3, q: Quaternion, s: Vector3) { matrix = Matrix4x4.TRS(pos, q, s) }
+pub fn Matrix4x4.Rotate(q: Quaternion) -> Matrix4x4 { Matrix4x4.TRS(Vector3 {}, q, Vector3.one()) }
+pub fn Matrix4x4.Translate(vector: Vector3) -> Matrix4x4 {
+    Matrix4x4 { m00: 1.0f32, m11: 1.0f32, m22: 1.0f32, m33: 1.0f32, m03: vector.x, m13: vector.y, m23: vector.z }
+}
+pub fn Matrix4x4.Scale(vector: Vector3) -> Matrix4x4 { Matrix4x4 { m00: vector.x, m11: vector.y, m22: vector.z, m33: 1.0f32 } }
+
+pub fn Matrix4x4.Frustum(left: f32, right: f32, bottom: f32, top: f32, zNear: f32, zFar: f32) -> Matrix4x4 {
+    Matrix4x4 {
+        m00: 2.0f32 * zNear / (right - left), m02: (right + left) / (right - left)
+        m11: 2.0f32 * zNear / (top - bottom), m12: (top + bottom) / (top - bottom)
+        m22: -(zFar + zNear) / (zFar - zNear), m23: -(2.0f32 * zFar * zNear) / (zFar - zNear)
+        m32: -1.0f32
+    }
+}
+pub fn Matrix4x4.Frustum__FrustumPlanes(fp: FrustumPlanes) -> Matrix4x4 { Matrix4x4.Frustum(fp.left, fp.right, fp.bottom, fp.top, fp.zNear, fp.zFar) }
+pub fn Matrix4x4.Ortho(left: f32, right: f32, bottom: f32, top: f32, zNear: f32, zFar: f32) -> Matrix4x4 {
+    Matrix4x4 {
+        m00: 2.0f32 / (right - left), m03: -(right + left) / (right - left)
+        m11: 2.0f32 / (top - bottom), m13: -(top + bottom) / (top - bottom)
+        m22: -2.0f32 / (zFar - zNear), m23: -(zFar + zNear) / (zFar - zNear)
+        m33: 1.0f32
+    }
+}
+pub fn Matrix4x4.Perspective(fov: f32, aspect: f32, zNear: f32, zFar: f32) -> Matrix4x4 {
+    let (s, c) = std.f64.sin_cos((fov / 360.0f32 * Mathf.PI).to_f64())
+    let cot = (c / s).to_f32()
+    let depth = zNear - zFar
+    Matrix4x4 {
+        m00: cot / aspect, m11: cot
+        m22: (zFar + zNear) / depth, m23: 2.0f32 * zNear * zFar / depth
+        m32: -1.0f32
+    }
+}
+pub fn Matrix4x4.LookAt(r#from: Vector3, to: Vector3, up: Vector3) -> Matrix4x4 {
+    let forward = Vector3.op_Subtraction(to, r#from)
+    let m = Matrix4x4.TRS(r#from, Quaternion.LookRotation(forward, up), Vector3.one())
+    // Unity leaves the rotation undefined when a direction is not finite. Here it is zero.
+    if !std.f32.is_finite(forward.sqrMagnitude()) {
+        return Matrix4x4 { m03: r#from.x, m13: r#from.y, m23: r#from.z, m33: 1.0f32 }
+    }
+    // No rotation when up lies along the direction.
+    if Vector3.Cross(up, forward.normalized()).magnitude() < Vector3.kEpsilon { return Matrix4x4.Translate(r#from) }
+    m
+}
+
+pub fn Matrix4x4.MultiplyPoint3x4(matrix: Matrix4x4, point: Vector3) -> Vector3 {
+    Vector3 {
+        x: matrix.m00 * point.x + matrix.m01 * point.y + matrix.m02 * point.z + matrix.m03
+        y: matrix.m10 * point.x + matrix.m11 * point.y + matrix.m12 * point.z + matrix.m13
+        z: matrix.m20 * point.x + matrix.m21 * point.y + matrix.m22 * point.z + matrix.m23
+    }
+}
+pub fn Matrix4x4.MultiplyPoint(matrix: Matrix4x4, point: Vector3) -> Vector3 {
+    let v = matrix.MultiplyPoint3x4(point)
+    let w = 1.0f32 / (matrix.m30 * point.x + matrix.m31 * point.y + matrix.m32 * point.z + matrix.m33)
+    Vector3 { x: v.x * w, y: v.y * w, z: v.z * w }
+}
+pub fn Matrix4x4.MultiplyVector(matrix: Matrix4x4, vector: Vector3) -> Vector3 {
+    Vector3 {
+        x: matrix.m00 * vector.x + matrix.m01 * vector.y + matrix.m02 * vector.z
+        y: matrix.m10 * vector.x + matrix.m11 * vector.y + matrix.m12 * vector.z
+        z: matrix.m20 * vector.x + matrix.m21 * vector.y + matrix.m22 * vector.z
+    }
+}
+pub fn Matrix4x4.GetPosition(matrix: Matrix4x4) -> Vector3 { Vector3 { x: matrix.m03, y: matrix.m13, z: matrix.m23 } }
+
+// The signed scale of the three axes: x is negative when the matrix mirrors.
+pub fn Matrix4x4.lossyScale(matrix: Matrix4x4) -> Vector3 {
+    let a = Vector3 { x: matrix.m00, y: matrix.m10, z: matrix.m20 }
+    let b = Vector3 { x: matrix.m01, y: matrix.m11, z: matrix.m21 }
+    let c = Vector3 { x: matrix.m02, y: matrix.m12, z: matrix.m22 }
+    let mirrored = Vector3.Dot(Vector3.Cross(a, b), c) < 0.0f32
+    Vector3 { x: if mirrored { -a.magnitude() } else { a.magnitude() }, y: b.magnitude(), z: c.magnitude() }
+}
+// The rotation nearest to the three axes (polar decomposition, by Jacobi rotations of M^T M).
+// A mirrored matrix turns its axis of smallest scale around, as measured in Unity.
+pub fn Matrix4x4.rotation(matrix: Matrix4x4) -> Quaternion {
+    // m[c * 3 + r] is row r of column c.
+    let m: [f64; 9] = [matrix.m00.to_f64(), matrix.m10.to_f64(), matrix.m20.to_f64(), matrix.m01.to_f64(), matrix.m11.to_f64(), matrix.m21.to_f64(), matrix.m02.to_f64(), matrix.m12.to_f64(), matrix.m22.to_f64()]
+    let s: [f64; 9] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let v: [f64; 9] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    for i: u64 in 0..3 {
+        for j: u64 in 0..3 { s[i * 3 + j] = m[i * 3] * m[j * 3] + m[i * 3 + 1] * m[j * 3 + 1] + m[i * 3 + 2] * m[j * 3 + 2] }
+    }
+    let trace = s[0] + s[4] + s[8]
+    if std.f64.is_nan(trace) {
+        return Quaternion { x: std.f32.NAN, y: std.f32.NAN, z: std.f32.NAN, w: std.f32.NAN }
+    }
+    let pairs: [u64; 6] = [0, 1, 0, 2, 1, 2]
+    for sweep: u32 in 0..8 {
+        for pair: u64 in 0..3 {
+            let p = pairs[pair * 2]
+            let q = pairs[pair * 2 + 1]
+            if s[p * 3 + q] != 0.0 {
+                let angle = 0.5 * std.f64.atan2(2.0 * s[p * 3 + q], s[q * 3 + q] - s[p * 3 + p])
+                let (sin, cos) = std.f64.sin_cos(angle)
+                for k: u64 in 0..3 {
+                    let a = s[k * 3 + p]
+                    let b = s[k * 3 + q]
+                    s[k * 3 + p] = cos * a - sin * b
+                    s[k * 3 + q] = sin * a + cos * b
+                    let c = v[k * 3 + p]
+                    let d = v[k * 3 + q]
+                    v[k * 3 + p] = cos * c - sin * d
+                    v[k * 3 + q] = sin * c + cos * d
+                }
+                for k: u64 in 0..3 {
+                    let a = s[p * 3 + k]
+                    let b = s[q * 3 + k]
+                    s[p * 3 + k] = cos * a - sin * b
+                    s[q * 3 + k] = sin * a + cos * b
+                }
+            }
+        }
+    }
+    let largest = std.f64.max(s[0], std.f64.max(s[4], s[8]))
+    let least: u64 = if s[0] <= s[4] && s[0] <= s[8] { 0 } else if s[4] <= s[8] { 1 } else { 2 }
+    let mirrored = m[0] * (m[4] * m[8] - m[5] * m[7]) + m[1] * (m[5] * m[6] - m[3] * m[8]) + m[2] * (m[3] * m[7] - m[4] * m[6]) < 0.0
+    // u[i * 3 + r]: the unit image of eigenvector i.
+    let u: [f64; 9] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let lost: u64 = 0
+    let missing: u64 = 0
+    for i: u64 in 0..3 {
+        let size = std.f64.sqrt(std.f64.max(0.0, s[i * 3 + i]))
+        if size > 1e-6 * std.f64.sqrt(largest) {
+            let k = if mirrored && i == least { -size } else { size }
+            for r: u64 in 0..3 { u[i * 3 + r] = (m[r] * v[i] + m[3 + r] * v[3 + i] + m[6 + r] * v[6 + i]) / k }
+        } else {
+            lost += 1
+            missing = i
+        }
+    }
+    // Under two axes there is no rotation to find. This is what Unity gives for the zero matrix.
+    if lost > 1 { return Quaternion { x: -0.15921716f32, y: -0.38438439f32, z: -0.38438436f32, w: 0.82410383f32 } }
+    if lost == 1 {
+        let j = (missing + 1) % 3
+        let k = (missing + 2) % 3
+        let turn = (v[3 + j] * v[6 + k] - v[6 + j] * v[3 + k]) * v[missing] + (v[6 + j] * v[k] - v[j] * v[6 + k]) * v[3 + missing] + (v[j] * v[3 + k] - v[3 + j] * v[k]) * v[6 + missing]
+        let side = if turn > 0.0 { 1.0 } else { -1.0 }
+        for r: u64 in 0..3 {
+            let a = (r + 1) % 3
+            let b = (r + 2) % 3
+            u[missing * 3 + r] = (u[j * 3 + a] * u[k * 3 + b] - u[j * 3 + b] * u[k * 3 + a]) * side
+        }
+    }
+    let axis: [f32; 9] = [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32]
+    for c: u64 in 0..3 {
+        for r: u64 in 0..3 { axis[c * 3 + r] = (u[r] * v[c * 3] + u[3 + r] * v[c * 3 + 1] + u[6 + r] * v[c * 3 + 2]).to_f32() }
+    }
+    fromBasis(Vector3 { x: axis[0], y: axis[1], z: axis[2] }, Vector3 { x: axis[3], y: axis[4], z: axis[5] }, Vector3 { x: axis[6], y: axis[7], z: axis[8] })
+}
+pub fn Matrix4x4.isIdentity(matrix: Matrix4x4) -> bool { matrix.Equals(Matrix4x4.identity()) }
+pub fn Matrix4x4.ValidTRS(matrix: Matrix4x4) -> bool {
+    matrix.m30 == 0.0f32 && matrix.m31 == 0.0f32 && matrix.m32 == 0.0f32 && matrix.m33 == 1.0f32
+}
+// The normal is normalized after the transform. The distance stays as the transform leaves it, as in Unity.
+pub fn Matrix4x4.TransformPlane(matrix: Matrix4x4, plane: Plane) -> Plane {
+    let m = Matrix4x4.Inverse(matrix)
+    let n = plane.normal
+    let d = plane.distance
+    Plane {
+        normal: Vector3 {
+            x: m.m00 * n.x + m.m10 * n.y + m.m20 * n.z + m.m30 * d
+            y: m.m01 * n.x + m.m11 * n.y + m.m21 * n.z + m.m31 * d
+            z: m.m02 * n.x + m.m12 * n.y + m.m22 * n.z + m.m32 * d
+        }.normalized()
+        distance: m.m03 * n.x + m.m13 * n.y + m.m23 * n.z + m.m33 * d
+    }
+}
+pub fn Matrix4x4.decomposeProjection(matrix: Matrix4x4) -> FrustumPlanes {
+    if matrix.m32 == 0.0f32 {
+        return FrustumPlanes {
+            left: -(1.0f32 + matrix.m03) / matrix.m00, right: (1.0f32 - matrix.m03) / matrix.m00
+            bottom: -(1.0f32 + matrix.m13) / matrix.m11, top: (1.0f32 - matrix.m13) / matrix.m11
+            zNear: (1.0f32 + matrix.m23) / matrix.m22, zFar: (matrix.m23 - 1.0f32) / matrix.m22
+        }
+    }
+    let near = matrix.m23 / (matrix.m22 - 1.0f32)
+    let far = matrix.m23 / (matrix.m22 + 1.0f32)
+    FrustumPlanes {
+        left: near * (matrix.m02 - 1.0f32) / matrix.m00, right: near * (matrix.m02 + 1.0f32) / matrix.m00
+        bottom: near * (matrix.m12 - 1.0f32) / matrix.m11, top: near * (matrix.m12 + 1.0f32) / matrix.m11
+        zNear: near, zFar: far
+    }
+}
+pub fn Matrix4x4.ToString(matrix: Matrix4x4, format: str = "F5") -> str {
+    let text = ""
+    for row: i32 in 0i32..4i32 {
+        for column: i32 in 0i32..4i32 {
+            if column != 0i32 { text.push("\t") }
+            text.push(formatNumber(matrix.get_Item__Int32_Int32(row, column), format))
+        }
+        text.push("\n")
+    }
+    text
+}

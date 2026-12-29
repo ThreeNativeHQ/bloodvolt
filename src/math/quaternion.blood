@@ -1,0 +1,241 @@
+// Unity quaternions: left-handed, degrees, Euler angles applied in the order z, x, y.
+namespace UnityEngine
+
+@derive(Copy)
+pub struct Quaternion { x: f32 = 0.0f32, y: f32 = 0.0f32, z: f32 = 0.0f32, w: f32 = 0.0f32 }
+
+pub const Quaternion.kEpsilon: f32 = 0.000001f32
+
+pub fn Quaternion.new(x: f32, y: f32, z: f32, w: f32) -> Quaternion { Quaternion { x, y, z, w } }
+pub fn Quaternion.identity() -> Quaternion { Quaternion { w: 1.0f32 } }
+pub fn Quaternion.Set(mut rotation: Quaternion, newX: f32, newY: f32, newZ: f32, newW: f32) {
+    rotation.x = newX
+    rotation.y = newY
+    rotation.z = newZ
+    rotation.w = newW
+}
+pub fn Quaternion.get_Item(rotation: Quaternion, index: i32) -> f32 {
+    match index {
+        0 => rotation.x
+        1 => rotation.y
+        2 => rotation.z
+        3 => rotation.w
+        _ => indexOutOfRange()
+    }
+}
+pub fn Quaternion.set_Item(mut rotation: Quaternion, index: i32, value: f32) {
+    match index {
+        0 => { rotation.x = value }
+        1 => { rotation.y = value }
+        2 => { rotation.z = value }
+        3 => { rotation.w = value }
+        _ => { let _ = indexOutOfRange() }
+    }
+}
+
+pub fn Quaternion.op_Multiply(lhs: Quaternion, rhs: Quaternion) -> Quaternion {
+    Quaternion {
+        x: lhs.w * rhs.x + lhs.x * rhs.w + lhs.y * rhs.z - lhs.z * rhs.y
+        y: lhs.w * rhs.y + lhs.y * rhs.w + lhs.z * rhs.x - lhs.x * rhs.z
+        z: lhs.w * rhs.z + lhs.z * rhs.w + lhs.x * rhs.y - lhs.y * rhs.x
+        w: lhs.w * rhs.w - lhs.x * rhs.x - lhs.y * rhs.y - lhs.z * rhs.z
+    }
+}
+pub fn Quaternion.op_Multiply__Vector3(rotation: Quaternion, point: Vector3) -> Vector3 {
+    let x = rotation.x * 2.0f32
+    let y = rotation.y * 2.0f32
+    let z = rotation.z * 2.0f32
+    let xx = rotation.x * x
+    let yy = rotation.y * y
+    let zz = rotation.z * z
+    let xy = rotation.x * y
+    let xz = rotation.x * z
+    let yz = rotation.y * z
+    let wx = rotation.w * x
+    let wy = rotation.w * y
+    let wz = rotation.w * z
+    // As Unity's runtime does it: the products above are floats, the sums below are doubles.
+    let px = point.x.to_f64()
+    let py = point.y.to_f64()
+    let pz = point.z.to_f64()
+    Vector3 {
+        x: ((1.0 - (yy.to_f64() + zz.to_f64())) * px + (xy.to_f64() - wz.to_f64()) * py + (xz.to_f64() + wy.to_f64()) * pz).to_f32()
+        y: ((xy.to_f64() + wz.to_f64()) * px + (1.0 - (xx.to_f64() + zz.to_f64())) * py + (yz.to_f64() - wx.to_f64()) * pz).to_f32()
+        z: ((xz.to_f64() - wy.to_f64()) * px + (yz.to_f64() + wx.to_f64()) * py + (1.0 - (xx.to_f64() + yy.to_f64())) * pz).to_f32()
+    }
+}
+
+pub fn Quaternion.Dot(a: Quaternion, b: Quaternion) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w }
+pub fn Quaternion.op_Equality(lhs: Quaternion, rhs: Quaternion) -> bool { Quaternion.Dot(lhs, rhs) > 1.0f32 - Quaternion.kEpsilon }
+pub fn Quaternion.op_Inequality(lhs: Quaternion, rhs: Quaternion) -> bool { !Quaternion.op_Equality(lhs, rhs) }
+pub fn Quaternion.Equals(rotation: Quaternion, other: Quaternion) -> bool {
+    rotation.x == other.x && rotation.y == other.y && rotation.z == other.z && rotation.w == other.w
+}
+pub fn Quaternion.Angle(a: Quaternion, b: Quaternion) -> f32 {
+    let dot = Mathf.Min(std.f32.abs(Quaternion.Dot(a, b)), 1.0f32)
+    if dot > 1.0f32 - Quaternion.kEpsilon { return 0.0f32 }
+    Mathf.Acos(dot) * 2.0f32 * Mathf.Rad2Deg
+}
+
+pub fn Quaternion.Normalize(mut rotation: Quaternion) { rotation = rotation.normalized() }
+pub fn Quaternion.Normalize__Quaternion(q: Quaternion) -> Quaternion { q.normalized() }
+pub fn Quaternion.normalized(rotation: Quaternion) -> Quaternion {
+    let size = std.f32.sqrt(Quaternion.Dot(rotation, rotation))
+    if size < Mathf.Epsilon { return Quaternion.identity() }
+    Quaternion { x: rotation.x / size, y: rotation.y / size, z: rotation.z / size, w: rotation.w / size }
+}
+pub fn Quaternion.Inverse(rotation: Quaternion) -> Quaternion { Quaternion { x: -rotation.x, y: -rotation.y, z: -rotation.z, w: rotation.w } }
+
+pub fn Quaternion.Euler(x: f32, y: f32, z: f32) -> Quaternion {
+    let half = Mathf.Deg2Rad * 0.5f32
+    let (sx, cx) = std.f64.sin_cos((x * half).to_f64())
+    let (sy, cy) = std.f64.sin_cos((y * half).to_f64())
+    let (sz, cz) = std.f64.sin_cos((z * half).to_f64())
+    Quaternion {
+        x: (cy * sx * cz + sy * cx * sz).to_f32()
+        y: (sy * cx * cz - cy * sx * sz).to_f32()
+        z: (cy * cx * sz - sy * sx * cz).to_f32()
+        w: (cy * cx * cz + sy * sx * sz).to_f32()
+    }
+}
+pub fn Quaternion.Euler__Vector3(euler: Vector3) -> Quaternion { Quaternion.Euler(euler.x, euler.y, euler.z) }
+
+priv fn wrapDegrees(value: f32) -> f32 {
+    let limit = -0.005729578f32
+    if value < limit { value + 360.0f32 } else if value > 360.0f32 + limit { value - 360.0f32 } else { value }
+}
+pub fn Quaternion.eulerAngles(rotation: Quaternion) -> Vector3 {
+    let q = if Quaternion.Dot(rotation, rotation) < 1e-10f32 { Quaternion.identity() } else { rotation.normalized() }
+    let xx = q.x * q.x
+    let yy = q.y * q.y
+    let zz = q.z * q.z
+    let ww = q.w * q.w
+    let sinX = 2.0f32 * (q.w * q.x - q.y * q.z)
+    let angles = if std.f32.abs(sinX) < 0.999999f32 {
+        Vector3 {
+            x: Mathf.Asin(sinX)
+            y: Mathf.Atan2(2.0f32 * (q.x * q.z + q.w * q.y), ww - xx - yy + zz)
+            z: Mathf.Atan2(2.0f32 * (q.x * q.y + q.w * q.z), ww - xx + yy - zz)
+        }
+    } else {
+        Vector3 {
+            x: if sinX > 0.0f32 { Mathf.PI * 0.5f32 } else if sinX < 0.0f32 { -Mathf.PI * 0.5f32 } else { sinX }
+            y: Mathf.Atan2(-2.0f32 * (q.x * q.z - q.w * q.y), ww + xx - yy - zz)
+            z: 0.0f32
+        }
+    }
+    Vector3 { x: wrapDegrees(angles.x * Mathf.Rad2Deg), y: wrapDegrees(angles.y * Mathf.Rad2Deg), z: wrapDegrees(angles.z * Mathf.Rad2Deg) }
+}
+pub fn Quaternion.setEulerAngles(mut rotation: Quaternion, value: Vector3) { rotation = Quaternion.Euler__Vector3(value) }
+
+pub fn Quaternion.AngleAxis(angle: f32, axis: Vector3) -> Quaternion {
+    let size = axis.magnitude()
+    if !(size > Vector3.kEpsilon) { return Quaternion.identity() }
+    let (s, c) = std.f64.sin_cos((angle / 360.0f32 * Mathf.PI).to_f64())
+    let k = s.to_f32() / size
+    Quaternion { x: axis.x * k, y: axis.y * k, z: axis.z * k, w: c.to_f32() }
+}
+pub fn Quaternion.ToAngleAxis(rotation: Quaternion, mut angle: f32, mut axis: Vector3) {
+    let q = rotation.normalized()
+    let half = Mathf.Acos(Mathf.Clamp(q.w, -1.0f32, 1.0f32))
+    angle = 2.0f32 * half * Mathf.Rad2Deg
+    let s = std.f32.sqrt(Mathf.Max(0.0f32, 1.0f32 - q.w * q.w))
+    axis = if s < 0.001f32 { Vector3.right() } else { Vector3.new(q.x / s, q.y / s, q.z / s) }
+}
+
+// The rotation of a matrix with these orthonormal columns.
+priv fn fromBasis(right: Vector3, up: Vector3, forward: Vector3) -> Quaternion {
+    let trace = right.x + up.y + forward.z
+    if trace > 0.0f32 {
+        let s = std.f32.sqrt(trace + 1.0f32)
+        let k = 0.5f32 / s
+        return Quaternion { x: (up.z - forward.y) * k, y: (forward.x - right.z) * k, z: (right.y - up.x) * k, w: s * 0.5f32 }
+    }
+    if right.x >= up.y && right.x >= forward.z {
+        let s = std.f32.sqrt(1.0f32 + right.x - up.y - forward.z)
+        let k = 0.5f32 / s
+        return Quaternion { x: s * 0.5f32, y: (up.x + right.y) * k, z: (forward.x + right.z) * k, w: (up.z - forward.y) * k }
+    }
+    if up.y > forward.z {
+        let s = std.f32.sqrt(1.0f32 + up.y - right.x - forward.z)
+        let k = 0.5f32 / s
+        return Quaternion { x: (up.x + right.y) * k, y: s * 0.5f32, z: (forward.y + up.z) * k, w: (forward.x - right.z) * k }
+    }
+    let s = std.f32.sqrt(1.0f32 + forward.z - right.x - up.y)
+    let k = 0.5f32 / s
+    Quaternion { x: (forward.x + right.z) * k, y: (forward.y + up.z) * k, z: s * 0.5f32, w: (right.y - up.x) * k }
+}
+
+pub fn Quaternion.FromToRotation(fromDirection: Vector3, toDirection: Vector3) -> Quaternion {
+    let lengthA = fromDirection.magnitude()
+    let lengthB = toDirection.magnitude()
+    if lengthA < Vector3.kEpsilon || lengthB < Vector3.kEpsilon { return Quaternion.identity() }
+    let a = Vector3.op_Division(fromDirection, lengthA)
+    let b = Vector3.op_Division(toDirection, lengthB)
+    let dot = Vector3.Dot(a, b)
+    if dot < -0.999999f32 {
+        let across = Vector3.Cross(Vector3.right(), a)
+        let axis = if across.magnitude() > Vector3.kEpsilon { across.normalized() } else { Vector3.Cross(Vector3.up(), a).normalized() }
+        return Quaternion { x: axis.x, y: axis.y, z: axis.z, w: 0.0f32 }
+    }
+    let axis = Vector3.Cross(a, b)
+    Quaternion { x: axis.x, y: axis.y, z: axis.z, w: 1.0f32 + dot }.normalized()
+}
+pub fn Quaternion.SetFromToRotation(mut rotation: Quaternion, fromDirection: Vector3, toDirection: Vector3) {
+    rotation = Quaternion.FromToRotation(fromDirection, toDirection)
+}
+
+pub fn Quaternion.LookRotation(forward: Vector3, upwards: Vector3 = Vector3 { y: 1.0f32 }) -> Quaternion {
+    let length = forward.magnitude()
+    if !(length > Vector3.kEpsilon) { return Quaternion.identity() }
+    let f = Vector3.op_Division(forward, length)
+    let right = Vector3.Cross(upwards, f)
+    let size = right.magnitude()
+    if !(size > Vector3.kEpsilon && std.f32.is_finite(size)) { return Quaternion.FromToRotation(Vector3.forward(), f) }
+    let r = Vector3.op_Division(right, size)
+    fromBasis(r, Vector3.Cross(f, r), f)
+}
+pub fn Quaternion.SetLookRotation(mut rotation: Quaternion, view: Vector3, up: Vector3 = Vector3 { y: 1.0f32 }) {
+    rotation = Quaternion.LookRotation(view, up)
+}
+
+pub fn Quaternion.LerpUnclamped(a: Quaternion, b: Quaternion, t: f32) -> Quaternion {
+    let sign = if Quaternion.Dot(a, b) < 0.0f32 { -1.0f32 } else { 1.0f32 }
+    Quaternion {
+        x: a.x + t * (b.x * sign - a.x)
+        y: a.y + t * (b.y * sign - a.y)
+        z: a.z + t * (b.z * sign - a.z)
+        w: a.w + t * (b.w * sign - a.w)
+    }.normalized()
+}
+pub fn Quaternion.Lerp(a: Quaternion, b: Quaternion, t: f32) -> Quaternion { Quaternion.LerpUnclamped(a, b, Mathf.Clamp01(t)) }
+pub fn Quaternion.SlerpUnclamped(a: Quaternion, b: Quaternion, t: f32) -> Quaternion {
+    let dot = Quaternion.Dot(a, b)
+    let sign = if dot < 0.0f32 { -1.0f32 } else { 1.0f32 }
+    let near = dot * sign
+    if near >= 0.95f32 { return Quaternion.LerpUnclamped(a, b, t) }
+    let angle = Mathf.Acos(near)
+    let inverse = 1.0f32 / Mathf.Sin(angle)
+    let wa = Mathf.Sin((1.0f32 - t) * angle) * inverse
+    let wb = Mathf.Sin(t * angle) * inverse * sign
+    Quaternion { x: a.x * wa + b.x * wb, y: a.y * wa + b.y * wb, z: a.z * wa + b.z * wb, w: a.w * wa + b.w * wb }
+}
+pub fn Quaternion.Slerp(a: Quaternion, b: Quaternion, t: f32) -> Quaternion { Quaternion.SlerpUnclamped(a, b, Mathf.Clamp01(t)) }
+pub fn Quaternion.RotateTowards(r#from: Quaternion, to: Quaternion, maxDegreesDelta: f32) -> Quaternion {
+    let angle = Quaternion.Angle(r#from, to)
+    if angle == 0.0f32 { return to }
+    Quaternion.SlerpUnclamped(r#from, to, Mathf.Min(1.0f32, maxDegreesDelta / angle))
+}
+
+pub fn Quaternion.ToString(rotation: Quaternion, format: str = "F5") -> str {
+    let text = "("
+    text.push(formatNumber(rotation.x, format))
+    text.push(", ")
+    text.push(formatNumber(rotation.y, format))
+    text.push(", ")
+    text.push(formatNumber(rotation.z, format))
+    text.push(", ")
+    text.push(formatNumber(rotation.w, format))
+    text.push(")")
+    text
+}

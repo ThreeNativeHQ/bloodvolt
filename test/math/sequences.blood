@@ -1,0 +1,408 @@
+// The long cases of test/math/unity/Sequences.cs, with the same calls in the same order.
+namespace UnityEngine
+
+priv fn start(mut r: In) { Random.InitState(r.i()) }
+priv fn color(mut to: Vec<f64>, c: Color) { emit(mut to, c) }
+
+priv fn randomValue(mut r: In, mut res: Vec<f64>) {
+    start(mut r)
+    for i: u32 in 0..1000 { emit(mut res, Random.value()) }
+}
+priv fn randomRange(mut r: In, mut res: Vec<f64>) {
+    start(mut r)
+    for i: u32 in 0..1000 { emit(mut res, Random.Range(-3.0f32, 7.0)) }
+}
+priv fn randomRangeInt(mut r: In, mut res: Vec<f64>) {
+    start(mut r)
+    for i: u32 in 0..1000 { emit(mut res, Random.Range__Int32_Int32(-10, 10)) }
+}
+priv fn randomRangeEdges(mut r: In, mut res: Vec<f64>) {
+    start(mut r)
+    for i: u32 in 0..50 {
+        emit(mut res, Random.Range__Int32_Int32(10, -10))
+        emit(mut res, Random.Range__Int32_Int32(5, 5))
+        emit(mut res, Random.Range__Int32_Int32(std.i32.MIN, std.i32.MAX))
+        emit(mut res, Random.Range(7.0, -3.0f32))
+    }
+}
+priv fn randomInsideUnitSphere(mut r: In, mut res: Vec<f64>) {
+    start(mut r)
+    for i: u32 in 0..1000 { emit(mut res, Random.insideUnitSphere()) }
+}
+priv fn randomRotation(mut r: In, mut res: Vec<f64>) {
+    start(mut r)
+    for i: u32 in 0..1000 { emit(mut res, Random.rotation()) }
+}
+priv fn randomColorHSV(mut r: In, mut res: Vec<f64>) {
+    start(mut r)
+    for i: u32 in 0..1000 { color(mut res, Random.ColorHSV()) }
+}
+priv fn randomColorRanges(mut r: In, mut res: Vec<f64>) {
+    start(mut r)
+    for i: u32 in 0..100 {
+        color(mut res, Random.ColorHSV(0.2, 0.4))
+        color(mut res, Random.ColorHSV(0.2, 0.4, 0.5, 0.6))
+        color(mut res, Random.ColorHSV(0.2, 0.4, 0.5, 0.6, 0.7, 0.8))
+        color(mut res, Random.ColorHSV(0.2, 0.4, 0.5, 0.6, 0.7, 0.8, 0.1, 0.3))
+    }
+}
+priv fn randomOnUnitSphere(mut r: In, mut res: Vec<f64>) {
+    start(mut r)
+    for i: u32 in 0..200 { emit(mut res, Random.onUnitSphere()) }
+}
+priv fn randomInsideUnitCircle(mut r: In, mut res: Vec<f64>) {
+    start(mut r)
+    for i: u32 in 0..200 { emit(mut res, Random.insideUnitCircle()) }
+}
+priv fn randomOnUnitCircle(mut r: In, mut res: Vec<f64>) {
+    start(mut r)
+    for i: u32 in 0..200 { emit(mut res, Random.onUnitCircle()) }
+}
+priv fn randomRotationUniform(mut r: In, mut res: Vec<f64>) {
+    start(mut r)
+    for i: u32 in 0..200 { emit(mut res, Random.rotationUniform()) }
+}
+priv fn randomState(mut r: In, mut res: Vec<f64>) {
+    start(mut r)
+    for i: u32 in 0..20 {
+        let saved = Random.state()
+        emit(mut res, Random.value())
+        emit(mut res, Random.value())
+        Random.setState(saved)
+        emit(mut res, Random.value())
+        emit(mut res, Random.value())
+        emit(mut res, Random.value())
+    }
+}
+
+// ---------- curves and gradients ----------
+priv fn wrapOf(value: i32) -> WrapMode {
+    if value == 1 { WrapMode.Once } else if value == 2 { WrapMode.Loop } else if value == 4 { WrapMode.PingPong } else if value == 8 { WrapMode.ClampForever } else { WrapMode.Default }
+}
+priv fn wrapNumber(mode: WrapMode) -> i32 {
+    match mode { .Default => 0, .Once => 1, .Loop => 2, .PingPong => 4, .ClampForever => 8 }
+}
+priv fn weightedOf(value: i32) -> WeightedMode {
+    if value == 1 { WeightedMode.In } else if value == 2 { WeightedMode.Out } else if value == 3 { WeightedMode.Both } else { WeightedMode.None }
+}
+priv fn weightedNumber(mode: WeightedMode) -> i32 {
+    match mode { .None => 0, .In => 1, .Out => 2, .Both => 3 }
+}
+priv fn key(mut to: Vec<f64>, k: Keyframe) {
+    emit(mut to, k.time)
+    emit(mut to, k.value)
+    emit(mut to, k.inTangent)
+    emit(mut to, k.outTangent)
+    emit(mut to, k.inWeight)
+    emit(mut to, k.outWeight)
+    emit(mut to, weightedNumber(k.weightedMode))
+}
+priv fn dump(mut to: Vec<f64>, c: AnimationCurve) {
+    emit(mut to, c.length())
+    emit(mut to, wrapNumber(c.preWrapMode()))
+    emit(mut to, wrapNumber(c.postWrapMode()))
+    let keys = c.keys()
+    for i: u64 in 0..keys.len() { key(mut to, keys[i]) }
+}
+priv fn frames(a: Keyframe, b: Keyframe) -> [Keyframe; 2] { [a, b] }
+
+priv fn curveEvaluate(mut r: In, mut res: Vec<f64>) {
+    let pre = r.i()
+    let post = r.i()
+    let count = r.i()
+    let keys: Vec<Keyframe> = Vec.new()
+    for i: i32 in 0i32..count {
+        let time = r.f()
+        let value = r.f()
+        let inTangent = r.f()
+        let outTangent = r.f()
+        let inWeight = r.f()
+        let outWeight = r.f()
+        let weightedMode = weightedOf(r.i())
+        keys.push(Keyframe { time, value, inTangent, outTangent, inWeight, outWeight, weightedMode })
+    }
+    let curve = AnimationCurve.new__KeyframeArray(keys.view_of())
+    curve.setPreWrapMode(wrapOf(pre))
+    curve.setPostWrapMode(wrapOf(post))
+    let times = r.i()
+    for i: i32 in 0i32..times { emit(mut res, curve.Evaluate(r.f())) }
+}
+
+priv fn curveKeys(mut r: In, mut res: Vec<f64>) {
+    key(mut res, Keyframe.new(1.0, 2.0))
+    key(mut res, Keyframe.new(1.0, 2.0, 3.0, 4.0))
+    key(mut res, Keyframe.new__Single_Single_Single_Single_Single_Single(1.0, 2.0, 3.0, 4.0, 0.1, 0.2))
+    let a = AnimationCurve.new()
+    dump(mut res, a)
+    emit(mut res, a.Evaluate(3.0))
+    emit(mut res, a.AddKey(1.0, 2.0))
+    dump(mut res, a)
+    emit(mut res, a.AddKey(0.0, 0.0))
+    emit(mut res, a.AddKey(3.0, 1.0))
+    emit(mut res, a.AddKey(1.0, 9.0))
+    dump(mut res, a)
+    emit(mut res, a.AddKey__Keyframe(Keyframe.new(2.0, 5.0, 1.0, 1.0)))
+    emit(mut res, a.AddKey__Keyframe(Keyframe.new(2.0, 7.0)))
+    dump(mut res, a)
+    emit(mut res, a.MoveKey(0, Keyframe.new(2.5, 4.0)))
+    dump(mut res, a)
+    emit(mut res, a.MoveKey(0, Keyframe.new(2.5, 8.0, 1.0, 1.0)))
+    dump(mut res, a)
+    a.RemoveKey(1)
+    dump(mut res, a)
+    for w: i32 in 0i32..a.length() { a.SmoothTangents(w, 0.5) }
+    dump(mut res, a)
+    a.SmoothTangents(1, -1.0f32)
+    dump(mut res, a)
+    dump(mut res, AnimationCurve.Linear(0.0, 1.0, 2.0, 5.0))
+    dump(mut res, AnimationCurve.Linear(2.0, 5.0, 0.0, 1.0))
+    dump(mut res, AnimationCurve.Linear(1.0, 5.0, 1.0, 9.0))
+    dump(mut res, AnimationCurve.EaseInOut(0.0, 1.0, 2.0, 5.0))
+    dump(mut res, AnimationCurve.EaseInOut(2.0, 5.0, 0.0, 1.0))
+    dump(mut res, AnimationCurve.EaseInOut(1.0, 2.0, 1.0, 3.0))
+    dump(mut res, AnimationCurve.Constant(0.0, 2.0, 7.0))
+    dump(mut res, AnimationCurve.Constant(2.0, 1.0, 3.0))
+    let four: [Keyframe; 4] = [Keyframe.new(2.0, 1.0), Keyframe.new(0.0, 3.0), Keyframe.new(1.0, 2.0), Keyframe.new(1.0, 7.0)]
+    let b = AnimationCurve.new__KeyframeArray(four)
+    dump(mut res, b)
+    emit(mut res, b.Evaluate(1.0))
+    emit(mut res, b.Evaluate(0.5))
+    emit(mut res, b.Evaluate(1.5))
+    key(mut res, b.get_Item(2))
+    let modes: [WrapMode; 6] = [WrapMode.Default, WrapMode.Once, WrapMode.Loop, WrapMode.PingPong, WrapMode.ClampForever, WrapMode.Clamp]
+    for i: u64 in 0..6 {
+        b.setPreWrapMode(modes[i])
+        b.setPostWrapMode(modes[i])
+        emit(mut res, wrapNumber(b.preWrapMode()))
+        emit(mut res, wrapNumber(b.postWrapMode()))
+    }
+    let copy = AnimationCurve.new()
+    b.setPostWrapMode(WrapMode.Loop)
+    copy.CopyFrom(b)
+    dump(mut res, copy)
+    emit(mut res, copy.Equals(b))
+    copy.setPreWrapMode(WrapMode.PingPong)
+    emit(mut res, copy.Equals(b))
+    copy.setPreWrapMode(b.preWrapMode())
+    let moved = copy.MoveKey(0, Keyframe.new(0.0, 4.0))
+    emit(mut res, copy.Equals(b))
+    // The span is longer than the curve, as in the C# case: the rest stays zero.
+    let span: Vec<Keyframe> = Vec.filled(6, Keyframe {})
+    b.GetKeys(mut span)
+    for i: u64 in 0..6 { key(mut res, span[i]) }
+    b.setKeys(frames(Keyframe.new(3.0, 1.0), Keyframe.new(1.0, 2.0)))
+    dump(mut res, b)
+    let three: [Keyframe; 3] = [Keyframe.new(5.0, 1.0), Keyframe.new(4.0, 2.0), Keyframe.new(6.0, 3.0)]
+    b.SetKeys(three)
+    dump(mut res, b)
+    b.ClearKeys()
+    dump(mut res, b)
+}
+
+priv fn spaceOf(value: i32) -> ColorSpace {
+    if value == 0 { ColorSpace.Gamma } else if value == 1 { ColorSpace.Linear } else { ColorSpace.Uninitialized }
+}
+priv fn gradientModeOf(value: i32) -> GradientMode {
+    if value == 1 { GradientMode.Fixed } else if value == 2 { GradientMode.PerceptualBlend } else { GradientMode.Blend }
+}
+priv fn gradientEvaluate(mut r: In, mut res: Vec<f64>) {
+    let g = Gradient.new()
+    g.setMode(gradientModeOf(r.i()))
+    g.setColorSpace(spaceOf(r.i()))
+    let colors: Vec<GradientColorKey> = Vec.new()
+    let count = r.i()
+    for i: i32 in 0i32..count {
+        let color = r.c()
+        colors.push(GradientColorKey.new(color, r.f()))
+    }
+    let alphas: Vec<GradientAlphaKey> = Vec.new()
+    let other = r.i()
+    for i: i32 in 0i32..other {
+        let alpha = r.f()
+        alphas.push(GradientAlphaKey.new(alpha, r.f()))
+    }
+    g.SetKeys(colors.view_of(), alphas.view_of())
+    let times = r.i()
+    for i: i32 in 0i32..times { emit(mut res, g.Evaluate(r.f())) }
+}
+priv fn gradient(mut to: Vec<f64>, g: Gradient) {
+    emit(mut to, match g.mode() { .Blend => 0, .Fixed => 1, .PerceptualBlend => 2 })
+    emit(mut to, match g.colorSpace() { .Uninitialized => -1, .Gamma => 0, .Linear => 1 })
+    emit(mut to, g.colorKeyCount())
+    emit(mut to, g.alphaKeyCount())
+    let colors = g.colorKeys()
+    for i: u64 in 0..colors.len() {
+        emit(mut to, colors[i].color)
+        emit(mut to, colors[i].time)
+    }
+    let alphas = g.alphaKeys()
+    for i: u64 in 0..alphas.len() {
+        emit(mut to, alphas[i].alpha)
+        emit(mut to, alphas[i].time)
+    }
+    let times: [f32; 10] = [-1.0, 0.0, 0.2, 0.5, 0.6, 0.8, 0.9, 1.0, 2.0, std.f32.NAN]
+    for i: u64 in 0..10 { emit(mut to, g.Evaluate(times[i])) }
+}
+priv fn keysOf(a: Color, ta: f32, b: Color, tb: f32) -> [GradientColorKey; 2] { [GradientColorKey.new(a, ta), GradientColorKey.new(b, tb)] }
+priv fn alphasOf(a: f32, ta: f32, b: f32, tb: f32) -> [GradientAlphaKey; 2] { [GradientAlphaKey.new(a, ta), GradientAlphaKey.new(b, tb)] }
+priv fn gradientKeys(mut r: In, mut res: Vec<f64>) {
+    let g = Gradient.new()
+    gradient(mut res, g)
+    let one: [GradientColorKey; 1] = [GradientColorKey.new(Color.red(), 0.6)]
+    let single: [GradientAlphaKey; 1] = [GradientAlphaKey.new(0.5, 0.7)]
+    g.SetKeys(one, single)
+    gradient(mut res, g)
+    let three: [GradientColorKey; 3] = [GradientColorKey.new(Color.green(), 0.2), GradientColorKey.new(Color.red(), 0.8), GradientColorKey.new(Color.blue(), 0.8)]
+    let alphas: [GradientAlphaKey; 3] = [GradientAlphaKey.new(0.1, 0.2), GradientAlphaKey.new(0.9, 0.6), GradientAlphaKey.new(1.0, 0.6)]
+    g.SetKeys(three, alphas)
+    gradient(mut res, g)
+    let none: Vec<GradientColorKey> = Vec.new()
+    let nothing: Vec<GradientAlphaKey> = Vec.new()
+    g.SetKeys(none.view_of(), nothing.view_of())
+    gradient(mut res, g)
+    let many: Vec<GradientColorKey> = Vec.new()
+    for i: i32 in 0i32..10i32 { many.push(GradientColorKey.new(Color.new(i.to_f32() / 10.0, 0.0, 0.0), i.to_f32() / 10.0)) }
+    let full: [GradientAlphaKey; 1] = [GradientAlphaKey.new(1.0, 0.0)]
+    g.SetKeys(many.view_of(), full)
+    gradient(mut res, g)
+    g.SetKeys(keysOf(Color.red(), -1.0f32, Color.new(2.0, 0.0, 0.0, 0.3), 3.0), alphasOf(-1.0f32, -2.0, 5.0, 2.0))
+    gradient(mut res, g)
+    g.setColorKeys(keysOf(Color.red(), 0.1, Color.green(), 0.333333))
+    g.setAlphaKeys(alphasOf(0.0, 0.25, 1.0, 0.7))
+    gradient(mut res, g)
+    g.SetColorKeys(keysOf(Color.green(), 0.6, Color.blue(), 0.4))
+    g.SetAlphaKeys(alphasOf(0.3, 0.9, 0.6, 0.1))
+    gradient(mut res, g)
+    g.setMode(GradientMode.Fixed)
+    g.setColorSpace(ColorSpace.Linear)
+    gradient(mut res, g)
+    g.setMode(GradientMode.PerceptualBlend)
+    gradient(mut res, g)
+    let h = Gradient.new()
+    emit(mut res, h.Equals(Gradient.new()))
+    h.setMode(GradientMode.Blend)
+    emit(mut res, h.Equals(Gradient.new()))
+    h.setMode(GradientMode.Fixed)
+    emit(mut res, h.Equals(Gradient.new()))
+    let i = Gradient.new()
+    i.SetKeys(keysOf(Color.red(), 0.0, Color.red(), 1.0), alphasOf(1.0, 0.0, 1.0, 1.0))
+    emit(mut res, i.Equals(Gradient.new()))
+    let colors: Vec<GradientColorKey> = Vec.filled(2, GradientColorKey {})
+    i.GetColorKeys(mut colors)
+    let read: Vec<GradientAlphaKey> = Vec.filled(2, GradientAlphaKey {})
+    i.GetAlphaKeys(mut read)
+    for k: u64 in 0..2 {
+        emit(mut res, colors[k].color.r)
+        emit(mut res, colors[k].time)
+    }
+    for k: u64 in 0..2 {
+        emit(mut res, read[k].alpha)
+        emit(mut res, read[k].time)
+    }
+    let color = GradientColorKey.new(Color.red(), 5.0)
+    let alpha = GradientAlphaKey.new(7.0, -5.0f32)
+    emit(mut res, color.color.r)
+    emit(mut res, color.time)
+    emit(mut res, alpha.alpha)
+    emit(mut res, alpha.time)
+}
+
+priv fn poseTransform(mut r: In, mut res: Vec<f64>) {
+    let go = GameObject.new()
+    go.transform().setLocalScale(Vector3.new(2.0, 3.0, 4.0))
+    for i: i32 in 0i32..20i32 {
+        let n = i.to_f32()
+        go.transform().setPosition(Vector3.new(n, 1.0f32 - n, 0.5f32 * n))
+        go.transform().setRotation(Quaternion.Euler(11.0f32 * n, 23.0f32 * n, 37.0f32 * n))
+        let pose = Pose.new(Vector3.new(1.0f32 + n, 2.0, -3.0f32), Quaternion.Euler(5.0f32 * n, -7.0f32 * n, 13.0))
+        let p = pose.GetTransformedBy__Transform(go.transform())
+        emit(mut res, p.position)
+        emit(mut res, p.rotation)
+    }
+}
+
+priv fn frame(mut r: In) -> Keyframe {
+    let time = r.f()
+    let value = r.f()
+    let inTangent = r.f()
+    Keyframe.new(time, value, inTangent, r.f())
+}
+priv fn curveEdits(mut r: In, mut res: Vec<f64>) {
+    let keys: Vec<Keyframe> = Vec.new()
+    let count = r.i()
+    for i: i32 in 0i32..count { keys.push(frame(mut r)) }
+    let a = AnimationCurve.new__KeyframeArray(keys.view_of())
+    dump(mut res, a)
+    let t = r.f()
+    emit(mut res, a.AddKey(t, r.f()))
+    let u = r.f()
+    emit(mut res, a.AddKey(u, r.f()))
+    dump(mut res, a)
+    emit(mut res, a.AddKey__Keyframe(frame(mut r)))
+    dump(mut res, a)
+    let from = r.i() % a.length()
+    emit(mut res, a.MoveKey(from, frame(mut r)))
+    dump(mut res, a)
+    let at = r.i() % a.length()
+    a.SmoothTangents(at, r.f())
+    dump(mut res, a)
+    let copy = AnimationCurve.new()
+    copy.CopyFrom(a)
+    emit(mut res, copy.Equals(a))
+    dump(mut res, copy)
+    a.RemoveKey(r.i() % a.length())
+    dump(mut res, a)
+    emit(mut res, copy.Equals(a))
+    let others: Vec<Keyframe> = Vec.new()
+    for i: i32 in 0i32..3i32 { others.push(frame(mut r)) }
+    a.SetKeys(others.view_of())
+    dump(mut res, a)
+    let t0 = r.f()
+    let v0 = r.f()
+    let t1 = r.f()
+    let v1 = r.f()
+    dump(mut res, AnimationCurve.Linear(t0, v0, t1, v1))
+    dump(mut res, AnimationCurve.EaseInOut(t0, v0, t1, v1))
+    dump(mut res, AnimationCurve.Constant(t0, t1, v0))
+    key(mut res, Keyframe.new(t0, v0))
+    key(mut res, Keyframe.new(t0, v0, t1, v1))
+    key(mut res, Keyframe.new__Single_Single_Single_Single_Single_Single(t0, v0, t1, v1, t0, v1))
+}
+
+priv fn colorList(mut r: In) -> Vec<GradientColorKey> {
+    let out: Vec<GradientColorKey> = Vec.new()
+    let count = r.i()
+    for i: i32 in 0i32..count {
+        let red = r.f()
+        let green = r.f()
+        let color = Color.new(red, green, r.f())
+        out.push(GradientColorKey.new(color, r.f()))
+    }
+    out
+}
+priv fn alphaList(mut r: In) -> Vec<GradientAlphaKey> {
+    let out: Vec<GradientAlphaKey> = Vec.new()
+    let count = r.i()
+    for i: i32 in 0i32..count {
+        let alpha = r.f()
+        out.push(GradientAlphaKey.new(alpha, r.f()))
+    }
+    out
+}
+priv fn gradientEdits(mut r: In, mut res: Vec<f64>) {
+    let g = Gradient.new()
+    let colors = colorList(mut r)
+    let alphas = alphaList(mut r)
+    g.SetKeys(colors.view_of(), alphas.view_of())
+    gradient(mut res, g)
+    g.SetColorKeys(colorList(mut r).view_of())
+    gradient(mut res, g)
+    g.SetAlphaKeys(alphaList(mut r).view_of())
+    gradient(mut res, g)
+    let h = Gradient.new()
+    h.SetKeys(g.colorKeys().view_of(), g.alphaKeys().view_of())
+    let k = Gradient.new()
+    k.SetKeys(g.colorKeys().view_of(), g.alphaKeys().view_of())
+    emit(mut res, h.Equals(k))
+    emit(mut res, h.Equals(Gradient.new()))
+}
