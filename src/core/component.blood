@@ -17,12 +17,14 @@ struct Slot {
     layer:i32 = 0
     parts:Vec<u64> = []
     children:Vec<u64> = []
+    sibling:u64 = 0
+    gap:u64 = 0
     parent:u64 = 0
     scene:u64 = 1
     fixed:bool = false
     flags:i32 = 0
 }
-struct Column { dropRow:Option<fn(u64) -> ()> = .None, cloneRow:Option<fn(u64,u64) -> ()> = .None, refs:Vec<u64> = [], messages:Vec<Message> = [], stride:u64 = 0, ids:Vec<u64> = [], words:Vec<u64> = [] }
+struct Column { gap:u64 = 0, dropRow:Option<fn(u64) -> ()> = .None, cloneRow:Option<fn(u64,u64) -> ()> = .None, refs:Vec<u64> = [], messages:Vec<Message> = [], stride:u64 = 0, ids:Vec<u64> = [], words:Vec<u64> = [] }
 @derive(Copy) struct Pending { id:u64, delay:f32 }
 struct World {
     events:SceneManagement.SceneEvents=SceneManagement.SceneEvents {}
@@ -40,6 +42,8 @@ struct World {
     slots:Vec<Slot> = []
     free:Vec<u64> = []
     columns:Vec<Column> = []
+    parents:Vec<u64> = []
+    touched:Vec<u64> = []
     pending:Vec<Pending> = []
     generation:u64 = 0
 }
@@ -98,7 +102,9 @@ fn allocate(mut w:World,kind:u64,owner:u64) -> u64 {
     w.slots[i]=Slot { id,kind,owner,row }
     w.columns[kind].ids.push(id)
     for j:u64 in 0..stride { w.columns[kind].words.push(0) }
+    newLink(id,kind,owner)
     if kind!=0 { w.slots[idx(owner)].parts.push(id) }
+    if kind>1 { indexPart(owner,kind,id) }
     id
 }
 pub fn componentCount(typeId:u64) -> u64 { world().edit { w => w.columns[typeId].ids.len() } }
@@ -117,11 +123,9 @@ pub fn GameObject.new(name:str="New Game Object") -> GameObject {
         let scene=w.activeScene
         w.slots[idx(id)].scene=scene
         w.slots[idx(id)].name=name.clone()
-        let t=allocate(mut w,1,id)
+        let _=allocate(mut w,1,id)
         w.poses.push(Pose {})
-        w.slots[0].children.push(id)
-        newTranslation(t)
-        mark(t)
+        appendChild(mut w,0,id)
         GameObject { id }
     }
 }
@@ -144,16 +148,36 @@ pub fn GameObject.GetComponentIndex(g:GameObject,component:Component) -> i32 {
         result
     }
 }
-pub fn GameObject.GetComponent(g:GameObject,type:u64) -> Component {
-    world().edit { w =>
-        let id:u64=0
-        for part in w.slots[checked(w,g.id)].parts { if w.slots[idx(part)].kind==type { id=part; break } }
-        Component { id }
+// Only objects with extra components need a first-match table. Word zero is its length.
+fn indexPart(owner:u64,kind:u64,id:u64) {
+    let at=location(translations(),owner)+8
+    let table=std.web.load<u64>(at)
+    let n=if table==0 { 0u64 } else { std.web.load<u64>(table) }
+    if kind>=n {
+        let size=kind+1
+        let next=std.web.cells<u64>(size)
+        for i:u64 in 1..size { std.web.store<u64>(next+i*8,if i<n { std.web.load<u64>(table+i*8) } else { 0u64 }) }
+        std.web.store<u64>(next,size)
+        std.web.store<u64>(at,next)
+        std.web.drop(table)
+        table=next
     }
+    if std.web.load<u64>(table+kind*8)==0 { std.web.store<u64>(table+kind*8,id) }
 }
-pub fn GameObject.transform(g:GameObject) -> Transform { Transform { id:g.GetComponentAtIndex(0).id } }
+pub fn GameObject.GetComponent(g:GameObject,type:u64) -> Component {
+    let at=objectLink(g)
+    if type==1 { return Component { id:std.web.load<u64>(at+PEER) } }
+    let table=std.web.load<u64>(at+8)
+    if type==0 || table==0 || type>=std.web.load<u64>(table) { return Component {} }
+    Component { id:std.web.load<u64>(table+type*8) }
+}
+@inline pub fn GameObject.transform(g:GameObject) -> Transform {
+    Transform { id:std.web.load<u64>(checkedLink(g.id,translations())+PEER) }
+}
 pub fn GameObject.gameObject(g:GameObject) -> GameObject { g }
-pub fn Component.gameObject(c:Component) -> GameObject { world().edit { w => GameObject { id:w.slots[checked(w,c.id)].owner } } }
+@inline pub fn Component.gameObject(c:Component) -> GameObject {
+    GameObject { id:std.web.load<u64>(checkedLink(c.id,translations())+PEER) }
+}
 pub fn Component.transform(c:Component) -> Transform { c.gameObject().transform() }
 pub fn Component.GetComponentIndex(c:Component) -> i32 { c.gameObject().GetComponentIndex(c) }
 pub fn Behaviour.enabled(b:Behaviour) -> bool { world().edit { w => w.slots[checked(w,b.id)].enabled } }
@@ -178,33 +202,97 @@ pub fn GameObject.setLayer(g:GameObject,value:i32) { assert value>=0 && value<32
 fn erase(mut list:Vec<u64>,id:u64) {
     for j:u64 in 0..list.len() { if list[j]==id { let _=list.remove(j) ?? 0u64; break } }
 }
-fn destroy(mut w:World,id:u64) {
+fn appendChild(mut w:World,p:u64,id:u64) {
+    let j=w.slots[p].children.len()
+    w.slots[idx(id)].sibling=j
+    w.slots[p].children.push(id)
+}
+// gap is the first removed index plus one. Keep the untouched prefix in place.
+fn unlink(mut w:World,p:u64,id:u64) {
+    let j=w.slots[idx(id)].sibling
+    w.slots[p].children[j]=0
+    if w.slots[p].gap==0 { w.parents.push(p) }
+    if w.slots[p].gap==0 || j<w.slots[p].gap-1 { w.slots[p].gap=j+1 }
+}
+fn compactChildren(mut w:World) {
+    for n:u64 in 0..w.parents.len() {
+        let p=w.parents[n]
+        if w.slots[p].gap==0 { continue }
+        let dst=w.slots[p].gap-1
+        for j:u64 in dst..w.slots[p].children.len() {
+            let id=w.slots[p].children[j]
+            if id==0 { continue }
+            w.slots[p].children[dst]=id
+            w.slots[idx(id)].sibling=dst
+            dst+=1
+        }
+        w.slots[p].children.truncate(dst)
+        w.slots[p].gap=0
+    }
+    w.parents.clear()
+}
+fn compact(mut w:World) {
+    compactChildren(mut w)
+    for n:u64 in 0..w.touched.len() {
+        let k=w.touched[n]
+        let stride=w.columns[k].stride
+        let dst=w.columns[k].gap-1
+        for j:u64 in dst..w.columns[k].ids.len() {
+            let id=w.columns[k].ids[j]
+            if id==0 { continue }
+            w.columns[k].ids[dst]=id
+            w.slots[idx(id)].row=dst
+            if k==1 { let pose=w.poses[j]; w.poses[dst]=pose }
+            for x:u64 in 0..stride {
+                let word=w.columns[k].words[j*stride+x]
+                w.columns[k].words[dst*stride+x]=word
+            }
+            dst+=1
+        }
+        w.columns[k].ids.truncate(dst)
+        w.columns[k].words.truncate(dst*stride)
+        if k==1 { w.poses.truncate(dst) }
+        w.columns[k].gap=0
+    }
+    w.touched.clear()
+}
+fn destroy(mut w:World,id:u64,withOwner:bool=false) {
     if !valid(w,id) { return }
     let i=idx(id)
     let k=w.slots[i].kind
+    let at=location(translations(),id)
     if k==0 {
-        while w.slots[i].children.len()>0 { let child=w.slots[i].children[0]; destroy(mut w,child) }
-        while w.slots[i].parts.len()>0 { let c=w.slots[i].parts[0]; destroy(mut w,c) }
-        let p=idx(w.slots[i].parent)
-        erase(mut w.slots[p].children,id)
-    } else {
+        for j:u64 in 0..w.slots[i].children.len() { let child=w.slots[i].children[j]; destroy(mut w,child,true) }
+        for j:u64 in 0..w.slots[i].parts.len() { let c=w.slots[i].parts[j]; destroy(mut w,c,true) }
+        if !withOwner { let p=idx(w.slots[i].parent); unlink(mut w,p,id) }
+        let table=std.web.load<u64>(at+8)
+        if table!=0 { std.web.drop(table) }
+    } else if !withOwner {
         let p=idx(w.slots[i].owner)
         erase(mut w.slots[p].parts,id)
+        let entry=std.web.load<u64>(location(translations(),p)+8)+k*8
+        if std.web.load<u64>(entry)==id {
+            std.web.store<u64>(entry,0)
+            for c in w.slots[p].parts { if w.slots[idx(c)].kind==k { std.web.store<u64>(entry,c); break } }
+        }
     }
     let row=w.slots[i].row
-    if k==1 { if w.poses[row].instance is .Some(entry) { entry.batch.deleteInstance(entry.index) } }
-    if k==1 { releaseTranslation(id); if w.poses[row].mesh is .Some(mesh) { mesh.removeFromParent() } }
-    if k==1 { let _=w.poses.remove(row) ?? Pose {} }
+    if k==1 {
+        if w.poses[row].instance is .Some(entry) { entry.batch.deleteInstance(entry.index) }
+        reparent(id,0)
+        if w.poses[row].mesh is .Some(mesh) { mesh.removeFromParent() }
+    }
     let stride=w.columns[k].stride
     if w.columns[k].dropRow is .Some(drop) { drop(std.web.address<u64>(w.columns[k].words.view_of())+8*row*stride) }
-    let _=w.columns[k].ids.remove(row) ?? 0u64
-    for j:u64 in row..w.columns[k].ids.len() { let next=idx(w.columns[k].ids[j]); w.slots[next].row=j }
-    for j:u64 in 0..stride { let _=w.columns[k].words.remove(row*stride) ?? 0u64 }
+    w.columns[k].ids[row]=0
+    if w.columns[k].gap==0 { w.touched.push(k) }
+    if w.columns[k].gap==0 || row<w.columns[k].gap-1 { w.columns[k].gap=row+1 }
+    std.web.store<u64>(at,0)
     w.slots[i]=Slot {}
     w.free.push(i)
 }
 pub fn Object.DestroyImmediate(obj:Object,allowDestroyingAssets:bool=false) {
-    world().edit { w => if valid(w,obj.id) && w.slots[idx(obj.id)].kind!=1 { destroy(mut w,obj.id) } }
+    world().edit { w => if valid(w,obj.id) && w.slots[idx(obj.id)].kind!=1 { destroy(mut w,obj.id); compact(mut w) } }
 }
 pub fn Object.Destroy(obj:Object,t:f32=0.0) {
     world().edit { w => if valid(w,obj.id) && w.slots[idx(obj.id)].kind!=1 { w.pending.push(Pending { id:obj.id,delay:t }) } }
@@ -212,12 +300,15 @@ pub fn Object.Destroy(obj:Object,t:f32=0.0) {
 pub fn endFrame(deltaTime:f32) {
     finishOperations()
     world().edit { w =>
-        let i:u64=0
-        while i<w.pending.len() {
-            w.pending[i].delay-=deltaTime
-            if w.pending[i].delay<=0.0 { let id=w.pending[i].id; destroy(mut w,id); let _=w.pending.remove(i) ?? Pending { id:0,delay:0.0 } }
-            else { i+=1 }
+        let dst:u64=0
+        for i:u64 in 0..w.pending.len() {
+            let item=w.pending[i]
+            item.delay-=deltaTime
+            if item.delay<=0.0 { destroy(mut w,item.id) }
+            else { w.pending[dst]=item; dst+=1 }
         }
+        w.pending.truncate(dst)
+        compact(mut w)
     }
 }
 pub fn Component.isType(c:Component,typeId:u64) -> bool {

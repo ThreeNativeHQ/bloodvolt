@@ -47,7 +47,7 @@ graph LR
 | 1 | [003 Objects and scenes](docs/PRDs/done/PRD-003-objects.md) | [001](docs/PRDs/done/PRD-001-foundation.md) | Astra medium | `src/core/` |
 | 1 | [005 Math](docs/PRDs/PRD-005-math.md) | [001](docs/PRDs/done/PRD-001-foundation.md) | Sonnet high | `src/math/` |
 | 1 | [018 Speed gate](docs/PRDs/PRD-018-speed.md) | [001](docs/PRDs/done/PRD-001-foundation.md), then 007 | Sonnet high | `rivals/unity/`, `examples/stress/` |
-| 2 | [020 Object core speed](docs/PRDs/PRD-020-object-speed.md) | 003 | Astra medium | `src/core/` |
+| 2 | [020 Object core speed](docs/PRDs/done/PRD-020-object-speed.md) | 003 | Astra medium | `src/core/` |
 | 2 | [004 Scripts and time](docs/PRDs/PRD-004-scripts.md) | 002, 003 | Astra medium | `src/scripting/` |
 | 2 | [006 Cameras, materials, drawing](docs/PRDs/PRD-006-render.md) | 003, 005 | Astra medium | `src/render/` |
 | 2 | [008 Meshes and lines](docs/PRDs/PRD-008-mesh.md) | 003, 005 | Sonnet high | `src/mesh/` |

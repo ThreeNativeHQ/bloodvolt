@@ -3,10 +3,6 @@ namespace UnityEngine
 @derive(Copy) struct Pose {
     mesh:Option<three.Object3D> = .None
     instance:Option<Instance> = .None
-    rot:Quaternion = Quaternion { w:1.0 }
-    scale:Vector3 = Vector3 { x:1.0,y:1.0,z:1.0 }
-    world:PackedMatrix = PackedMatrix { e:[1.0,0.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,0.0,1.0] }
-    orientation:Quaternion = Quaternion { w:1.0 }
     capacity:i32=1
 }
 fn vec(x:f32,y:f32,z:f32) -> Vector3 { Vector3 { x,y,z } }
@@ -40,27 +36,24 @@ fn compose(a:PackedMatrix,b:PackedMatrix) -> PackedMatrix {
     m
 }
 fn poseIndex(w:World,id:u64) -> u64 { w.slots[idx(w.slots[idx(id)].parts[0])].row }
-fn refresh(mut w:World,id:u64) -> u64 {
-    let r=poseIndex(w,id)
-    let tid=w.slots[idx(id)].parts[0]
-    if needsMatrix(tid) {
-        let p=w.slots[idx(id)].parent
-        let local=trs(Transform { id:tid }.localPosition(),w.poses[r].rot,w.poses[r].scale)
-        let q=w.poses[r].rot
-        if p==0 {
-            w.poses[r].world=local
-            w.poses[r].orientation=q
-        } else {
-            let parent=refresh(mut w,p)
-            let m=compose(w.poses[parent].world,local)
-            let rot=product(w.poses[parent].orientation,q)
-            w.poses[r].world=m
-            w.poses[r].orientation=rot
+fn refresh(base:u64,at:u64) -> u64 {
+    let row=basisRow(base,std.web.load<u64>(at))
+    let flags=std.web.load<u32>(at+FLAGS)
+    if (flags & STALE)!=0 {
+        let q=std.web.load<Quaternion>(row)
+        let m=trs(std.web.load<Vector3>(at+LOCAL),q,std.web.load<Vector3>(row+16))
+        let p=link(at+PARENT)
+        if p!=0 {
+            let parent=refresh(base,location(base,p))
+            m=compose(std.web.load<PackedMatrix>(parent+48),m)
+            q=product(std.web.load<Quaternion>(parent+32),q)
         }
-        let m=w.poses[r].world
-        cleanMatrix(tid,vec(m.e[12],m.e[13],m.e[14]))
+        std.web.store<Quaternion>(row+32,q)
+        std.web.store<PackedMatrix>(row+48,m)
+        std.web.store<Vector3>(at+GLOBAL,vec(m.e[12],m.e[13],m.e[14]))
+        std.web.store<u32>(at+FLAGS,flags & 0xfffffffcu32)
     }
-    r
+    row
 }
 pub fn updateTransforms() {
     world().edit { w =>
@@ -68,13 +61,14 @@ pub fn updateTransforms() {
             let tid=w.dirty[j]
             if valid(w,tid) {
                 let id=w.slots[idx(tid)].owner
-                let r=refresh(mut w,id)
+                let r=w.slots[idx(tid)].row
+                let matrix=Transform { id:tid }.packedWorld()
                 unqueue(tid)
                 if w.poses[r].instance is .Some(entry) {
-                    entry.batch.setMatrixAt(entry.index,renderMatrix(w.poses[r].world))
+                    entry.batch.setMatrixAt(entry.index,renderMatrix(matrix))
                     entry.batch.setVisibleAt(entry.index,active(w,id))
                 } else if w.poses[r].mesh is .Some(mesh) {
-                    mesh.setMatrix(renderMatrix(w.poses[r].world))
+                    mesh.setMatrix(renderMatrix(matrix))
                     mesh.setVisible(active(w,id))
                 }
             }
@@ -82,12 +76,16 @@ pub fn updateTransforms() {
         w.dirty.clear()
     }
 }
-pub fn Transform.gameObject(t:Transform) -> GameObject { Component { id:t.id }.gameObject() }
+@inline pub fn Transform.gameObject(t:Transform) -> GameObject { Component { id:t.id }.gameObject() }
 fn Transform.packedWorld(t:Transform) -> PackedMatrix {
-    world().edit { w => let id=w.slots[checked(w,t.id)].owner; let r=refresh(mut w,id); w.poses[r].world }
+    let base=translations()
+    std.web.load<PackedMatrix>(refresh(base,addressOf(t,base))+48)
 }
-pub fn Transform.rotation(t:Transform) -> Quaternion {
-    world().edit { w => let id=w.slots[checked(w,t.id)].owner; let r=refresh(mut w,id); w.poses[r].orientation }
+@inline pub fn Transform.rotation(t:Transform) -> Quaternion {
+    let base=translations()
+    let at=addressOf(t,base)
+    if link(at+PARENT)==0 { std.web.load<Quaternion>(basisRow(base,t.id)) }
+    else { std.web.load<Quaternion>(refresh(base,at)+32) }
 }
 fn projection(m:PackedMatrix,r:PackedMatrix,j:u64) -> f32 { m.e[j]*r.e[j]+m.e[j+1]*r.e[j+1]+m.e[j+2]*r.e[j+2] }
 pub fn Transform.lossyScale(t:Transform) -> Vector3 {
@@ -120,15 +118,18 @@ pub fn Transform.SetSiblingIndex(t:Transform,index:i32) {
     let id=t.gameObject().id
     world().edit { w =>
         let p=idx(w.slots[idx(id)].parent)
-        erase(mut w.slots[p].children,id)
+        unlink(mut w,p,id)
+        compactChildren(mut w)
         let j=w.slots[p].children.len()
         w.slots[p].children.push(id)
         while j>0 && j.to_i32()>index {
             let prev=w.slots[p].children[j-1]
             w.slots[p].children[j]=prev
+            w.slots[idx(prev)].sibling=j
             j-=1
         }
         w.slots[p].children[j]=id
+        w.slots[idx(id)].sibling=j
     }
 }
 pub fn Transform.IsChildOf(t:Transform,parent:Transform) -> bool {
@@ -146,10 +147,11 @@ pub fn Transform.SetParent(t:Transform,parent:Transform,worldPositionStays:bool=
     world().edit { w =>
         let prev=w.slots[idx(id)].parent
         if prev!=next {
-            erase(mut w.slots[idx(prev)].children,id)
+            unlink(mut w,idx(prev),id)
+            compactChildren(mut w)
             w.slots[idx(id)].parent=next
             if next!=0 { let scene=w.slots[idx(next)].scene; moveTree(mut w,id,scene) }
-            w.slots[idx(next)].children.push(id)
+            appendChild(mut w,idx(next),id)
         }
     }
     reparent(t.id,parent.id)
@@ -161,25 +163,29 @@ pub fn Transform.SetParent(t:Transform,parent:Transform,worldPositionStays:bool=
         t.setLocalScale(vec(scale.x/unit.x,scale.y/unit.y,scale.z/unit.z))
     }
 }
-pub fn Transform.localRotation(t:Transform) -> Quaternion { world().edit { w => w.poses[w.slots[checked(w,t.id)].row].rot } }
-pub fn Transform.setLocalRotation(t:Transform,value:Quaternion) {
-    let basis=world().edit { w =>
-        let i=checked(w,t.id)
-        let r=w.slots[i].row
-        w.poses[r].rot=value
-        hasBasis(w.poses[r])
-    }
-    setBasis(t.id,basis)
+pub fn Transform.localRotation(t:Transform) -> Quaternion {
+    let base=translations()
+    let _=addressOf(t,base)
+    std.web.load<Quaternion>(basisRow(base,t.id))
 }
-pub fn Transform.localScale(t:Transform) -> Vector3 { world().edit { w => w.poses[w.slots[checked(w,t.id)].row].scale } }
+@inline pub fn Transform.setLocalRotation(t:Transform,value:Quaternion) {
+    let base=translations()
+    let at=addressOf(t,base)
+    let row=basisRow(base,t.id)
+    std.web.store<Quaternion>(row,value)
+    setBasis(base,at,value,std.web.load<Vector3>(row+16))
+}
+pub fn Transform.localScale(t:Transform) -> Vector3 {
+    let base=translations()
+    let _=addressOf(t,base)
+    std.web.load<Vector3>(basisRow(base,t.id)+16)
+}
 pub fn Transform.setLocalScale(t:Transform,value:Vector3) {
-    let basis=world().edit { w =>
-        let i=checked(w,t.id)
-        let r=w.slots[i].row
-        w.poses[r].scale=value
-        hasBasis(w.poses[r])
-    }
-    setBasis(t.id,basis)
+    let base=translations()
+    let at=addressOf(t,base)
+    let row=basisRow(base,t.id)
+    std.web.store<Vector3>(row+16,value)
+    setBasis(base,at,std.web.load<Quaternion>(row),value)
 }
 @derive(Copy,Eq) pub enum Space { World, r#Self }
 fn add(a:Vector3,b:Vector3) -> Vector3 { vec(a.x+b.x,a.y+b.y,a.z+b.z) }

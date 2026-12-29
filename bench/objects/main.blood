@@ -9,12 +9,12 @@ fn all(p: u64) -> std.web.Ref<Vec<UnityEngine.GameObject>> { std.web.Ref.from_id
 @export("rotate") pub fn rotate(p: u64, a: f32) -> f32 {
     all(p).edit { v =>
         let s: f32 = 0.0
-        for g in v { let t = g.transform(); t.setLocalRotation(UnityEngine.Quaternion { x: 0.0, y: a, z: 0.0, w: 1.0 }); s += t.rotation().y }
+        for g in v { let t = g.transform(); t.setLocalRotation(UnityEngine.Quaternion { x: 0.0, y: a, z: 0.0, w: 0.8 }); s += t.rotation().y }
         s
     }
 }
 @export("getc") pub fn getc(p: u64) -> u64 {
-    all(p).edit { v => let s: u64 = 0; for g in v { s += g.transform().gameObject().id & 1 }; s }
+    all(p).edit { v => let s: u64 = 0; for g in v { if g.transform().gameObject().id == g.id { s += 1 } }; s }
 }
 @export("wipe") pub fn wipe(p: u64) {
     all(p).edit { v => { for g in v { UnityEngine.Object.Destroy(UnityEngine.Object { id: g.id }) } } }
@@ -23,4 +23,35 @@ fn all(p: u64) -> std.web.Ref<Vec<UnityEngine.GameObject>> { std.web.Ref.from_id
 @export("churn") pub fn churn(n: u64) {
     for i: u64 in 0..n { let g = UnityEngine.GameObject.new("b"); UnityEngine.Object.Destroy(UnityEngine.Object { id: g.id }) }
     UnityEngine.endFrame(0.016)
+}
+@export("count") pub fn count() -> u64 { UnityEngine.componentCount(0) }
+
+// Mixed holes, delayed entries and duplicate kinds exercise the stable compaction path.
+@export("check") pub fn check() {
+    UnityEngine.registerComponent(2,16)
+    let a=UnityEngine.GameObject.new()
+    let b=UnityEngine.GameObject.new()
+    let c=UnityEngine.GameObject.new()
+    let d=UnityEngine.GameObject.new()
+    let x=a.AddComponent(2)
+    let y=a.AddComponent(2)
+    let z=b.AddComponent(2)
+    let keep=d.AddComponent(2)
+    std.web.store<u64>(UnityEngine.componentData(keep)+8,42)
+    assert a.GetComponent(2).id==x.id
+    UnityEngine.Object.DestroyImmediate(UnityEngine.Object { id:x.id })
+    assert a.GetComponent(2).id==y.id
+    c.transform().SetParent(b.transform(),false)
+    UnityEngine.Object.Destroy(UnityEngine.Object { id:c.id })
+    UnityEngine.Object.Destroy(UnityEngine.Object { id:a.id },0.5)
+    UnityEngine.Object.Destroy(UnityEngine.Object { id:b.id })
+    UnityEngine.Object.Destroy(UnityEngine.Object { id:b.id })
+    UnityEngine.endFrame(0.25)
+    assert !UnityEngine.alive(z.id) && !UnityEngine.alive(c.id)
+    assert UnityEngine.componentCount(2)==2 && UnityEngine.componentAt(2,0).id==y.id
+    assert UnityEngine.componentAt(2,1).id==keep.id && d.transform().GetSiblingIndex()==1
+    UnityEngine.endFrame(0.25)
+    assert UnityEngine.componentCount(2)==1 && UnityEngine.componentAt(2,0).id==keep.id
+    assert std.web.load<u64>(UnityEngine.componentData(keep)+8)==42
+    assert d.transform().GetSiblingIndex()==0
 }

@@ -2,14 +2,18 @@ namespace UnityEngine
 
 // The position read/write path touches one cache line per transform. A link is a slot
 // index, so growing the page doesn't invalidate it. Each public access checks generation.
-priv const LOCAL:u64=8
-priv const GLOBAL:u64=20
-priv const PARENT:u64=32
+const LOCAL:u64=8
+const GLOBAL:u64=20
+const PARENT:u64=32
 priv const CHILD:u64=36
 priv const NEXT:u64=40
-priv const FLAGS:u64=44
+const FLAGS:u64=44
+// GameObject links to Transform, each component links back to its owner.
+const PEER:u64=48
+priv const ROLE:u64=60
+priv const PREV:u64=56
 priv const MOVED:u32=1
-priv const STALE:u32=2
+const STALE:u32=2
 priv const CHANGED:u32=4
 priv const BASIS:u32=8
 priv const DRAW:u32=16
@@ -18,21 +22,34 @@ priv const INHERITED:u32=64
 
 @inline(always) fn translations() -> u64 { std.web.load<u64>(stateRoot(3)+8) }
 @inline(always) fn location(base:u64,id:u64) -> u64 { base+idx(id)*64 }
-@inline(always) fn addressOf(t:Transform,base:u64) -> u64 {
-    if t.id==0 || idx(t.id)>=std.web.load<u64>(base) { std.web.stale() }
-    let at=location(base,t.id)
-    if std.web.load<u64>(at)!=t.id { std.web.stale() }
+@inline(always) fn checkedLink(id:u64,base:u64) -> u64 {
+    if id==0 || base==0 || idx(id)>=std.web.load<u64>(base) { std.web.stale() }
+    let at=location(base,id)
+    if std.web.load<u64>(at)!=id { std.web.stale() }
     at
 }
-fn newTranslation(id:u64) {
+@inline(always) fn addressOf(t:Transform,base:u64) -> u64 {
+    let at=checkedLink(t.id,base)
+    if std.web.load<u32>(at+ROLE)!=1 { std.web.stale() }
+    at
+}
+@inline(always) fn objectLink(g:GameObject) -> u64 {
+    let at=checkedLink(g.id,translations())
+    if std.web.load<u32>(at+ROLE)!=0 { std.web.stale() }
+    at
+}
+// A parallel page keeps rotation, scale, resolved rotation and matrix off the position path.
+@inline(always) fn basisRow(base:u64,id:u64) -> u64 { base+std.web.load<u64>(base)*64+idx(id)*112 }
+fn newLink(id:u64,kind:u64,owner:u64) {
     let base=translations()
     let n=if base==0 { 0u64 } else { std.web.load<u64>(base) }
     if idx(id)>=n {
         let capacity=if n==0 { 64u64 } else { n*2 }
         while capacity<=idx(id) { capacity*=2 }
-        let page=std.web.cells<u64>(capacity*8)
+        let page=std.web.cells<u64>(capacity*22)
         for j:u64 in 0..n*8 { std.web.store<u64>(page+j*8,std.web.load<u64>(base+j*8)) }
         for j:u64 in n*8..capacity*8 { std.web.store<u64>(page+j*8,0) }
+        for j:u64 in 0..n*14 { std.web.store<u64>(page+capacity*64+j*8,std.web.load<u64>(base+n*64+j*8)) }
         std.web.store<u64>(page,capacity)
         std.web.store<u64>(stateRoot(3)+8,page)
         std.web.drop(base)
@@ -41,25 +58,38 @@ fn newTranslation(id:u64) {
     let at=location(base,id)
     for j:u64 in 1..8 { std.web.store<u64>(at+j*8,0) }
     std.web.store<u64>(at,id)
+    std.web.store<u64>(at+PEER,owner)
+    std.web.store<u32>(at+ROLE,kind.to_u32())
+    if kind==1 {
+        std.web.store<u64>(location(base,owner)+PEER,id)
+        let row=basisRow(base,id)
+        std.web.store<Quaternion>(row,Quaternion { w:1.0 })
+        std.web.store<Vector3>(row+16,vec(1.0,1.0,1.0))
+        std.web.store<u32>(at+FLAGS,MOVED|STALE|CHANGED)
+    }
 }
 @inline fn link(at:u64) -> u64 { std.web.load<u32>(at).to_u64() }
 fn reparent(id:u64,parent:u64) {
     let base=translations()
     let at=location(base,id)
-    let prev=link(at+PARENT)
-    if prev!=0 {
-        let cursor=location(base,prev)+CHILD
-        while link(cursor)!=idx(id) { cursor=location(base,link(cursor))+NEXT }
-        std.web.store<u32>(cursor,link(at+NEXT).to_u32())
+    let prev=link(at+PREV)
+    let above=link(at+PARENT)
+    if above!=0 {
+        let next=link(at+NEXT)
+        let cursor=if prev==0 { location(base,above)+CHILD } else { location(base,prev)+NEXT }
+        std.web.store<u32>(cursor,next.to_u32())
+        if next!=0 { std.web.store<u32>(location(base,next)+PREV,prev.to_u32()) }
     }
     std.web.store<u32>(at+PARENT,idx(parent).to_u32())
+    std.web.store<u32>(at+PREV,0)
     if parent!=0 {
         let first=location(base,parent)+CHILD
-        std.web.store<u32>(at+NEXT,link(first).to_u32())
+        let next=link(first)
+        if next!=0 { std.web.store<u32>(location(base,next)+PREV,idx(id).to_u32()) }
+        std.web.store<u32>(at+NEXT,next.to_u32())
         std.web.store<u32>(first,idx(id).to_u32())
     }
 }
-fn releaseTranslation(id:u64) { reparent(id,0); std.web.store<u64>(location(translations(),id),0) }
 fn markBranch(base:u64,at:u64) {
     let flags=std.web.load<u32>(at+FLAGS)
     let parent=link(at+PARENT)
@@ -91,20 +121,16 @@ fn mark(id:u64) {
     let base=translations()
     markBranch(base,location(base,id))
 }
-fn setBasis(id:u64,value:bool) {
-    let at=location(translations(),id)+FLAGS
-    let flags=std.web.load<u32>(at)
-    std.web.store<u32>(at,if value { flags|BASIS } else { flags & (0xffffffffu32-BASIS) })
-    mark(id)
-}
-fn hasBasis(p:Pose) -> bool {
-    p.rot.x!=0.0 || p.rot.y!=0.0 || p.rot.z!=0.0 || p.scale.x!=1.0 || p.scale.y!=1.0 || p.scale.z!=1.0
-}
-fn needsMatrix(id:u64) -> bool { (std.web.load<u32>(location(translations(),id)+FLAGS) & STALE)!=0 }
-fn cleanMatrix(id:u64,p:Vector3) {
-    let at=location(translations(),id)
-    std.web.store<Vector3>(at+GLOBAL,p)
-    std.web.store<u32>(at+FLAGS,std.web.load<u32>(at+FLAGS) & 0xfffffffcu32)
+@inline fn setBasis(base:u64,at:u64,q:Quaternion,s:Vector3) {
+    let basis=q.x!=0.0 || q.y!=0.0 || q.z!=0.0 || s.x!=1.0 || s.y!=1.0 || s.z!=1.0
+    let flags=std.web.load<u32>(at+FLAGS)
+    flags=if basis { flags|BASIS } else { flags & (0xffffffffu32-BASIS) }
+    if (flags & DRAW)==0 && link(at+CHILD)==0 {
+        std.web.store<u32>(at+FLAGS,flags|MOVED|STALE|CHANGED)
+    } else {
+        std.web.store<u32>(at+FLAGS,flags)
+        markBranch(base,at)
+    }
 }
 fn unqueue(id:u64) {
     let at=location(translations(),id)+FLAGS
