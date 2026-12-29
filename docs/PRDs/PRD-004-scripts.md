@@ -18,7 +18,8 @@ Objects exist, but no user code runs on them.
 - Call a script method through its type column: one direct loop for each script type, not one table lookup for each object. A type without `Update` costs nothing.
 - Coroutines with `WaitForSeconds`, `WaitForFixedUpdate`, `WaitUntil`, `WaitWhile`, nested coroutines and `StopCoroutine`, in the spelling that PRD-002 fixed. `Invoke` and `InvokeRepeating`.
 - `Time` with `timeScale`, `fixedDeltaTime`, `maximumDeltaTime`, `captureDeltaTime`. `UnityEvent`, `ScriptableObject`, `Debug`, `Assert`, `ObjectPool`.
-- `tools/lower/` writes the glue for each script type. Change it only for that.
+- `tools/lower/` writes the glue for each script type. Change it only for that. PRD-002 is done, so this PRD owns `tools/lower/scripts.blood` now. Lists in script fields have `push`, `len`, index and iteration. Add what games use daily: insert, remove, remove at, contains, index of, clear, sort and count, with the C# names if Blood allows them.
+- Run the six tutorial scripts of `test/language/tutorial/` on the real engine instead of the stand-ins.
 
 **Files this lane owns:** `src/scripting/`, `test/scripts.mjs`, `test/scripts/`, `test/golden/scripts/`, `test/scripts-speed.mjs`, `api/unity/checked/004.txt`
 
