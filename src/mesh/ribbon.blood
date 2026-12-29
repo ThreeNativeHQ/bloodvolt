@@ -1,0 +1,222 @@
+// The strip of triangles that a LineRenderer and a TrailRenderer make from points in world space. Measured with
+// Unity 6000.7: test/golden/mesh/lines.
+namespace UnityEngine
+
+struct StripShape {
+    points: Vec<Vector3> = []
+    // Per point: false draws the point with no width.
+    shown: Vec<bool> = []
+    loops: bool = false
+    caps: i32 = 0
+    corners: i32 = 0
+    // The camera position of View alignment. .None: `forward` alone turns the strip (TransformZ).
+    eye: Option<Vector3> = .None
+    forward: Vector3 = Vector3 { z: 1.0f32 }
+    mode: LineTextureMode = LineTextureMode.Stretch
+    scale: Vector2 = Vector2 { x: 1.0f32, y: 1.0f32 }
+    width: AnimationCurve
+    multiplier: f32 = 1.0f32
+    colors: Gradient
+    linear: bool = true
+    // A trail: Unity bulges its caps into the strip and rounds its corners on the other side.
+    inward: bool = false
+}
+struct Strip {
+    vertices: Vec<Vector3> = []
+    uv: Vec<Vector2> = []
+    tints: Vec<Color32> = []
+    tangents: Vec<Vector4> = []
+    triangles: Vec<i32> = []
+    last: [i32; 2] = [-1i32, -1]
+}
+// One point of the strip: the directions that come in and go out, and the values along the length.
+struct Knot {
+    at: Vector3
+    coming: Vector3
+    going: Vector3
+    both: bool = false
+    u: f32 = 0.0f32
+    half: f32 = 0.0f32
+    tint: Color32 = Color32 {}
+}
+
+fn unorm(v: f32) -> u8 { std.num.clamp(Mathf.Floor(v * 255.0f32 + 0.5f32), 0.0f32, 255.0f32).to_i32().to_u8() }
+fn tintAt(s: StripShape, fraction: f32) -> Color32 {
+    let c = s.colors.Evaluate(fraction)
+    let r = unorm(c.r)
+    let g = unorm(c.g)
+    let b = unorm(c.b)
+    if s.linear {
+        r = unorm(Mathf.GammaToLinearSpace(r.to_f32() / 255.0f32))
+        g = unorm(Mathf.GammaToLinearSpace(g.to_f32() / 255.0f32))
+        b = unorm(Mathf.GammaToLinearSpace(b.to_f32() / 255.0f32))
+    }
+    Color32 { r, g, b, a: unorm(c.a) }
+}
+// Across the strip: at right angles to the segment and to the view.
+fn across(s: StripShape, at: Vector3, direction: Vector3) -> Vector3 {
+    let c = if s.eye is .Some(eye) { Vector3.Cross(minus(at, eye), direction) } else { Vector3.Cross(s.forward, direction) }
+    unit(minus(c, times(s.forward, dot(s.forward, c))))
+}
+fn flat(s: StripShape, at: Vector3, direction: Vector3) -> bool {
+    let c = Vector3.Cross(if s.eye is .Some(eye) { minus(at, eye) } else { s.forward }, direction)
+    dot(c, c) <= 1.0e-18f32
+}
+// `n` is the direction across the strip: the tangent is along it, at right angles to the view.
+fn push(mut out: Strip, at: Vector3, u: f32, v: f32, tint: Color32, tangent: Vector3) -> i32 {
+    out.vertices.push(at)
+    out.uv.push(Vector2 { x: u, y: v })
+    out.tints.push(tint)
+    out.tangents.push(Vector4 { x: tangent.x, y: tangent.y, z: tangent.z, w: 1.0f32 })
+    out.vertices.len().to_i32() - 1
+}
+fn triangle3(mut out: Strip, a: i32, b: i32, c: i32) {
+    out.triangles.push(a)
+    out.triangles.push(b)
+    out.triangles.push(c)
+}
+// Joins a pair to the one before: 0 a quad, 1 a triangle of a left arc, -1 of a right arc.
+fn join(mut out: Strip, a: i32, b: i32, kind: i32) {
+    let p = out.last
+    if p[0] >= 0 {
+        if kind == 1 { triangle3(mut out, p[0], b, a) }
+        else if kind == -1 { triangle3(mut out, p[1], b, a) }
+        else {
+            triangle3(mut out, p[0], p[1], a)
+            triangle3(mut out, p[1], b, a)
+        }
+    }
+    out.last = [a, b]
+}
+// `first` is the start of a loop: only the last pair of its arc.
+fn emit(s: StripShape, mut out: Strip, j: Knot, first: bool) {
+    let v0 = 0.5f32 + 0.5f32 * s.scale.y
+    let v1 = 0.5f32 - 0.5f32 * s.scale.y
+    if !j.both {
+        let dir = across(s, j.at, j.going)
+        let n = times(dir, j.half)
+        let tangent = unit(Vector3.Cross(dir, s.forward))
+        let a = push(mut out, minus(j.at, n), j.u, v0, j.tint, tangent)
+        let b = push(mut out, plus(j.at, n), j.u, v1, j.tint, tangent)
+        join(mut out, a, b, 0)
+        return
+    }
+    let n1 = across(s, j.at, j.coming)
+    let n2 = across(s, j.at, j.going)
+    let side = Vector3.Cross(n1, s.forward)
+    let c = dot(n1, n2)
+    let turn = 0.0f32 - dot(n2, side)
+    // The miter, at most three half widths long.
+    let off = times(minus(n1, times(side, turn / std.f32.max(1.0f32 + c, 0.01f32))), j.half)
+    let length = std.f32.sqrt(dot(off, off))
+    let most = 3.0f32 * Mathf.Abs(j.half)
+    if length > most { off = times(off, most / length) }
+    if s.corners <= 0 {
+        let tangent = unit(Vector3.Cross(n2, s.forward))
+        let a = push(mut out, minus(j.at, off), j.u, v0, j.tint, tangent)
+        let b = push(mut out, plus(j.at, off), j.u, v1, j.tint, tangent)
+        join(mut out, a, b, 0)
+        return
+    }
+    let left = (turn > 0.0f32 || (turn == 0.0f32 && c > 0.0f32)) != s.inward
+    let sign: f32 = if left { 1.0f32 } else { -1.0f32 }
+    let center = plus(j.at, times(off, sign))
+    let angle = std.f32.acos(std.num.clamp(c, -1.0f32, 1.0f32))
+    let from = if first { s.corners } else { 0i32 }
+    for q in from..=s.corners {
+        let part = q.to_f32() / s.corners.to_f32()
+        let t = angle * part
+        let r = if angle < 1.0e-6f32 { n1 }
+            else if 3.1415927f32 - angle < 1.0e-4f32 { plus(times(n1, std.f32.cos(t)), times(side, std.f32.sin(t))) }
+            else { times(plus(times(n1, std.f32.sin(angle - t)), times(n2, std.f32.sin(t))), 1.0f32 / std.f32.sin(angle)) }
+        let edge = minus(center, times(r, sign * 2.0f32 * j.half))
+        let tangent = unit(Vector3.Cross(r, s.forward))
+        let a = push(mut out, if left { edge } else { center }, j.u, v0, j.tint, tangent)
+        let b = push(mut out, if left { center } else { edge }, j.u, v1, j.tint, tangent)
+        join(mut out, a, b, if first || q == 0 { 0i32 } else if left { 1i32 } else { -1i32 })
+    }
+}
+// A half circle of `caps` + 2 points around an end.
+fn cap(s: StripShape, mut out: Strip, at: Vector3, direction: Vector3, u: f32, half: f32, tint: Color32, start: bool) {
+    let n = across(s, at, direction)
+    let along = Vector3.Cross(n, s.forward)
+    let tangent = unit(along)
+    let middle = push(mut out, at, u, 0.5f32, tint, tangent)
+    let base = out.vertices.len().to_i32()
+    for q in 0..=s.caps + 1 {
+        let part = q.to_f32() / (s.caps + 1).to_f32()
+        let t = 3.1415927f32 * part
+        let sine = if start { 0.0f32 - std.f32.sin(t) } else { std.f32.sin(t) }
+        let out3 = plus(times(n, std.f32.cos(t)), times(along, sine))
+        let _ = push(mut out, plus(at, times(out3, half)), u, 0.5f32 + (part - 0.5f32) * s.scale.y, tint, tangent)
+    }
+    for q in 0..=s.caps {
+        if start { triangle3(mut out, middle, base + q + 1, base + q) }
+        else { triangle3(mut out, middle, base + q, base + q + 1) }
+    }
+}
+
+fn buildStrip(s: StripShape) -> Strip {
+    let out = Strip {}
+    let n = s.points.len()
+    if n < 2 { return out }
+    let points = s.points.clone()
+    if s.loops { points.push(s.points[0]) }
+    let m = points.len()
+    // The direction of each segment; a segment of no length takes the one before it.
+    let lengths: Vec<f32> = Vec.filled(m, 0.0f32)
+    let segments: Vec<Vector3> = []
+    let real: Vec<bool> = []
+    let drawn = false
+    for i: u64 in 0..m - 1 {
+        let d = minus(points[i + 1], points[i])
+        let length = std.f32.sqrt(dot(d, d))
+        lengths[i + 1] = lengths[i] + length
+        real.push(length > 0.0f32)
+        segments.push(if length > 0.0f32 { times(d, 1.0f32 / length) } else { Vector3 {} })
+        if length > 0.0f32 && !flat(s, points[i], d) { drawn = true }
+    }
+    if !drawn { return out }
+    let first = Vector3 {}
+    let last = Vector3 {}
+    for i: u64 in 0..m - 1 {
+        if real[i] {
+            if dot(first, first) == 0.0f32 { first = segments[i] }
+            last = segments[i]
+        }
+    }
+    let total = if lengths[m - 1] > 0.0f32 { lengths[m - 1] } else { 1.0f32 }
+    let carried = if s.loops { last } else { first }
+    let joints: Vec<Knot> = []
+    for i: u64 in 0..m {
+        let coming = carried
+        if i > 0 && real[i - 1] { carried = segments[i - 1]; coming = carried }
+        let open = !s.loops && (i == 0 || i == m - 1)
+        let going = if i < m - 1 && real[i] { segments[i] } else { coming }
+        if i == 0 && open { coming = going }
+        if i == m - 1 && open { going = coming }
+        if s.loops && (i == 0 || i == m - 1) { coming = last; going = first }
+        let fraction = lengths[i] / total
+        let index = i.to_f32()
+        let u = match s.mode {
+            .Stretch => lengths[i] / total * s.scale.x,
+            .Tile => lengths[i] * s.scale.x,
+            .Static => lengths[i] * s.scale.x,
+            .DistributePerSegment => index / (m - 1).to_f32() * s.scale.x,
+            .RepeatPerSegment => index * s.scale.x,
+        }
+        let visible = if s.shown.len() == 0 { true } else { s.shown[i % n] }
+        let half = if visible { s.width.Evaluate(fraction) * s.multiplier * 0.5f32 } else { 0.0f32 }
+        joints.push(Knot { at: points[i], coming, going, both: !open, u, half, tint: tintAt(s, fraction) })
+    }
+    if s.caps > 0 && !s.loops {
+        let j = joints[0]
+        cap(s, mut out, j.at, j.going, j.u, j.half, j.tint, !s.inward)
+    }
+    for i: u64 in 0..m { emit(s, mut out, joints[i], s.loops && i == 0) }
+    if s.caps > 0 && !s.loops {
+        let j = joints[m - 1]
+        cap(s, mut out, j.at, j.coming, j.u, j.half, j.tint, s.inward)
+    }
+    out
+}

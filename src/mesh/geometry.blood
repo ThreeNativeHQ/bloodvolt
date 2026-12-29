@@ -1,0 +1,77 @@
+// The ThreeBlood geometry that draws a mesh. Unity is left-handed, so z and the triangle winding are mirrored.
+// Only the changed channels are written. A channel with the same size is written in place, with no allocation.
+namespace UnityEngine
+
+fn channelName(k: u64) -> str {
+    match k { 0 => "position", 1 => "normal", 2 => "tangent", 3 => "color", 4 => "uv", 5 => "uv1", 6 => "uv2", 7 => "uv3", 8 => "uv4", 9 => "uv5", 10 => "uv6", _ => "uv7" }
+}
+fn fillChannel(s: MeshState, k: u64, size: u64, at: u64) {
+    let mirror = [1.0f32, 1.0f32, if k <= 2 { -1.0f32 } else { 1.0f32 }, if k == 2 { -1.0f32 } else { 1.0f32 }]
+    let c = s.channels[k]
+    let direct = c.format == Rendering.VertexAttributeFormat.Float32 && c.dimension == size
+    let from = streamAddress(s, c.stream) + c.offset
+    let stride = s.strides[c.stream]
+    for v: u64 in 0..s.vertices {
+        let out = at + v * size * 4
+        if direct {
+            for i: u64 in 0..size { std.web.store<f32>(out + i * 4, std.web.load<f32>(from + v * stride + i * 4) * mirror[i]) }
+        } else {
+            let value = readElement(s, k, v)
+            if k == 3 && c.dimension < 4 { value[3] = 1.0f32 }
+            for i: u64 in 0..size { std.web.store<f32>(out + i * 4, value[i] * mirror[i]) }
+        }
+    }
+}
+fn syncChannel(s: MeshState, g: three.BufferGeometry, k: u64) {
+    let name = channelName(k)
+    let size: u64 = if k <= 1 { 3 } else if k <= 3 { 4 } else { s.channels[k].dimension }
+    if s.channels[k].dimension == 0 || s.vertices == 0 {
+        if g.hasAttribute(name) { let _ = g.deleteAttribute(name) }
+        return
+    }
+    if g.getAttribute(name) is .Some(a) {
+        if a.itemSize() == size.to_f64() && a.count() == s.vertices.to_f64() {
+            fillChannel(s, k, size, a.array().address())
+            let _ = a.setNeedsUpdate(true)
+            return
+        }
+    }
+    let values: Vec<f32> = Vec.filled(s.vertices * size, 0.0f32)
+    fillChannel(s, k, size, std.web.address(values.view_of()))
+    let _ = g.setAttribute(name, three.Float32BufferAttribute.new(move values, size.to_f64()))
+}
+fn syncIndex(s: MeshState, g: three.BufferGeometry) {
+    let count: u64 = 0
+    for sub: u64 in 0..s.subs.len() { count += cornerCount(s, sub) * 3 }
+    g.clearGroups()
+    // A mesh without triangles keeps an empty index, so that its vertices are not drawn as triangles.
+    let wide = s.vertices > 65535
+    let list: Vec<u32> = []
+    let start: u64 = 0
+    for sub: u64 in 0..s.subs.len() {
+        for t: u64 in 0..cornerCount(s, sub) {
+            let c = triangle(s, sub, t)
+            list.push(c[0].to_u32())
+            list.push(c[2].to_u32())
+            list.push(c[1].to_u32())
+        }
+        if s.subs.len() > 1 { g.addGroup(start.to_f64(), (list.len() - start).to_f64(), sub.to_f64()) }
+        start = list.len()
+    }
+    if wide { let _ = g.setIndex(three.BufferAttribute.new(move list, 1.0)) }
+    else {
+        let short: Vec<u16> = Vec.with_capacity(list.len())
+        for v in list { short.push(v.to_u16()) }
+        let _ = g.setIndex(three.BufferAttribute.new(move short, 1.0))
+    }
+}
+fn syncGeometry(s: MeshState, g: three.BufferGeometry, changed: u64) {
+    for k: u64 in 0..12 { if changed & (1u64 << k) != 0 { syncChannel(s, g, k) } }
+    if changed & CHANGED_INDICES != 0 { syncIndex(s, g) }
+    if changed & CHANGED_BOUNDS != 0 {
+        let c = s.bounds.center
+        let e = s.bounds.extents
+        let radius = std.f32.sqrt(e.x * e.x + e.y * e.y + e.z * e.z).to_f64()
+        let _ = g.setBoundingSphere(.Some(three.BoundingSphere.new(three.Vector3.new(c.x.to_f64(), c.y.to_f64(), -c.z.to_f64()), radius)))
+    }
+}

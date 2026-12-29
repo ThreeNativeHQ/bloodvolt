@@ -1,0 +1,242 @@
+// What Unity computes from a mesh: normals, tangents, the UV metric, a combined mesh and the vertex order.
+// The rules come from the documentation and from measured results of test/mesh/unity.
+namespace UnityEngine
+
+fn cornerCount(s: MeshState, sub: u64) -> u64 {
+    let d = s.subs[sub]
+    let count = d.indexCount.to_u64()
+    if d.topology == MeshTopology.Triangles { count / 3 } else if d.topology == MeshTopology.Quads { count / 4 * 2 } else { 0 }
+}
+// The vertices of triangle t of a submesh, without a list of all triangles.
+fn triangle(s: MeshState, sub: u64, t: u64) -> [u64; 3] {
+    let d = s.subs[sub]
+    let start = d.indexStart.to_u64()
+    let at = if d.topology == MeshTopology.Triangles { [start + t * 3, start + t * 3 + 1, start + t * 3 + 2] }
+    else if t % 2 == 0 { let q = start + t / 2 * 4; [q, q + 1, q + 2] }
+    else { let q = start + t / 2 * 4; [q, q + 2, q + 3] }
+    let out = [0u64; 3]
+    for i: u64 in 0..3 { out[i] = (indexAt(s, at[i]).to_i32() + d.baseVertex).to_u64() }
+    out
+}
+fn unit(v: Vector3) -> Vector3 {
+    let length = std.f32.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+    if length == 0.0f32 { Vector3 {} } else { Vector3 { x: v.x / length, y: v.y / length, z: v.z / length } }
+}
+fn minus(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+fn plus(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+fn times(a: Vector3, d: f32) -> Vector3 { Vector3 { x: a.x * d, y: a.y * d, z: a.z * d } }
+fn cross(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x } }
+fn dot(a: Vector3, b: Vector3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+fn zeroed(mut list: Vec<Vector3>, n: u64) {
+    list.truncate(n)
+    for i: u64 in 0..list.len() { list[i] = Vector3 {} }
+    while list.len() < n { list.push(Vector3 {}) }
+}
+
+// Each vertex gets the sum of the face cross products, so large faces weigh more. Unused vertices get zero.
+fn computeNormals(mut s: MeshState) {
+    needChannel(mut s, 1, 3)
+    let n = s.vertices
+    zeroed(mut s.first, n)
+    for sub: u64 in 0..s.subs.len() {
+        for t: u64 in 0..cornerCount(s, sub) {
+            let c = triangle(s, sub, t)
+            let a = position(s, c[0])
+            let face = cross(minus(position(s, c[1]), a), minus(position(s, c[2]), a))
+            for v in c { s.first[v] = plus(s.first[v], face) }
+        }
+    }
+    for v: u64 in 0..n {
+        let m = unit(s.first[v])
+        writeElement(mut s, 1, v, [m.x, m.y, m.z, 0.0f32])
+    }
+}
+
+fn cornerAngle(a: Vector3, b: Vector3) -> f32 { std.f32.acos(std.f32.max(-1.0f32, std.f32.min(dot(unit(a), unit(b)), 1.0f32))) }
+fn computeTangents(mut s: MeshState) {
+    needChannel(mut s, 2, 4)
+    let n = s.vertices
+    if s.channels[1].dimension == 0 {
+        for v: u64 in 0..n { writeElement(mut s, 2, v, [1.0f32, 0.0f32, 0.0f32, 1.0f32]) }
+        return
+    }
+    zeroed(mut s.first, n)
+    zeroed(mut s.second, n)
+    for sub: u64 in 0..s.subs.len() {
+        for t: u64 in 0..cornerCount(s, sub) {
+            let c = triangle(s, sub, t)
+            let p = [position(s, c[0]), position(s, c[1]), position(s, c[2])]
+            let e1 = minus(p[1], p[0])
+            let e2 = minus(p[2], p[0])
+            let a = readElement(s, 4, c[0])
+            let b = readElement(s, 4, c[1])
+            let d = readElement(s, 4, c[2])
+            let u1 = b[0] - a[0]
+            let v1 = b[1] - a[1]
+            let u2 = d[0] - a[0]
+            let v2 = d[1] - a[1]
+            let area = u1 * v2 - u2 * v1
+            let along = unit(minus(times(e1, v2), times(e2, v1)))
+            let across = unit(minus(times(e2, u1), times(e1, u2)))
+            for i: u64 in 0..3 {
+                let weight = cornerAngle(minus(p[(i + 1) % 3], p[i]), minus(p[(i + 2) % 3], p[i])) * area
+                s.first[c[i]] = plus(s.first[c[i]], times(along, weight))
+                s.second[c[i]] = plus(s.second[c[i]], times(across, weight))
+            }
+        }
+    }
+    for v: u64 in 0..n {
+        let normal = readVector3(s, 1, v)
+        let t = unit(minus(s.first[v], times(normal, dot(normal, s.first[v]))))
+        if t.x == 0.0f32 && t.y == 0.0f32 && t.z == 0.0f32 { t = Vector3 { x: 1.0f32 } }
+        let w = if dot(cross(normal, t), s.second[v]) > 0.0f32 { 1.0f32 } else { -1.0f32 }
+        writeElement(mut s, 2, v, [t.x, t.y, t.z, w])
+    }
+}
+
+// The largest ratio of surface area to UV area over the triangles.
+fn uvMetric(s: MeshState, channel: u64, threshold: f32) -> f32 {
+    let best = 0.0f32
+    let k = 4 + channel
+    if s.channels[k].dimension == 0 { return 1.0f32 }
+    for sub: u64 in 0..s.subs.len() {
+        for t: u64 in 0..cornerCount(s, sub) {
+            let c = triangle(s, sub, t)
+            let a = readElement(s, k, c[0])
+            let b = readElement(s, k, c[1])
+            let d = readElement(s, k, c[2])
+            let area = std.f32.abs((b[0] - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (b[1] - a[1])) * 0.5f32
+            if area < threshold || area == 0.0f32 { continue }
+            let p = position(s, c[0])
+            let face = cross(minus(position(s, c[1]), p), minus(position(s, c[2]), p))
+            best = std.f32.max(best, std.f32.sqrt(dot(face, face)) * 0.5f32 / area)
+        }
+    }
+    if best == 0.0f32 { 1.0f32 } else { best }
+}
+
+struct CombinePart { source: u64, instance: CombineInstance, first: u64, count: u64, base: u64 }
+
+fn channelDefault(k: u64) -> [f32; 4] {
+    match k {
+        1 => [0.0f32, 1.0f32, 0.0f32, 0.0f32]
+        2 => [1.0f32, 0.0f32, 0.0f32, 1.0f32]
+        3 => [1.0f32, 1.0f32, 1.0f32, 1.0f32]
+        _ => [0.0f32; 4]
+    }
+}
+fn combineMeshes(mut out: MeshState, combine: [CombineInstance], mergeSubMeshes: bool, useMatrices: bool) {
+    let parts: Vec<CombinePart> = []
+    let channels = [MeshChannel {}; 14]
+    let total: u64 = 0
+    for i: u64 in 0..combine.len {
+        let instance = combine[i]
+        if instance.mesh.id == 0 { continue }
+        let part = CombinePart { source: instance.mesh.id, instance, first: 0, count: 0, base: total }
+        meshState(part.source).edit { m =>
+            let sub = instance.subMeshIndex.to_u64()
+            if instance.subMeshIndex >= 0 && sub < m.subs.len() {
+                part.first = (m.subs[sub].firstVertex + m.subs[sub].baseVertex).to_u64()
+                part.count = m.subs[sub].vertexCount.to_u64()
+            }
+            for k: u64 in 0..MESH_CHANNELS {
+                if channels[k].dimension == 0 && m.channels[k].dimension > 0 { channels[k] = MeshChannel { format: m.channels[k].format, dimension: m.channels[k].dimension } }
+            }
+        }
+        total += part.count
+        parts.push(part)
+    }
+    relayout(mut out, channels, total)
+    let indices: Vec<u32> = []
+    let subs: Vec<Rendering.SubMeshDescriptor> = []
+    for i: u64 in 0..parts.len() {
+        let part = parts[i]
+        let matrix = if useMatrices { part.instance.transform } else { Matrix4x4.identity() }
+        let normals = matrix.inverse().transpose()
+        // Unity mirrors by the transform even without useMatrices: it reverses the whole index list.
+        let mirrored = part.instance.transform.determinant() < 0.0f32
+        let start = indices.len()
+        let topology = MeshTopology.Triangles
+        meshState(part.source).edit { m =>
+            for v: u64 in 0..part.count {
+                for k: u64 in 0..MESH_CHANNELS {
+                    if channels[k].dimension == 0 { continue }
+                    let value = channelDefault(k)
+                    if m.channels[k].dimension > 0 {
+                        value = readElement(m, k, part.first + v)
+                        let xyz = Vector3 { x: value[0], y: value[1], z: value[2] }
+                        if k == 0 {
+                            let p = matrix.MultiplyPoint3x4(xyz)
+                            value = [p.x, p.y, p.z, 0.0f32]
+                        } else if k == 1 && useMatrices {
+                            let p = unit(normals.MultiplyVector(xyz))
+                            value = [p.x, p.y, p.z, 0.0f32]
+                        } else if k == 2 && useMatrices {
+                            let p = unit(matrix.MultiplyVector(xyz))
+                            value = [p.x, p.y, p.z, value[3]]
+                        }
+                    }
+                    if k == 2 && mirrored && useMatrices { value[3] = 0.0f32 - value[3] }
+                    writeElement(mut out, k, part.base + v, value)
+                }
+            }
+            if part.count == 0 { return }
+            let sub = part.instance.subMeshIndex.to_u64()
+            topology = m.subs[sub].topology
+            let d = m.subs[sub]
+            let list = if topology == MeshTopology.Quads || topology == MeshTopology.Triangles { subTriangles(m, sub, d.baseVertex) }
+            else { subIndices(m, d.indexStart.to_u64(), d.indexCount.to_u64(), d.baseVertex) }
+            if topology == MeshTopology.Quads { topology = MeshTopology.Triangles }
+            let reverse = mirrored && topology == MeshTopology.Triangles
+            for at: u64 in 0..list.len() {
+                let index = list[if reverse { list.len() - 1 - at } else { at }]
+                indices.push((index.to_u64() - part.first + part.base).to_u32())
+            }
+        }
+        if !mergeSubMeshes || subs.len() == 0 { subs.push(Rendering.SubMeshDescriptor { topology, indexStart: start.to_i32() }) }
+        let last = subs.len() - 1
+        subs[last].indexCount = indices.len().to_i32() - subs[last].indexStart
+    }
+    if subs.len() == 0 { subs.push(Rendering.SubMeshDescriptor {}) }
+    storeIndices(mut out, indices.view_of())
+    for i: u64 in 0..subs.len() {
+        let d = subs[i]
+        describe(out, mut d)
+        subs[i] = d
+    }
+    out.subs = move subs
+    out.bounds = vertexBounds(out)
+}
+
+// Puts the vertices in the order of their first use and drops the unused ones.
+fn reorderVertices(mut s: MeshState) {
+    let order = Vec.filled(s.vertices, -1i32)
+    let kept: Vec<u64> = []
+    let list = allIndices(s)
+    for sub: u64 in 0..s.subs.len() {
+        let d = s.subs[sub]
+        for i: u64 in d.indexStart.to_u64()..std.num.min((d.indexStart + d.indexCount).to_u64(), list.len()) {
+            let v = (list[i].to_i32() + d.baseVertex).to_u64()
+            if order[v] < 0 {
+                order[v] = kept.len().to_i32()
+                kept.push(v)
+            }
+            list[i] = order[v].to_u32()
+        }
+    }
+    for k: u64 in 0..MESH_CHANNELS {
+        if s.channels[k].dimension == 0 { continue }
+        let values: Vec<[f32; 4]> = []
+        for v in kept { values.push(readElement(s, k, v)) }
+        for i: u64 in 0..values.len() { writeElement(mut s, k, i, values[i]) }
+    }
+    storeIndices(mut s, list.view_of())
+    let channels = s.channels
+    relayout(mut s, channels, kept.len())
+    for sub: u64 in 0..s.subs.len() {
+        s.subs[sub].baseVertex = 0i32
+        let d = s.subs[sub]
+        describe(s, mut d)
+        s.subs[sub] = d
+    }
+}

@@ -18,6 +18,7 @@ struct RenderState {
 fn renderState() -> std.web.Ref<RenderState> {
     if stateRoot(6)==0 {
         registerComponent(36,(std.mem.size_of<RenderCamera>()+7)/8*8)
+        registerComponent(71,(std.mem.size_of<MeshFilterData>()+7)/8*8)
         registerComponent(72,(std.mem.size_of<RenderBinding>()+7)/8*8)
         let state=RenderState {}
         setStateRoot(6,std.web.Ref.new(move state).id())

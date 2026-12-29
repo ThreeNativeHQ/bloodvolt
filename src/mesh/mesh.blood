@@ -1,0 +1,614 @@
+// UnityEngine.Mesh. The data is in storage.blood, the math in compute.blood and the drawn copy in geometry.blood.
+namespace UnityEngine
+
+pub fn Mesh.new() -> Mesh { Mesh { id: newMeshState() } }
+
+fn Mesh.change(mesh: Mesh, work: (mut MeshState) -> u64) {
+    meshState(mesh.id).edit { s =>
+        let changed = work(mut s)
+        if changed != 0 { syncGeometry(s, mesh.geometry, changed) }
+    }
+}
+fn Mesh.read<T>(mesh: Mesh, work: MeshState -> T) -> T { meshState(mesh.id).edit { s => work(s) } }
+
+pub fn Mesh.name(mesh: Mesh) -> str { mesh.read { s => s.name.clone() } }
+pub fn Mesh.setName(mesh: Mesh, value: str) { meshState(mesh.id).edit { s => s.name = value.clone() } }
+pub fn Mesh.vertexCount(mesh: Mesh) -> i32 { mesh.read { s => s.vertices.to_i32() } }
+pub fn Mesh.isReadable(mesh: Mesh) -> bool { mesh.read { s => s.readable } }
+pub fn Mesh.bounds(mesh: Mesh) -> Bounds { mesh.read { s => s.bounds } }
+pub fn Mesh.setBounds(mesh: Mesh, value: Bounds) {
+    mesh.change { s =>
+        s.bounds = value
+        CHANGED_BOUNDS
+    }
+}
+
+// The start and count of an array argument with Unity's start and length. A length below zero is the rest.
+fn span(size: u64, start: i32, length: i32) -> Option<[u64; 2]> {
+    let count = if length < 0 { size.to_i32() - start } else { length }
+    if start < 0 || count < 0 || (start + count).to_u64() > size {
+        Debug.LogError("The start and length are out of the array.")
+        return .None
+    }
+    .Some([start.to_u64(), count.to_u64()])
+}
+
+// ---- positions, normals, tangents, colors ----
+
+fn setPositions(mut s: MeshState, values: [Vector3], start: u64, count: u64, flags: i32) -> u64 {
+    if count < s.vertices {
+        for sub: u64 in 0..s.subs.len() {
+            let d = s.subs[sub]
+            for i: u64 in d.indexStart.to_u64()..std.num.min((d.indexStart + d.indexCount).to_u64(), s.indexCount) {
+                if (indexAt(s, i).to_i32() + d.baseVertex).to_u64() >= count {
+                    Debug.LogError("Mesh.vertices is too small. The supplied vertex array has less vertices than are referenced by the triangles array.")
+                    return 0
+                }
+            }
+        }
+    }
+    let resized = count != s.vertices
+    let channels = s.channels
+    if resized { relayout(mut s, channels, count) }
+    needChannel(mut s, 0, 3)
+    let c = s.channels[0]
+    if c.format == Rendering.VertexAttributeFormat.Float32 && c.dimension == 3 {
+        let at = streamAddress(s, c.stream) + c.offset
+        let stride = s.strides[c.stream]
+        for i: u64 in 0..count {
+            let p = values[start + i]
+            std.web.store<f32>(at + i * stride, p.x)
+            std.web.store<f32>(at + i * stride + 4, p.y)
+            std.web.store<f32>(at + i * stride + 8, p.z)
+        }
+    } else {
+        for i: u64 in 0..count {
+            let p = values[start + i]
+            writeElement(mut s, 0, i, [p.x, p.y, p.z, 0.0f32])
+        }
+    }
+    if !resized { return 1 }
+    if flags & Rendering.MeshUpdateFlags.DontRecalculateBounds == 0 { s.bounds = vertexBounds(s) }
+    CHANGED_ALL
+}
+// Writes one value for each vertex. An empty array removes the channel. `keep` keeps the format that the channel has.
+fn setChannel(mut s: MeshState, k: u64, format: Rendering.VertexAttributeFormat, dimension: u64, length: u64, name: str, keep: bool, value: u64 -> [f32; 4]) -> u64 {
+    if length != 0 && length != s.vertices {
+        Debug.LogError("Mesh.$name is out of bounds. The supplied array needs to be the same size as the Mesh.vertices array.")
+        return 0
+    }
+    let format = if keep && s.channels[k].dimension == dimension { s.channels[k].format } else { format }
+    shapeChannel(mut s, k, format, if length == 0 { 0 } else { dimension })
+    for v: u64 in 0..length { writeElement(mut s, k, v, value(v)) }
+    1u64 << k
+}
+
+fn vectors2(s: MeshState, k: u64) -> Vec<Vector2> {
+    let out: Vec<Vector2> = []
+    if s.channels[k].dimension == 0 || !s.readable { return out }
+    for v: u64 in 0..s.vertices {
+        let e = readElement(s, k, v)
+        out.push(Vector2 { x: e[0], y: e[1] })
+    }
+    out
+}
+fn vectors3(s: MeshState, k: u64) -> Vec<Vector3> {
+    let out: Vec<Vector3> = []
+    if s.channels[k].dimension == 0 || !s.readable { return out }
+    for v: u64 in 0..s.vertices { out.push(readVector3(s, k, v)) }
+    out
+}
+fn vectors4(s: MeshState, k: u64) -> Vec<Vector4> {
+    let out: Vec<Vector4> = []
+    if s.channels[k].dimension == 0 || !s.readable { return out }
+    for v: u64 in 0..s.vertices {
+        let e = readElement(s, k, v)
+        out.push(Vector4 { x: e[0], y: e[1], z: e[2], w: e[3] })
+    }
+    out
+}
+fn colorAt(s: MeshState, v: u64) -> Color {
+    let e = readElement(s, 3, v)
+    Color { r: e[0], g: e[1], b: e[2], a: if s.channels[3].dimension < 4 { 1.0f32 } else { e[3] } }
+}
+fn byteOf(v: f32) -> u8 { scaled(v, 0.0f32, 255.0f32).to_u8() }
+
+pub fn Mesh.vertices(mesh: Mesh) -> Vec<Vector3> { mesh.read { s => vectors3(s, 0) } }
+pub fn Mesh.setVertices(mesh: Mesh, value: [Vector3]) { mesh.SetVertices(value) }
+pub fn Mesh.SetVertices(mesh: Mesh, inVertices: [Vector3], start: i32 = 0, length: i32 = -1, flags: i32 = 0) {
+    let at = span(inVertices.len, start, length) ?? return
+    mesh.change { s => setPositions(mut s, inVertices, at[0], at[1], flags) }
+}
+pub fn Mesh.GetVertices(mesh: Mesh, mut vertices: Vec<Vector3>) {
+    vertices.truncate(0)
+    mesh.read { s => for v in vectors3(s, 0) { vertices.push(v) } }
+}
+pub fn Mesh.normals(mesh: Mesh) -> Vec<Vector3> { mesh.read { s => vectors3(s, 1) } }
+pub fn Mesh.setNormals(mesh: Mesh, value: [Vector3]) { mesh.SetNormals(value) }
+pub fn Mesh.SetNormals(mesh: Mesh, inNormals: [Vector3], start: i32 = 0, length: i32 = -1, flags: i32 = 0) {
+    let _ = flags
+    let at = span(inNormals.len, start, length) ?? return
+    mesh.change { s => setChannel(mut s, 1, Rendering.VertexAttributeFormat.Float32, 3, at[1], "normals", true) { v => let n = inNormals[at[0] + v]; [n.x, n.y, n.z, 0.0f32] } }
+}
+pub fn Mesh.GetNormals(mesh: Mesh, mut normals: Vec<Vector3>) {
+    normals.truncate(0)
+    mesh.read { s => for v in vectors3(s, 1) { normals.push(v) } }
+}
+pub fn Mesh.tangents(mesh: Mesh) -> Vec<Vector4> { mesh.read { s => vectors4(s, 2) } }
+pub fn Mesh.setTangents(mesh: Mesh, value: [Vector4]) { mesh.SetTangents(value) }
+pub fn Mesh.SetTangents(mesh: Mesh, inTangents: [Vector4], start: i32 = 0, length: i32 = -1, flags: i32 = 0) {
+    let _ = flags
+    let at = span(inTangents.len, start, length) ?? return
+    mesh.change { s => setChannel(mut s, 2, Rendering.VertexAttributeFormat.Float32, 4, at[1], "tangents", true) { v => let t = inTangents[at[0] + v]; [t.x, t.y, t.z, t.w] } }
+}
+pub fn Mesh.GetTangents(mesh: Mesh, mut tangents: Vec<Vector4>) {
+    tangents.truncate(0)
+    mesh.read { s => for v in vectors4(s, 2) { tangents.push(v) } }
+}
+pub fn Mesh.colors(mesh: Mesh) -> Vec<Color> {
+    mesh.read { s =>
+        let out: Vec<Color> = []
+        if s.channels[3].dimension != 0 && s.readable { for v: u64 in 0..s.vertices { out.push(colorAt(s, v)) } }
+        out
+    }
+}
+pub fn Mesh.setColors(mesh: Mesh, value: [Color]) { mesh.SetColors(value) }
+pub fn Mesh.SetColors(mesh: Mesh, inColors: [Color], start: i32 = 0, length: i32 = -1, flags: i32 = 0) {
+    let _ = flags
+    let at = span(inColors.len, start, length) ?? return
+    mesh.change { s => setChannel(mut s, 3, Rendering.VertexAttributeFormat.Float32, 4, at[1], "colors", false) { v => let c = inColors[at[0] + v]; [c.r, c.g, c.b, c.a] } }
+}
+pub fn Mesh.GetColors(mesh: Mesh, mut colors: Vec<Color>) {
+    colors.truncate(0)
+    for c in mesh.colors() { colors.push(c) }
+}
+pub fn Mesh.colors32(mesh: Mesh) -> Vec<Color32> {
+    mesh.read { s =>
+        let out: Vec<Color32> = []
+        if s.channels[3].dimension != 0 && s.readable {
+            for v: u64 in 0..s.vertices {
+                let c = colorAt(s, v)
+                out.push(Color32 { r: byteOf(c.r), g: byteOf(c.g), b: byteOf(c.b), a: byteOf(c.a) })
+            }
+        }
+        out
+    }
+}
+pub fn Mesh.setColors32(mesh: Mesh, value: [Color32]) { mesh.SetColors__Color32Array(value) }
+pub fn Mesh.SetColors__Color32Array(mesh: Mesh, inColors: [Color32], start: i32 = 0, length: i32 = -1, flags: i32 = 0) {
+    let _ = flags
+    let at = span(inColors.len, start, length) ?? return
+    mesh.change { s => setChannel(mut s, 3, Rendering.VertexAttributeFormat.UNorm8, 4, at[1], "colors32", false) { v =>
+        let c = inColors[at[0] + v]
+        [c.r.to_f32() / 255.0f32, c.g.to_f32() / 255.0f32, c.b.to_f32() / 255.0f32, c.a.to_f32() / 255.0f32]
+    } }
+}
+pub fn Mesh.GetColors__Color32List(mesh: Mesh, mut colors: Vec<Color32>) {
+    colors.truncate(0)
+    for c in mesh.colors32() { colors.push(c) }
+}
+
+// ---- triangles and submeshes ----
+
+fn setAllTriangles(mut s: MeshState, values: [i32]) -> u64 {
+    if !validIndices(s, values, MeshTopology.Triangles, 0) { return 0 }
+    s.subs.truncate(0)
+    s.subs.push(Rendering.SubMeshDescriptor {})
+    s.subs[0].indexCount = s.indexCount.to_i32()
+    let _ = setSubIndices(mut s, 0, values, MeshTopology.Triangles, true, 0)
+    CHANGED_INDICES
+}
+pub fn Mesh.triangles(mesh: Mesh) -> Vec<i32> { mesh.read { s => if s.readable { meshTriangles(s) } else { Vec.new() } } }
+pub fn Mesh.setTriangles(mesh: Mesh, value: [i32]) { mesh.change { s => setAllTriangles(mut s, value) } }
+pub fn Mesh.SetTriangles(mesh: Mesh, triangles: [i32], submesh: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    mesh.change { s => if setSubIndices(mut s, submesh, triangles, MeshTopology.Triangles, calculateBounds, baseVertex) { CHANGED_INDICES } else { 0 } }
+}
+pub fn Mesh.SetTriangles__Int32Range(mesh: Mesh, triangles: [i32], trianglesStart: i32, trianglesLength: i32, submesh: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    let at = span(triangles.len, trianglesStart, trianglesLength) ?? return
+    mesh.SetTriangles(triangles[at[0]..at[0] + at[1]], submesh, calculateBounds, baseVertex)
+}
+fn widened(values: [u16]) -> Vec<i32> {
+    let out: Vec<i32> = Vec.with_capacity(values.len)
+    for i: u64 in 0..values.len { out.push(values[i].to_i32()) }
+    out
+}
+pub fn Mesh.SetTriangles__UInt16Array(mesh: Mesh, triangles: [u16], submesh: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    mesh.SetTriangles(widened(triangles).view_of(), submesh, calculateBounds, baseVertex)
+}
+pub fn Mesh.SetIndices(mesh: Mesh, indices: [i32], topology: MeshTopology, submesh: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    mesh.change { s => if setSubIndices(mut s, submesh, indices, topology, calculateBounds, baseVertex) { CHANGED_INDICES } else { 0 } }
+}
+pub fn Mesh.SetIndices__Int32Range(mesh: Mesh, indices: [i32], indicesStart: i32, indicesLength: i32, topology: MeshTopology, submesh: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    let at = span(indices.len, indicesStart, indicesLength) ?? return
+    mesh.SetIndices(indices[at[0]..at[0] + at[1]], topology, submesh, calculateBounds, baseVertex)
+}
+pub fn Mesh.SetIndices__UInt16Array(mesh: Mesh, indices: [u16], topology: MeshTopology, submesh: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    mesh.SetIndices(widened(indices).view_of(), topology, submesh, calculateBounds, baseVertex)
+}
+
+fn hasSub(s: MeshState, submesh: i32) -> bool {
+    if submesh >= 0 && submesh.to_u64() < s.subs.len() { return true }
+    Debug.LogError("Failed getting the submesh. Submesh index is out of bounds.")
+    false
+}
+// The index range of a submesh at a level of detail.
+fn lodRange(s: MeshState, sub: u64, level: i32) -> MeshLodRange {
+    if level > 0 && sub < s.lods.len() && level.to_u64() < s.lods[sub].len() { return s.lods[sub][level.to_u64()] }
+    if level == 0 && sub < s.lods.len() && s.lods[sub].len() > 0 { return s.lods[sub][0] }
+    let d = s.subs[sub]
+    MeshLodRange { indexStart: d.indexStart.to_u32(), indexCount: d.indexCount.to_u32() }
+}
+fn indicesOf(s: MeshState, submesh: i32, level: i32, applyBaseVertex: bool, triangles: bool) -> Vec<i32> {
+    if !s.readable || !hasSub(s, submesh) { return Vec.new() }
+    let sub = submesh.to_u64()
+    let d = s.subs[sub]
+    if triangles && d.topology != MeshTopology.Triangles && d.topology != MeshTopology.Quads {
+        Debug.LogError("Failed getting triangles. Submesh topology is lines or points.")
+        return Vec.new()
+    }
+    let base = if applyBaseVertex { d.baseVertex } else { 0i32 }
+    if triangles && d.topology == MeshTopology.Quads { return subTriangles(s, sub, base) }
+    let range = lodRange(s, sub, level)
+    subIndices(s, range.indexStart.to_u64(), range.indexCount.to_u64(), base)
+}
+fn fill(mut out: Vec<i32>, values: Vec<i32>) {
+    out.truncate(0)
+    for v in values { out.push(v) }
+}
+fn fillShort(mut out: Vec<u16>, values: Vec<i32>) {
+    out.truncate(0)
+    for v in values { out.push(v.to_u16()) }
+}
+pub fn Mesh.GetIndices(mesh: Mesh, submesh: i32, applyBaseVertex: bool = true) -> Vec<i32> { mesh.read { s => indicesOf(s, submesh, 0, applyBaseVertex, false) } }
+pub fn Mesh.GetIndices__Int32_Int32_Boolean(mesh: Mesh, submesh: i32, meshLod: i32, applyBaseVertex: bool = true) -> Vec<i32> { mesh.read { s => indicesOf(s, submesh, meshLod, applyBaseVertex, false) } }
+pub fn Mesh.GetIndices__Int32List(mesh: Mesh, mut indices: Vec<i32>, submesh: i32, applyBaseVertex: bool = true) { fill(mut indices, mesh.GetIndices(submesh, applyBaseVertex)) }
+pub fn Mesh.GetIndices__UInt16List(mesh: Mesh, mut indices: Vec<u16>, submesh: i32, applyBaseVertex: bool = true) { fillShort(mut indices, mesh.GetIndices(submesh, applyBaseVertex)) }
+pub fn Mesh.GetTriangles(mesh: Mesh, submesh: i32, applyBaseVertex: bool = true) -> Vec<i32> { mesh.read { s => indicesOf(s, submesh, 0, applyBaseVertex, true) } }
+pub fn Mesh.GetTriangles__Int32_Int32_Boolean(mesh: Mesh, submesh: i32, meshLod: i32, applyBaseVertex: bool) -> Vec<i32> { mesh.read { s => indicesOf(s, submesh, meshLod, applyBaseVertex, true) } }
+pub fn Mesh.GetTriangles__Int32List(mesh: Mesh, mut triangles: Vec<i32>, submesh: i32, applyBaseVertex: bool = true) { fill(mut triangles, mesh.GetTriangles(submesh, applyBaseVertex)) }
+pub fn Mesh.GetTriangles__UInt16List(mesh: Mesh, mut triangles: Vec<u16>, submesh: i32, applyBaseVertex: bool = true) { fillShort(mut triangles, mesh.GetTriangles(submesh, applyBaseVertex)) }
+pub fn Mesh.GetIndexStart(mesh: Mesh, submesh: i32, meshLod: i32 = 0) -> u32 { mesh.read { s => if hasSub(s, submesh) { lodRange(s, submesh.to_u64(), meshLod).indexStart } else { 0u32 } } }
+pub fn Mesh.GetIndexCount(mesh: Mesh, submesh: i32, meshLod: i32 = 0) -> u32 { mesh.read { s => if hasSub(s, submesh) { lodRange(s, submesh.to_u64(), meshLod).indexCount } else { 0u32 } } }
+pub fn Mesh.GetTopology(mesh: Mesh, submesh: i32) -> MeshTopology { mesh.read { s => if hasSub(s, submesh) { s.subs[submesh.to_u64()].topology } else { MeshTopology.Triangles } } }
+pub fn Mesh.GetBaseVertex(mesh: Mesh, submesh: i32) -> u32 { mesh.read { s => if hasSub(s, submesh) { s.subs[submesh.to_u64()].baseVertex.to_u32() } else { 0u32 } } }
+pub fn Mesh.subMeshCount(mesh: Mesh) -> i32 { mesh.read { s => s.subs.len().to_i32() } }
+pub fn Mesh.setSubMeshCount(mesh: Mesh, value: i32) {
+    mesh.change { s =>
+        setSubMeshCount(mut s, value)
+        CHANGED_INDICES
+    }
+}
+pub fn Mesh.GetSubMesh(mesh: Mesh, index: i32) -> Rendering.SubMeshDescriptor { mesh.read { s => if hasSub(s, index) { s.subs[index.to_u64()] } else { Rendering.SubMeshDescriptor {} } } }
+fn putSubMesh(mut s: MeshState, at: u64, desc: Rendering.SubMeshDescriptor, flags: i32) {
+    if desc.indexStart < 0 || desc.indexCount < 0 || (desc.indexStart + desc.indexCount).to_u64() > s.indexCount {
+        Debug.LogError("Failed setting the submesh. The index range is out of bounds.")
+        return
+    }
+    let d = desc
+    if flags & Rendering.MeshUpdateFlags.DontRecalculateBounds == 0 { describe(s, mut d) }
+    s.subs[at] = d
+}
+pub fn Mesh.SetSubMesh(mesh: Mesh, index: i32, desc: Rendering.SubMeshDescriptor, flags: i32 = 0) {
+    mesh.change { s =>
+        if !hasSub(s, index) { return 0 }
+        putSubMesh(mut s, index.to_u64(), desc, flags)
+        CHANGED_INDICES
+    }
+}
+pub fn Mesh.SetSubMeshes(mesh: Mesh, desc: [Rendering.SubMeshDescriptor], flags: i32 = 0) { mesh.SetSubMeshes__Range(desc, 0, desc.len.to_i32(), flags) }
+pub fn Mesh.SetSubMeshes__Range(mesh: Mesh, desc: [Rendering.SubMeshDescriptor], start: i32, count: i32, flags: i32 = 0) {
+    let at = span(desc.len, start, count) ?? return
+    mesh.change { s =>
+        s.subs.truncate(at[1])
+        while s.subs.len() < at[1] { s.subs.push(Rendering.SubMeshDescriptor {}) }
+        for i: u64 in 0..at[1] { putSubMesh(mut s, i, desc[at[0] + i], flags) }
+        CHANGED_INDICES
+    }
+}
+
+// ---- index and vertex buffers ----
+
+pub fn Mesh.indexFormat(mesh: Mesh) -> Rendering.IndexFormat { mesh.read { s => if s.wide { .UInt32 } else { .UInt16 } } }
+fn clearIndices(mut s: MeshState, wide: bool, count: u64) {
+    s.wide = wide
+    s.indices.truncate(0)
+    sizeIndices(mut s, count)
+    for i: u64 in 0..s.subs.len() { s.subs[i] = Rendering.SubMeshDescriptor { topology: s.subs[i].topology } }
+}
+pub fn Mesh.setIndexFormat(mesh: Mesh, value: Rendering.IndexFormat) {
+    mesh.change { s =>
+        let wide = value == Rendering.IndexFormat.UInt32
+        if wide == s.wide { return 0 }
+        clearIndices(mut s, wide, 0)
+        CHANGED_INDICES
+    }
+}
+pub fn Mesh.SetIndexBufferParams(mesh: Mesh, indexCount: i32, format: Rendering.IndexFormat) {
+    mesh.change { s =>
+        clearIndices(mut s, format == Rendering.IndexFormat.UInt32, std.num.max(indexCount, 0).to_u64())
+        CHANGED_INDICES
+    }
+}
+fn copyBytes(to: u64, from: u64, count: u64) {
+    let words = count / 4
+    for i: u64 in 0..words { std.web.store<u32>(to + i * 4, std.web.load<u32>(from + i * 4)) }
+    for i: u64 in (words * 4)..count { std.web.store<u8>(to + i, std.web.load<u8>(from + i)) }
+}
+// Raw copy in units of T, between an array and a buffer of the mesh.
+fn copyData<T>(data: [T], dataStart: i32, meshBufferStart: i32, count: i32, to: u64, size: u64) -> bool {
+    let unit = std.mem.size_of<T>()
+    if dataStart < 0 || meshBufferStart < 0 || count < 0 || (dataStart + count).to_u64() > data.len || (meshBufferStart + count).to_u64() * unit > size {
+        Debug.LogError("Failed setting the buffer data. The range is out of bounds.")
+        return false
+    }
+    copyBytes(to + meshBufferStart.to_u64() * unit, std.web.address(data) + dataStart.to_u64() * unit, count.to_u64() * unit)
+    true
+}
+pub fn Mesh.SetIndexBufferData<T>(mesh: Mesh, data: [T], dataStart: i32, meshBufferStart: i32, count: i32, flags: i32 = 0) {
+    let _ = flags
+    mesh.change { s =>
+        let size = s.indexCount * (if s.wide { 4u64 } else { 2u64 })
+        if copyData<T>(data, dataStart, meshBufferStart, count, std.web.address(s.indices.view_of()), size) { CHANGED_INDICES } else { 0 }
+    }
+}
+// Sets the layout and the vertex count. False, with an error, when an attribute is not a multiple of 4 bytes.
+fn setLayout(mut s: MeshState, vertexCount: i32, attributes: [Rendering.VertexAttributeDescriptor]) -> bool {
+    let next = [MeshChannel {}; 14]
+    for i: u64 in 0..attributes.len {
+        let a = attributes[i]
+        if a.stream < 0 || a.stream > 3 || a.dimension < 1 || a.dimension > 4 || (a.dimension.to_u64() * formatBytes(a.format)) % 4 != 0 {
+            Debug.LogError("Invalid vertex attribute format or dimension. The size of an attribute must be a multiple of 4.")
+            return false
+        }
+        next[attributeIndex(a.attribute)] = MeshChannel { format: a.format, dimension: a.dimension.to_u64(), stream: a.stream.to_u64() }
+    }
+    relayout(mut s, next, std.num.max(vertexCount, 0).to_u64())
+    true
+}
+pub fn Mesh.SetVertexBufferParams(mesh: Mesh, vertexCount: i32, attributes: [Rendering.VertexAttributeDescriptor]) {
+    mesh.change { s => if setLayout(mut s, vertexCount, attributes) { CHANGED_ALL } else { 0 } }
+}
+pub fn Mesh.SetVertexBufferData<T>(mesh: Mesh, data: [T], dataStart: i32, meshBufferStart: i32, count: i32, stream: i32 = 0, flags: i32 = 0) {
+    let _ = flags
+    mesh.change { s =>
+        if stream < 0 || stream > 3 { Debug.LogError("The vertex stream is out of range."); return 0 }
+        let at = stream.to_u64()
+        if !copyData<T>(data, dataStart, meshBufferStart, count, streamAddress(s, at), s.vertices * s.strides[at]) { return 0 }
+        let changed: u64 = 0
+        for k: u64 in 0..MESH_CHANNELS { if s.channels[k].dimension > 0 && s.channels[k].stream == at { changed = changed | (1u64 << k) } }
+        changed
+    }
+}
+
+// ---- layout queries ----
+
+fn descriptorOf(s: MeshState, k: u64) -> Rendering.VertexAttributeDescriptor {
+    let c = s.channels[k]
+    Rendering.VertexAttributeDescriptor { attribute: attributeAt(k), format: c.format, dimension: c.dimension.to_i32(), stream: c.stream.to_i32() }
+}
+fn descriptors(s: MeshState) -> Vec<Rendering.VertexAttributeDescriptor> {
+    let out: Vec<Rendering.VertexAttributeDescriptor> = []
+    for k: u64 in 0..MESH_CHANNELS { if s.channels[k].dimension > 0 { out.push(descriptorOf(s, k)) } }
+    out
+}
+fn streamCount(s: MeshState) -> i32 {
+    let out: i32 = 0
+    for j: u64 in 0..4 { if s.strides[j] > 0 { out = j.to_i32() + 1 } }
+    out
+}
+fn layoutDimension(s: MeshState, attr: Rendering.VertexAttribute) -> i32 { s.channels[attributeIndex(attr)].dimension.to_i32() }
+fn layoutFormat(s: MeshState, attr: Rendering.VertexAttribute) -> Rendering.VertexAttributeFormat {
+    let c = s.channels[attributeIndex(attr)]
+    if c.dimension == 0 { .Float32 } else { c.format }
+}
+fn layoutOffset(s: MeshState, attr: Rendering.VertexAttribute) -> i32 {
+    let c = s.channels[attributeIndex(attr)]
+    if c.dimension == 0 { -1 } else { c.offset.to_i32() }
+}
+fn layoutStream(s: MeshState, attr: Rendering.VertexAttribute) -> i32 {
+    let c = s.channels[attributeIndex(attr)]
+    if c.dimension == 0 { -1 } else { c.stream.to_i32() }
+}
+fn layoutStride(s: MeshState, stream: i32) -> i32 { if stream < 0 || stream > 3 { 0i32 } else { s.strides[stream.to_u64()].to_i32() } }
+
+pub fn Mesh.GetVertexAttributes(mesh: Mesh) -> Vec<Rendering.VertexAttributeDescriptor> { mesh.read { s => descriptors(s) } }
+pub fn Mesh.GetVertexAttributes__VertexAttributeDescriptorList(mesh: Mesh, mut attributes: Vec<Rendering.VertexAttributeDescriptor>) -> i32 {
+    attributes.truncate(0)
+    for a in mesh.GetVertexAttributes() { attributes.push(a) }
+    attributes.len().to_i32()
+}
+pub fn Mesh.GetVertexAttribute(mesh: Mesh, index: i32) -> Rendering.VertexAttributeDescriptor {
+    let all = mesh.GetVertexAttributes()
+    if index < 0 || index.to_u64() >= all.len() {
+        Debug.LogError("The vertex attribute index is out of range.")
+        return Rendering.VertexAttributeDescriptor {}
+    }
+    all[index.to_u64()]
+}
+pub fn Mesh.vertexAttributeCount(mesh: Mesh) -> i32 { mesh.GetVertexAttributes().len().to_i32() }
+pub fn Mesh.vertexBufferCount(mesh: Mesh) -> i32 { mesh.read { s => streamCount(s) } }
+pub fn Mesh.HasVertexAttribute(mesh: Mesh, attr: Rendering.VertexAttribute) -> bool { mesh.read { s => layoutDimension(s, attr) > 0 } }
+pub fn Mesh.GetVertexAttributeDimension(mesh: Mesh, attr: Rendering.VertexAttribute) -> i32 { mesh.read { s => layoutDimension(s, attr) } }
+pub fn Mesh.GetVertexAttributeFormat(mesh: Mesh, attr: Rendering.VertexAttribute) -> Rendering.VertexAttributeFormat { mesh.read { s => layoutFormat(s, attr) } }
+pub fn Mesh.GetVertexAttributeOffset(mesh: Mesh, attr: Rendering.VertexAttribute) -> i32 { mesh.read { s => layoutOffset(s, attr) } }
+pub fn Mesh.GetVertexAttributeStream(mesh: Mesh, attr: Rendering.VertexAttribute) -> i32 { mesh.read { s => layoutStream(s, attr) } }
+pub fn Mesh.GetVertexBufferStride(mesh: Mesh, stream: i32) -> i32 { mesh.read { s => layoutStride(s, stream) } }
+
+// ---- recalculation and whole-mesh operations ----
+
+fn recalculateBounds(mut s: MeshState) {
+    s.bounds = vertexBounds(s)
+    for i: u64 in 0..s.subs.len() {
+        let d = s.subs[i]
+        describe(s, mut d)
+        s.subs[i] = d
+    }
+}
+pub fn Mesh.RecalculateBounds(mesh: Mesh, flags: i32 = 0) {
+    let _ = flags
+    mesh.change { s =>
+        recalculateBounds(mut s)
+        CHANGED_BOUNDS
+    }
+}
+pub fn Mesh.RecalculateNormals(mesh: Mesh, flags: i32 = 0) {
+    let _ = flags
+    mesh.change { s =>
+        computeNormals(mut s)
+        2
+    }
+}
+pub fn Mesh.RecalculateTangents(mesh: Mesh, flags: i32 = 0) {
+    let _ = flags
+    mesh.change { s =>
+        computeTangents(mut s)
+        4
+    }
+}
+pub fn Mesh.GetUVDistributionMetric(mesh: Mesh, uvSetIndex: i32) -> f32 {
+    if uvSetIndex < 0 || uvSetIndex > 7 { return 0.0f32 }
+    mesh.read { s => s.metrics[uvSetIndex.to_u64()] }
+}
+pub fn Mesh.RecalculateUVDistributionMetric(mesh: Mesh, uvSetIndex: i32, uvAreaThreshold: f32 = 1e-9f32) {
+    if uvSetIndex < 0 || uvSetIndex > 7 { return }
+    meshState(mesh.id).edit { s => s.metrics[uvSetIndex.to_u64()] = uvMetric(s, uvSetIndex.to_u64(), uvAreaThreshold) }
+}
+pub fn Mesh.RecalculateUVDistributionMetrics(mesh: Mesh, uvAreaThreshold: f32 = 1e-9f32) {
+    for i: i32 in 0..8 { mesh.RecalculateUVDistributionMetric(i, uvAreaThreshold) }
+}
+pub fn Mesh.CombineMeshes(mesh: Mesh, combine: [CombineInstance], mergeSubMeshes: bool = true, useMatrices: bool = true, hasLightmapData: bool = false) {
+    let _ = hasLightmapData
+    for i: u64 in 0..combine.len {
+        if combine[i].mesh.id == mesh.id {
+            Debug.LogError("Cannot combine into a mesh that is also in the input.")
+            return
+        }
+    }
+    mesh.change { s =>
+        combineMeshes(mut s, combine, mergeSubMeshes, useMatrices)
+        CHANGED_ALL
+    }
+}
+pub fn Mesh.Clear(mesh: Mesh, keepVertexLayout: bool = true) {
+    mesh.change { s =>
+        let channels = if keepVertexLayout { s.channels } else { [MeshChannel {}; 14] }
+        relayout(mut s, channels, 0)
+        s.subs.truncate(0)
+        s.subs.push(Rendering.SubMeshDescriptor {})
+        sizeIndices(mut s, 0)
+        s.shapes.truncate(0)
+        s.bindposes.truncate(0)
+        s.perVertex.truncate(0)
+        s.weights.truncate(0)
+        s.lods.truncate(0)
+        CHANGED_ALL
+    }
+}
+// Open (PRD-008): the three Optimize members do not reorder triangles for the vertex cache.
+// meshoptimizer is a C library. A Blood caller of C code must declare `needs`, which a Unity signature cannot do.
+pub fn Mesh.Optimize(mesh: Mesh) { mesh.OptimizeReorderVertexBuffer() }
+pub fn Mesh.OptimizeIndexBuffers(mesh: Mesh) { let _ = mesh }
+pub fn Mesh.OptimizeReorderVertexBuffer(mesh: Mesh) {
+    mesh.change { s =>
+        reorderVertices(mut s)
+        CHANGED_ALL
+    }
+}
+pub fn Mesh.UploadMeshData(mesh: Mesh, markNoLongerReadable: bool) {
+    if markNoLongerReadable { meshState(mesh.id).edit { s => s.readable = false } }
+}
+pub fn Mesh.MarkDynamic(mesh: Mesh) { let _ = mesh }
+pub fn Mesh.MarkModified(mesh: Mesh) { mesh.change { s => CHANGED_ALL } }
+
+// ---- levels of detail ----
+
+pub fn Mesh.lodCount(mesh: Mesh) -> i32 { mesh.read { s => s.lodCount } }
+pub fn Mesh.setLodCount(mesh: Mesh, value: i32) { meshState(mesh.id).edit { s => s.lodCount = std.num.max(value, 1) } }
+pub fn Mesh.lodSelectionCurve(mesh: Mesh) -> Mesh_LodSelectionCurve { mesh.read { s => s.lodCurve } }
+pub fn Mesh.setLodSelectionCurve(mesh: Mesh, value: Mesh_LodSelectionCurve) { meshState(mesh.id).edit { s => s.lodCurve = value } }
+fn putLod(mut s: MeshState, sub: u64, level: u64, range: MeshLodRange) {
+    while s.lods.len() <= sub { s.lods.push(Vec.new()) }
+    while s.lods[sub].len() <= level { s.lods[sub].push(MeshLodRange {}) }
+    s.lods[sub][level] = range
+}
+pub fn Mesh.SetLod(mesh: Mesh, submesh: i32, level: i32, levelRange: MeshLodRange, flags: i32 = 0) {
+    let _ = flags
+    meshState(mesh.id).edit { s =>
+        if !hasSub(s, submesh) || level < 0 || level >= s.lodCount { return }
+        putLod(mut s, submesh.to_u64(), level.to_u64(), levelRange)
+    }
+}
+pub fn Mesh.GetLod(mesh: Mesh, subMeshIndex: i32, levelIndex: i32) -> MeshLodRange {
+    mesh.read { s => if hasSub(s, subMeshIndex) { lodRange(s, subMeshIndex.to_u64(), levelIndex) } else { MeshLodRange {} } }
+}
+pub fn Mesh.SetLods(mesh: Mesh, levels: [MeshLodRange], submesh: i32, flags: i32 = 0) { mesh.SetLods__Range(levels, 0, levels.len.to_i32(), submesh, flags) }
+pub fn Mesh.SetLods__Range(mesh: Mesh, levels: [MeshLodRange], start: i32, count: i32, submesh: i32, flags: i32 = 0) {
+    let _ = flags
+    let at = span(levels.len, start, count) ?? return
+    meshState(mesh.id).edit { s =>
+        if !hasSub(s, submesh) { return }
+        for i: u64 in 0..at[1] { putLod(mut s, submesh.to_u64(), i, levels[at[0] + i]) }
+    }
+}
+pub fn Mesh.GetLods(mesh: Mesh, submesh: i32) -> Vec<MeshLodRange> {
+    let out: Vec<MeshLodRange> = []
+    let count = mesh.lodCount()
+    for i: i32 in 0..count { out.push(mesh.GetLod(submesh, i)) }
+    out
+}
+pub fn Mesh.GetLods__MeshLodRangeList(mesh: Mesh, mut levels: Vec<MeshLodRange>, submesh: i32) {
+    levels.truncate(0)
+    for r in mesh.GetLods(submesh) { levels.push(r) }
+}
+
+// ---- texture coordinates ----
+
+pub fn Mesh.uv(mesh: Mesh) -> Vec<Vector2> { mesh.read { s => vectors2(s, 4) } }
+pub fn Mesh.setUv(mesh: Mesh, value: [Vector2]) { mesh.SetUVs(0, value) }
+pub fn Mesh.uv2(mesh: Mesh) -> Vec<Vector2> { mesh.read { s => vectors2(s, 5) } }
+pub fn Mesh.setUv2(mesh: Mesh, value: [Vector2]) { mesh.SetUVs(1, value) }
+pub fn Mesh.uv3(mesh: Mesh) -> Vec<Vector2> { mesh.read { s => vectors2(s, 6) } }
+pub fn Mesh.setUv3(mesh: Mesh, value: [Vector2]) { mesh.SetUVs(2, value) }
+pub fn Mesh.uv4(mesh: Mesh) -> Vec<Vector2> { mesh.read { s => vectors2(s, 7) } }
+pub fn Mesh.setUv4(mesh: Mesh, value: [Vector2]) { mesh.SetUVs(3, value) }
+pub fn Mesh.uv5(mesh: Mesh) -> Vec<Vector2> { mesh.read { s => vectors2(s, 8) } }
+pub fn Mesh.setUv5(mesh: Mesh, value: [Vector2]) { mesh.SetUVs(4, value) }
+pub fn Mesh.uv6(mesh: Mesh) -> Vec<Vector2> { mesh.read { s => vectors2(s, 9) } }
+pub fn Mesh.setUv6(mesh: Mesh, value: [Vector2]) { mesh.SetUVs(5, value) }
+pub fn Mesh.uv7(mesh: Mesh) -> Vec<Vector2> { mesh.read { s => vectors2(s, 10) } }
+pub fn Mesh.setUv7(mesh: Mesh, value: [Vector2]) { mesh.SetUVs(6, value) }
+pub fn Mesh.uv8(mesh: Mesh) -> Vec<Vector2> { mesh.read { s => vectors2(s, 11) } }
+pub fn Mesh.setUv8(mesh: Mesh, value: [Vector2]) { mesh.SetUVs(7, value) }
+pub fn Mesh.SetUVs(mesh: Mesh, channel: i32, uvs: [Vector2], start: i32 = 0, length: i32 = -1, flags: i32 = 0) {
+    let _ = flags
+    if channel < 0 || channel > 7 { Debug.LogError("The UV channel is out of range."); return }
+    let at = span(uvs.len, start, length) ?? return
+    mesh.change { s => setChannel(mut s, 4 + channel.to_u64(), Rendering.VertexAttributeFormat.Float32, 2, at[1], "uv", true) { v => let u = uvs[at[0] + v]; [u.x, u.y, 0.0f32, 0.0f32] } }
+}
+pub fn Mesh.GetUVs(mesh: Mesh, channel: i32, mut uvs: Vec<Vector2>) {
+    uvs.truncate(0)
+    if channel < 0 || channel > 7 { Debug.LogError("The UV channel is out of range."); return }
+    mesh.read { s => for v in vectors2(s, 4 + channel.to_u64()) { uvs.push(v) } }
+}
+pub fn Mesh.SetUVs__Vector3Array(mesh: Mesh, channel: i32, uvs: [Vector3], start: i32 = 0, length: i32 = -1, flags: i32 = 0) {
+    let _ = flags
+    if channel < 0 || channel > 7 { Debug.LogError("The UV channel is out of range."); return }
+    let at = span(uvs.len, start, length) ?? return
+    mesh.change { s => setChannel(mut s, 4 + channel.to_u64(), Rendering.VertexAttributeFormat.Float32, 3, at[1], "uv", true) { v => let u = uvs[at[0] + v]; [u.x, u.y, u.z, 0.0f32] } }
+}
+pub fn Mesh.GetUVs__Vector3Array(mesh: Mesh, channel: i32, mut uvs: Vec<Vector3>) {
+    uvs.truncate(0)
+    if channel < 0 || channel > 7 { Debug.LogError("The UV channel is out of range."); return }
+    mesh.read { s => for v in vectors3(s, 4 + channel.to_u64()) { uvs.push(v) } }
+}
+pub fn Mesh.SetUVs__Vector4Array(mesh: Mesh, channel: i32, uvs: [Vector4], start: i32 = 0, length: i32 = -1, flags: i32 = 0) {
+    let _ = flags
+    if channel < 0 || channel > 7 { Debug.LogError("The UV channel is out of range."); return }
+    let at = span(uvs.len, start, length) ?? return
+    mesh.change { s => setChannel(mut s, 4 + channel.to_u64(), Rendering.VertexAttributeFormat.Float32, 4, at[1], "uv", true) { v => let u = uvs[at[0] + v]; [u.x, u.y, u.z, u.w] } }
+}
+pub fn Mesh.GetUVs__Vector4Array(mesh: Mesh, channel: i32, mut uvs: Vec<Vector4>) {
+    uvs.truncate(0)
+    if channel < 0 || channel > 7 { Debug.LogError("The UV channel is out of range."); return }
+    mesh.read { s => for v in vectors4(s, 4 + channel.to_u64()) { uvs.push(v) } }
+}

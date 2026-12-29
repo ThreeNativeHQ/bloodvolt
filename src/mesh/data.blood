@@ -1,0 +1,166 @@
+// Mesh.MeshData: the same data as a Mesh, without a drawn copy. A NativeArray is a view into one of its buffers.
+namespace UnityEngine
+
+@derive(Copy)
+pub struct NativeArray<T> { priv ptr: u64 = 0, priv len: u64 = 0 }
+pub fn NativeArray.Length<T>(a: NativeArray<T>) -> i32 { a.len.to_i32() }
+pub fn NativeArray.at<T>(a: NativeArray<T>, i: i32) -> T {
+    assert i >= 0 && i.to_u64() < a.len
+    std.web.load<T>(a.ptr + i.to_u64() * std.mem.size_of<T>())
+}
+pub fn NativeArray.setAt<T>(a: NativeArray<T>, i: i32, move value: T) {
+    assert i >= 0 && i.to_u64() < a.len
+    std.web.store<T>(a.ptr + i.to_u64() * std.mem.size_of<T>(), move value)
+}
+
+@derive(Copy)
+pub struct Mesh_MeshData { priv state: u64 = 0 }
+struct MeshDataList { items: Vec<Mesh_MeshData> }
+@derive(Copy)
+pub struct Mesh_MeshDataArray { priv ptr: u64 = 0 }
+
+fn dataList(move items: Vec<Mesh_MeshData>) -> Mesh_MeshDataArray { Mesh_MeshDataArray { ptr: std.web.Ref.new(MeshDataList { items }).id() } }
+fn dataItems(a: Mesh_MeshDataArray) -> Vec<Mesh_MeshData> { std.web.Ref.from_id<MeshDataList>(a.ptr).edit { l => l.items.clone() } }
+pub fn Mesh_MeshDataArray.Length(a: Mesh_MeshDataArray) -> i32 { dataItems(a).len().to_i32() }
+pub fn Mesh_MeshDataArray.get_Item(a: Mesh_MeshDataArray, index: i32) -> Mesh_MeshData { dataItems(a)[index.to_u64()] }
+pub fn Mesh_MeshDataArray.at(a: Mesh_MeshDataArray, index: i32) -> Mesh_MeshData { a.get_Item(index) }
+pub fn Mesh_MeshDataArray.Dispose(a: Mesh_MeshDataArray) { std.web.Ref.from_id<MeshDataList>(a.ptr).edit { l => l.items.truncate(0) } }
+
+pub fn Mesh.AcquireReadOnlyMeshData(mesh: Mesh) -> Mesh_MeshDataArray { dataList(Vec.filled(1, Mesh_MeshData { state: mesh.id })) }
+pub fn Mesh.AcquireReadOnlyMeshData__MeshArray(meshes: [Mesh]) -> Mesh_MeshDataArray {
+    let items: Vec<Mesh_MeshData> = []
+    for i: u64 in 0..meshes.len { items.push(Mesh_MeshData { state: meshes[i].id }) }
+    dataList(move items)
+}
+pub fn Mesh.AllocateWritableMeshData(meshCount: i32) -> Mesh_MeshDataArray {
+    let items: Vec<Mesh_MeshData> = []
+    for i: i32 in 0..meshCount { items.push(Mesh_MeshData { state: newMeshState() }) }
+    dataList(move items)
+}
+// A writable copy of each mesh.
+fn copyState(mut to: MeshState, from: MeshState) {
+    to.channels = from.channels
+    to.strides = from.strides
+    to.streams = from.streams.clone()
+    to.vertices = from.vertices
+    to.indices = from.indices.clone()
+    to.indexCount = from.indexCount
+    to.wide = from.wide
+    to.subs = from.subs.clone()
+}
+// Everything of a mesh, for an instance of it.
+fn cloneState(mut to: MeshState, from: MeshState) {
+    copyState(mut to, from)
+    to.bounds = from.bounds
+    to.metrics = from.metrics
+    to.lodCount = from.lodCount
+    to.lodCurve = from.lodCurve
+    to.lods = from.lods.clone()
+    to.bindposes = from.bindposes.clone()
+    to.perVertex = from.perVertex.clone()
+    to.weights = from.weights.clone()
+    to.shapes = from.shapes.clone()
+    to.readable = from.readable
+}
+fn writableCopy(mesh: Mesh) -> Mesh_MeshData {
+    let data = Mesh_MeshData { state: newMeshState() }
+    meshState(data.state).edit { to => meshState(mesh.id).edit { from => copyState(mut to, from) } }
+    data
+}
+pub fn Mesh.AllocateWritableMeshData__Mesh(mesh: Mesh) -> Mesh_MeshDataArray { dataList(Vec.filled(1, writableCopy(mesh))) }
+pub fn Mesh.AllocateWritableMeshData__MeshArray(meshes: [Mesh]) -> Mesh_MeshDataArray {
+    let items: Vec<Mesh_MeshData> = []
+    for i: u64 in 0..meshes.len { items.push(writableCopy(meshes[i])) }
+    dataList(move items)
+}
+// Unity 6000.7 keeps the bounds of the destination: `flags` has nothing to switch off.
+fn applyData(data: Mesh_MeshData, mesh: Mesh, flags: i32) {
+    mesh.change { s =>
+        meshState(data.state).edit { from => copyState(mut s, from) }
+        CHANGED_ALL
+    }
+}
+pub fn Mesh.ApplyAndDisposeWritableMeshData(data: Mesh_MeshDataArray, mesh: Mesh, flags: i32 = 0) {
+    let items = dataItems(data)
+    if items.len() > 0 { applyData(items[0], mesh, flags) }
+    data.Dispose()
+}
+pub fn Mesh.ApplyAndDisposeWritableMeshData__MeshArray(data: Mesh_MeshDataArray, meshes: [Mesh], flags: i32 = 0) {
+    let items = dataItems(data)
+    for i: u64 in 0..std.num.min(items.len(), meshes.len) { applyData(items[i], meshes[i], flags) }
+    data.Dispose()
+}
+
+fn Mesh_MeshData.read<T>(data: Mesh_MeshData, work: MeshState -> T) -> T { meshState(data.state).edit { s => work(s) } }
+
+pub fn Mesh_MeshData.vertexCount(data: Mesh_MeshData) -> i32 { data.read { s => s.vertices.to_i32() } }
+pub fn Mesh_MeshData.vertexBufferCount(data: Mesh_MeshData) -> i32 { data.read { s => streamCount(s) } }
+pub fn Mesh_MeshData.indexFormat(data: Mesh_MeshData) -> Rendering.IndexFormat { data.read { s => if s.wide { .UInt32 } else { .UInt16 } } }
+pub fn Mesh_MeshData.subMeshCount(data: Mesh_MeshData) -> i32 { data.read { s => s.subs.len().to_i32() } }
+pub fn Mesh_MeshData.setSubMeshCount(data: Mesh_MeshData, value: i32) { meshState(data.state).edit { s => setSubMeshCount(mut s, value) } }
+pub fn Mesh_MeshData.GetSubMesh(data: Mesh_MeshData, index: i32) -> Rendering.SubMeshDescriptor { data.read { s => if hasSub(s, index) { s.subs[index.to_u64()] } else { Rendering.SubMeshDescriptor {} } } }
+pub fn Mesh_MeshData.SetSubMesh(data: Mesh_MeshData, index: i32, desc: Rendering.SubMeshDescriptor, flags: i32 = 0) {
+    meshState(data.state).edit { s => if hasSub(s, index) { putSubMesh(mut s, index.to_u64(), desc, flags) } }
+}
+pub fn Mesh_MeshData.SetVertexBufferParams(data: Mesh_MeshData, vertexCount: i32, attributes: [Rendering.VertexAttributeDescriptor]) {
+    meshState(data.state).edit { s => let _ = setLayout(mut s, vertexCount, attributes) }
+}
+pub fn Mesh_MeshData.SetIndexBufferParams(data: Mesh_MeshData, indexCount: i32, format: Rendering.IndexFormat) {
+    meshState(data.state).edit { s => clearIndices(mut s, format == Rendering.IndexFormat.UInt32, std.num.max(indexCount, 0).to_u64()) }
+}
+pub fn Mesh_MeshData.GetVertexData<T>(data: Mesh_MeshData, stream: i32 = 0) -> NativeArray<T> {
+    data.read { s =>
+        let empty: NativeArray<T> = NativeArray {}
+        if stream < 0 || stream > 3 { return empty }
+        let at = stream.to_u64()
+        NativeArray { ptr: streamAddress(s, at), len: s.vertices * s.strides[at] / std.mem.size_of<T>() }
+    }
+}
+pub fn Mesh_MeshData.GetIndexData<T>(data: Mesh_MeshData) -> NativeArray<T> {
+    data.read { s => NativeArray { ptr: std.web.address(s.indices.view_of()), len: s.indexCount * (if s.wide { 4u64 } else { 2u64 }) / std.mem.size_of<T>() } }
+}
+fn copyOut<T: std.Clone>(values: Vec<T>, mut out: [T]) {
+    if values.len() != out.len { Debug.LogError("The output array has the wrong length."); return }
+    for i: u64 in 0..out.len { out[i] = values[i].clone() }
+}
+pub fn Mesh_MeshData.GetVertices(data: Mesh_MeshData, mut outVertices: [Vector3]) { data.read { s => copyOut(vectors3(s, 0), mut outVertices) } }
+pub fn Mesh_MeshData.GetNormals(data: Mesh_MeshData, mut outNormals: [Vector3]) { data.read { s => copyOut(vectors3(s, 1), mut outNormals) } }
+pub fn Mesh_MeshData.GetTangents(data: Mesh_MeshData, mut outTangents: [Vector4]) { data.read { s => copyOut(vectors4(s, 2), mut outTangents) } }
+pub fn Mesh_MeshData.GetColors(data: Mesh_MeshData, mut outColors: [Color]) {
+    data.read { s => for v: u64 in 0..std.num.min(outColors.len, s.vertices) { outColors[v] = colorAt(s, v) } }
+}
+pub fn Mesh_MeshData.GetColors__Color32Array(data: Mesh_MeshData, mut outColors: [Color32]) {
+    data.read { s =>
+        for v: u64 in 0..std.num.min(outColors.len, s.vertices) {
+            let c = colorAt(s, v)
+            outColors[v] = Color32 { r: byteOf(c.r), g: byteOf(c.g), b: byteOf(c.b), a: byteOf(c.a) }
+        }
+    }
+}
+pub fn Mesh_MeshData.GetUVs(data: Mesh_MeshData, channel: i32, mut outUVs: [Vector2]) { data.read { s => copyOut(vectors2(s, 4 + channel.to_u64()), mut outUVs) } }
+pub fn Mesh_MeshData.GetUVs__Vector3Array(data: Mesh_MeshData, channel: i32, mut outUVs: [Vector3]) { data.read { s => copyOut(vectors3(s, 4 + channel.to_u64()), mut outUVs) } }
+pub fn Mesh_MeshData.GetUVs__Vector4Array(data: Mesh_MeshData, channel: i32, mut outUVs: [Vector4]) { data.read { s => copyOut(vectors4(s, 4 + channel.to_u64()), mut outUVs) } }
+pub fn Mesh_MeshData.GetIndices(data: Mesh_MeshData, mut outIndices: [i32], submesh: i32, applyBaseVertex: bool = true) {
+    data.read { s => copyOut(indicesOf(s, submesh, 0, applyBaseVertex, false), mut outIndices) }
+}
+pub fn Mesh_MeshData.GetIndices__UInt16Array(data: Mesh_MeshData, mut outIndices: [u16], submesh: i32, applyBaseVertex: bool = true) {
+    data.read { s =>
+        let values = indicesOf(s, submesh, 0, applyBaseVertex, false)
+        for i: u64 in 0..std.num.min(outIndices.len, values.len()) { outIndices[i] = values[i].to_u16() }
+    }
+}
+pub fn Mesh_MeshData.HasVertexAttribute(data: Mesh_MeshData, attr: Rendering.VertexAttribute) -> bool { data.read { s => layoutDimension(s, attr) > 0 } }
+pub fn Mesh_MeshData.GetVertexAttributeDimension(data: Mesh_MeshData, attr: Rendering.VertexAttribute) -> i32 { data.read { s => layoutDimension(s, attr) } }
+pub fn Mesh_MeshData.GetVertexAttributeFormat(data: Mesh_MeshData, attr: Rendering.VertexAttribute) -> Rendering.VertexAttributeFormat { data.read { s => layoutFormat(s, attr) } }
+pub fn Mesh_MeshData.GetVertexAttributeOffset(data: Mesh_MeshData, attr: Rendering.VertexAttribute) -> i32 { data.read { s => layoutOffset(s, attr) } }
+pub fn Mesh_MeshData.GetVertexAttributeStream(data: Mesh_MeshData, attr: Rendering.VertexAttribute) -> i32 { data.read { s => layoutStream(s, attr) } }
+pub fn Mesh_MeshData.GetVertexBufferStride(data: Mesh_MeshData, stream: i32) -> i32 { data.read { s => layoutStride(s, stream) } }
+pub fn Mesh_MeshData.lodCount(data: Mesh_MeshData) -> i32 { data.read { s => s.lodCount } }
+pub fn Mesh_MeshData.setLodCount(data: Mesh_MeshData, value: i32) { meshState(data.state).edit { s => s.lodCount = std.num.max(value, 1) } }
+pub fn Mesh_MeshData.lodSelectionCurve(data: Mesh_MeshData) -> Mesh_LodSelectionCurve { data.read { s => s.lodCurve } }
+pub fn Mesh_MeshData.setLodSelectionCurve(data: Mesh_MeshData, value: Mesh_LodSelectionCurve) { meshState(data.state).edit { s => s.lodCurve = value } }
+pub fn Mesh_MeshData.GetLod(data: Mesh_MeshData, submesh: i32, level: i32) -> MeshLodRange { data.read { s => if hasSub(s, submesh) { lodRange(s, submesh.to_u64(), level) } else { MeshLodRange {} } } }
+pub fn Mesh_MeshData.SetLod(data: Mesh_MeshData, submesh: i32, level: i32, levelRange: MeshLodRange, flags: i32 = 0) {
+    let _ = flags
+    meshState(data.state).edit { s => if hasSub(s, submesh) && level >= 0 && level < s.lodCount { putLod(mut s, submesh.to_u64(), level.to_u64(), levelRange) } }
+}

@@ -1,0 +1,7 @@
+Package {
+    name: "upload"
+    src: "."
+    entry: "upload.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+}

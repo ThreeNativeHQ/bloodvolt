@@ -76,6 +76,7 @@ pub fn MaterialPropertyBlock.GetColor(b:MaterialPropertyBlock,name:str) -> Color
 }
 @derive(Copy) struct RenderBinding {
     local:Bounds=Bounds {}
+    ownBounds:bool=false
     sorting:i32=0
     shared:Material
     own:Material=Material {}
@@ -98,6 +99,8 @@ fn Renderer.apply(r:Renderer,binding:RenderBinding) {
         m=b.tinted
     }
     std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
+    // A line and a trail have their own node, made before each draw.
+    if (Component { id:r.id }).isType(69) || (Component { id:r.id }).isType(101) { return }
     let node=r.node()
     node.setRenderOrder(renderOrder(m,b.sorting))
     if node.material()!=m.row().node { node.setMaterial(m.row().node) }
@@ -129,6 +132,8 @@ pub fn Renderer.setSharedMaterial(r:Renderer,value:Material) {
     let b=r.binding()
     b.shared=value
     b.own=Material {}
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
+    meshShow(Component { id:r.id }.gameObject())
     r.apply(b)
 }
 pub fn Renderer.material(r:Renderer) -> Material {
@@ -149,11 +154,8 @@ pub fn Renderer.SetPropertyBlock(r:Renderer,properties:MaterialPropertyBlock) {
     r.apply(b)
 }
 fn MeshRenderer.attach(g:GameObject,asset:Mesh,m:Material) {
+    MeshFilter { id:g.AddComponent(71).id }.setSharedMesh(asset)
     let r=g.AddComponent(72)
-    let mesh=three.Mesh.new(asset.geometry,.Some(m.row().node))
-    mesh.setRenderOrder(renderOrder(m,0))
-    mesh.setMatrixAutoUpdate(false)
-    mesh.setMatrixWorldAutoUpdate(false)
-    std.web.store<RenderBinding>(componentData(r),RenderBinding { shared:m,local:asset.bounds })
-    world().edit { w => attachMesh(mut w,g.id,mesh) }
+    std.web.store<RenderBinding>(componentData(r),RenderBinding { shared:m })
+    meshShow(g)
 }

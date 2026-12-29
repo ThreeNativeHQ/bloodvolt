@@ -38,6 +38,7 @@ pub fn Player.frame(mut player: Player, time: f64) {
     for c in player.cameras {
         let r=c.pixelRect()
         player.renderer.setViewport(r.x.to_f64(),r.y.to_f64(),r.width.to_f64(),r.height.to_f64())
+        ribbonsDraw(c)
         player.renderer.render(player.scene,c.drawNode())
     }
     scriptEndOfFrame()

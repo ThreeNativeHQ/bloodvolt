@@ -1,0 +1,453 @@
+// The mesh calls of test/mesh/unity/Meshes.cs, in the same order.
+namespace game
+pub fn root() {}
+
+fn seed() -> u64 {
+    if UnityEngine.stateRoot(30) == 0 {
+        let at = std.web.cells<u64>(1)
+        std.web.store<u64>(at, 1)
+        UnityEngine.setStateRoot(30, at)
+    }
+    UnityEngine.stateRoot(30)
+}
+fn next() -> f32 {
+    let value = (std.web.load<u64>(seed()) * 1103515245 + 12345) % 2147483648
+    std.web.store<u64>(seed(), value)
+    (value >> 16).to_f32() / 32768.0f32
+}
+fn point() -> Vector3 {
+    let x = next() * 4.0f32 - 2.0f32
+    let y = next() * 4.0f32 - 2.0f32
+    let z = next() * 4.0f32 - 2.0f32
+    Vector3.new(x, y, z)
+}
+fn make(k: i32) -> Mesh {
+    let m = Mesh.new()
+    let count = 5 + k
+    let v: Vec<Vector3> = []
+    let uv: Vec<Vector2> = []
+    let c: Vec<Color> = []
+    for _ in 0..count {
+        v.push(point())
+        let a = next()
+        let b = next()
+        uv.push(Vector2.new(a, b))
+        let r = next()
+        let g = next()
+        let blue = next()
+        let alpha = next()
+        c.push(Color.new(r, g, blue, alpha))
+    }
+    m.vertices = v
+    m.uv = uv
+    if k % 2 == 0 { m.colors = c }
+    let quads = k % 3 == 2
+    let indices: Vec<i32> = []
+    for s in 0..(3 + k) {
+        let a = (next() * count.to_f32()).to_i32()
+        for q in 0..(if quads { 4i32 } else { 3i32 }) { indices.push((a + q * (1 + s % 2)) % count) }
+    }
+    if quads { m.SetIndices(indices, MeshTopology.Quads, 0) } else { m.triangles = indices }
+    m
+}
+fn show(m: Mesh) {
+    w(9)
+    i(m.vertexCount)
+    v3s(m.vertices)
+    v3s(m.normals)
+    v4s(m.tangents)
+    v2s(m.uv)
+    colors(m.colors)
+    ints(m.triangles)
+    i(m.subMeshCount)
+    box(m.bounds)
+}
+fn sub(m: Mesh, s: i32) {
+    let d = m.GetSubMesh(s)
+    w(7)
+    i(d.indexStart)
+    i(d.indexCount)
+    t(topologyName(d.topology))
+    i(d.baseVertex)
+    i(d.firstVertex)
+    i(d.vertexCount)
+    box(d.bounds)
+}
+fn layout(m: Mesh) {
+    let a = m.GetVertexAttributes()
+    w(9)
+    i(m.vertexAttributeCount)
+    i(m.vertexBufferCount)
+    list(a.len()); for x in a { t(attributeName(x.attribute)) }
+    list(a.len()); for x in a { t(formatName(x.format)) }
+    list(a.len()); for x in a { i(x.dimension) }
+    list(a.len()); for x in a { i(x.stream) }
+    list(a.len()); for x in a { i(m.GetVertexAttributeOffset(x.attribute)) }
+    i(m.GetVertexBufferStride(0))
+    i(m.GetVertexBufferStride(1))
+}
+
+@derive(Copy) struct Packed { position: Vector3 = Vector3 {}, normal: u32 = 0, color: u32 = 0 }
+
+@export("meshes") pub fn meshes() -> u64 {
+    defaults()
+    primitives()
+    computed()
+    edits()
+    submeshes()
+    channels()
+    buffers()
+    skins()
+    whole()
+    filters()
+    extra()
+    out()
+}
+
+fn defaults() {
+    let e = Mesh.new()
+    w(19)
+    t(e.name); i(e.vertexCount); i(e.subMeshCount); t(indexFormatName(e.indexFormat)); box(e.bounds); i(e.vertexAttributeCount); i(e.vertexBufferCount); b(e.isReadable)
+    i(e.GetIndexCount(0).to_i32()); ints(e.triangles); v3s(e.vertices); v3s(e.normals); v2s(e.uv); colors(e.colors); i(e.lodCount); i(e.blendShapeCount); i(e.bindposeCount); list(e.boneWeights.len()); t(skinName(e.skinWeightBufferLayout))
+    w(6)
+    b(e.HasVertexAttribute(Rendering.VertexAttribute.Normal)); i(e.GetVertexAttributeDimension(Rendering.VertexAttribute.Normal)); t(formatName(e.GetVertexAttributeFormat(Rendering.VertexAttribute.Normal)))
+    i(e.GetVertexAttributeOffset(Rendering.VertexAttribute.Normal)); i(e.GetVertexAttributeStream(Rendering.VertexAttribute.Normal)); i(e.GetVertexBufferStride(0))
+    let ad = Rendering.VertexAttributeDescriptor {}
+    let an = Rendering.VertexAttributeDescriptor.new(Rendering.VertexAttribute.Normal)
+    let sd = Rendering.SubMeshDescriptor.new(3, 6)
+    let ci = CombineInstance {}
+    w(21)
+    // VertexAttributeDescriptor.op_Equality and op_Inequality are == and !=.
+    t(attributeName(ad.attribute)); t(formatName(ad.format)); i(ad.dimension); i(ad.stream); t(attributeName(an.attribute)); t(formatName(an.format)); i(an.dimension); i(an.stream); b(ad == an); b(ad != an); b(an.Equals(an))
+    i(sd.indexStart); i(sd.indexCount); t(topologyName(sd.topology)); i(sd.baseVertex); i(sd.firstVertex); i(sd.vertexCount); box(sd.bounds); b(ci.mesh == null); i(ci.subMeshIndex); v4(ci.lightmapScaleOffset)
+}
+
+fn primitives() {
+    for type in [PrimitiveType.Sphere, PrimitiveType.Capsule, PrimitiveType.Cylinder, PrimitiveType.Cube, PrimitiveType.Plane, PrimitiveType.Quad] {
+        let g = GameObject.CreatePrimitive(type)
+        let m = g.GetComponent<MeshFilter>().sharedMesh
+        w(11)
+        t(m.name); i(m.vertexCount); v3s(m.vertices); v3s(m.normals); v4s(m.tangents); v2s(m.uv); v2s(m.uv2); ints(m.triangles); box(m.bounds); i(m.subMeshCount); t(indexFormatName(m.indexFormat))
+        layout(m)
+        Object.Destroy(g)
+    }
+}
+
+fn computed() {
+    let meshes: Vec<Mesh> = []
+    for k in 0..10i32 {
+        let m = make(k)
+        meshes.push(m)
+        m.RecalculateNormals()
+        m.RecalculateTangents()
+        m.RecalculateBounds()
+        m.RecalculateUVDistributionMetric(0)
+        show(m)
+        w(2); f(m.GetUVDistributionMetric(0)); f(m.GetUVDistributionMetric(1))
+    }
+    for k in 0..10i32 {
+        let scale: Vector3 = if k % 3 == 1 { Vector3.new(-1.5f32, 1, 2) } else { Vector3.new(1, 2, 0.5) }
+        let insts = [
+            CombineInstance { mesh: meshes[k.to_u64()], transform: Matrix4x4.TRS(Vector3.new(k.to_f32(), 1, -2), Quaternion.Euler(10 * k.to_f32(), 20, 30), scale) },
+            CombineInstance { mesh: meshes[((k + 3) % 10).to_u64()], transform: Matrix4x4.TRS(Vector3.new(0, -k.to_f32(), 1), Quaternion.identity, Vector3.one) }
+        ]
+        let c = Mesh.new()
+        c.CombineMeshes(insts, k % 2 == 0, k % 5 != 4)
+        show(c)
+        for s in 0..c.subMeshCount { sub(c, s) }
+    }
+}
+
+fn four() -> Vec<Vector3> { [Vector3.new(0, 0, 0), Vector3.new(2, 0, 0), Vector3.new(0, 2, 0), Vector3.new(2, 2, 0)] }
+fn six() -> Vec<Vector3> { [Vector3.new(0, 0, 0), Vector3.new(1, 0, 0), Vector3.new(0, 1, 0), Vector3.new(1, 1, 0), Vector3.new(2, 0, 1), Vector3.new(2, 1, 1)] }
+
+fn edits() {
+    let q = Mesh.new()
+    q.vertices = [Vector3.new(0, 0, 0), Vector3.new(1, 0, 0), Vector3.new(0, 1, 0), Vector3.new(1, 1, 0)]
+    w(2); i(q.vertexCount); box(q.bounds)
+    q.triangles = [0, 2, 1, 2, 3, 1]
+    q.normals = [Vector3.back, Vector3.back, Vector3.back, Vector3.back]
+    q.uv = [Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(1, 1)]
+    q.vertices = [Vector3.zero, Vector3.right, Vector3.up]
+    w(1); i(q.vertexCount)
+    q.triangles = [0, 1, 4]; w(1); ints(q.triangles)
+    q.triangles = [0, 1]; w(1); ints(q.triangles)
+    q.SetTriangles([0, 1, 2], 1); w(2); ints(q.triangles); i(q.subMeshCount)
+    q.normals = [Vector3.up]; w(1); v3s(q.normals)
+    q.vertices = four()
+    w(1); box(q.bounds)
+    let five = four()
+    five.push(Vector3.new(5, 5, 5))
+    q.vertices = five
+    w(4); box(q.bounds); v3s(q.normals); v2s(q.uv); ints(q.triangles)
+    q.RecalculateBounds(); w(1); box(q.bounds)
+    q.bounds = Bounds.new(Vector3.one, Vector3.one * 4); w(1); box(q.bounds)
+    q.SetTriangles([0, 2, 1], 0, true); w(1); box(q.bounds)
+    q.Clear(); w(5); i(q.vertexCount); ints(q.triangles); i(q.subMeshCount); box(q.bounds); i(q.vertexAttributeCount)
+}
+
+fn submeshes() {
+    let s = Mesh.new()
+    s.vertices = six()
+    s.subMeshCount = 2
+    s.SetTriangles([0, 2, 1], 0)
+    s.SetTriangles([2, 4, 5, 2, 5, 3], 1)
+    sub(s, 0); sub(s, 1)
+    w(4); ints(s.triangles); ints(s.GetTriangles(1)); i(s.GetIndexStart(1).to_i32()); i(s.GetIndexCount(1).to_i32())
+    s.SetIndices([0, 1, 3, 2], MeshTopology.Quads, 1)
+    sub(s, 1)
+    w(4); ints(s.GetTriangles(1)); ints(s.GetIndices(1)); ints(s.triangles); t(topologyName(s.GetTopology(1)))
+    s.SetIndices([0, 1, 2], MeshTopology.Lines, 0)
+    w(4); ints(s.triangles); ints(s.GetIndices(0)); t(topologyName(s.GetTopology(0))); i(s.GetIndexStart(1).to_i32())
+    s.SetTriangles([0, 1, 2], 1, true, 3)
+    sub(s, 1)
+    w(5); ints(s.GetTriangles(1)); ints(s.GetTriangles(1, false)); ints(s.GetIndices(1)); ints(s.GetIndices(1, false)); i(s.GetBaseVertex(1).to_i32())
+    s.subMeshCount = 1; w(3); i(s.subMeshCount); ints(s.GetIndices(0)); i(s.GetIndexCount(0).to_i32())
+    s.subMeshCount = 3; sub(s, 2)
+    s.triangles = [0, 1, 2]; w(3); i(s.subMeshCount); ints(s.triangles); t(topologyName(s.GetTopology(0)))
+    let found: Vec<i32> = []
+    s.GetTriangles(found, 0)
+    let short: Vec<u16> = []
+    s.GetIndices(short, 0)
+    w(2); ints(found); list(short.len()); for x in short { i(x.to_i32()) }
+}
+
+fn channels() {
+    let r = Mesh.new()
+    r.SetVertices(six(), 1, 3)
+    w(2); i(r.vertexCount); v3s(r.vertices)
+    r.SetUVs(1, [Vector3.new(1, 2, 3), Vector3.new(4, 5, 6), Vector3.new(7, 8, 9)])
+    let u4: Vec<Vector4> = []
+    r.GetUVs(1, u4)
+    let u3: Vec<Vector4> = []
+    r.GetUVs(2, u3)
+    w(5); v2s(r.uv2); v4s(u4); list(u3.len()); i(r.GetVertexAttributeDimension(Rendering.VertexAttribute.TexCoord1)); list(r.uv3.len())
+    r.colors = [Color.new(0.3, 0.4, 0.5, 0.6), Color.white, Color.clear]
+    w(2); color32s(r.colors32); t(formatName(r.GetVertexAttributeFormat(Rendering.VertexAttribute.Color)))
+    r.colors32 = [Color32.new(10, 20, 30, 40), Color32.new(255, 0, 128, 255), Color32.new(1, 2, 3, 4)]
+    w(2); colors(r.colors); t(formatName(r.GetVertexAttributeFormat(Rendering.VertexAttribute.Color)))
+    r.tangents = [Vector4.new(1, 0, 0, -1), Vector4.new(0, 1, 0, 1), Vector4.new(0, 0, 1, 1)]
+    layout(r)
+    r.uv2 = []
+    w(3); list(r.uv2.len()); b(r.HasVertexAttribute(Rendering.VertexAttribute.TexCoord1)); v4s(r.tangents)
+    r.name = "named"
+    w(1); t(r.name)
+
+    let big = Mesh.new()
+    big.vertices = Vec.filled(70000, Vector3.zero)
+    big.triangles = [0, 1, 69999]
+    w(2); t(indexFormatName(big.indexFormat)); ints(big.triangles)
+    big.indexFormat = Rendering.IndexFormat.UInt32
+    w(3); t(indexFormatName(big.indexFormat)); ints(big.triangles); i(big.subMeshCount)
+    big.triangles = [0, 1, 69999]
+    w(1); ints(big.triangles)
+}
+
+fn buffers() {
+    let m = Mesh.new()
+    m.SetVertexBufferParams(2, [Rendering.VertexAttributeDescriptor.new(Rendering.VertexAttribute.Position), Rendering.VertexAttributeDescriptor.new(Rendering.VertexAttribute.Normal, Rendering.VertexAttributeFormat.SNorm8, 4),
+        Rendering.VertexAttributeDescriptor.new(Rendering.VertexAttribute.TexCoord0, Rendering.VertexAttributeFormat.Float16, 2, 1), Rendering.VertexAttributeDescriptor.new(Rendering.VertexAttribute.Color, Rendering.VertexAttributeFormat.UNorm8, 4)])
+    layout(m)
+    m.SetVertexBufferData([Packed { position: Vector3.new(1, 2, 3), normal: 0x0000817F, color: 0xFF804020 }, Packed { position: Vector3.new(-1, 0, 5), normal: 0x007F0000, color: 0x01020304 }], 0, 0, 2)
+    let halves: [u16; 4] = [0x3C00, 0x4000, 0xC000, 0x3800]
+    m.SetVertexBufferData(halves, 0, 0, 4, 1)
+    w(5); v3s(m.vertices); v3s(m.normals); v2s(m.uv); color32s(m.colors32); box(m.bounds)
+    m.SetIndexBufferParams(3, Rendering.IndexFormat.UInt32)
+    w(3); i(m.subMeshCount); i(m.GetIndexCount(0).to_i32()); t(indexFormatName(m.indexFormat))
+    m.SetIndexBufferData([9i32, 0, 1, 0], 1, 0, 3)
+    m.SetSubMesh(0, Rendering.SubMeshDescriptor.new(0, 3))
+    sub(m, 0)
+    w(1); ints(m.triangles)
+    m.SetSubMeshes([Rendering.SubMeshDescriptor.new(0, 3), Rendering.SubMeshDescriptor.new(0, 3, MeshTopology.Lines)])
+    w(3); i(m.subMeshCount); ints(m.triangles); t(topologyName(m.GetTopology(1)))
+
+    let md = Mesh.AcquireReadOnlyMeshData(m)
+    let d0 = md[0]
+    let dv = Vec.filled(2, Vector3.zero)
+    d0.GetVertices(dv)
+    let dn = Vec.filled(2, Vector3.zero)
+    d0.GetNormals(dn)
+    let di: Vec<i32> = Vec.filled(3, 0i32)
+    d0.GetIndices(di, 0)
+    let raw: NativeArray<f32> = d0.GetVertexData<f32>(1)
+    let packed: NativeArray<Packed> = d0.GetVertexData<Packed>(0)
+    let halfIndices: NativeArray<u16> = d0.GetIndexData<u16>()
+    w(14); i(md.Length); i(d0.vertexCount); i(d0.vertexBufferCount); i(d0.subMeshCount); t(indexFormatName(d0.indexFormat)); v3s(dv); v3s(dn); ints(di); i(raw.Length); i(packed.Length); i(halfIndices.Length)
+    i(d0.GetVertexBufferStride(0)); i(d0.GetVertexAttributeOffset(Rendering.VertexAttribute.Color)); b(d0.HasVertexAttribute(Rendering.VertexAttribute.Tangent))
+    md.Dispose()
+    let wd = Mesh.AllocateWritableMeshData(1)
+    let d1 = wd[0]
+    d1.SetVertexBufferParams(3, [Rendering.VertexAttributeDescriptor.new(Rendering.VertexAttribute.Position)])
+    let pos: NativeArray<Vector3> = d1.GetVertexData<Vector3>(0)
+    pos[0] = Vector3.new(0, 0, 0); pos[1] = Vector3.new(3, 0, 0); pos[2] = Vector3.new(0, 3, 0)
+    d1.SetIndexBufferParams(3, Rendering.IndexFormat.UInt16)
+    let ix: NativeArray<u16> = d1.GetIndexData<u16>()
+    ix[0] = 0u16; ix[1] = 2u16; ix[2] = 1u16
+    d1.subMeshCount = 1
+    d1.SetSubMesh(0, Rendering.SubMeshDescriptor.new(0, 3))
+    let applied = Mesh.new()
+    Mesh.ApplyAndDisposeWritableMeshData(wd, applied)
+    w(3); v3s(applied.vertices); ints(applied.triangles); box(applied.bounds)
+    sub(applied, 0)
+}
+
+fn skins() {
+    let bs = Mesh.new()
+    bs.vertices = Vec.filled(3, Vector3.zero)
+    let one = [Vector3.one, Vector3.up, Vector3.zero]
+    let two = [Vector3.right, Vector3.zero, Vector3.back]
+    bs.AddBlendShapeFrame("a", 50, one, null, null)
+    bs.AddBlendShapeFrame("a", 100, two, one, two)
+    bs.AddBlendShapeFrame("b", 100, two, null, null)
+    let x = Vec.filled(3, Vector3.zero)
+    let y = Vec.filled(3, Vector3.zero)
+    let z = Vec.filled(3, Vector3.zero)
+    bs.GetBlendShapeFrameVertices(0, 1, x, y, z)
+    let x0 = Vec.filled(3, Vector3.zero)
+    let y0 = Vec.filled(3, Vector3.zero)
+    let z0 = Vec.filled(3, Vector3.zero)
+    bs.GetBlendShapeFrameVertices(0, 0, x0, y0, z0)
+    w(12); i(bs.blendShapeCount); t(bs.GetBlendShapeName(1)); i(bs.GetBlendShapeIndex("b")); i(bs.GetBlendShapeIndex("zz")); i(bs.GetBlendShapeFrameCount(0)); f(bs.GetBlendShapeFrameWeight(0, 1))
+    v3s(x); v3s(y); v3s(z); v3s(x0); v3s(y0); v3s(z0)
+    bs.ClearBlendShapes()
+    w(1); i(bs.blendShapeCount)
+
+    let bw = Mesh.new()
+    bw.vertices = Vec.filled(3, Vector3.zero)
+    let two2 = BoneWeight { boneIndex0: 1, weight0: 0.25f32, boneIndex1: 2, weight1: 0.75f32 }
+    let single = BoneWeight { boneIndex0: 3, weight0: 1.0f32 }
+    bw.boneWeights = [two2, single, BoneWeight {}]
+    let per = bw.GetBonesPerVertex()
+    let all = bw.GetAllBoneWeights()
+    w(6); list(per.len()); for c in per { i(c.to_i32()) }
+    list(all.len()); for v in all { list(2); i(v.boneIndex); f(v.weight) }
+    // BoneWeight.op_Equality and op_Inequality, then BoneWeight1's, as == and !=.
+    t(skinName(bw.skinWeightBufferLayout)); b(two2 == single); b(two2 != single); b(two2.Equals(two2))
+    bw.SetBoneWeights([1u8, 2u8, 1u8], [BoneWeight1 { boneIndex: 4, weight: 1.0f32 }, BoneWeight1 { boneIndex: 5, weight: 0.5f32 }, BoneWeight1 { boneIndex: 6, weight: 0.5f32 }, BoneWeight1 { boneIndex: 7, weight: 1.0f32 }])
+    let got = bw.boneWeights
+    w(1); list(got.len()); for v in got { list(8); i(v.boneIndex0); f(v.weight0); i(v.boneIndex1); f(v.weight1); i(v.boneIndex2); f(v.weight2); i(v.boneIndex3); f(v.weight3) }
+    let listW: Vec<BoneWeight> = []
+    bw.GetBoneWeights(listW)
+    let a1 = BoneWeight1 { boneIndex: 4, weight: 1.0f32 }
+    let a2 = BoneWeight1 { boneIndex: 4, weight: 0.5f32 }
+    w(4); list(listW.len()); b(a1 == a2); b(a1 != a2); b(a1.Equals(a1))
+    bw.bindposes = [Matrix4x4.identity, Matrix4x4.Translate(Vector3.new(1, 2, 3))]
+    let poses = bw.bindposes
+    w(3); i(bw.bindposeCount); list(poses.len()); for m in poses { list(16); for k in 0..16i32 { f(m.get_Item(k)) } }
+    list(bw.GetBindposes().len())
+}
+
+fn whole() {
+    let op = Mesh.new()
+    op.vertices = [Vector3.zero, Vector3.right, Vector3.up, Vector3.one, Vector3.new(2, 0, 0), Vector3.new(9, 9, 9)]
+    op.triangles = [3, 4, 1, 0, 1, 2, 2, 1, 3]
+    op.Optimize()
+    let ov = op.vertices
+    let ot = op.triangles
+    let corners: Vec<str> = []
+    let k: u64 = 0
+    while k < ot.len() {
+        let text = ""
+        for c in 0..3u64 {
+            let v = ov[ot[k + c].to_u64()]
+            let code = v.x.to_i32() * 100 + v.y.to_i32() * 10 + v.z.to_i32()
+            text = if c == 0 { "$code" } else { "$text $code" }
+        }
+        let at = corners.len()
+        corners.push(text.clone())
+        while at > 0 && before(text, corners[at - 1]) {
+            corners[at] = corners[at - 1].clone()
+            at -= 1
+        }
+        corners[at] = text.clone()
+        k += 3
+    }
+    w(2); i(op.vertexCount); list(corners.len()); for c in corners { t(c) }
+    op.OptimizeReorderVertexBuffer(); op.OptimizeIndexBuffers(); op.MarkDynamic(); op.MarkModified()
+    w(1); i(op.vertexCount)
+
+    let up = Mesh.new()
+    up.vertices = six(); up.triangles = [0, 1, 2]
+    up.UploadMeshData(false); w(2); b(up.isReadable); list(up.vertices.len())
+    up.UploadMeshData(true); w(4); b(up.isReadable); list(up.vertices.len()); list(up.triangles.len()); i(up.vertexCount)
+
+    let l = Mesh.new()
+    l.vertices = six(); l.triangles = [0, 1, 2, 1, 3, 2]
+    let lod0 = l.GetLod(0, 0)
+    w(9); i(l.lodCount); f(l.lodSelectionCurve.lodSlope); f(l.lodSelectionCurve.lodBias); b(l.lodSelectionCurve.IsValid()); b(Mesh.LodSelectionCurve.new(1, 2).IsValid()); b(Mesh.LodSelectionCurve.new(0, 1).IsValid()); b(Mesh.LodSelectionCurve.new(1, 0).IsValid()); i(lod0.indexStart.to_i32()); i(lod0.indexCount.to_i32())
+    l.lodCount = 2
+    l.lodSelectionCurve = Mesh.LodSelectionCurve.new(2, 3)
+    l.SetLod(0, 1, MeshLodRange.new(3, 3))
+    let lod1 = l.GetLod(0, 1)
+    w(9); i(l.lodCount); f(l.lodSelectionCurve.lodSlope); f(l.lodSelectionCurve.lodBias); i(lod1.indexStart.to_i32()); i(lod1.indexCount.to_i32()); list(l.GetLods(0).len()); i(l.GetIndexCount(0, 1).to_i32()); i(l.GetIndexStart(0, 1).to_i32()); ints(l.GetIndices(0, 1, true))
+}
+fn before(a: str, b: str) -> bool {
+    for k: u64 in 0..std.num.min(a.len, b.len) { if a.byte(k) != b.byte(k) { return a.byte(k) < b.byte(k) } }
+    a.len < b.len
+}
+
+fn filters() {
+    let go = GameObject.new("f")
+    let filter = go.AddComponent<MeshFilter>()
+    w(1); b(filter.sharedMesh == null)
+    let made = filter.mesh
+    w(2); b(filter.sharedMesh == null); i(made.vertexCount)
+    let shared = Mesh.new()
+    shared.name = "shared"
+    shared.vertices = six()
+    filter.sharedMesh = shared
+    w(2); b(filter.sharedMesh == shared); t(filter.sharedMesh.name)
+    let copy = filter.mesh
+    w(5); b(copy == shared); b(filter.sharedMesh == copy); b(filter.mesh == copy); t(copy.name); i(copy.vertexCount)
+    copy.vertices = [Vector3.one]
+    w(2); i(shared.vertexCount); i(copy.vertexCount)
+    filter.mesh = shared
+    w(1); b(filter.sharedMesh == shared)
+    w(3); b(filter.mesh == shared); t(shared.name); t(filter.sharedMesh.name)
+    let go2 = GameObject { id: Object.Instantiate(go).id }
+    w(1); b(go2.GetComponent<MeshFilter>().sharedMesh == filter.sharedMesh)
+}
+
+fn extra() {
+    let x = Mesh.new()
+    x.vertices = [Vector3.new(0, 0, 0), Vector3.new(2, 0, 0), Vector3.new(0, 2, 0), Vector3.new(0, 0, 1), Vector3.new(4, 0, 1), Vector3.new(0, 4, 1)]
+    x.triangles = [0, 1, 2, 3, 4, 5]
+    x.uv = [Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1)]
+    let sheet: Vec<Vector2> = []
+    for k in 0..6i32 { sheet.push(Vector2.new(k.to_f32(), (6 - k).to_f32())) }
+    x.uv4 = sheet
+    x.uv5 = sheet
+    x.uv6 = sheet
+    x.uv7 = sheet
+    x.uv8 = sheet
+    w(5); v2s(x.uv4); v2s(x.uv5); v2s(x.uv6); v2s(x.uv7); v2s(x.uv8)
+    x.SetNormals(Vec.filled(8, Vector3.up), 1, 6)
+    w(1); v3s(x.normals)
+    x.SetTangents(Vec.filled(6, Vector4.new(1, 0, 0, -1)))
+    let tl: Vec<Vector4> = []
+    x.GetTangents(tl)
+    w(1); v4s(tl)
+    x.SetColors(Vec.filled(6, Color.red))
+    let cl: Vec<Color> = []
+    x.GetColors(cl)
+    w(1); colors(cl)
+    let at = x.GetVertexAttribute(1)
+    w(4); t(attributeName(at.attribute)); t(formatName(at.format)); i(at.dimension); i(at.stream)
+    x.RecalculateUVDistributionMetrics()
+    w(1); f(x.GetUVDistributionMetric(0))
+    x.SetBindposes([Matrix4x4.Translate(Vector3.new(1, 2, 3))])
+    let poses = x.bindposes
+    w(1); list(poses.len()); for m in poses { list(16); for k in 0..16i32 { f(m.get_Item(k)) } }
+    x.lodCount = 2
+    x.SetLods([MeshLodRange.new(0, 6), MeshLodRange.new(0, 3)], 0)
+    let levels = x.GetLods(0)
+    w(3); i(levels.len().to_i32()); i(levels[1].indexStart.to_i32()); i(levels[1].indexCount.to_i32())
+    let held = Mesh.AcquireReadOnlyMeshData(x)
+    let ht: Vec<Vector4> = Vec.filled(6, Vector4 {})
+    held[0].GetTangents(ht)
+    let hc: Vec<Color> = Vec.filled(6, Color {})
+    held[0].GetColors(hc)
+    w(2); v4s(ht); colors(hc)
+    held.Dispose()
+    w(6); i(Rendering.MeshUpdateFlags.Default); i(Rendering.MeshUpdateFlags.DontValidateIndices); i(Rendering.MeshUpdateFlags.DontResetBoneBounds); i(Rendering.MeshUpdateFlags.DontNotifyMeshUsers); i(Rendering.MeshUpdateFlags.DontRecalculateBounds); i(Rendering.MeshUpdateFlags.DontValidateLodRanges)
+}

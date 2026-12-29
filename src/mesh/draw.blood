@@ -1,0 +1,158 @@
+// From a Ribbon to a Mesh: for BakeMesh, and for each camera that draws.
+namespace UnityEngine
+
+// The end of a trail, on the way from its last point to the one that is too old.
+fn tail(mut s: StripShape, to: Vector3, share: f64, shown: bool) {
+    let from = s.points[s.points.len() - 1]
+    s.points.push(Vector3.Lerp(from, to, share.to_f32()))
+    s.shown.push(shown)
+}
+// Only a line in local space follows its object: the rest is in world space.
+fn local(r: Ribbon, part: Component) -> bool { part.isType(69) && !r.worldSpace }
+// The points that the strip goes through, in world space. A trail starts at its object and ends where its age does.
+fn ribbonShape(r: Ribbon, part: Component, camera: Camera) -> StripShape {
+    let t = part.transform()
+    let s = StripShape {
+        loops: r.loops, caps: r.caps, corners: r.corners, mode: r.mode, scale: r.textureScale,
+        width: r.width, multiplier: r.multiplier, colors: r.colors, linear: r.linear,
+    }
+    if part.isType(69) {
+        for i: u64 in 0..r.points.len() {
+            s.points.push(if r.worldSpace { r.points[i] } else { t.TransformPoint(r.points[i]) })
+        }
+    } else if r.points.len() > 0 {
+        s.inward = true
+        // The strip ends where the age reaches `time`, counted to the next frame.
+        let now = Time.timeAsDouble() + Time.deltaTime().to_f64()
+        let life = r.lifetime.to_f64()
+        s.points.push(t.position())
+        s.shown.push(r.emitting)
+        let age = Time.deltaTime().to_f64()
+        let i = r.points.len()
+        let cut = false
+        while i > 0 && !cut {
+            i -= 1
+            let older = now - r.born[i]
+            if older > life + 1.0e-6 {
+                tail(mut s, r.points[i], (life - age) / (older - age), r.shown[i])
+                cut = true
+            } else {
+                s.points.push(r.points[i])
+                s.shown.push(r.shown[i])
+                age = older
+            }
+        }
+    }
+    if r.alignment == LineAlignment.View {
+        let view = camera.transform()
+        s.forward = view.forward()
+        s.eye = .Some(if camera.orthographic() { plus(view.position(), times(s.forward, camera.nearClipPlane())) } else { view.position() })
+    } else {
+        s.forward = if local(r, part) { t.forward() } else { Vector3 { z: 1.0f32 } }
+    }
+    s
+}
+fn fillMesh(mesh: Mesh, strip: Strip, lighting: bool, forward: Vector3) {
+    mesh.Clear()
+    if strip.vertices.len() == 0 { return }
+    mesh.setVertices(strip.vertices.view_of())
+    mesh.setUv(strip.uv.view_of())
+    mesh.setColors32(strip.tints.view_of())
+    if lighting {
+        mesh.setNormals(Vec.filled(strip.vertices.len(), times(forward, -1.0f32)).view_of())
+        mesh.setTangents(strip.tangents.view_of())
+    }
+    mesh.setTriangles(strip.triangles.view_of())
+}
+// `baked`: a local line in the space of its object (useTransform keeps its rotation and scale), else in the world.
+fn ribbonBake(id: u64, mesh: Mesh, camera: Camera, baked: bool, useTransform: bool) {
+    if camera.id == 0 {
+        Debug.LogError("BakeMesh needs a camera, and the scene has none with the MainCamera tag.")
+        return
+    }
+    let part = Component { id }
+    let t = part.transform()
+    let strip = Strip {}
+    let forward = Vector3 {}
+    let lighting = false
+    let follows = false
+    ribbon(id).edit { r =>
+        let shape = ribbonShape(r, part, camera)
+        strip = buildStrip(shape)
+        forward = shape.forward
+        lighting = r.lighting
+        follows = local(r, part)
+    }
+    if baked && follows {
+        let origin = t.position()
+        for i: u64 in 0..strip.vertices.len() {
+            strip.vertices[i] = if useTransform { minus(strip.vertices[i], origin) } else { t.InverseTransformPoint(strip.vertices[i]) }
+        }
+        if !useTransform {
+            forward = t.InverseTransformDirection(forward)
+            for i: u64 in 0..strip.tangents.len() {
+                let v = strip.tangents[i]
+                let d = t.InverseTransformDirection(Vector3 { x: v.x, y: v.y, z: v.z })
+                strip.tangents[i] = Vector4 { x: d.x, y: d.y, z: d.z, w: v.w }
+            }
+        }
+    }
+    fillMesh(mesh, strip, lighting, forward)
+}
+
+// Before a camera draws: the strips that changed, or that turn with this camera, are made again.
+fn ribbonsDraw(camera: Camera) {
+    if stateRoot(8) == 0 { return }
+    for kind in [69u64, 101] {
+        for i: u64 in 0..componentCount(kind) { ribbonDraw(componentAt(kind, i), camera) }
+    }
+}
+fn ribbonDraw(part: Component, camera: Camera) {
+    let binding = Renderer { id: part.id }.binding()
+    let g = part.gameObject()
+    let visible = binding.shared.id != 0 && g.activeInHierarchy() && (Renderer { id: part.id }).enabled()
+    let state = ribbon(part.id)
+    if !visible {
+        state.edit { r => if r.node is .Some(node) { node.setVisible(false) } }
+        return
+    }
+    let t = part.transform()
+    let view = camera.transform()
+    let p = t.position()
+    let q = t.rotation()
+    let k = t.lossyScale()
+    let e = view.position()
+    let f = view.forward()
+    let stale = false
+    state.edit { r =>
+        let turns = r.alignment == LineAlignment.View
+        let key = [r.version.to_f32(), p.x, p.y, p.z, q.x, q.y, q.z, q.w, k.x, k.y, k.z,
+            if turns { e.x } else { 0.0f32 }, if turns { e.y } else { 0.0f32 }, if turns { e.z } else { 0.0f32 },
+            if turns { f.x } else { 0.0f32 }, if turns { f.y } else { 0.0f32 }, if turns { f.z } else { 0.0f32 }]
+        stale = r.seen.len() != key.len()
+        if !stale { for i: u64 in 0..key.len() { if r.seen[i] != key[i] { stale = true } } }
+        if stale {
+            r.seen.truncate(0)
+            for x in key { r.seen.push(x) }
+        }
+        if r.mesh.id == 0 { r.mesh = Mesh.new() }
+    }
+    let mesh = state.edit { r => r.mesh }
+    if stale { ribbonBake(part.id, mesh, camera, false, false) }
+    let material = binding.shared.row().node
+    let order = renderOrder(binding.shared, binding.sorting)
+    state.edit { r =>
+        if r.node is .None {
+            let node = three.Mesh.new(mesh.geometry, .Some(material))
+            node.setMatrixAutoUpdate(false)
+            node.setFrustumCulled(false)
+            world().edit { w => if w.renderScene is .Some(scene) { let _ = scene.add(node) } else { std.web.stale() } }
+            r.node = .Some(node)
+        }
+        if r.node is .Some(node) {
+            node.setVisible(mesh.vertexCount() != 0)
+            node.setRenderOrder(order)
+            if node.material() != material { node.setMaterial(material) }
+        }
+    }
+}

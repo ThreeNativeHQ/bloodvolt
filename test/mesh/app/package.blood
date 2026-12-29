@@ -1,0 +1,8 @@
+Package {
+    name: "game"
+    src: "."
+    entry: "game.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["meshes", "lines", "big", "change"] }
+}

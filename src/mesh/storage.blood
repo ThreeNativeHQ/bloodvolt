@@ -1,0 +1,325 @@
+// The data of one mesh, in the form that Unity gives it: vertex streams with a layout and one index buffer.
+// Mesh and Mesh.MeshData both hold one. Typed getters and setters convert at the element.
+namespace UnityEngine
+
+@derive(Copy)
+struct MeshChannel { format: Rendering.VertexAttributeFormat = Rendering.VertexAttributeFormat.Float32, dimension: u64 = 0, stream: u64 = 0, offset: u64 = 0 }
+
+struct MeshBlendFrame { weight: f32, vertices: Vec<Vector3>, normals: Vec<Vector3>, tangents: Vec<Vector3> }
+struct MeshBlendShape { name: str, frames: Vec<MeshBlendFrame> }
+
+struct MeshState {
+    name: str = ""
+    channels: [MeshChannel; 14] = [MeshChannel {}; 14]
+    strides: [u64; 4] = [0; 4]
+    streams: Vec<Vec<u32>> = Vec.filled(4, Vec.new())
+    vertices: u64 = 0
+    // Raw words: two 16-bit indices or one 32-bit index in each.
+    indices: Vec<u32> = Vec.new()
+    indexCount: u64 = 0
+    wide: bool = false
+    subs: Vec<Rendering.SubMeshDescriptor> = Vec.filled(1, Rendering.SubMeshDescriptor {})
+    lods: Vec<Vec<MeshLodRange>> = Vec.new()
+    lodCount: i32 = 1
+    lodCurve: Mesh_LodSelectionCurve = Mesh_LodSelectionCurve {}
+    bounds: Bounds = Bounds {}
+    metrics: [f32; 8] = [1.0f32; 8]
+    bindposes: Vec<Matrix4x4> = Vec.new()
+    perVertex: Vec<u8> = Vec.new()
+    weights: Vec<BoneWeight1> = Vec.new()
+    shapes: Vec<MeshBlendShape> = Vec.new()
+    readable: bool = true
+    // Sums for the normals and tangents, kept so that a recalculation in each frame allocates once.
+    first: Vec<Vector3> = Vec.new()
+    second: Vec<Vector3> = Vec.new()
+}
+
+const MESH_CHANNELS: u64 = 14
+// Bits of a change: the 14 channels, then these.
+const CHANGED_INDICES: u64 = 16384
+const CHANGED_BOUNDS: u64 = 32768
+const CHANGED_ALL: u64 = 65535
+
+fn newMeshState() -> u64 { std.web.Ref.new(MeshState {}).id() }
+fn meshState(id: u64) -> std.web.Ref<MeshState> { std.web.Ref.from_id<MeshState>(id) }
+
+fn attributeIndex(a: Rendering.VertexAttribute) -> u64 {
+    match a {
+        .Position => 0, .Normal => 1, .Tangent => 2, .Color => 3, .TexCoord0 => 4, .TexCoord1 => 5, .TexCoord2 => 6
+        .TexCoord3 => 7, .TexCoord4 => 8, .TexCoord5 => 9, .TexCoord6 => 10, .TexCoord7 => 11, .BlendWeight => 12, .BlendIndices => 13
+    }
+}
+fn attributeAt(k: u64) -> Rendering.VertexAttribute {
+    match k {
+        0 => .Position, 1 => .Normal, 2 => .Tangent, 3 => .Color, 4 => .TexCoord0, 5 => .TexCoord1, 6 => .TexCoord2
+        7 => .TexCoord3, 8 => .TexCoord4, 9 => .TexCoord5, 10 => .TexCoord6, 11 => .TexCoord7, 12 => .BlendWeight, _ => .BlendIndices
+    }
+}
+fn formatBytes(f: Rendering.VertexAttributeFormat) -> u64 {
+    match f {
+        .Float32 => 4, .UInt32 => 4, .SInt32 => 4
+        .UNorm8 => 1, .SNorm8 => 1, .UInt8 => 1, .SInt8 => 1
+        .Float16 => 2, .UNorm16 => 2, .SNorm16 => 2, .UInt16 => 2, .SInt16 => 2
+    }
+}
+
+fn readComponent(at: u64, f: Rendering.VertexAttributeFormat) -> f32 {
+    match f {
+        .Float32 => std.web.load<f32>(at)
+        .Float16 => std.f16.from_bits(std.web.load<u16>(at)).to_f32()
+        .UNorm8 => std.web.load<u8>(at).to_f32() / 255.0f32
+        .SNorm8 => std.f32.max(std.web.load<i8>(at).to_f32() / 127.0f32, -1.0f32)
+        .UNorm16 => std.web.load<u16>(at).to_f32() / 65535.0f32
+        .SNorm16 => std.f32.max(std.web.load<i16>(at).to_f32() / 32767.0f32, -1.0f32)
+        .UInt8 => std.web.load<u8>(at).to_f32()
+        .SInt8 => std.web.load<i8>(at).to_f32()
+        .UInt16 => std.web.load<u16>(at).to_f32()
+        .SInt16 => std.web.load<i16>(at).to_f32()
+        .UInt32 => std.web.load<u32>(at).to_f32()
+        .SInt32 => std.web.load<i32>(at).to_f32()
+    }
+}
+fn scaled(v: f32, low: f32, scale: f32) -> f32 { std.f32.floor(std.f32.min(std.f32.max(v, low), 1.0f32) * scale + 0.5f32) }
+fn writeComponent(at: u64, f: Rendering.VertexAttributeFormat, v: f32) {
+    match f {
+        .Float32 => std.web.store<f32>(at, v)
+        .Float16 => std.web.store<u16>(at, std.f16.to_bits(std.f32.to_f16(v)))
+        .UNorm8 => std.web.store<u8>(at, scaled(v, 0.0f32, 255.0f32).to_u8())
+        .SNorm8 => std.web.store<i8>(at, scaled(v, -1.0f32, 127.0f32).to_i8())
+        .UNorm16 => std.web.store<u16>(at, scaled(v, 0.0f32, 65535.0f32).to_u16())
+        .SNorm16 => std.web.store<i16>(at, scaled(v, -1.0f32, 32767.0f32).to_i16())
+        .UInt8 => std.web.store<u8>(at, v.to_u8())
+        .SInt8 => std.web.store<i8>(at, v.to_i8())
+        .UInt16 => std.web.store<u16>(at, v.to_u16())
+        .SInt16 => std.web.store<i16>(at, v.to_i16())
+        .UInt32 => std.web.store<u32>(at, v.to_u32())
+        .SInt32 => std.web.store<i32>(at, v.to_i32())
+    }
+}
+
+fn streamAddress(s: MeshState, stream: u64) -> u64 { std.web.address(s.streams[stream].view_of()) }
+fn elementAddress(s: MeshState, k: u64, v: u64) -> u64 {
+    let c = s.channels[k]
+    streamAddress(s, c.stream) + v * s.strides[c.stream] + c.offset
+}
+// Missing components are zero.
+fn readElement(s: MeshState, k: u64, v: u64) -> [f32; 4] {
+    let out = [0.0f32; 4]
+    let c = s.channels[k]
+    if c.dimension == 0 { return out }
+    let at = elementAddress(s, k, v)
+    let bytes = formatBytes(c.format)
+    for i: u64 in 0..c.dimension { out[i] = readComponent(at + i * bytes, c.format) }
+    out
+}
+fn writeElement(mut s: MeshState, k: u64, v: u64, value: [f32; 4]) {
+    let c = s.channels[k]
+    let at = elementAddress(s, k, v)
+    let bytes = formatBytes(c.format)
+    for i: u64 in 0..c.dimension { writeComponent(at + i * bytes, c.format, value[i]) }
+}
+fn readVector3(s: MeshState, k: u64, v: u64) -> Vector3 {
+    let e = readElement(s, k, v)
+    Vector3 { x: e[0], y: e[1], z: e[2] }
+}
+fn position(s: MeshState, v: u64) -> Vector3 {
+    let c = s.channels[0]
+    if c.format != Rendering.VertexAttributeFormat.Float32 || c.dimension != 3 { return readVector3(s, 0, v) }
+    let at = elementAddress(s, 0, v)
+    Vector3 { x: std.web.load<f32>(at), y: std.web.load<f32>(at + 4), z: std.web.load<f32>(at + 8) }
+}
+
+// Lays the streams out again. Channels that stay keep their values, and new values are zero.
+fn relayout(mut s: MeshState, channels: [MeshChannel; 14], vertices: u64) {
+    let next = channels
+    let strides = [0u64; 4]
+    for k: u64 in 0..MESH_CHANNELS {
+        if next[k].dimension == 0 { continue }
+        next[k].offset = strides[next[k].stream]
+        strides[next[k].stream] += (next[k].dimension * formatBytes(next[k].format) + 3) / 4 * 4
+    }
+    let streams: Vec<Vec<u32>> = []
+    for j: u64 in 0..4 { streams.push(Vec.filled(vertices * strides[j] / 4, 0u32)) }
+    let keep = std.num.min(vertices, s.vertices)
+    for k: u64 in 0..MESH_CHANNELS {
+        let old = s.channels[k]
+        let new = next[k]
+        if new.dimension == 0 || old.dimension == 0 || keep == 0 { continue }
+        let from = streamAddress(s, old.stream) + old.offset
+        let to = std.web.address(streams[new.stream].view_of()) + new.offset
+        let same = old.format == new.format && old.dimension == new.dimension
+        let words = (new.dimension * formatBytes(new.format) + 3) / 4
+        for v: u64 in 0..keep {
+            let a = from + v * s.strides[old.stream]
+            let b = to + v * strides[new.stream]
+            if same {
+                for w: u64 in 0..words { std.web.store<u32>(b + w * 4, std.web.load<u32>(a + w * 4)) }
+            } else {
+                for i: u64 in 0..std.num.min(old.dimension, new.dimension) {
+                    writeComponent(b + i * formatBytes(new.format), new.format, readComponent(a + i * formatBytes(old.format), old.format))
+                }
+            }
+        }
+    }
+    s.streams = move streams
+    s.channels = next
+    s.strides = strides
+    s.vertices = vertices
+}
+// Gives channel k this format and size. A size of zero removes it.
+fn shapeChannel(mut s: MeshState, k: u64, format: Rendering.VertexAttributeFormat, dimension: u64) {
+    let c = s.channels[k]
+    if c.dimension == dimension && (c.format == format || dimension == 0) { return }
+    let next = s.channels
+    next[k] = MeshChannel { format, dimension, stream: c.stream }
+    relayout(mut s, next, s.vertices)
+}
+// A channel that a setter writes keeps the layout that it has.
+fn needChannel(mut s: MeshState, k: u64, dimension: u64) {
+    if s.channels[k].dimension == 0 { shapeChannel(mut s, k, Rendering.VertexAttributeFormat.Float32, dimension) }
+}
+
+fn indexAt(s: MeshState, i: u64) -> u32 {
+    let base = std.web.address(s.indices.view_of())
+    if s.wide { std.web.load<u32>(base + i * 4) } else { std.web.load<u16>(base + i * 2).to_u32() }
+}
+fn allIndices(s: MeshState) -> Vec<u32> {
+    let out: Vec<u32> = Vec.with_capacity(s.indexCount)
+    for i: u64 in 0..s.indexCount { out.push(indexAt(s, i)) }
+    out
+}
+// Resizes the index buffer and keeps its words.
+fn sizeIndices(mut s: MeshState, count: u64) {
+    let words = if s.wide { count } else { (count + 1) / 2 }
+    s.indices.truncate(words)
+    while s.indices.len() < words { s.indices.push(0u32) }
+    s.indexCount = count
+}
+// A 16-bit buffer keeps the low 16 bits.
+fn writeIndex(mut s: MeshState, i: u64, value: u32) {
+    let base = std.web.address(s.indices.view_of())
+    if s.wide { std.web.store<u32>(base + i * 4, value) } else { std.web.store<u16>(base + i * 2, value.to_u16()) }
+}
+fn storeIndices(mut s: MeshState, list: [u32]) {
+    sizeIndices(mut s, list.len)
+    for i: u64 in 0..list.len { writeIndex(mut s, i, list[i]) }
+}
+
+// The vertices of a submesh: with the base vertex added.
+fn subIndices(s: MeshState, start: u64, count: u64, base: i32) -> Vec<i32> {
+    let out: Vec<i32> = Vec.with_capacity(count)
+    for i: u64 in start..std.num.min(start + count, s.indexCount) { out.push(indexAt(s, i).to_i32() + base) }
+    out
+}
+// Triangles of one submesh. Quads are split, other topologies give none.
+fn subTriangles(s: MeshState, sub: u64, base: i32) -> Vec<i32> {
+    let d = s.subs[sub]
+    if d.topology == MeshTopology.Triangles { return subIndices(s, d.indexStart.to_u64(), d.indexCount.to_u64(), base) }
+    let out: Vec<i32> = []
+    if d.topology == MeshTopology.Quads {
+        let quad = subIndices(s, d.indexStart.to_u64(), d.indexCount.to_u64(), base)
+        let q: u64 = 0
+        while q + 3 < quad.len() {
+            for corner in [0u64, 1, 2, 0, 2, 3] { out.push(quad[q + corner]) }
+            q += 4
+        }
+    }
+    out
+}
+fn meshTriangles(s: MeshState) -> Vec<i32> {
+    let out: Vec<i32> = []
+    for i: u64 in 0..s.subs.len() {
+        for v in subTriangles(s, i, s.subs[i].baseVertex) { out.push(v) }
+    }
+    out
+}
+
+fn boxBounds(low: Vector3, high: Vector3) -> Bounds {
+    let extents = Vector3 { x: (high.x - low.x) * 0.5f32, y: (high.y - low.y) * 0.5f32, z: (high.z - low.z) * 0.5f32 }
+    Bounds { center: Vector3 { x: low.x + extents.x, y: low.y + extents.y, z: low.z + extents.z }, extents }
+}
+fn vertexBounds(s: MeshState) -> Bounds {
+    if s.vertices == 0 || s.channels[0].dimension == 0 { return Bounds {} }
+    let low = position(s, 0)
+    let high = low
+    for v: u64 in 1..s.vertices {
+        let p = position(s, v)
+        low = Vector3 { x: std.f32.min(low.x, p.x), y: std.f32.min(low.y, p.y), z: std.f32.min(low.z, p.z) }
+        high = Vector3 { x: std.f32.max(high.x, p.x), y: std.f32.max(high.y, p.y), z: std.f32.max(high.z, p.z) }
+    }
+    boxBounds(low, high)
+}
+// Fills firstVertex, vertexCount and bounds of a submesh from the vertices that it uses.
+fn describe(s: MeshState, mut d: Rendering.SubMeshDescriptor) {
+    let used = subIndices(s, d.indexStart.to_u64(), d.indexCount.to_u64(), d.baseVertex)
+    d.firstVertex = 0i32
+    d.vertexCount = 0i32
+    d.bounds = Bounds {}
+    let first: i32 = 2147483647
+    let last: i32 = -1
+    let low = Vector3.positiveInfinity()
+    let high = Vector3.negativeInfinity()
+    for v in used {
+        if v < 0 || v.to_u64() >= s.vertices { continue }
+        first = std.num.min(first, v)
+        last = std.num.max(last, v)
+        let p = position(s, v.to_u64())
+        low = Vector3 { x: std.f32.min(low.x, p.x), y: std.f32.min(low.y, p.y), z: std.f32.min(low.z, p.z) }
+        high = Vector3 { x: std.f32.max(high.x, p.x), y: std.f32.max(high.y, p.y), z: std.f32.max(high.z, p.z) }
+    }
+    if last < 0 { return }
+    d.firstVertex = first - d.baseVertex
+    d.vertexCount = last - first + 1
+    d.bounds = boxBounds(low, high)
+}
+
+fn validIndices(s: MeshState, values: [i32], topology: MeshTopology, baseVertex: i32) -> bool {
+    if topology == MeshTopology.Triangles && values.len % 3 != 0 {
+        Debug.LogError("Failed setting triangles. The number of supplied triangle indices must be a multiple of 3.")
+        return false
+    }
+    for i: u64 in 0..values.len {
+        let v = values[i] + baseVertex
+        if v < 0 || v.to_u64() >= s.vertices {
+            Debug.LogError("Failed setting triangles. Some indices are referencing out of bounds vertices.")
+            return false
+        }
+    }
+    true
+}
+// Replaces the indices of one submesh and moves the later ones. False, with the error of Unity, when they do not fit.
+fn setSubIndices(mut s: MeshState, sub: i32, values: [i32], topology: MeshTopology, calculateBounds: bool, baseVertex: i32) -> bool {
+    // Unity does not change mesh.bounds here, with calculateBounds true or false. Measured.
+    let _ = calculateBounds
+    if sub < 0 || sub.to_u64() >= s.subs.len() {
+        Debug.LogError("Failed setting triangles. Submesh index is out of bounds.")
+        return false
+    }
+    if !validIndices(s, values, topology, baseVertex) { return false }
+    let at = sub.to_u64()
+    let old = s.subs[at]
+    let all = allIndices(s)
+    let out: Vec<u32> = []
+    let start = std.num.min(old.indexStart.to_u64(), all.len())
+    for i: u64 in 0..start { out.push(all[i]) }
+    for i: u64 in 0..values.len { out.push(values[i].to_u32()) }
+    for i: u64 in std.num.min(start + old.indexCount.to_u64(), all.len())..all.len() { out.push(all[i]) }
+    let moved = values.len.to_i32() - old.indexCount
+    for j: u64 in (at + 1)..s.subs.len() { s.subs[j].indexStart += moved }
+    storeIndices(mut s, out.view_of())
+    let d = Rendering.SubMeshDescriptor { topology, indexStart: start.to_i32(), indexCount: values.len.to_i32(), baseVertex }
+    describe(s, mut d)
+    s.subs[at] = d
+    true
+}
+
+fn setSubMeshCount(mut s: MeshState, value: i32) {
+    let count = std.num.max(value, 0).to_u64()
+    if count < s.subs.len() {
+        s.subs.truncate(count)
+        let end: u64 = 0
+        for i: u64 in 0..count { end = std.num.max(end, (s.subs[i].indexStart + s.subs[i].indexCount).to_u64()) }
+        sizeIndices(mut s, std.num.min(end, s.indexCount))
+    }
+    while s.subs.len() < count { s.subs.push(Rendering.SubMeshDescriptor { indexStart: s.indexCount.to_i32() }) }
+}

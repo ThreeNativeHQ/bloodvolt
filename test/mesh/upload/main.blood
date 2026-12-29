@@ -1,0 +1,33 @@
+// A drawn mesh with 100,000 vertices that moves each frame, for the upload count of test/mesh.mjs.
+namespace upload
+pub fn root() {}
+pub struct Waves { component: Component }
+pub struct Sheet { mesh: Mesh, points: Vec<Vector3>, frame: u64 = 0 }
+fn sheet() -> std.web.Ref<Sheet> { std.web.Ref.from_id<Sheet>(std.web.load<u64>(UnityEngine.stateRoot(29))) }
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let camera = GameObject.new().AddComponent<Camera>()
+    camera.transform.position = Vector3.new(250, 100, -400)
+    let mesh = Mesh.new()
+    let points: Vec<Vector3> = []
+    for i in 0..100000i32 { points.push(Vector3.new((i % 500).to_f32(), (i / 500).to_f32(), 0.0f32)) }
+    mesh.vertices = points
+    let triangles: Vec<i32> = []
+    for i in 0..99500i32 { if i % 500 != 499 { triangles.push(i); triangles.push(i + 500); triangles.push(i + 1) } }
+    mesh.triangles = triangles
+    let go = GameObject.new()
+    go.AddComponent<MeshFilter>().sharedMesh = mesh
+    go.AddComponent<MeshRenderer>().sharedMaterial = Material.new(Shader.Find("Unlit/Color"))
+    let at = std.web.cells<u64>(1)
+    std.web.store<u64>(at, std.web.Ref.new(Sheet { mesh, points }).id())
+    UnityEngine.setStateRoot(29, at)
+    let _ = GameObject.new().AddComponent<Waves>()
+}
+fn Waves.Update(mut this: Waves) {
+    sheet().edit { s =>
+        s.frame += 1
+        let height = (s.frame % 2).to_f32()
+        for i: u64 in 0..s.points.len() { s.points[i].z = height }
+        s.mesh.vertices = s.points
+    }
+}

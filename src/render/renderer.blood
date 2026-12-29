@@ -20,10 +20,19 @@ pub fn Renderer.setEnabled(r:Renderer,value:bool) {
 pub fn Renderer.isPartOfStaticBatch(r:Renderer) -> bool { inStaticBatch(Component { id:r.id }.gameObject()) }
 pub fn Renderer.localToWorldMatrix(r:Renderer) -> Matrix4x4 { Component { id:r.id }.transform().localToWorldMatrix() }
 pub fn Renderer.worldToLocalMatrix(r:Renderer) -> Matrix4x4 { Component { id:r.id }.transform().worldToLocalMatrix() }
-pub fn Renderer.localBounds(r:Renderer) -> Bounds { r.binding().local }
+// The bounds of the mesh, until setLocalBounds gives others.
+pub fn Renderer.localBounds(r:Renderer) -> Bounds {
+    let b=r.binding()
+    if b.ownBounds { return b.local }
+    let filter=Component { id:r.id }.gameObject().GetComponent(71)
+    if filter.id==0 { return b.local }
+    let mesh=MeshFilter { id:filter.id }.sharedMesh()
+    if mesh.id==0 { b.local } else { mesh.bounds() }
+}
 pub fn Renderer.setLocalBounds(r:Renderer,value:Bounds) {
     let b=r.binding()
     b.local=value
+    b.ownBounds=true
     std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
 }
 pub fn Renderer.bounds(r:Renderer) -> Bounds {

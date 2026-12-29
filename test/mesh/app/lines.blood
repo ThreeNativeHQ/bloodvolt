@@ -1,0 +1,231 @@
+// The calls of test/mesh/unity-lines/Lines.cs, in the same order.
+namespace game
+
+fn line(points: [Vector3]) -> LineRenderer {
+    let l = GameObject.new("l").AddComponent<LineRenderer>()
+    l.positionCount = points.len.to_i32()
+    l.SetPositions(points)
+    l
+}
+fn v(x: f32, y: f32, z: f32 = 0.0f32) -> Vector3 { Vector3.new(x, y, z) }
+fn bake(l: LineRenderer, useTransform: bool = false) {
+    let m = Mesh.new()
+    l.BakeMesh(m, useTransform)
+    w(5); v3s(m.vertices); v2s(m.uv); colors(m.colors); ints(m.triangles); box(m.bounds)
+}
+fn litBake(l: LineRenderer) {
+    let m = Mesh.new()
+    l.BakeMesh(m, false)
+    w(4); v3s(m.vertices); v3s(m.normals); v4s(m.tangents); ints(m.triangles)
+}
+fn trail(t: TrailRenderer) {
+    let m = Mesh.new()
+    t.BakeMesh(m, false)
+    let p: Vec<Vector3> = Vec.filled(32, Vector3 {})
+    let count = t.GetPositions(p)
+    p.truncate(count.to_u64())
+    w(6); v3s(m.vertices); v2s(m.uv); colors(m.colors); ints(m.triangles); v3s(p); i(t.positionCount)
+}
+fn three() -> Gradient {
+    let g = Gradient.new()
+    g.SetKeys([GradientColorKey.new(Color.blue, 0.0f32), GradientColorKey.new(Color.red, 0.4f32), GradientColorKey.new(Color.green, 1.0f32)],
+        [GradientAlphaKey.new(1.0f32, 0.0f32), GradientAlphaKey.new(0.2f32, 1.0f32)])
+    g
+}
+fn alignmentName(value: LineAlignment) -> str { if value == LineAlignment.View { "View" } else { "TransformZ" } }
+fn modeName(value: LineTextureMode) -> str {
+    match value { .Stretch => "Stretch", .Tile => "Tile", .DistributePerSegment => "DistributePerSegment", .RepeatPerSegment => "RepeatPerSegment", .Static => "Static" }
+}
+fn frame(camera: Camera) { UnityEngine.scriptFrame(1.0f32 / 60.0f32) }
+
+@export("lines") pub fn lines() -> u64 {
+    let cam = GameObject.new("cam").AddComponent<Camera>()
+    cam.tag = "MainCamera"
+    cam.transform.position = v(1, 1, -10)
+    settings()
+    shapes()
+    trails(cam)
+    UnityEngine.stateRoot(31) + 8
+}
+
+fn settings() {
+    let d = GameObject.new("d").AddComponent<LineRenderer>()
+    w(18); i(d.positionCount); f(d.startWidth); f(d.endWidth); f(d.widthMultiplier); b(d.loop); b(d.useWorldSpace); i(d.numCapVertices); i(d.numCornerVertices)
+    t(alignmentName(d.alignment)); t(modeName(d.textureMode)); v2(d.textureScale); b(d.generateLightingData); f(d.shadowBias); b(d.applyActiveColorSpace); color(d.startColor); color(d.endColor); i(d.widthCurve.length); i(d.colorGradient.colorKeys.len().to_i32())
+    d.startWidth = 2
+    w(4); f(d.startWidth); f(d.endWidth); f(d.widthMultiplier); i(d.widthCurve.length)
+    d.endWidth = 0.5f32
+    w(4); f(d.startWidth); f(d.endWidth); i(d.widthCurve.length); f(d.widthCurve.Evaluate(0.3f32))
+    d.widthMultiplier = 3
+    w(2); f(d.startWidth); f(d.endWidth)
+    d.widthCurve = AnimationCurve.new([Keyframe.new(0.0f32, 0.2f32), Keyframe.new(0.5f32, 1.0f32), Keyframe.new(1.0f32, 0.3f32)])
+    d.startWidth = 0.7f32
+    w(4); f(d.startWidth); f(d.endWidth); i(d.widthCurve.length); f(d.widthCurve.Evaluate(0.25f32))
+    d.startColor = Color.red
+    d.endColor = Color.new(0.0f32, 1.0f32, 0.0f32, 0.5f32)
+    w(5); i(d.colorGradient.colorKeys.len().to_i32()); i(d.colorGradient.alphaKeys.len().to_i32()); color(d.colorGradient.Evaluate(0.5f32)); color(d.startColor); color(d.endColor)
+    d.colorGradient = three()
+    d.startColor = Color.white
+    w(5); i(d.colorGradient.colorKeys.len().to_i32()); i(d.colorGradient.alphaKeys.len().to_i32()); color(d.colorGradient.Evaluate(0.4f32)); color(d.startColor); color(d.endColor)
+    d.positionCount = 4
+    d.SetPosition(1, v(1, 2, 3))
+    d.SetPosition(9, v(9, 9, 9))
+    let got: Vec<Vector3> = Vec.filled(3, Vector3 {})
+    let count = d.GetPositions(got)
+    w(5); i(d.positionCount); v3(d.GetPosition(1)); v3(d.GetPosition(7)); i(count); v3s(got)
+    d.positionCount = -1
+    w(1); i(d.positionCount)
+    let s = line([v(0, 0), v(1, 0.01f32), v(2, 0), v(3, 1), v(4, 2), v(5, 0)])
+    s.Simplify(0.1f32)
+    let kept: Vec<Vector3> = Vec.filled(s.positionCount.to_u64(), Vector3 {})
+    s.GetPositions(kept)
+    w(2); i(s.positionCount); v3s(kept)
+}
+
+fn shapes() {
+    let two = line([v(0, 0), v(4, 0)])
+    two.startWidth = 2
+    two.endWidth = 1
+    bake(two)
+    bake(line([v(0, 0), v(4, 0), v(4, 4)]))
+    bake(line([v(0, 0), v(2, 0), v(2, 0), v(2, 2)]))
+    let loop_ = line([v(0, 0), v(2, 0), v(2, 2), v(0, 2)])
+    loop_.loop = true
+    bake(loop_)
+    let cap = line([v(0, 0), v(4, 0)])
+    cap.numCapVertices = 3
+    bake(cap)
+    let corner = line([v(0, 0), v(4, 0), v(4, 4)])
+    corner.numCornerVertices = 3
+    bake(corner)
+    let uneven = line([v(0, 0), v(2, 0), v(2, 6)])
+    uneven.widthCurve = AnimationCurve.new([Keyframe.new(0.0f32, 0.2f32), Keyframe.new(1.0f32, 1.2f32)])
+    uneven.numCornerVertices = 2
+    uneven.numCapVertices = 2
+    bake(uneven)
+    let sharp = line([v(0, 0), v(4, 0), v(0.0152f32, 0.3486f32)])
+    sharp.numCornerVertices = 3
+    bake(sharp)
+    bake(line([v(1, -1, 1), v(5, -1, 1), v(5, -1, 5)]))
+    let local = line([v(0, 0), v(2, 0), v(2, 2)])
+    local.useWorldSpace = false
+    local.transform.position = v(1, 0, 1)
+    local.transform.rotation = Quaternion.Euler(20, 30, 40)
+    local.transform.localScale = v(2, 3, 1)
+    bake(local)
+    bake(local, true)
+    let tz = line([v(0, 0), v(4, 0), v(4, 4, 1)])
+    tz.alignment = LineAlignment.TransformZ
+    tz.transform.rotation = Quaternion.Euler(30, 20, 10)
+    bake(tz)
+    let tinted = line([v(0, 0), v(2, 0), v(2, 6)])
+    tinted.colorGradient = three()
+    tinted.numCapVertices = 1
+    tinted.numCornerVertices = 1
+    bake(tinted)
+    let third = line([v(0, 0), v(1, 0), v(4, 0)])
+    third.startWidth = 2
+    third.endWidth = 0.5f32
+    bake(third)
+    let moved = line([v(0, 0), v(4, 0), v(4, 4)])
+    moved.transform.position = v(3, 1, 2)
+    moved.transform.rotation = Quaternion.Euler(0, 0, 90)
+    moved.transform.localScale = v(2, 2, 2)
+    bake(moved)
+    bake(moved, true)
+    let lit = line([v(0, 0), v(4, 0), v(4, 4, 1), v(8, 6)])
+    lit.generateLightingData = true
+    litBake(lit)
+    lit.numCornerVertices = 2
+    lit.numCapVertices = 1
+    litBake(lit)
+    for mode in [LineTextureMode.Stretch, LineTextureMode.Tile, LineTextureMode.DistributePerSegment, LineTextureMode.RepeatPerSegment, LineTextureMode.Static] {
+        let l = line([v(0, 0), v(4, 0), v(4, 2)])
+        l.textureMode = mode
+        l.textureScale = Vector2.new(2, 0.5f32)
+        bake(l)
+    }
+}
+
+fn trails(cam: Camera) {
+    let go = GameObject.new("t")
+    let tr = go.AddComponent<TrailRenderer>()
+    tr.alignment = LineAlignment.TransformZ
+    w(11); f(tr.time); f(tr.startWidth); f(tr.endWidth); f(tr.widthMultiplier); f(tr.minVertexDistance); b(tr.autodestruct); b(tr.emitting); i(tr.numCapVertices); i(tr.numCornerVertices); i(tr.positionCount); t(modeName(tr.textureMode))
+    tr.time = 100
+    trail(tr)
+    for k in 0..4i32 {
+        go.transform.position = v(k.to_f32(), 0)
+        frame(cam)
+        trail(tr)
+    }
+    go.transform.position = v(3.05f32, 0)
+    frame(cam)
+    trail(tr)
+    go.transform.position = v(4.2f32, 0)
+    frame(cam)
+    trail(tr)
+    tr.emitting = false
+    go.transform.position = v(8, 0)
+    frame(cam)
+    trail(tr)
+    tr.emitting = true
+    go.transform.position = v(9, 0)
+    frame(cam)
+    trail(tr)
+    tr.Clear()
+    trail(tr)
+    frame(cam)
+    trail(tr)
+
+    let g2 = GameObject.new("t2")
+    g2.transform.position = v(0, 5)
+    let a = g2.AddComponent<TrailRenderer>()
+    a.alignment = LineAlignment.TransformZ
+    a.time = 100
+    frame(cam)
+    a.AddPosition(v(0, 0))
+    trail(a)
+    a.AddPosition(v(2, 0))
+    trail(a)
+    a.AddPositions([v(2, 2), v(4, 2)])
+    trail(a)
+    a.numCapVertices = 1
+    a.numCornerVertices = 1
+    a.widthCurve = AnimationCurve.Linear(0, 1, 1, 0.2f32)
+    a.startColor = Color.red
+    a.endColor = Color.blue
+    trail(a)
+    a.textureMode = LineTextureMode.Tile
+    a.textureScale = Vector2.new(2, 1)
+    trail(a)
+    a.SetPosition(1, v(9, 9))
+    trail(a)
+    a.SetPositions([v(-1, 0), v(2, 0)])
+    trail(a)
+    let vis: Vec<Vector3> = Vec.filled(8, Vector3 {})
+    let count = a.GetVisiblePositions(vis)
+    w(4); i(count); v3(a.GetPosition(0)); v3(a.GetPosition(20)); v3s(vis)
+
+    let g3 = GameObject.new("t3")
+    let life = g3.AddComponent<TrailRenderer>()
+    life.alignment = LineAlignment.TransformZ
+    life.time = 0.055f32
+    for k in 0..12i32 {
+        if k < 7 { g3.transform.position = v(k.to_f32(), 0) }
+        frame(cam)
+        trail(life)
+    }
+    let g4 = GameObject.new("t4")
+    let auto_ = g4.AddComponent<TrailRenderer>()
+    auto_.time = 0.03f32
+    auto_.autodestruct = true
+    for k in 0..3i32 {
+        g4.transform.position = v(k.to_f32(), 0)
+        frame(cam)
+    }
+    for _ in 0..6i32 {
+        frame(cam)
+        w(1); b(g4 == null)
+    }
+}

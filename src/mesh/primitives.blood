@@ -1,0 +1,36 @@
+// The meshes of GameObject.CreatePrimitive, one for each type, from the tables of shapes.blood.
+namespace UnityEngine
+
+fn loadShape(mut s: MeshState, vertices: [u8], indices: [u8], secondUv: bool) {
+    let channels = [MeshChannel {}; 14]
+    channels[0] = MeshChannel { dimension: 3 }
+    channels[1] = MeshChannel { dimension: 3 }
+    channels[2] = MeshChannel { dimension: 4 }
+    channels[4] = MeshChannel { dimension: 2 }
+    if secondUv { channels[5] = MeshChannel { dimension: 2 } }
+    let stride: u64 = if secondUv { 56 } else { 48 }
+    relayout(mut s, channels, vertices.len / stride)
+    copyBytes(streamAddress(s, 0), std.web.address(vertices), vertices.len)
+    sizeIndices(mut s, indices.len / 2)
+    copyBytes(std.web.address(s.indices.view_of()), std.web.address(indices), indices.len)
+    s.subs[0].indexCount = s.indexCount.to_i32()
+    let d = s.subs[0]
+    describe(s, mut d)
+    s.subs[0] = d
+    s.bounds = vertexBounds(s)
+}
+
+fn primitiveMesh(type: PrimitiveType) -> Mesh {
+    let index = match type { .Sphere => 0u64, .Capsule => 1u64, .Cylinder => 2u64, .Cube => 3u64, .Plane => 4u64, .Quad => 5u64 }
+    let cached = renderState().edit { s => s.primitives[index] }
+    if cached.id != 0 { return cached }
+    let asset = Mesh.new()
+    let name = "$type"
+    asset.setName(name[14..name.len()].clone())
+    asset.change { s =>
+        loadPrimitive(mut s, type)
+        CHANGED_ALL
+    }
+    renderState().edit { s => s.primitives[index] = asset }
+    asset
+}

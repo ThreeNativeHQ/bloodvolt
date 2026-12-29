@@ -1,0 +1,353 @@
+// UnityEngine.LineRenderer and UnityEngine.TrailRenderer. Both keep a Ribbon behind their RenderBinding.
+namespace UnityEngine
+
+@derive(Copy, Eq) pub enum LineAlignment { View, TransformZ }
+@derive(Copy, Eq) pub enum LineTextureMode { Stretch, Tile, DistributePerSegment, RepeatPerSegment, Static }
+@derive(Copy) pub struct LineRenderer { id: u64 = 0 }
+@derive(Copy) pub struct TrailRenderer { id: u64 = 0 }
+
+struct Ribbon {
+    width: AnimationCurve
+    multiplier: f32 = 1.0f32
+    colors: Gradient
+    points: Vec<Vector3> = []
+    loops: bool = false
+    worldSpace: bool = true
+    caps: i32 = 0
+    corners: i32 = 0
+    alignment: LineAlignment = LineAlignment.View
+    mode: LineTextureMode = LineTextureMode.Stretch
+    textureScale: Vector2 = Vector2 { x: 1.0f32, y: 1.0f32 }
+    lighting: bool = false
+    shadowBias: f32 = 0.5f32
+    linear: bool = true
+    // Trail only: when each point was made, and whether it draws.
+    born: Vec<f64> = []
+    shown: Vec<bool> = []
+    lifetime: f32 = 5.0f32
+    spacing: f32 = 0.1f32
+    autodestruct: bool = false
+    emitting: bool = true
+    started: bool = false
+    origin: Vector3 = Vector3 {}
+    // What is on screen: the version and view that made it.
+    version: u64 = 1
+    seen: Vec<f32> = []
+    mesh: Mesh = Mesh.none()
+    node: Option<three.Object3D> = .None
+}
+
+fn bindingBytes() -> u64 { (std.mem.size_of<RenderBinding>() + 7) / 8 * 8 }
+fn ribbonColumns() {
+    if stateRoot(8) != 0 { return }
+    setStateRoot(8, std.web.cells<u64>(1))
+    let _ = renderState()
+    registerComponent(69, bindingBytes() + 8, .Some(dropRibbon), .Some(cloneRibbon))
+    registerComponent(101, bindingBytes() + 8, .Some(dropRibbon), .Some(cloneRibbon))
+}
+fn dropRibbon(row: u64) {
+    let id = std.web.load<u64>(row + bindingBytes())
+    if id == 0 { return }
+    std.web.Ref.from_id<Ribbon>(id).edit { r => if r.node is .Some(node) { let _ = node.removeFromParent() } }
+}
+fn cloneRibbon(from: u64, to: u64) {
+    std.web.store<RenderBinding>(to, std.web.load<RenderBinding>(from))
+    let id = std.web.load<u64>(from + bindingBytes())
+    if id == 0 { return }
+    let copy = newRibbon()
+    std.web.Ref.from_id<Ribbon>(id).edit { r =>
+        copy.width.CopyFrom(r.width)
+        copy.colors.SetKeys(r.colors.colorKeys().view_of(), r.colors.alphaKeys().view_of())
+        copy.colors.setMode(r.colors.mode())
+        copy.multiplier = r.multiplier
+        copy.points = r.points.clone()
+        copy.loops = r.loops
+        copy.worldSpace = r.worldSpace
+        copy.caps = r.caps
+        copy.corners = r.corners
+        copy.alignment = r.alignment
+        copy.mode = r.mode
+        copy.textureScale = r.textureScale
+        copy.lighting = r.lighting
+        copy.shadowBias = r.shadowBias
+        copy.linear = r.linear
+        copy.born = r.born.clone()
+        copy.shown = r.shown.clone()
+        copy.lifetime = r.lifetime
+        copy.spacing = r.spacing
+        copy.autodestruct = r.autodestruct
+        copy.emitting = r.emitting
+    }
+    std.web.store<u64>(to + bindingBytes(), std.web.Ref.new(move copy).id())
+}
+fn newRibbon() -> Ribbon {
+    let width = AnimationCurve.new()
+    let _ = width.AddKey__Keyframe(Keyframe.new(0.0f32, 1.0f32))
+    Ribbon { width, colors: Gradient.new() }
+}
+fn ribbon(id: u64) -> std.web.Ref<Ribbon> {
+    let at = componentData(Component { id }) + bindingBytes()
+    let state = std.web.load<u64>(at)
+    if state != 0 { return std.web.Ref.from_id<Ribbon>(state) }
+    let r = newRibbon()
+    if (Component { id }).isType(69) { r.points = Vec.filled(2, Vector3 {}) }
+    let made = std.web.Ref.new(move r)
+    std.web.store<u64>(at, made.id())
+    made
+}
+fn ribbonChange(id: u64, work: (mut Ribbon) -> ()) {
+    ribbon(id).edit { r =>
+        work(mut r)
+        r.version += 1
+    }
+}
+
+fn copyGradient(to: Gradient, from: Gradient) {
+    to.SetKeys(from.colorKeys().view_of(), from.alphaKeys().view_of())
+    to.setMode(from.mode())
+}
+fn byte(v: f32) -> f32 { unorm(v).to_f32() / 255.0f32 }
+// startWidth and endWidth are the first and the last key of the curve. A constant curve gets its second key at 1.
+fn setEndKey(curve: AnimationCurve, value: f32, end: bool) {
+    let n = curve.length()
+    if n == 0 {
+        let _ = curve.AddKey__Keyframe(Keyframe.new(if end { 1.0f32 } else { 0.0f32 }, value))
+    } else if end && n == 1 {
+        let _ = curve.AddKey__Keyframe(Keyframe.new(1.0f32, value))
+    } else {
+        let at = if end { n - 1 } else { 0i32 }
+        let key = curve.get_Item(at)
+        key.value = value
+        let _ = curve.MoveKey(at, key)
+    }
+}
+fn setEndColorKey(gradient: Gradient, value: Color, end: bool) {
+    let colors = gradient.colorKeys()
+    let alphas = gradient.alphaKeys()
+    let c = if end { colors.len() - 1 } else { 0u64 }
+    let a = if end { alphas.len() - 1 } else { 0u64 }
+    // Unity keeps these two colors as bytes.
+    let q = Color { r: byte(value.r), g: byte(value.g), b: byte(value.b), a: byte(value.a) }
+    colors[c].color = q
+    alphas[a].alpha = q.a
+    gradient.SetKeys(colors.view_of(), alphas.view_of())
+}
+
+// LineRenderer
+pub fn LineRenderer.positionCount(l: LineRenderer) -> i32 { ribbon(l.id).edit { r => r.points.len().to_i32() } }
+pub fn LineRenderer.setPositionCount(l: LineRenderer, value: i32) {
+    let n = std.num.max(value, 0i32).to_u64()
+    ribbonChange(l.id) { r =>
+        r.points.truncate(n)
+        while r.points.len() < n { r.points.push(Vector3 {}) }
+    }
+}
+pub fn LineRenderer.loop(l: LineRenderer) -> bool { ribbon(l.id).edit { r => r.loops } }
+pub fn LineRenderer.setLoop(l: LineRenderer, value: bool) { ribbonChange(l.id) { r => r.loops = value } }
+pub fn LineRenderer.useWorldSpace(l: LineRenderer) -> bool { ribbon(l.id).edit { r => r.worldSpace } }
+pub fn LineRenderer.setUseWorldSpace(l: LineRenderer, value: bool) { ribbonChange(l.id) { r => r.worldSpace = value } }
+pub fn LineRenderer.Simplify(l: LineRenderer, tolerance: f32) {
+    ribbonChange(l.id) { r =>
+        let kept: Vec<Vector3> = []
+        LineUtility.Simplify__Vector3List_Vector3List(r.points.view_of(), tolerance, mut kept)
+        r.points = move kept
+    }
+}
+pub fn LineRenderer.widthMultiplier(l: LineRenderer) -> f32 { ribbon(l.id).edit { r => r.multiplier } }
+pub fn LineRenderer.setWidthMultiplier(l: LineRenderer, value: f32) { ribbonChange(l.id) { r => r.multiplier = value } }
+pub fn LineRenderer.numCapVertices(l: LineRenderer) -> i32 { ribbon(l.id).edit { r => r.caps } }
+pub fn LineRenderer.setNumCapVertices(l: LineRenderer, value: i32) { ribbonChange(l.id) { r => r.caps = std.num.max(value, 0i32) } }
+pub fn LineRenderer.numCornerVertices(l: LineRenderer) -> i32 { ribbon(l.id).edit { r => r.corners } }
+pub fn LineRenderer.setNumCornerVertices(l: LineRenderer, value: i32) { ribbonChange(l.id) { r => r.corners = std.num.max(value, 0i32) } }
+pub fn LineRenderer.alignment(l: LineRenderer) -> LineAlignment { ribbon(l.id).edit { r => r.alignment } }
+pub fn LineRenderer.setAlignment(l: LineRenderer, value: LineAlignment) { ribbonChange(l.id) { r => r.alignment = value } }
+pub fn LineRenderer.textureMode(l: LineRenderer) -> LineTextureMode { ribbon(l.id).edit { r => r.mode } }
+pub fn LineRenderer.setTextureMode(l: LineRenderer, value: LineTextureMode) { ribbonChange(l.id) { r => r.mode = value } }
+pub fn LineRenderer.textureScale(l: LineRenderer) -> Vector2 { ribbon(l.id).edit { r => r.textureScale } }
+pub fn LineRenderer.setTextureScale(l: LineRenderer, value: Vector2) { ribbonChange(l.id) { r => r.textureScale = value } }
+pub fn LineRenderer.generateLightingData(l: LineRenderer) -> bool { ribbon(l.id).edit { r => r.lighting } }
+pub fn LineRenderer.setGenerateLightingData(l: LineRenderer, value: bool) { ribbonChange(l.id) { r => r.lighting = value } }
+pub fn LineRenderer.shadowBias(l: LineRenderer) -> f32 { ribbon(l.id).edit { r => r.shadowBias } }
+pub fn LineRenderer.setShadowBias(l: LineRenderer, value: f32) { ribbonChange(l.id) { r => r.shadowBias = value } }
+pub fn LineRenderer.applyActiveColorSpace(l: LineRenderer) -> bool { ribbon(l.id).edit { r => r.linear } }
+pub fn LineRenderer.setApplyActiveColorSpace(l: LineRenderer, value: bool) { ribbonChange(l.id) { r => r.linear = value } }
+pub fn LineRenderer.widthCurve(l: LineRenderer) -> AnimationCurve {
+    let out = AnimationCurve.new()
+    ribbon(l.id).edit { r => out.CopyFrom(r.width) }
+    out
+}
+pub fn LineRenderer.setWidthCurve(l: LineRenderer, value: AnimationCurve) { ribbonChange(l.id) { r => r.width.CopyFrom(value) } }
+pub fn LineRenderer.colorGradient(l: LineRenderer) -> Gradient {
+    let out = Gradient.new()
+    ribbon(l.id).edit { r => copyGradient(out, r.colors) }
+    out
+}
+pub fn LineRenderer.setColorGradient(l: LineRenderer, value: Gradient) { ribbonChange(l.id) { r => copyGradient(r.colors, value) } }
+pub fn LineRenderer.startWidth(l: LineRenderer) -> f32 { ribbon(l.id).edit { r => r.width.Evaluate(0.0f32) * r.multiplier } }
+pub fn LineRenderer.endWidth(l: LineRenderer) -> f32 { ribbon(l.id).edit { r => r.width.Evaluate(1.0f32) * r.multiplier } }
+pub fn LineRenderer.setStartWidth(l: LineRenderer, value: f32) { ribbonChange(l.id) { r => setEndKey(r.width, value / r.multiplier, false) } }
+pub fn LineRenderer.setEndWidth(l: LineRenderer, value: f32) { ribbonChange(l.id) { r => setEndKey(r.width, value / r.multiplier, true) } }
+pub fn LineRenderer.startColor(l: LineRenderer) -> Color { ribbon(l.id).edit { r => r.colors.Evaluate(0.0f32) } }
+pub fn LineRenderer.endColor(l: LineRenderer) -> Color { ribbon(l.id).edit { r => r.colors.Evaluate(1.0f32) } }
+pub fn LineRenderer.setStartColor(l: LineRenderer, value: Color) { ribbonChange(l.id) { r => setEndColorKey(r.colors, value, false) } }
+pub fn LineRenderer.setEndColor(l: LineRenderer, value: Color) { ribbonChange(l.id) { r => setEndColorKey(r.colors, value, true) } }
+pub fn LineRenderer.BakeMesh(l: LineRenderer, mesh: Mesh, useTransform: bool = false) { l.BakeMesh__Camera(mesh, Camera.main(), useTransform) }
+pub fn LineRenderer.BakeMesh__Camera(l: LineRenderer, mesh: Mesh, camera: Camera, useTransform: bool = false) {
+    ribbonBake(l.id, mesh, camera, true, useTransform)
+}
+pub fn LineRenderer.GetPosition(l: LineRenderer, index: i32) -> Vector3 {
+    ribbon(l.id).edit { r => if index >= 0 && index.to_u64() < r.points.len() { r.points[index.to_u64()] } else { Vector3 {} } }
+}
+pub fn LineRenderer.GetPositions(l: LineRenderer, mut positions: [Vector3]) -> i32 {
+    ribbon(l.id).edit { r =>
+        let n = std.num.min(r.points.len(), positions.len)
+        for i: u64 in 0..n { positions[i] = r.points[i] }
+        n.to_i32()
+    }
+}
+pub fn LineRenderer.SetPosition(l: LineRenderer, index: i32, position: Vector3) {
+    ribbonChange(l.id) { r => if index >= 0 && index.to_u64() < r.points.len() { r.points[index.to_u64()] = position } }
+}
+pub fn LineRenderer.SetPositions(l: LineRenderer, positions: [Vector3]) {
+    ribbonChange(l.id) { r => for i: u64 in 0..std.num.min(r.points.len(), positions.len) { r.points[i] = positions[i] } }
+}
+
+// TrailRenderer
+pub fn TrailRenderer.positionCount(l: TrailRenderer) -> i32 { ribbon(l.id).edit { r => r.points.len().to_i32() } }
+pub fn TrailRenderer.time(l: TrailRenderer) -> f32 { ribbon(l.id).edit { r => r.lifetime } }
+pub fn TrailRenderer.setTime(l: TrailRenderer, value: f32) { ribbonChange(l.id) { r => r.lifetime = value } }
+pub fn TrailRenderer.minVertexDistance(l: TrailRenderer) -> f32 { ribbon(l.id).edit { r => r.spacing } }
+pub fn TrailRenderer.setMinVertexDistance(l: TrailRenderer, value: f32) { ribbonChange(l.id) { r => r.spacing = value } }
+pub fn TrailRenderer.autodestruct(l: TrailRenderer) -> bool { ribbon(l.id).edit { r => r.autodestruct } }
+pub fn TrailRenderer.setAutodestruct(l: TrailRenderer, value: bool) { ribbonChange(l.id) { r => r.autodestruct = value } }
+pub fn TrailRenderer.emitting(l: TrailRenderer) -> bool { ribbon(l.id).edit { r => r.emitting } }
+pub fn TrailRenderer.setEmitting(l: TrailRenderer, value: bool) { ribbonChange(l.id) { r => r.emitting = value } }
+pub fn TrailRenderer.GetVisiblePositions(l: TrailRenderer, mut positions: [Vector3]) -> i32 { l.GetPositions(mut positions) }
+pub fn TrailRenderer.AddPosition(l: TrailRenderer, position: Vector3) {
+    let now = Time.timeAsDouble()
+    ribbonChange(l.id) { r => addPoint(mut r, position, now) }
+}
+pub fn TrailRenderer.AddPositions(l: TrailRenderer, positions: [Vector3]) {
+    for i: u64 in 0..positions.len { l.AddPosition(positions[i]) }
+}
+pub fn TrailRenderer.Clear(l: TrailRenderer) {
+    ribbonChange(l.id) { r =>
+        r.points.truncate(0)
+        r.born.truncate(0)
+        r.shown.truncate(0)
+        r.started = false
+    }
+}
+fn addPoint(mut r: Ribbon, position: Vector3, now: f64) {
+    r.points.push(position)
+    r.born.push(now)
+    r.shown.push(r.emitting)
+}
+// After LateUpdate: each trail takes the new position of its object and drops the points that are too old.
+fn trailFrame() {
+    if stateRoot(8) == 0 { return }
+    let now = Time.timeAsDouble()
+    for i: u64 in 0..componentCount(101) {
+        let part = componentAt(101, i)
+        let g = part.gameObject()
+        if !g.activeInHierarchy() { continue }
+        let at = g.transform().position()
+        let finished = false
+        ribbon(part.id).edit { r =>
+            let count = r.points.len()
+            if !r.started {
+                r.started = true
+                r.origin = at
+            } else {
+                let from = if count == 0 { r.origin } else { r.points[count - 1] }
+                let d = minus(at, from)
+                if dot(d, d) > r.spacing * r.spacing {
+                    if count == 0 { addPoint(mut r, r.origin, now) }
+                    addPoint(mut r, at, now)
+                }
+            }
+            // Ages count to the next frame. Of the points that are too old, Unity keeps the newest: the strip ends on
+            // the way to it. When the newest point of all is too old, the trail is empty.
+            let n = r.points.len()
+            let next = now + Time.deltaTime().to_f64()
+            let expired: u64 = 0
+            while expired < n && next - r.born[expired] > r.lifetime.to_f64() + 1.0e-6 { expired += 1 }
+            let old = if expired == n { n } else if expired > 0 { expired - 1 } else { 0u64 }
+            if old > 0 {
+                for k: u64 in 0..n - old {
+                    r.points[k] = r.points[k + old]
+                    r.born[k] = r.born[k + old]
+                    r.shown[k] = r.shown[k + old]
+                }
+                r.points.truncate(n - old)
+                r.born.truncate(n - old)
+                r.shown.truncate(n - old)
+                if r.points.len() == 0 {
+                    r.origin = at
+                    finished = r.autodestruct
+                }
+            }
+            // A tail on the way to an old point moves each frame.
+            if old > 0 || expired > 0 || count != r.points.len() { r.version += 1 }
+        }
+        if finished { Object.Destroy(Object { id: g.id }) }
+    }
+}
+pub fn TrailRenderer.widthMultiplier(l: TrailRenderer) -> f32 { ribbon(l.id).edit { r => r.multiplier } }
+pub fn TrailRenderer.setWidthMultiplier(l: TrailRenderer, value: f32) { ribbonChange(l.id) { r => r.multiplier = value } }
+pub fn TrailRenderer.numCapVertices(l: TrailRenderer) -> i32 { ribbon(l.id).edit { r => r.caps } }
+pub fn TrailRenderer.setNumCapVertices(l: TrailRenderer, value: i32) { ribbonChange(l.id) { r => r.caps = std.num.max(value, 0i32) } }
+pub fn TrailRenderer.numCornerVertices(l: TrailRenderer) -> i32 { ribbon(l.id).edit { r => r.corners } }
+pub fn TrailRenderer.setNumCornerVertices(l: TrailRenderer, value: i32) { ribbonChange(l.id) { r => r.corners = std.num.max(value, 0i32) } }
+pub fn TrailRenderer.alignment(l: TrailRenderer) -> LineAlignment { ribbon(l.id).edit { r => r.alignment } }
+pub fn TrailRenderer.setAlignment(l: TrailRenderer, value: LineAlignment) { ribbonChange(l.id) { r => r.alignment = value } }
+pub fn TrailRenderer.textureMode(l: TrailRenderer) -> LineTextureMode { ribbon(l.id).edit { r => r.mode } }
+pub fn TrailRenderer.setTextureMode(l: TrailRenderer, value: LineTextureMode) { ribbonChange(l.id) { r => r.mode = value } }
+pub fn TrailRenderer.textureScale(l: TrailRenderer) -> Vector2 { ribbon(l.id).edit { r => r.textureScale } }
+pub fn TrailRenderer.setTextureScale(l: TrailRenderer, value: Vector2) { ribbonChange(l.id) { r => r.textureScale = value } }
+pub fn TrailRenderer.generateLightingData(l: TrailRenderer) -> bool { ribbon(l.id).edit { r => r.lighting } }
+pub fn TrailRenderer.setGenerateLightingData(l: TrailRenderer, value: bool) { ribbonChange(l.id) { r => r.lighting = value } }
+pub fn TrailRenderer.shadowBias(l: TrailRenderer) -> f32 { ribbon(l.id).edit { r => r.shadowBias } }
+pub fn TrailRenderer.setShadowBias(l: TrailRenderer, value: f32) { ribbonChange(l.id) { r => r.shadowBias = value } }
+pub fn TrailRenderer.applyActiveColorSpace(l: TrailRenderer) -> bool { ribbon(l.id).edit { r => r.linear } }
+pub fn TrailRenderer.setApplyActiveColorSpace(l: TrailRenderer, value: bool) { ribbonChange(l.id) { r => r.linear = value } }
+pub fn TrailRenderer.widthCurve(l: TrailRenderer) -> AnimationCurve {
+    let out = AnimationCurve.new()
+    ribbon(l.id).edit { r => out.CopyFrom(r.width) }
+    out
+}
+pub fn TrailRenderer.setWidthCurve(l: TrailRenderer, value: AnimationCurve) { ribbonChange(l.id) { r => r.width.CopyFrom(value) } }
+pub fn TrailRenderer.colorGradient(l: TrailRenderer) -> Gradient {
+    let out = Gradient.new()
+    ribbon(l.id).edit { r => copyGradient(out, r.colors) }
+    out
+}
+pub fn TrailRenderer.setColorGradient(l: TrailRenderer, value: Gradient) { ribbonChange(l.id) { r => copyGradient(r.colors, value) } }
+pub fn TrailRenderer.startWidth(l: TrailRenderer) -> f32 { ribbon(l.id).edit { r => r.width.Evaluate(0.0f32) * r.multiplier } }
+pub fn TrailRenderer.endWidth(l: TrailRenderer) -> f32 { ribbon(l.id).edit { r => r.width.Evaluate(1.0f32) * r.multiplier } }
+pub fn TrailRenderer.setStartWidth(l: TrailRenderer, value: f32) { ribbonChange(l.id) { r => setEndKey(r.width, value / r.multiplier, false) } }
+pub fn TrailRenderer.setEndWidth(l: TrailRenderer, value: f32) { ribbonChange(l.id) { r => setEndKey(r.width, value / r.multiplier, true) } }
+pub fn TrailRenderer.startColor(l: TrailRenderer) -> Color { ribbon(l.id).edit { r => r.colors.Evaluate(0.0f32) } }
+pub fn TrailRenderer.endColor(l: TrailRenderer) -> Color { ribbon(l.id).edit { r => r.colors.Evaluate(1.0f32) } }
+pub fn TrailRenderer.setStartColor(l: TrailRenderer, value: Color) { ribbonChange(l.id) { r => setEndColorKey(r.colors, value, false) } }
+pub fn TrailRenderer.setEndColor(l: TrailRenderer, value: Color) { ribbonChange(l.id) { r => setEndColorKey(r.colors, value, true) } }
+pub fn TrailRenderer.BakeMesh(l: TrailRenderer, mesh: Mesh, useTransform: bool = false) { l.BakeMesh__Camera(mesh, Camera.main(), useTransform) }
+pub fn TrailRenderer.BakeMesh__Camera(l: TrailRenderer, mesh: Mesh, camera: Camera, useTransform: bool = false) {
+    ribbonBake(l.id, mesh, camera, true, useTransform)
+}
+pub fn TrailRenderer.GetPosition(l: TrailRenderer, index: i32) -> Vector3 {
+    ribbon(l.id).edit { r => if index >= 0 && index.to_u64() < r.points.len() { r.points[index.to_u64()] } else { Vector3 {} } }
+}
+pub fn TrailRenderer.GetPositions(l: TrailRenderer, mut positions: [Vector3]) -> i32 {
+    ribbon(l.id).edit { r =>
+        let n = std.num.min(r.points.len(), positions.len)
+        for i: u64 in 0..n { positions[i] = r.points[i] }
+        n.to_i32()
+    }
+}
+pub fn TrailRenderer.SetPosition(l: TrailRenderer, index: i32, position: Vector3) {
+    ribbonChange(l.id) { r => if index >= 0 && index.to_u64() < r.points.len() { r.points[index.to_u64()] = position } }
+}
+pub fn TrailRenderer.SetPositions(l: TrailRenderer, positions: [Vector3]) {
+    ribbonChange(l.id) { r => for i: u64 in 0..std.num.min(r.points.len(), positions.len) { r.points[i] = positions[i] } }
+}

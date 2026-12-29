@@ -1,0 +1,137 @@
+// Bone weights, bind poses and blend shapes. PRD-011 animates them.
+namespace UnityEngine
+
+fn boneWeightList(s: MeshState) -> Vec<BoneWeight> {
+    let out: Vec<BoneWeight> = []
+    let at: u64 = 0
+    for v: u64 in 0..s.perVertex.len() {
+        let w = [BoneWeight1 {}; 4]
+        for i: u64 in 0..s.perVertex[v].to_u64() {
+            if i < 4 { w[i] = s.weights[at] }
+            at += 1
+        }
+        out.push(BoneWeight {
+            weight0: w[0].weight, weight1: w[1].weight, weight2: w[2].weight, weight3: w[3].weight
+            boneIndex0: w[0].boneIndex, boneIndex1: w[1].boneIndex, boneIndex2: w[2].boneIndex, boneIndex3: w[3].boneIndex
+        })
+    }
+    out
+}
+pub fn Mesh.boneWeights(mesh: Mesh) -> Vec<BoneWeight> { mesh.read { s => boneWeightList(s) } }
+// Keeps the order and drops the zero weights.
+pub fn Mesh.setBoneWeights(mesh: Mesh, value: [BoneWeight]) {
+    meshState(mesh.id).edit { s =>
+        if value.len != 0 && value.len != s.vertices {
+            Debug.LogError("Mesh.boneWeights is out of bounds. The supplied array needs to be the same size as the Mesh.vertices array.")
+            return
+        }
+        s.perVertex.truncate(0)
+        s.weights.truncate(0)
+        for v: u64 in 0..value.len {
+            let w = value[v]
+            let count: u8 = 0
+            for part in [BoneWeight1 { weight: w.weight0, boneIndex: w.boneIndex0 }, BoneWeight1 { weight: w.weight1, boneIndex: w.boneIndex1 },
+                BoneWeight1 { weight: w.weight2, boneIndex: w.boneIndex2 }, BoneWeight1 { weight: w.weight3, boneIndex: w.boneIndex3 }] {
+                if part.weight != 0.0f32 {
+                    s.weights.push(part)
+                    count += 1
+                }
+            }
+            s.perVertex.push(count)
+        }
+    }
+}
+pub fn Mesh.GetBoneWeights(mesh: Mesh, mut boneWeights: Vec<BoneWeight>) {
+    boneWeights.truncate(0)
+    for w in mesh.boneWeights() { boneWeights.push(w) }
+}
+pub fn Mesh.GetAllBoneWeights(mesh: Mesh) -> Vec<BoneWeight1> { mesh.read { s => s.weights.clone() } }
+pub fn Mesh.GetBonesPerVertex(mesh: Mesh) -> Vec<u8> { mesh.read { s => s.perVertex.clone() } }
+pub fn Mesh.SetBoneWeights(mesh: Mesh, bonesPerVertex: [u8], weights: [BoneWeight1]) {
+    meshState(mesh.id).edit { s =>
+        let total: u64 = 0
+        for i: u64 in 0..bonesPerVertex.len { total += bonesPerVertex[i].to_u64() }
+        if bonesPerVertex.len != s.vertices || total != weights.len {
+            Debug.LogError("The bone weight arrays do not match the vertex count.")
+            return
+        }
+        s.perVertex.truncate(0)
+        s.weights.truncate(0)
+        for i: u64 in 0..bonesPerVertex.len { s.perVertex.push(bonesPerVertex[i]) }
+        for i: u64 in 0..weights.len { s.weights.push(weights[i]) }
+    }
+}
+pub fn Mesh.skinWeightBufferLayout(mesh: Mesh) -> SkinWeights { mesh.read { s => if s.weights.len() == 0 { SkinWeights.None } else { SkinWeights.FourBones } } }
+
+pub fn Mesh.bindposes(mesh: Mesh) -> Vec<Matrix4x4> { mesh.read { s => s.bindposes.clone() } }
+pub fn Mesh.setBindposes(mesh: Mesh, value: [Matrix4x4]) {
+    meshState(mesh.id).edit { s =>
+        s.bindposes.truncate(0)
+        for i: u64 in 0..value.len { s.bindposes.push(value[i]) }
+    }
+}
+pub fn Mesh.SetBindposes(mesh: Mesh, poses: [Matrix4x4]) { mesh.setBindposes(poses) }
+pub fn Mesh.bindposeCount(mesh: Mesh) -> i32 { mesh.read { s => s.bindposes.len().to_i32() } }
+pub fn Mesh.GetBindposes(mesh: Mesh) -> Vec<Matrix4x4> { mesh.bindposes() }
+pub fn Mesh.GetBindposes__Matrix4x4List(mesh: Mesh, mut bindposes: Vec<Matrix4x4>) {
+    bindposes.truncate(0)
+    for m in mesh.bindposes() { bindposes.push(m) }
+}
+
+fn deltas(s: MeshState, values: [Vector3]) -> Vec<Vector3> {
+    let out: Vec<Vector3> = Vec.filled(s.vertices, Vector3 {})
+    for i: u64 in 0..std.num.min(values.len, s.vertices) { out[i] = values[i] }
+    out
+}
+fn shapeIndex(s: MeshState, name: str) -> i32 {
+    for i: u64 in 0..s.shapes.len() { if s.shapes[i].name == name { return i.to_i32() } }
+    -1
+}
+fn hasShape(s: MeshState, shape: i32) -> bool {
+    if shape >= 0 && shape.to_u64() < s.shapes.len() { return true }
+    Debug.LogError("Blend shape index is out of range.")
+    false
+}
+pub fn Mesh.blendShapeCount(mesh: Mesh) -> i32 { mesh.read { s => s.shapes.len().to_i32() } }
+// Missing normals and tangents are zero. A frame with a known name goes to that shape.
+pub fn Mesh.AddBlendShapeFrame(mesh: Mesh, shapeName: str, frameWeight: f32, deltaVertices: [Vector3], deltaNormals: [Vector3], deltaTangents: [Vector3]) {
+    meshState(mesh.id).edit { s =>
+        if deltaVertices.len != s.vertices {
+            Debug.LogError("Mesh.AddBlendShapeFrame needs one delta vertex for each vertex.")
+            return
+        }
+        let at = shapeIndex(s, shapeName)
+        if at < 0 {
+            s.shapes.push(MeshBlendShape { name: shapeName.clone(), frames: Vec.new() })
+            at = s.shapes.len().to_i32() - 1
+        }
+        let frame = MeshBlendFrame { weight: frameWeight, vertices: deltas(s, deltaVertices), normals: deltas(s, deltaNormals), tangents: deltas(s, deltaTangents) }
+        s.shapes[at.to_u64()].frames.push(move frame)
+    }
+}
+pub fn Mesh.ClearBlendShapes(mesh: Mesh) { meshState(mesh.id).edit { s => s.shapes.truncate(0) } }
+pub fn Mesh.GetBlendShapeName(mesh: Mesh, shapeIndex: i32) -> str { mesh.read { s => if hasShape(s, shapeIndex) { s.shapes[shapeIndex.to_u64()].name.clone() } else { "" } } }
+pub fn Mesh.GetBlendShapeIndex(mesh: Mesh, blendShapeName: str) -> i32 { mesh.read { s => shapeIndex(s, blendShapeName) } }
+pub fn Mesh.GetBlendShapeFrameCount(mesh: Mesh, shapeIndex: i32) -> i32 { mesh.read { s => if hasShape(s, shapeIndex) { s.shapes[shapeIndex.to_u64()].frames.len().to_i32() } else { 0i32 } } }
+fn hasFrame(s: MeshState, shape: i32, frame: i32) -> bool {
+    hasShape(s, shape) && frame >= 0 && frame.to_u64() < s.shapes[shape.to_u64()].frames.len()
+}
+pub fn Mesh.GetBlendShapeFrameWeight(mesh: Mesh, shapeIndex: i32, frameIndex: i32) -> f32 {
+    mesh.read { s => if hasFrame(s, shapeIndex, frameIndex) { s.shapes[shapeIndex.to_u64()].frames[frameIndex.to_u64()].weight } else { 0.0f32 } }
+}
+pub fn Mesh.GetBlendShapeFrameVertices(mesh: Mesh, shapeIndex: i32, frameIndex: i32, mut deltaVertices: [Vector3], mut deltaNormals: [Vector3], mut deltaTangents: [Vector3]) {
+    mesh.read { s =>
+        if !hasFrame(s, shapeIndex, frameIndex) { return }
+        if deltaVertices.len != s.vertices {
+            Debug.LogError("The delta arrays need one element for each vertex.")
+            return
+        }
+        let shape = shapeIndex.to_u64()
+        let frame = frameIndex.to_u64()
+        for i: u64 in 0..s.vertices {
+            deltaVertices[i] = s.shapes[shape].frames[frame].vertices[i]
+            if i < deltaNormals.len { deltaNormals[i] = s.shapes[shape].frames[frame].normals[i] }
+            if i < deltaTangents.len { deltaTangents[i] = s.shapes[shape].frames[frame].tangents[i] }
+        }
+    }
+}

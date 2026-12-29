@@ -1,0 +1,64 @@
+// UnityEngine.MeshFilter, and the drawn node of a GameObject with a MeshRenderer.
+namespace UnityEngine
+
+@derive(Copy) pub struct MeshFilter { id: u64 = 0 }
+// `instance` is the mesh that `mesh` made for the component `owner`.
+@derive(Copy) struct MeshFilterData { mesh: Mesh, owner: u64 = 0, instance: u64 = 0 }
+
+fn MeshFilter.data(f: MeshFilter) -> MeshFilterData { std.web.load<MeshFilterData>(componentData(Component { id: f.id })) }
+fn MeshFilter.store(f: MeshFilter, data: MeshFilterData) {
+    std.web.store<MeshFilterData>(componentData(Component { id: f.id }), data)
+    meshShow(Component { id: f.id }.gameObject())
+}
+
+pub fn MeshFilter.sharedMesh(f: MeshFilter) -> Mesh {
+    let mesh = f.data().mesh
+    if mesh.id == 0 { Mesh { id: 0 } } else { mesh }
+}
+pub fn MeshFilter.setSharedMesh(f: MeshFilter, value: Mesh) {
+    f.store(MeshFilterData { mesh: value })
+}
+// A mesh of this component alone: the first read copies a shared mesh, or makes one.
+pub fn MeshFilter.mesh(f: MeshFilter) -> Mesh {
+    let data = f.data()
+    if data.owner == f.id && data.instance != 0 && data.instance == data.mesh.id { return data.mesh }
+    let made = Mesh.new()
+    if data.mesh.id != 0 {
+        meshState(made.id).edit { to => meshState(data.mesh.id).edit { from => cloneState(mut to, from) } }
+        made.setName("${data.mesh.name()} Instance")
+        made.change { s => CHANGED_ALL }
+    }
+    f.store(MeshFilterData { mesh: made, owner: f.id, instance: made.id })
+    made
+}
+pub fn MeshFilter.setMesh(f: MeshFilter, value: Mesh) { f.setSharedMesh(value) }
+
+// Draws the mesh of the MeshFilter with the material of the MeshRenderer. The node takes a new geometry by replacement.
+fn meshShow(g: GameObject) {
+    let renderer = g.GetComponent(72)
+    if renderer.id == 0 { return }
+    let binding = Renderer { id: renderer.id }.binding()
+    if binding.shared.id == 0 { return }
+    let filter = g.GetComponent(71)
+    let mesh = if filter.id == 0 { Mesh { id: 0 } } else { MeshFilter { id: filter.id }.sharedMesh() }
+    let geometry = if mesh.id == 0 { emptyGeometry() } else { mesh.geometry }
+    let node = binding.shared.row().node
+    let order = renderOrder(binding.shared, binding.sorting)
+    world().edit { w =>
+        let row = poseIndex(w, g.id)
+        if w.poses[row].mesh is .Some(old) {
+            if old.geometry().id == geometry.id { return }
+            old.removeFromParent()
+        }
+        let drawn = three.Mesh.new(geometry, .Some(node))
+        drawn.setRenderOrder(order)
+        drawn.setMatrixAutoUpdate(false)
+        drawn.setMatrixWorldAutoUpdate(false)
+        attachMesh(mut w, g.id, drawn)
+    }
+}
+fn emptyGeometry() -> three.BufferGeometry {
+    let g = three.BufferGeometry.new()
+    let _ = g.setAttribute("position", three.Float32BufferAttribute.new(Vec.new(), 3.0))
+    g
+}

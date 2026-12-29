@@ -7,27 +7,6 @@ fn renderMatrix(m:PackedMatrix) -> three.Matrix4 {
     for i in [2u64,6u64,8u64,9u64,14u64] { n.elements[i]= -n.elements[i] }
     n
 }
-fn primitiveMesh(type:PrimitiveType) -> Mesh {
-    let index=match type { .Sphere=>0u64,.Capsule=>1u64,.Cylinder=>2u64,.Cube=>3u64,.Plane=>4u64,.Quad=>5u64 }
-    let cached=renderState().edit { s => s.primitives[index] }
-    if cached.id!=0 { return cached }
-    let geo=match type {
-        .Sphere => three.SphereGeometry.new(0.5),
-        .Capsule => three.CapsuleGeometry.new(0.5,1.0),
-        .Cylinder => three.CylinderGeometry.new(0.5,0.5,2.0),
-        .Cube => three.BoxGeometry.new(),
-        .Plane => three.PlaneGeometry.new(10.0,10.0).rotateX(-1.5707963267948966),
-        .Quad => three.PlaneGeometry.new()
-    }
-    let size=match type {
-        .Plane=>vec(10.0,0.0,10.0),.Quad=>vec(1.0,1.0,0.0),
-        .Cylinder=>vec(1.0,2.0,1.0),.Capsule=>vec(1.0,2.0,1.0),
-        _=>Vector3.one()
-    }
-    let asset=Mesh { id:index+1,geometry:geo,bounds:Bounds.new(Vector3 {},size) }
-    renderState().edit { s => s.primitives[index]=asset }
-    asset
-}
 pub fn GameObject.CreatePrimitive(type:PrimitiveType) -> GameObject {
     let name="$type"
     let g=GameObject.new(name[14..name.len()].clone())

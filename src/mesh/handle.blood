@@ -1,6 +1,13 @@
 namespace UnityEngine
+// `bounds` is the value at construction. Mesh.bounds(mesh) reads the current one.
 @derive(Copy) pub struct Mesh {
     id:u64=0
-    geometry:three.BufferGeometry=three.BufferGeometry.new()
-    bounds:Bounds=Bounds {}
+    priv geometry:three.BufferGeometry=three.BufferGeometry.new()
+    priv bounds:Bounds=Bounds {}
 }
+// A mesh is an asset, not an object of the world: `Object.op_Equality` would call each one destroyed.
+pub fn Mesh.op_Equality(x:Mesh,y:Mesh) -> bool { x.id==y.id }
+pub fn Mesh.op_Inequality(x:Mesh,y:Mesh) -> bool { x.id!=y.id }
+pub fn Mesh.op_Implicit(exists:Mesh) -> bool { exists.id!=0 }
+// `null` in app code: `Mesh { id: 0 }` is sealed by the private fields.
+pub fn Mesh.none() -> Mesh { Mesh { id:0 } }

@@ -161,7 +161,8 @@ pub fn GameObject.new(name:str="New Game Object") -> GameObject {
 }
 pub fn GameObject.AddComponent(g:GameObject,componentType:u64) -> Component {
     assert componentType>1
-    if componentType==36 || componentType==72 { let _=renderState() }
+    if componentType==36 || componentType==71 || componentType==72 { let _=renderState() }
+    if componentType==69 || componentType==101 { ribbonColumns() }
     if componentType==67 || componentType==82 || componentType==88 { let _=lightState() }
     let part=world().edit { w =>
         let i=checked(w,g.id)

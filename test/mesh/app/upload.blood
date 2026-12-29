@@ -1,0 +1,28 @@
+// AC-5: one change of a mesh with 100,000 vertices, for the allocation count of test/mesh.mjs.
+namespace game
+
+pub struct Waves { mesh: Mesh, points: Vec<Vector3>, frame: u64 = 0 }
+
+fn waves() -> std.web.Ref<Waves> { std.web.Ref.from_id<Waves>(std.web.load<u64>(UnityEngine.stateRoot(29))) }
+
+@export("big") pub fn big() {
+    let mesh = Mesh.new()
+    let points: Vec<Vector3> = []
+    for i in 0..100000i32 { points.push(Vector3.new((i % 500).to_f32(), (i / 500).to_f32(), 0.0f32)) }
+    mesh.vertices = points
+    let triangles: Vec<i32> = []
+    for i in 0..99500i32 { if i % 500 != 499 { triangles.push(i); triangles.push(i + 500); triangles.push(i + 1) } }
+    mesh.triangles = triangles
+    let at = std.web.cells<u64>(1)
+    std.web.store<u64>(at, std.web.Ref.new(Waves { mesh, points }).id())
+    UnityEngine.setStateRoot(29, at)
+}
+@export("change") pub fn change() -> f32 {
+    waves().edit { s =>
+        s.frame += 1
+        let height = (s.frame % 2).to_f32()
+        for i: u64 in 0..s.points.len() { s.points[i].z = height }
+        s.mesh.vertices = s.points
+        height
+    }
+}

@@ -1,0 +1,58 @@
+// The values of one Write of the Unity cases, as numbers: an array is its length and its elements.
+namespace game
+
+const ROOM: u64 = 400000
+// A root of the engine that no part uses: the count, then the values.
+fn out() -> u64 {
+    if UnityEngine.stateRoot(31) == 0 {
+        let at = std.web.cells<f64>(ROOM)
+        std.web.store<f64>(at, 0.0)
+        UnityEngine.setStateRoot(31, at)
+    }
+    UnityEngine.stateRoot(31) + 8
+}
+fn n(v: f64) {
+    let base = out()
+    let count = std.web.load<f64>(base - 8).to_u64()
+    assert count + 2 < ROOM
+    std.web.store<f64>(base + count * 8, v)
+    std.web.store<f64>(base - 8, (count + 1).to_f64())
+}
+fn w(values: u64) {
+    n(-1234567.5)
+    if values > 1 { n(values.to_f64()) }
+}
+fn i(v: i32) { n(v.to_f64()) }
+fn f(v: f32) { n(v.to_f64()) }
+fn b(v: bool) { n(if v { 1.0 } else { 0.0 }) }
+fn list(count: u64) { n(count.to_f64()) }
+fn t(v: str) {
+    list(v.len)
+    for k: u64 in 0..v.len { n(v.byte(k).to_f64()) }
+}
+fn v2(v: Vector2) { list(2); f(v.x); f(v.y) }
+fn v3(v: Vector3) { list(3); f(v.x); f(v.y); f(v.z) }
+fn v4(v: Vector4) { list(4); f(v.x); f(v.y); f(v.z); f(v.w) }
+fn color(v: Color) { list(4); f(v.r); f(v.g); f(v.b); f(v.a) }
+fn color32(v: Color32) { list(4); n(v.r.to_f64()); n(v.g.to_f64()); n(v.b.to_f64()); n(v.a.to_f64()) }
+fn box(v: Bounds) { list(2); v3(v.center); v3(v.size) }
+fn ints(v: Vec<i32>) { list(v.len()); for x in v { i(x) } }
+fn v2s(v: Vec<Vector2>) { list(v.len()); for x in v { v2(x) } }
+fn v3s(v: Vec<Vector3>) { list(v.len()); for x in v { v3(x) } }
+fn v4s(v: Vec<Vector4>) { list(v.len()); for x in v { v4(x) } }
+fn colors(v: Vec<Color>) { list(v.len()); for x in v { color(x) } }
+fn color32s(v: Vec<Color32>) { list(v.len()); for x in v { color32(x) } }
+
+fn attributeName(a: Rendering.VertexAttribute) -> str {
+    match a { .Position => "Position", .Normal => "Normal", .Tangent => "Tangent", .Color => "Color", .TexCoord0 => "TexCoord0", .TexCoord1 => "TexCoord1", _ => "other" }
+}
+fn formatName(v: Rendering.VertexAttributeFormat) -> str {
+    match v { .Float32 => "Float32", .Float16 => "Float16", .UNorm8 => "UNorm8", .SNorm8 => "SNorm8", _ => "other" }
+}
+fn topologyName(v: MeshTopology) -> str {
+    match v { .Triangles => "Triangles", .Quads => "Quads", .Lines => "Lines", .LineStrip => "LineStrip", .Points => "Points" }
+}
+fn indexFormatName(v: Rendering.IndexFormat) -> str { if v == Rendering.IndexFormat.UInt16 { "UInt16" } else { "UInt32" } }
+fn skinName(v: SkinWeights) -> str {
+    match v { .None => "None", .OneBone => "OneBone", .TwoBones => "TwoBones", .FourBones => "FourBones", .Unlimited => "Unlimited" }
+}

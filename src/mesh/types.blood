@@ -1,0 +1,93 @@
+// The value types and enums of meshes, with the Unity names.
+namespace UnityEngine.Rendering
+
+// Declared in the order of the Unity values.
+@derive(Copy, Eq)
+pub enum VertexAttribute { Position, Normal, Tangent, Color, TexCoord0, TexCoord1, TexCoord2, TexCoord3, TexCoord4, TexCoord5, TexCoord6, TexCoord7, BlendWeight, BlendIndices }
+@derive(Copy, Eq)
+pub enum VertexAttributeFormat { Float32, Float16, UNorm8, SNorm8, UNorm16, SNorm16, UInt8, SInt8, UInt16, SInt16, UInt32, SInt32 }
+@derive(Copy, Eq)
+pub enum IndexFormat { UInt16, UInt32 }
+
+pub struct MeshUpdateFlags {}
+pub const MeshUpdateFlags.Default: i32 = 0
+pub const MeshUpdateFlags.DontValidateIndices: i32 = 1
+pub const MeshUpdateFlags.DontResetBoneBounds: i32 = 2
+pub const MeshUpdateFlags.DontNotifyMeshUsers: i32 = 4
+pub const MeshUpdateFlags.DontRecalculateBounds: i32 = 8
+pub const MeshUpdateFlags.DontValidateLodRanges: i32 = 16
+
+@derive(Copy)
+pub struct SubMeshDescriptor {
+    bounds: UnityEngine.Bounds = UnityEngine.Bounds {}
+    topology: UnityEngine.MeshTopology = UnityEngine.MeshTopology.Triangles
+    indexStart: i32 = 0i32
+    indexCount: i32 = 0i32
+    baseVertex: i32 = 0i32
+    firstVertex: i32 = 0i32
+    vertexCount: i32 = 0i32
+}
+pub fn SubMeshDescriptor.new(indexStart: i32, indexCount: i32, topology: UnityEngine.MeshTopology = UnityEngine.MeshTopology.Triangles) -> SubMeshDescriptor {
+    SubMeshDescriptor { indexStart, indexCount, topology }
+}
+
+@derive(Copy)
+pub struct VertexAttributeDescriptor {
+    attribute: VertexAttribute = VertexAttribute.Position
+    format: VertexAttributeFormat = VertexAttributeFormat.Float32
+    dimension: i32 = 0i32
+    stream: i32 = 0i32
+}
+pub fn VertexAttributeDescriptor.new(attribute: VertexAttribute = VertexAttribute.Position, format: VertexAttributeFormat = VertexAttributeFormat.Float32, dimension: i32 = 3i32, stream: i32 = 0i32) -> VertexAttributeDescriptor {
+    VertexAttributeDescriptor { attribute, format, dimension, stream }
+}
+pub fn VertexAttributeDescriptor.op_Equality(lhs: VertexAttributeDescriptor, rhs: VertexAttributeDescriptor) -> bool {
+    lhs.attribute == rhs.attribute && lhs.format == rhs.format && lhs.dimension == rhs.dimension && lhs.stream == rhs.stream
+}
+pub fn VertexAttributeDescriptor.op_Inequality(lhs: VertexAttributeDescriptor, rhs: VertexAttributeDescriptor) -> bool { !VertexAttributeDescriptor.op_Equality(lhs, rhs) }
+pub fn VertexAttributeDescriptor.Equals(a: VertexAttributeDescriptor, other: VertexAttributeDescriptor) -> bool { VertexAttributeDescriptor.op_Equality(a, other) }
+
+namespace UnityEngine
+
+@derive(Copy, Eq)
+pub enum MeshTopology { Triangles, Quads, Lines, LineStrip, Points }
+@derive(Copy, Eq)
+pub enum SkinWeights { None, OneBone, TwoBones, FourBones, Unlimited }
+
+@derive(Copy)
+pub struct BoneWeight {
+    weight0: f32 = 0.0f32, weight1: f32 = 0.0f32, weight2: f32 = 0.0f32, weight3: f32 = 0.0f32
+    boneIndex0: i32 = 0i32, boneIndex1: i32 = 0i32, boneIndex2: i32 = 0i32, boneIndex3: i32 = 0i32
+}
+pub fn BoneWeight.op_Equality(lhs: BoneWeight, rhs: BoneWeight) -> bool {
+    lhs.boneIndex0 == rhs.boneIndex0 && lhs.boneIndex1 == rhs.boneIndex1 && lhs.boneIndex2 == rhs.boneIndex2 && lhs.boneIndex3 == rhs.boneIndex3
+        && lhs.weight0 == rhs.weight0 && lhs.weight1 == rhs.weight1 && lhs.weight2 == rhs.weight2 && lhs.weight3 == rhs.weight3
+}
+pub fn BoneWeight.op_Inequality(lhs: BoneWeight, rhs: BoneWeight) -> bool { !BoneWeight.op_Equality(lhs, rhs) }
+pub fn BoneWeight.Equals(a: BoneWeight, other: BoneWeight) -> bool { BoneWeight.op_Equality(a, other) }
+
+@derive(Copy)
+pub struct BoneWeight1 { weight: f32 = 0.0f32, boneIndex: i32 = 0i32 }
+pub fn BoneWeight1.op_Equality(lhs: BoneWeight1, rhs: BoneWeight1) -> bool { lhs.boneIndex == rhs.boneIndex && lhs.weight == rhs.weight }
+pub fn BoneWeight1.op_Inequality(lhs: BoneWeight1, rhs: BoneWeight1) -> bool { !BoneWeight1.op_Equality(lhs, rhs) }
+pub fn BoneWeight1.Equals(a: BoneWeight1, other: BoneWeight1) -> bool { BoneWeight1.op_Equality(a, other) }
+
+@derive(Copy)
+pub struct CombineInstance {
+    mesh: Mesh = Mesh {}
+    subMeshIndex: i32 = 0i32
+    transform: Matrix4x4 = Matrix4x4 {}
+    lightmapScaleOffset: Vector4 = Vector4 {}
+}
+
+@derive(Copy)
+pub struct BlendShapeBufferRange { startIndex: u32 = 0u32, endIndex: u32 = 0u32 }
+
+@derive(Copy)
+pub struct MeshLodRange { indexStart: u32 = 0u32, indexCount: u32 = 0u32 }
+pub fn MeshLodRange.new(indexStart: u32, indexCount: u32) -> MeshLodRange { MeshLodRange { indexStart, indexCount } }
+
+@derive(Copy)
+pub struct Mesh_LodSelectionCurve { lodSlope: f32 = 0.0f32, lodBias: f32 = 0.0f32 }
+pub fn Mesh_LodSelectionCurve.new(slope: f32, bias: f32) -> Mesh_LodSelectionCurve { Mesh_LodSelectionCurve { lodSlope: slope, lodBias: bias } }
+pub fn Mesh_LodSelectionCurve.IsValid(c: Mesh_LodSelectionCurve) -> bool { c.lodSlope > 0.0f32 }
