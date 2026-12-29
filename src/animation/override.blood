@@ -1,0 +1,66 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct Motion { id:u64=0 }
+pub fn Motion.averageDuration(m:Motion) -> f32 { AnimationClip { id:m.id }.averageDuration() }
+pub fn Motion.apparentSpeed(m:Motion) -> f32 { AnimationClip { id:m.id }.apparentSpeed() }
+pub fn Motion.averageSpeed(m:Motion) -> Vector3 { AnimationClip { id:m.id }.averageSpeed() }
+pub fn Motion.averageAngularSpeed(m:Motion) -> f32 { AnimationClip { id:m.id }.averageAngularSpeed() }
+pub fn Motion.isHumanMotion(m:Motion) -> bool { AnimationClip { id:m.id }.isHumanMotion() }
+pub fn Motion.isLooping(m:Motion) -> bool { AnimationClip { id:m.id }.isLooping() }
+pub fn Motion.legacy(m:Motion) -> bool { AnimationClip { id:m.id }.legacy() }
+
+@derive(Copy) pub struct AnimatorOverrideController { id:u64=0 }
+@derive(Copy) pub struct AnimationOverride { key:AnimationClip,value:AnimationClip=AnimationClip {} }
+struct AnimOverrides {
+    controller:RuntimeAnimatorController=RuntimeAnimatorController {}
+    pairs:Vec<AnimationOverride> = []
+}
+fn AnimatorOverrideController.record(c:AnimatorOverrideController) -> std.web.Ref<AnimOverrides> { std.web.Ref.from_id<AnimOverrides>(c.id) }
+pub fn AnimatorOverrideController.new(controller:RuntimeAnimatorController=RuntimeAnimatorController {}) -> AnimatorOverrideController {
+    let c=AnimatorOverrideController { id:std.web.Ref.new(AnimOverrides {}).id() }
+    c.setRuntimeAnimatorController(controller)
+    c
+}
+pub fn AnimatorOverrideController.runtimeAnimatorController(c:AnimatorOverrideController) -> RuntimeAnimatorController { c.record().edit { d => d.controller } }
+pub fn AnimatorOverrideController.setRuntimeAnimatorController(c:AnimatorOverrideController,value:RuntimeAnimatorController) {
+    c.record().edit { d =>
+        d.controller=value
+        d.pairs.clear()
+        if value.id!=0 { for clip in value.animationClips() { d.pairs.push(AnimationOverride { key:clip }) } }
+    }
+}
+pub fn AnimatorOverrideController.overridesCount(c:AnimatorOverrideController) -> i32 { c.record().edit { d => d.pairs.len().to_i32() } }
+pub fn AnimatorOverrideController.get_Item(c:AnimatorOverrideController,clip:AnimationClip) -> AnimationClip {
+    c.record().edit { d =>
+        for p in d.pairs { if p.key.id==clip.id { return if p.value.id==0 { p.key } else { p.value } } }
+        AnimationClip {}
+    }
+}
+pub fn AnimatorOverrideController.set_Item(c:AnimatorOverrideController,clip:AnimationClip,value:AnimationClip) {
+    c.record().edit { d => for i:u64 in 0..d.pairs.len() { if d.pairs[i].key.id==clip.id { d.pairs[i].value=value; break } } }
+}
+pub fn AnimatorOverrideController.GetOverrides(c:AnimatorOverrideController,mut overrides:Vec<AnimationOverride>) {
+    c.record().edit { d => overrides.clear(); overrides.append_copy(d.pairs) }
+}
+pub fn AnimatorOverrideController.ApplyOverrides(c:AnimatorOverrideController,overrides:[AnimationOverride]) {
+    for p in overrides { c.set_Item(p.key,p.value) }
+}
+pub fn Animator.setRuntimeAnimatorController__AnimatorOverrideController(a:Animator,value:AnimatorOverrideController) {
+    let copy=RuntimeAnimatorController.new()
+    value.runtimeAnimatorController().graph().edit { g =>
+        copy.graph().edit { d =>
+            d.layers.clear()
+            for l in g.layers { d.layers.push(AnimLayer { name:l.name.clone(),weight:l.weight,masks:l.masks.clone(),recursive:l.recursive.clone() }) }
+            d.parameters=g.parameters.clone()
+            d.edges=g.edges.clone()
+            for s in g.states {
+                let clip=value.get_Item(s.clip)
+                let info=s.info
+                info.length=clip.length()
+                info.r#loop=clip.isLooping()
+                d.states.push(AnimState { machine:s.machine,machineHash:s.machineHash,listener:s.listener,name:s.name.clone(),path:s.path.clone(),layer:s.layer,info,clip,second:value.get_Item(s.second),blend:s.blend })
+            }
+        }
+    }
+    a.setRuntimeAnimatorController(copy)
+}

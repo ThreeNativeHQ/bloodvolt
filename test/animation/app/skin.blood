@@ -1,0 +1,34 @@
+namespace game
+fn skinCase(mut at:u64) {
+    let rig=GameObject.new("Body")
+    let bone=GameObject.new("Bone").transform()
+    bone.SetParent(rig.transform())
+    let skin=UnityEngine.SkinnedMeshRenderer { id:rig.AddComponent(87).id }
+    let mesh=UnityEngine.Mesh.new()
+    mesh.setVertices([Vector3.right(),Vector3.up(),Vector3.forward()])
+    mesh.setTriangles([0i32,1i32,2i32])
+    let w=UnityEngine.BoneWeight { weight0:1.0 }
+    mesh.setBindposes([Matrix4x4.identity()])
+    mesh.setBoneWeights([w,w,w])
+    let empty:Vec<Vector3> = []
+    mesh.AddBlendShapeFrame("Smile",100.0,[Vector3.up(),Vector3.zero(),Vector3.zero()],empty.view_of(),empty.view_of())
+    skin.setSharedMesh(mesh)
+    skin.setBones([bone])
+    skin.setRootBone(bone)
+    skin.SetBlendShapeWeight(0,50.0)
+    bone.setLocalPosition(Vector3.new(1.0,2.0,3.0))
+    let baked=UnityEngine.Mesh.new()
+    skin.BakeMesh(baked)
+    flag(mut at,skin.sharedMesh().id==mesh.id)
+    flag(mut at,skin.bones()[0].id==bone.id)
+    flag(mut at,skin.rootBone().id==bone.id)
+    put(mut at,(skin.GetBlendShapeWeight(0)).to_f64())
+    put(mut at,if skin.quality()==SkinQuality.Auto { 0.0 } else { -1.0 })
+    flag(mut at,skin.updateWhenOffscreen())
+    flag(mut at,skin.skinnedMotionVectors())
+    flag(mut at,skin.forceMatrixRecalculationPerRender())
+    put(mut at,(skin.vertexBufferTarget()).to_f64())
+    for v in baked.vertices() { point(mut at,v) }
+    skin.SetShaderUserValue(123)
+    put(mut at,skin.GetShaderUserValue().to_f64())
+}

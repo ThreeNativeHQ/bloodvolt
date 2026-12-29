@@ -1,0 +1,85 @@
+namespace UnityEngine
+
+// The first word marks initialized rows. Component storage moves as the column grows,
+// so resolve its address on every public call and dispatch script callbacks after edits.
+fn animationColumns() {
+    if stateRoot(11)!=0 { return }
+    registerComponent(17,8+(std.mem.size_of<AnimLegacy>()+7)/8*8,.Some(dropLegacy),.Some(copyLegacy))
+    registerComponent(18,8+(std.mem.size_of<AnimPlayer>()+7)/8*8,.Some(dropPlayer),.Some(copyPlayer))
+    registerComponent(87,8+(std.mem.size_of<AnimSkin>()+7)/8*8,.Some(dropSkin),.Some(copySkin))
+    setStateRoot(11,std.web.Ref.new(Vec.new<AnimProperty>()).id())
+}
+fn copySkin(src:u64,dst:u64) {
+    if std.web.load<u64>(src)==0 { return }
+    std.web.Ref.from_id<AnimSkin>(src+8).edit { d =>
+        std.web.store<AnimSkin>(dst+8,AnimSkin { sharedMesh:d.sharedMesh,bones:d.bones.clone(),weights:d.weights.clone(),rootBone:d.rootBone,quality:d.quality,updateWhenOffscreen:d.updateWhenOffscreen,skinnedMotionVectors:d.skinnedMotionVectors,forceMatrixRecalculationPerRender:d.forceMatrixRecalculationPerRender,vertexBufferTarget:d.vertexBufferTarget,shaderValue:d.shaderValue })
+    }
+    std.web.store<u64>(dst,1)
+}
+fn copyPlayer(src:u64,dst:u64) {
+    if std.web.load<u64>(src)==0 { return }
+    std.web.Ref.from_id<AnimPlayer>(src+8).edit { d =>
+        std.web.store<AnimPlayer>(dst+8,AnimPlayer { runtimeAnimatorController:d.runtimeAnimatorController,layers:d.layers.clone(),values:d.values.clone(),speed:d.speed,fireEvents:d.fireEvents,applyRootMotion:d.applyRootMotion,updateMode:d.updateMode,cullingMode:d.cullingMode,animatePhysics:d.animatePhysics,rebind:true })
+    }
+    std.web.store<u64>(dst,1)
+}
+fn copyLegacy(src:u64,dst:u64) {
+    if std.web.load<u64>(src)==0 { return }
+    std.web.Ref.from_id<AnimLegacy>(src+8).edit { d =>
+        let copy=AnimLegacy { clip:d.clip,wrapMode:d.wrapMode,animatePhysics:d.animatePhysics,playAutomatically:d.playAutomatically,cullingType:d.cullingType,updateMode:d.updateMode,localBounds:d.localBounds,rebind:true }
+        for s in d.states {
+            let next=AnimStateData { name:s.name(),clip:s.clip(),time:s.time(),speed:s.speed(),weight:s.weight(),layer:s.layer(),enabled:s.enabled(),wrapMode:s.wrapMode(),blendMode:s.blendMode() }
+            copy.states.push(AnimationState { id:std.web.Ref.new(move next).id() })
+        }
+        std.web.store<AnimLegacy>(dst+8,move copy)
+    }
+    std.web.store<u64>(dst,1)
+}
+fn dropLegacy(at:u64) {
+    if std.web.load<u64>(at)!=0 { let _=std.web.load<AnimLegacy>(at+8) }
+}
+fn Animation.record(a:Animation) -> std.web.Ref<AnimLegacy> {
+    let at=componentData(Component { id:a.id })
+    if std.web.load<u64>(at)==0 {
+        std.web.store<AnimLegacy>(at+8,AnimLegacy {})
+        std.web.store<u64>(at,1)
+    }
+    let row=std.web.Ref.from_id<AnimLegacy>(at+8)
+    row.edit { d =>
+        if !d.rebind { return }
+        d.rebind=false
+        let root=Component { id:a.id }.transform()
+        for i:u64 in 0..d.states.len() { let c=d.states[i].clip(); animBind(mut d.bindings,root,c) }
+    }
+    row
+}
+fn dropPlayer(at:u64) {
+    if std.web.load<u64>(at)!=0 { let _=std.web.load<AnimPlayer>(at+8) }
+}
+fn Animator.record(a:Animator) -> std.web.Ref<AnimPlayer> {
+    let at=componentData(Component { id:a.id })
+    if std.web.load<u64>(at)==0 {
+        std.web.store<AnimPlayer>(at+8,AnimPlayer {})
+        std.web.store<u64>(at,1)
+    }
+    let row=std.web.Ref.from_id<AnimPlayer>(at+8)
+    row.edit { d =>
+        if !d.rebind { return }
+        d.rebind=false
+        let root=Component { id:a.id }.transform()
+        if d.runtimeAnimatorController.id!=0 { for clip in d.runtimeAnimatorController.animationClips() { animBind(mut d.bindings,root,clip) } }
+    }
+    row
+}
+fn dropSkin(at:u64) {
+    if std.web.load<u64>(at)!=0 { let _=std.web.load<AnimSkin>(at+8) }
+}
+fn SkinnedMeshRenderer.record(a:SkinnedMeshRenderer) -> std.web.Ref<AnimSkin> {
+    let at=componentData(Component { id:a.id })
+    if std.web.load<u64>(at)==0 {
+        std.web.store<AnimSkin>(at+8,AnimSkin {})
+        std.web.store<u64>(at,1)
+    }
+    let row=std.web.Ref.from_id<AnimSkin>(at+8)
+    row
+}

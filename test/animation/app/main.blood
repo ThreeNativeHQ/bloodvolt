@@ -1,0 +1,61 @@
+namespace game
+pub fn root() {}
+fn put(mut at:u64,v:f64) { std.web.store<f64>(at,v); at+=8 }
+fn flag(mut at:u64,v:bool) { put(mut at,if v { 1.0 } else { 0.0 }) }
+fn point(mut at:u64,v:Vector3) { put(mut at,v.x.to_f64()); put(mut at,v.y.to_f64()); put(mut at,v.z.to_f64()) }
+fn weighted(mut at:u64) {
+    let g=GameObject.new("Joint")
+    let c=UnityEngine.AnimationClip.new()
+    c.setLegacy(true)
+    let a=Keyframe.new(0.0,0.0)
+    let b=Keyframe.new(1.0,1.0)
+    a.weightedMode=WeightedMode.Out
+    b.weightedMode=WeightedMode.In
+    b.inWeight=1.0
+    let curve=UnityEngine.AnimationCurve.new__KeyframeArray([a,b])
+    c.SetCurve("",1,"localPosition.x",curve)
+    for t in [0.000125f32,0.001f32,0.008f32,0.027f32,0.125f32] {
+        c.SampleAnimation(g,t)
+        put(mut at,curve.Evaluate(t).to_f64())
+        put(mut at,g.transform().localPosition().x.to_f64())
+    }
+    let light=UnityEngine.Light { id:g.AddComponent(67).id }
+    let steps=UnityEngine.AnimationCurve.new__KeyframeArray([
+        Keyframe.new(0.0,2.0,0.0,Mathf.Infinity),
+        Keyframe.new(0.5,4.0,Mathf.Infinity,2.0),
+        Keyframe.new(1.0,5.0,2.0,0.0)])
+    c.SetCurve("",67,"m_Intensity",steps)
+    for t in [0.25f32,0.49999f32,0.5f32,0.75f32] {
+        c.SampleAnimation(g,t)
+        put(mut at,light.intensity().to_f64())
+    }
+}
+@export("poses") pub fn poses() -> u64 {
+    let start=std.web.cells<f64>(4000)
+    let at=start
+    UnityEngine.setStateRoot(29,std.web.cells<u64>(6))
+    for i:u64 in 0..6 { std.web.store<u64>(UnityEngine.stateRoot(29)+8*i,0) }
+    legacy(mut at)
+    skinCase(mut at)
+    controllerCase(mut at)
+    weighted(mut at)
+    start
+}
+fn ping(c:UnityEngine.Component,id:u64) {
+    let e=UnityEngine.AnimationEvent { id }
+    let base=UnityEngine.stateRoot(29)
+    let at=if e.isFiredByLegacy() { base } else { base+16 }
+    std.web.store<u64>(at,std.web.load<u64>(at)+1)
+    if e.isFiredByLegacy() {
+        std.web.store<bool>(at+8,e.animationState().name()=="Ping")
+    } else {
+        std.web.store<bool>(at+8,e.animatorClipInfo().clip.id==std.web.load<u64>(base+40))
+        std.web.store<bool>(at+9,e.animatorStateInfo().IsName("S0"))
+    }
+}
+fn event() -> UnityEngine.AnimationEvent {
+    let e=UnityEngine.AnimationEvent.new()
+    e.setTime(0.01)
+    e.setFunctionName("Ping")
+    e
+}

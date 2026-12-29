@@ -13,7 +13,7 @@ fn cloneRow(src:u64,dst:u64) {
     std.web.store<Owned>(src,move row)
 }
 fn attach(g:UnityEngine.GameObject,counts:u64) -> UnityEngine.Component {
-    let c=g.AddComponent(20)
+    let c=g.AddComponent(220)
     let row=Owned { label:"a string longer than the inline storage",items:[42],counts }
     std.web.store<Owned>(UnityEngine.componentData(c),move row)
     c
@@ -22,7 +22,7 @@ fn attach(g:UnityEngine.GameObject,counts:u64) -> UnityEngine.Component {
     let counts=std.web.cells<u64>(2)
     std.web.store<u64>(counts,0)
     std.web.store<u64>(counts+8,0)
-    UnityEngine.registerComponent(20,std.mem.size_of<Owned>(),.Some(dropRow),.Some(cloneRow))
+    UnityEngine.registerComponent(220,std.mem.size_of<Owned>(),.Some(dropRow),.Some(cloneRow))
     let parent=UnityEngine.GameObject.new()
     let c=attach(parent,counts)
     for i:u64 in 0..128 { attach(parent,counts) }
@@ -33,7 +33,7 @@ fn attach(g:UnityEngine.GameObject,counts:u64) -> UnityEngine.Component {
     let row:Owned=std.web.load<Owned>(p)
     row.items[0]=99
     std.web.store<Owned>(p,move row)
-    let clone=UnityEngine.GameObject { id:copy.id }.GetComponent(20)
+    let clone=UnityEngine.GameObject { id:copy.id }.GetComponent(220)
     let addr=UnityEngine.componentData(clone)
     let independent=std.web.load<Owned>(addr)
     assert independent.items[0]==42
@@ -48,6 +48,6 @@ fn attach(g:UnityEngine.GameObject,counts:u64) -> UnityEngine.Component {
     UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(UnityEngine.GameObject { id:copy.id },scene)
     UnityEngine.SceneManagement.SceneManager.UnloadSceneAsync(scene)
     UnityEngine.endFrame(0.0)
-    assert std.web.load<u64>(counts)==258 && UnityEngine.componentCount(20)==0
+    assert std.web.load<u64>(counts)==258 && UnityEngine.componentCount(220)==0
     std.web.drop(counts)
 }

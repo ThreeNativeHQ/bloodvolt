@@ -1,0 +1,19 @@
+#!/bin/bash
+# The ACL candidate is private to the benchmark. No game links its compressor or decoder.
+set -euo pipefail
+dir=$1
+tools/workspace "$dir"
+cp -R test/animation/speed "$dir/app"
+sed -i 's/\] }/, "app"] }/' "$dir/workspace.blood"
+tools/lower/build "$dir" app game.root --release --emit cdylib -o speed.so
+tools/runtime/build test/animation/speed game.root "$dir/speed.wasm"
+git init -q "$dir/acl"
+git -C "$dir/acl" fetch -q --depth=1 https://github.com/nfrechette/acl 414689d5cff4286a7898487a46dc5e48005d38da
+git -C "$dir/acl" checkout -q FETCH_HEAD
+git -C "$dir/acl" submodule update --init --depth 1 external/rtm
+flags=(-std=c++17 -Wno-missing-template-arg-list-after-template-kw -O3 -ffp-contract=off -fno-exceptions -fno-rtti
+       -I"$dir/acl/includes" -I"$dir/acl/external/rtm/includes" test/animation/acl.cpp)
+clang++ "${flags[@]}" -DCOMPRESS -o "$dir/pack"
+clang++ "${flags[@]}" -fPIC -shared -o "$dir/acl.so"
+clang++ "${flags[@]}" --target=wasm32-wasip1 --sysroot=tools/box3d/.cache/wasi-sysroot-35.0+m \
+  -msimd128 -DRTM_NO_INTRINSICS -nostdlib -Wl,--no-entry,--export=input_ptr,--export=output_ptr,--export=decompress -o "$dir/acl.wasm"

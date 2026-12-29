@@ -1,0 +1,13 @@
+namespace UnityEngine
+pub fn AnimationBlendMode.value(v:AnimationBlendMode) -> i32 { match v { .Additive => 1, .Blend => 0 } }
+pub fn AnimationCullingType.value(v:AnimationCullingType) -> i32 { match v { .AlwaysAnimate => 0, .BasedOnRenderers => 1 } }
+pub fn AnimationPlayMode.value(v:AnimationPlayMode) -> i32 { match v { .Mix => 2, .Queue => 1, .Stop => 0 } }
+pub fn AnimationUpdateMode.value(v:AnimationUpdateMode) -> i32 { match v { .Fixed => 1, .Normal => 0 } }
+pub fn AnimatorControllerParameterType.value(v:AnimatorControllerParameterType) -> i32 { match v { .Bool => 4, .Float => 1, .Int => 3, .Trigger => 9 } }
+pub fn AnimatorCullingMode.value(v:AnimatorCullingMode) -> i32 { match v { .AlwaysAnimate => 0, .CullCompletely => 2, .CullUpdateTransforms => 1 } }
+pub fn AnimatorRecorderMode.value(v:AnimatorRecorderMode) -> i32 { match v { .Offline => 0, .Playback => 1, .Record => 2 } }
+pub fn AnimatorUpdateMode.value(v:AnimatorUpdateMode) -> i32 { match v { .Fixed => 1, .Normal => 0, .UnscaledTime => 2 } }
+pub fn DurationUnit.value(v:DurationUnit) -> i32 { match v { .Fixed => 0, .Normalized => 1 } }
+pub fn PlayMode.value(v:PlayMode) -> i32 { match v { .StopAll => 4, .StopSameLayer => 0 } }
+pub fn QueueMode.value(v:QueueMode) -> i32 { match v { .CompleteOthers => 0, .PlayNow => 2 } }
+pub fn SkinQuality.value(v:SkinQuality) -> i32 { match v { .Auto => 0, .Bone1 => 1, .Bone2 => 2, .Bone4 => 4 } }

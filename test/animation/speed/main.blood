@@ -1,0 +1,87 @@
+namespace game
+pub fn root() {}
+struct Crowd {
+    scene:three.Object3D
+    camera:three.Object3D
+    renderer:three.WebGPURenderer
+    commands:Vec<u32> = Vec.filled(16,0u32)
+    players:Vec<UnityEngine.Animator> = []
+    clip:three.AnimationClip
+    hot:u64
+    cold:u64
+    size:u64=0
+    out:u64
+}
+@export("allocate") pub fn allocate(n:u64) -> u64 { std.web.cells<u8>(n) }
+@export("start") pub fn start(at:u64,n:u64) -> u64 {
+    let loader=three.GLTFLoader.new()
+    let raw:Vec<u8> = Vec.with_capacity<u8>(n)
+    for i:u64 in 0..n { raw.push(std.web.load<u8>(at+i)) }
+    let model=loader.parseAsync(raw.view_of(),"") ?? return 0
+    let clip=three.AnimationClip.findByName(model,"Walk_Loop") ?? return 0
+    let tracks=clip.tracks()
+    assert tracks.length()==195
+    let hot=three.actionTracksAlloc(195)
+    let cold=three.actionTracksCold(hot,195)
+    let camera=three.PerspectiveCamera.new(60.0,1280.0/720.0,0.1,100.0)
+    let _=camera.position().set(0.0,7.0,15.0)
+    camera.lookAt(0.0,0.0,1.0)
+    let renderer=three.WebGPURenderer.new()
+    renderer.setSize(1280.0,720.0)
+    let c=Crowd { camera,renderer,scene:three.Scene.new(),clip,hot,cold,out:std.web.cells<f64>(120*65*12) }
+    for i:u64 in 0..195 {
+        let t=tracks.at(i)
+        c.size+=(t.times().length()+t.values().length())*4
+        three.actionTrackFill(hot,cold,i,t)
+    }
+    let _=c.scene.add(three.DirectionalLight.new(0xffffff,1.0))
+    for i:u64 in 0..120 {
+        let body=three.SkeletonUtils.duplicate(model.scene)
+        body.traverse { node => if node.isSkinnedMesh() { node.setFrustumCulled(false) } }
+        let holder=three.Group.new()
+        let _=holder.position().set(((i%12).to_f64()-5.5)*1.5,0.0,((i/12).to_f64()-4.5)*1.5)
+        let _=holder.add(body)
+        let _=c.scene.add(holder)
+        let go=GameObject.new("Walker")
+        let player=UnityEngine.Animator { id:go.AddComponent(18).id }
+        player.bindRig(body,clip,Mathf.Repeat(i.to_f32()*0.137f32,1.0))
+        c.players.push(player)
+    }
+    std.web.Ref.new(move c).id()
+}
+@export("bytes") pub fn bytes(id:u64) -> u64 { std.web.Ref.from_id<Crowd>(id).edit { c => c.size } }
+@export("data") pub fn data(id:u64) -> u64 { std.web.Ref.from_id<Crowd>(id).edit { c => c.out } }
+@export("advance") pub fn advance(id:u64) {
+    std.web.Ref.from_id<Crowd>(id).edit { c => for p in c.players { p.Update(1.0f32/60.0f32) } }
+}
+@export("draw") pub fn draw(id:u64) {
+    std.web.Ref.from_id<Crowd>(id).edit { c => c.renderer.render(c.scene,c.camera) }
+}
+@export("submit") pub fn submit(id:u64) -> u32 {
+    std.web.Ref.from_id<Crowd>(id).edit { c => let _=c.renderer.flush(mut c.commands.view_of_mut()); c.commands[9]+c.commands[12]+c.commands[15] }
+}
+@export("frame") pub fn frame(id:u64) -> f32 {
+    std.web.Ref.from_id<Crowd>(id).edit { c =>
+        for p in c.players { p.Update(1.0f32/60.0f32) }
+        c.renderer.render(c.scene,c.camera)
+        let triangles=c.renderer.info.render.triangles
+        let size=c.renderer.flush(mut c.commands.view_of_mut())
+        assert size>0
+        triangles.to_f32()
+    }
+}
+// Same QVV layout as the ACL writer. Measure sampling separately from drawing the palette.
+@export("sample") pub fn sample(id:u64,t:f64,count:u64) -> f64 {
+    std.web.Ref.from_id<Crowd>(id).edit { c =>
+        for i:u64 in 0..count {
+            let time=if count==1 { t } else { Mathf.Repeat(t.to_f32()+i.to_f32()*0.137f32,1.0).to_f64()*c.clip.duration() }
+            for j:u64 in 0..65 {
+                let dst=c.out+(i*65+j)*96
+                three.actionTrackSample(c.hot,c.cold,3*j,dst+32,time,2400,2400)
+                three.actionTrackSample(c.hot,c.cold,3*j+1,dst,time,2400,2400)
+                three.actionTrackSample(c.hot,c.cold,3*j+2,dst+64,time,2400,2400)
+            }
+        }
+        std.web.load<f64>(c.out)
+    }
+}

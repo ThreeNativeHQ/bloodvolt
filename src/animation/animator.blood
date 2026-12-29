@@ -1,0 +1,264 @@
+namespace UnityEngine
+
+@derive(Copy) struct AnimValue { hash:i32,number:f32=0.0,integer:i32=0,trigger:bool=false }
+@derive(Copy) struct AnimCursor {
+    entered:bool=false
+    current:i32=-1
+    next:i32=-1
+    time:f32=0.0
+    nextTime:f32=0.0
+    transition:AnimatorTransitionInfo=AnimatorTransitionInfo {}
+    weight:f32=1.0
+}
+struct AnimPlayer {
+    pending:Vec<AnimFire> = []
+    notices:Vec<AnimNotice> = []
+    rebind:bool=false
+    runtimeAnimatorController:RuntimeAnimatorController=RuntimeAnimatorController {}
+    layers:Vec<AnimCursor> = []
+    values:Vec<AnimValue> = []
+    bindings:Vec<AnimBinding> = []
+    speed:f32=1.0
+    fireEvents:bool=true
+    logWarnings:bool=true
+    animatePhysics:bool=false
+    applyRootMotion:bool=false
+    keepAnimatorStateOnDisable:bool=false
+    writeDefaultValuesOnDisable:bool=false
+    cullingMode:AnimatorCullingMode=AnimatorCullingMode.AlwaysAnimate
+    updateMode:AnimatorUpdateMode=AnimatorUpdateMode.Normal
+    history:Vec<AnimCursor> = []
+    times:Vec<f32> = []
+    capacity:u64=0
+    recorderMode:AnimatorRecorderMode=AnimatorRecorderMode.Offline
+    playbackTime:f32=-1.0
+    recorderStartTime:f32=-1.0
+    recorderStopTime:f32=-1.0
+    deltaPosition:Vector3=Vector3 {}
+    velocity:Vector3=Vector3 {}
+    deltaRotation:Quaternion=Quaternion.identity()
+    angularVelocity:Vector3=Vector3 {}
+    mixer:Option<three.AnimationMixer> = .None
+}
+
+pub fn Animator.setRuntimeAnimatorController(a:Animator,value:RuntimeAnimatorController) {
+    let root=Component { id:a.id }.transform()
+    a.record().edit { d =>
+        d.runtimeAnimatorController=value
+        d.layers.clear()
+        d.values.clear()
+        d.bindings.clear()
+        if value.id==0 { return }
+        value.graph().edit { g =>
+            for l in g.layers { d.layers.push(AnimCursor { weight:l.weight }) }
+            for p in g.parameters {
+                let initial=if p.type()==AnimatorControllerParameterType.Bool { if p.defaultBool() { 1i32 } else { 0i32 } } else { p.defaultInt() }
+                d.values.push(AnimValue { hash:p.nameHash(),number:p.defaultFloat(),integer:initial,trigger:p.type()==AnimatorControllerParameterType.Trigger })
+            }
+            for i:u64 in 0..g.states.len() {
+                let j=g.states[i].layer.to_u64()
+                if d.layers[j].current<0 { d.layers[j].current=i.to_i32() }
+                animBind(mut d.bindings,root,g.states[i].clip)
+                if g.states[i].second.id!=0 { animBind(mut d.bindings,root,g.states[i].second) }
+            }
+        }
+    }
+}
+pub fn Animator.Rebind(a:Animator) { a.setRuntimeAnimatorController(a.runtimeAnimatorController()) }
+pub fn Animator.ResetControllerState(a:Animator,resetParameters:bool=true) {
+    if resetParameters { a.Rebind(); return }
+    let values=a.record().edit { d => d.values.clone() }
+    a.Rebind()
+    a.record().edit { d => d.values=values.clone() }
+}
+pub fn Animator.WriteDefaultValues(a:Animator) { a.record().edit { d => for b in d.bindings { animApply(b.target,b.channel,b.rest) } } }
+pub fn Animator.isInitialized(a:Animator) -> bool { a.record().edit { d => d.runtimeAnimatorController.id!=0 || d.mixer is .Some(_) } }
+pub fn Animator.isHuman(a:Animator) -> bool { false }
+pub fn Animator.isOptimizable(a:Animator) -> bool { false }
+pub fn Animator.hasTransformHierarchy(a:Animator) -> bool { true }
+pub fn Animator.hasRootMotion(a:Animator) -> bool {
+    // A curve on the root Transform alone does not mark the clip as having motion data.
+    a.record().edit { d =>
+        for b in d.bindings {
+            if b.channel.path=="" && b.channel.type==18 && (std.text.starts_with(b.channel.property,"Root") || std.text.starts_with(b.channel.property,"Motion")) { return true }
+        }
+        false
+    }
+}
+pub fn Animator.rootPosition(a:Animator) -> Vector3 { Component { id:a.id }.transform().position() }
+pub fn Animator.setRootPosition(a:Animator,value:Vector3) { Component { id:a.id }.transform().setPosition(value) }
+pub fn Animator.rootRotation(a:Animator) -> Quaternion { Component { id:a.id }.transform().rotation() }
+pub fn Animator.setRootRotation(a:Animator,value:Quaternion) { Component { id:a.id }.transform().setRotation(value) }
+pub fn Animator.ApplyBuiltinRootMotion(a:Animator) {
+    a.setRootPosition(Vector3.op_Addition(a.rootPosition(),a.deltaPosition()))
+    a.setRootRotation(Quaternion.op_Multiply(a.rootRotation(),a.deltaRotation()))
+}
+pub fn Animator.layerCount(a:Animator) -> i32 { a.record().edit { d => d.layers.len().to_i32() } }
+pub fn Animator.parameterCount(a:Animator) -> i32 { a.record().edit { d => d.values.len().to_i32() } }
+pub fn Animator.parameters(a:Animator) -> Vec<AnimatorControllerParameter> {
+    let c=a.runtimeAnimatorController()
+    if c.id==0 { return [] }
+    c.graph().edit { g => g.parameters.clone() }
+}
+pub fn Animator.GetParameter(a:Animator,index:i32) -> AnimatorControllerParameter { a.runtimeAnimatorController().graph().edit { g => g.parameters[index.to_u64()] } }
+pub fn Animator.GetLayerIndex(a:Animator,layerName:str) -> i32 {
+    a.runtimeAnimatorController().graph().edit { g =>
+        for i:u64 in 0..g.layers.len() { if g.layers[i].name==layerName { return i.to_i32() } }
+        -1i32
+    }
+}
+pub fn Animator.GetLayerName(a:Animator,layerIndex:i32) -> str { a.runtimeAnimatorController().graph().edit { g => g.layers[layerIndex.to_u64()].name.clone() } }
+pub fn Animator.GetLayerWeight(a:Animator,layerIndex:i32) -> f32 { a.record().edit { d => d.layers[layerIndex.to_u64()].weight } }
+pub fn Animator.SetLayerWeight(a:Animator,layerIndex:i32,weight:f32) { if layerIndex>0 { a.record().edit { d => d.layers[layerIndex.to_u64()].weight=weight } } }
+fn animValue(d:AnimPlayer,h:i32) -> AnimValue {
+    for p in d.values { if p.hash==h { return p } }
+    AnimValue { hash:h }
+}
+pub fn Animator.GetInteger__Int32(a:Animator,id:i32) -> i32 { a.record().edit { d => animValue(d,id).integer } }
+pub fn Animator.GetInteger(a:Animator,name:str) -> i32 { a.GetInteger__Int32(Animator.StringToHash(name)) }
+pub fn Animator.SetInteger__Int32(a:Animator,id:i32,value:i32) {
+    a.record().edit { d => for i:u64 in 0..d.values.len() { if d.values[i].hash==id { d.values[i].integer=value; break } } }
+}
+pub fn Animator.SetInteger(a:Animator,name:str,value:i32) { a.SetInteger__Int32(Animator.StringToHash(name),value) }
+pub fn Animator.SetBool__Int32(a:Animator,id:i32,value:bool) { a.SetInteger__Int32(id,if value { 1i32 } else { 0i32 }) }
+pub fn Animator.SetBool(a:Animator,name:str,value:bool) { a.SetBool__Int32(Animator.StringToHash(name),value) }
+pub fn Animator.GetBool__Int32(a:Animator,id:i32) -> bool { a.GetInteger__Int32(id)!=0 }
+pub fn Animator.GetBool(a:Animator,name:str) -> bool { a.GetBool__Int32(Animator.StringToHash(name)) }
+pub fn Animator.SetTrigger__Int32(a:Animator,id:i32) { a.SetBool__Int32(id,true) }
+pub fn Animator.SetTrigger(a:Animator,name:str) { a.SetBool(name,true) }
+pub fn Animator.ResetTrigger__Int32(a:Animator,id:i32) { a.SetBool__Int32(id,false) }
+pub fn Animator.ResetTrigger(a:Animator,name:str) { a.SetBool(name,false) }
+pub fn Animator.GetFloat__Int32(a:Animator,id:i32) -> f32 { a.record().edit { d => animValue(d,id).number } }
+pub fn Animator.GetFloat(a:Animator,name:str) -> f32 { a.GetFloat__Int32(Animator.StringToHash(name)) }
+pub fn Animator.SetFloat__Int32(a:Animator,id:i32,value:f32,dampTime:f32=0.0,deltaTime:f32=0.0) {
+    a.record().edit { d =>
+        for i:u64 in 0..d.values.len() {
+            if d.values[i].hash==id {
+                d.values[i].number=if dampTime<=0.0f32 { value } else { Mathf.Lerp(value,d.values[i].number,Mathf.Exp(-deltaTime/dampTime)) }
+                break
+            }
+        }
+    }
+}
+pub fn Animator.SetFloat(a:Animator,name:str,value:f32,dampTime:f32=0.0,deltaTime:f32=0.0) { a.SetFloat__Int32(Animator.StringToHash(name),value,dampTime,deltaTime) }
+fn animFind(g:AnimGraph,layer:i32,hash:i32) -> i32 {
+    for i:u64 in 0..g.states.len() {
+        if layer>=0 && g.states[i].layer!=layer { continue }
+        let s=g.states[i].info
+        if hash==s.shortNameHash || hash==s.fullPathHash { return i.to_i32() }
+    }
+    -1i32
+}
+pub fn Animator.HasState(a:Animator,layerIndex:i32,stateID:i32) -> bool { a.runtimeAnimatorController().graph().edit { g => animFind(g,layerIndex,stateID)>=0 } }
+fn animInfo(g:AnimGraph,index:i32,time:f32) -> AnimatorStateInfo {
+    if index<0 { return AnimatorStateInfo {} }
+    let info=g.states[index.to_u64()].info
+    if info.length>0.0f32 { info.normalizedTime=time/info.length }
+    info
+}
+fn Animator.cursor(a:Animator,i:i32) -> AnimCursor { a.record().edit { d => d.layers[i.to_u64()] } }
+pub fn Animator.GetCurrentAnimatorStateInfo(a:Animator,layerIndex:i32) -> AnimatorStateInfo {
+    let l=a.cursor(layerIndex)
+    a.runtimeAnimatorController().graph().edit { g => animInfo(g,l.current,l.time) }
+}
+pub fn Animator.GetNextAnimatorStateInfo(a:Animator,layerIndex:i32) -> AnimatorStateInfo {
+    let l=a.cursor(layerIndex)
+    a.runtimeAnimatorController().graph().edit { g => animInfo(g,l.next,l.nextTime) }
+}
+pub fn Animator.IsInTransition(a:Animator,layerIndex:i32) -> bool { a.cursor(layerIndex).next>=0 }
+pub fn Animator.GetAnimatorTransitionInfo(a:Animator,layerIndex:i32) -> AnimatorTransitionInfo { a.cursor(layerIndex).transition }
+fn animClips(a:Animator,layer:i32,next:bool,mut clips:Vec<AnimatorClipInfo>) {
+    clips.clear()
+    let l=a.cursor(layer)
+    let index=if next { l.next } else { l.current }
+    if index<0 { return }
+    let weight=if next { l.transition.normalizedTime } else { 1.0f32-l.transition.normalizedTime }
+    a.runtimeAnimatorController().graph().edit { g =>
+        let i=index.to_u64()
+        let second=g.states[i].second
+        let f=if second.id==0 { 0.0f32 } else { Mathf.Clamp01(a.GetFloat__Int32(g.states[i].blend)) }
+        if f<1.0f32 { clips.push(AnimatorClipInfo { clip:g.states[i].clip,weight:weight*(1.0f32-f) }) }
+        if f>0.0f32 { clips.push(AnimatorClipInfo { clip:second,weight:weight*f }) }
+    }
+}
+pub fn Animator.GetCurrentAnimatorClipInfo(a:Animator,layerIndex:i32) -> Vec<AnimatorClipInfo> {
+    let clips:Vec<AnimatorClipInfo> = []
+    animClips(a,layerIndex,false,mut clips)
+    move clips
+}
+pub fn Animator.GetCurrentAnimatorClipInfo__List(a:Animator,layerIndex:i32,mut clips:Vec<AnimatorClipInfo>) { animClips(a,layerIndex,false,mut clips) }
+pub fn Animator.GetCurrentAnimatorClipInfoCount(a:Animator,layerIndex:i32) -> i32 { a.GetCurrentAnimatorClipInfo(layerIndex).len().to_i32() }
+pub fn Animator.GetNextAnimatorClipInfo(a:Animator,layerIndex:i32) -> Vec<AnimatorClipInfo> {
+    let clips:Vec<AnimatorClipInfo> = []
+    animClips(a,layerIndex,true,mut clips)
+    move clips
+}
+pub fn Animator.GetNextAnimatorClipInfo__List(a:Animator,layerIndex:i32,mut clips:Vec<AnimatorClipInfo>) { animClips(a,layerIndex,true,mut clips) }
+pub fn Animator.GetNextAnimatorClipInfoCount(a:Animator,layerIndex:i32) -> i32 { a.GetNextAnimatorClipInfo(layerIndex).len().to_i32() }
+pub fn Animator.runtimeAnimatorController(a:Animator) -> RuntimeAnimatorController { a.record().edit { d => d.runtimeAnimatorController } }
+pub fn Animator.speed(a:Animator) -> f32 { a.record().edit { d => d.speed } }
+pub fn Animator.setSpeed(a:Animator,value:f32) { a.record().edit { d => d.speed=value } }
+pub fn Animator.fireEvents(a:Animator) -> bool { a.record().edit { d => d.fireEvents } }
+pub fn Animator.setFireEvents(a:Animator,value:bool) { a.record().edit { d => d.fireEvents=value } }
+pub fn Animator.logWarnings(a:Animator) -> bool { a.record().edit { d => d.logWarnings } }
+pub fn Animator.setLogWarnings(a:Animator,value:bool) { a.record().edit { d => d.logWarnings=value } }
+pub fn Animator.animatePhysics(a:Animator) -> bool { a.record().edit { d => d.animatePhysics } }
+pub fn Animator.setAnimatePhysics(a:Animator,value:bool) { a.record().edit { d => d.animatePhysics=value } }
+pub fn Animator.applyRootMotion(a:Animator) -> bool { a.record().edit { d => d.applyRootMotion } }
+pub fn Animator.setApplyRootMotion(a:Animator,value:bool) { a.record().edit { d => d.applyRootMotion=value } }
+pub fn Animator.keepAnimatorStateOnDisable(a:Animator) -> bool { a.record().edit { d => d.keepAnimatorStateOnDisable } }
+pub fn Animator.setKeepAnimatorStateOnDisable(a:Animator,value:bool) { a.record().edit { d => d.keepAnimatorStateOnDisable=value } }
+pub fn Animator.writeDefaultValuesOnDisable(a:Animator) -> bool { a.record().edit { d => d.writeDefaultValuesOnDisable } }
+pub fn Animator.setWriteDefaultValuesOnDisable(a:Animator,value:bool) { a.record().edit { d => d.writeDefaultValuesOnDisable=value } }
+pub fn Animator.cullingMode(a:Animator) -> AnimatorCullingMode { a.record().edit { d => d.cullingMode } }
+pub fn Animator.setCullingMode(a:Animator,value:AnimatorCullingMode) { a.record().edit { d => d.cullingMode=value } }
+pub fn Animator.updateMode(a:Animator) -> AnimatorUpdateMode { a.record().edit { d => d.updateMode } }
+pub fn Animator.setUpdateMode(a:Animator,value:AnimatorUpdateMode) { a.record().edit { d => d.updateMode=value } }
+pub fn Animator.recorderMode(a:Animator) -> AnimatorRecorderMode { a.record().edit { d => d.recorderMode } }
+pub fn Animator.playbackTime(a:Animator) -> f32 { a.record().edit { d => d.playbackTime } }
+pub fn Animator.setPlaybackTime(a:Animator,value:f32) { a.record().edit { d => d.playbackTime=value } }
+pub fn Animator.recorderStartTime(a:Animator) -> f32 { a.record().edit { d => d.recorderStartTime } }
+pub fn Animator.setRecorderStartTime(a:Animator,value:f32) { a.record().edit { d => d.recorderStartTime=value } }
+pub fn Animator.recorderStopTime(a:Animator) -> f32 { a.record().edit { d => d.recorderStopTime } }
+pub fn Animator.setRecorderStopTime(a:Animator,value:f32) { a.record().edit { d => d.recorderStopTime=value } }
+pub fn Animator.velocity(a:Animator) -> Vector3 { a.record().edit { d => d.velocity } }
+pub fn Animator.deltaPosition(a:Animator) -> Vector3 { a.record().edit { d => d.deltaPosition } }
+pub fn Animator.deltaRotation(a:Animator) -> Quaternion { a.record().edit { d => d.deltaRotation } }
+pub fn Animator.angularVelocity(a:Animator) -> Vector3 { a.record().edit { d => d.angularVelocity } }
+pub fn Animator.IsParameterControlledByCurve__Int32(a:Animator,id:i32) -> bool {
+    a.record().edit { d =>
+        for b in d.bindings { if b.channel.type==18 && Animator.StringToHash(b.channel.property)==id { return true } }
+        false
+    }
+}
+pub fn Animator.IsParameterControlledByCurve(a:Animator,name:str) -> bool { a.IsParameterControlledByCurve__Int32(Animator.StringToHash(name)) }
+pub fn Animator.StartRecording(a:Animator,frameCount:i32) {
+    a.record().edit { d =>
+        d.history.clear()
+        d.times.clear()
+        d.capacity=if frameCount<=0 { 10000u64 } else { frameCount.to_u64() }
+        d.history.reserve(d.capacity*d.layers.len())
+        d.times.reserve(d.capacity)
+        d.recorderStartTime=0.0
+        d.recorderStopTime=0.0
+        d.recorderMode=AnimatorRecorderMode.Record
+    }
+}
+pub fn Animator.StopRecording(a:Animator) { a.record().edit { d => d.recorderMode=AnimatorRecorderMode.Offline } }
+pub fn Animator.StartPlayback(a:Animator) {
+    a.record().edit { d =>
+        if d.times.len()>0 { d.recorderMode=AnimatorRecorderMode.Playback; d.playbackTime=d.recorderStartTime }
+    }
+}
+pub fn Animator.StopPlayback(a:Animator) { a.record().edit { d => d.recorderMode=AnimatorRecorderMode.Offline; d.playbackTime=-1.0 } }
+fn animRecord(mut d:AnimPlayer,dt:f32) {
+    if d.recorderMode!=AnimatorRecorderMode.Record { return }
+    if d.times.len()==d.capacity {
+        let _=d.times.remove(0) ?? return
+        for i:u64 in 0..d.layers.len() { let _=d.history.remove(0) ?? return }
+    }
+    d.recorderStopTime+=dt
+    d.times.push(d.recorderStopTime)
+    d.history.append_copy(d.layers)
+    d.recorderStartTime=d.times[0]
+}

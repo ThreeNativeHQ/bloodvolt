@@ -1,0 +1,289 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct AnimationClip { id:u64=0 }
+@derive(Copy) pub struct AnimationEvent { id:u64=0 }
+struct AnimEventData {
+    animationState:AnimationState=AnimationState {}
+    animatorStateInfo:AnimatorStateInfo=AnimatorStateInfo {}
+    animatorClipInfo:AnimatorClipInfo=AnimatorClipInfo {}
+    time:f32=0.0
+    functionName:str=""
+    stringParameter:str=""
+    intParameter:i32=0
+    floatParameter:f32=0.0
+    objectReferenceParameter:Object=Object {}
+    messageOptions:SendMessageOptions=SendMessageOptions.RequireReceiver
+    isFiredByAnimator:bool=false
+    isFiredByLegacy:bool=false
+}
+pub fn AnimationEvent.new() -> AnimationEvent { AnimationEvent { id:std.web.Ref.new(AnimEventData {}).id() } }
+fn AnimationEvent.record(e:AnimationEvent) -> std.web.Ref<AnimEventData> { std.web.Ref.from_id<AnimEventData>(e.id) }
+
+// Script components supply the field accessors that a managed runtime discovers through reflection.
+struct AnimProperty {
+    type:u64
+    name:str
+    read:fn(Component) -> f32
+    write:fn(Component,f32) -> ()
+}
+fn animProperties() -> std.web.Ref<Vec<AnimProperty>> {
+    animationColumns()
+    std.web.Ref.from_id<Vec<AnimProperty>>(stateRoot(11))
+}
+pub fn AnimationClip.RegisterProperty(type:u64,propertyName:str,read:fn(Component) -> f32,write:fn(Component,f32) -> ()) {
+    animProperties().edit { props =>
+        props.push(AnimProperty { type,name:propertyName.clone(),read,write })
+    }
+}
+fn animProperty(target:Transform,t:AnimTrack,update:Option<f32>) -> f32 {
+    let part=target.gameObject().GetComponent(t.type)
+    if part.id==0 { return 0.0 }
+    if t.type==87 && std.text.starts_with(t.property,"blendShape.") {
+        let r=SkinnedMeshRenderer { id:part.id }
+        let mesh=r.sharedMesh()
+        if mesh.id==0 { return 0.0 }
+        let index=mesh.GetBlendShapeIndex(t.shape)
+        if update is .Some(value) { r.SetBlendShapeWeight(index,value) }
+        return r.GetBlendShapeWeight(index)
+    }
+    if t.type==67 && (t.property=="m_Intensity" || t.property=="intensity") {
+        let light=Light { id:part.id }
+        if update is .Some(value) { light.setIntensity(value) }
+        return light.intensity()
+    }
+    animProperties().edit { props =>
+        for prop in props {
+            if prop.type!=t.type || prop.name!=t.property { continue }
+            let get=prop.read
+            let set=prop.write
+            if update is .Some(value) { set(part,value); return value }
+            return get(part)
+        }
+        0.0f32
+    }
+}
+struct AnimTrack {
+    path:str
+    property:str
+    shape:str=""
+    type:u64
+    axis:i32
+    track:three.KeyframeTrack
+    hot:u64
+    dst:u64
+    end:f32
+}
+struct AnimClipData {
+    tracks:Vec<AnimTrack> = []
+    events:Vec<AnimationEvent> = []
+    length:f32=0.0
+    frameRate:f32=60.0
+    legacy:bool=false
+    wrapMode:WrapMode=WrapMode.Default
+    localBounds:Bounds=Bounds {}
+}
+pub fn AnimationClip.new() -> AnimationClip { AnimationClip { id:std.web.Ref.new(AnimClipData {}).id() } }
+fn AnimationClip.record(c:AnimationClip) -> std.web.Ref<AnimClipData> { std.web.Ref.from_id<AnimClipData>(c.id) }
+fn animDuration(mut d:AnimClipData) {
+    d.length=0.0
+    for t in d.tracks { if t.end>d.length { d.length=t.end } }
+    for e in d.events { if e.time()>d.length { d.length=e.time() } }
+}
+pub fn AnimationClip.empty(c:AnimationClip) -> bool { c.record().edit { d => d.tracks.len()==0 && d.events.len()==0 } }
+pub fn AnimationClip.ClearCurves(c:AnimationClip) { c.record().edit { d => d.tracks.clear(); animDuration(mut d) } }
+pub fn AnimationClip.events(c:AnimationClip) -> Vec<AnimationEvent> { c.record().edit { d => d.events.clone() } }
+pub fn AnimationClip.AddEvent(c:AnimationClip,evt:AnimationEvent) {
+    c.record().edit { d =>
+        d.events.push(evt)
+        let i=d.events.len()-1
+        while i>0 && d.events[i-1].time()>evt.time() { d.events.swap(i,i-1); i-=1 }
+        animDuration(mut d)
+    }
+}
+pub fn AnimationClip.setEvents(c:AnimationClip,value:[AnimationEvent]) {
+    c.record().edit { d => d.events.clear(); animDuration(mut d) }
+    for e in value { c.AddEvent(e) }
+}
+pub fn AnimationClip.isLooping(c:AnimationClip) -> bool { c.wrapMode()==WrapMode.Loop }
+pub fn AnimationClip.averageDuration(c:AnimationClip) -> f32 { c.length() }
+pub fn AnimationClip.averageSpeed(c:AnimationClip) -> Vector3 { Vector3 {} }
+pub fn AnimationClip.averageAngularSpeed(c:AnimationClip) -> f32 { 0.0 }
+pub fn AnimationClip.apparentSpeed(c:AnimationClip) -> f32 { 0.0 }
+pub fn AnimationClip.isHumanMotion(c:AnimationClip) -> bool { false }
+pub fn AnimationClip.humanMotion(c:AnimationClip) -> bool { false }
+pub fn AnimationClip.hasGenericRootTransform(c:AnimationClip) -> bool {
+    c.record().edit { d => for t in d.tracks { if t.path=="" && t.type==1 { return true } }; false }
+}
+pub fn AnimationClip.hasMotionCurves(c:AnimationClip) -> bool { c.animPrefix("Motion") }
+pub fn AnimationClip.hasMotionFloatCurves(c:AnimationClip) -> bool { c.animPrefix("MotionT") }
+pub fn AnimationClip.hasRootCurves(c:AnimationClip) -> bool { c.animPrefix("Root") }
+fn AnimationClip.animPrefix(c:AnimationClip,prefix:str) -> bool {
+    c.record().edit { d => for t in d.tracks { if std.text.starts_with(t.property,prefix) { return true } }; false }
+}
+
+// Convert Unity slopes and fractional weights to ThreeBlood's absolute control points once.
+pub fn AnimationClip.SetCurve(c:AnimationClip,relativePath:str,type:u64,propertyName:str,curve:AnimationCurve) {
+    let keys=curve.keys()
+    c.record().edit { d =>
+        for i:u64 in 0..d.tracks.len() {
+            if d.tracks[i].path==relativePath && d.tracks[i].type==type && d.tracks[i].property==propertyName {
+                let _=d.tracks.remove(i) ?? return
+                break
+            }
+        }
+        if keys.len()==0 { animDuration(mut d); return }
+        let times:Vec<f64> = []
+        let values:Vec<f64> = []
+        let incoming:Vec<f64> = []
+        let outgoing:Vec<f64> = []
+        for i:u64 in 0..keys.len() {
+            let k=keys[i]
+            let a=if k.weightedMode==WeightedMode.In || k.weightedMode==WeightedMode.Both { k.inWeight } else { 1.0f32/3.0f32 }
+            let b=if k.weightedMode==WeightedMode.Out || k.weightedMode==WeightedMode.Both { k.outWeight } else { 1.0f32/3.0f32 }
+            let left=if i>0 { (k.time-keys[i-1].time)*a } else { 0.0f32 }
+            let right=if i+1<keys.len() { (keys[i+1].time-k.time)*b } else { 0.0f32 }
+            // A repeated endpoint holds the old value until the exact step.
+            // ThreeBlood selects the last key at a shared timestamp.
+            if i>0 && (std.f32.is_infinite(keys[i-1].outTangent) || std.f32.is_infinite(k.inTangent)) {
+                let held=keys[i-1].value.to_f64()
+                times.push(k.time.to_f64())
+                values.push(held)
+                outgoing[outgoing.len()-1]=held
+                incoming.push(k.time.to_f64())
+                incoming.push(held)
+                outgoing.push(k.time.to_f64())
+                outgoing.push(held)
+            }
+            times.push(k.time.to_f64())
+            values.push(k.value.to_f64())
+            incoming.push((k.time-left).to_f64())
+            incoming.push(if std.f32.is_infinite(k.inTangent) { k.value.to_f64() } else { (k.value-left*k.inTangent).to_f64() })
+            outgoing.push((k.time+right).to_f64())
+            outgoing.push(if std.f32.is_infinite(k.outTangent) { k.value.to_f64() } else { (k.value+right*k.outTangent).to_f64() })
+        }
+        let track=three.NumberKeyframeTrack.new(propertyName,times,values,three.InterpolateBezier)
+        track.setSettings(.Some(three.KeyframeTrackSettings.new(incoming,outgoing)))
+        let hot=three.actionTracksAlloc(1)
+        three.actionTrackFill(hot,three.actionTracksCold(hot,1),0,track)
+        let axis=if std.text.ends_with(propertyName,".y") { 1i32 } else if std.text.ends_with(propertyName,".z") { 2i32 } else if std.text.ends_with(propertyName,".w") { 3i32 } else { 0i32 }
+        let shape=if std.text.starts_with(propertyName,"blendShape.") { propertyName[11..propertyName.len].clone() } else { "".clone() }
+        d.tracks.push(AnimTrack { shape:move shape,path:relativePath.clone(),property:propertyName.clone(),type,axis,track,hot,dst:std.web.cells<f64>(1),end:keys[keys.len()-1].time })
+        animDuration(mut d)
+    }
+}
+fn animTime(time:f32,duration:f32,mode:WrapMode) -> f32 {
+    if duration<=0.0f32 { return 0.0 }
+    if mode==WrapMode.Loop { return Mathf.Repeat(time,duration) }
+    if mode==WrapMode.PingPong { return Mathf.PingPong(time,duration) }
+    Mathf.Clamp(time,0.0,duration)
+}
+fn AnimTrack.at(t:AnimTrack,time:f32) -> f32 {
+    let cold=three.actionTracksCold(t.hot,1)
+    let dst=t.dst
+    three.actionTrackSample(t.hot,cold,0,dst,time.to_f64(),2400,2400)
+    std.web.load<f64>(dst).to_f32()
+}
+fn animApply(target:Transform,t:AnimTrack,value:f32) {
+    if t.type!=1 { let _=animProperty(target,t,.Some(value)); return }
+    if t.type==1 {
+        if std.text.starts_with(t.property,"localRotation") {
+            let q=target.localRotation()
+            q.set_Item(t.axis,value)
+            target.setLocalRotation(q)
+        } else if std.text.starts_with(t.property,"localScale") {
+            let v=target.localScale()
+            v.set_Item(t.axis,value)
+            target.setLocalScale(v)
+        } else if std.text.starts_with(t.property,"localEulerAngles") {
+            let v=target.localEulerAngles()
+            v.set_Item(t.axis,value)
+            target.setLocalEulerAngles(v)
+        } else if std.text.starts_with(t.property,"localPosition") {
+            let v=target.localPosition()
+            v.set_Item(t.axis,value)
+            target.setLocalPosition(v)
+        }
+    }
+}
+pub fn AnimationClip.SampleAnimation(c:AnimationClip,go:GameObject,time:f32) {
+    let root=go.transform()
+    c.record().edit { d =>
+        let at=animTime(time,d.length,d.wrapMode)
+        for t in d.tracks {
+            let target=if t.path=="" { root } else { root.Find(t.path) }
+            if target.id!=0 { animApply(target,t,t.at(at)) }
+        }
+        for t in d.tracks {
+            if t.property!="localRotation.w" { continue }
+            let target=if t.path=="" { root } else { root.Find(t.path) }
+            if target.id!=0 { target.setLocalRotation(target.localRotation().normalized()) }
+        }
+    }
+}
+pub fn AnimationClip.length(a:AnimationClip) -> f32 { a.record().edit { d => d.length } }
+pub fn AnimationClip.frameRate(a:AnimationClip) -> f32 { a.record().edit { d => d.frameRate } }
+pub fn AnimationClip.setFrameRate(a:AnimationClip,value:f32) { a.record().edit { d => d.frameRate=value } }
+pub fn AnimationClip.legacy(a:AnimationClip) -> bool { a.record().edit { d => d.legacy } }
+pub fn AnimationClip.setLegacy(a:AnimationClip,value:bool) { a.record().edit { d => d.legacy=value } }
+pub fn AnimationClip.wrapMode(a:AnimationClip) -> WrapMode { a.record().edit { d => d.wrapMode } }
+pub fn AnimationClip.setWrapMode(a:AnimationClip,value:WrapMode) { a.record().edit { d => d.wrapMode=value } }
+pub fn AnimationClip.localBounds(a:AnimationClip) -> Bounds { a.record().edit { d => d.localBounds } }
+pub fn AnimationClip.setLocalBounds(a:AnimationClip,value:Bounds) { a.record().edit { d => d.localBounds=value } }
+pub fn AnimationEvent.time(a:AnimationEvent) -> f32 { a.record().edit { d => d.time } }
+pub fn AnimationEvent.setTime(a:AnimationEvent,value:f32) { a.record().edit { d => d.time=value } }
+pub fn AnimationEvent.functionName(a:AnimationEvent) -> str { a.record().edit { d => d.functionName.clone() } }
+pub fn AnimationEvent.setFunctionName(a:AnimationEvent,value:str) { a.record().edit { d => d.functionName=value.clone() } }
+pub fn AnimationEvent.stringParameter(a:AnimationEvent) -> str { a.record().edit { d => d.stringParameter.clone() } }
+pub fn AnimationEvent.setStringParameter(a:AnimationEvent,value:str) { a.record().edit { d => d.stringParameter=value.clone() } }
+pub fn AnimationEvent.intParameter(a:AnimationEvent) -> i32 { a.record().edit { d => d.intParameter } }
+pub fn AnimationEvent.setIntParameter(a:AnimationEvent,value:i32) { a.record().edit { d => d.intParameter=value } }
+pub fn AnimationEvent.floatParameter(a:AnimationEvent) -> f32 { a.record().edit { d => d.floatParameter } }
+pub fn AnimationEvent.setFloatParameter(a:AnimationEvent,value:f32) { a.record().edit { d => d.floatParameter=value } }
+pub fn AnimationEvent.objectReferenceParameter(a:AnimationEvent) -> Object { a.record().edit { d => d.objectReferenceParameter } }
+pub fn AnimationEvent.setObjectReferenceParameter(a:AnimationEvent,value:Object) { a.record().edit { d => d.objectReferenceParameter=value } }
+pub fn AnimationEvent.messageOptions(a:AnimationEvent) -> SendMessageOptions { a.record().edit { d => d.messageOptions } }
+pub fn AnimationEvent.setMessageOptions(a:AnimationEvent,value:SendMessageOptions) { a.record().edit { d => d.messageOptions=value } }
+pub fn AnimationEvent.isFiredByAnimator(a:AnimationEvent) -> bool { a.record().edit { d => d.isFiredByAnimator } }
+pub fn AnimationEvent.isFiredByLegacy(a:AnimationEvent) -> bool { a.record().edit { d => d.isFiredByLegacy } }
+
+// A quaternion and its negation describe the same orientation. Keep adjacent keys
+// on one hemisphere and flip their Bezier handles with them.
+pub fn AnimationClip.EnsureQuaternionContinuity(c:AnimationClip) {
+    c.record().edit { d =>
+        for i:u64 in 0..d.tracks.len() {
+            if d.tracks[i].property!="localRotation.w" { continue }
+            let indices=[i;4]
+            let times=d.tracks[i].track.times()
+            for j:u64 in 0..d.tracks.len() {
+                if d.tracks[j].path!=d.tracks[i].path || !std.text.starts_with(d.tracks[j].property,"localRotation.") { continue }
+                if d.tracks[j].track.times().length()==times.length() { indices[d.tracks[j].axis.to_u64()]=j }
+            }
+            if indices[0]==i || indices[1]==i || indices[2]==i { continue }
+            let signs:Vec<f64> = Vec.filled(times.length(),1.0f64)
+            let k=times.length()
+            while k>1 {
+                k-=1
+                let dot=0.0
+                for j in indices {
+                    let values=d.tracks[j].track.values()
+                    dot+=values.at(k)*values.at(k-1)
+                }
+                signs[k-1]=if dot<0.0 { -signs[k] } else { signs[k] }
+            }
+            for j in indices {
+                let track=d.tracks[j].track
+                let controls=track.settings() ?? continue
+                let v:Vec<f64> = []
+                for key:u64 in 0..times.length() {
+                    v.push(track.values().at(key)*signs[key])
+                    controls.inTangents[key*2+1]*=signs[key]
+                    controls.outTangents[key*2+1]*=signs[key]
+                }
+                track.setValues(v)
+                track.setSettings(.Some(move controls))
+                let hot=d.tracks[j].hot
+                three.actionTrackFill(hot,three.actionTracksCold(hot,1),0,track)
+            }
+        }
+    }
+}

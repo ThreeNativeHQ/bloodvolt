@@ -1,0 +1,170 @@
+namespace UnityEngine
+
+@derive(Copy,Eq) pub enum AnimatorControllerParameterType { Float, Int, Bool, Trigger }
+@derive(Copy,Eq) pub enum AnimatorCullingMode { AlwaysAnimate, CullUpdateTransforms, CullCompletely }
+@derive(Copy,Eq) pub enum AnimatorRecorderMode { Offline, Playback, Record }
+@derive(Copy,Eq) pub enum AnimatorUpdateMode { Normal, Fixed, UnscaledTime }
+@derive(Copy,Eq) pub enum DurationUnit { Fixed, Normalized }
+@derive(Copy) pub struct RuntimeAnimatorController { id:u64=0 }
+@derive(Copy) pub struct Animator { id:u64=0 }
+@derive(Copy) pub struct AnimatorControllerParameter { id:u64=0 }
+struct AnimParameter {
+    name:str=""
+    type:AnimatorControllerParameterType=AnimatorControllerParameterType.Float
+    defaultBool:bool=false
+    defaultFloat:f32=0.0
+    defaultInt:i32=0
+}
+pub fn AnimatorControllerParameter.new() -> AnimatorControllerParameter { AnimatorControllerParameter { id:std.web.Ref.new(AnimParameter {}).id() } }
+fn AnimatorControllerParameter.record(p:AnimatorControllerParameter) -> std.web.Ref<AnimParameter> { std.web.Ref.from_id<AnimParameter>(p.id) }
+pub fn AnimatorControllerParameter.nameHash(p:AnimatorControllerParameter) -> i32 { Animator.StringToHash(p.name()) }
+
+@overflow(wrap) pub fn Animator.StringToHash(name:str) -> i32 {
+    let hash=0xffffffffu32
+    let bytes:[u8]=name
+    for b in bytes {
+        hash=hash ^ b.to_u32()
+        for j:u64 in 0..8 { hash=(hash>>1) ^ (if hash&1!=0 { 0xedb88320u32 } else { 0u32 }) }
+    }
+    (hash ^ 0xffffffffu32).to_i32()
+}
+@derive(Copy) pub struct AnimatorClipInfo { clip:AnimationClip=AnimationClip {}, weight:f32=0.0 }
+@derive(Copy) pub struct AnimatorStateInfo {
+    shortNameHash:i32=0
+    fullPathHash:i32=0
+    tagHash:i32=0
+    length:f32=0.0
+    speed:f32=1.0
+    speedMultiplier:f32=1.0
+    normalizedTime:f32=0.0
+    r#loop:bool=false
+}
+pub fn AnimatorStateInfo.IsName(s:AnimatorStateInfo,name:str) -> bool {
+    let h=Animator.StringToHash(name)
+    s.shortNameHash==h || s.fullPathHash==h
+}
+pub fn AnimatorStateInfo.IsTag(s:AnimatorStateInfo,tag:str) -> bool { s.tagHash==Animator.StringToHash(tag) }
+@derive(Copy) pub struct AnimatorTransitionInfo {
+    duration:f32=0.0
+    durationUnit:DurationUnit=DurationUnit.Fixed
+    normalizedTime:f32=0.0
+    anyState:bool=false
+    fullPathHash:i32=0
+    nameHash:i32=0
+    userNameHash:i32=0
+}
+pub fn AnimatorTransitionInfo.IsName(t:AnimatorTransitionInfo,name:str) -> bool {
+    let h=Animator.StringToHash(name)
+    t.nameHash==h || t.fullPathHash==h
+}
+pub fn AnimatorTransitionInfo.IsUserName(t:AnimatorTransitionInfo,name:str) -> bool { t.userNameHash==Animator.StringToHash(name) }
+@derive(Copy) pub struct MatchTargetWeightMask { positionXYZWeight:Vector3, rotationWeight:f32 }
+pub fn MatchTargetWeightMask.new(positionXYZWeight:Vector3,rotationWeight:f32) -> MatchTargetWeightMask { MatchTargetWeightMask { positionXYZWeight,rotationWeight } }
+
+struct AnimState {
+    machine:StateMachineBehaviour=StateMachineBehaviour {}
+    machineHash:i32=0
+    listener:StateMachineBehaviour=StateMachineBehaviour {}
+    name:str
+    path:str
+    layer:i32
+    info:AnimatorStateInfo
+    clip:AnimationClip
+    second:AnimationClip=AnimationClip {}
+    blend:i32=0
+}
+@derive(Copy) struct AnimEdge {
+    fromIndex:i32
+    toIndex:i32
+    parameter:i32
+    equals:i32
+    info:AnimatorTransitionInfo
+}
+struct AnimLayer {
+    name:str
+    weight:f32
+    masks:Vec<Transform> = []
+    recursive:Vec<bool> = []
+}
+struct AnimGraph {
+    layers:Vec<AnimLayer> = []
+    states:Vec<AnimState> = []
+    parameters:Vec<AnimatorControllerParameter> = []
+    edges:Vec<AnimEdge> = []
+}
+fn RuntimeAnimatorController.graph(c:RuntimeAnimatorController) -> std.web.Ref<AnimGraph> { std.web.Ref.from_id<AnimGraph>(c.id) }
+pub fn RuntimeAnimatorController.new() -> RuntimeAnimatorController {
+    let c=RuntimeAnimatorController { id:std.web.Ref.new(AnimGraph {}).id() }
+    let _=c.AddLayer("Base Layer",1.0)
+    c
+}
+pub fn RuntimeAnimatorController.AddLayer(c:RuntimeAnimatorController,name:str,weight:f32=0.0) -> i32 {
+    c.graph().edit { d =>
+        let i=d.layers.len()
+        d.layers.push(AnimLayer { name:name.clone(),weight })
+        i.to_i32()
+    }
+}
+pub fn RuntimeAnimatorController.Mask(c:RuntimeAnimatorController,layer:i32,root:Transform,recursive:bool=true) {
+    c.graph().edit { d =>
+        d.layers[layer.to_u64()].masks.push(root)
+        d.layers[layer.to_u64()].recursive.push(recursive)
+    }
+}
+pub fn RuntimeAnimatorController.AddParameter(c:RuntimeAnimatorController,name:str,type:AnimatorControllerParameterType) -> AnimatorControllerParameter {
+    let p=AnimatorControllerParameter.new()
+    p.setName(name)
+    p.setType(type)
+    c.graph().edit { d => d.parameters.push(p) }
+    p
+}
+pub fn RuntimeAnimatorController.AddState(c:RuntimeAnimatorController,name:str,clip:AnimationClip,layer:i32=0,tag:str="",speed:f32=1.0) -> i32 {
+    c.graph().edit { d =>
+        let path=std.text.concat(std.text.concat(d.layers[layer.to_u64()].name,"."),name)
+        let i=d.states.len()
+        let info=AnimatorStateInfo { shortNameHash:Animator.StringToHash(name),fullPathHash:Animator.StringToHash(path),tagHash:Animator.StringToHash(tag),length:clip.length(),speed,r#loop:clip.isLooping() }
+        d.states.push(AnimState { name:name.clone(),path,layer,clip,info })
+        i.to_i32()
+    }
+}
+// Linear blend between two clips at parameter thresholds zero and one.
+pub fn RuntimeAnimatorController.BlendTree(c:RuntimeAnimatorController,state:i32,parameter:str,second:AnimationClip) {
+    c.graph().edit { d =>
+        d.states[state.to_u64()].second=second
+        d.states[state.to_u64()].blend=Animator.StringToHash(parameter)
+    }
+}
+fn animArrow(a:str,b:str) -> i32 { Animator.StringToHash(std.text.concat(std.text.concat(a," -> "),b)) }
+pub fn RuntimeAnimatorController.AddTransition(c:RuntimeAnimatorController,source:i32,target:i32,parameter:str,equals:i32=1,duration:f32=0.0,name:str="") {
+    c.graph().edit { d =>
+        let i=source.to_u64()
+        let j=target.to_u64()
+        assert d.states[i].layer==d.states[j].layer
+        let info=AnimatorTransitionInfo { duration,fullPathHash:animArrow(d.states[i].path,d.states[j].path),nameHash:animArrow(d.states[i].name,d.states[j].name),userNameHash:Animator.StringToHash(name) }
+        d.edges.push(AnimEdge { fromIndex:source,toIndex:target,parameter:Animator.StringToHash(parameter),equals,info })
+    }
+}
+pub fn RuntimeAnimatorController.animationClips(c:RuntimeAnimatorController) -> Vec<AnimationClip> {
+    c.graph().edit { d =>
+        let clips:Vec<AnimationClip> = []
+        for s in d.states {
+            for clip in [s.clip,s.second] {
+                if clip.id==0 { continue }
+                let seen=false
+                for v in clips { if v.id==clip.id { seen=true; break } }
+                if !seen { clips.push(clip) }
+            }
+        }
+        move clips
+    }
+}
+pub fn AnimatorControllerParameter.name(a:AnimatorControllerParameter) -> str { a.record().edit { d => d.name.clone() } }
+pub fn AnimatorControllerParameter.setName(a:AnimatorControllerParameter,value:str) { a.record().edit { d => d.name=value.clone() } }
+pub fn AnimatorControllerParameter.type(a:AnimatorControllerParameter) -> AnimatorControllerParameterType { a.record().edit { d => d.type } }
+pub fn AnimatorControllerParameter.setType(a:AnimatorControllerParameter,value:AnimatorControllerParameterType) { a.record().edit { d => d.type=value } }
+pub fn AnimatorControllerParameter.defaultBool(a:AnimatorControllerParameter) -> bool { a.record().edit { d => d.defaultBool } }
+pub fn AnimatorControllerParameter.setDefaultBool(a:AnimatorControllerParameter,value:bool) { a.record().edit { d => d.defaultBool=value } }
+pub fn AnimatorControllerParameter.defaultFloat(a:AnimatorControllerParameter) -> f32 { a.record().edit { d => d.defaultFloat } }
+pub fn AnimatorControllerParameter.setDefaultFloat(a:AnimatorControllerParameter,value:f32) { a.record().edit { d => d.defaultFloat=value } }
+pub fn AnimatorControllerParameter.defaultInt(a:AnimatorControllerParameter) -> i32 { a.record().edit { d => d.defaultInt } }
+pub fn AnimatorControllerParameter.setDefaultInt(a:AnimatorControllerParameter,value:i32) { a.record().edit { d => d.defaultInt=value } }

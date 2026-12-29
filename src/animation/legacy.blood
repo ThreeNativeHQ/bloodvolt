@@ -1,0 +1,344 @@
+namespace UnityEngine
+
+@derive(Copy,Eq) pub enum AnimationBlendMode { Blend, Additive }
+@derive(Copy,Eq) pub enum AnimationCullingType { AlwaysAnimate, BasedOnRenderers }
+@derive(Copy,Eq) pub enum AnimationUpdateMode { Normal, Fixed }
+@derive(Copy,Eq) pub enum AnimationPlayMode { Stop, Queue, Mix }
+@derive(Copy,Eq) pub enum PlayMode { StopSameLayer, StopAll }
+@derive(Copy,Eq) pub enum QueueMode { CompleteOthers, PlayNow }
+
+@derive(Copy) pub struct Animation { id:u64=0 }
+@derive(Copy) pub struct AnimationState { id:u64=0 }
+struct AnimStateData {
+    name:str=""
+    clip:AnimationClip=AnimationClip {}
+    time:f32=0.0
+    speed:f32=1.0
+    weight:f32=1.0
+    layer:i32=0
+    enabled:bool=false
+    wrapMode:WrapMode=WrapMode.Default
+    blendMode:AnimationBlendMode=AnimationBlendMode.Blend
+    masks:Vec<Transform> = []
+    recursive:Vec<bool> = []
+    fade:f32=0.0
+    goal:f32=1.0
+}
+@derive(Copy) struct AnimQueued { state:AnimationState,fade:f32,mode:PlayMode }
+struct AnimLegacy {
+    pending:Vec<AnimFire> = []
+    rebind:bool=false
+    states:Vec<AnimationState> = []
+    queue:Vec<AnimQueued> = []
+    clip:AnimationClip=AnimationClip {}
+    wrapMode:WrapMode=WrapMode.Default
+    animatePhysics:bool=false
+    playAutomatically:bool=true
+    cullingType:AnimationCullingType=AnimationCullingType.AlwaysAnimate
+    updateMode:AnimationUpdateMode=AnimationUpdateMode.Normal
+    localBounds:Bounds=Bounds {}
+    bindings:Vec<AnimBinding> = []
+}
+
+fn AnimationState.record(s:AnimationState) -> std.web.Ref<AnimStateData> { std.web.Ref.from_id<AnimStateData>(s.id) }
+pub fn AnimationState.new() -> AnimationState { AnimationState { id:std.web.Ref.new(AnimStateData {}).id() } }
+pub fn AnimationState.length(s:AnimationState) -> f32 { s.clip().length() }
+pub fn AnimationState.normalizedTime(s:AnimationState) -> f32 { s.time()/s.length() }
+pub fn AnimationState.setNormalizedTime(s:AnimationState,value:f32) { s.setTime(value*s.length()) }
+pub fn AnimationState.normalizedSpeed(s:AnimationState) -> f32 { s.speed()/s.length() }
+pub fn AnimationState.setNormalizedSpeed(s:AnimationState,value:f32) { s.setSpeed(value*s.length()) }
+pub fn AnimationState.AddMixingTransform(s:AnimationState,mix:Transform,recursive:bool=true) {
+    s.record().edit { d => d.masks.push(mix); d.recursive.push(recursive) }
+}
+pub fn AnimationState.RemoveMixingTransform(s:AnimationState,mix:Transform) {
+    s.record().edit { d =>
+        for i:u64 in 0..d.masks.len() {
+            if d.masks[i].id==mix.id { let _=d.masks.remove(i) ?? return; let _=d.recursive.remove(i) ?? return; break }
+        }
+    }
+}
+pub fn Animation.get_Item(a:Animation,name:str) -> AnimationState {
+    a.record().edit { d => for s in d.states { if s.name()==name { return s } }; AnimationState {} }
+}
+pub fn Animation.GetClip(a:Animation,name:str) -> AnimationClip {
+    let s=a.get_Item(name)
+    if s.id==0 { AnimationClip {} } else { s.clip() }
+}
+pub fn Animation.GetClipCount(a:Animation) -> i32 { a.record().edit { d => d.states.len().to_i32() } }
+pub fn Animation.GetEnumerator(a:Animation) -> Vec<AnimationState> { a.record().edit { d => let states=d.states.clone(); for q in d.queue { states.push(q.state) }; move states } }
+pub fn Animation.RemoveClip__String(a:Animation,clipName:str) {
+    a.record().edit { d => for i:u64 in 0..d.states.len() { if d.states[i].name()==clipName { let _=d.states.remove(i) ?? return; break } } }
+}
+pub fn Animation.RemoveClip(a:Animation,clip:AnimationClip) {
+    for s in a.GetEnumerator() { if s.clip().id==clip.id { a.RemoveClip__String(s.name()) } }
+}
+pub fn Animation.AddClip(a:Animation,clip:AnimationClip,newName:str) {
+    a.RemoveClip__String(newName)
+    let s=AnimationState { id:std.web.Ref.new(AnimStateData { name:newName.clone(),clip,wrapMode:clip.wrapMode() }).id() }
+    let root=Component { id:a.id }.transform()
+    a.record().edit { d => d.states.push(s); animBind(mut d.bindings,root,clip) }
+}
+pub fn Animation.IsPlaying(a:Animation,name:str) -> bool {
+    let s=a.get_Item(name)
+    s.id!=0 && s.enabled()
+}
+pub fn Animation.isPlaying(a:Animation) -> bool {
+    a.record().edit { d => for s in d.states { if s.enabled() { return true } }; false }
+}
+pub fn Animation.Rewind(a:Animation,name:str="") {
+    a.record().edit { d => for s in d.states { if name=="" || name==s.name() { s.setTime(0.0) } } }
+}
+pub fn Animation.Stop(a:Animation,name:str="") {
+    a.record().edit { d =>
+        for s in d.states { if name=="" || name==s.name() { s.setEnabled(false); s.setTime(0.0) } }
+        if name=="" { d.queue.clear() }
+    }
+}
+pub fn Animation.SyncLayer(a:Animation,layer:i32) {
+    a.record().edit { d =>
+        let first=true
+        let t=0.0f32
+        for s in d.states { if s.layer()==layer && s.enabled() { if first { t=s.normalizedTime(); first=false } else { s.setNormalizedTime(t) } } }
+    }
+}
+fn animFade(s:AnimationState,weight:f32,seconds:f32) {
+    s.record().edit { d =>
+        if !d.enabled { d.weight=0.0 }
+        d.enabled=true
+        d.goal=weight
+        d.fade=seconds
+        if seconds<=0.0f32 { d.weight=weight; d.enabled=weight!=0.0f32 }
+    }
+}
+pub fn Animation.Blend(a:Animation,animation:str,targetWeight:f32=1.0,fadeLength:f32=0.3) {
+    let s=a.get_Item(animation)
+    if s.id!=0 { animFade(s,targetWeight,fadeLength) }
+}
+pub fn Animation.CrossFade(a:Animation,animation:str,fadeLength:f32=0.3,mode:PlayMode=PlayMode.StopSameLayer) {
+    let target=a.get_Item(animation)
+    if target.id==0 { return }
+    a.record().edit { d =>
+        for s in d.states {
+            if s.id==target.id { animFade(s,1.0,fadeLength) }
+            else if s.enabled() && (mode==PlayMode.StopAll || s.layer()==target.layer()) { animFade(s,0.0,fadeLength) }
+        }
+    }
+}
+pub fn Animation.Play(a:Animation,animation:str="",mode:PlayMode=PlayMode.StopSameLayer) -> bool {
+    if animation=="" {
+        for s in a.GetEnumerator() { if s.clip().id==a.clip().id { return a.Play(s.name(),mode) } }
+        return false
+    }
+    if a.get_Item(animation).id==0 { return false }
+    a.CrossFade(animation,0.0,mode)
+    true
+}
+pub fn Animation.Play__PlayMode(a:Animation,mode:PlayMode) -> bool { a.Play("",mode) }
+pub fn Animation.CrossFadeQueued(a:Animation,animation:str,fadeLength:f32=0.3,queue:QueueMode=QueueMode.CompleteOthers,mode:PlayMode=PlayMode.StopSameLayer) -> AnimationState {
+    let s=a.get_Item(animation)
+    if s.id==0 { return s }
+    if queue==QueueMode.PlayNow || !a.isPlaying() { a.CrossFade(animation,fadeLength,mode) }
+    else { a.record().edit { d => d.queue.push(AnimQueued { state:s,fade:fadeLength,mode }) } }
+    s
+}
+pub fn Animation.PlayQueued(a:Animation,animation:str,queue:QueueMode=QueueMode.CompleteOthers,mode:PlayMode=PlayMode.StopSameLayer) -> AnimationState {
+    a.CrossFadeQueued(animation,0.0,queue,mode)
+}
+pub fn AnimationState.clip(a:AnimationState) -> AnimationClip { a.record().edit { d => d.clip } }
+pub fn AnimationState.name(a:AnimationState) -> str { a.record().edit { d => d.name.clone() } }
+pub fn AnimationState.setName(a:AnimationState,value:str) { a.record().edit { d => d.name=value.clone() } }
+pub fn AnimationState.enabled(a:AnimationState) -> bool { a.record().edit { d => d.enabled } }
+pub fn AnimationState.setEnabled(a:AnimationState,value:bool) { a.record().edit { d => d.enabled=value } }
+pub fn AnimationState.time(a:AnimationState) -> f32 { a.record().edit { d => d.time } }
+pub fn AnimationState.setTime(a:AnimationState,value:f32) { a.record().edit { d => d.time=value } }
+pub fn AnimationState.speed(a:AnimationState) -> f32 { a.record().edit { d => d.speed } }
+pub fn AnimationState.setSpeed(a:AnimationState,value:f32) { a.record().edit { d => d.speed=value } }
+pub fn AnimationState.weight(a:AnimationState) -> f32 { a.record().edit { d => d.weight } }
+pub fn AnimationState.setWeight(a:AnimationState,value:f32) { a.record().edit { d => d.weight=value } }
+pub fn AnimationState.layer(a:AnimationState) -> i32 { a.record().edit { d => d.layer } }
+pub fn AnimationState.setLayer(a:AnimationState,value:i32) { a.record().edit { d => d.layer=value } }
+pub fn AnimationState.wrapMode(a:AnimationState) -> WrapMode { a.record().edit { d => d.wrapMode } }
+pub fn AnimationState.setWrapMode(a:AnimationState,value:WrapMode) { a.record().edit { d => d.wrapMode=value } }
+pub fn AnimationState.blendMode(a:AnimationState) -> AnimationBlendMode { a.record().edit { d => d.blendMode } }
+pub fn AnimationState.setBlendMode(a:AnimationState,value:AnimationBlendMode) { a.record().edit { d => d.blendMode=value } }
+pub fn Animation.clip(a:Animation) -> AnimationClip { a.record().edit { d => d.clip } }
+pub fn Animation.setClip(a:Animation,value:AnimationClip) { a.record().edit { d => d.clip=value } }
+pub fn Animation.localBounds(a:Animation) -> Bounds { a.record().edit { d => d.localBounds } }
+pub fn Animation.setLocalBounds(a:Animation,value:Bounds) { a.record().edit { d => d.localBounds=value } }
+pub fn Animation.wrapMode(a:Animation) -> WrapMode { a.record().edit { d => d.wrapMode } }
+pub fn Animation.setWrapMode(a:Animation,value:WrapMode) { a.record().edit { d => d.wrapMode=value } }
+pub fn Animation.animatePhysics(a:Animation) -> bool { a.record().edit { d => d.animatePhysics } }
+pub fn Animation.setAnimatePhysics(a:Animation,value:bool) { a.record().edit { d => d.animatePhysics=value } }
+pub fn Animation.playAutomatically(a:Animation) -> bool { a.record().edit { d => d.playAutomatically } }
+pub fn Animation.setPlayAutomatically(a:Animation,value:bool) { a.record().edit { d => d.playAutomatically=value } }
+pub fn Animation.cullingType(a:Animation) -> AnimationCullingType { a.record().edit { d => d.cullingType } }
+pub fn Animation.setCullingType(a:Animation,value:AnimationCullingType) { a.record().edit { d => d.cullingType=value } }
+pub fn Animation.updateMode(a:Animation) -> AnimationUpdateMode { a.record().edit { d => d.updateMode } }
+pub fn Animation.setUpdateMode(a:Animation,value:AnimationUpdateMode) { a.record().edit { d => d.updateMode=value } }
+
+// Resolve the hierarchy once per clip. Tracks sharing one property share the layer accumulator.
+struct AnimBinding {
+    target:Transform
+    channel:AnimTrack
+    rest:f32
+    pose:f32=0.0
+    sum:f32=0.0
+    weight:f32=0.0
+    additive:f32=0.0
+}
+fn animBind(mut bindings:Vec<AnimBinding>,root:Transform,c:AnimationClip) {
+    c.record().edit { d =>
+        for t in d.tracks {
+            let target=if t.path=="" { root } else { root.Find(t.path) }
+            if target.id==0 { continue }
+            let found=false
+            for b in bindings { if b.target.id==target.id && b.channel.property==t.property && b.channel.type==t.type { found=true; break } }
+            if found { continue }
+            let rest=if t.type!=1 { animProperty(target,t,.None) } else if std.text.starts_with(t.property,"localScale") { target.localScale().get_Item(t.axis) }
+                else if std.text.starts_with(t.property,"localRotation") { target.localRotation().get_Item(t.axis) }
+                else { target.localPosition().get_Item(t.axis) }
+            bindings.push(AnimBinding { target,channel:AnimTrack { shape:t.shape.clone(),path:t.path.clone(),property:t.property.clone(),axis:t.axis,type:t.type,track:t.track,hot:t.hot,dst:t.dst,end:t.end },rest })
+        }
+    }
+}
+fn animAccumulate(mut bindings:Vec<AnimBinding>,clip:AnimationClip,time:f32,weight:f32,additive:bool,masks:[Transform],recursive:[bool]) {
+    if weight==0.0f32 || clip.id==0 { return }
+    clip.record().edit { d =>
+        for t in d.tracks {
+            for i:u64 in 0..bindings.len() {
+                if bindings[i].channel.path!=t.path || bindings[i].channel.property!=t.property || bindings[i].channel.type!=t.type { continue }
+                let ok=masks.len==0
+                for j:u64 in 0..masks.len {
+                    if masks[j].id==bindings[i].target.id || (recursive[j] && bindings[i].target.IsChildOf(masks[j])) { ok=true; break }
+                }
+                if !ok { break }
+                let value=t.at(time)
+                if additive { bindings[i].additive+=(value-t.at(0.0))*weight }
+                else { bindings[i].sum+=value*weight; bindings[i].weight+=weight }
+                break
+            }
+        }
+    }
+}
+fn animLayer(mut bindings:Vec<AnimBinding>) {
+    for i:u64 in 0..bindings.len() {
+        let w=bindings[i].weight
+        let v=if w>1.0f32 { bindings[i].sum/w } else { bindings[i].sum+(1.0f32-w)*bindings[i].pose }
+        bindings[i].pose=v+bindings[i].additive
+        bindings[i].sum=0.0
+        bindings[i].weight=0.0
+        bindings[i].additive=0.0
+    }
+}
+pub fn Animation.Sample(a:Animation) {
+    a.record().edit { d =>
+        for i:u64 in 0..d.bindings.len() { d.bindings[i].pose=d.bindings[i].rest }
+        let layer=2147483647i32
+        for s in d.states { if s.enabled() && s.layer()<layer { layer=s.layer() } }
+        while layer<2147483647i32 {
+            let next=2147483647i32
+            for index:u64 in 0..d.states.len() {
+                let s=d.states[index]
+                if !s.enabled() { continue }
+                if s.layer()>layer && s.layer()<next { next=s.layer() }
+                if s.layer()!=layer { continue }
+                s.record().edit { x =>
+                    let t=animTime(x.time,x.clip.length(),if x.wrapMode==WrapMode.Default { d.wrapMode } else { x.wrapMode })
+                    animAccumulate(mut d.bindings,x.clip,t,x.weight,x.blendMode==AnimationBlendMode.Additive,x.masks.view_of(),x.recursive.view_of())
+                }
+            }
+            animLayer(mut d.bindings)
+            layer=next
+        }
+        for b in d.bindings { animApply(b.target,b.channel,b.pose) }
+    }
+}
+pub fn Animation.advance(a:Animation,deltaTime:f32) {
+    if !a.isPlaying() && (a.record().edit { d => d.queue.len()==0 }) { return }
+    let go=Component { id:a.id }.gameObject()
+    a.record().edit { d =>
+        for index:u64 in 0..d.states.len() {
+            let s=d.states[index]
+            s.record().edit { x =>
+                if !x.enabled { return }
+                let before=x.time
+                x.time+=deltaTime*x.speed
+                if x.fade>0.0f32 {
+                    x.weight=Mathf.Lerp(x.weight,x.goal,deltaTime/x.fade)
+                    x.fade-=deltaTime
+                    if x.fade<=0.0f32 && x.goal==0.0f32 { x.enabled=false }
+                }
+                let mode=if x.wrapMode==WrapMode.Default { d.wrapMode } else { x.wrapMode }
+                animEvents(mut d.pending,x.clip,before,x.time,mode,s,AnimatorStateInfo {},x.weight)
+                x.clip.record().edit { c =>
+                    if x.time>c.length && (mode==WrapMode.Once || mode==WrapMode.Default) { x.enabled=false; x.time=0.0 }
+                }
+            }
+        }
+    }
+    // Start the incoming fade before a one-shot reaches its end.
+    let ready=a.record().edit { d =>
+        if d.queue.len()==0 { return false }
+        let q=d.queue[0]
+        for s in d.states {
+            if !s.enabled() || (q.mode==PlayMode.StopSameLayer && s.layer()!=q.state.layer()) { continue }
+            let mode=if s.wrapMode()==WrapMode.Default { d.wrapMode } else { s.wrapMode() }
+            if mode==WrapMode.Loop || mode==WrapMode.PingPong || s.time()+q.fade*s.speed()<s.length() { return false }
+        }
+        true
+    }
+    if ready {
+        let q=a.record().edit { d => d.queue.remove(0) ?? d.queue[0] }
+        q.state.setTime(0.0)
+        a.CrossFade(q.state.name(),q.fade,q.mode)
+    }
+    a.Sample()
+    let count=a.record().edit { d => d.pending.len() }
+    for i:u64 in 0..count {
+        let f=a.record().edit { d => d.pending[i] }
+        f.deliver(go)
+    }
+    a.record().edit { d => d.pending.clear() }
+}
+
+// Unity copies script-created clips for the frame-range overload. Ranges address
+// sampled keys. A two-key runtime curve with no key in the interval stays intact.
+pub fn Animation.AddClip__AnimationClip_String_Int32_Int32(a:Animation,clip:AnimationClip,newName:str,firstFrame:i32,lastFrame:i32,addLoopFrame:bool=false) {
+    let copy=AnimationClip.new()
+    clip.record().edit { src =>
+        copy.record().edit { dst =>
+            dst.wrapMode=src.wrapMode
+            dst.legacy=src.legacy
+            dst.frameRate=src.frameRate
+            dst.localBounds=src.localBounds
+            dst.events=src.events.clone()
+            let start=firstFrame.to_f64()/src.frameRate.to_f64()
+            let end=lastFrame.to_f64()/src.frameRate.to_f64()
+            for t in src.tracks {
+                let track=t.track.duplicate()
+                let times=track.times()
+                let duration=t.end
+                let values:Vec<f64> = []
+                let grid:Vec<f64> = []
+                for i:u64 in 0..times.length() {
+                    let time=times.at(i)
+                    if time+0.000001<start || time>end+0.000001 { continue }
+                    grid.push(time-start)
+                    values.push(track.values().at(i))
+                }
+                if grid.len()>=2 {
+                    if addLoopFrame { grid.push(grid[grid.len()-1]+1.0/src.frameRate.to_f64()); values.push(values[0]) }
+                    duration=grid[grid.len()-1].to_f32()
+                    track.setTimes(grid)
+                    track.setValues(values)
+                    let _=track.setInterpolation(three.InterpolateLinear)
+                }
+                let hot=three.actionTracksAlloc(1)
+                three.actionTrackFill(hot,three.actionTracksCold(hot,1),0,track)
+                dst.tracks.push(AnimTrack { shape:t.shape.clone(),path:t.path.clone(),property:t.property.clone(),type:t.type,axis:t.axis,track,hot,dst:std.web.cells<f64>(1),end:duration })
+            }
+            animDuration(mut dst)
+        }
+    }
+    a.AddClip(copy,newName)
+}

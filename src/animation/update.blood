@@ -1,0 +1,191 @@
+namespace UnityEngine
+
+fn animSwitch(mut l:AnimCursor,index:i32,time:f32) {
+    l.current=index
+    l.time=time
+    l.next=-1
+    l.nextTime=0.0
+    l.transition=AnimatorTransitionInfo {}
+}
+fn animPlay(a:Animator,hash:i32,layer:i32,offset:f32,duration:f32,progress:f32,fixed:bool) {
+    a.record().edit { d =>
+        if d.runtimeAnimatorController.id==0 { return }
+        d.runtimeAnimatorController.graph().edit { g =>
+            let index=animFind(g,layer,hash)
+            if index<0 { return }
+            let i=g.states[index.to_u64()].layer.to_u64()
+            let l=d.layers[i]
+            let time=if fixed { offset } else { offset*g.states[index.to_u64()].info.length }
+            if duration<=0.0f32 || l.current<0 { animSwitch(mut l,index,time) }
+            else {
+                l.next=index
+                l.nextTime=time
+                let seconds=if fixed { duration } else { duration*g.states[l.current.to_u64()].info.length }
+                l.transition=AnimatorTransitionInfo { duration:seconds,normalizedTime:progress,anyState:true }
+            }
+            d.layers[i]=l
+        }
+    }
+}
+pub fn Animator.Play__Int32(a:Animator,stateNameHash:i32,layer:i32=-1,normalizedTime:f32=0.0) { animPlay(a,stateNameHash,layer,normalizedTime,0.0,0.0,false) }
+pub fn Animator.Play(a:Animator,stateName:str,layer:i32=-1,normalizedTime:f32=0.0) { a.Play__Int32(Animator.StringToHash(stateName),layer,normalizedTime) }
+pub fn Animator.PlayInFixedTime__Int32(a:Animator,stateNameHash:i32,layer:i32=-1,fixedTime:f32=0.0) { animPlay(a,stateNameHash,layer,fixedTime,0.0,0.0,true) }
+pub fn Animator.PlayInFixedTime(a:Animator,stateName:str,layer:i32=-1,fixedTime:f32=0.0) { a.PlayInFixedTime__Int32(Animator.StringToHash(stateName),layer,fixedTime) }
+pub fn Animator.CrossFade__Int32(a:Animator,stateHashName:i32,normalizedTransitionDuration:f32,layer:i32=-1,normalizedTimeOffset:f32=0.0,normalizedTransitionTime:f32=0.0) {
+    animPlay(a,stateHashName,layer,normalizedTimeOffset,normalizedTransitionDuration,normalizedTransitionTime,false)
+}
+pub fn Animator.CrossFade(a:Animator,stateName:str,normalizedTransitionDuration:f32,layer:i32=-1,normalizedTimeOffset:f32=0.0,normalizedTransitionTime:f32=0.0) {
+    a.CrossFade__Int32(Animator.StringToHash(stateName),normalizedTransitionDuration,layer,normalizedTimeOffset,normalizedTransitionTime)
+}
+pub fn Animator.CrossFadeInFixedTime__Int32(a:Animator,stateHashName:i32,fixedTransitionDuration:f32,layer:i32=-1,fixedTimeOffset:f32=0.0,normalizedTransitionTime:f32=0.0) {
+    animPlay(a,stateHashName,layer,fixedTimeOffset,fixedTransitionDuration,normalizedTransitionTime,true)
+}
+pub fn Animator.CrossFadeInFixedTime(a:Animator,stateName:str,fixedTransitionDuration:f32,layer:i32=-1,fixedTimeOffset:f32=0.0,normalizedTransitionTime:f32=0.0) {
+    a.CrossFadeInFixedTime__Int32(Animator.StringToHash(stateName),fixedTransitionDuration,layer,fixedTimeOffset,normalizedTransitionTime)
+}
+fn animMixState(mut d:AnimPlayer,g:AnimGraph,index:i32,time:f32,weight:f32) {
+    if index<0 || weight==0.0f32 { return }
+    let i=index.to_u64()
+    let layer=g.states[i].layer.to_u64()
+    let c=g.states[i].clip
+    let b=g.states[i].second
+    let f=if b.id==0 { 0.0f32 } else { Mathf.Clamp01(animValue(d,g.states[i].blend).number) }
+    let t=animTime(time,c.length(),c.wrapMode())
+    animAccumulate(mut d.bindings,c,t,weight*(1.0f32-f),false,g.layers[layer].masks.view_of(),g.layers[layer].recursive.view_of())
+    if f>0.0f32 {
+        let u=animTime(time,b.length(),b.wrapMode())
+        animAccumulate(mut d.bindings,b,u,weight*f,false,g.layers[layer].masks.view_of(),g.layers[layer].recursive.view_of())
+    }
+}
+fn animTick(mut d:AnimPlayer,g:AnimGraph,i:u64,dt:f32) {
+    let l=d.layers[i]
+    if l.current<0 { return }
+    let previous=l.current
+    l.time+=dt*g.states[l.current.to_u64()].info.speed
+    if d.fireEvents {
+        let clip=g.states[l.current.to_u64()].clip
+        animEvents(mut d.pending,clip,d.layers[i].time,l.time,clip.wrapMode(),AnimationState {},animInfo(g,l.current,l.time),1.0f32-l.transition.normalizedTime)
+    }
+    if l.next>=0 {
+        l.nextTime+=dt*g.states[l.next.to_u64()].info.speed
+        if d.fireEvents {
+            let clip=g.states[l.next.to_u64()].clip
+            animEvents(mut d.pending,clip,d.layers[i].nextTime,l.nextTime,clip.wrapMode(),AnimationState {},animInfo(g,l.next,l.nextTime),l.transition.normalizedTime)
+        }
+        if l.transition.duration>0.0f32 { l.transition.normalizedTime+=dt/l.transition.duration }
+        if l.transition.normalizedTime>=1.0f32 || l.transition.duration<=0.0f32 {
+            let next=l.next
+            let time=l.nextTime
+            animSwitch(mut l,next,time)
+        }
+    } else {
+        for edge in g.edges {
+            if edge.fromIndex!=l.current { continue }
+            let p=animValue(d,edge.parameter)
+            if p.integer!=edge.equals { continue }
+            if p.trigger { for j:u64 in 0..d.values.len() { if d.values[j].hash==p.hash { d.values[j].integer=0 } } }
+            l.next=edge.toIndex
+            l.nextTime=0.0
+            l.transition=edge.info
+            break
+        }
+    }
+    if l.current!=previous {
+        if g.states[previous.to_u64()].machineHash!=g.states[l.current.to_u64()].machineHash {
+            animMachine(mut d,g,previous,StateMessage.MachineExit)
+            animMachine(mut d,g,l.current,StateMessage.MachineEnter)
+        }
+        animNotify(mut d,g,previous,d.layers[i].time,StateMessage.Exit)
+    }
+    if dt!=0.0f32 {
+        animNotify(mut d,g,l.current,l.time,if l.entered { StateMessage.Update } else { StateMessage.Enter })
+        l.entered=true
+    }
+    if l.next>=0 && dt!=0.0f32 {
+        animNotify(mut d,g,l.next,l.nextTime,if d.layers[i].next<0 { StateMessage.Enter } else { StateMessage.Update })
+    }
+    d.layers[i]=l
+    let f=l.transition.normalizedTime
+    animMixState(mut d,g,l.current,l.time,l.weight*(1.0f32-f))
+    animMixState(mut d,g,l.next,l.nextTime,l.weight*f)
+    animLayer(mut d.bindings)
+}
+// Imported TRS clips stay on ThreeBlood's fused path. Reading a bone resolves its deferred pose.
+pub fn Animator.bindRig(a:Animator,root:three.Object3D,clip:three.AnimationClip,normalizedTime:f32=0.0) {
+    let mixer=three.AnimationMixer.new(root)
+    let action=mixer.clipAction(clip,.None,.None) ?? return
+    action.setTime(normalizedTime.to_f64()*clip.duration())
+    let _=action.play()
+    a.record().edit { d => d.mixer=.Some(mixer) }
+}
+pub fn Animator.Update(a:Animator,deltaTime:f32) {
+    a.record().edit { d =>
+        let dt=deltaTime*d.speed
+        if d.mixer is .Some(m) { let _=m.update(dt.to_f64()) }
+        if d.runtimeAnimatorController.id==0 { return }
+        for i:u64 in 0..d.bindings.len() { d.bindings[i].pose=d.bindings[i].rest }
+        d.runtimeAnimatorController.graph().edit { g =>
+            if d.recorderMode==AnimatorRecorderMode.Playback && d.times.len()>0 {
+                let j:u64=0
+                while j+1<d.times.len() && d.times[j+1]<=d.playbackTime { j+=1 }
+                for i:u64 in 0..d.layers.len() {
+                    let l=d.history[j*d.layers.len()+i]
+                    d.layers[i]=l
+                    animMixState(mut d,g,l.current,l.time,l.weight*(1.0f32-l.transition.normalizedTime))
+                    animMixState(mut d,g,l.next,l.nextTime,l.weight*l.transition.normalizedTime)
+                    animLayer(mut d.bindings)
+                }
+            } else {
+                for i:u64 in 0..d.layers.len() { animTick(mut d,g,i,dt) }
+                animRecord(mut d,dt)
+            }
+        }
+        let root=Component { id:a.id }.transform()
+        let before=root.localPosition()
+        let q=root.localRotation()
+        for b in d.bindings { animApply(b.target,b.channel,b.pose) }
+        if !d.applyRootMotion {
+            d.deltaPosition=Vector3.zero()
+            d.deltaRotation=Quaternion.identity()
+            d.velocity=Vector3.zero()
+            d.angularVelocity=Vector3.zero()
+            return
+        }
+        d.deltaPosition=Vector3.op_Subtraction(root.localPosition(),before)
+        d.deltaRotation=Quaternion.op_Multiply(Quaternion.Inverse(q),root.localRotation())
+        let angle=0.0f32
+        let axis=Vector3 {}
+        d.deltaRotation.ToAngleAxis(mut angle,mut axis)
+        d.angularVelocity=if deltaTime==0.0f32 { Vector3 {} } else { Vector3.op_Multiply(axis,angle*0.01745329252f32/deltaTime) }
+        d.velocity=if deltaTime==0.0f32 { Vector3 {} } else { Vector3.op_Division(d.deltaPosition,deltaTime) }
+    }
+    if (a.record().edit { d => d.notices.len()!=0 }) { animDispatch(a) }
+    let count=a.record().edit { d => d.pending.len() }
+    if count>0 {
+        let go=Component { id:a.id }.gameObject()
+        for i:u64 in 0..count {
+            let f=a.record().edit { d => d.pending[i] }
+            f.deliver(go)
+        }
+        a.record().edit { d => d.pending.clear() }
+    }
+}
+fn animationFrame(fixed:bool) {
+    if stateRoot(11)==0 { return }
+    for kind in [17u64,18u64] {
+        let count=componentCount(kind)
+        for i:u64 in 0..count {
+            if i>=componentCount(kind) { break }
+            let id=componentAt(kind,i).id
+            if id==0 || !(Behaviour { id:id }).isActiveAndEnabled() { continue }
+            if kind==17 {
+                let a=Animation { id }
+                if (a.updateMode()==AnimationUpdateMode.Fixed)==fixed { a.advance(Time.deltaTime()) }
+            } else {
+                let player=Animator { id }
+                let mode=player.updateMode()
+                if (mode==AnimatorUpdateMode.Fixed)==fixed { player.Update(if mode==AnimatorUpdateMode.UnscaledTime { Time.unscaledDeltaTime() } else { Time.deltaTime() }) }
+            }
+        }
+    }
+}

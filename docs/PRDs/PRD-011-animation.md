@@ -1,6 +1,6 @@
 # PRD-011 — Animation: clips, Animator, skinned meshes
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Priority:** P1 — Characters need it.
 **Complexity:** 8 (HIGH)
 **Owner:** João
@@ -27,35 +27,66 @@ ThreeBlood has a fused pass that samples and skins 120 characters in one go. Uni
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 011` — Evidence: open.
-- [ ] AC-2 [local] Poses of 6 clips, blends and layers equal Unity at 60 times within 1e-4. — proof: `node test/animation.mjs` — Evidence: open.
-- [ ] AC-3 [local] The state log of an `Animator` with 8 states and 14 transitions equals Unity for 600 frames. — proof: `node test/animation.mjs` — Evidence: open.
-- [ ] AC-4 [local] 120 animated characters take at most half the CPU frame time of the Unity release player. — proof: `node test/animation-speed.mjs` — Evidence: open.
-- [ ] AC-5 [local] ACL against the ThreeBlood sampler with the clips of 120 characters: size in memory, time to sample all poses in Wasm and on Linux, and the largest pose error, which stays within the 1e-4 of AC-2. ACL is used if it is faster, or if it needs at most half the memory at the same speed. If not, it stays out and the numbers go here. — proof: `node test/animation-speed.mjs` — Evidence: open.
+- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 011` — Evidence: 2 left (exit 1). GetVertexBuffer and GetPreviousVertexBuffer on SkinnedMeshRenderer need GraphicsBuffer from PRD-006.
+- [x] AC-2 [local] Poses of 6 clips, blends and layers equal Unity at 60 times within 1e-4. — proof: `node test/animation.mjs` — Passed 1,260 position coordinates in release Wasm (six clips plus a layered blend at 60 times, absolute tolerance 1e-4). Five weighted samples passed too, including the flat-end case at 0.000125 s.
+- [x] AC-3 [local] The state log of an `Animator` with 8 states and 14 transitions equals Unity for 600 frames. — proof: `node test/animation.mjs` — All 2,400 values matched exactly at 60 Hz, including the integer parameter, current and next state hashes and transition flag.
+- [ ] AC-4 [local] 120 animated characters take at most half the CPU frame time of the Unity release player. — proof: `node test/animation-speed.mjs` — Missed the provisional 0.277 ms median target. Linux took 1.488 ms and Wasm 2.298 ms. See the CPU profile below.
+- [x] AC-5 [local] ACL against the ThreeBlood sampler with the clips of 120 characters: size in memory, time to sample all poses in Wasm and on Linux, and the largest pose error, which stays within the 1e-4 of AC-2. ACL is used if it is faster, or if it needs at most half the memory at the same speed. If not, it stays out and the numbers go here. — proof: `node test/animation-speed.mjs` — Comparison complete. ACL exceeded the error limit on both targets, so keep the ThreeBlood sampler. See the compression table below.
 
 ## Decisions
 
-None yet.
+Build the graph before assigning it to the Animator. `RuntimeAnimatorController.new()` creates the base layer. `AddParameter`, `AddLayer`, `Mask`, `AddState` and `AddTransition` replace the Editor asset. Edges compare a parameter to an integer value. `BlendTree` mixes two clips from 0 to 1. Use `AddStateMachineBehaviour` and `AddStateMachine` for state and group callbacks. The generic rig does not run humanoid IK.
+
+Use component IDs in SetCurve. Bind Transform channels, light intensity and blend shape weights directly. Register other scalar accessors with `AnimationClip.RegisterProperty`. WeightedPose keeps the flat-end regression that failed on ThreeBlood 1.0.1. Sampling stays on ThreeBlood 1.0.2, including script-created clips.
+
+`Animator.bindRig` feeds imported skinned characters to the deferred ThreeBlood mixer and renderer. Script-built Mesh data uses BakeMesh for explicit CPU readback. The timing measures command generation through flush, without GPU presentation. The Unity reference is the provisional rendered Mono main thread at load 7.0–8.4 (only two quiet runs). IL2CPP has no rendered result.
+
+### CPU profile
+
+Median milliseconds for 120 characters on Linux. Phases were timed separately. They do not add up to the complete frame.
+
+| Change | Load 1 / 5 / 15 | Advance | Draw | Flush | Frame median / p95 |
+|---|---|---:|---:|---:|---:|
+| Preserve deferred skinning by consuming the render stream instead of reading back bones | 58.82 / 52.04 / 47.46 | 3.939 | 1.846 | 0.008 | 4.602 / 9.137 |
+| Skip per-mesh bounds traversal for the all-visible crowd and use the 16-word flush header | 20.84 / 35.68 / 42.53 | 2.024 | 0.961 | 0.004 | 2.693 / 3.692 |
+| Same design, final benchmark | 6.06 / 10.47 / 22.61 | 1.003 | 0.464 | 0.002 | 1.488 / 2.500 |
+
+Advance dominates both runs. Stop after these two changes. Load varies too much to attribute the full timing difference to code.
+
+### Compression decision
+
+The GPU-locked run at load 6.06 / 10.47 / 22.61 used 80 warmups and 360 timed frames. The Wasm frame took 2.298 / 3.647 ms median / p95. The renderer reported 1,649,281 triangles. Each player shares Walk_Loop on the ThreeBlood mannequin with a separate time offset. The sampler timings below exclude rendering.
+
+| Target | ThreeBlood median / p95 ms | ACL median / p95 ms | Largest absolute local component error |
+|---|---:|---:|---:|
+| Linux | 0.209 / 0.290 | 0.057 / 0.074 | 0.000264915 |
+| Wasm | 0.334 / 0.469 | 0.155 / 0.197 | 0.000264915 |
+
+ACL 2.1.0 takes 8,039 bytes versus 22,344 bytes of ThreeBlood float key data per shared clip. The test packs 41 poses at 30 Hz offline and compares 65 joints at 161 instants, aligning quaternion signs. The error includes resampling and compression. Wasm uses portable RTM with SIMD enabled in Clang. Both builds miss 1e-4 despite faster decoding. Keep ACL in the benchmark only. No runtime codec or build-time asset conversion.
+
+### Oracle coverage
+
+Unity 6000.7 generated 51 groups with 3,938 scalar comparisons. The generic root Transform in a 25% blend moves 1.5 units in half a second with either applyRootMotion setting. Only the enabled case reports a 0.75 delta and speed 3. A Transform curve alone leaves hasRootMotion false. Humanoid retargeting remains outside this PRD. Queue tests check creation and enumeration. They do not cover every interruption order.
 
 ## Execution Phases
 
 #### Phase 1: Clips and skin
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Implementation:** Clips, `Animation`, skinned meshes.
 
-- [ ] Poses equal Unity — covers AC-2, AC-4.
+- [ ] Poses match Unity (AC-2). The crowd misses the CPU budget (AC-4).
 
 #### Phase 2: Animator
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Implementation:** State machines, blend trees, root motion.
 
-- [ ] The work list is complete — covers AC-1, AC-3.
+- [ ] The work list is complete — AC-3 has a 600-frame oracle. Two buffer methods wait on PRD-006.
 
 #### Phase 3: Compressed clips
 
-**Status:** NOT STARTED
+**Status:** DONE
 **Implementation:** The ACL comparison, and the build step if ACL wins.
 
-- [ ] The comparison is recorded and decided — covers AC-5.
+- [x] The comparison is recorded and decided. ACL failed the pose tolerance (AC-5).

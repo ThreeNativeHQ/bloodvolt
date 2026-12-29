@@ -1,0 +1,82 @@
+namespace UnityEngine
+
+@derive(Copy,Eq) pub enum StateMessage { Enter, Update, Exit, Move, IK, MachineEnter, MachineExit }
+@derive(Copy) pub struct StateMachineBehaviour { id:u64=0 }
+struct AnimListener {
+    callback:fn(StateMessage,Animator,AnimatorStateInfo,i32) -> ()
+}
+pub fn RuntimeAnimatorController.AddStateMachineBehaviour(c:RuntimeAnimatorController,state:i32,callback:fn(StateMessage,Animator,AnimatorStateInfo,i32) -> ()) -> StateMachineBehaviour {
+    let b=StateMachineBehaviour { id:std.web.Ref.new(AnimListener { callback }).id() }
+    c.graph().edit { g => g.states[state.to_u64()].listener=b }
+    b
+}
+fn StateMachineBehaviour.notify(b:StateMachineBehaviour,message:StateMessage,a:Animator,info:AnimatorStateInfo,layer:i32) {
+    let call=std.web.Ref.from_id<AnimListener>(b.id).edit { d => d.callback }
+    call(message,a,info,layer)
+}
+pub fn Animator.GetBehaviours(a:Animator,fullPathHash:i32=0,layerIndex:i32=-1) -> Vec<StateMachineBehaviour> {
+    a.runtimeAnimatorController().graph().edit { g =>
+        let list:Vec<StateMachineBehaviour> = []
+        for s in g.states {
+            if s.listener.id!=0 && (fullPathHash==0 || s.info.fullPathHash==fullPathHash) && (layerIndex<0 || layerIndex==s.layer) { list.push(s.listener) }
+        }
+        move list
+    }
+}
+pub fn Animator.GetBehaviour(a:Animator) -> StateMachineBehaviour {
+    let all=a.GetBehaviours()
+    if all.len()==0 { StateMachineBehaviour {} } else { all[0] }
+}
+pub fn StateMachineBehaviour.OnStateEnter(b:StateMachineBehaviour,animator:Animator,stateInfo:AnimatorStateInfo,layerIndex:i32) { b.notify(StateMessage.Enter,animator,stateInfo,layerIndex) }
+pub fn StateMachineBehaviour.OnStateUpdate(b:StateMachineBehaviour,animator:Animator,stateInfo:AnimatorStateInfo,layerIndex:i32) { b.notify(StateMessage.Update,animator,stateInfo,layerIndex) }
+pub fn StateMachineBehaviour.OnStateExit(b:StateMachineBehaviour,animator:Animator,stateInfo:AnimatorStateInfo,layerIndex:i32) { b.notify(StateMessage.Exit,animator,stateInfo,layerIndex) }
+pub fn StateMachineBehaviour.OnStateMove(b:StateMachineBehaviour,animator:Animator,stateInfo:AnimatorStateInfo,layerIndex:i32) { b.notify(StateMessage.Move,animator,stateInfo,layerIndex) }
+pub fn StateMachineBehaviour.OnStateIK(b:StateMachineBehaviour,animator:Animator,stateInfo:AnimatorStateInfo,layerIndex:i32) { b.notify(StateMessage.IK,animator,stateInfo,layerIndex) }
+pub fn StateMachineBehaviour.OnStateMachineEnter(b:StateMachineBehaviour,animator:Animator,stateMachinePathHash:i32) { b.notify(StateMessage.MachineEnter,animator,AnimatorStateInfo { fullPathHash:stateMachinePathHash },-1) }
+pub fn StateMachineBehaviour.OnStateMachineExit(b:StateMachineBehaviour,animator:Animator,stateMachinePathHash:i32) { b.notify(StateMessage.MachineExit,animator,AnimatorStateInfo { fullPathHash:stateMachinePathHash },-1) }
+
+@derive(Copy) struct AnimNotice { listener:StateMachineBehaviour,info:AnimatorStateInfo,layer:i32,message:StateMessage }
+fn animNotify(mut d:AnimPlayer,g:AnimGraph,index:i32,time:f32,message:StateMessage) {
+    if index<0 { return }
+    let listener=g.states[index.to_u64()].listener
+    if listener.id==0 { return }
+    d.notices.push(AnimNotice { listener,info:animInfo(g,index,time),layer:g.states[index.to_u64()].layer,message })
+}
+// Run user code outside the column borrow. It can add a component or change parameters.
+fn animDispatch(a:Animator) {
+    let i:u64=0
+    while true {
+        let n=a.record().edit { d =>
+            if i<d.notices.len() { return Option.Some(d.notices[i]) }
+            d.notices.clear()
+            Option.None
+        } ?? break
+        match n.message {
+            .MachineEnter => { n.listener.OnStateMachineEnter(a,n.info.fullPathHash); i+=1; continue }
+            .MachineExit => { n.listener.OnStateMachineExit(a,n.info.fullPathHash); i+=1; continue }
+            .Enter => n.listener.OnStateEnter(a,n.info,n.layer)
+            .Exit => n.listener.OnStateExit(a,n.info,n.layer)
+            _ => n.listener.OnStateUpdate(a,n.info,n.layer)
+        }
+        n.listener.OnStateMove(a,n.info,n.layer)
+        i+=1
+    }
+}
+
+pub fn RuntimeAnimatorController.AddStateMachine(c:RuntimeAnimatorController,path:str,states:[i32],callback:fn(StateMessage,Animator,AnimatorStateInfo,i32) -> ()) {
+    let b=StateMachineBehaviour { id:std.web.Ref.new(AnimListener { callback }).id() }
+    let hash=Animator.StringToHash(path)
+    c.graph().edit { g =>
+        for index in states {
+            g.states[index.to_u64()].machine=b
+            g.states[index.to_u64()].machineHash=hash
+        }
+    }
+}
+fn animMachine(mut d:AnimPlayer,g:AnimGraph,index:i32,message:StateMessage) {
+    let i=index.to_u64()
+    let listener=g.states[i].machine
+    if listener.id==0 { return }
+    let info=AnimatorStateInfo { fullPathHash:g.states[i].machineHash }
+    d.notices.push(AnimNotice { listener,info,layer:g.states[i].layer,message })
+}

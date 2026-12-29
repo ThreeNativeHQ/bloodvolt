@@ -1,0 +1,95 @@
+test/animation.mjs: Animation.AddClip Animation.GetClip Animation.GetClipCount Animation.IsPlaying Animation.Play Animation.RemoveClip Animation.Sample Animation.Stop Animation.animatePhysics Animation.clip Animation.cullingType Animation.isPlaying Animation.playAutomatically Animation.this[] Animation.updateMode Animation.wrapMode
+test/animation.mjs: AnimationClip.AddEvent AnimationClip.ClearCurves AnimationClip.SampleAnimation AnimationClip.SetCurve AnimationClip.empty AnimationClip.events AnimationClip.frameRate AnimationClip.hasGenericRootTransform AnimationClip.hasMotionCurves AnimationClip.hasMotionFloatCurves AnimationClip.hasRootCurves AnimationClip.humanMotion AnimationClip.legacy AnimationClip.length AnimationClip.new AnimationClip.wrapMode
+test/animation.mjs: AnimationEvent.floatParameter AnimationEvent.functionName AnimationEvent.intParameter AnimationEvent.isFiredByAnimator AnimationEvent.isFiredByLegacy AnimationEvent.messageOptions AnimationEvent.new AnimationEvent.objectReferenceParameter AnimationEvent.stringParameter AnimationEvent.time
+test/animation.mjs: AnimationState.blendMode AnimationState.clip AnimationState.enabled AnimationState.layer AnimationState.length AnimationState.name AnimationState.normalizedSpeed AnimationState.normalizedTime AnimationState.speed AnimationState.time AnimationState.weight AnimationState.wrapMode
+test/animation.mjs: Animator.GetAnimatorTransitionInfo Animator.GetBool Animator.GetCurrentAnimatorClipInfo Animator.GetCurrentAnimatorClipInfoCount Animator.GetCurrentAnimatorStateInfo Animator.GetFloat Animator.GetInteger Animator.GetLayerIndex Animator.GetLayerName Animator.GetLayerWeight Animator.GetNextAnimatorClipInfo Animator.GetNextAnimatorClipInfoCount Animator.GetNextAnimatorStateInfo Animator.GetParameter Animator.HasState Animator.IsInTransition Animator.ResetTrigger Animator.SetBool Animator.SetFloat Animator.SetInteger Animator.SetTrigger Animator.StringToHash Animator.Update Animator.animatePhysics Animator.applyRootMotion Animator.cullingMode Animator.fireEvents Animator.hasRootMotion Animator.hasTransformHierarchy Animator.isHuman Animator.isInitialized Animator.isOptimizable Animator.keepAnimatorStateOnDisable Animator.layerCount Animator.logWarnings Animator.parameterCount Animator.parameters Animator.playbackTime Animator.recorderMode Animator.recorderStartTime Animator.recorderStopTime Animator.runtimeAnimatorController Animator.speed Animator.updateMode Animator.writeDefaultValuesOnDisable
+test/animation.mjs: AnimatorClipInfo.clip AnimatorClipInfo.weight
+test/animation.mjs: AnimatorControllerParameter.defaultBool AnimatorControllerParameter.defaultFloat AnimatorControllerParameter.defaultInt AnimatorControllerParameter.name AnimatorControllerParameter.nameHash AnimatorControllerParameter.type
+test/animation.mjs: AnimatorStateInfo.IsName AnimatorStateInfo.IsTag AnimatorStateInfo.fullPathHash AnimatorStateInfo.length AnimatorStateInfo.loop AnimatorStateInfo.normalizedTime AnimatorStateInfo.shortNameHash AnimatorStateInfo.speed AnimatorStateInfo.speedMultiplier AnimatorStateInfo.tagHash
+test/animation.mjs: AnimatorTransitionInfo.anyState AnimatorTransitionInfo.duration AnimatorTransitionInfo.durationUnit AnimatorTransitionInfo.fullPathHash AnimatorTransitionInfo.nameHash AnimatorTransitionInfo.normalizedTime AnimatorTransitionInfo.userNameHash
+test/animation.mjs: RuntimeAnimatorController.animationClips
+test/animation.mjs: SkinnedMeshRenderer.BakeMesh SkinnedMeshRenderer.GetBlendShapeWeight SkinnedMeshRenderer.SetBlendShapeWeight SkinnedMeshRenderer.bones SkinnedMeshRenderer.forceMatrixRecalculationPerRender SkinnedMeshRenderer.quality SkinnedMeshRenderer.rootBone SkinnedMeshRenderer.sharedMesh SkinnedMeshRenderer.skinnedMotionVectors SkinnedMeshRenderer.updateWhenOffscreen SkinnedMeshRenderer.vertexBufferTarget
+test/animation.mjs: Animation.Blend Animation.CrossFade Animation.CrossFadeQueued Animation.GetEnumerator Animation.PlayQueued Animation.Rewind Animation.SyncLayer Animation.localBounds
+test/animation.mjs: AnimationClip.localBounds
+test/animation.mjs: AnimationState.AddMixingTransform AnimationState.RemoveMixingTransform
+test/animation.mjs: Animator.CrossFade Animator.CrossFadeInFixedTime Animator.IsParameterControlledByCurve Animator.Play Animator.PlayInFixedTime Animator.Rebind Animator.SetLayerWeight Animator.StartPlayback Animator.StartRecording Animator.StopPlayback Animator.StopRecording Animator.WriteDefaultValues Animator.angularVelocity Animator.deltaPosition Animator.deltaRotation Animator.rootPosition Animator.rootRotation Animator.velocity
+test/animation.mjs: AnimatorControllerParameter.new
+test/animation.mjs: AnimatorOverrideController.ApplyOverrides AnimatorOverrideController.GetOverrides AnimatorOverrideController.new AnimatorOverrideController.overridesCount AnimatorOverrideController.runtimeAnimatorController AnimatorOverrideController.this[]
+test/animation.mjs: AnimatorTransitionInfo.IsName AnimatorTransitionInfo.IsUserName
+test/animation.mjs: MatchTargetWeightMask.new MatchTargetWeightMask.positionXYZWeight MatchTargetWeightMask.rotationWeight
+test/animation.mjs: Motion.apparentSpeed Motion.averageAngularSpeed Motion.averageDuration Motion.averageSpeed Motion.isHumanMotion Motion.isLooping Motion.legacy
+test/animation.mjs: SkinnedMeshRenderer.GetShaderUserValue SkinnedMeshRenderer.SetShaderUserValue
+test/animation.mjs: AnimationClip.EnsureQuaternionContinuity
+test/animation.mjs: Animator.ApplyBuiltinRootMotion Animator.ResetControllerState Animator.GetBehaviour Animator.GetBehaviours
+test/animation.mjs: StateMachineBehaviour.OnStateEnter StateMachineBehaviour.OnStateUpdate StateMachineBehaviour.OnStateExit StateMachineBehaviour.OnStateMove
+test/animation.mjs: AnimationBlendMode.values
+test/animation.mjs: AnimationCullingType.values
+test/animation.mjs: AnimationPlayMode.values
+test/animation.mjs: AnimationUpdateMode.values
+test/animation.mjs: AnimatorControllerParameterType.values
+test/animation.mjs: AnimatorCullingMode.values
+test/animation.mjs: AnimatorRecorderMode.values
+test/animation.mjs: AnimatorUpdateMode.values
+test/animation.mjs: DurationUnit.values
+test/animation.mjs: PlayMode.values
+test/animation.mjs: QueueMode.values
+test/animation.mjs: SkinQuality.values
+test/animation.mjs: AnimationEvent.animationState AnimationEvent.animatorClipInfo AnimationEvent.animatorStateInfo
+test/animation.mjs: StateMachineBehaviour.OnStateMachineEnter StateMachineBehaviour.OnStateMachineExit StateMachineBehaviour.OnStateIK
+differs AnimationClip.SetCurve: Blood represents System.Type with the component type id used by AddComponent.
+differs SkinnedMeshRenderer.vertexBufferTarget: The buffer flags use the same integer bits as the mesh API.
+differs Animation.GetEnumerator: Returns a Vec of state handles for Blood iteration.
+differs AnimatorOverrideController.GetOverrides: A mutable Vec of AnimationOverride pairs replaces List<KeyValuePair>.
+differs AnimatorOverrideController.ApplyOverrides: An AnimationOverride slice replaces IList<KeyValuePair>.
+differs Animator.GetBehaviour: GetBehaviour() returns the first StateMachineBehaviour listener. Blood uses a callback rather than a managed subclass.
+differs Animator.GetBehaviours: GetBehaviours() returns the state listeners, optionally filtered by path hash and layer.
+skip Animation.new: Components require an owning GameObject. Use AddComponent.
+skip Animator.new: Components require an owning GameObject. Use AddComponent.
+skip SkinnedMeshRenderer.new: Components require an owning GameObject. Use AddComponent.
+skip AnimationState.new: Unity supplies a tracked state through Animation.AddClip and the component indexer.
+skip Animator.playableGraph: The Playables graph is outside PRD-011.
+skip Animator.hasBoundPlayables: Playables are outside PRD-011.
+skip Animator.GetBoneTransform: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.GetIKHintPosition: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.GetIKHintPositionWeight: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.GetIKPosition: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.GetIKPositionWeight: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.GetIKRotation: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.GetIKRotationWeight: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.InterruptMatchTarget: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.MatchTarget: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.SetBoneLocalRotation: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.SetIKHintPosition: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.SetIKHintPositionWeight: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.SetIKPosition: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.SetIKPositionWeight: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.SetIKRotation: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.SetIKRotationWeight: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.SetLookAtPosition: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.SetLookAtWeight: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.SetTarget: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.avatar: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.avatarRoot: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.bodyPosition: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.bodyRotation: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.feetPivotActive: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.gravityWeight: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.humanScale: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.isMatchingTarget: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.layersAffectMassCenter: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.leftFeetBottomHeight: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.pivotPosition: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.pivotWeight: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.rightFeetBottomHeight: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.stabilizeFeet: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.targetPosition: Humanoid Avatar mapping and retargeting are outside PRD-011.
+skip Animator.targetRotation: Humanoid Avatar mapping and retargeting are outside PRD-011.
+differs AnimatorOverrideController.ApplyOverrides(overrides:IList<KeyValuePair<AnimationClip,AnimationClip>>): Blood uses AnimationOverride key/value pairs in a slice or mutable Vec.
+differs AnimatorOverrideController.GetOverrides(overrides:List<KeyValuePair<AnimationClip,AnimationClip>>): Blood uses AnimationOverride key/value pairs in a slice or mutable Vec.
+skip StateMachineBehaviour.OnStateEnter(animator:Animator, stateInfo:AnimatorStateInfo, layerIndex:Int32, controller:AnimatorControllerPlayable): Playables are outside PRD-011.
+skip StateMachineBehaviour.OnStateExit(animator:Animator, stateInfo:AnimatorStateInfo, layerIndex:Int32, controller:AnimatorControllerPlayable): Playables are outside PRD-011.
+skip StateMachineBehaviour.OnStateIK(animator:Animator, stateInfo:AnimatorStateInfo, layerIndex:Int32, controller:AnimatorControllerPlayable): Playables are outside PRD-011.
+skip StateMachineBehaviour.OnStateMachineEnter(animator:Animator, stateMachinePathHash:Int32, controller:AnimatorControllerPlayable): Playables are outside PRD-011.
+skip StateMachineBehaviour.OnStateMachineExit(animator:Animator, stateMachinePathHash:Int32, controller:AnimatorControllerPlayable): Playables are outside PRD-011.
+skip StateMachineBehaviour.OnStateMove(animator:Animator, stateInfo:AnimatorStateInfo, layerIndex:Int32, controller:AnimatorControllerPlayable): Playables are outside PRD-011.
+skip StateMachineBehaviour.OnStateUpdate(animator:Animator, stateInfo:AnimatorStateInfo, layerIndex:Int32, controller:AnimatorControllerPlayable): Playables are outside PRD-011.

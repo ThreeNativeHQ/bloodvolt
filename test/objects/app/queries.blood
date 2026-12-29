@@ -7,23 +7,23 @@ fn linkTarget(c:UnityEngine.Component) -> UnityEngine.GameObject {
     UnityEngine.GameObject { id:std.web.load<u64>(UnityEngine.componentData(c)) }
 }
 @export("queries") pub fn queries() -> u64 {
-    UnityEngine.registerComponent(18,16)
-    UnityEngine.registerReference(18,0)
-    UnityEngine.registerMessage(18,"Ping",ping)
+    UnityEngine.registerComponent(218,16)
+    UnityEngine.registerReference(218,0)
+    UnityEngine.registerMessage(218,"Ping",ping)
     let a=UnityEngine.GameObject.new("Parent")
-    let x=a.AddComponent(18)
+    let x=a.AddComponent(218)
     let b=UnityEngine.GameObject.new("Child")
     b.transform().SetParent(a.transform(),false)
-    let y=b.AddComponent(18)
+    let y=b.AddComponent(218)
     std.web.store<u64>(UnityEngine.componentData(x),b.id)
     std.web.store<u64>(UnityEngine.componentData(y),a.id)
     a.setTag("Player")
     b.setLayer(5)
     let obj=UnityEngine.Object.Instantiate(UnityEngine.Object { id:a.id })
     let clone=UnityEngine.GameObject { id:obj.id }
-    let target=linkTarget(clone.GetComponent(18))
+    let target=linkTarget(clone.GetComponent(218))
     let data:Vec<u64> = [bit(obj.name()=="Parent(Clone)"),bit(target.id==clone.transform().GetChild(0).gameObject().id),
-        bit(linkTarget(target.GetComponent(18)).id==clone.id),target.layer().to_u64(),bit(clone.tag()=="Player"),
+        bit(linkTarget(target.GetComponent(218)).id==clone.id),target.layer().to_u64(),bit(clone.tag()=="Player"),
         bit(clone.gameObject().id==clone.id),bit(clone.isStatic()),bit(clone.IsDestroying()),bit(obj.GetEntityId()!=a.id),
         bit(UnityEngine.GameObject.GetScene(obj.GetEntityId()).id==clone.scene().id),bit(clone.transformHandle()==clone.GetComponent(1).transformHandle())]
     UnityEngine.Object.DestroyImmediate(obj)
@@ -32,14 +32,14 @@ fn linkTarget(c:UnityEngine.Component) -> UnityEngine.GameObject {
     for v in [bit(UnityEngine.GameObject.Find("Parent/Child").id==b.id),bit(a.transform().Find("Child").id==b.transform().id),
         bit(UnityEngine.GameObject.FindWithTag("Player").id==a.id),bit(UnityEngine.GameObject.FindGameObjectWithTag("Player").id==a.id),
         UnityEngine.GameObject.FindGameObjectsWithTag("Player").len(),bit(x.tag()=="Player"),bit(x.CompareTag("Player")),
-        bit(x.GetComponent(18).id==x.id),x.GetComponents(18).len(),a.GetComponents(18).len(),
-        bit(a.TryGetComponent(18,mut first) && first.id==x.id),bit(x.TryGetComponent(18,mut other) && other.id==x.id),
-        UnityEngine.Object.FindObjectsByType(18).len(),bit(UnityEngine.Object.FindAnyObjectByType(18).id!=0)] { data.push(v) }
+        bit(x.GetComponent(218).id==x.id),x.GetComponents(218).len(),a.GetComponents(218).len(),
+        bit(a.TryGetComponent(218,mut first) && first.id==x.id),bit(x.TryGetComponent(218,mut other) && other.id==x.id),
+        UnityEngine.Object.FindObjectsByType(218).len(),bit(UnityEngine.Object.FindAnyObjectByType(218).id!=0)] { data.push(v) }
     b.SetActive(false)
-    for v in [bit(a.GetComponentInChildren(18).id==x.id),bit(x.GetComponentInChildren(18).id==x.id),
-        bit(b.GetComponentInParent(18).id==y.id),bit(y.GetComponentInParent(18).id==y.id),
-        a.GetComponentsInChildren(18).len(),x.GetComponentsInChildren(18,true).len(),b.GetComponentsInParent(18).len(),
-        y.GetComponentsInParent(18,true).len(),UnityEngine.Object.FindObjectsByType(18,UnityEngine.FindObjectsInactive.Include).len()] { data.push(v) }
+    for v in [bit(a.GetComponentInChildren(218).id==x.id),bit(x.GetComponentInChildren(218).id==x.id),
+        bit(b.GetComponentInParent(218).id==y.id),bit(y.GetComponentInParent(218).id==y.id),
+        a.GetComponentsInChildren(218).len(),x.GetComponentsInChildren(218,true).len(),b.GetComponentsInParent(218).len(),
+        y.GetComponentsInParent(218,true).len(),UnityEngine.Object.FindObjectsByType(218,UnityEngine.FindObjectsInactive.Include).len()] { data.push(v) }
     b.SetActive(true)
     a.SendMessage("Ping",1)
     x.SendMessage("Ping",2)

@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
+import {mkdtempSync, readFileSync, rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+process.chdir(new URL('..',import.meta.url).pathname)
+const dir=mkdtempSync(join(tmpdir(),'ua011-'))
+try {
+  const file=join(dir,'poses.wasm')
+  execFileSync('tools/runtime/build',['test/animation/app','game.root',file],{stdio:'inherit'})
+  const {instance:{exports:a}}=await WebAssembly.instantiate(readFileSync(file))
+  a.__wasm_call_ctors?.()
+  const at=Number(a.poses())
+  const golden=JSON.parse(readFileSync('test/golden/animation/values.json'))
+  let i=0
+  const result=new Float64Array(a.memory.buffer,at)
+  for(const [key,values] of Object.entries(golden)){
+    for(const [j,value] of [values].flat(Infinity).entries()){
+      const got=result[i++]
+      const tolerance=key==='poses'?1e-4:key==='states'||typeof value==='boolean'||Math.abs(value)>100000?0:1e-6+1e-5*Math.abs(value)
+      assert(Math.abs(got-Number(value))<=tolerance,`${key}[${j}] got ${got}, Unity ${value}`)
+    }
+    console.log(key,[values].flat(Infinity).length,'OK')
+  }
+} finally { rmSync(dir,{recursive:true,force:true}) }

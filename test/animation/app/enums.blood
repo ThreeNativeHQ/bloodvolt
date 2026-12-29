@@ -1,0 +1,15 @@
+namespace game
+fn enumCase(mut at:u64) {
+    for v in [UnityEngine.AnimationBlendMode.Additive,UnityEngine.AnimationBlendMode.Blend] { put(mut at,v.value().to_f64()) }
+    for v in [UnityEngine.AnimationCullingType.AlwaysAnimate,UnityEngine.AnimationCullingType.BasedOnRenderers] { put(mut at,v.value().to_f64()) }
+    for v in [UnityEngine.AnimationPlayMode.Mix,UnityEngine.AnimationPlayMode.Queue,UnityEngine.AnimationPlayMode.Stop] { put(mut at,v.value().to_f64()) }
+    for v in [UnityEngine.AnimationUpdateMode.Fixed,UnityEngine.AnimationUpdateMode.Normal] { put(mut at,v.value().to_f64()) }
+    for v in [UnityEngine.AnimatorControllerParameterType.Bool,UnityEngine.AnimatorControllerParameterType.Float,UnityEngine.AnimatorControllerParameterType.Int,UnityEngine.AnimatorControllerParameterType.Trigger] { put(mut at,v.value().to_f64()) }
+    for v in [UnityEngine.AnimatorCullingMode.AlwaysAnimate,UnityEngine.AnimatorCullingMode.CullCompletely,UnityEngine.AnimatorCullingMode.CullUpdateTransforms] { put(mut at,v.value().to_f64()) }
+    for v in [UnityEngine.AnimatorRecorderMode.Offline,UnityEngine.AnimatorRecorderMode.Playback,UnityEngine.AnimatorRecorderMode.Record] { put(mut at,v.value().to_f64()) }
+    for v in [UnityEngine.AnimatorUpdateMode.Fixed,UnityEngine.AnimatorUpdateMode.Normal,UnityEngine.AnimatorUpdateMode.UnscaledTime] { put(mut at,v.value().to_f64()) }
+    for v in [UnityEngine.DurationUnit.Fixed,UnityEngine.DurationUnit.Normalized] { put(mut at,v.value().to_f64()) }
+    for v in [UnityEngine.PlayMode.StopAll,UnityEngine.PlayMode.StopSameLayer] { put(mut at,v.value().to_f64()) }
+    for v in [UnityEngine.QueueMode.CompleteOthers,UnityEngine.QueueMode.PlayNow] { put(mut at,v.value().to_f64()) }
+    for v in [UnityEngine.SkinQuality.Auto,UnityEngine.SkinQuality.Bone1,UnityEngine.SkinQuality.Bone2,UnityEngine.SkinQuality.Bone4] { put(mut at,v.value().to_f64()) }
+}

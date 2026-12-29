@@ -1,0 +1,122 @@
+namespace UnityEngine
+
+@derive(Copy,Eq) pub enum SkinQuality { Auto, Bone1, Bone2, Bone4 }
+@derive(Copy) pub struct SkinnedMeshRenderer { id:u64=0 }
+struct AnimSkin {
+    sharedMesh:Mesh=Mesh.none()
+    bones:Vec<Transform> = []
+    weights:Vec<f32> = []
+    rootBone:Transform=Transform {}
+    quality:SkinQuality=SkinQuality.Auto
+    updateWhenOffscreen:bool=false
+    skinnedMotionVectors:bool=true
+    forceMatrixRecalculationPerRender:bool=false
+    vertexBufferTarget:u32=1
+    shaderValue:u32=0
+}
+
+pub fn SkinnedMeshRenderer.setSharedMesh(r:SkinnedMeshRenderer,value:Mesh) {
+    r.record().edit { d =>
+        d.sharedMesh=value
+        d.weights.clear()
+        if value.id!=0 { for i:i32 in 0..value.blendShapeCount() { d.weights.push(0.0) } }
+    }
+}
+pub fn SkinnedMeshRenderer.bones(r:SkinnedMeshRenderer) -> Vec<Transform> { r.record().edit { d => d.bones.clone() } }
+pub fn SkinnedMeshRenderer.setBones(r:SkinnedMeshRenderer,value:[Transform]) {
+    r.record().edit { d => d.bones.clear(); for bone in value { d.bones.push(bone) } }
+}
+pub fn SkinnedMeshRenderer.GetBlendShapeWeight(r:SkinnedMeshRenderer,index:i32) -> f32 {
+    r.record().edit { d => if index>=0 && index.to_u64()<d.weights.len() { d.weights[index.to_u64()] } else { 0.0f32 } }
+}
+pub fn SkinnedMeshRenderer.SetBlendShapeWeight(r:SkinnedMeshRenderer,index:i32,value:f32) {
+    r.record().edit { d => if index>=0 && index.to_u64()<d.weights.len() { d.weights[index.to_u64()]=value } }
+}
+pub fn SkinnedMeshRenderer.GetShaderUserValue(r:SkinnedMeshRenderer) -> u32 { r.record().edit { d => d.shaderValue } }
+pub fn SkinnedMeshRenderer.SetShaderUserValue(r:SkinnedMeshRenderer,v:u32) { r.record().edit { d => d.shaderValue=v } }
+
+fn animMatrix(m:Matrix4x4) -> three.Matrix4 {
+    let out=three.Matrix4.new()
+    for i:u64 in 0..16 { out.elements[i]=m.get_Item(i.to_i32()).to_f64() }
+    out
+}
+// BakeMesh is an explicit CPU readback. Let ThreeBlood apply the same four influences as the shader.
+pub fn SkinnedMeshRenderer.BakeMesh(r:SkinnedMeshRenderer,mesh:Mesh,useScale:bool=false) {
+    let owner=Component { id:r.id }.transform()
+    r.record().edit { d =>
+        let source=d.sharedMesh
+        if source.id==0 { return }
+        let v=source.vertices()
+        source.read { s =>
+            for i:u64 in 0..s.shapes.len() {
+                if i>=d.weights.len() || d.weights[i]==0.0f32 { continue }
+                let n=s.shapes[i].frames.len()
+                if n==0 { continue }
+                let hi:u64=0
+                while hi+1<n && s.shapes[i].frames[hi].weight<d.weights[i] { hi+=1 }
+                let start=if hi==0 { 0.0f32 } else { s.shapes[i].frames[hi-1].weight }
+                let span=s.shapes[i].frames[hi].weight-start
+                if span==0.0f32 { continue }
+                let f=(d.weights[i]-start)/span
+                for j:u64 in 0..v.len() {
+                    let a=if hi==0 { Vector3 {} } else { s.shapes[i].frames[hi-1].vertices[j] }
+                    v[j]=Vector3.op_Addition(v[j],Vector3.LerpUnclamped(a,s.shapes[i].frames[hi].vertices[j],f))
+                }
+            }
+        }
+        let weights=source.boneWeights()
+        let poses=source.bindposes()
+        if d.bones.len()>0 && poses.len()==d.bones.len() && weights.len()==v.len() {
+            let nodes:Vec<three.Object3D> = []
+            let inverses:Vec<three.Matrix4> = []
+            let local=owner.worldToLocalMatrix()
+            for i:u64 in 0..poses.len() {
+                let b=three.Bone.new()
+                b.setMatrixWorld(animMatrix(Matrix4x4.op_Multiply(local,d.bones[i].localToWorldMatrix())))
+                nodes.push(b)
+                inverses.push(animMatrix(poses[i]))
+            }
+            let ids:Vec<f32> = []
+            let factors:Vec<f32> = []
+            let limit=if d.quality==SkinQuality.Bone1 { 1u64 } else if d.quality==SkinQuality.Bone2 { 2u64 } else { 4u64 }
+            for w in weights {
+                let indices=[w.boneIndex0,w.boneIndex1,w.boneIndex2,w.boneIndex3]
+                let values=[w.weight0,w.weight1,w.weight2,w.weight3]
+                let total=0.0f32
+                for k:u64 in 0..limit { total+=values[k] }
+                for k:u64 in 0..4 {
+                    ids.push(indices[k].to_f32())
+                    factors.push(if k<limit && total>0.0f32 { values[k]/total } else { 0.0f32 })
+                }
+            }
+            let geo=three.BufferGeometry.new()
+            let _=geo.setAttribute("skinIndex",three.Float32BufferAttribute.new(move ids,4.0))
+            let _=geo.setAttribute("skinWeight",three.Float32BufferAttribute.new(move factors,4.0))
+            let body=three.SkinnedMesh.new(geo,.Some(three.MeshBasicMaterial.new()))
+            body.bind(three.Skeleton.new(nodes,inverses),.Some(three.Matrix4.new()))
+            for j:u64 in 0..v.len() {
+                let p=three.Vector4.new(v[j].x.to_f64(),v[j].y.to_f64(),v[j].z.to_f64(),1.0)
+                let q=body.applyBoneTransform(j,mut p)
+                v[j]=Vector3.new(q.x.to_f32(),q.y.to_f32(),q.z.to_f32())
+            }
+        }
+        if useScale { let scale=owner.lossyScale(); for i:u64 in 0..v.len() { v[i]=Vector3.Scale(v[i],scale) } }
+        mesh.setVertices(v.view_of())
+        let triangles=source.triangles()
+        mesh.setTriangles(triangles.view_of())
+        mesh.RecalculateBounds()
+    }
+}
+pub fn SkinnedMeshRenderer.sharedMesh(a:SkinnedMeshRenderer) -> Mesh { a.record().edit { d => d.sharedMesh } }
+pub fn SkinnedMeshRenderer.rootBone(a:SkinnedMeshRenderer) -> Transform { a.record().edit { d => d.rootBone } }
+pub fn SkinnedMeshRenderer.setRootBone(a:SkinnedMeshRenderer,value:Transform) { a.record().edit { d => d.rootBone=value } }
+pub fn SkinnedMeshRenderer.quality(a:SkinnedMeshRenderer) -> SkinQuality { a.record().edit { d => d.quality } }
+pub fn SkinnedMeshRenderer.setQuality(a:SkinnedMeshRenderer,value:SkinQuality) { a.record().edit { d => d.quality=value } }
+pub fn SkinnedMeshRenderer.updateWhenOffscreen(a:SkinnedMeshRenderer) -> bool { a.record().edit { d => d.updateWhenOffscreen } }
+pub fn SkinnedMeshRenderer.setUpdateWhenOffscreen(a:SkinnedMeshRenderer,value:bool) { a.record().edit { d => d.updateWhenOffscreen=value } }
+pub fn SkinnedMeshRenderer.skinnedMotionVectors(a:SkinnedMeshRenderer) -> bool { a.record().edit { d => d.skinnedMotionVectors } }
+pub fn SkinnedMeshRenderer.setSkinnedMotionVectors(a:SkinnedMeshRenderer,value:bool) { a.record().edit { d => d.skinnedMotionVectors=value } }
+pub fn SkinnedMeshRenderer.forceMatrixRecalculationPerRender(a:SkinnedMeshRenderer) -> bool { a.record().edit { d => d.forceMatrixRecalculationPerRender } }
+pub fn SkinnedMeshRenderer.setForceMatrixRecalculationPerRender(a:SkinnedMeshRenderer,value:bool) { a.record().edit { d => d.forceMatrixRecalculationPerRender=value } }
+pub fn SkinnedMeshRenderer.vertexBufferTarget(a:SkinnedMeshRenderer) -> u32 { a.record().edit { d => d.vertexBufferTarget } }
+pub fn SkinnedMeshRenderer.setVertexBufferTarget(a:SkinnedMeshRenderer,value:u32) { a.record().edit { d => d.vertexBufferTarget=value } }

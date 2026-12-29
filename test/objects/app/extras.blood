@@ -1,14 +1,14 @@
 namespace objects
 fn changed(a:UnityEngine.SceneManagement.Scene,b:UnityEngine.SceneManagement.Scene) {
-    let p=UnityEngine.componentData(UnityEngine.componentAt(19,0))
+    let p=UnityEngine.componentData(UnityEngine.componentAt(219,0))
     std.web.store<u64>(p,std.web.load<u64>(p)+1)
 }
 fn loaded(s:UnityEngine.SceneManagement.Scene,m:UnityEngine.SceneManagement.LoadSceneMode) {
-    let p=UnityEngine.componentData(UnityEngine.componentAt(19,0))+8
+    let p=UnityEngine.componentData(UnityEngine.componentAt(219,0))+8
     std.web.store<u64>(p,std.web.load<u64>(p)+1)
 }
 fn unloaded(s:UnityEngine.SceneManagement.Scene) {
-    let p=UnityEngine.componentData(UnityEngine.componentAt(19,0))+16
+    let p=UnityEngine.componentData(UnityEngine.componentAt(219,0))+16
     std.web.store<u64>(p,std.web.load<u64>(p)+1)
 }
 @export("extras") pub fn extras() -> u64 {
@@ -23,8 +23,8 @@ fn unloaded(s:UnityEngine.SceneManagement.Scene) {
         bit(UnityEngine.SceneManagement.SceneUtility.GetBuildIndexByScenePath("Assets/Missing.unity")== -1),
         bit(UnityEngine.SceneManagement.SceneUtility.GetScenePathByBuildIndex(222)==""),
         bit(UnityEngine.SceneManagement.SceneManagerAPI.overrideAPI().id==0),bit(h.ToString()=="1234:0"),bit(h.ToString("X")=="4D2:0")]
-    UnityEngine.registerComponent(19,24)
-    let receiver=g.AddComponent(19)
+    UnityEngine.registerComponent(219,24)
+    let receiver=g.AddComponent(219)
     UnityEngine.SceneManagement.SceneManager.activeSceneChanged(changed)
     UnityEngine.SceneManagement.SceneManager.sceneLoaded(loaded)
     UnityEngine.SceneManagement.SceneManager.sceneUnloaded(unloaded)

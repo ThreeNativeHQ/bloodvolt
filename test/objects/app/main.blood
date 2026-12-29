@@ -1,27 +1,27 @@
 namespace objects
 pub fn root() {}
 @export("components") pub fn components() -> u64 {
-    UnityEngine.registerComponent(16,8)
-    UnityEngine.registerComponent(17,8)
+    UnityEngine.registerComponent(216,8)
+    UnityEngine.registerComponent(217,8)
     let go = UnityEngine.GameObject.new("Player")
     go.setTag("Player")
     go.setLayer(8)
-    let a = go.AddComponent(16)
-    assert a.isType(16) && !a.isType(17)
-    let b = go.AddComponent(17)
+    let a = go.AddComponent(216)
+    assert a.isType(216) && !a.isType(217)
+    let b = go.AddComponent(217)
     let behaviour = UnityEngine.Behaviour { id:b.id }
     behaviour.setEnabled(false)
     let result = std.web.cells<u64>(32)
-    let data = [go.GetComponentCount().to_u64(),a.GetComponentIndex().to_u64(),bit(go.GetComponent(16).id==a.id),
+    let data = [go.GetComponentCount().to_u64(),a.GetComponentIndex().to_u64(),bit(go.GetComponent(216).id==a.id),
         bit(a.gameObject().id==go.id),bit(a.transform().id==go.transform().id),bit(behaviour.enabled()),bit(behaviour.isActiveAndEnabled()),
         bit(go.CompareTag("Player")),go.layer().to_u64(),bit(UnityEngine.GameObject.Find("Player").id==go.id),
         bit(go.GetComponentAtIndex(2).id==b.id),go.GetComponentIndex(b).to_u64()]
     for i:u64 in 0..12 { std.web.store<u64>(result+i*8,data[i]) }
     std.web.store<u64>(UnityEngine.componentData(a),42)
     UnityEngine.Object.DestroyImmediate(UnityEngine.Object { id:a.id })
-    let other = go.AddComponent(16)
+    let other = go.AddComponent(216)
     assert a.id != other.id && std.web.load<u64>(UnityEngine.componentData(other))==0
-    assert UnityEngine.componentCount(16)==1 && UnityEngine.componentAt(16,0).id==other.id
+    assert UnityEngine.componentCount(216)==1 && UnityEngine.componentAt(216,0).id==other.id
     let obj = UnityEngine.Object { id:a.id }
     std.web.store<u64>(result+96,bit(UnityEngine.Object.op_Equality(obj,UnityEngine.Object {})))
     std.web.store<u64>(result+104,bit(UnityEngine.Object.op_Inequality(obj,UnityEngine.Object {})))
@@ -135,9 +135,9 @@ fn node(ptr:u64,i:u64) -> UnityEngine.GameObject { std.web.load<UnityEngine.Game
 }
 @export("dead") pub fn dead() -> u64 {
     let g=UnityEngine.GameObject.new()
-    let c=g.AddComponent(16)
+    let c=g.AddComponent(216)
     UnityEngine.Object.DestroyImmediate(UnityEngine.Object { id:c.id })
-    g.AddComponent(16)
+    g.AddComponent(216)
     c.transform().id
 }
 fn writeMatrix(ptr:u64,m:UnityEngine.Matrix4x4) {

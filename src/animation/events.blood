@@ -1,0 +1,44 @@
+namespace UnityEngine
+
+@derive(Copy) struct AnimFire {
+    event:AnimationEvent
+    legacy:AnimationState=AnimationState {}
+    state:AnimatorStateInfo=AnimatorStateInfo {}
+    clip:AnimatorClipInfo=AnimatorClipInfo {}
+}
+fn animEvents(mut queue:Vec<AnimFire>,clip:AnimationClip,start:f32,end:f32,mode:WrapMode,legacy:AnimationState,state:AnimatorStateInfo,weight:f32) {
+    if start==end { return }
+    clip.record().edit { c =>
+        if c.events.len()==0 || c.length==0.0f32 { return }
+        let lo=Mathf.Min(start,end)
+        let hi=Mathf.Max(start,end)
+        let repeat=mode==WrapMode.Loop || mode==WrapMode.PingPong
+        let first=if repeat { Mathf.FloorToInt(lo/c.length) } else { 0i32 }
+        let last=if repeat { Mathf.FloorToInt(hi/c.length) } else { 0i32 }
+        for k:i32 in 0..(last-first+1) {
+            let cycle=if end>start { first+k } else { last-k }
+            let reverse=mode==WrapMode.PingPong && cycle%2!=0
+            for j:u64 in 0..c.events.len() {
+                let e=c.events[if reverse!=(end<start) { c.events.len()-1-j } else { j }]
+                let t=cycle.to_f32()*c.length+(if reverse { c.length-e.time() } else { e.time() })
+                if (start<t && t<=end) || (end<=t && t<start) || (start==0.0f32 && t==0.0f32) {
+                    queue.push(AnimFire { event:e,legacy,state,clip:AnimatorClipInfo { clip,weight } })
+                }
+            }
+        }
+    }
+}
+fn AnimFire.deliver(f:AnimFire,go:GameObject) {
+    let e=f.event
+    e.record().edit { d =>
+        d.isFiredByLegacy=f.legacy.id!=0
+        d.isFiredByAnimator=f.legacy.id==0
+        d.animationState=f.legacy
+        d.animatorStateInfo=f.state
+        d.animatorClipInfo=f.clip
+    }
+    go.SendMessage(e.functionName(),e.id,e.messageOptions())
+}
+pub fn AnimationEvent.animationState(a:AnimationEvent) -> AnimationState { a.record().edit { d => d.animationState } }
+pub fn AnimationEvent.animatorStateInfo(a:AnimationEvent) -> AnimatorStateInfo { a.record().edit { d => d.animatorStateInfo } }
+pub fn AnimationEvent.animatorClipInfo(a:AnimationEvent) -> AnimatorClipInfo { a.record().edit { d => d.animatorClipInfo } }
