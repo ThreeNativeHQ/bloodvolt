@@ -16,9 +16,10 @@ pub fn Player.new(width: f64, height: f64) -> Player {
 pub fn Player.frame(mut player: Player, time: f64) {
     let dt=if time>player.previous { (time-player.previous)*0.001 } else { 0.0 }
     player.previous=time
-    endFrame(dt.to_f32())
+    scriptFrame(dt.to_f32())
     updateTransforms()
     player.renderer.render(player.scene,player.camera)
+    scriptEndOfFrame()
 }
 pub fn Player.resize(mut player: Player, width: f64, height: f64) {
     player.camera.setAspect(width / height)

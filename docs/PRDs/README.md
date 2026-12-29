@@ -7,7 +7,7 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [001](done/PRD-001-foundation.md) | Done · Foundation: dependency, builds, inventory, chart, reference tool | — | coordinator |
 | [002](done/PRD-002-language.md) | Done · Language layer: write Blood like C# for Unity | 001 | Astra 6.3 medium |
 | [003](done/PRD-003-objects.md) | Done · Objects, components, transforms and scenes | 001 | Astra 6.3 medium |
-| [004](PRD-004-scripts.md) | Scripts, lifecycle, coroutines and time | 002, 003 | Astra 6.3 medium |
+| [004](done/PRD-004-scripts.md) | Done · Scripts, lifecycle, coroutines and time | 002, 003 | Astra 6.3 medium |
 | [005](PRD-005-math.md) | Math: vectors, quaternions, matrices, curves, random | 001 | Sonnet 5.6 high |
 | [006](PRD-006-render.md) | Cameras, renderers, materials and drawing | 003, 005 | Astra 6.3 medium |
 | [007](PRD-007-lights.md) | Lights, shadows, ambient light and reflections | 006 | Astra 6.3 medium |

@@ -1,0 +1,244 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct MonoBehaviour { id:u64=0 }
+struct Group {
+    kind:u64
+    flags:u64
+    phase:fn(u64,u64) -> ()
+    notify:fn(Component,u64) -> ()
+    dispatch:fn(Component,str) -> ()
+    active:Vec<Component> = []
+    pending:Vec<Component> = []
+    dirty:bool=false
+    ordered:bool=true
+}
+@derive(Copy) struct DelayedDestroy { obj:Object,due:f64 }
+struct Scripts {
+    pools:Vec<Cache> = []
+    r#loop:Option<LowLevel.PlayerLoopSystem> = .None
+    stages:Vec<Stage> = []
+    completions:Vec<Completion> = []
+    startup:Vec<Debug_StartupLog> = []
+    capturing:bool=true
+    console:bool=false
+    visible:bool=false
+    delayed:Vec<DelayedDestroy> = []
+    groups:Vec<Group> = []
+    destroy:Vec<Component> = []
+    clock:Clock=Clock {}
+    logger:Option<fn(LogType,str) -> ()> = .None
+    lastLog:str=""
+    sequence:u64=0
+    routines:Vec<Routine> = []
+    calls:Vec<Invocation> = []
+}
+fn scripts() -> std.web.Ref<Scripts> {
+    if stateRoot(4)==0 { setStateRoot(4,std.web.Ref.new(Scripts {}).id()) }
+    std.web.Ref.from_id<Scripts>(stateRoot(4))
+}
+pub fn registerScript(kind:u64,flags:u64,phase:fn(u64,u64) -> (),notify:fn(Component,u64) -> (),dispatch:fn(Component,str) -> ()) {
+    scripts().edit { s => s.groups.push(Group { kind,flags,phase,notify,dispatch }) }
+}
+fn groupOf(c:Component) -> u64 {
+    scripts().edit { s =>
+        let result=s.groups.len()
+        for i:u64 in 0..s.groups.len() { if c.isType(s.groups[i].kind) { result=i; break } }
+        result
+    }
+}
+fn notify(c:Component,event:u64) {
+    let i=groupOf(c)
+    let call=scripts().edit { s => s.groups[i].notify }
+    call(c,event)
+}
+fn activate(c:Component,i:u64) {
+    let p=flags(c)
+    let bits=std.web.load<u64>(p)
+    if bits&48!=0 { return }
+    std.web.store<u64>(p,bits|16)
+    scripts().edit { s => s.groups[i].active.push(c); s.groups[i].pending.push(c) }
+    notify(c,1)
+}
+pub fn attachScript(c:Component) {
+    std.web.store<u64>(flags(c),0)
+    if !c.gameObject().activeInHierarchy() {
+        let i=groupOf(c)
+        scripts().edit { s => s.groups[i].ordered=false }
+        return
+    }
+    wake(c)
+}
+fn wake(c:Component) {
+    std.web.store<u64>(flags(c),1)
+    notify(c,0)
+    if (Behaviour { id:c.id }).isActiveAndEnabled() { activate(c,groupOf(c)) }
+}
+fn disable(c:Component,i:u64) {
+    let found=scripts().edit { s =>
+        let hit=false
+        for j:u64 in 0..s.groups[i].active.len() {
+            if s.groups[i].active[j].id==c.id {
+                s.groups[i].active[j]=Component {}
+                s.groups[i].dirty=true
+                s.groups[i].ordered=false
+                hit=true
+                break
+            }
+        }
+        hit
+    }
+    if found { setFlag(MonoBehaviour { id:c.id },16,false); notify(c,2) }
+}
+pub fn setScriptEnabled(c:Component,value:bool) {
+    let b=Behaviour { id:c.id }
+    if b.enabled()==value { return }
+    b.setEnabled(value)
+    let i=groupOf(c)
+    if !value { disable(c,i) }
+    else if b.isActiveAndEnabled() { activate(c,i) }
+}
+fn visit(obj:Object,action:fn(Component,u64) -> ()) {
+    if !alive(obj.id) { return }
+    let part=Component { id:obj.id }
+    let count=scripts().edit { s => s.groups.len() }
+    if !part.isType(0) {
+        let i=groupOf(part)
+        if i<count { action(part,i) }
+        return
+    }
+    let go=GameObject { id:obj.id }
+    for i:u64 in 0..count {
+        let kind=scripts().edit { s => s.groups[i].kind }
+        for c in go.GetComponentsInChildren(kind,true) { if alive(c.id) { action(c,i) } }
+    }
+}
+fn syncActive(c:Component,i:u64) {
+    if !c.gameObject().activeInHierarchy() {
+        disable(c,i)
+        (MonoBehaviour { id:c.id }).StopAllCoroutines()
+    } else if std.web.load<u64>(flags(c))&3==0 { wake(c) }
+    else if (Behaviour { id:c.id }).enabled() { activate(c,i) }
+}
+pub fn scriptSetActive(g:GameObject,value:bool) {
+    if g.activeSelf()==value { return }
+    g.SetActive(value)
+    visit(Object { id:g.id },syncActive)
+}
+pub fn scriptSetParent(t:Transform,parent:Transform,worldPositionStays:bool=true) {
+    let go=(Component { id:t.id }).gameObject()
+    let was=go.activeInHierarchy()
+    t.SetParent(parent,worldPositionStays)
+    if was!=go.activeInHierarchy() { visit(Object { id:go.id },syncActive) }
+}
+fn attachCopy(c:Component,i:u64) { attachScript(c) }
+fn cloned(obj:Object) -> Object {
+    let part=Component { id:obj.id }
+    let go=if part.isType(0) { obj } else { Object { id:part.gameObject().id } }
+    visit(go,attachCopy)
+    obj
+}
+pub fn scriptInstantiate(original:Object) -> Object { cloned(Object.Instantiate(original)) }
+pub fn scriptInstantiateAt(original:Object,position:Vector3,rotation:Quaternion,parent:Transform=Transform {}) -> Object {
+    cloned(Object.Instantiate__Vector3_Quaternion(original,position,rotation,parent))
+}
+fn queueDestroy(c:Component,i:u64) {
+    let bits=std.web.load<u64>(flags(c))
+    if bits&32!=0 || bits&3==0 { return }
+    setFlag(MonoBehaviour { id:c.id },32,true)
+    disable(c,i)
+    scripts().edit { s => s.destroy.push(c) }
+}
+fn immediate(c:Component,i:u64) {
+    disable(c,i)
+    if std.web.load<u64>(flags(c))&3!=0 { notify(c,3) }
+}
+pub fn scriptDestroyImmediate(obj:Object,allowDestroyingAssets:bool=false) {
+    visit(obj,immediate)
+    Object.DestroyImmediate(obj,allowDestroyingAssets)
+}
+pub fn scriptDestroy(obj:Object,t:f32=0.0) {
+    if t>0.0 {
+        scripts().edit { s => s.delayed.push(DelayedDestroy { obj,due:s.clock.now+t.to_f64() }) }
+        return
+    }
+    visit(obj,queueDestroy)
+    Object.Destroy(obj)
+}
+fn destroyDue() {
+    let n=scripts().edit { s => s.delayed.len() }
+    for i:u64 in 0..n {
+        let d=scripts().edit { s => s.delayed[i] }
+        if d.due<=Time.timeAsDouble() { scriptDestroy(d.obj) }
+    }
+    let now=Time.timeAsDouble()
+    scripts().edit { s => s.delayed.retain { d => d.due>now } }
+}
+pub fn scriptAt(i:u64,j:u64) -> Component { scripts().edit { s => s.groups[i].active[j] } }
+pub fn scriptCount(i:u64) -> u64 { scripts().edit { s => s.groups[i].active.len() } }
+fn phase(event:u64) {
+    let count=scripts().edit { s => s.groups.len() }
+    for i:u64 in 0..count {
+        let run=scripts().edit { s => s.groups[i].phase }
+        run(i,event)
+    }
+}
+fn starts() {
+    let count=scripts().edit { s => s.groups.len() }
+    for i:u64 in 0..count {
+        let j:u64=0
+        while true {
+            let c=scripts().edit { s =>
+                if j<s.groups[i].pending.len() { s.groups[i].pending[j] } else { Component {} }
+            }
+            if c.id==0 { break }
+            if alive(c.id) && (Behaviour { id:c.id }).isActiveAndEnabled() {
+                let p=flags(c)
+                if std.web.load<u64>(p)&3==1 { std.web.store<u64>(p,std.web.load<u64>(p)+1); notify(c,4) }
+            }
+            j+=1
+        }
+        scripts().edit { s =>
+            s.groups[i].pending.clear()
+            if s.groups[i].dirty {
+                let n:u64=0
+                for k:u64 in 0..s.groups[i].active.len() {
+                    let c=s.groups[i].active[k]
+                    if c.id!=0 { s.groups[i].active[n]=c; n+=1 }
+                }
+                s.groups[i].active.truncate(n)
+                s.groups[i].dirty=false
+            }
+        }
+    }
+}
+fn finishScripts() {
+    destroyDue()
+    let i:u64=0
+    while true {
+        let c=scripts().edit { s => if i<s.destroy.len() { s.destroy[i] } else { Component {} } }
+        if c.id==0 { break }
+        if alive(c.id) { notify(c,3) }
+        i+=1
+    }
+    scripts().edit { s => s.destroy.clear() }
+    endFrame(Time.deltaTime())
+}
+fn flags(c:Component) -> u64 {
+    let i=groupOf(c)
+    componentData(c)+scripts().edit { s => s.groups[i].flags }
+}
+pub fn MonoBehaviour.didAwake(b:MonoBehaviour) -> bool { std.web.load<u64>(flags(Component { id:b.id }))!=0 }
+pub fn MonoBehaviour.didStart(b:MonoBehaviour) -> bool { std.web.load<u64>(flags(Component { id:b.id }))&3==2 }
+pub fn dense(i:u64) -> bool {
+    scripts().edit { s => s.groups[i].ordered && s.groups[i].active.len()==componentCount(s.groups[i].kind) }
+}
+pub fn scriptEndOfFrame() { scripts().edit { s => s.clock.rendered+=1 }; runRoutines(2) }
+pub fn MonoBehaviour.useGUILayout(b:MonoBehaviour) -> bool { std.web.load<u64>(flags(Component { id:b.id }))&4==0 }
+pub fn MonoBehaviour.setUseGUILayout(b:MonoBehaviour,value:bool) { setFlag(b,4,!value) }
+pub fn MonoBehaviour.runInEditMode(b:MonoBehaviour) -> bool { std.web.load<u64>(flags(Component { id:b.id }))&8!=0 }
+pub fn MonoBehaviour.setRunInEditMode(b:MonoBehaviour,value:bool) { setFlag(b,8,value) }
+fn setFlag(b:MonoBehaviour,mask:u64,value:bool) {
+    let p=flags(Component { id:b.id })
+    let bits=std.web.load<u64>(p)
+    if (bits&mask!=0)!=value { std.web.store<u64>(p,bits^mask) }
+}

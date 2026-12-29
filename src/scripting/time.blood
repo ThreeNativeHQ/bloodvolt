@@ -1,0 +1,81 @@
+namespace UnityEngine
+pub struct Time {}
+@derive(Copy) struct Clock {
+    scale:f32=1.0
+    delta:f32=0.0
+    raw:f32=0.0
+    step:f32=0.02
+    cap:f32=0.0
+    limit:f32=0.33333334
+    particles:f32=0.03
+    frame:i32=0
+    rendered:i32=0
+    smooth:f32=0.0
+    fixed:bool=false
+    now:f64=0.0
+    real:f64=0.0
+    elapsed:f64=0.0
+    physics:f64=0.0
+    unscaledPhysics:f64=0.0
+}
+fn clock() -> Clock { scripts().edit { s => s.clock } }
+fn advance(dt:f32) {
+    scripts().edit { s =>
+        s.clock.real+=dt.to_f64()
+        let raw=if s.clock.cap>0.0 { s.clock.cap } else { dt }
+        s.clock.raw=raw
+        s.clock.elapsed+=raw.to_f64()
+        let d=raw*s.clock.scale
+        s.clock.delta=if d>s.clock.limit { s.clock.limit } else { d }
+        s.clock.now+=s.clock.delta.to_f64()
+        s.clock.smooth=if s.clock.frame==0 { s.clock.delta } else { s.clock.smooth+0.1f32*(s.clock.delta-s.clock.smooth) }
+        s.capturing=false
+        s.clock.frame+=1
+    }
+}
+fn fixedStep() -> bool {
+    scripts().edit { s =>
+        s.clock.fixed=s.clock.scale>0.0 && s.clock.physics+s.clock.step.to_f64()<=s.clock.now
+        if s.clock.fixed {
+            s.clock.physics+=s.clock.step.to_f64()
+            s.clock.unscaledPhysics+=(s.clock.step/s.clock.scale).to_f64()
+        }
+        s.clock.fixed
+    }
+}
+pub fn Time.timeScale() -> f32 { clock().scale }
+pub fn Time.setTimeScale(value:f32) { assert value>=0.0; scripts().edit { s => s.clock.scale=value } }
+pub fn Time.fixedDeltaTime() -> f32 { clock().step }
+pub fn Time.setFixedDeltaTime(value:f32) { assert value>0.0; scripts().edit { s => s.clock.step=value } }
+pub fn Time.maximumDeltaTime() -> f32 { clock().limit }
+pub fn Time.setMaximumDeltaTime(value:f32) { assert value>=0.0; scripts().edit { s => s.clock.limit=value } }
+pub fn Time.maximumParticleDeltaTime() -> f32 { clock().particles }
+pub fn Time.setMaximumParticleDeltaTime(value:f32) { assert value>=0.0; scripts().edit { s => s.clock.particles=value } }
+pub fn Time.captureDeltaTime() -> f32 { clock().cap }
+pub fn Time.setCaptureDeltaTime(value:f32) { assert value>=0.0; scripts().edit { s => s.clock.cap=value } }
+pub fn Time.timeAsDouble() -> f64 { let c=clock(); if c.fixed { c.physics } else { c.now } }
+pub fn Time.time() -> f32 { Time.timeAsDouble().to_f32() }
+pub fn Time.unscaledTimeAsDouble() -> f64 { let c=clock(); if c.fixed { c.unscaledPhysics } else { c.elapsed } }
+pub fn Time.unscaledTime() -> f32 { Time.unscaledTimeAsDouble().to_f32() }
+pub fn Time.fixedTimeAsDouble() -> f64 { let c=clock(); c.physics }
+pub fn Time.fixedTime() -> f32 { Time.fixedTimeAsDouble().to_f32() }
+pub fn Time.fixedUnscaledTimeAsDouble() -> f64 { let c=clock(); c.unscaledPhysics }
+pub fn Time.fixedUnscaledTime() -> f32 { Time.fixedUnscaledTimeAsDouble().to_f32() }
+pub fn Time.realtimeSinceStartupAsDouble() -> f64 { let c=clock(); c.real }
+pub fn Time.realtimeSinceStartup() -> f32 { Time.realtimeSinceStartupAsDouble().to_f32() }
+pub fn Time.timeSinceLevelLoadAsDouble() -> f64 { let c=clock(); Time.timeAsDouble() }
+pub fn Time.timeSinceLevelLoad() -> f32 { Time.timeSinceLevelLoadAsDouble().to_f32() }
+pub fn Time.frameCount() -> i32 { clock().frame }
+pub fn Time.inFixedTimeStep() -> bool { clock().fixed }
+pub fn Time.deltaTime() -> f32 { let c=clock(); if c.fixed { c.step } else { c.delta } }
+pub fn Time.fixedUnscaledDeltaTime() -> f32 { let c=clock(); c.step/c.scale }
+pub fn Time.unscaledDeltaTime() -> f32 { let c=clock(); if c.fixed { Time.fixedUnscaledDeltaTime() } else { c.raw } }
+pub fn Time.captureFramerate() -> i32 { let d=clock().cap; if d==0.0 { 0 } else { (1.0f32/d+0.5f32).to_i32() } }
+pub fn Time.setCaptureFramerate(value:i32) { Time.setCaptureDeltaTime(if value==0 { 0.0f32 } else { 1.0f32/value.to_f32() }) }
+pub fn Time.smoothDeltaTime() -> f32 { clock().smooth }
+pub fn Time.renderedFrameCount() -> i32 { clock().rendered }
+@derive(Copy) pub struct RationalTime { Count:i64 }
+fn rational(value:f64) -> RationalTime { RationalTime { Count:(value*141120000.0+0.5).to_i64() } }
+pub fn Time.timeAsRational() -> RationalTime { rational(Time.timeAsDouble()) }
+pub fn Time.captureDeltaTimeRational() -> RationalTime { rational(Time.captureDeltaTime().to_f64()) }
+pub fn Time.setCaptureDeltaTimeRational(value:RationalTime) { Time.setCaptureDeltaTime((value.Count.to_f64()/141120000.0).to_f32()) }

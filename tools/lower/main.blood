@@ -44,6 +44,7 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
         table.componentIds.insert(script.clone(), "$next")
         next += 1
     }
+    for i:u64 in first..trees.len() { table.findLocalUpdates(trees[i]) }
     table.scriptAccessors()
     let failed = false
     let work = Work { table: move table, src: "", vars: Vec.new(), errors: Vec.new() }
@@ -73,6 +74,7 @@ priv fn bytesOf(s: str) -> Vec<u8> {
 }
 
 priv fn lowerFile(mut w: Work, t: blood.Surface, end: u64) -> Vec<Piece> {
+    let local: Vec<Piece> = Vec.new()
     let parts: Vec<Splice> = Vec.new()
     for list: u64 in 0..2 {
         let count = if list == 0 { t.items.len() } else { t.members.len() }
@@ -111,6 +113,12 @@ priv fn lowerFile(mut w: Work, t: blood.Surface, end: u64) -> Vec<Piece> {
             let want = w.ret.clone()
             let out = w.emit(t, id, want, want == "()")
             if want != "()" { out = w.fit(move out, want) }
+            let full=fullName(w.table,w.ns,item.name)
+            if w.table.localUpdates.contains(full) {
+                let name=item.name.split(".")[0].clone()
+                local.push(text("\nnamespace ${w.ns}\nfn ${name}__local(mut this:${name}__View) "))
+                append(mut local,out.pieces)
+            }
             if item.name == "RuntimeInitializeOnLoadMethod" && w.table.scripts.len() > 0 {
                 let init = "{ "
                 let statics = ""
@@ -130,6 +138,7 @@ priv fn lowerFile(mut w: Work, t: blood.Surface, end: u64) -> Vec<Piece> {
     // build needs source order. Members of an impl come after all items.
     std.slice.sort_by(mut parts, { (a: Splice, b: Splice) -> Ordering => if a.lo < b.lo { Ordering.Less } else if a.lo > b.lo { Ordering.Greater } else { Ordering.Equal } })
     let out = build(0, end, parts)
+    append(mut out,local)
     for item in t.items {
         let ns = itemNs(t, item)
         if item.kind is .Struct { .. } {
@@ -149,7 +158,8 @@ priv fn lowerFile(mut w: Work, t: blood.Surface, end: u64) -> Vec<Piece> {
             }
         }
         if w.table.listeners.contains(fullName(w.table, ns, item.name)) {
-            out.push(text("\nnamespace $ns\nfn ${item.name}__listener() -> fn(three.Event) -> () { ${item.name} }\n"))
+            let arg=if w.table.signature(t,item,ns).params.len()==0 { "" } else { "three.Event" }
+            out.push(text("\nnamespace $ns\nfn ${item.name}__listener() -> fn($arg) -> () { ${item.name} }\n"))
         }
     }
     out

@@ -20,6 +20,10 @@ fn Table.scriptAccessors(mut d: Table) {
         let row = d.shapes.get_cloned(ty) ?? continue
         let receiver = Param { name: "instance", ty: ty.clone() }
         let shape = Shape { fields: Vec.new() }
+        if d.names.contains("UnityEngine.MonoBehaviour") {
+            d.funs.insert("$ty.enabled",Fun { params:[receiver.clone()],ret:"bool",generics:Vec.new() })
+            d.funs.insert("$ty.setEnabled",Fun { params:[receiver.clone(),Param { name:"value",ty:"bool" }],ret:"()",generics:Vec.new() })
+        }
         for field in row.fields {
             if field.name == "component" { shape.fields.push(field.clone()); continue }
             let ret = field.ty.clone()
@@ -27,6 +31,7 @@ fn Table.scriptAccessors(mut d: Table) {
             if elem != "" {
                 ret = "${ty}__${field.name}List"
                 d.items.insert(ret.clone(),elem.clone())
+                d.funs.insert("$ret.Count", Fun { params:[receiver.clone()],ret:"i32",generics:Vec.new() })
                 let index = Param { name: "index", ty: "u64" }
                 d.funs.insert("$ret.at", Fun { params: [receiver.clone(),index.clone()], ret: elem.clone(), generics: Vec.new() })
                 d.funs.insert("$ret.setAt", Fun { params: [receiver.clone(),index,Param { name: "value", ty: elem }], ret: "()", generics: Vec.new() })
@@ -54,18 +59,34 @@ fn Table.registration(d: Table, ty: str) -> str {
         }
         offset = "${ty}__after_${field.name}()"
     }
+    if d.names.contains("UnityEngine.MonoBehaviour") { refs.push("UnityEngine.registerScript($code, ${ty}__stride()-8, ${ty}__phase, ${ty}__notify, ${ty}__dispatch); ") }
     "UnityEngine.registerComponent($code, ${ty}__stride()$hooks); $refs"
 }
 
 // Keep the list in its column. Arguments are evaluated before borrowing it,
 // so even a push that instantiates a prefab can safely move the column.
-fn listSource(name: str, key: str, elem: str, offset: str) -> str {
+fn Table.listSource(d:Table,name: str, key: str, elem: str, offset: str) -> str {
     let view = "${name}__${key}List"
     let addr = "UnityEngine.componentData(list.component) + $offset"
     let edit = "std.web.Ref.from_id<Vec<$elem>>($addr).edit"
     let src = "@derive(Copy) pub struct $view { component: UnityEngine.Component }\n"
     src.push("pub fn $name.$key(instance: $name) -> $view { $view { component: instance.component } }\n")
     src.push("pub fn $view.len(list: $view) -> u64 { $edit { v => v.len() } }\n")
+    src.push("pub fn $view.Count(list:$view) -> i32 { list.len().to_i32() }\n")
+    src.push("pub fn $view.Add(list:$view,item:$elem) { list.push(item) }\n")
+    src.push("pub fn $view.Insert(list:$view,index:i32,item:$elem) { $edit { v => v.insert(index.to_u64(),item.clone()) catch { _ => assert false } } }\n")
+    src.push("pub fn $view.RemoveAt(list:$view,index:i32) { $edit { v => assert index>=0 && index.to_u64()<v.len(); let removed=v.remove(index.to_u64()) ?? v[0].clone() } }\n")
+    src.push("pub fn $view.Clear(list:$view) { $edit { v => v.clear() } }\n")
+    let compare="v[i]==item"
+    if d.derives(elem,"UnityEngine.Object") { compare="v[i].id==item.id" }
+    else if d.isScript(elem) { compare="v[i].component.id==item.component.id" }
+    else if elem=="UnityEngine.Vector3" { compare="v[i].x==item.x && v[i].y==item.y && v[i].z==item.z" }
+    if compare!="v[i]==item" || isNumber(elem) || elem=="str" || elem=="bool" {
+        src.push("pub fn $view.IndexOf(list:$view,item:$elem) -> i32 { $edit { v => let at:i32=-1; for i:u64 in 0..v.len() { if $compare { at=i.to_i32(); break } }; at } }\n")
+        src.push("pub fn $view.Contains(list:$view,item:$elem) -> bool { list.IndexOf(item)>=0 }\n")
+        src.push("pub fn $view.Remove(list:$view,item:$elem) -> bool { let i=list.IndexOf(item); if i<0 { return false }; list.RemoveAt(i); true }\n")
+    }
+    if (isNumber(elem) && !elem.starts_with("f")) || elem=="str" { src.push("pub fn $view.Sort(list:$view) { $edit { v => v.sort() } }\n") }
     src.push("pub fn $view.at(list: $view, index: u64) -> $elem { $edit { v => v[index].clone() } }\n")
     src.push("pub fn $view.setAt(list: $view, index: u64, value: $elem) { $edit { v => v[index] = value.clone() } }\n")
     src.push("pub fn $view.push(list: $view, value: $elem) { $edit { v => v.push(value.clone()) } }\n")
@@ -76,6 +97,8 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
     let row = "${ty}__Row"
     let shape = d.shapes.get_cloned(row) ?? return ""
     let src = "\nnamespace $ns\n@derive(Copy) pub struct $name { component: UnityEngine.Component }\n"
+    let local=d.localUpdates.contains("$ty.Update")
+    if local { src.push("@derive(Copy) struct ${name}__View { ptr:u64 }\n") }
     let init = "pub fn ${name}__AddComponent(c: UnityEngine.Component) -> $ty { let defaults = $row { component: c }; "
     let release = ""
     let duplicate = ""
@@ -86,6 +109,10 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
         if key == "component" { continue }
         let ft = field.ty.clone()
         let addr = "UnityEngine.componentData(instance.component) + $offset"
+        if local && isNumber(ft) {
+            src.push("fn ${name}__View.$key(x:${name}__View) -> $ft { std.web.load<$ft>(x.ptr+$offset) }\n")
+            src.push("fn ${name}__View.set${capital(key)}(x:${name}__View,value:$ft) { std.web.store<$ft>(x.ptr+$offset,value) }\n")
+        }
         let get = "std.web.load<$ft>($addr)"
         let set = "std.web.store<$ft>($addr, value)"
         if d.owns(ft) {
@@ -97,7 +124,7 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
             duplicate.push("std.web.store<$ft>(b + $offset, std.web.load<$ft>(a + $offset)); ")
         }
         let elem = element(ft)
-        if elem != "" { src.push(listSource(name,key,elem,offset)) }
+        if elem != "" { src.push(d.listSource(name,key,elem,offset)) }
         else { src.push("pub fn $name.$key(instance: $ty) -> $ft { $get }\n") }
         src.push("pub fn $name.set${capital(key)}(instance: $ty, value: $ft) { $set }\n")
         init.push("std.web.store<$ft>(UnityEngine.componentData(c) + $offset, move defaults.$key); ")
@@ -108,8 +135,43 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
         src.push("pub fn ${name}__drop(ptr: u64) { $release }\n")
         src.push("pub fn ${name}__clone(a: u64,b: u64) { $duplicate }\n")
     }
+    if d.names.contains("UnityEngine.MonoBehaviour") { offset="$offset + 8u64" }
     if offset == "0u64" { offset = "8u64" }
     src.push("pub fn ${name}__stride() -> u64 { $offset }\n")
+    if d.names.contains("UnityEngine.MonoBehaviour") {
+        let code = d.componentIds.get_cloned(ty) ?? "0"
+        src.push("pub fn ${name}__type() -> u64 { $code }\n")
+        src.push("pub fn $name.enabled(x:$ty) -> bool { (UnityEngine.Behaviour { id:x.component.id }).enabled() }\n")
+        src.push("pub fn $name.setEnabled(x:$ty,value:bool) { UnityEngine.setScriptEnabled(x.component,value) }\n")
+        src.push("pub fn ${name}__dispatch(c:UnityEngine.Component,method:str) { let x=$ty { component:c }; ")
+        for key in d.funs.keys_view() {
+            if !key.starts_with("$ty.") { continue }
+            let f=d.funs.get_cloned(key) ?? continue
+            if f.params.len()!=1 || f.params[0].ty!=ty || f.ret!="()" { continue }
+            let method=sub(key,ty.len+1,key.len)
+            src.push("if method==\"$method\" { x.$method(); return }; ")
+        }
+        src.push("}\n")
+        src.push("pub fn ${name}__notify(c:UnityEngine.Component,event:u64) { let x=$ty { component:c }; ")
+        let n:u64=0
+        for event in ["Awake","OnEnable","OnDisable","OnDestroy","Start"] {
+            if d.has(ty,event) { src.push("if event==$n { x.$event() }; ") }
+            n+=1
+        }
+        src.push("}\npub fn ${name}__phase(group:u64,event:u64) { ")
+        n=0
+        for event in ["FixedUpdate","Update","LateUpdate"] {
+            if d.has(ty,event) {
+                if local && event=="Update" {
+                    src.push("if event==$n && UnityEngine.dense(group) { let count=UnityEngine.scriptCount(group); if count==0 { return }; let base=UnityEngine.componentData(UnityEngine.scriptAt(group,0)); let stride=${name}__stride(); for j:u64 in 0..count { let x=${name}__View { ptr:base+j*stride }; ${name}__local(mut x) }; return }; ")
+                }
+                src.push("if event==$n { let count=UnityEngine.scriptCount(group); for j:u64 in 0..count { let c=UnityEngine.scriptAt(group,j); if c.id!=0 { let x=$ty { component:c }; x.$event() } } }; ")
+            }
+            n+=1
+        }
+        src.push("}\n")
+        init.push("UnityEngine.attachScript(c); ")
+    }
     src.push("$init $ty { component: c } }\n")
     src
 }
@@ -138,4 +200,36 @@ fn Work.staticOwner(w: Work, t: blood.Surface, id: blood.SurfaceExprId) -> str {
         }
     }
     ""
+}
+
+// A callback restricted to its own numeric fields cannot relocate the column.
+fn Table.findLocalUpdates(mut d:Table,t:blood.Surface) {
+    if !d.names.contains("UnityEngine.MonoBehaviour") { return }
+    for item in t.items {
+        if !item.name.ends_with(".Update") { continue }
+        let ns=itemNs(t,item)
+        let ty="$ns.${item.name.split(".")[0]}"
+        if !d.isScript(ty) { continue }
+        if item.kind is .Fn { body,.. } {
+            let span=t.exprs[body.index()].span
+            let ok=true
+            let fields:Map<u64,bool> = Map.new()
+            let paths:u64=0
+            for e in t.exprs {
+                if e.span.lo<span.lo || e.span.hi>span.hi { continue }
+                match e.kind {
+                    .Path { name } => { if name!="this" { ok=false }; paths+=1 }
+                    .Field { base,name } => {
+                        if !isNumber(d.field(ty,name) ?? "") { ok=false }
+                        if !(t.exprs[base.index()].kind is .Path { .. }) { ok=false }
+                        fields.insert(base.index(),true)
+                    }
+                    .Call { .. } => { ok=false }
+                    .DotCall { .. } => { ok=false }
+                    _ => {}
+                }
+            }
+            if ok && paths>0 && paths==fields.len() { d.localUpdates.insert("$ty.Update",true) }
+        }
+    }
 }

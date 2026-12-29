@@ -1,0 +1,47 @@
+namespace UnityEngine
+// One checked box per closed generic type. The runtime verifies T before lending the vector.
+struct Cache { kind:u64,box:u64 }
+fn cache<T:std.Storable>(kind:u64) -> u64 {
+    scripts().edit { s =>
+        let found:u64=0
+        for entry in s.pools {
+            if entry.kind==kind && std.hot.try_with_box<Vec<T>,bool>(entry.box,{ v => true }) is .Some(_) {
+                found=entry.box
+                break
+            }
+        }
+        if found==0 {
+            found=std.hot.box_new<Vec<T>>(Vec.new<T>())
+            s.pools.push(Cache { kind,box:found })
+        }
+        found
+    }
+}
+namespace UnityEngine.Pool
+pub struct GenericPool {}
+pub fn GenericPool.Get<T:std.Storable>(create:fn() -> T) -> T {
+    std.hot.with_box_mut<Vec<T>,T>(UnityEngine.cache<T>(0),{ items => items.pop() ?? create() })
+}
+pub fn GenericPool.Release<T:std.Storable+std.Clone+std.Eq>(toRelease:T) {
+    std.hot.with_box_mut<Vec<T>,()>(UnityEngine.cache<T>(0),{ items =>
+        for item in items { assert !(item==toRelease) }
+        if items.len()<10000 { items.push(toRelease.clone()) }
+    })
+}
+pub struct UnsafeGenericPool {}
+pub fn UnsafeGenericPool.Get<T:std.Storable>(create:fn() -> T) -> T {
+    std.hot.with_box_mut<Vec<T>,T>(UnityEngine.cache<T>(1),{ items => items.pop() ?? create() })
+}
+pub fn UnsafeGenericPool.Release<T:std.Storable+std.Clone>(toRelease:T) {
+    std.hot.with_box_mut<Vec<T>,()>(UnityEngine.cache<T>(1),{ items => if items.len()<10000 { items.push(toRelease.clone()) } })
+}
+pub struct CollectionPool {}
+pub fn CollectionPool.Get<T:std.Storable>() -> Vec<T> {
+    std.hot.with_box_mut<Vec<Vec<T>>,Vec<T>>(UnityEngine.cache<Vec<T>>(2),{ items => items.pop() ?? Vec.new<T>() })
+}
+pub fn CollectionPool.Release<T:std.Storable>(mut toRelease:Vec<T>) {
+    toRelease.clear()
+    std.hot.with_box_mut<Vec<Vec<T>>,()>(UnityEngine.cache<Vec<T>>(2),{ items =>
+        if items.len()<10000 { items.push(std.mem.replace(mut toRelease,Vec.new<T>())) }
+    })
+}

@@ -10,6 +10,7 @@ struct Table {
     parents: Map<str, str> = Map.new()
     componentIds: Map<str, str> = Map.new()
     overloads: Map<str, Vec<str>> = Map.new()
+    localUpdates: Map<str,bool> = Map.new()
     scripts: Vec<str> = Vec.new()
     names: Map<str, bool> = Map.new()
     funs: Map<str, Fun> = Map.new()
@@ -178,7 +179,7 @@ fn Table.learn(mut d: Table, t: blood.Surface, engine: bool) {
             .Const { ty, .. } => { d.values.insert(full, d.typeOf(t, ty, ns)) }
             .Fn { .. } => {
                 let f = d.signature(t, item, ns)
-                if !engine && functionType(.Some(f.clone())) == LISTENER { d.listeners.insert(full.clone(), true) }
+                if !engine && (functionType(.Some(f.clone())) == LISTENER || (!item.name.contains(".") && f.params.len()==0 && f.ret=="()" && d.names.contains("UnityEngine.MonoBehaviour"))) { d.listeners.insert(full.clone(), true) }
                 if ns == "UnityEngine" || ns.starts_with("UnityEngine.") {
                     let key = full.split("__")[0].clone()
                     let list = d.overloads.get_cloned(key) ?? Vec.new()

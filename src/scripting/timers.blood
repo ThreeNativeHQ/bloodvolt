@@ -1,0 +1,149 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct Coroutine { id:u64 }
+@derive(Copy) pub struct YieldInstruction {
+    stage:u64=0
+    deadline:f64=0.0
+    predicate:Option<fn() -> bool> = .None
+    invert:bool=false
+    child:u64=0
+}
+pub fn YieldInstruction.new() -> YieldInstruction { YieldInstruction {} }
+pub fn yieldReturn(frame:Option<u64>) -> YieldInstruction { YieldInstruction {} }
+pub fn waitChild(routine:Coroutine) -> YieldInstruction { YieldInstruction { child:routine.id } }
+pub struct WaitForFixedUpdate {}
+pub fn WaitForFixedUpdate.new() -> YieldInstruction { YieldInstruction { stage:1 } }
+pub struct WaitForEndOfFrame {}
+pub fn WaitForEndOfFrame.new() -> YieldInstruction { YieldInstruction { stage:2 } }
+pub struct WaitForSeconds {}
+pub fn WaitForSeconds.new(seconds:f32) -> YieldInstruction { YieldInstruction { deadline:Time.timeAsDouble()+seconds.to_f64() } }
+pub struct WaitUntil {}
+pub fn WaitUntil.new(predicate:fn() -> bool) -> YieldInstruction { YieldInstruction { predicate:.Some(predicate),invert:true } }
+pub fn WaitUntil.keepWaiting(w:YieldInstruction) -> bool { w.keepWaiting() }
+pub struct WaitWhile {}
+pub fn WaitWhile.new(predicate:fn() -> bool) -> YieldInstruction { YieldInstruction { predicate:.Some(predicate) } }
+pub fn WaitWhile.keepWaiting(w:YieldInstruction) -> bool { w.keepWaiting() }
+pub fn YieldInstruction.keepWaiting(w:YieldInstruction) -> bool {
+    if w.predicate is .Some(check) { return check()!=w.invert }
+    if w.child!=0 { return scripts().edit { s => let waiting=false
+        for r in s.routines { if r.id==w.child { waiting=r.active; break } }
+        waiting } }
+    Time.timeAsDouble()<w.deadline
+}
+pub struct CustomYieldInstruction {}
+pub fn CustomYieldInstruction.keepWaiting(w:YieldInstruction) -> bool { w.keepWaiting() }
+pub fn CustomYieldInstruction.MoveNext(w:YieldInstruction) -> bool { CustomYieldInstruction.keepWaiting(w) }
+pub fn CustomYieldInstruction.Current(w:YieldInstruction) -> Object { Object {} }
+pub fn CustomYieldInstruction.Reset(w:YieldInstruction) {}
+pub struct WaitForSecondsRealtime { waitTime:f32, priv until:f64=0.0 }
+pub fn WaitForSecondsRealtime.new(time:f32) -> WaitForSecondsRealtime { WaitForSecondsRealtime { waitTime:time } }
+pub fn WaitForSecondsRealtime.Reset(mut w:WaitForSecondsRealtime) { w.until=0.0 }
+pub fn WaitForSecondsRealtime.keepWaiting(mut w:WaitForSecondsRealtime) -> bool {
+    let now=Time.realtimeSinceStartupAsDouble()
+    if w.until==0.0 { w.until=now+w.waitTime.to_f64() }
+    if now<w.until { return true }
+    w.Reset()
+    false
+}
+
+@derive(Copy) struct Routine {
+    id:u64
+    owner:MonoBehaviour
+    step:fn(MonoBehaviour,i32) -> YieldInstruction
+    index:i32=0
+    frame:i32=0
+    wait:YieldInstruction=YieldInstruction {}
+    active:bool=true
+}
+pub fn finishRoutine() -> YieldInstruction { YieldInstruction { stage:3 } }
+fn resume(i:u64) {
+    let r=scripts().edit { s => s.routines[i] }
+    let step=r.step
+    let wait=step(r.owner,r.index)
+    scripts().edit { s =>
+        s.routines[i].wait=wait
+        s.routines[i].index+=1
+        s.routines[i].frame=s.clock.frame
+        if wait.stage==3 { s.routines[i].active=false }
+    }
+}
+pub fn MonoBehaviour.StartCoroutine(b:MonoBehaviour,routine:fn(MonoBehaviour,i32) -> YieldInstruction) -> Coroutine {
+    let (id,index)=scripts().edit { s =>
+        s.sequence+=1
+        s.routines.push(Routine { id:s.sequence,owner:b,step:routine })
+        (s.sequence,s.routines.len()-1)
+    }
+    resume(index)
+    Coroutine { id }
+}
+pub fn MonoBehaviour.StopCoroutine(b:MonoBehaviour,routine:Coroutine) {
+    scripts().edit { s =>
+        for i:u64 in 0..s.routines.len() {
+            if routine.id==s.routines[i].id && s.routines[i].owner.id==b.id { s.routines[i].active=false; break }
+        }
+    }
+}
+pub fn MonoBehaviour.StopAllCoroutines(b:MonoBehaviour) {
+    scripts().edit { s =>
+        for i:u64 in 0..s.routines.len() { if s.routines[i].owner.id==b.id { s.routines[i].active=false } }
+    }
+}
+fn runRoutines(stage:u64) {
+    let n=scripts().edit { s =>
+        s.routines.retain { r => r.active }
+        s.routines.len()
+    }
+    // Children start after their parent. Completing one can wake the parent in this pass.
+    while n>0 {
+        n-=1
+        let r=scripts().edit { s => s.routines[n] }
+        if !r.active || r.wait.stage!=stage || (stage==0 && r.frame==Time.frameCount()) { continue }
+        if !alive(r.owner.id) { r.owner.StopAllCoroutines(); continue }
+        if !r.wait.keepWaiting() { resume(n) }
+    }
+}
+struct Invocation { owner:MonoBehaviour,name:str,due:f64,rate:f64,active:bool=true }
+pub fn MonoBehaviour.InvokeRepeating(b:MonoBehaviour,methodName:str,time:f32,repeatRate:f32) {
+    let due=Time.timeAsDouble()+time.to_f64()
+    scripts().edit { s => s.calls.push(Invocation { owner:b,name:methodName.clone(),due,rate:repeatRate.to_f64() }) }
+}
+pub fn MonoBehaviour.Invoke(b:MonoBehaviour,methodName:str,time:f32) { b.InvokeRepeating(methodName,time,0.0) }
+pub fn MonoBehaviour.IsInvoking(b:MonoBehaviour,methodName:str="") -> bool {
+    scripts().edit { s =>
+        let found=false
+        for call in s.calls { if call.active && call.owner.id==b.id && (methodName=="" || call.name==methodName) { found=true; break } }
+        found
+    }
+}
+pub fn MonoBehaviour.CancelInvoke(b:MonoBehaviour,methodName:str="") {
+    scripts().edit { s =>
+        for i:u64 in 0..s.calls.len() {
+            if s.calls[i].owner.id==b.id && (methodName=="" || s.calls[i].name==methodName) { s.calls[i].active=false }
+        }
+    }
+}
+fn invokes() {
+    let n=scripts().edit { s =>
+        s.calls.retain { c => c.active && alive(c.owner.id) }
+        s.calls.len()
+    }
+    for i:u64 in 0..n {
+        let c=scripts().edit { s =>
+            let id=s.calls[i].owner.id
+            if s.calls[i].active && s.calls[i].due<=s.clock.now {
+                if s.calls[i].rate==0.0 { s.calls[i].active=false } else { s.calls[i].due+=s.calls[i].rate }
+                Component { id }
+            } else { Component {} }
+        }
+        if c.id!=0 && alive(c.id) {
+            let name=scripts().edit { s => s.calls[i].name.clone() }
+            dispatchMethod(c,name)
+        }
+    }
+}
+
+fn dispatchMethod(c:Component,name:str) {
+    let group=groupOf(c)
+    let dispatch=scripts().edit { s => s.groups[group].dispatch }
+    dispatch(c,name)
+}

@@ -1,0 +1,9 @@
+namespace UnityEngine
+pub fn Vector3.new(x: f32, y: f32, z: f32) -> Vector3 { Vector3 { x, y, z } }
+pub fn Vector3.up() -> Vector3 { Vector3.new(0.0,1.0,0.0) }
+pub fn Vector3.op_Addition(a: Vector3, b: Vector3) -> Vector3 { Vector3.new(a.x+b.x,a.y+b.y,a.z+b.z) }
+pub fn Vector3.op_Multiply__Single(v: Vector3, n: f32) -> Vector3 { Vector3.new(v.x*n,v.y*n,v.z*n) }
+pub fn Quaternion.identity() -> Quaternion { Quaternion { w:1.0 } }
+pub fn Vector3.Lerp(a: Vector3,b: Vector3,t: f32) -> Vector3 {
+    Vector3.new(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t)
+}

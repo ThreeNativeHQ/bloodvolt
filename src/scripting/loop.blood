@@ -1,0 +1,85 @@
+namespace UnityEngine.LowLevel
+pub struct PlayerLoop {}
+pub struct PlayerLoopSystem {
+    type:str=""
+    updateDelegate:Option<fn() -> ()> = .None
+    subSystemList:Vec<PlayerLoopSystem> = []
+}
+pub fn PlayerLoop.GetDefaultPlayerLoop() -> PlayerLoopSystem {
+    let r#loop=PlayerLoopSystem {}
+    for name in ["TimeUpdate","Initialization","EarlyUpdate","FixedUpdate","PreUpdate","Update","PreLateUpdate","PostLateUpdate"] {
+        r#loop.subSystemList.push(PlayerLoopSystem { type:name.clone() })
+    }
+    r#loop
+}
+pub fn PlayerLoop.GetCurrentPlayerLoop() -> PlayerLoopSystem { UnityEngine.currentLoop() }
+pub fn PlayerLoop.SetPlayerLoop(r#loop:PlayerLoopSystem) { UnityEngine.installLoop(r#loop) }
+
+namespace UnityEngine
+fn currentLoop() -> LowLevel.PlayerLoopSystem {
+    scripts().edit { s => s.r#loop.clone() ?? LowLevel.PlayerLoop.GetDefaultPlayerLoop() }
+}
+@derive(Copy) struct Stage { code:u64,call:Option<fn() -> ()> }
+fn flatten(r#loop:LowLevel.PlayerLoopSystem,mut stages:Vec<Stage>) {
+    for child in r#loop.subSystemList {
+        let code:u64=match child.type {
+            "Initialization" => 1
+            "FixedUpdate" => 2
+            "Update" => 3
+            "PreLateUpdate" => 4
+            _ => 0
+        }
+        stages.push(Stage { code,call:child.updateDelegate })
+        flatten(child,mut stages)
+    }
+}
+fn installLoop(r#loop:LowLevel.PlayerLoopSystem) {
+    let stages:Vec<Stage> = []
+    flatten(r#loop,mut stages)
+    scripts().edit { s => s.r#loop=.Some(r#loop.clone()); s.stages=stages.clone() }
+}
+fn runStage(code:u64) {
+    if code==1 { completeOperations(); starts() }
+    if code==2 { while fixedStep() { phase(0); runRoutines(1) } }
+    if code==3 { phase(1); invokes(); runRoutines(0); starts() }
+    if code==4 { finishScripts(); phase(2) }
+}
+pub fn scriptFrame(dt:f32) {
+    advance(dt)
+    let custom=scripts().edit { s => s.r#loop is .Some(_) }
+    if !custom {
+        for i:u64 in 1..5 { runStage(i) }
+        return
+    }
+    let i:u64=0
+    while true {
+        let stage=scripts().edit { s => if i<s.stages.len() { Option.Some(s.stages[i]) } else { Option.None } } ?? break
+        if stage.call is .Some(call) { call() } else { runStage(stage.code) }
+        i+=1
+    }
+}
+
+@derive(Copy) pub struct AsyncOperation {
+    source:SceneManagement.UnloadOperation
+    priority:i32=0
+    allowSceneActivation:bool=true
+}
+pub fn observeUnload(source:SceneManagement.UnloadOperation) -> AsyncOperation { AsyncOperation { source } }
+pub fn AsyncOperation.isDone(op:AsyncOperation) -> bool { op.source.isDone() }
+pub fn AsyncOperation.progress(op:AsyncOperation) -> f32 { if op.isDone() { 1.0f32 } else { 0.0f32 } }
+@derive(Copy) struct Completion { op:AsyncOperation,call:fn(AsyncOperation) -> () }
+pub fn AsyncOperation.completed(op:AsyncOperation,call:fn(AsyncOperation) -> ()) {
+    if op.isDone() { call(op); return }
+    scripts().edit { s => s.completions.push(Completion { op,call }) }
+}
+fn completeOperations() {
+    let n=scripts().edit { s => s.completions.len() }
+    for i:u64 in 0..n {
+        let completion=scripts().edit { s => s.completions[i] }
+        if completion.op.isDone() {
+            let call=completion.call
+            call(completion.op)
+        }
+    }
+    if n>0 { scripts().edit { s => s.completions.retain { e => !e.op.isDone() } } }
+}

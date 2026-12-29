@@ -1,0 +1,47 @@
+test/scripts.mjs: Time.frameCount Time.time Time.timeAsDouble Time.fixedTime Time.fixedTimeAsDouble Time.timeScale Time.deltaTime Time.captureDeltaTime Time.captureFramerate Time.fixedDeltaTime Time.maximumDeltaTime Time.maximumParticleDeltaTime Time.inFixedTimeStep
+test/scripts.mjs: MonoBehaviour.didAwake MonoBehaviour.didStart MonoBehaviour.useGUILayout MonoBehaviour.runInEditMode MonoBehaviour.Invoke MonoBehaviour.InvokeRepeating MonoBehaviour.IsInvoking MonoBehaviour.CancelInvoke MonoBehaviour.StartCoroutine MonoBehaviour.StopCoroutine MonoBehaviour.print
+test/scripts.mjs: WaitForFixedUpdate.new WaitForSeconds.new WaitForSecondsRealtime.new WaitForSecondsRealtime.Reset WaitForSecondsRealtime.keepWaiting WaitForSecondsRealtime.waitTime WaitUntil.new WaitUntil.keepWaiting WaitWhile.new WaitWhile.keepWaiting CustomYieldInstruction.MoveNext CustomYieldInstruction.Current CustomYieldInstruction.keepWaiting
+test/scripts.mjs: Events.UnityEvent.AddListener Events.UnityEvent.RemoveListener Events.UnityEvent.Invoke Events.UnityEvent.new Events.UnityEventBase.RemoveAllListeners Events.UnityEventBase.GetPersistentEventCount
+test/scripts.mjs: Pool.ObjectPool.new Pool.ObjectPool.CountInactive Pool.ObjectPool.CountActive Pool.ObjectPool.CountAll Pool.ObjectPool.Get Pool.ObjectPool.Release Pool.ObjectPool.Clear ScriptableObject.CreateInstance
+test/scripts.mjs: Debug.Log Debug.LogWarning Debug.LogError Debug.LogAssertion Debug.Assert Debug.unityLogger Logger.new Logger.Log Logger.LogWarning Logger.LogError Logger.IsLogTypeAllowed Logger.filterLogType Logger.logEnabled Logger.logHandler
+test/scripts.mjs: Assertions.Assert.AreEqual Assertions.Assert.AreNotEqual Assertions.Assert.IsTrue Assertions.Assert.IsFalse Assertions.Assert.IsNull Assertions.Assert.IsNotNull Assertions.Assert.AreApproximatelyEqual Assertions.Assert.AreNotApproximatelyEqual
+test/scripts.mjs: Assertions.Comparers.FloatComparer.new Assertions.Comparers.FloatComparer.kEpsilon Assertions.Comparers.FloatComparer.Equals Assertions.Comparers.FloatComparer.AreEqual Assertions.Comparers.FloatComparer.AreEqualRelative
+test/scripts.mjs: Events.PersistentListenerMode Events.UnityEventCallState LogOption LogType StackTraceLogType WaitTimeoutMode
+test/scripts.mjs: MonoBehaviour.StopAllCoroutines Pool.ObjectPool.Dispose Pool.LinkedPool.Get Pool.LinkedPool.Release Pool.LinkedPool.CountInactive Pool.LinkedPool.new Pool.LinkedPool.Clear Pool.LinkedPool.Dispose Pool.IObjectPool.Get Pool.IObjectPool.Release Pool.IObjectPool.Clear Pool.IObjectPool.CountInactive
+test/scripts.mjs: Assertions.Comparers.FloatComparer.s_ComparerWithDefaultTolerance CustomYieldInstruction.Reset Debug.LogFormat Debug.LogWarningFormat Debug.LogErrorFormat Debug.LogAssertionFormat Debug.AssertFormat Logger.LogFormat ILogger.IsLogTypeAllowed ILogger.Log ILogger.LogWarning ILogger.LogError ILogger.LogFormat ILogger.filterLogType ILogger.logEnabled
+test/scripts.mjs: Assertions.AssertionException.new Assertions.AssertionException.Message Time.timeSinceLevelLoad Time.timeSinceLevelLoadAsDouble Time.unscaledTime Time.unscaledTimeAsDouble Time.realtimeSinceStartup Time.realtimeSinceStartupAsDouble Time.unscaledDeltaTime Time.fixedUnscaledTime Time.fixedUnscaledTimeAsDouble Time.fixedUnscaledDeltaTime
+test/scripts.mjs: Time.timeAsRational Time.captureDeltaTimeRational Time.renderedFrameCount Time.smoothDeltaTime Debug.developerConsoleEnabled Debug.developerConsoleVisible
+test/scripts.mjs: LowLevel.PlayerLoop.GetCurrentPlayerLoop LowLevel.PlayerLoop.GetDefaultPlayerLoop LowLevel.PlayerLoop.SetPlayerLoop LowLevel.PlayerLoopSystem.type LowLevel.PlayerLoopSystem.subSystemList LowLevel.PlayerLoopSystem.updateDelegate
+test/scripts.mjs: AsyncOperation.allowSceneActivation AsyncOperation.completed AsyncOperation.isDone AsyncOperation.priority AsyncOperation.progress
+
+skip MonoBehaviour.new: A component requires its owner and registered script type. Use AddComponent.
+skip ScriptableObject.new: Unity creates an engine identity through CreateInstance.
+skip AsyncOperation.new: A request is produced by the operation that owns it.
+skip Time.new: Static clock with no instance state.
+skip Debug.new: Static logging API with no instance state.
+skip LowLevel.PlayerLoop.new: Static player loop registry with no instance state.
+skip Pool.CollectionPool.new: Static generic cache with no instance API.
+skip Pool.DictionaryPool.new: Static generic cache with no instance API.
+skip Pool.GenericPool.new: Static generic cache with no instance API.
+skip Pool.HashSetPool.new: Static generic cache with no instance API.
+skip Pool.ListPool.new: Static generic cache with no instance API.
+skip Debug.Break: Requires the Unity Editor pause control.
+skip Debug.DebugBreak: Requires an attached native debugger and a host trap.
+skip Debug.CheckIntegrity: Unity internal native engine integrity checker.
+skip Debug.IsValidationLevelEnabled: Unity internal validation build switches.
+skip Debug.ExtractStackTraceNoAlloc: Requires a managed stack and a native byte pointer.
+skip Debug.LogException: Blood reports typed failures and has no managed Exception objects.
+skip ILogger.LogException: No managed Exception objects.
+skip ILogHandler.LogException: No managed Exception objects.
+skip Logger.LogException: No managed Exception objects.
+skip LowLevel.PlayerLoopSystem.loopConditionFunction: A native engine function pointer cannot cross the Wasm boundary.
+skip LowLevel.PlayerLoopSystem.updateFunction: A native engine function pointer cannot cross the Wasm boundary. Use updateDelegate.
+skip Events.UnityEventBase.GetValidMethodInfo: Blood has no CLR reflection or MethodInfo.
+skip MonoBehaviour.destroyCancellationToken: Managed CancellationToken belongs to the excluded task runtime.
+skip Assertions.Comparers.FloatComparer.GetHashCode: Managed comparer identity hashes have no stable cross-runtime representation.
+test/scripts.mjs: Pool.GenericPool.Get Pool.GenericPool.Release Pool.UnsafeGenericPool.Get Pool.UnsafeGenericPool.Release Pool.CollectionPool.Get Pool.CollectionPool.Release ILogger.logHandler ILogHandler.LogFormat
+test/scripts.mjs: Events.UnityEventBase.GetPersistentListenerState Events.UnityEventBase.GetPersistentMethodName Events.UnityEventBase.GetPersistentTarget Events.UnityEventBase.SetPersistentListenerState Pool.PooledObject.new
+test/scripts-speed.mjs: WaitForEndOfFrame.new YieldInstruction.new Debug.isDebugBuild
+test/scripts.mjs: Debug.ClearDeveloperConsole Debug.RetrieveStartupLogs
+skip Debug.DrawLine: Only draws in the Unity Editor Scene and Game gizmo views, excluded from both release players.
+skip Debug.DrawRay: Only draws in the Unity Editor Scene and Game gizmo views, excluded from both release players.

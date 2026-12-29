@@ -1,0 +1,11 @@
+// Only the dependencies of the unchanged tutorial that belong to later lanes.
+namespace UnityEngine
+@derive(Copy) pub struct Collider { id:u64 }
+@derive(Copy) pub struct CharacterController { id:u64 }
+pub fn CharacterController.Move(c:CharacterController,motion:Vector3) {
+    let t=(Component { id:c.id }).transform()
+    t.setPosition(Vector3.op_Addition(t.position(),motion))
+}
+pub struct Input {}
+pub fn Input.GetAxis(axisName:str) -> f32 { 0.0 }
+pub fn Input.GetButtonDown(buttonName:str) -> bool { false }

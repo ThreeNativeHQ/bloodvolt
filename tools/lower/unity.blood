@@ -56,7 +56,7 @@ fn Table.derives(d: Table, child: str, parent: str) -> bool {
     false
 }
 fn Table.owner(d: Table, ty: str, member: str) -> str {
-    let current = ty.clone()
+    let current = head(ty)
     while current != "" {
         if d.overloads.contains("$current.$member") || d.funs.contains("$current.$member") { return current }
         current = d.parents.get_cloned(current) ?? ""
@@ -89,6 +89,7 @@ fn Table.choose(d: Table, path: str, args: Vec<Out>, first: u64) -> Option<Choic
         for i: u64 in 0..args.len() {
             let ty = args[i].ty.clone()
             let want = f.params[first+i].ty.clone()
+            if f.generics.len()>0 && (want==f.generics[0] || (want=="Vec<${f.generics[0]}>" && ty.starts_with("Vec<")) || want.ends_with("->${f.generics[0]}")) { continue }
             if ty == want || (ty == "int" && want == "i32") { continue }
             if ty == "" || d.derives(ty,want) || (d.isScript(ty) && d.derives("UnityEngine.Component",want)) || (ty == "null" && d.derives(want,"UnityEngine.Object")) { score += 1 }
             else if (ty == "int" && isNumber(want)) || (isNumber(ty) && (want == "f32" || want == "f64")) { score += if ty == "int" && want == "f32" { 3 } else { 2 } }
@@ -100,7 +101,16 @@ fn Table.choose(d: Table, path: str, args: Vec<Out>, first: u64) -> Option<Choic
 }
 
 fn Work.invoke(w: Work, choice: Choice, args: Vec<Out>) -> Out {
-    let pieces: Vec<Piece> = [text("${choice.path}(")]
+    let target=choice.path.clone()
+    if w.table.names.contains("UnityEngine.MonoBehaviour") && w.table.scripts.len()>0 {
+        if target=="UnityEngine.Object.Instantiate" { target="UnityEngine.scriptInstantiate" }
+        if target=="UnityEngine.Object.Instantiate__Vector3_Quaternion" { target="UnityEngine.scriptInstantiateAt" }
+        if target=="UnityEngine.Object.DestroyImmediate" { target="UnityEngine.scriptDestroyImmediate" }
+        if target=="UnityEngine.GameObject.SetActive" { target="UnityEngine.scriptSetActive" }
+        if target=="UnityEngine.Transform.SetParent" { target="UnityEngine.scriptSetParent" }
+        if target=="UnityEngine.Object.Destroy" { target="UnityEngine.scriptDestroy" }
+    }
+    let pieces: Vec<Piece> = [text("$target(")]
     for i: u64 in 0..args.len() {
         if i != 0 { pieces.push(text(", ")) }
         let p = choice.f.params[i].clone()

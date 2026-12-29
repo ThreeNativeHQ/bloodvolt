@@ -94,7 +94,7 @@ priv fn literalType(s: str) -> str {
     if s.starts_with("0x") { "int" } else { "f64" }
 }
 
-priv fn isNumber(ty: str) -> bool {
+fn isNumber(ty: str) -> bool {
     for name in ["f64", "f32", "u64", "u32", "u16", "u8", "i64", "i32", "i16", "i8"] { if ty == name { return true } }
     false
 }
@@ -313,7 +313,7 @@ fn Work.read(w: Work, move base: Out, name: str, between: Vec<Piece>) -> Out {
 // Blood makes a new function value at each place that names a function, so removeEventListener does not find
 // the listener. Every use of an app listener reads its one value from the function that main.blood adds.
 fn Work.reference(w: Work, from: u64, to: u64, path: str, ty: str) -> Out {
-    let listener = ty == LISTENER && (w.table.listeners.contains("${w.ns}.$path") || w.table.listeners.contains(path))
+    let listener = (ty == LISTENER || ty=="fn()->()") && (w.table.listeners.contains("${w.ns}.$path") || w.table.listeners.contains(path))
     Out { pieces: if listener { [piece(from, to), text("__listener()")] } else { [piece(from, to)] }, ty: ty.clone(), plain: true }
 }
 
@@ -389,7 +389,7 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             if b.ty.starts_with("UnityEngine.") && w.table.field(b.ty,name) is .None {
                 let parent = w.table.owner(b.ty,name)
                 if parent == "" { w.fail(to-name.len,"unknown ${b.ty}.$name") }
-                else if parent != b.ty { b = handle(move b,parent) }
+                else if parent != head(b.ty) { b = handle(move b,parent) }
             }
             if want == "three.Background" && name == "background" && b.ty == "three.Object3D" {
                 return w.read(move b, "backgroundValue", [text(".backgroundValue")])
@@ -468,6 +468,20 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
         .DotCall { recv, member, args, type_args, member_hi } => w.call(t, id, recv, member, member_hi.to_u64(), args, type_args, want, stmt)
         .Call { callee, args, type_args } => {
             let path = w.path(t, callee)
+            if w.table.names.contains("UnityEngine.MonoBehaviour") {
+                if path=="yieldReturn" && args.len()==1 {
+                    let value=w.emit(t,args[0].value,"",false)
+                    if value.ty=="UnityEngine.YieldInstruction" { return value }
+                    if value.ty=="UnityEngine.Coroutine" {
+                        let pieces=joined([text("UnityEngine.waitChild(")],value.pieces)
+                        pieces.push(text(")"))
+                        return Out { pieces,ty:"UnityEngine.YieldInstruction" }
+                    }
+                }
+                if w.script() is .Some(c) && w.table.has("UnityEngine.MonoBehaviour",path) && path!="print" {
+                    return w.unityCall(t,handle(move c,"UnityEngine.MonoBehaviour"),path,args,from)
+                }
+            }
             if type_args.len() == 1 {
                 let ty = w.table.typeOf(t,type_args[0],w.ns)
                 if path == "GetComponent" && args.len() == 0 {
@@ -847,6 +861,19 @@ fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: bl
     }
     let sign = if compound { std.text.trim(std.text.replace(sub(w.src, hi(t, place), lo(t, right)), "=", "")) } else { "" }
     if sign.contains("(") { sign = std.text.trim(std.text.replace(sign, "(", "")) }
+    if t.exprs[place.index()].kind is .Field { base,name } {
+        let owner=w.table.unity(w.path(t,base))
+        if owner=="UnityEngine.Time" {
+            let setter="$owner.set${capital(name)}"
+            if w.table.funs.get_cloned(setter) is .Some(f) {
+                let v=w.value(t,right,f.params[0].ty)
+                let op=if compound { "$owner.$name() $sign " } else { "" }
+                let pieces=joined([text("$setter($op")],v.pieces)
+                pieces.push(text(")"))
+                return Out { pieces,ty:"()" }
+            }
+        }
+    }
     match t.exprs[place.index()].kind {
         .Field { base, name } if w.path(t, place) == "" => {
             let shared = w.staticOwner(t,place)
@@ -1072,6 +1099,15 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
     let to = hi(t, id)
     let path = w.path(t, recv)
     let unity = w.table.unity(path)
+    if member=="Get" && types.len()==1 && args.len()==0 && unity.starts_with("UnityEngine.Pool.") {
+        let ty=w.table.typeOf(t,types[0],w.ns)
+        if unity=="UnityEngine.Pool.CollectionPool" {
+            return Out { pieces:[text("$unity.Get<$ty>()")],ty:"Vec<$ty>" }
+        }
+        if unity=="UnityEngine.Pool.GenericPool" || unity=="UnityEngine.Pool.UnsafeGenericPool" {
+            return Out { pieces:[text("$unity.Get<$ty>({ => $ty {} })")],ty }
+        }
+    }
     if unity != "" && !member.contains("__") {
         return w.unityCall(t,Out { pieces: Vec.new(), ty: unity },member,args,end-member.len)
     }
@@ -1116,6 +1152,10 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
         return w.finish([piece(from, end)], t, end, to, f, 0, args, stmt)
     }
     let inner = w.emit(t, recv, "", false)
+    if w.table.isScript(inner.ty) && w.table.has("UnityEngine.MonoBehaviour",member) && !w.table.has(inner.ty,member) {
+        inner.pieces.push(text(".component"))
+        inner=handle(move inner,"UnityEngine.MonoBehaviour")
+    }
     if w.table.isScript(inner.ty) && member == "GetComponent" {
         inner.pieces.push(text(".component"))
         inner.ty = "UnityEngine.Component"

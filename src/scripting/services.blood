@@ -1,0 +1,226 @@
+namespace UnityEngine
+@derive(Copy,Eq) pub enum LogType { Error, Assert, Warning, Log, Exception }
+@derive(Copy,Eq) pub enum LogOption { None, NoStacktrace }
+@derive(Copy,Eq) pub enum StackTraceLogType { None, ScriptOnly, Full }
+@derive(Copy,Eq) pub enum WaitTimeoutMode { Realtime, InGameTime }
+@derive(Copy,Eq) pub struct ScriptableObject { id:u64 }
+pub fn ScriptableObject.CreateInstance(className:str) -> ScriptableObject {
+    ScriptableObject { id:std.web.Ref.new(className.clone()).id() }
+}
+pub struct Debug {}
+pub fn Debug.Log(message:str) { logMessage(.Log,message) }
+pub fn Debug.LogWarning(message:str) { logMessage(.Warning,message) }
+pub fn Debug.LogError(message:str) { logMessage(.Error,message) }
+pub fn Debug.LogAssertion(message:str) { logMessage(.Assert,message) }
+pub fn Debug.Assert(condition:bool,message:str="Assertion failed") { if !condition { Debug.LogAssertion(message) } }
+pub fn MonoBehaviour.print(message:str) { Debug.Log(message) }
+pub fn setLogHandler(handler:fn(LogType,str) -> ()) { scripts().edit { s => s.logger=.Some(handler) } }
+fn logMessage(kind:LogType,message:str) {
+    scripts().edit { s =>
+        if s.capturing && s.logger is .None { s.startup.push(Debug_StartupLog { logType:kind,message:message.clone(),timestamp:(s.clock.real*1000.0).to_i64() }) }
+    }
+    let handler=scripts().edit { s => s.logger }
+    if handler is .Some(write) { write(kind,message) }
+    else { scripts().edit { s => s.lastLog=message.clone() } }
+}
+pub fn lastLog() -> str { scripts().edit { s => s.lastLog.clone() } }
+
+namespace UnityEngine.Assertions
+pub struct Assert {}
+pub fn Assert.IsTrue(condition:bool,message:str="Assertion failed") { UnityEngine.Debug.Assert(condition,message) }
+pub fn Assert.IsFalse(condition:bool,message:str="Assertion failed") { Assert.IsTrue(!condition,message) }
+pub fn Assert.AreEqual<T:std.Eq>(expected:T,actual:T,message:str="Assertion failed") { Assert.IsTrue(expected==actual,message) }
+pub fn Assert.AreNotEqual<T:std.Eq>(expected:T,actual:T,message:str="Assertion failed") { Assert.IsFalse(expected==actual,message) }
+pub fn Assert.IsNull(value:UnityEngine.Object,message:str="Assertion failed") { Assert.IsFalse(UnityEngine.alive(value.id),message) }
+pub fn Assert.IsNotNull(value:UnityEngine.Object,message:str="Assertion failed") { Assert.IsTrue(UnityEngine.alive(value.id),message) }
+pub fn Assert.AreApproximatelyEqual(expected:f32,actual:f32,tolerance:f32=0.00001,message:str="Assertion failed") {
+    Assert.IsTrue(std.f32.abs(expected-actual)<=tolerance,message)
+}
+pub fn Assert.AreNotApproximatelyEqual(expected:f32,actual:f32,tolerance:f32=0.00001,message:str="Assertion failed") {
+    Assert.IsTrue(std.f32.abs(expected-actual)>tolerance,message)
+}
+
+namespace UnityEngine.Events
+@derive(Copy,Eq) pub enum PersistentListenerMode { EventDefined, Void, Object, Int, Float, String, Bool }
+@derive(Copy,Eq) pub enum UnityEventCallState { Off, EditorAndRuntime, RuntimeOnly }
+struct Persistent { target:UnityEngine.Object,method:str,state:UnityEventCallState=UnityEventCallState.RuntimeOnly }
+pub struct UnityEvent { priv calls:Vec<fn() -> ()> = [], priv persistent:Vec<Persistent> = [] }
+pub fn UnityEvent.bind(mut e:UnityEvent,target:UnityEngine.Object,method:str) {
+    e.persistent.push(Persistent { target,method:method.clone() })
+}
+pub fn UnityEvent.new() -> UnityEvent { UnityEvent {} }
+pub fn UnityEvent.AddListener(mut e:UnityEvent,call:fn() -> ()) { e.calls.push(call) }
+// Blood function values have no equality operator. Compare the stored function words.
+struct Listener { call:fn() -> () }
+pub fn UnityEvent.RemoveListener(mut e:UnityEvent,call:fn() -> ()) {
+    let size=std.mem.size_of<Listener>()
+    let p=std.web.cells<Listener>(2)
+    std.web.store<Listener>(p,Listener { call })
+    e.calls.retain { f =>
+        std.web.store<Listener>(p+size,Listener { call:f })
+        let different=false
+        for i:u64 in 0..size/4 { if std.web.load<u32>(p+i*4)!=std.web.load<u32>(p+size+i*4) { different=true } }
+        different
+    }
+    std.web.drop(p)
+}
+pub fn UnityEvent.Invoke(e:UnityEvent) {
+    for entry in e.persistent {
+        if entry.state!=UnityEventCallState.Off && UnityEngine.alive(entry.target.id) {
+            UnityEngine.dispatchMethod(UnityEngine.Component { id:entry.target.id },entry.method)
+        }
+    }
+    for f in e.calls { f() }
+}
+pub struct UnityEventBase {}
+pub fn UnityEventBase.GetPersistentEventCount(e:UnityEvent) -> i32 { e.persistent.len().to_i32() }
+pub fn UnityEventBase.GetPersistentListenerState(e:UnityEvent,index:i32) -> UnityEventCallState { e.persistent[index.to_u64()].state }
+pub fn UnityEventBase.SetPersistentListenerState(mut e:UnityEvent,index:i32,state:UnityEventCallState) { e.persistent[index.to_u64()].state=state }
+pub fn UnityEventBase.GetPersistentTarget(e:UnityEvent,index:i32) -> UnityEngine.Object { e.persistent[index.to_u64()].target }
+pub fn UnityEventBase.GetPersistentMethodName(e:UnityEvent,index:i32) -> str { e.persistent[index.to_u64()].method.clone() }
+pub fn UnityEventBase.RemoveAllListeners(mut e:UnityEvent) { e.calls.clear() }
+
+namespace UnityEngine.Pool
+struct Inventory<T> { count:i32=0,items:Vec<T> }
+pub struct ObjectPool<T> {
+    priv create:fn() -> T
+    priv get:Option<fn(T) -> ()>
+    priv release:Option<fn(T) -> ()>
+    priv destroy:Option<fn(T) -> ()>
+    priv check:bool
+    priv max:i32
+    priv stock:u64
+}
+pub fn ObjectPool.new<T:std.Storable>(createFunc:fn() -> T,actionOnGet:Option<fn(T) -> ()> = .None,actionOnRelease:Option<fn(T) -> ()> = .None,actionOnDestroy:Option<fn(T) -> ()> = .None,collectionCheck:bool=true,defaultCapacity:i32=10,maxSize:i32=10000) -> ObjectPool<T> {
+    assert maxSize>0 && defaultCapacity>=0
+    ObjectPool { create:createFunc,get:actionOnGet,release:actionOnRelease,destroy:actionOnDestroy,check:collectionCheck,max:maxSize,stock:std.hot.box_new(Inventory { items:Vec.with_capacity<T>(defaultCapacity.to_u64()) }) }
+}
+pub fn ObjectPool.Get<T:std.Storable+std.Clone>(mut p:ObjectPool<T>) -> T {
+    let create=p.create
+    let element=std.hot.with_box_mut<Inventory<T>,T>(p.stock,{ s => s.items.pop() ?? { s.count+=1; create() } })
+    if p.get is .Some(f) { f(element) }
+    element
+}
+pub fn ObjectPool.Release<T:std.Storable+std.Eq+std.Clone>(mut p:ObjectPool<T>,element:T) {
+    if p.check { std.hot.with_box_mut<Inventory<T>,()>(p.stock,{ s => for item in s.items { assert !(item==element) } }) }
+    if p.release is .Some(f) { f(element) }
+    if p.CountInactive()<p.max { std.hot.with_box_mut<Inventory<T>,()>(p.stock,{ s => s.items.push(element.clone()) }) }
+    else { std.hot.with_box_mut<Inventory<T>,()>(p.stock,{ s => s.count-=1 }); if p.destroy is .Some(f) { f(element) } }
+}
+pub fn ObjectPool.CountAll<T:std.Storable>(p:ObjectPool<T>) -> i32 { std.hot.with_box<Inventory<T>,i32>(p.stock,{ s => s.count }) }
+pub fn ObjectPool.CountInactive<T:std.Storable>(p:ObjectPool<T>) -> i32 { std.hot.with_box<Inventory<T>,i32>(p.stock,{ s => s.items.len().to_i32() }) }
+pub fn ObjectPool.CountActive<T:std.Storable>(p:ObjectPool<T>) -> i32 { p.CountAll()-p.CountInactive() }
+pub fn ObjectPool.Clear<T:std.Storable>(mut p:ObjectPool<T>) {
+    std.hot.with_box_mut<Inventory<T>,()>(p.stock,{ s =>
+        if p.destroy is .Some(f) { for item in s.items { f(item) } }
+        s.items.clear()
+        s.count=0
+    })
+}
+pub struct PooledObject<T> { priv value:T, priv pool:ObjectPool<T> }
+pub fn PooledObject.new<T:std.Clone>(value:T,pool:ObjectPool<T>) -> PooledObject<T> {
+    PooledObject { value:value.clone(),pool:pool.clone() }
+}
+pub fn PooledObject.Dispose<T:std.Storable+std.Clone+std.Eq>(mut lease:PooledObject<T>) { lease.pool.Release(lease.value) }
+pub fn ObjectPool.Dispose<T:std.Storable>(mut p:ObjectPool<T>) { p.Clear() }
+
+namespace UnityEngine
+@derive(Copy) pub struct Logger {
+    logEnabled:bool=true
+    filterLogType:LogType=LogType.Log
+    logHandler:fn(LogType,str) -> ()
+}
+pub fn Logger.new(logHandler:fn(LogType,str) -> ()) -> Logger { Logger { logHandler } }
+pub fn Debug.unityLogger() -> Logger { Logger.new(logMessage) }
+pub fn Logger.IsLogTypeAllowed(l:Logger,logType:LogType) -> bool {
+    if !l.logEnabled { return false }
+    if logType==LogType.Exception { return true }
+    if l.filterLogType==LogType.Exception { return false }
+    logLevel(logType)<=logLevel(l.filterLogType)
+}
+pub fn logLevel(kind:LogType) -> i32 {
+    match kind { .Error => 0, .Assert => 1, .Warning => 2, .Log => 3, .Exception => 4 }
+}
+pub fn Logger.Log(l:Logger,logType:LogType,message:str) {
+    if l.IsLogTypeAllowed(logType) { let write=l.logHandler; write(logType,message) }
+}
+pub fn Logger.LogWarning(l:Logger,tag:str,message:str) { l.Log(.Warning,"$tag: $message") }
+pub fn Logger.LogError(l:Logger,tag:str,message:str) { l.Log(.Error,"$tag: $message") }
+
+namespace UnityEngine.Assertions
+@derive(Copy) pub struct Comparers_FloatComparer { error:f32, relative:bool }
+pub const Comparers_FloatComparer.kEpsilon:f32=0.00001
+pub fn Comparers_FloatComparer.new(error:f32=0.00001,relative:bool=false) -> Comparers_FloatComparer { Comparers_FloatComparer { error,relative } }
+pub fn Comparers_FloatComparer.AreEqual(expected:f32,actual:f32,error:f32) -> bool { std.f32.abs(expected-actual)<=error }
+pub fn Comparers_FloatComparer.AreEqualRelative(expected:f32,actual:f32,error:f32) -> bool {
+    let a=std.f32.abs(expected)
+    let b=std.f32.abs(actual)
+    Comparers_FloatComparer.AreEqual(expected,actual,error*(if a>b { a } else { b }))
+}
+pub fn Comparers_FloatComparer.Equals(c:Comparers_FloatComparer,a:f32,b:f32) -> bool {
+    if c.relative { Comparers_FloatComparer.AreEqualRelative(a,b,c.error) } else { Comparers_FloatComparer.AreEqual(a,b,c.error) }
+}
+pub fn Comparers_FloatComparer.s_ComparerWithDefaultTolerance() -> Comparers_FloatComparer { Comparers_FloatComparer.new() }
+
+namespace UnityEngine
+// shortcut: the single-argument overload handles {0}, add a format parser for richer patterns.
+fn formatted(format:str,args:i32) -> str { std.text.replace(format,"{0}","$args") }
+pub fn Debug.LogFormat(format:str,args:i32) { Debug.Log(formatted(format,args)) }
+pub fn Debug.LogWarningFormat(format:str,args:i32) { Debug.LogWarning(formatted(format,args)) }
+pub fn Debug.LogErrorFormat(format:str,args:i32) { Debug.LogError(formatted(format,args)) }
+pub fn Debug.LogAssertionFormat(format:str,args:i32) { Debug.LogAssertion(formatted(format,args)) }
+pub fn Debug.AssertFormat(condition:bool,format:str,args:i32) { if !condition { Debug.LogAssertionFormat(format,args) } }
+pub fn Logger.LogFormat(l:Logger,logType:LogType,format:str,args:i32) { l.Log(logType,formatted(format,args)) }
+pub struct ILogger {}
+pub fn ILogger.IsLogTypeAllowed(l:Logger,logType:LogType) -> bool { l.IsLogTypeAllowed(logType) }
+pub fn ILogger.Log(l:Logger,logType:LogType,message:str) { l.Log(logType,message) }
+pub fn ILogger.LogError(l:Logger,tag:str,message:str) { l.LogError(tag,message) }
+pub fn ILogger.LogWarning(l:Logger,tag:str,message:str) { l.LogWarning(tag,message) }
+pub fn ILogger.LogFormat(l:Logger,logType:LogType,format:str,args:i32) { l.LogFormat(logType,format,args) }
+pub fn ILogger.logEnabled(l:Logger) -> bool { l.logEnabled }
+pub fn ILogger.setLogEnabled(mut l:Logger,value:bool) { l.logEnabled=value }
+pub fn ILogger.filterLogType(l:Logger) -> LogType { l.filterLogType }
+pub fn ILogger.setFilterLogType(mut l:Logger,value:LogType) { l.filterLogType=value }
+pub fn ILogger.logHandler(l:Logger) -> fn(LogType,str) -> () { l.logHandler }
+pub fn ILogger.setLogHandler(mut l:Logger,value:fn(LogType,str) -> ()) { l.logHandler=value }
+
+namespace UnityEngine.Pool
+pub struct LinkedPool {}
+pub fn LinkedPool.new<T:std.Storable>(createFunc:fn() -> T,actionOnGet:Option<fn(T) -> ()> = .None,actionOnRelease:Option<fn(T) -> ()> = .None,actionOnDestroy:Option<fn(T) -> ()> = .None,collectionCheck:bool=true,maxSize:i32=10000) -> ObjectPool<T> {
+    ObjectPool.new(createFunc,actionOnGet,actionOnRelease,actionOnDestroy,collectionCheck,0,maxSize)
+}
+pub fn LinkedPool.Get<T:std.Storable+std.Clone>(mut p:ObjectPool<T>) -> T { p.Get() }
+pub fn LinkedPool.Release<T:std.Storable+std.Eq+std.Clone>(mut p:ObjectPool<T>,item:T) { p.Release(item) }
+pub fn LinkedPool.CountInactive<T:std.Storable>(p:ObjectPool<T>) -> i32 { p.CountInactive() }
+pub fn LinkedPool.Clear<T:std.Storable>(mut p:ObjectPool<T>) { p.Clear() }
+pub fn LinkedPool.Dispose<T:std.Storable>(mut p:ObjectPool<T>) { LinkedPool.Clear(mut p) }
+pub struct IObjectPool {}
+pub fn IObjectPool.Get<T:std.Storable+std.Clone>(mut p:ObjectPool<T>) -> T { p.Get() }
+pub fn IObjectPool.Release<T:std.Storable+std.Eq+std.Clone>(mut p:ObjectPool<T>,element:T) { p.Release(element) }
+pub fn IObjectPool.CountInactive<T:std.Storable>(p:ObjectPool<T>) -> i32 { p.CountInactive() }
+pub fn IObjectPool.Clear<T:std.Storable>(mut p:ObjectPool<T>) { p.Clear() }
+
+namespace UnityEngine.Assertions
+pub struct AssertionException { priv message:str }
+pub fn AssertionException.new(message:str,userMessage:str) -> AssertionException {
+    AssertionException { message:if userMessage=="" { message.clone() } else { "$userMessage\n$message" } }
+}
+pub fn AssertionException.Message(e:AssertionException) -> str { e.message.clone() }
+
+namespace UnityEngine
+pub fn Debug.developerConsoleEnabled() -> bool { scripts().edit { s => s.console } }
+pub fn Debug.setDeveloperConsoleEnabled(value:bool) { scripts().edit { s => s.console=value } }
+pub fn Debug.developerConsoleVisible() -> bool { scripts().edit { s => s.visible } }
+pub fn Debug.setDeveloperConsoleVisible(value:bool) { scripts().edit { s => s.visible=value } }
+pub fn Debug.ClearDeveloperConsole() { scripts().edit { s => s.lastLog="" } }
+pub struct ILogHandler {}
+pub fn ILogHandler.LogFormat(handler:fn(LogType,str) -> (),logType:LogType,context:Object,format:str,args:i32) { handler(logType,formatted(format,args)) }
+// Both game build targets currently compile in release mode.
+pub fn Debug.isDebugBuild() -> bool { false }
+pub struct Debug_StartupLog { logType:LogType,message:str,timestamp:i64 }
+pub fn Debug.RetrieveStartupLogs() -> Vec<Debug_StartupLog> {
+    scripts().edit { s =>
+        s.capturing=false
+        std.mem.replace(mut s.startup,Vec.new<Debug_StartupLog>())
+    }
+}

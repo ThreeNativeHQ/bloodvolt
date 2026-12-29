@@ -1,0 +1,418 @@
+namespace game
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {}
+pub struct Counter { component: Component, value:i32=0 }
+fn Counter.Update(mut this:Counter) { this.value+=1 }
+@export("setup") pub fn setup() {
+    RuntimeInitializeOnLoadMethod()
+    for i:u64 in 0..10000 { let c=GameObject.new().AddComponent<Counter>() }
+}
+@export("tick") pub fn tick() { UnityEngine.scriptFrame(0.016f32) }
+@export("sum") pub fn sum() -> i32 {
+    let total:i32=0
+    for i:u64 in 0..10000 { total+=Counter__GetComponent(UnityEngine.componentAt(Counter__type(),i)).value() }
+    total
+}
+@export("life") pub fn life() -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    for i:u64 in 0..12 { let c=GameObject.new().AddComponent<Probe>() }
+    for i:u64 in 0..120 { tick() }
+    logPtr()
+}
+pub struct ProbeStatics {
+    frame:i32=0
+    next:i32=0
+    log:u64=0
+    third:Probe=null
+    fifth:Probe=null
+    extra:Probe=null
+    first:Probe=null
+}
+pub struct Probe { component:Component, index:i32=0 }
+fn logPtr() -> u64 {
+    if Probe.log==0 { Probe.log=std.web.cells<i32>(5000); std.web.store<i32>(Probe.log,0) }
+    Probe.log
+}
+fn record(v:i32) {
+    let p=logPtr()
+    let n=std.web.load<i32>(p)+1
+    std.web.store<i32>(p,n)
+    std.web.store<i32>(p+n.to_u64()*4,v)
+}
+fn Probe.Mark(this:Probe,op:i32) { record(Probe.frame*10000+this.index*100+op) }
+fn Probe.Awake(mut this:Probe) {
+    this.index=Probe.next
+    Probe.next+=1
+    if this.index==1 { Probe.first=this }
+    if this.index==3 { Probe.third=this }
+    if this.index==5 { Probe.fifth=this }
+    if this.index==12 { Probe.extra=this }
+    this.Mark(1)
+}
+fn Probe.OnEnable(this:Probe) { this.Mark(2) }
+fn Probe.Start(this:Probe) { this.Mark(3) }
+fn Probe.Update(mut this:Probe) {
+    if this.index==0 { Probe.frame+=1 }
+    this.Mark(4)
+    if this.index!=0 { return }
+    if Probe.frame==4 { Probe.third.enabled=false }
+    if Probe.frame==6 { Probe.third.enabled=true }
+    if Probe.frame==9 { let p=GameObject.new().AddComponent<Probe>() }
+    if Probe.frame==12 { let p=Instantiate(Probe.first.gameObject) }
+    if Probe.frame==15 { Probe.fifth.transform.SetParent(transform) }
+    if Probe.frame==20 { Object.Destroy(Probe.extra.gameObject) }
+    if Probe.frame==25 { Probe.fifth.gameObject.SetActive(false) }
+    if Probe.frame==30 { Probe.fifth.gameObject.SetActive(true) }
+    if Probe.frame==40 { Object.Destroy(Probe.third) }
+    if Probe.frame==120 { this.enabled=false }
+}
+fn Probe.LateUpdate(this:Probe) { this.Mark(5) }
+fn Probe.OnDisable(this:Probe) { this.Mark(6) }
+fn Probe.OnDestroy(this:Probe) { this.Mark(7) }
+
+pub struct Timer { component:Component }
+fn mark(op:i32) { record(Time.frameCount*100+op) }
+fn Timer.Repeat(this:Timer) { InvokeRepeating("Tick",0.05,0.1) }
+fn Timer.Bell(this:Timer) { mark(8) }
+fn Timer.Tick(this:Timer) { mark(9) }
+fn ready() -> bool { Time.frameCount>=3 }
+fn waiting() -> bool { Time.frameCount<5 }
+fn child(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    if step==0 { mark(6); return yieldReturn(null) }
+    mark(7)
+    finishRoutine()
+}
+fn steps(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    match step {
+        0 => { mark(1); yieldReturn(null) }
+        1 => { mark(2); WaitUntil.new(ready) }
+        2 => { mark(3); WaitWhile.new(waiting) }
+        3 => { mark(4); yieldReturn(WaitForSeconds.new(0.053)) }
+        4 => { mark(5); yieldReturn(b.StartCoroutine(child)) }
+        5 => { mark(10); WaitForFixedUpdate.new() }
+        _ => { mark(11); finishRoutine() }
+    }
+}
+@export("timer") pub fn timer(scale:f32) -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    Time.timeScale=scale
+    Time.captureFramerate=60
+    Time.fixedDeltaTime=1.0f32/120.0f32
+    let t=GameObject.new().AddComponent<Timer>()
+    let b=MonoBehaviour { id:t.component.id }
+    t.Invoke("Bell",0.075)
+    t.Repeat()
+    let a=b.StartCoroutine(steps)
+    b.StopCoroutine(b.StartCoroutine(child))
+    for i:u64 in 0..25 { tick() }
+    let p=logPtr()+16000
+    std.web.store<f32>(p,Time.timeScale)
+    std.web.store<f32>(p+4,Time.deltaTime)
+    std.web.store<f32>(p+8,Time.captureDeltaTime)
+    let rate=Time.captureFramerate
+    std.web.store<f32>(p+12,rate.to_f32())
+    std.web.store<f32>(p+16,Time.fixedDeltaTime)
+    std.web.store<f32>(p+20,Time.maximumDeltaTime)
+    std.web.store<f32>(p+24,Time.maximumParticleDeltaTime)
+    std.web.store<f32>(p+28,if Time.inFixedTimeStep { 1.0f32 } else { 0.0f32 })
+    std.web.store<f32>(p+32,if b.didAwake { 1.0f32 } else { 0.0f32 })
+    std.web.store<f32>(p+36,if b.IsInvoking() { 1.0f32 } else { 0.0f32 })
+    std.web.store<f32>(p+40,if b.IsInvoking("Bell") { 1.0f32 } else { 0.0f32 })
+    let n=Time.frameCount
+    std.web.store<f64>(p+48,n.to_f64())
+    let now=Time.time
+    let fixed=Time.fixedTime
+    std.web.store<f64>(p+56,now.to_f64())
+    std.web.store<f64>(p+64,Time.timeAsDouble)
+    std.web.store<f64>(p+72,fixed.to_f64())
+    std.web.store<f64>(p+80,Time.fixedTimeAsDouble)
+    std.web.store<f64>(p+88,flag(b.didStart).to_f64())
+    std.web.store<f64>(p+96,flag(b.useGUILayout).to_f64())
+    std.web.store<f64>(p+104,flag(b.runInEditMode).to_f64())
+    b.CancelInvoke()
+    let another=b.StartCoroutine(child)
+    let size=std.web.load<i32>(logPtr())
+    b.StopAllCoroutines()
+    tick()
+    std.web.store<i32>(p+112,flag(std.web.load<i32>(logPtr())==size))
+    std.web.store<i32>(logPtr(),size-1)
+    std.web.store<f32>(p+44,if b.IsInvoking() { 1.0f32 } else { 0.0f32 })
+    logPtr()
+}
+pub struct Bag { component:Component, items:Vec<i32> = Vec.new() }
+fn flag(value:bool) -> i32 { if value { 1 } else { 0 } }
+@export("misc") pub fn misc() -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    let bag=GameObject.new().AddComponent<Bag>()
+    bag.items.Add(3)
+    bag.items.Add(1)
+    bag.items.Insert(1,2)
+    bag.items.Sort()
+    record(bag.items.Count)
+    record(bag.items.IndexOf(2))
+    record(flag(bag.items.Contains(3)))
+    record(flag(bag.items.Remove(1)))
+    record(bag.items[0])
+    bag.items.RemoveAt(0)
+    bag.items.Clear()
+    services()
+    record(bag.items.Count)
+    logPtr()
+}
+fn add() { Probe.next+=1 }
+fn asset() -> ScriptableObject { ScriptableObject.CreateInstance("Asset") }
+fn capture(kind:LogType,message:str) {
+    let name=match kind {
+        .Log => "Log"
+        .Warning => "Warning"
+        .Assert => "Assert"
+        .Error => "Error"
+        .Exception => "Exception"
+    }
+    let line="$name $message"
+    for i:u64 in 0..line.len { record(line.byte(i).to_i32()) }
+    record(0)
+}
+@derive(Copy,Eq) pub struct Box { value:i32=0 }
+fn services() {
+    let e=Events.UnityEvent.new()
+    e.AddListener(add)
+    e.Invoke()
+    e.RemoveListener(add)
+    e.Invoke()
+    e.AddListener(add)
+    Events.UnityEventBase.RemoveAllListeners(mut e)
+    e.Invoke()
+    record(Probe.next)
+    let listener=GameObject.new().AddComponent<Timer>()
+    e.bind(listener,"Persist")
+    record(Events.UnityEventBase.GetPersistentEventCount(e))
+    let target=Events.UnityEventBase.GetPersistentTarget(e,0)
+    record(flag(target.id==listener.component.id))
+    let method=Events.UnityEventBase.GetPersistentMethodName(e,0)
+    for i:u64 in 0..method.len { record(method.byte(i).to_i32()) }
+    record(stateOf(Events.UnityEventBase.GetPersistentListenerState(e,0)))
+    Events.UnityEventBase.SetPersistentListenerState(mut e,0,Events.UnityEventCallState.Off)
+    record(stateOf(Events.UnityEventBase.GetPersistentListenerState(e,0)))
+    record(Events.UnityEventBase.GetPersistentEventCount(e))
+    let pool=Pool.ObjectPool.new(asset)
+    let a=pool.Get()
+    pool.Release(a)
+    let b=pool.Get()
+    pool.Release(b)
+    record(flag(a.id==b.id))
+    record(pool.CountActive)
+    record(pool.CountAll)
+    record(pool.CountInactive)
+    pool.Clear()
+    pool.Dispose()
+    record(pool.CountAll)
+    let linked=Pool.LinkedPool.new(asset)
+    let first=Pool.IObjectPool.Get(mut linked)
+    Pool.IObjectPool.Release(mut linked,first)
+    let second=Pool.LinkedPool.Get(mut linked)
+    Pool.LinkedPool.Release(mut linked,second)
+    record(flag(first.id==second.id))
+    record(Pool.IObjectPool.CountInactive(linked))
+    record(Pool.LinkedPool.CountInactive(linked))
+    Pool.IObjectPool.Clear(mut linked)
+    let item=linked.Get()
+    linked.Release(item)
+    Pool.LinkedPool.Dispose(mut linked)
+    record(flag(item.id!=first.id))
+    record(linked.CountInactive)
+    let unused=pool.Get()
+    pool.Release(unused)
+    pool.Dispose()
+    record(pool.CountInactive)
+    let leased=pool.Get()
+    let handle=Pool.PooledObject.new(leased,pool)
+    record(pool.CountActive)
+    handle.Dispose()
+    let reused=pool.Get()
+    record(flag(reused.id==leased.id))
+    let box=Pool.GenericPool.Get<Box>()
+    box.value=42
+    Pool.GenericPool.Release(box)
+    let other=Pool.UnsafeGenericPool.Get<Box>()
+    other.value=17
+    Pool.UnsafeGenericPool.Release(other)
+    let collection=Pool.CollectionPool.Get<i32>()
+    collection.push(7)
+    Pool.CollectionPool.Release(mut collection)
+    record(Pool.GenericPool.Get<Box>().value)
+    record(Pool.UnsafeGenericPool.Get<Box>().value)
+    record(Pool.CollectionPool.Get<i32>().len().to_i32())
+    setLogHandler(capture)
+    Debug.Log("one")
+    Debug.LogWarning("two")
+    Debug.LogError("three")
+    Debug.LogAssertion("four")
+    MonoBehaviour.print("five")
+    Debug.Assert(false,"six")
+    let defaultLogger=Debug.unityLogger
+    let logger=Logger.new(defaultLogger.logHandler)
+    logger.Log(LogType.Log,"seven")
+    logger.LogWarning("tag","eight")
+    logger.LogError("tag","nine")
+    logger.filterLogType=LogType.Warning
+    record(flag(logger.logEnabled))
+    record(logLevel(logger.filterLogType))
+    record(flag(logger.IsLogTypeAllowed(LogType.Log)))
+    record(flag(logger.IsLogTypeAllowed(LogType.Error)))
+    record(flag(logger.IsLogTypeAllowed(LogType.Exception)))
+    logger.logEnabled=false
+    logger.LogError("ignored","too")
+    ILogger.setLogEnabled(mut logger,true)
+    ILogger.setFilterLogType(mut logger,LogType.Log)
+    ILogger.Log(logger,LogType.Log,"ten")
+    ILogger.LogWarning(logger,"tag","eleven")
+    ILogger.LogError(logger,"tag","twelve")
+    Debug.LogFormat("number {0}",13)
+    Debug.LogWarningFormat("number {0}",14)
+    Debug.LogErrorFormat("number {0}",15)
+    Debug.LogAssertionFormat("number {0}",16)
+    Debug.AssertFormat(false,"number {0}",17)
+    ILogger.LogFormat(logger,LogType.Log,"number {0}",18)
+    ILogHandler.LogFormat(ILogger.logHandler(logger),LogType.Log,null,"via {0}",19)
+    record(flag(ILogger.logEnabled(logger)))
+    record(logLevel(ILogger.filterLogType(logger)))
+    record(flag(ILogger.IsLogTypeAllowed(logger,LogType.Log)))
+    Assertions.Assert.IsTrue(true)
+    Assertions.Assert.IsFalse(false)
+    Assertions.Assert.AreEqual(2i32,2i32)
+    Assertions.Assert.AreNotEqual(1i32,2i32)
+    Assertions.Assert.IsNull(null)
+    Assertions.Assert.IsNotNull(GameObject.new())
+    Assertions.Assert.AreApproximatelyEqual(1,1.000001)
+    Assertions.Assert.AreNotApproximatelyEqual(1,1.1)
+    let cmp=Assertions.Comparers_FloatComparer.new(0.01)
+    record(flag(cmp.Equals(1,1.005)))
+    record(flag(cmp.Equals(1,1.02)))
+    record(flag(Assertions.Comparers_FloatComparer.AreEqual(1,1.01,0.02)))
+    record(flag(Assertions.Comparers_FloatComparer.AreEqualRelative(10,10.06,0.01)))
+    std.web.store<f32>(logPtr()+16000,Assertions.Comparers_FloatComparer.kEpsilon)
+    let wait=WaitForSecondsRealtime.new(10)
+    wait.Reset()
+    let seconds=wait.waitTime
+    record(seconds.to_i32())
+    record(flag(wait.keepWaiting))
+    let until=WaitUntil.new(ready)
+    let wh=WaitWhile.new(waiting)
+    record(flag(WaitUntil.keepWaiting(until)))
+    record(flag(WaitWhile.keepWaiting(wh)))
+    record(flag(CustomYieldInstruction.MoveNext(until)))
+    record(flag(CustomYieldInstruction.Current(until).id==0))
+    CustomYieldInstruction.Reset(until)
+    record(flag(CustomYieldInstruction.MoveNext(until)))
+    let immediate=YieldInstruction.new()
+    let end=WaitForEndOfFrame.new()
+    record(flag(immediate.stage==0))
+    record(flag(end.stage==2))
+    let standard=Assertions.Comparers_FloatComparer.s_ComparerWithDefaultTolerance
+    record(flag(standard.Equals(1,1.000001)))
+}
+@export("clocks") pub fn clocks() -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    Time.captureFramerate=60
+    Time.fixedDeltaTime=1.0f32/120.0f32
+    tick()
+    let real=Time.realtimeSinceStartup
+    let real64=Time.realtimeSinceStartupAsDouble
+    let raw=Time.unscaledTime
+    let raw64=Time.unscaledTimeAsDouble
+    let level=Time.timeSinceLevelLoad
+    let level64=Time.timeSinceLevelLoadAsDouble
+    let fixed=Time.fixedUnscaledTime
+    let fixed64=Time.fixedUnscaledTimeAsDouble
+    for i:u64 in 0..5 { tick() }
+    let p=logPtr()
+    let elapsed=Time.timeSinceLevelLoad-level
+    std.web.store<f64>(p+16000,elapsed.to_f64())
+    std.web.store<f64>(p+16008,Time.timeSinceLevelLoadAsDouble-level64)
+    record(flag(Time.realtimeSinceStartup>real))
+    record(flag(Time.realtimeSinceStartupAsDouble>real64))
+    record(flag(Time.unscaledTime>raw))
+    record(flag(Time.unscaledTimeAsDouble>raw64))
+    record(flag(Time.unscaledDeltaTime>0))
+    record(flag(Time.fixedUnscaledTime>fixed))
+    record(flag(Time.fixedUnscaledTimeAsDouble>fixed64))
+    record(flag(Time.fixedUnscaledDeltaTime>0))
+    let ex=Assertions.AssertionException.new("assertion","detail")
+    let msg=ex.Message
+    for i:u64 in 0..msg.len { record(msg.byte(i).to_i32()) }
+    p
+}
+fn completed(op:AsyncOperation) { Probe.frame+=1 }
+@export("systems") pub fn systems() -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    Time.captureFramerate=60
+    let defaults=LowLevel.PlayerLoop.GetDefaultPlayerLoop()
+    for stage in defaults.subSystemList {
+        let name=stage.type
+        for i:u64 in 0..name.len { record(name.byte(i).to_i32()) }
+        record(0)
+    }
+    let current=LowLevel.PlayerLoop.GetCurrentPlayerLoop()
+    current.subSystemList.push(LowLevel.PlayerLoopSystem { type:"Scripts",updateDelegate:.Some(add) })
+    LowLevel.PlayerLoop.SetPlayerLoop(current)
+    tick()
+    let added=LowLevel.PlayerLoop.GetCurrentPlayerLoop()
+    record(Probe.next)
+    record(flag(added.subSystemList[8].type=="Scripts"))
+    record(flag(added.subSystemList[8].updateDelegate is .Some(_)))
+    LowLevel.PlayerLoop.SetPlayerLoop(defaults)
+    let scene=SceneManagement.SceneManager.CreateScene("Temp")
+    let op=observeUnload(SceneManagement.SceneManager.UnloadSceneAsync(scene))
+    op.completed(completed)
+    op.priority=2
+    record(flag(op.isDone))
+    let start=op.progress
+    record(start.to_i32())
+    record(op.priority)
+    record(flag(op.allowSceneActivation))
+    tick()
+    record(flag(op.isDone))
+    let end=op.progress
+    record(end.to_i32())
+    record(Probe.frame)
+    tick()
+    record(Probe.frame)
+    Debug.Log("clear")
+    Debug.ClearDeveloperConsole()
+    assert lastLog()==""
+    let logs=Debug.RetrieveStartupLogs()
+    let again=Debug.RetrieveStartupLogs()
+    record(logs.len().to_i32())
+    record(again.len().to_i32())
+    record(flag(Debug.developerConsoleEnabled))
+    record(flag(Debug.developerConsoleVisible))
+    record(flag(Time.renderedFrameCount>=0))
+    record(flag(Time.smoothDeltaTime>0))
+    let capture=Time.captureDeltaTimeRational
+    record(capture.Count.to_i32())
+    let time=Time.timeAsRational
+    record(flag(time.Count>0))
+    logPtr()
+}
+
+fn Timer.Persist(this:Timer) { mark(22) }
+fn stateOf(state:Events.UnityEventCallState) -> i32 {
+    match state { .Off => 0, .EditorAndRuntime => 1, .RuntimeOnly => 2 }
+}
+fn endStep(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    if step==0 { return yieldReturn(WaitForEndOfFrame.new()) }
+    record(Time.frameCount-Probe.frame)
+    if step==1 { record(flag(Debug.isDebugBuild)); return yieldReturn(YieldInstruction.new()) }
+    finishRoutine()
+}
+@export("endSteps") pub fn endSteps() -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    let timer=GameObject.new().AddComponent<Timer>()
+    tick()
+    Probe.frame=Time.frameCount
+    let routine=timer.StartCoroutine(endStep)
+    scriptEndOfFrame()
+    tick()
+    logPtr()
+}
