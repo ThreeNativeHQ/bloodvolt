@@ -12,12 +12,17 @@ pub fn setup(speed:i32) {
     let floor=GameObject.new().AddComponent<BoxCollider>()
     floor.size=Vector3.new(200.0f32,1.0f32,200.0f32)
     floor.center=Vector3.down*0.5f32
-    if speed==1 {
+    if speed==2 {
         for i:i32 in 0..1000 {
+            let b=body(Vector3.new((i%40).to_f32()*2.0f32,0.5f32,(i/40).to_f32()*2.0f32))
+            b.Sleep()
+        }
+    } else if speed>0 {
+        for i:i32 in 0..(1000*speed) {
             let x=i%10
-            let y=i/100
+            let y=i%1000/100
             let z=i/10%10
-            let _=body(Vector3.new((x.to_f32()-4.5f32)*1.2f32+(y%3).to_f32()*0.3f32,1.0f32+y.to_f32()*1.4f32,(z.to_f32()-4.5f32)*1.2f32+(y%2).to_f32()*0.3f32))
+            let _=body(Vector3.new((x.to_f32()-4.5f32)*1.2f32+(y%3).to_f32()*0.3f32+(i/1000).to_f32()*30.0f32,1.0f32+y.to_f32()*1.4f32,(z.to_f32()-4.5f32)*1.2f32+(y%2).to_f32()*0.3f32))
         }
     } else {
         let _=body(Vector3.new(120.0f32,10.0f32,0.0f32))
@@ -50,7 +55,7 @@ fn at(i:u64) -> Rigidbody { Rigidbody {id:UnityEngine.componentAt(85,i).id} }
 @export("top")
 pub fn top() -> f32 {
     let y=0.0f32
-    for i:u64 in 0..1000 { y=Mathf.Max(y,at(i).position.y) }
+    for i:u64 in 0..UnityEngine.componentCount(85) { y=Mathf.Max(y,at(i).position.y) }
     y
 }
 @export("sample")
@@ -63,4 +68,11 @@ pub fn sample(mut out:[f32]) {
         out[i*4+2]=p.z
         out[i*4+3]=if b.IsSleeping() { 1.0f32 } else { 0.0f32 }
     }
+}
+
+@export("sleeping")
+pub fn sleeping() -> i32 {
+    let count=0i32
+    for i:u64 in 0..1000 { if at(i).IsSleeping() { count+=1 } }
+    count
 }

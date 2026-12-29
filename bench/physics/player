@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../.."
+dir=$(mktemp -d "$PWD/.oracle-ua022-XXXXXX")
+trap 'rm -rf "$dir"' EXIT
+mkdir "$dir/Assets" "$dir/Packages" "$dir/ProjectSettings"
+# Supply the IL2CPP linker dependencies missing on rolling Linux distributions.
+for lib in "$HOME"/.local/share/unity3d/cache/sysroots/linux-x86_64/*/*/sysroot/usr/lib64/libncurses.so.6; do
+    if [ -f "$lib" ] && [ ! -e "/usr/lib/${lib##*/}" ]; then ln -sf "$lib" "$dir/"; fi
+done
+export LD_LIBRARY_PATH="$dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+cp bench/physics/Pile.cs "$dir/Assets/"
+cp tools/oracle/project/manifest.json "$dir/Packages/"
+echo 'm_EditorVersion: 6000.7.0f1' > "$dir/ProjectSettings/ProjectVersion.txt"
+"${UNITY:-$HOME/Unity/Hub/Editor/6000.7.0f1/Editor}/Unity" -batchmode -nographics -quit -projectPath "$dir" -buildTarget Linux64 -standaloneBuildSubtarget Server -executeMethod Pile.Build -logFile "$dir/build.log" || { grep -Ei "error:|error while loading|error CS|exception:" "$dir/build.log" >&2; exit 1; }
+flock /tmp/threeblood-gpu.lock sh -c 'uptime; "$1/out/Pile" -batchmode -nographics -job-worker-count 1 -logFile "$1/run.log" >/dev/null' sh "$dir"
+grep '^PILE ' "$dir/run.log"

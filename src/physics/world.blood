@@ -87,8 +87,10 @@ struct PhysicsWorld {
     mass:Vec<PhysicsMass> = []
     motion:Vec<PhysicsMotion> = []
     dormant:bool=false
+    gravitySlots:Vec<u64> = []
     awake:Vec<u64> = []
     batches:Vec<PhysicsBatch> = []
+    blocks:Vec<PhysicsBlock> = []
     heads:[u64;64]=[0u64;64]
     colorCount:u64=0
     pairs:Vec<PhysicsPair> = []
@@ -166,8 +168,10 @@ fn physicsSync(mut w:PhysicsWorld) {
         w.reserved=w.order.len()
         w.mass.reserve(w.bodies.len())
         w.motion.reserve(w.bodies.len())
+        w.gravitySlots.reserve(w.bodies.len())
         w.awake.reserve(w.bodies.len())
         w.batches.reserve(w.reserved*6)
+        w.blocks.reserve(w.reserved*2+64)
         w.events.reserve(w.reserved*6)
         w.pairs.reserve(w.reserved*16)
         w.moved.reserve(w.reserved)

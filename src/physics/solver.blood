@@ -69,13 +69,15 @@ fn physicsPair(mut w:PhysicsWorld,key:u64,dt:f32) -> i32 {
     if !trigger && a.asleep && b.asleep { return -1 }
     let pair=w.pairs[key]
     let axis=pair.axis
-    if Vector3.Dot(axis,d)-f.shape.radiusOn(axis)-g.shape.radiusOn(axis)>padding { return 0 }
+    let projected=Vector3.Dot(axis,d)
+    if projected>padding && projected-f.shape.radiusOn(axis)-g.shape.radiusOn(axis)>padding { return 0 }
     let shift=physicsSub(d,pair.delta)
     let patch=pair.patch
     if patch.count>0 && shift.sqrMagnitude()<1e-6f32 && Quaternion.Dot(f.shape.q,pair.qa)>0.9999999f32 && Quaternion.Dot(g.shape.q,pair.qb)>0.9999999f32 {
+        let separation=Vector3.Dot(shift,axis)
         for k:u64 in 0..patch.count {
             patch.points[k].p=physicsAdd(g.shape.c,patch.points[k].p)
-            patch.points[k].gap+=Vector3.Dot(shift,axis)
+            patch.points[k].gap+=separation
         }
     } else {
         let gap=physicsGap(f.shape,g.shape)
@@ -117,6 +119,8 @@ fn physicsPair(mut w:PhysicsWorld,key:u64,dt:f32) -> i32 {
     let bounce=physicsCombine(x.bounciness,y.bounciness,x.bounceCombine,y.bounceCombine)
     let n=patch.n
     let iterations=Mathf.Max__Int32_Int32(a.solverIterations,b.solverIterations)
+    let _=physicsHot(mut w,f.body)
+    let _=physicsHot(mut w,g.body)
     if a.inv>0.0f32 && b.inv>0.0f32 {
         let left=physicsRoot(w.bodies,f.body)
         let right=physicsRoot(w.bodies,g.body)
@@ -157,6 +161,7 @@ fn physicsNarrow(mut w:PhysicsWorld,dt:f32) {
         w.pairs[i].touching=n!=0
         w.passes=Mathf.Max__Int32_Int32(w.passes,n)
     }
+    physicsBlocks(mut w)
 }
 fn physicsIntegrate(mut b:PhysicsBody,state:PhysicsMotion,dt:f32) {
     b.previousPosition=b.position
@@ -191,11 +196,10 @@ fn physicsPrepare(mut w:PhysicsWorld,step:f32) {
         w.motion.push(PhysicsMotion {v:physicsSplat(0.0f32),w:physicsSplat(0.0f32),dp:physicsSplat(0.0f32),dq:physicsSplat(0.0f32)})
         for i:u64 in 1..w.bodies.len() {
             w.bodies[i].hot=0
-            w.bodies[i].supported=false
-            w.bodies[i].colors=0
-            w.bodies[i].parent=i
-            w.bodies[i].canSleep=true
-            if w.bodies[i].active && !w.bodies[i].asleep && !w.bodies[i].isKinematic { physicsAccelerate(mut w.bodies[i],w.gravity,step); let _=physicsHot(mut w,i) }
+            if w.bodies[i].active && !w.bodies[i].asleep && !w.bodies[i].isKinematic {
+                physicsAccelerate(mut w.bodies[i],w.gravity,step)
+                let _=physicsHot(mut w,i)
+            }
         }
  }
 fn physicsSolveStep(mut w:PhysicsWorld,step:f32) {
@@ -205,34 +209,28 @@ fn physicsSolveStep(mut w:PhysicsWorld,step:f32) {
     // Distribute gravity over supported substeps. Ballistic bodies retain the
     // fixed-step semi-implicit displacement used by the reference integrator.
     let g=physicsPack(physicsMul(w.gravity,h))
+    let full=physicsPack(physicsMul(w.gravity,step))
+    w.gravitySlots.truncate(0)
+    for id in w.awake {
+        if !w.bodies[id].useGravity || !w.bodies[id].supported { continue }
+        let slot=w.bodies[id].hot
+        w.motion[slot].v=w.motion[slot].v-full
+        w.gravitySlots.push(slot)
+    }
     for k:i32 in 0..w.passes {
-        for id in w.awake {
-            if !w.bodies[id].useGravity || !w.bodies[id].supported { continue }
-            let slot=w.bodies[id].hot
-            if k==0 { w.motion[slot].v=w.motion[slot].v-physicsPack(physicsMul(w.gravity,step)) }
-            w.motion[slot].v=w.motion[slot].v+g
-        }
-        physicsColors(mut w,if k==0 {invH} else {0.0f32},0)
-        physicsColors(mut w,invH,1)
+        for slot in w.gravitySlots { w.motion[slot].v=w.motion[slot].v+g }
+        physicsWarm(mut w,if k==0 {invH} else {0.0f32})
+        physicsBias(mut w,invH)
         physicsJointPass(mut w,h,true)
         for m in mut w.motion {
             m.dp=m.dp+m.v*physicsSplat(h)
             m.dq=m.dq+m.w*physicsSplat(h)
         }
-        physicsColors(mut w,invH,2)
+        physicsRelax(mut w,invH)
         physicsJointPass(mut w,h,false)
     }
-    physicsColors(mut w,step,3)
+    physicsRestitution(mut w,step)
     physicsContinuous(mut w,step)
-    for c in w.batches {
-        let n=std.simd.f32x4.to_array(c.n.impulse)
-        let u=std.simd.f32x4.to_array(c.u.impulse)
-        let v=std.simd.f32x4.to_array(c.v.impulse)
-        for i:u64 in 0..c.count {
-            w.contacts[c.first+i].impulse=n[i]
-            w.contacts[c.first+i].tangent=physicsAdd(physicsMul(c.u.axis,u[i]),physicsMul(c.v.axis,v[i]))
-        }
-    }
 }
 fn physicsFinish(mut w:PhysicsWorld,step:f32) {
         for i in w.awake {
@@ -254,8 +252,12 @@ fn physicsFinish(mut w:PhysicsWorld,step:f32) {
         for f in mut w.fixtures {
             if !f.active || f.body==0 || w.bodies[f.body].hot==0 { continue }
             let b=w.bodies[f.body]
-            f.shape=f.pose(b.position,b.rotation,f.scale)
-            f.extent=f.shape.extent()
+            if f.shape.box && f.shape.q.Equals(b.rotation) {
+                f.shape.c=physicsAdd(b.position,physicsRot(b.rotation,Vector3.Scale(f.center,f.scale)))
+            } else {
+                f.shape=f.pose(b.position,b.rotation,f.scale)
+                f.extent=f.shape.extent()
+            }
         }
 }
 pub fn Physics.Simulate(step:f32) {
