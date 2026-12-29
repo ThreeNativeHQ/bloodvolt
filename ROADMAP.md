@@ -72,6 +72,23 @@ graph LR
 | 4 | [017 Navigation](docs/PRDs/PRD-017-navigation.md) | 010, 023 | Astra medium | `src/ai/` |
 | 5 | [019 Sample game and release](docs/PRDs/PRD-019-release.md) | all | Sonnet high | `examples/game/` |
 
+## Libraries
+
+Finished open-source libraries, linked and not rewritten. Each one is pinned to a commit and ships its license text.
+
+| Library | License | For | Plan | State |
+|---|---|---|---|---|
+| [Box3D](https://github.com/erincatto/box3d) | MIT | Physics | [PRD-023](docs/PRDs/PRD-023-box3d.md) | In work |
+| [Recast and Detour](https://github.com/recastnavigation/recastnavigation) | zlib | Navigation mesh and agents | [PRD-017](docs/PRDs/PRD-017-navigation.md) | Planned |
+| [stb_truetype, stb_rect_pack](https://github.com/nothings/stb) | MIT or public domain | Glyphs and their atlas | [PRD-016](docs/PRDs/PRD-016-canvas.md) | Planned |
+| [Wuffs](https://github.com/google/wuffs), or stb_image | Apache-2.0 or MIT, to be checked, or MIT or public domain | Read JPG in `LoadImage` | [PRD-009](docs/PRDs/PRD-009-textures.md) | In work |
+| stb_image_write | MIT or public domain | `EncodeToJPG` | PRD-009 | In work |
+| stb_dxt | MIT or public domain | `Texture2D.Compress` | PRD-009 | In work |
+| [meshoptimizer](https://github.com/zeux/meshoptimizer) | MIT | `Mesh.Optimize`, `OptimizeIndexBuffers`, `OptimizeReorderVertexBuffer` | [PRD-008](docs/PRDs/PRD-008-mesh.md) | In work |
+| [ACL](https://github.com/nfrechette/acl) | MIT | Compressed animation clips | [PRD-011](docs/PRDs/PRD-011-animation.md) | Planned, stays only if it wins its test |
+| [Yoga](https://github.com/facebook/yoga) | MIT | UI Toolkit layout | After v1 | – |
+| [Box2D](https://github.com/erincatto/box2d) | MIT | Physics 2D | After v1, after a test against Unity | – |
+
 ## Gates
 
 | Gate | Limit | PRD |
@@ -119,4 +136,4 @@ A person or an AI that knows Unity must be able to write the code from memory.
 9. Setup in a new worktree: link `.tools` and `node_modules` from the main checkout. Do not write into them. `.oracle` is your own.
 10. `std.web.root` slots 0 to 15 and the spare words that ThreeBlood uses belong to ThreeBlood. This engine keeps its own state in `src/state.blood`: `stateRoot(slot)`, where the slot is the number of your PRD. Do not take another word.
 11. Push your branch after each commit. When all boxes pass, close the PRD with `git mv` into `docs/PRDs/done/` and fix its links.
-12. Do not reinvent the wheel. Before you write a solver, a codec or a search, look for a finished library: permissive license, C or C++ without a runtime, active, and usable in Wasm. Measure it on our own case, pin the commit, and link it as `tools/box3d/` does. Decided: Box3D for physics (PRD-023), Recast and Detour for navigation (PRD-017), ACL for clips if it wins its test (PRD-011), `stb_truetype` for text (PRD-016), Wuffs or `stb` for JPG (PRD-009). After v1: Yoga for UI Toolkit layout, and a test of Box2D v3 for Physics 2D. Rendering, loading, texture and mesh decoding stay in ThreeBlood.
+12. Do not reinvent the wheel. Before you write a solver, a codec or a search, look for a finished library: permissive license, C or C++ without a runtime, active, and usable in Wasm. Measure it on our own case, pin the commit, and link it as `tools/box3d/` does. The decided ones are in [Libraries](#libraries). Rendering, loading, texture and mesh decoding stay in ThreeBlood.
