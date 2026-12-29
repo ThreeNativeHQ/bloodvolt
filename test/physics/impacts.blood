@@ -7,7 +7,7 @@ fn impactBox(p:Vector3,size:Vector3,q:Quaternion) -> Rigidbody {
     g.AddComponent<Rigidbody>()
 }
 @export("impacts")
-pub fn impacts(){
+pub fn impacts() {
     let floor=GameObject.new().AddComponent<BoxCollider>()
     floor.size=Vector3.new(200,1,200)
     floor.center=Vector3.down*0.5f32

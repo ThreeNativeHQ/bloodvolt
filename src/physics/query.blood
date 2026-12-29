@@ -43,23 +43,49 @@ pub fn Collider.Raycast(c:Collider,ray:Ray,mut hitInfo:RaycastHit,maxDistance:f3
     hitInfo.collider=c
     true
 }
+@repr(C) @derive(Copy) struct PhysicsRequest {
+    center:Vector3,half:Vector3,arm:Vector3,q:Quaternion,radius:f32
+    direction:Vector3,limit:f32,mask:i32,mode:i32,ignore:i32
+}
+@repr(C) @derive(Copy) struct PhysicsResult {
+    index:i32,distance:f32,point:Vector3,normal:Vector3,triangle:i32
+}
+fn physicsScan(mut w:PhysicsWorld,s:PhysicsShape,d:Vector3,limit:f32,mask:i32,mode:i32,ignore:i32= -1) -> u64 {
+    w.request.truncate(0)
+    w.request.push(PhysicsRequest {center:s.c,half:s.h,arm:s.arm,q:s.q,radius:s.r,direction:d,limit,mask,mode,ignore})
+    while w.results.len()<w.fixtures.len() { w.results.push(PhysicsResult {index:0,distance:0.0f32,point:Vector3 {},normal:Vector3 {},triangle: -1}) }
+    std.box3d.query(std.web.address<PhysicsRequest>(w.request.view_of()),std.web.address<PhysicsResult>(w.results.view_of()),w.results.len()).to_u64()
+}
+fn physicsResult(row:PhysicsResult,f:PhysicsFixture,s:PhysicsShape,d:Vector3,limit:f32,mut hit:RaycastHit) -> bool {
+    // Unity rounds box sweeps differently. Refine the Box3D candidate at Unity's margin.
+    if f.kind!=70 && (s.box || s.r>0.0f32) { return physicsCast(s,f.shape,d,limit,mut hit) }
+    if row.distance<=0.0f32 || row.distance>limit { return false }
+    hit.point=row.point
+    hit.distance=row.distance
+    hit.normal=row.normal
+    hit.triangleIndex=row.triangle
+    hit.barycentricCoordinate=Vector3.right()
+    true
+}
 fn physicsQuery(shape:PhysicsShape,direction:Vector3,limit:f32,mask:i32,trigger:QueryTriggerInteraction,overlap:bool,mut hits:Vec<RaycastHit>,mut colliders:Vec<Collider>,bounded:bool) -> i32 {
     let d=direction.normalized()
     if !overlap && d.sqrMagnitude()==0.0f32 { return 0 }
     physicsWorld().edit { w =>
         let count=0u64
-        for f in w.fixtures {
+        let n=physicsScan(mut w,shape,d,limit,mask,physicsFlag(overlap))
+        for i:u64 in 0..n {
+            let row=w.results[i]
+            let f=w.fixtures[row.index.to_u64()]
             if !f.active || (mask & (1i32<<f.layer))==0 { continue }
             if f.isTrigger && (trigger==.Ignore || (trigger==.UseGlobal && !w.queriesHitTriggers)) { continue }
             let c=Collider {id:f.id}
             if overlap {
                 if bounded && count==colliders.len() { break }
-                if physicsGap(shape,f.shape).distance>0.0f32 { continue }
                 if bounded { colliders[count]=c } else { colliders.push(c) }
             } else {
                 if bounded && count==hits.len() { break }
                 let hit=RaycastHit {collider:c}
-                if !physicsCast(shape,f.shape,d,limit,mut hit) { continue }
+                if !physicsResult(row,f,shape,d,limit,mut hit) { continue }
                 if bounded { hits[count]=hit } else { hits.push(hit) }
             }
             count+=1
@@ -106,10 +132,13 @@ fn physicsFirst(shape:PhysicsShape,direction:Vector3,limit:f32,mask:i32,trigger:
     if d.sqrMagnitude()==0.0f32 { return false }
     physicsWorld().edit { w =>
         let best=limit
-        for f in w.fixtures {
+        let n=physicsScan(mut w,shape,d,limit,mask,0)
+        for i:u64 in 0..n {
+            let row=w.results[i]
+            let f=w.fixtures[row.index.to_u64()]
             if !f.active || (mask & (1i32<<f.layer))==0 { continue }
             if f.isTrigger && (trigger==.Ignore || (trigger==.UseGlobal && !w.queriesHitTriggers)) { continue }
-            if physicsCast(shape,f.shape,d,best,mut hit) {
+            if physicsResult(row,f,shape,d,best,mut hit) {
                 hit.collider=Collider {id:f.id}
                 best=hit.distance
             }
@@ -120,10 +149,13 @@ fn physicsFirst(shape:PhysicsShape,direction:Vector3,limit:f32,mask:i32,trigger:
 fn physicsCheck(shape:PhysicsShape,mask:i32,trigger:QueryTriggerInteraction) -> bool {
     physicsWorld().edit { w =>
         let found=false
-        for f in w.fixtures {
+        let n=physicsScan(mut w,shape,Vector3.zero(),0.0f32,mask,1)
+        for i:u64 in 0..n {
+            let row=w.results[i]
+            let f=w.fixtures[row.index.to_u64()]
             if !f.active || (mask & (1i32<<f.layer))==0 { continue }
             if f.isTrigger && (trigger==.Ignore || (trigger==.UseGlobal && !w.queriesHitTriggers)) { continue }
-            if physicsGap(shape,f.shape).distance<=0.0f32 { found=true; break }
+            found=true; break
         }
         found
     }

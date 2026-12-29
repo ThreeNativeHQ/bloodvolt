@@ -1,0 +1,19 @@
+namespace std.box3d
+pub extern service Solver {
+    fn height(samples:[f32],columns:i32,rows:i32,x:f32,y:f32,z:f32) -> u64 = "physics_height";
+    fn bake(points:u64,n:u64,indices:u64,m:u64,convex:i32,options:i32) -> u64 = "physics_bake";
+    fn query(input:u64,output:u64,size:u64) -> i32 = "physics_query";
+    fn step(bodies:u64,n:u64,shapes:u64,m:u64,joints:u64,k:u64,ignored:u64,count:u64,dt:f32,threshold:f32,passes:i32) -> u64 = "physics_step";
+}
+pub fn height(samples:[f32],columns:i32,rows:i32,x:f32,y:f32,z:f32) -> u64 {
+    provide { std.Unsafe } { provide { Solver } { Solver.height(samples,columns,rows,x,y,z) } }
+}
+pub fn bake(points:u64,n:u64,indices:u64,m:u64,convex:i32,options:i32) -> u64 {
+    provide { std.Unsafe } { provide { Solver } { Solver.bake(points,n,indices,m,convex,options) } }
+}
+pub fn query(input:u64,output:u64,size:u64) -> i32 {
+    provide { std.Unsafe } { provide { Solver } { Solver.query(input,output,size) } }
+}
+pub fn step(bodies:u64,n:u64,shapes:u64,m:u64,joints:u64,k:u64,ignored:u64,count:u64,dt:f32,threshold:f32,passes:i32) -> u64 {
+    provide { std.Unsafe } { provide { Solver } { Solver.step(bodies,n,shapes,m,joints,k,ignored,count,dt,threshold,passes) } }
+}

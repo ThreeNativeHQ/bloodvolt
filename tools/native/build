@@ -14,3 +14,4 @@ CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-8} cargo build --release --manifest-path "$
 cp "$work/app.so" "$2/app.so"
 cp "$host/target/release/threeblood-host" "$2/threeblood-host"
 if [ -d "$1/assets" ]; then cp -R "$1/assets" "$2/"; fi
+cp "$root/tools/box3d/LICENSE-Box3D" "$2/"

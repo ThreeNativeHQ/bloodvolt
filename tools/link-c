@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# tools/link-c <workspace> <extern.blood>   Add a C service to the build's private std.
+set -euo pipefail
+cp "$2" "$1/std/"
+manifest=$1/std/package.blood
+symbols=$(grep -oE '= "[a-zA-Z0-9_]+"' "$2" | cut -c3- | paste -sd,)
+if grep -q 'ffi:' "$manifest"; then
+    sed -i "/ffi:/s/\(symbols: \[\)\([^]]*\)/\1$symbols,\2/" "$manifest"
+else
+    sed -i '$d' "$manifest"
+    printf '    ffi: Ffi { symbols: [%s] }\n}\n' "$symbols" >> "$manifest"
+fi
+find "$1" -name package.blood -not -path "$1/std/*" -exec sed -i '/name: "UnityEngine", allow_ffi:/!s/Dep { name: "UnityEngine",/Dep { name: "UnityEngine", allow_ffi: true,/g' {} +

@@ -1,4 +1,5 @@
 #!/bin/sh
+# bench/physics/player --compare builds a 1000-box player and runs three paired samples.
 set -eu
 cd "$(dirname "$0")/../.."
 dir=$(mktemp -d "$PWD/.oracle-ua022-XXXXXX")
@@ -10,8 +11,13 @@ for lib in "$HOME"/.local/share/unity3d/cache/sysroots/linux-x86_64/*/*/sysroot/
 done
 export LD_LIBRARY_PATH="$dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 cp bench/physics/Pile.cs "$dir/Assets/"
+if [ "${1:-}" = --compare ]; then sed -i 's/Rigidbody\[5000\]/Rigidbody[1000]/' "$dir/Assets/Pile.cs"; fi
 cp tools/oracle/project/manifest.json "$dir/Packages/"
 echo 'm_EditorVersion: 6000.7.0f1' > "$dir/ProjectSettings/ProjectVersion.txt"
 "${UNITY:-$HOME/Unity/Hub/Editor/6000.7.0f1/Editor}/Unity" -batchmode -nographics -quit -projectPath "$dir" -buildTarget Linux64 -standaloneBuildSubtarget Server -executeMethod Pile.Build -logFile "$dir/build.log" || { grep -Ei "error:|error while loading|error CS|exception:" "$dir/build.log" >&2; exit 1; }
+if [ "${1:-}" = --compare ]; then
+    PILE_PLAYER="$dir/out/Pile" node test/physics-speed.mjs
+    exit
+fi
 tools/gpu-lock sh -c 'uptime; "$1/out/Pile" -batchmode -nographics -job-worker-count 1 -logFile "$1/run.log" >/dev/null' sh "$dir"
 grep '^PILE ' "$dir/run.log"

@@ -32,17 +32,17 @@ pub fn PhysicsScene.RunSimulationStages(s:PhysicsScene,step:f32,stages:i32,optio
     assert s.IsValid()
     if (options & 2)!=0 && s.IsEmpty() { return }
     physicsWorld().edit { w =>
-        if (stages & 1)!=0 { physicsPrepare(mut w,step); physicsBroad(mut w,step); physicsNarrow(mut w,step) }
+        if (stages & 1)!=0 { physicsPrepare(mut w,step) }
         if (stages & 2)!=0 { physicsSolveStep(mut w,step) }
         if (stages & 4)!=0 { physicsFinish(mut w,step) }
     }
 }
 pub fn PhysicsScene.ReleaseLastSimulationStepBuffers(s:PhysicsScene) {
-    physicsWorld().edit { w => w.contacts.truncate(0); w.previous.truncate(0); w.events.truncate(0) }
+    physicsWorld().edit { w => w.pending=0; w.events.truncate(0) }
 }
 pub fn Physics.RebuildBroadphaseRegions(worldBounds:Bounds,subdivisions:i32) {
     assert subdivisions>0
-    physicsWorld().edit { w => w.buckets.truncate(0); w.dormant=false }
+    physicsWorld().edit { w => w.dormant=false }
 }
 pub fn PhysicsScene.Raycast__RaycastHitArray(s:PhysicsScene,origin:Vector3,direction:Vector3,mut raycastHits:Vec<RaycastHit>,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
     assert s.IsValid()

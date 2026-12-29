@@ -15,11 +15,16 @@ pub struct Physics { valid:bool=true }
 }
 @derive(Copy,Eq,Show) pub enum QueryTriggerInteraction { UseGlobal, Ignore, Collide }
 @derive(Copy) struct PhysicsFixture {
+    heightField:u64=0
+    sharedMesh:Mesh=Mesh {}
+    convex:bool=false
+    cookingOptions:i32=30
     excludeLayers:LayerMask=LayerMask {}
     hasModifiableContacts:bool=false
     includeLayers:LayerMask=LayerMask {}
     layerOverridePriority:i32=0
     providesContacts:bool=false
+    travel:Vector3=Vector3 {}
     collisionFlags:i32=0
     detectCollisions:bool=true
     enableOverlapRecovery:bool=true
@@ -49,6 +54,7 @@ pub struct Physics { valid:bool=true }
 }
 
 struct PhysicsWorld {
+    cooked:Vec<PhysicsCooked> = []
     bounceThreshold:f32=2.0f32
     clothGravity:Vector3=Vector3 {y:-9.81f32}
     defaultContactOffset:f32=0.01f32
@@ -72,6 +78,10 @@ struct PhysicsWorld {
     lastHit:ControllerColliderHit=ControllerColliderHit {}
     counts:[i32;3]=[0i32;3]
     callbacks:[Option<fn(PhysicsScene,mut Collision) -> ()>;3]=[.None;3]
+    pending:u64=0
+    eventAddress:u64=0
+    controllers:Vec<u64> = []
+    streams:bool=false
     events:Vec<PhysicsEvent> = []
     ignoredLayers:[i32;32]=[0i32;32]
     ignored:Vec<[u64;2]> = []
@@ -80,23 +90,13 @@ struct PhysicsWorld {
     fixtures:Vec<PhysicsFixture> = []
     bodies:Vec<PhysicsBody> = []
     materials:Vec<PhysicsSurface> = []
-    previous:Vec<PhysicsContact> = []
-    contacts:Vec<PhysicsContact> = []
-    moved:Vec<u64> = []
-    buckets:Vec<u64> = []
-    mass:Vec<PhysicsMass> = []
-    motion:Vec<PhysicsMotion> = []
+    request:Vec<PhysicsRequest> = []
+    results:Vec<PhysicsResult> = []
+    rows:Vec<PhysicsRow> = []
+    shapes:Vec<PhysicsShapeRow> = []
+    links:Vec<PhysicsLink> = []
+    filters:Vec<[i32;2]> = []
     dormant:bool=false
-    gravitySlots:Vec<u64> = []
-    awake:Vec<u64> = []
-    batches:Vec<PhysicsBatch> = []
-    blocks:Vec<PhysicsBlock> = []
-    heads:[u64;64]=[0u64;64]
-    colorCount:u64=0
-    pairs:Vec<PhysicsPair> = []
-    passes:i32=0
-    reserved:u64=0
-    order:Vec<PhysicsProxy> = []
     gravity:Vector3=Vector3 {y: -9.81f32}
     queriesHitTriggers:bool=true
 }
@@ -112,7 +112,7 @@ fn physicsWorld() -> std.web.Ref<PhysicsWorld> {
 }
 // Stable component numbers from tools/lower/hierarchy.mjs.
 fn physicsRegister() {
-    for k in [33u64,40u64,42u64,90u64] { registerComponent(k,8,.Some(physicsDrop),.Some(physicsCloneFixture)) }
+    for k in [33u64,40u64,42u64,70u64,90u64] { registerComponent(k,8,.Some(physicsDrop),.Some(physicsCloneFixture)) }
     for k in [43u64,50u64,57u64,62u64,64u64,91u64] { registerComponent(k,8,.Some(physicsDrop),.Some(physicsCloneJoint)) }
     registerComponent(51,8,.Some(physicsDrop),.Some(physicsCloneForce))
     registerComponent(85,8,.Some(physicsDrop),.Some(physicsCloneBody))
@@ -144,12 +144,12 @@ fn physicsAttach(c:Component,k:u64) {
         }
         return
     }
-    if k!=33 && k!=40 && k!=42 && k!=90 { return }
+    if k!=33 && k!=40 && k!=42 && k!=70 && k!=90 { return }
     let data=componentData(c)
     physicsWorld().edit { w =>
         std.web.store<u64>(data,w.fixtures.len())
         w.dormant=false
-        w.order.push(PhysicsProxy {})
+        if k==42 { w.controllers.push(w.fixtures.len()) }
         w.fixtures.push(PhysicsFixture {id:c.id,kind:k,height:if k==42 {2.0f32} else {1.0f32},contactOffset:w.defaultContactOffset})
     }
 }
@@ -157,6 +157,7 @@ fn physicsIndex(id:u64) -> u64 { std.web.load<u64>(componentData(Component {id})
 fn PhysicsFixture.pose(f:PhysicsFixture,pos:Vector3,q:Quaternion,scale:Vector3) -> PhysicsShape {
     let c=physicsAdd(pos,physicsRot(q,Vector3.Scale(f.center,scale)))
     let s=physicsAbs(scale)
+    if f.kind==70 { return PhysicsShape {c,q,box:true,h:if f.sharedMesh.id==0 {Vector3.zero()} else {Vector3.Scale(f.sharedMesh.bounds().extents,s)}} }
     if f.kind==33 { return PhysicsShape {c,q,box:true,h:physicsMul(Vector3.Scale(f.size,s),0.5f32)} }
     if f.kind==90 { return PhysicsShape {c,r:f.radius*Mathf.Max(s.x,Mathf.Max(s.y,s.z))} }
     let r=f.radius*Mathf.Max(s.get_Item((f.direction+1)%3),s.get_Item((f.direction+2)%3))
@@ -164,21 +165,6 @@ fn PhysicsFixture.pose(f:PhysicsFixture,pos:Vector3,q:Quaternion,scale:Vector3) 
     PhysicsShape {c,r,arm}
 }
 fn physicsSync(mut w:PhysicsWorld) {
-    if w.order.len()>w.reserved {
-        w.reserved=w.order.len()
-        w.mass.reserve(w.bodies.len())
-        w.motion.reserve(w.bodies.len())
-        w.gravitySlots.reserve(w.bodies.len())
-        w.awake.reserve(w.bodies.len())
-        w.batches.reserve(w.reserved*6)
-        w.blocks.reserve(w.reserved*2+64)
-        w.events.reserve(w.reserved*6)
-        w.pairs.reserve(w.reserved*16)
-        w.moved.reserve(w.reserved)
-        w.buckets.reserve(w.reserved*4+2)
-        w.contacts.reserve(w.reserved*16)
-        w.previous.reserve(w.reserved*16)
-    }
     for b in mut w.bodies {
         b.active=alive(b.id)
         if !b.active { continue }
@@ -199,7 +185,7 @@ fn physicsSync(mut w:PhysicsWorld) {
         let t=g.transform()
         f.active=g.activeInHierarchy()
         f.layer=g.layer()
-        f.scale=t.lossyScale()
+        f.scale=if t.parent().id==0 {t.localScale()} else {t.lossyScale()}
         if f.body==0 || !w.bodies[f.body].active {
             let rb=g.GetComponent(85)
             f.body=if rb.id==0 { 0u64 } else { physicsIndex(rb.id) }
@@ -213,9 +199,14 @@ fn physicsSync(mut w:PhysicsWorld) {
             if b.automaticInertiaTensor { w.bodies[f.body].inertiaTensor=physicsMoment(f,b.mass) }
         }
     }
-    for b in mut w.bodies { if b.active && !b.asleep { b.inertia=physicsWorldTensor(b) } }
 }
-pub fn Physics.SyncTransforms() { physicsWorld().edit { w => w.dormant=false; physicsSync(mut w) } }
+pub fn Physics.SyncTransforms() { physicsWorld().edit { w => physicsRefresh(mut w) } }
+fn physicsRefresh(mut w:PhysicsWorld) {
+    w.dormant=false
+    physicsSync(mut w)
+    physicsPackRows(mut w,0.0f32)
+    let _=physicsSubmit(mut w,0.0f32)
+}
 pub fn Physics.AllLayers() -> i32 { -1 }
 pub fn Physics.DefaultRaycastLayers() -> i32 { -5 }
 pub fn Physics.IgnoreRaycastLayer() -> i32 { 4 }

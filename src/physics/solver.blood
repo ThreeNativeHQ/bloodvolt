@@ -1,18 +1,4 @@
 namespace UnityEngine
-
-@derive(Copy) struct PhysicsContact {
-    feature:u64
-    a:u64
-    b:u64
-    ra:Vector3
-    rb:Vector3
-    normal:Vector3
-    target:f32
-    gap:f32
-    friction:f32
-    impulse:f32=0.0f32
-    tangent:Vector3=Vector3 {}
-}
 pub fn Physics.gravity() -> Vector3 { physicsWorld().edit { w => w.gravity } }
 pub fn Physics.setGravity(value:Vector3) { physicsWorld().edit { w => w.gravity=value } }
 
@@ -26,12 +12,13 @@ fn physicsConstrain(v:Vector3,mask:i32) -> Vector3 {
     if (mask & 4)!=0 { u.z=0.0f32 }
     u
 }
-fn physicsAccelerate(mut b:PhysicsBody,gravity:Vector3,dt:f32) {
+fn physicsAccelerate(mut b:PhysicsBody,dt:f32,gravity:Vector3) {
     let a=physicsMul(b.force,b.inv)
     if b.useGravity { a=physicsAdd(a,gravity) }
     let v=physicsAdd(b.linearVelocity,physicsAdd(b.delta,physicsMul(a,dt)))
     // The oracle keeps a mixed world angular velocity parallel during free flight.
-    let impulse=b.inertia.apply(physicsAdd(b.angularImpulse,physicsMul(b.torque,dt)))
+    let torque=physicsAdd(b.angularImpulse,physicsMul(b.torque,dt))
+    let impulse=if torque.sqrMagnitude()>0.0f32 {physicsWorldTensor(b).apply(torque)} else {Vector3.zero()}
     let spin=physicsAdd(b.angularVelocity,physicsAdd(impulse,physicsAdd(b.spin,physicsMul(b.angularAcceleration,dt))))
     b.angularImpulse=Vector3.zero()
     b.angularAcceleration=Vector3.zero()
@@ -42,228 +29,10 @@ fn physicsAccelerate(mut b:PhysicsBody,gravity:Vector3,dt:f32) {
     b.delta=Vector3.zero()
     b.spin=Vector3.zero()
 }
-fn physicsVelocity(b:PhysicsBody,r:Vector3) -> Vector3 {
-    physicsAdd(b.linearVelocity,Vector3.Cross(b.angularVelocity,r))
-}
-fn physicsEffective(a:PhysicsBody,b:PhysicsBody,ra:Vector3,rb:Vector3,n:Vector3) -> f32 {
-    let x=Vector3.Cross(ra,n)
-    let y=Vector3.Cross(rb,n)
-    a.inv+b.inv+Vector3.Dot(x,a.inertia.apply(x))+Vector3.Dot(y,b.inertia.apply(y))
-}
-fn physicsRoot(bodies:Vec<PhysicsBody>,i:u64) -> u64 {
-    let root=i
-    while bodies[root].parent!=root { root=bodies[root].parent }
-    root
-}
-fn physicsPair(mut w:PhysicsWorld,key:u64,dt:f32) -> i32 {
-    let f=w.fixtures[w.pairs[key].i]
-    let g=w.fixtures[w.pairs[key].j]
-    let d=physicsSub(f.shape.c,g.shape.c)
-    let padding=f.contactOffset+g.contactOffset
-    if Mathf.Abs(d.x)>f.extent.x+g.extent.x+padding || Mathf.Abs(d.y)>f.extent.y+g.extent.y+padding || Mathf.Abs(d.z)>f.extent.z+g.extent.z+padding { return 0 }
-    let a=w.bodies[f.body]
-    let b=w.bodies[g.body]
-    if f.body==g.body || physicsIgnored(w,f,g) { return 0 }
-    let trigger=f.isTrigger || g.isTrigger
-    if !trigger && a.inv+b.inv==0.0f32 { return 0 }
-    if !trigger && a.asleep && b.asleep { return -1 }
-    let pair=w.pairs[key]
-    let axis=pair.axis
-    let projected=Vector3.Dot(axis,d)
-    if projected>padding && projected-f.shape.radiusOn(axis)-g.shape.radiusOn(axis)>padding { return 0 }
-    let shift=physicsSub(d,pair.delta)
-    let patch=pair.patch
-    if patch.count>0 && shift.sqrMagnitude()<1e-6f32 && Quaternion.Dot(f.shape.q,pair.qa)>0.9999999f32 && Quaternion.Dot(g.shape.q,pair.qb)>0.9999999f32 {
-        let separation=Vector3.Dot(shift,axis)
-        for k:u64 in 0..patch.count {
-            patch.points[k].p=physicsAdd(g.shape.c,patch.points[k].p)
-            patch.points[k].gap+=separation
-        }
-    } else {
-        let gap=physicsGap(f.shape,g.shape)
-        w.pairs[key].axis=gap.normal
-        w.pairs[key].patch.count=0
-        if gap.distance>padding { return 0 }
-        patch=physicsManifold(f.shape,g.shape,gap,padding)
-        w.pairs[key].patch=patch
-        w.pairs[key].delta=d
-        w.pairs[key].qa=f.shape.q
-        w.pairs[key].qb=g.shape.q
-        for k:u64 in 0..patch.count { w.pairs[key].patch.points[k].p=physicsSub(patch.points[k].p,g.shape.c) }
-    }
-    if patch.count==0 { return 0 }
-    if trigger {
-        if patch.points[0].gap>0.0f32 { return 0 }
-        if !pair.touching { physicsNotify(mut w,pair,4,PhysicsPatch {}) }
-        if w.generateOnTriggerStayEvents { physicsNotify(mut w,pair,5,PhysicsPatch {}) }
-        w.pairs[key].trigger=true
-        return -1
-    }
-    if f.hasModifiableContacts || g.hasModifiableContacts {
-        let data=Collision {collider:Collider {id:g.id},thisCollider:Collider {id:f.id},contactCount:patch.count.to_i32()}
-        for k:u64 in 0..patch.count {
-            data.points[k]=ContactPoint {point:patch.points[k].p,normal:patch.n,separation:patch.points[k].gap}
-        }
-        physicsEmit(mut w,1,mut data)
-        patch.count=Mathf.Clamp__Int32(data.contactCount,0,patch.count.to_i32()).to_u64()
-        if patch.count==0 { return 0 }
-        patch.n=data.points[0].normal
-        for k:u64 in 0..patch.count { patch.points[k].p=data.points[k].point; patch.points[k].gap=data.points[k].separation }
-    }
-    physicsNotify(mut w,pair,if pair.touching {2i32} else {1i32},patch)
-    if f.body!=0 && a.asleep { w.bodies[f.body].wake() }
-    if g.body!=0 && b.asleep { w.bodies[g.body].wake() }
-    let x=w.materials[f.sharedMaterial.id]
-    let y=w.materials[g.sharedMaterial.id]
-    let friction=physicsCombine(x.dynamicFriction,y.dynamicFriction,x.frictionCombine,y.frictionCombine)
-    let bounce=physicsCombine(x.bounciness,y.bounciness,x.bounceCombine,y.bounceCombine)
-    let n=patch.n
-    let iterations=Mathf.Max__Int32_Int32(a.solverIterations,b.solverIterations)
-    let _=physicsHot(mut w,f.body)
-    let _=physicsHot(mut w,g.body)
-    if a.inv>0.0f32 && b.inv>0.0f32 {
-        let left=physicsRoot(w.bodies,f.body)
-        let right=physicsRoot(w.bodies,g.body)
-        if left<right { w.bodies[right].parent=left } else { w.bodies[left].parent=right }
-    }
-    let index=pair.first
-    w.pairs[key].first=w.contacts.len()
-    for k:u64 in 0..patch.count {
-        let point=patch.points[k]
-        let ra=physicsSub(point.p,a.position)
-        let rb=physicsSub(point.p,b.position)
-        let speed=Vector3.Dot(physicsSub(physicsVelocity(a,ra),physicsVelocity(b,rb)),n)
-        let target=if speed< -w.bounceThreshold {-speed*bounce} else {0.0f32}
-        let c=PhysicsContact {feature:point.feature,a:f.body,b:g.body,ra,rb,normal:n,target,gap:point.gap,friction:if f.shape.box && g.shape.box { friction*2.0f32 } else { friction }}
-        for l:u64 in index..(index+4) {
-            if l>=w.previous.len() { break }
-            let old=w.previous[l]
-            if old.a!=c.a || old.b!=c.b { break }
-            if old.feature==c.feature && Vector3.Dot(old.normal,n)>0.99f32 {
-                c.impulse=old.impulse*0.98f32
-                c.tangent=physicsMul(old.tangent,0.98f32)
-                break
-            }
-        }
-        w.contacts.push(c)
-    }
-    if patch.count>0 { physicsBatch(mut w,w.contacts.len()-patch.count,patch.count) }
-    iterations
-}
-fn physicsNarrow(mut w:PhysicsWorld,dt:f32) {
-    w.passes=1
-    w.colorCount=0
-    w.heads=[0u64;64]
-    w.batches.truncate(0)
-    for i:u64 in 0..w.pairs.len() {
-        let n=physicsPair(mut w,i,dt)
-        if n==0 { physicsLeave(mut w,w.pairs[i]) }
-        w.pairs[i].touching=n!=0
-        w.passes=Mathf.Max__Int32_Int32(w.passes,n)
-    }
-    physicsBlocks(mut w)
-}
-fn physicsIntegrate(mut b:PhysicsBody,state:PhysicsMotion,dt:f32) {
-    b.previousPosition=b.position
-    b.previousRotation=b.rotation
-    b.linearVelocity=physicsXYZ(state.v)
-    b.angularVelocity=physicsXYZ(state.w)
-    b.linearVelocity=physicsConstrain(b.linearVelocity,b.constraints>>1)
-    b.angularVelocity=physicsConstrain(b.angularVelocity,b.constraints>>4)
-    let v=b.linearVelocity
-    let spin=b.angularVelocity
-    b.position=physicsAdd(b.position,physicsConstrain(physicsXYZ(state.dp),b.constraints>>1))
-    b.transform.setPosition(b.position)
-    let turn=physicsConstrain(physicsXYZ(state.dq),b.constraints>>4)
-    if turn.sqrMagnitude()>1e-14f32 {
-        let half=physicsMul(turn,0.5f32)
-        b.rotation=Quaternion.op_Multiply(Quaternion.new(half.x,half.y,half.z,1.0f32),b.rotation).normalized()
-        b.transform.setRotation(b.rotation)
-    }
-    if b.useGravity && v.sqrMagnitude()+Vector3.Dot(spin,Vector3.Scale(spin,b.inertiaTensor))*b.inv<2.0f32*b.sleepThreshold {
-        b.quiet+=dt
-    } else { b.quiet=0.0f32 }
-}
-fn physicsPrepare(mut w:PhysicsWorld,step:f32) {
-        w.events.truncate(0)
-        w.counts=[0i32;3]
-        w.step=step
-        physicsSync(mut w)
-        w.mass.truncate(0)
-        w.mass.push(PhysicsMass {inv:0.0f32,inertia:PhysicsTensor {}})
-        w.motion.truncate(0)
-        w.awake.truncate(0)
-        w.motion.push(PhysicsMotion {v:physicsSplat(0.0f32),w:physicsSplat(0.0f32),dp:physicsSplat(0.0f32),dq:physicsSplat(0.0f32)})
-        for i:u64 in 1..w.bodies.len() {
-            w.bodies[i].hot=0
-            if w.bodies[i].active && !w.bodies[i].asleep && !w.bodies[i].isKinematic {
-                physicsAccelerate(mut w.bodies[i],w.gravity,step)
-                let _=physicsHot(mut w,i)
-            }
-        }
- }
-fn physicsSolveStep(mut w:PhysicsWorld,step:f32) {
-    physicsJointLinks(mut w)
-    let h=step/w.passes.to_f32()
-    let invH=1.0f32/h
-    // Distribute gravity over supported substeps. Ballistic bodies retain the
-    // fixed-step semi-implicit displacement used by the reference integrator.
-    let g=physicsPack(physicsMul(w.gravity,h))
-    let full=physicsPack(physicsMul(w.gravity,step))
-    w.gravitySlots.truncate(0)
-    for id in w.awake {
-        if !w.bodies[id].useGravity || !w.bodies[id].supported { continue }
-        let slot=w.bodies[id].hot
-        w.motion[slot].v=w.motion[slot].v-full
-        w.gravitySlots.push(slot)
-    }
-    for k:i32 in 0..w.passes {
-        for slot in w.gravitySlots { w.motion[slot].v=w.motion[slot].v+g }
-        physicsWarm(mut w,if k==0 {invH} else {0.0f32})
-        physicsBias(mut w,invH)
-        physicsJointPass(mut w,h,true)
-        for m in mut w.motion {
-            m.dp=m.dp+m.v*physicsSplat(h)
-            m.dq=m.dq+m.w*physicsSplat(h)
-        }
-        physicsRelax(mut w,invH)
-        physicsJointPass(mut w,h,false)
-    }
-    physicsRestitution(mut w,step)
-    physicsContinuous(mut w,step)
-}
-fn physicsFinish(mut w:PhysicsWorld,step:f32) {
-        for i in w.awake {
-            let slot=w.bodies[i].hot
-            physicsIntegrate(mut w.bodies[i],w.motion[slot],step)
-            let root=physicsRoot(w.bodies,i)
-            w.bodies[i].parent=root
-            if w.bodies[i].quiet<0.4f32 { w.bodies[root].canSleep=false }
-        }
-        w.dormant=true
-        for i in w.awake {
-            let root=w.bodies[i].parent
-            if w.bodies[root].canSleep && !w.bodies[i].isKinematic {
-                w.bodies[i].asleep=true
-                w.bodies[i].linearVelocity=Vector3.zero()
-                w.bodies[i].angularVelocity=Vector3.zero()
-            } else { w.dormant=false }
-        }
-        for f in mut w.fixtures {
-            if !f.active || f.body==0 || w.bodies[f.body].hot==0 { continue }
-            let b=w.bodies[f.body]
-            if f.shape.box && f.shape.q.Equals(b.rotation) {
-                f.shape.c=physicsAdd(b.position,physicsRot(b.rotation,Vector3.Scale(f.center,f.scale)))
-            } else {
-                f.shape=f.pose(b.position,b.rotation,f.scale)
-                f.extent=f.shape.extent()
-            }
-        }
-}
 pub fn Physics.Simulate(step:f32) {
     if step<=0.0f32 { return }
     physicsWorld().edit { w =>
-        w.events.truncate(0)
+        w.pending=0; w.events.truncate(0)
         if w.dormant {
             for b in w.bodies {
                 if b.id!=0 && b.active && (!b.asleep || !alive(b.id) || !b.position.Equals(b.transform.position()) || !b.rotation.Equals(b.transform.rotation())) { w.dormant=false; break }
@@ -271,10 +40,181 @@ pub fn Physics.Simulate(step:f32) {
         }
         if !w.dormant {
             physicsPrepare(mut w,step)
-            physicsBroad(mut w,step)
-            physicsNarrow(mut w,step)
             physicsSolveStep(mut w,step)
             physicsFinish(mut w,step)
+        }
+    }
+}
+
+// Layout shared with tools/box3d/bridge.c.
+@repr(C) @derive(Copy) struct PhysicsRow {
+    p:Vector3,q:Quaternion,v:Vector3,w:Vector3,asleep:i32,still:i32
+    kind:i32,bullet:i32,locks:i32,mass:f32,sleepSpeed:f32
+}
+@repr(C) @derive(Copy) struct PhysicsShapeRow {
+    center:Vector3,half:Vector3,arm:Vector3,q:Quaternion
+    radius:f32,friction:f32,staticFriction:f32,bounce:f32
+    body:i32,kind:i32,sensor:i32,layer:i32,exclude:i32,mix:i32,mesh:u64
+}
+@repr(C) @derive(Copy) struct PhysicsLink {
+    kind:i32,a:i32,b:i32,collide:i32
+    anchor:Vector3,other:Vector3,axis:Vector3,orientation:Quaternion
+    min:f32,max:f32,spring:f32,damper:f32,motor:f32,force:f32
+    limits:i32,drive:i32,locks:i32,index:i32
+    cone:f32,target:f32,springEnabled:i32
+    reaction:Vector3=Vector3 {},torque:Vector3=Vector3 {}
+    angle:f32=0.0f32,speed:f32=0.0f32
+}
+@repr(C) @derive(Copy) struct PhysicsTouch {
+    a:i32,b:i32,kind:i32,count:i32
+    normal:Vector3,points:[PhysicsVertex;4]
+}
+fn physicsFlag(value:bool) -> i32 { if value {1} else {0} }
+fn physicsMode(mode:PhysicsMaterialCombine) -> i32 {
+    if mode==.Maximum {3} else if mode==.Multiply {2} else if mode==.Minimum {1} else {0}
+}
+fn physicsPrepare(mut w:PhysicsWorld,step:f32) {
+    w.pending=0; w.events.truncate(0)
+    w.counts=[0i32;3]
+    w.step=step
+    physicsSync(mut w)
+    physicsPackRows(mut w,step)
+}
+fn physicsPackRows(mut w:PhysicsWorld,step:f32) {
+    w.streams=false
+    w.rows.truncate(0)
+    w.shapes.truncate(0)
+    w.links.truncate(0)
+    w.filters.truncate(0)
+    for b in mut w.bodies {
+        let still=physicsFlag(b.linearVelocity.sqrMagnitude()+b.angularVelocity.sqrMagnitude()<=2.0f32*b.sleepThreshold)
+        if step>0.0f32 && b.active && !b.asleep && !b.isKinematic { physicsAccelerate(mut b,step,w.gravity) }
+        if step>0.0f32 { b.incoming=b.linearVelocity; b.incomingSpin=b.angularVelocity }
+        let kind=if !b.active {0i32} else if b.isKinematic {1i32} else {2i32}
+        w.rows.push(PhysicsRow {p:b.position,q:b.rotation,v:if b.isKinematic {Vector3.zero()} else {b.linearVelocity},w:if b.isKinematic {Vector3.zero()} else {b.angularVelocity},asleep:physicsFlag(b.asleep),still,kind,bullet:physicsFlag(b.collisionDetectionMode!=.Discrete),locks:b.constraints,mass:b.mass,sleepSpeed:Mathf.Sqrt(if b.useGravity {4.0f32*b.sleepThreshold} else {2.0f32*b.sleepThreshold})})
+    }
+    for i:u64 in 0..w.fixtures.len() {
+        // Unity reports CCD modification at the swept contact before Box3D resolves it.
+        let f=w.fixtures[i]
+        if f.hasModifiableContacts || f.providesContacts { w.streams=true }
+        if f.active && f.body!=0 && w.rows[f.body].bullet!=0 {
+            let velocity=w.rows[f.body].v
+            let length=velocity.magnitude()*step
+            if length>f.contactOffset {
+                let hit=physicsSweepBody(w,f.id,f.shape,velocity.normalized(),length,.Ignore)
+                if hit.collider.id!=0 && hit.distance>0.0f32 {
+                    let data=Collision {collider:hit.collider,thisCollider:Collider {id:f.id},contactCount:1}
+                    data.points[0]=ContactPoint {point:hit.point,normal:hit.normal}
+                    if f.hasModifiableContacts || w.fixtures[physicsIndex(hit.collider.id)].hasModifiableContacts {
+                        physicsEmit(mut w,2,mut data)
+                    }
+                    if data.contactCount>0 {
+                        let n=data.points[0].normal
+                        w.rows[f.body].v=physicsAdd(Vector3.ProjectOnPlane(velocity,n),physicsMul(n,Vector3.Dot(velocity,n)*hit.distance/length))
+                    }
+                }
+            }
+        }
+        let mesh=if f.heightField!=0 {f.heightField} else if f.kind==70 && f.active {physicsCook(mut w,f.sharedMesh,f.convex,f.cookingOptions)} else {0u64}
+        let m=w.materials[f.sharedMaterial.id]
+        let s=if f.body==0 {f.shape} else {f.pose(Vector3.zero(),Quaternion.identity(),f.scale)}
+        let exclude=w.ignoredLayers[f.layer.to_u64()] | f.excludeLayers.value | w.bodies[f.body].excludeLayers.value
+        w.shapes.push(PhysicsShapeRow {mesh,center:s.c,half:s.h,arm:if f.kind==70 {f.scale} else {s.arm},q:s.q,radius:s.r,friction:m.dynamicFriction,staticFriction:m.staticFriction,bounce:m.bounciness,body:f.body.to_i32(),kind:if !f.active {0i32} else if f.heightField!=0 {71i32} else if f.kind==70 && f.convex { -70i32 } else {f.kind.to_i32()},sensor:physicsFlag(f.isTrigger),layer:f.layer,exclude,mix:physicsMode(m.frictionCombine)+4*physicsMode(m.bounceCombine)})
+    }
+    for pair in w.ignored {
+        if alive(pair[0]) && alive(pair[1]) { w.filters.push([physicsIndex(pair[0]).to_i32(),physicsIndex(pair[1]).to_i32()]) }
+    }
+    for index:u64 in 0..w.joints.len() {
+        let j=w.joints[index]
+        if j.broken || !alive(j.id) || !w.bodies[j.body].active { continue }
+        let other=if alive(j.connectedBody.id) {physicsIndex(j.connectedBody.id).to_i32()} else {0i32}
+        let locks=2*physicsFlag(j.xMotion==.Locked)+4*physicsFlag(j.yMotion==.Locked)+8*physicsFlag(j.zMotion==.Locked)+16*physicsFlag(j.angularXMotion==.Locked)+32*physicsFlag(j.angularYMotion==.Locked)+64*physicsFlag(j.angularZMotion==.Locked)
+        let radians=0.017453293f32
+        let min=if j.kind==43 {j.lowTwistLimit.limit} else {j.limits.min}
+        let max=if j.kind==43 {j.highTwistLimit.limit} else {j.limits.max}
+        w.links.push(PhysicsLink {
+            index:index.to_i32(),kind:j.kind.to_i32(),a:j.body.to_i32(),b:other,collide:physicsFlag(j.enableCollision)
+            anchor:j.anchor,other:j.connectedAnchor,axis:j.axis.normalized(),orientation:j.connectedOrientation
+            min:if j.kind==91 {j.minDistance} else {min*radians},max:if j.kind==91 {j.maxDistance} else {max*radians}
+            cone:Mathf.Max(j.swing1Limit.limit,j.swing2Limit.limit)*radians
+            spring:if j.kind==62 {j.hingeSpring.spring} else {j.spring},damper:if j.kind==62 {j.hingeSpring.damper} else {j.damper}
+            target:j.hingeSpring.targetPosition*radians,springEnabled:physicsFlag(j.useSpring)
+            motor:j.motor.targetVelocity*radians,force:j.motor.force,limits:physicsFlag(j.useLimits),drive:physicsFlag(j.useMotor),locks
+        })
+    }
+}
+fn physicsSubmit(mut w:PhysicsWorld,step:f32) -> u64 {
+    let result=std.box3d.step(std.web.address<PhysicsRow>(w.rows.view_of()),w.rows.len(),std.web.address<PhysicsShapeRow>(w.shapes.view_of()),w.shapes.len(),std.web.address<PhysicsLink>(w.links.view_of()),w.links.len(),std.web.address<[i32;2]>(w.filters.view_of()),w.filters.len(),step,w.bounceThreshold,Mathf.Max__Int32_Int32(1,w.defaultSolverIterations))
+    // Script callbacks cannot hold an extern service. Resolve the controller's
+    // accumulated travel against the synchronized Box3D world at publication.
+    for i in w.controllers {
+        let f=w.fixtures[i]
+        w.fixtures[i].travel=Vector3.zero()
+        if !f.active || !f.detectCollisions { continue }
+        let s=f.shape
+        s.c=physicsSub(s.c,f.travel)
+        let mode=if f.enableOverlapRecovery {3i32} else {2i32}
+        if physicsScan(mut w,s,f.travel.normalized(),f.travel.magnitude(),-1,mode,i.to_i32())>0 {
+            let delta=w.results[0].point
+            let t=Component {id:f.id}.transform()
+            t.setPosition(physicsAdd(t.position(),delta))
+            w.fixtures[i].shape.c=physicsAdd(f.shape.c,delta)
+        }
+    }
+    result
+}
+fn physicsSolveStep(mut w:PhysicsWorld,step:f32) {
+    let result=physicsSubmit(mut w,step)
+    w.pending=std.web.load<u64>(result)
+    w.eventAddress=std.web.load<u64>(result+8)
+    // Only contact streams need full Collision values during Simulate.
+    if w.streams { physicsReadEvents(mut w) }
+}
+fn physicsReadEvents(mut w:PhysicsWorld) {
+    let at=w.eventAddress
+    let count=w.pending
+    w.pending=0
+    for i:u64 in 0..count {
+        let e=std.web.load<PhysicsTouch>(at+i*92)
+        let pair=PhysicsPair {i:e.a.to_u64(),j:e.b.to_u64()}
+        let patch=PhysicsPatch {n:e.normal,count:e.count.to_u64(),points:e.points}
+        if e.count>0 && (w.fixtures[pair.i].hasModifiableContacts || w.fixtures[pair.j].hasModifiableContacts) {
+            let data=Collision {contactCount:e.count,collider:Collider {id:w.fixtures[pair.j].id},thisCollider:Collider {id:w.fixtures[pair.i].id}}
+            for k:u64 in 0..patch.count { data.points[k]=ContactPoint {point:e.points[k].p,normal:e.normal,separation:e.points[k].gap} }
+            physicsEmit(mut w,1,mut data)
+        }
+        if e.kind!=5 || w.generateOnTriggerStayEvents { physicsNotify(mut w,pair,e.kind,patch) }
+        if e.kind==4 && w.generateOnTriggerStayEvents { physicsNotify(mut w,pair,5,patch) }
+    }
+}
+fn physicsFinish(mut w:PhysicsWorld,step:f32) {
+    for link in w.links {
+        let i=link.index.to_u64()
+        w.joints[i].currentForce=link.reaction
+        w.joints[i].currentTorque=link.torque
+        w.joints[i].angle=link.angle
+        w.joints[i].velocity=link.speed
+        if link.reaction.magnitude()>w.joints[i].breakForce || link.torque.magnitude()>w.joints[i].breakTorque { w.joints[i].broken=true }
+    }
+    w.dormant=true
+    for i:u64 in 1..w.bodies.len() {
+        let r=w.rows[i]
+        if r.kind==0 { continue }
+        if r.asleep==0 { w.dormant=false }
+        if w.bodies[i].asleep && r.asleep!=0 { continue }
+        w.bodies[i].previousPosition=w.bodies[i].position
+        w.bodies[i].previousRotation=w.bodies[i].rotation
+        w.bodies[i].position=r.p
+        w.bodies[i].rotation=r.q
+        w.bodies[i].linearVelocity=r.v
+        w.bodies[i].angularVelocity=physicsConstrain(r.w,r.locks>>4)
+        w.bodies[i].asleep=r.asleep!=0
+        w.bodies[i].transform.SetPositionAndRotation(r.p,r.q)
+    }
+    for f in mut w.fixtures {
+        if f.active && f.body!=0 {
+            f.shape=f.pose(w.bodies[f.body].position,w.bodies[f.body].rotation,f.scale)
+            f.extent=f.shape.extent()
         }
     }
 }

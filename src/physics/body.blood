@@ -25,12 +25,6 @@ pub const RigidbodyConstraints.FreezeAll:i32=126
     frictionCombine:PhysicsMaterialCombine=.Average
     bounceCombine:PhysicsMaterialCombine=.Average
 }
-fn physicsCombine(a:f32,b:f32,x:PhysicsMaterialCombine,y:PhysicsMaterialCombine) -> f32 {
-    if x==.Maximum || y==.Maximum { Mathf.Max(a,b) }
-    else if x==.Multiply || y==.Multiply { a*b }
-    else if x==.Minimum || y==.Minimum { Mathf.Min(a,b) }
-    else { (a+b)*0.5f32 }
-}
 pub fn PhysicsMaterial.new(name:str="") -> PhysicsMaterial {
     physicsWorld().edit { w =>
         let id=w.materials.len()
@@ -56,7 +50,6 @@ pub fn PhysicsMaterial.new(name:str="") -> PhysicsMaterial {
     spin:Vector3=Vector3 {}
     mass:f32=1.0f32
     inv:f32=0.0f32
-    inertia:PhysicsTensor=PhysicsTensor {}
     inertiaTensor:Vector3=Vector3 {x:1.0f32,y:1.0f32,z:1.0f32}
     inertiaTensorRotation:Quaternion=Quaternion {w:1.0f32}
     automaticInertiaTensor:bool=true
@@ -75,19 +68,15 @@ pub fn PhysicsMaterial.new(name:str="") -> PhysicsMaterial {
     sleepThreshold:f32=0.005f32
     solverIterations:i32=6
     solverVelocityIterations:i32=1
-    supported:bool=false
     previousPosition:Vector3=Vector3 {}
     previousRotation:Quaternion=Quaternion {w:1.0f32}
     renderPose:bool=false
-    hot:u64=0
-    colors:u64=0
-    parent:u64=0
-    canSleep:bool=false
-    quiet:f32=0.0f32
+    incoming:Vector3=Vector3 {}
+    incomingSpin:Vector3=Vector3 {}
     asleep:bool=false
     active:bool=false
 }
-fn PhysicsBody.wake(mut b:PhysicsBody) { b.quiet=0.0f32; b.asleep=false }
+fn PhysicsBody.wake(mut b:PhysicsBody) { b.asleep=false }
 pub fn Rigidbody.WakeUp(b:Rigidbody) { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].wake() } }
 pub fn Rigidbody.Sleep(b:Rigidbody) {
     physicsWorld().edit { w =>

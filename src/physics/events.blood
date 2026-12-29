@@ -21,8 +21,8 @@ namespace UnityEngine
     points:[ContactPoint;4]=[ContactPoint {};4]
 }
 @derive(Copy) pub struct PhysicsEvent { kind:i32,collision:Collision }
-pub fn physicsEventCount() -> u64 { physicsWorld().edit { w => w.events.len() } }
-pub fn physicsEvent(i:u64) -> PhysicsEvent { physicsWorld().edit { w => w.events[i] } }
+pub fn physicsEventCount() -> u64 { physicsWorld().edit { w => physicsReadEvents(mut w); w.events.len() } }
+pub fn physicsEvent(i:u64) -> PhysicsEvent { physicsWorld().edit { w => physicsReadEvents(mut w); w.events[i] } }
 pub fn Collision.GetContact(c:Collision,index:i32) -> ContactPoint {
     assert index>=0 && index<c.contactCount
     c.points[index.to_u64()]
@@ -62,18 +62,15 @@ fn physicsNotify(mut w:PhysicsWorld,pair:PhysicsPair,kind:i32,patch:PhysicsPatch
     let b=w.bodies[if flip { i } else { j }]
     let left=Collider {id:w.fixtures[if flip {pair.j} else {pair.i}].id}
     let right=Collider {id:w.fixtures[if flip {pair.i} else {pair.j}].id}
-    let c=Collision {thisCollider:left,collider:right,relativeVelocity:physicsSub(a.linearVelocity,b.linearVelocity),linearVelocity:b.linearVelocity,angularVelocity:b.angularVelocity,thisLinearVelocity:a.linearVelocity,thisAngularVelocity:a.angularVelocity,contactCount:patch.count.to_i32()}
+    let c=Collision {thisCollider:left,collider:right,relativeVelocity:physicsSub(a.incoming,b.incoming),linearVelocity:b.incoming,angularVelocity:b.incomingSpin,thisLinearVelocity:a.incoming,thisAngularVelocity:a.incomingSpin,contactCount:patch.count.to_i32()}
     let n=if flip {physicsNeg(patch.n)} else {patch.n}
     for k:u64 in 0..patch.count {
         let p=patch.points[k]
-        let point=if !w.fixtures[pair.i].shape.box || !w.fixtures[pair.j].shape.box {physicsSub(p.p,physicsMul(n,p.gap))} else {p.p}
+        let point=if !w.fixtures[pair.i].shape.box || !w.fixtures[pair.j].shape.box {physicsSub(p.p,physicsMul(n,p.gap*0.5f32))} else {p.p}
         c.points[k]=ContactPoint {point,normal:n,thisCollider:left,otherCollider:right,separation:p.gap}
     }
     if kind<=3 && (w.fixtures[pair.i].providesContacts || w.fixtures[pair.j].providesContacts) { physicsEmit(mut w,0,mut c) }
     w.events.push(PhysicsEvent {kind,collision:c})
-}
-fn physicsLeave(mut w:PhysicsWorld,pair:PhysicsPair) {
-    if pair.touching { physicsNotify(mut w,pair,if pair.trigger {6i32} else {3i32},PhysicsPatch {}) }
 }
 fn physicsIgnored(w:PhysicsWorld,a:PhysicsFixture,b:PhysicsFixture) -> bool {
     if (w.ignoredLayers[a.layer.to_u64()] & (1i32<<b.layer))!=0 { return true }
@@ -138,3 +135,13 @@ fn physicsEmit(mut w:PhysicsWorld,index:u64,mut collision:Collision) {
     w.counts[index]+=1
     if w.callbacks[index] is .Some(call) { call(Physics.defaultPhysicsScene(),mut collision) }
 }
+@repr(C) @derive(Copy) struct PhysicsVertex {
+    p:Vector3=Vector3 {}
+    gap:f32=0.0f32
+}
+@derive(Copy) struct PhysicsPatch {
+    points:[PhysicsVertex;4]=[PhysicsVertex {};4]
+    count:u64=0
+    n:Vector3=Vector3 {}
+}
+@derive(Copy) struct PhysicsPair { i:u64,j:u64 }

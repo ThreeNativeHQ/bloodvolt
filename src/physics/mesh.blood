@@ -1,0 +1,43 @@
+namespace UnityEngine
+@derive(Copy) pub struct MeshCollider { id:u64=0 }
+pub struct MeshColliderCookingOptions {}
+pub const MeshColliderCookingOptions.None:i32=0
+pub const MeshColliderCookingOptions.CookForFasterSimulation:i32=2
+pub const MeshColliderCookingOptions.EnableMeshCleaning:i32=4
+pub const MeshColliderCookingOptions.WeldColocatedVertices:i32=8
+pub const MeshColliderCookingOptions.UseFastMidphase:i32=16
+pub fn MeshCollider.new() -> MeshCollider { MeshCollider {} }
+pub fn MeshCollider.convex(c:MeshCollider) -> bool { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].convex } }
+pub fn MeshCollider.setConvex(c:MeshCollider,value:bool) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].convex=value; w.dormant=false } }
+pub fn MeshCollider.sharedMesh(c:MeshCollider) -> Mesh { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].sharedMesh } }
+pub fn MeshCollider.setSharedMesh(c:MeshCollider,value:Mesh) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].sharedMesh=value; w.fixtures[physicsIndex(c.id)].heightField=0; w.dormant=false } }
+pub fn MeshCollider.cookingOptions(c:MeshCollider) -> i32 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].cookingOptions } }
+pub fn MeshCollider.setCookingOptions(c:MeshCollider,value:i32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].cookingOptions=value; w.dormant=false } }
+@derive(Copy) struct PhysicsCooked { id:u64,convex:bool,options:i32,handle:u64 }
+
+fn physicsKeep<T>(data:Vec<T>) {}
+fn physicsCook(mut w:PhysicsWorld,mesh:Mesh,convex:bool,options:i32) -> u64 {
+    if mesh.id==0 { return 0 }
+    for row in w.cooked {
+        if row.id==mesh.id && row.convex==convex && row.options==options { return row.handle }
+    }
+    let vertices=mesh.vertices()
+    let indices=mesh.triangles()
+    defer physicsKeep(vertices)
+    defer physicsKeep(indices)
+    let handle=std.box3d.bake(std.web.address<Vector3>(vertices.view_of()),vertices.len(),std.web.address<i32>(indices.view_of()),indices.len(),physicsFlag(convex),options)
+    w.cooked.push(PhysicsCooked {id:mesh.id,convex,options,handle})
+    handle
+}
+pub fn Physics.BakeMesh(meshEntityId:u64,convex:bool,cookingOptions:i32=30) {
+    if meshEntityId==0 { return }
+    let mesh=if meshEntityId<=6 {renderState().edit { s => s.primitives[meshEntityId-1] }} else {Mesh {id:meshEntityId}}
+    physicsWorld().edit { w => let _=physicsCook(mut w,mesh,convex,cookingOptions) }
+}
+
+// Terrain is outside v1. Keep the regular grid in its native form for collision.
+fn physicsHeightField(c:MeshCollider,samples:[f32],columns:i32,rows:i32,scale:Vector3) {
+    let handle=std.box3d.height(samples,columns,rows,scale.x,scale.y,scale.z)
+    assert handle!=0
+    physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].heightField=handle; w.dormant=false }
+}

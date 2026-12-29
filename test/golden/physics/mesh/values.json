@@ -1,0 +1,7 @@
+{
+"constructor":true,
+"flags":[0,2,4,16,8],
+"defaults":[false,30,true],
+"triangles":[false,30,true,1],
+"convex":[true,30,true,1]
+}

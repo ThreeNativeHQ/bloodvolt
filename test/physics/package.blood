@@ -4,5 +4,5 @@ Package {
     entry: "physics_test.root"
     deps: [Dep { name: "UnityEngine", caps: [] }, Dep { name: "threeblood", caps: [] }]
     caps: []
-    ffi: Ffi { symbols: ["run","setup","step","top","sleeping","sample","impacts","poses","properties","events","components","rag","more","constraints","surface","fixed"] }
+    ffi: Ffi { symbols: ["run","setup","step","top","sleeping","sample","impacts","poses","properties","events","components","rag","more","constraints","surface","fixed","cooking","callbacks"] }
 }

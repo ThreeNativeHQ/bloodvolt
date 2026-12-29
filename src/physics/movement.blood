@@ -4,7 +4,7 @@ fn physicsSweepBody(w:PhysicsWorld,id:u64,shape:PhysicsShape,d:Vector3,max:f32,t
     let hit=RaycastHit {}
     let limit=max
     for f in w.fixtures {
-        if f.id==id || !f.active || (f.isTrigger && (trigger==.Ignore || (trigger==.UseGlobal && !w.queriesHitTriggers))) { continue }
+        if f.id==id || physicsIgnored(w,w.fixtures[physicsIndex(id)],f) || !f.active || (f.isTrigger && (trigger==.Ignore || (trigger==.UseGlobal && !w.queriesHitTriggers))) { continue }
         let candidate=RaycastHit {collider:Collider {id:f.id}}
         if physicsCast(shape,f.shape,d,limit,mut candidate) {
             if candidate.distance==0.0f32 && Vector3.Dot(physicsGap(shape,f.shape).normal,d)>=0.0f32 { continue }
@@ -116,6 +116,8 @@ pub fn CharacterController.Move(c:CharacterController,motion:Vector3) -> i32 {
         let delta=physicsSub(s.c,f.shape.c)
         t.setPosition(physicsAdd(t.position(),delta))
         w.fixtures[i].shape=s
+        w.fixtures[i].travel=physicsAdd(f.travel,delta)
+        w.dormant=false
         w.fixtures[i].velocity=physicsMul(delta,60.0f32)
         w.fixtures[i].collisionFlags=flags
         flags
@@ -155,28 +157,3 @@ pub fn Collider.material(c:Collider) -> PhysicsMaterial {
     }
 }
 pub fn Collider.setMaterial(c:Collider,value:PhysicsMaterial) { c.setSharedMaterial(value) }
-fn physicsContinuous(mut w:PhysicsWorld,step:f32) {
-    for i:u64 in 0..w.fixtures.len() {
-        let f=w.fixtures[i]
-        if f.body==0 || !f.active || f.isTrigger { continue }
-        let b=w.bodies[f.body]
-        if b.hot==0 || b.collisionDetectionMode==.Discrete { continue }
-        let d=physicsXYZ(w.motion[b.hot].dp)
-        let length=d.magnitude()
-        if length<=f.contactOffset { continue }
-        let hit=physicsSweepBody(w,f.id,f.shape,d.normalized(),length,.Ignore)
-        if hit.collider.id==0 || hit.distance>=length { continue }
-        let n=hit.normal
-        if f.hasModifiableContacts || w.fixtures[physicsIndex(hit.collider.id)].hasModifiableContacts {
-            let data=Collision {collider:hit.collider,thisCollider:Collider {id:f.id},contactCount:1}
-            data.points[0]=ContactPoint {point:hit.point,normal:n}
-            physicsEmit(mut w,2,mut data)
-            if data.contactCount<1 { continue }
-            n=data.points[0].normal
-        }
-        let travel=physicsMul(d,hit.distance/length)
-        let rest=Vector3.ProjectOnPlane(physicsSub(d,travel),n)
-        w.motion[b.hot].dp=physicsPack(physicsAdd(travel,rest))
-        w.motion[b.hot].v=physicsPack(Vector3.ProjectOnPlane(physicsXYZ(w.motion[b.hot].v),n))
-    }
-}

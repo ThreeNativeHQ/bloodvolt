@@ -15,7 +15,8 @@ try {
   }
   cpSync('test/language/engine.blood', join(work, 'src/engine.blood'))
   // The host entry needs the real player, and these builds have none.
-  writeFileSync(join(work, 'workspace.blood'), 'Workspace { members: ["std", "threeblood", "src", "game"] }')
+  const list = join(work, 'workspace.blood')
+  writeFileSync(list, readFileSync(list, 'utf8').replace(', "tools/entry"', ''))
   const build = [work, 'game', 'game.root', '--release', '--emit', 'cdylib', '--target', 'wasm32-unknown-unknown', '-o', 'game.wasm']
   function compile() {
     execFileSync('tools/lower/build', build, {stdio:'inherit'})

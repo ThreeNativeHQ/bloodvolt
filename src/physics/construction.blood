@@ -41,7 +41,7 @@ fn physicsCloneBody(from:u64,to:u64) {
         let i=std.web.load<u64>(from)
         let j=std.web.load<u64>(to)
         let row=w.bodies[j]
-        w.bodies[j]=PhysicsBody {id:row.id,transform:row.transform,hot:0,parent:j,renderPose:false,..w.bodies[i]}
+        w.bodies[j]=PhysicsBody {id:row.id,transform:row.transform,renderPose:false,..w.bodies[i]}
     }
 }
 fn physicsCloneJoint(from:u64,to:u64) {

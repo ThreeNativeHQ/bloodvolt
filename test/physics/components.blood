@@ -266,3 +266,30 @@ pub fn constraints(mut out:[f32]) {
     for i:u64 in 0..10 { Physics.Simulate(0.02f32) }
     for i:u64 in 0..6 { out[i]=at(i).position.y }
 }
+@export("cooking")
+pub fn cooking(convex:i32,mut out:[f32]) {
+    if convex==2 {
+        let floor=GameObject.new().AddComponent<MeshCollider>()
+        let samples:Vec<f32> = Vec.filled(81,0.5f32)
+        UnityEngine.physicsHeightField(floor,samples.view_of(),9,9,Vector3.one)
+        let ball=body(Vector3.new(2,3,2),true)
+        for i:i32 in 0..200 { Physics.Simulate(0.02f32) }
+        out[6]=ball.position.y
+        return
+    }
+    let mesh=UnityEngine.primitiveMesh(PrimitiveType.Cube)
+    let c=GameObject.new().AddComponent<MeshCollider>()
+    out[0]=flag(c.convex);out[1]=propInt(c.cookingOptions);out[2]=flag(c.sharedMesh.id==0)
+    Physics.BakeMesh(mesh.id,convex!=0,30)
+    c.convex=convex!=0
+    c.cookingOptions=30
+    c.sharedMesh=mesh
+    let b=body(Vector3.up*3.0f32,true)
+    Physics.SyncTransforms()
+    for i:i32 in 0..200 { Physics.Simulate(0.02f32) }
+    out[3]=flag(c.convex);out[4]=propInt(c.cookingOptions);out[5]=flag(c.sharedMesh.id==mesh.id);out[6]=b.position.y
+    out[7]=flag(MeshCollider.new().id==0)
+    out[8]=propInt(MeshColliderCookingOptions.None);out[9]=propInt(MeshColliderCookingOptions.CookForFasterSimulation)
+    out[10]=propInt(MeshColliderCookingOptions.EnableMeshCleaning);out[11]=propInt(MeshColliderCookingOptions.UseFastMidphase)
+    out[12]=propInt(MeshColliderCookingOptions.WeldColocatedVertices)
+}

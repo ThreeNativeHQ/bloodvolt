@@ -1,0 +1,25 @@
+namespace physics_test
+
+pub struct QueryProbe { component:Component, hits:i32=0 }
+fn QueryProbe.Update(mut this:QueryProbe) {
+    if Physics.Raycast(transform.position,Vector3.down,10) { this.hits+=1 }
+}
+fn QueryProbe.FixedUpdate(mut this:QueryProbe) {
+    if Physics.CheckSphere(transform.position,1.0f32) { this.hits+=1 }
+}
+fn QueryProbe.OnCollisionEnter(mut this:QueryProbe, collision:Collision) {
+    let nearby=Physics.OverlapSphere(transform.position,1.0f32)
+    if probeCast(transform.position) { this.hits+=1 }
+}
+fn probeCast(p:Vector3) -> bool {
+    let hit=RaycastHit {}
+    Physics.SphereCast(p,0.5f32,Vector3.down,mut hit)
+}
+pub fn RuntimeInitializeOnLoadMethod() {}
+@export("callbacks")
+pub fn callbacks() {
+    RuntimeInitializeOnLoadMethod()
+    let probe=GameObject.new().AddComponent<QueryProbe>()
+    probe.OnCollisionEnter(Collision {})
+    UnityEngine.scriptFrame(0.02f32)
+}

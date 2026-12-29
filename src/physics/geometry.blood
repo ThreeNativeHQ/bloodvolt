@@ -99,3 +99,52 @@ fn physicsGap(a:PhysicsShape,b:PhysicsShape) -> PhysicsGap {
     }
     PhysicsGap {distance,normal:if a.box { physicsNeg(n) } else { n }}
 }
+fn physicsSegments(a:PhysicsShape,b:PhysicsShape) -> Vector3 {
+    let d=physicsSub(a.c,b.c)
+    let x=a.arm.sqrMagnitude()
+    let y=b.arm.sqrMagnitude()
+    let z=Vector3.Dot(a.arm,b.arm)
+    let u=Vector3.Dot(a.arm,d)
+    let v=Vector3.Dot(b.arm,d)
+    if x==0.0f32 { return a.c }
+    let det=x*y-z*z
+    let s=if det>1e-12f32 { Mathf.Clamp((v*z-u*y)/det,-1.0f32,1.0f32) } else { 0.0f32 }
+    let t=if y>0.0f32 { Mathf.Clamp((v+s*z)/y,-1.0f32,1.0f32) } else { 0.0f32 }
+    physicsAdd(a.c,physicsMul(a.arm,Mathf.Clamp((t*z-u)/x,-1.0f32,1.0f32)))
+}
+// Between consecutive slab crossings the squared distance is a quadratic.
+fn physicsSegmentBox(s:PhysicsShape,b:PhysicsShape) -> Vector3 {
+    let inv=Quaternion.Inverse(b.q)
+    let p=physicsRot(inv,physicsSub(s.c,b.c))
+    let d=physicsRot(inv,s.arm)
+    let cuts=[1.0f32;8]
+    cuts[0]= -1.0f32
+    let count=1u64
+    for i:i32 in 0..3 {
+        let v=d.get_Item(i)
+        if v==0.0f32 { continue }
+        for side in [-1.0f32,1.0f32] {
+            let t=(side*b.h.get_Item(i)-p.get_Item(i))/v
+            if t<= -1.0f32 || t>=1.0f32 { continue }
+            let j=count
+            while j>0 && cuts[j-1]>t { cuts[j]=cuts[j-1]; j-=1 }
+            cuts[j]=t
+            count+=1
+        }
+    }
+    let best=std.f32.INFINITY
+    let at=0.0f32
+    for i:u64 in 0..count {
+        let mid=(cuts[i]+cuts[i+1])*0.5f32
+        let point=physicsAdd(p,physicsMul(d,mid))
+        let diff=physicsSub(point,physicsClampBox(point,b.h))
+        let slope=d
+        if diff.x==0.0f32 { slope.x=0.0f32 }
+        if diff.y==0.0f32 { slope.y=0.0f32 }
+        if diff.z==0.0f32 { slope.z=0.0f32 }
+        let t=Mathf.Clamp(mid-Vector3.Dot(diff,slope)*physicsReciprocal(slope.sqrMagnitude()),cuts[i],cuts[i+1])
+        let value=physicsAdd(diff,physicsMul(slope,t-mid)).sqrMagnitude()
+        if value<best { best=value; at=t }
+    }
+    physicsAdd(s.c,physicsMul(s.arm,at))
+}

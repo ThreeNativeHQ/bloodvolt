@@ -1,7 +1,7 @@
 // The dependency on ThreeBlood works: the smallest app builds for the browser and for Linux, and both draw the background.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { browser } from './reference/browser.mjs'
@@ -9,8 +9,18 @@ import { hook, ready } from './reference/gpu.mjs'
 
 const root = mkdtempSync(join(tmpdir(), 'unity-build-')), png = join(root, 'linux.png')
 try {
-  execFileSync(resolve('tools/web/build'), [resolve('examples/hello')], { cwd: root, stdio: 'inherit' })
-  execFileSync('tools/native/build', ['examples/hello', join(root, 'linux')], { stdio: 'inherit' })
+  // Exercise physics in both players without changing the reference image.
+  const app=join(root,'hello'), main=join(app,'main.blood')
+  cpSync('examples/hello',app,{recursive:true})
+  writeFileSync(main,readFileSync(main,'utf8').replace('RuntimeInitializeOnLoadMethod() {}',`RuntimeInitializeOnLoadMethod() {
+    let g=GameObject.new()
+    let _=g.AddComponent<BoxCollider>()
+    let _=g.AddComponent<Rigidbody>()
+}`))
+  execFileSync(resolve('tools/web/build'), [app], { cwd: root, stdio: 'inherit' })
+  const module=new WebAssembly.Module(readFileSync(join(root,'dist/app.wasm')))
+  assert.deepEqual(WebAssembly.Module.imports(module),[])
+  execFileSync('tools/native/build', [app, join(root, 'linux')], { stdio: 'inherit' })
   const run = spawnSync(join(root, 'linux/threeblood-host'), [join(root, 'linux/app.so')], { encoding: 'utf8', timeout: 60000,
     env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: '1', STRESS_FRAMES: '3', STRESS_OUT: png } })
   assert.equal(run.status, 0, run.stderr)

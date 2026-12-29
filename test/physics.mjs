@@ -4,9 +4,28 @@ import {impacts} from "./physics/impacts.mjs"
 import {chromium} from "playwright"
 import assert from 'node:assert/strict'
 import {build,golden,linux} from './physics/build.mjs'
+import {readFileSync} from 'node:fs'
 const bytes=build()
 const module=new WebAssembly.Module(bytes)
+assert.deepEqual(WebAssembly.Module.imports(module),[])
 defaults(module,golden)
+{ const e=new WebAssembly.Instance(module).exports; e.__wasm_call_ctors(); e.callbacks() }
+const mesh=JSON.parse(readFileSync('test/golden/physics/mesh/values.json'))
+for(const [i,key] of ['triangles','convex','height field'].entries()){
+  const e=new WebAssembly.Instance(module).exports
+  e.__wasm_call_ctors()
+  const ptr=e.blood_alloc(64,16)
+  e.cooking(i,ptr,16)
+  const row=new Float32Array(e.memory.buffer,ptr,13)
+  if(i===2){
+    assert.ok(Math.abs(row[6]-1)<=.02,'sphere on a flat 0.5 m height field')
+    continue
+  }
+  assert.deepEqual([...row.slice(0,6)],[...mesh.defaults,...mesh[key].slice(0,3)].map(Number))
+  assert.ok(Math.abs(row[6]-mesh[key][3])<=.02,key+' rest height')
+  assert.deepEqual([...row.slice(7)],[Number(mesh.constructor),...mesh.flags])
+  console.log(key,'rest height',row[6])
+}
 components(module,golden)
 {
   const e=new WebAssembly.Instance(module).exports
@@ -41,7 +60,12 @@ function motion(){
   }
   return history
 }
-impacts(module,golden)
+// Run independent replay checks even when the engines differ on an impact.
+const differences=[]
+try { impacts(module,golden) } catch(err) {
+  if(!(err instanceof assert.AssertionError))throw err
+  differences.push(err.actual)
+}
 const history=motion()
 assert.deepEqual(history,motion())
 const distance=[0,0,0,0], error=[0,0,0,0]
@@ -57,15 +81,15 @@ for(let i=1;i<=250;i++){
 console.log({distance,error})
 const stack=golden.stack2000.map((p,i)=>Math.hypot(...p.map((v,j)=>v-history[2000][16+i*4+j])))
 console.log({stack,awake:history[2000].filter((v,i)=>i>=16 && i%4===3 && !v).length})
-assert.ok(error.every((e,i)=>e<=distance[i]*.01),'motion')
-assert.ok(stack.every(d=>d<=.02),'stack')
+if(!error.every((e,i)=>e<=distance[i]*.01))differences.push({motion:error})
+if(!stack.every(d=>d<=.02))differences.push({stack})
 for(let i=500;i<=2000;i++){
   assert.deepEqual(history[i].subarray(16),history[500].subarray(16))
   for(let j=19;j<276;j+=4) assert.equal(history[i][j],1,`step ${i} body ${(j-3)/4}`)
 }
 
 const expected=Buffer.concat(history.filter(Boolean).map(row=>Buffer.from(row.buffer)))
-for(let run=0;run<2;run++) assert.ok(linux().equals(expected),'native replay differs from Wasm')
+for(let run=0;run<2;run++) assert.ok((await linux()).equals(expected),'native replay differs from Wasm')
 console.log('Linux replay matched twice')
 const chrome=await chromium.launch()
 try {
@@ -90,3 +114,5 @@ try {
   }
   console.log('Chromium replay matched twice')
 } finally {await chrome.close()}
+
+assert.deepEqual(differences,[],'Unity physics limits')

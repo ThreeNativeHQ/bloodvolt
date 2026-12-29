@@ -22,6 +22,7 @@ if [ ! -x "$lower" ]; then
     mv "$lower.$$" "$lower"
 fi
 cd "$1"
+"$root/tools/box3d/build" "$PWD" "$@"
 app=$2
 shift 2
 engine=$(find threeblood src -name "*.blood" ! -name package.blood | sort)

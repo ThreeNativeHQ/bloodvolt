@@ -14,7 +14,7 @@ export function build(){
   } finally {rmSync(work,{recursive:true,force:true})}
 }
 
-export function linux(){
+export async function linux(run){
   const work=mkdtempSync(join(tmpdir(),'ua010-native-'))
   try {
     execFileSync('tools/workspace',[work])
@@ -22,6 +22,7 @@ export function linux(){
     const config=join(work,'workspace.blood')
     writeFileSync(config,readFileSync(config,'utf8').replace('] }',', "app"] }'))
     execFileSync('tools/lower/build',[work,'app','physics_test.root','--release','--emit','cdylib','-o','physics.so'],{stdio:'inherit'})
+    if(run)return await run(work)
     return execFileSync('python3',['-c',`
 import ctypes, sys
 lib=ctypes.CDLL('./physics.so')
