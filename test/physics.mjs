@@ -26,7 +26,7 @@ for(const [i,key] of ['triangles','convex','height field'].entries()){
   assert.deepEqual([...row.slice(7)],[Number(mesh.constructor),...mesh.flags])
   console.log(key,'rest height',row[6])
 }
-components(module,golden)
+components(module,{...golden,...JSON.parse(readFileSync('test/golden/physics/forms/values.json'))})
 {
   const e=new WebAssembly.Instance(module).exports
   e.__wasm_call_ctors()

@@ -57,6 +57,15 @@ Box3D is version 0.1.0 and its author calls it alpha. Pin the commit.
 - Box3D over PhysX: 1.5 times faster in Wasm and plain C, which Blood links directly. PhysX is the engine of Unity, but C++ needs a C++ runtime in the module.
 - Box3D over Rapier: 1.8 times faster in Wasm in this test, and the pile comes to rest closer to Unity.
 
+## Round 3 checks
+
+- [x] The Unity Forms case covers three scalar arguments with and without ForceMode on AddForce, AddRelativeForce, AddTorque and AddRelativeTorque. The original build rejected the integer literals. The new overloads forward to the vector methods. The world and local accumulated forces and torques now match Unity for a 90° rotation.
+- [x] CheckBox now preserves Unity’s layerMask spelling with four arguments and layermask with five. All four arities ran against Unity. MovePosition already takes the sole Vector3 form and the existing move case checks it. The PRD-025 comparison found no missing query forms. RunSimulationStages and BakeMesh accept every argument count. Their flag combinations use i32 masks as documented in api/unity/checked/010.txt. The explicit stage options case reached y = −0.003924 m.
+- [ ] Bounce still exceeds the 0.132534 m limit. Reverted the single experiment. The bridge sampled velocity immediately before the restitution pass, used Box3D hit events above the threshold and moved each affected body by the change in velocity times dt. Step 43 overshot Unity at 0.62221 m versus 0.58318 m. Maximum error dropped from 0.347974 m to 0.274666 m at step 229. Stack error remained 0.015812 m, all 65 bodies slept, and Linux and Chromium each matched Node twice.
+- [ ] Ramp remains open. At step 1 the box already spins at 1.1061 rad/s versus Unity 0.1566 rad/s while sliding. Both material coefficients are 0.6. This does not isolate static friction as the cause, so the anchor is unchanged.
+
+The reverted experiment’s exclusive speed run measured Linux 1.70163 / 2.75899 ms at load 37.26 / 35.66 / 28.60 and Wasm 3.33134 / 5.20288 ms at 36.92 / 35.61 / 28.63 (median / p95). Both pile tops were 9.52769 m. Sleeping p95 was 0.02792 ms, above the limit. Warm allocations and memory growth stayed zero. The paired measurements below still describe the retained solver. AC-1 and AC-2 await the coordinator’s quiet run.
+
 ## Round 2 measurements
 
 Gravity now enters velocity once before solving. With world gravity zero and four substeps, fall error went from 0.36847 m to zero. Slide still missed by 2.71829 m. The callbacks mix friction and restitution by the higher priority combine mode. Box3D exposes one friction coefficient. Approximate static contact from both bodies’ pre-gravity speeds and two friction anchors for aligned box faces. This reduced slide error to 0.00001812 m. The ramp still differs as the box tilts and the contact patch changes. The alignment test cannot reproduce Unity’s individual friction anchors.

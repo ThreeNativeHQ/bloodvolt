@@ -29,6 +29,7 @@ export function components(module,golden){
   assert.equal(surface[31],Number(golden.integration[2]))
   const [constraints]=call('constraints',[])
   golden.constraints.forEach((y,i)=>assert.ok(Math.abs(y-constraints[i])<.01,'constraint '+i+' '+constraints[i]+' vs '+y))
+  compare(call('forms',[])[0],['world','local','mask','stageOptions'])
   const [rag]=call('rag',[])
   compare(rag.slice(18012),['articulationJoint'])
   for(const step of [500,2000])assert.deepEqual([...rag.slice((step-500)*12,(step-500)*12+3)],golden['rag'+step].slice(0,3).map(Number))

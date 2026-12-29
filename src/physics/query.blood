@@ -229,7 +229,10 @@ pub fn Physics.OverlapBoxNonAlloc(center:Vector3,halfExtents:Vector3,mut results
     let hits:Vec<RaycastHit> = []
     physicsQuery(PhysicsShape {c:center,h:halfExtents,q:orientation,box:true},Vector3.zero(),0.0f32,mask,queryTriggerInteraction,true,mut hits,mut results,true)
 }
-pub fn Physics.CheckBox(center:Vector3,halfExtents:Vector3,orientation:Quaternion=Quaternion {w:1.0f32},layermask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+pub fn Physics.CheckBox(center:Vector3,halfExtents:Vector3,orientation:Quaternion=Quaternion {w:1.0f32},layerMask:i32= -5) -> bool {
+    Physics.CheckBox__QueryTriggerInteraction(center,halfExtents,orientation,layerMask,.UseGlobal)
+}
+pub fn Physics.CheckBox__QueryTriggerInteraction(center:Vector3,halfExtents:Vector3,orientation:Quaternion,layermask:i32,queryTriggerInteraction:QueryTriggerInteraction) -> bool {
     physicsCheck(PhysicsShape {c:center,h:halfExtents,q:orientation,box:true},layermask,queryTriggerInteraction)
 }
 pub fn Physics.Linecast__RaycastHit(start:Vector3,end:Vector3,mut hitInfo:RaycastHit,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {

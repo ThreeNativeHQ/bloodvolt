@@ -102,6 +102,9 @@ pub fn Rigidbody.GetPointVelocity(b:Rigidbody,worldPoint:Vector3) -> Vector3 {
 pub fn Rigidbody.GetRelativePointVelocity(b:Rigidbody,relativePoint:Vector3) -> Vector3 {
     b.GetPointVelocity(physicsAdd(b.position(),physicsRot(b.rotation(),relativePoint)))
 }
+pub fn Rigidbody.AddForce__Single_Single_Single(b:Rigidbody,x:f32,y:f32,z:f32,mode:ForceMode=.Force) {
+    b.AddForce(Vector3.new(x,y,z),mode)
+}
 pub fn Rigidbody.AddForce(b:Rigidbody,force:Vector3,mode:ForceMode=.Force) {
     physicsWorld().edit { w =>
         let i=physicsIndex(b.id)
@@ -112,6 +115,9 @@ pub fn Rigidbody.AddForce(b:Rigidbody,force:Vector3,mode:ForceMode=.Force) {
         } else { body.force=physicsAdd(body.force,if mode==.Acceleration { physicsMul(force,body.mass) } else { force }) }
         w.bodies[i]=body
     }
+}
+pub fn Rigidbody.AddTorque__Single_Single_Single(b:Rigidbody,x:f32,y:f32,z:f32,mode:ForceMode=.Force) {
+    b.AddTorque(Vector3.new(x,y,z),mode)
 }
 pub fn Rigidbody.AddTorque(b:Rigidbody,torque:Vector3,mode:ForceMode=.Force) {
     physicsWorld().edit { w =>
@@ -125,7 +131,13 @@ pub fn Rigidbody.AddTorque(b:Rigidbody,torque:Vector3,mode:ForceMode=.Force) {
         w.bodies[i]=body
     }
 }
+pub fn Rigidbody.AddRelativeForce__Single_Single_Single(b:Rigidbody,x:f32,y:f32,z:f32,mode:ForceMode=.Force) {
+    b.AddRelativeForce(Vector3.new(x,y,z),mode)
+}
 pub fn Rigidbody.AddRelativeForce(b:Rigidbody,force:Vector3,mode:ForceMode=.Force) { b.AddForce(physicsRot(b.rotation(),force),mode) }
+pub fn Rigidbody.AddRelativeTorque__Single_Single_Single(b:Rigidbody,x:f32,y:f32,z:f32,mode:ForceMode=.Force) {
+    b.AddRelativeTorque(Vector3.new(x,y,z),mode)
+}
 pub fn Rigidbody.AddRelativeTorque(b:Rigidbody,torque:Vector3,mode:ForceMode=.Force) { b.AddTorque(physicsRot(b.rotation(),torque),mode) }
 pub fn Rigidbody.AddForceAtPosition(b:Rigidbody,force:Vector3,position:Vector3,mode:ForceMode=.Force) {
     b.AddForce(force,mode)
