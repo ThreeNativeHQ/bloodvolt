@@ -21,6 +21,8 @@ fn steps() -> bool { yieldReturn(null) }
 pub fn run(key: u32, dt: f32) -> f32 {
     RuntimeInitializeOnLoadMethod()
     UnityEngine.reset(dt)
+    let bits: u64 = 0x3ff80000u32.to_u64() << 32
+    assert std.f64.from_bits(bits) == 1.5
     let go = GameObject.new("Player")
     let rb = go.AddComponent<Rigidbody>()
     let camera = go.AddComponent<Camera>()
