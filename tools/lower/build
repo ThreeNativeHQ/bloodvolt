@@ -7,9 +7,10 @@ three=$(cd "$root/.tools/threeblood" && pwd -P)
 source=$three/.tools/blood-037eb2aa20363c98c916fedfe5dfd4d4d20b1e56
 blood=${BLOOD:-"$three/.tools/blood"}
 key=$(cat "$root"/tools/lower/*.blood | sha256sum | cut -c1-12)
-lower=$root/.tools/lower-$key
+mkdir -p "$root/.blood"
+lower=$root/.blood/lower-$key
 if [ ! -x "$lower" ]; then
-    # Other checkouts share .tools, so the name holds the source hash and the last step is a rename.
+    # Concurrent builds share this checkout, so the name holds the source hash and the last step is a rename.
     temp=$(mktemp -d)
     trap 'rm -rf "$temp"' EXIT
     mkdir "$temp/lower"
@@ -25,6 +26,7 @@ app=$2
 shift 2
 engine=$(find threeblood src -name "*.blood" ! -name package.blood | sort)
 files=$(find "$app" -name '*.blood' ! -name package.blood | sort)
+node "$root/tools/lower/hierarchy.mjs" > hierarchy.txt
 "$lower" rewrite $engine -- $files >&2
 # The workspace is temporary, so its compiler store is too. In ~/.cache/blood each build leaves 80 MB that no prune counts.
 if "$blood" build --db "$PWD/.store" "$@" > build.log 2>&1; then cat build.log; else

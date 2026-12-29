@@ -41,7 +41,7 @@ graph LR
 
 | Wave | PRD | Needs | Lane | Main files |
 |---|---|---|---|---|
-| 1 | [002 Language layer](docs/PRDs/PRD-002-language.md) | [001](docs/PRDs/done/PRD-001-foundation.md) | Astra medium | `tools/lower/` |
+| 1 | [002 Language layer](docs/PRDs/done/PRD-002-language.md) | [001](docs/PRDs/done/PRD-001-foundation.md) | Astra medium | `tools/lower/` |
 | 1 | [003 Objects and scenes](docs/PRDs/PRD-003-objects.md) | [001](docs/PRDs/done/PRD-001-foundation.md) | Astra medium | `src/core/` |
 | 1 | [005 Math](docs/PRDs/PRD-005-math.md) | [001](docs/PRDs/done/PRD-001-foundation.md) | Sonnet high | `src/math/` |
 | 1 | [018 Speed gate](docs/PRDs/PRD-018-speed.md) | [001](docs/PRDs/done/PRD-001-foundation.md), then 007 | Sonnet high | `rivals/unity/`, `examples/stress/` |
@@ -86,9 +86,9 @@ A person or an AI that knows Unity must be able to write the code from memory.
 | `new Vector3(1, 2, 3)`, `new GameObject("Player")` | `Vector3.new(1, 2, 3)`, `GameObject.new("Player")` |
 | `transform.position += Vector3.up * speed * Time.deltaTime;` | The same without the semicolon. The build step rewrites properties and operators |
 | `var rb = GetComponent<Rigidbody>();` | `let rb = GetComponent<Rigidbody>()` |
-| `class Player : MonoBehaviour { public float speed = 5; void Update() { … } }` | PRD-002 and PRD-003 fix this spelling, as close as Blood allows |
-| `if (Physics.Raycast(ray, out hit, 100))` | PRD-002 fixes the spelling of `out` |
-| `if (target == null)` | PRD-002 fixes it. A destroyed object must compare as null |
+| `class Player : MonoBehaviour { public float speed = 5; void Update() { … } }` | `pub struct Player { component: Component, speed: f32 = 5.0 }` and `fn Player.Update(mut this: Player) { … }` |
+| `if (Physics.Raycast(ray, out hit, 100))` | `if Physics.Raycast(ray, mut hit, 100)` with an initialized hit |
+| `if (target == null)` | `if target == null` uses Object equality for destroyed handles |
 
 3. Inside the library: the namespace is `UnityEngine`. A nested type `A.B` is `A_B`. The property `x` is `x()` and `setX(value)`. An overload that default arguments cannot express is `Member__Type1_Type2`, with the Unity types of the parameters that tell it apart. An operator is `op_Addition` and so on. The build step maps the Unity spelling of a game file to these names.
 4. `Vector3`, `Quaternion`, `Color` and the other Unity structs are value structs with `f32` fields. `Object` and its derived types are `Copy` handles: two variables with one object see the same change.

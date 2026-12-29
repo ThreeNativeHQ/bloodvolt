@@ -1,0 +1,69 @@
+namespace game
+
+pub struct PlayerController { component: Component, character: CharacterController = null }
+const Speed: f32 = 5
+fn PlayerController.Step(mut this: PlayerController, axis: f32, jump: bool, dt: f32) {
+    let motion = Vector3.new(axis * Speed, 0, 0)
+    if jump { motion += Vector3.up * 8 }
+    this.character.Move(motion * dt)
+}
+fn PlayerController.Update(mut this: PlayerController) {
+    this.Step(Input.GetAxis("Horizontal"), Input.GetButtonDown("Jump"), Time.deltaTime)
+}
+
+pub struct Health { component: Component, hp: f32 = 100 }
+fn Health.TakeDamage(mut this: Health, amount: f32) { this.hp -= amount }
+
+pub struct Enemy { component: Component, target: Transform = null, health: Health = null }
+fn Enemy.Step(mut this: Enemy, dt: f32) {
+    if this.health != null && this.health.hp > 0 && this.target != null {
+        transform.position = Vector3.Lerp(transform.position, this.target.position, dt)
+    }
+}
+fn Enemy.Update(mut this: Enemy) { this.Step(Time.deltaTime) }
+
+pub struct Coin { component: Component }
+fn Coin.OnTriggerEnter(this: Coin, other: Collider) {
+    if other.gameObject.name == "Player" { GameManager.instance.AddScore(10) }
+}
+
+pub struct Spawner {
+    component: Component
+    prefab: GameObject = null
+    items: Vec<GameObject> = Vec.new()
+    path: Vec<Vector3> = Vec.new()
+}
+fn Spawner.Spawn(mut this: Spawner, point: Vector3) {
+    this.path.push(point)
+    this.items.push(Instantiate(this.prefab, point, Quaternion.identity))
+}
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+fn Spawner.Total(this: Spawner) -> f32 {
+    let sum: f32 = 0
+    for item in this.items { sum += item.transform.position.x }
+    sum
+}
+
+pub struct Label { text: str }
+pub struct GameManagerStatics { instance: GameManager = null, score: i32 = 0 }
+pub struct GameManager {
+    component: Component
+    title: str = "Score"
+    scoreText: str = ""
+    label: Label = Label { text: "" }
+    last: Option<i32> = .None
+}
+fn GameManager.Awake(mut this: GameManager) { GameManager.instance = this }
+fn GameManager.AddScore(mut this: GameManager, points: i32) {
+    GameManager.score += points
+    this.last = .Some(points)
+    this.scoreText = "${this.title} ${GameManager.score}"
+    this.label = Label { text: this.scoreText }
+}
+
+pub struct FollowCamera { component: Component, target: Transform = null }
+fn FollowCamera.LateUpdate(mut this: FollowCamera) {
+    if this.target != null {
+        transform.position = Vector3.Lerp(transform.position, this.target.position, 0.5)
+    }
+}

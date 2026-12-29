@@ -1,0 +1,63 @@
+namespace game
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {}
+
+pub struct Mover { component: Component, speed: f32 = 5.0, dt: f32 = 0.0 }
+fn Mover.Awake(mut this: Mover) { this.speed += 1 }
+fn Mover.Start(mut this: Mover) { this.speed += 2 }
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+fn Mover.Update(mut this: Mover) {
+    if this.dt != 0 { return }
+    this.dt = Time.deltaTime
+    transform.position += Vector3.up * this.speed * Time.deltaTime
+}
+fn Mover.Body(this: Mover) -> Rigidbody { GetComponent<Rigidbody>() }
+
+fn Inc(mut x: f32, mut y: f32) { x += 1; y = x }
+fn Apply(x: f32, f: f32 -> f32) -> f32 { f(x) }
+fn steps() -> bool { yieldReturn(null) }
+
+@export("run")
+pub fn run(key: u32, dt: f32) -> f32 {
+    RuntimeInitializeOnLoadMethod()
+    UnityEngine.reset(dt)
+    let go = GameObject.new("Player")
+    let rb = go.AddComponent<Rigidbody>()
+    let camera = go.AddComponent<Camera>()
+    let box = go.AddComponent<BoxCollider>()
+    let v = Vector3.new(1, 2, 3)
+    let check = Vector3.new(-1,0,0)
+    check += v
+    assert check.x == 0 && Vector3.up.y == 1
+    rb.transform.position = Vector3.new(0,0,0)
+    rb.transform.position += Quaternion.identity * (v + -Vector3.up) * 2
+    let c: Component = rb
+    let clone = Instantiate(go)
+    let flags = HideFlags.HideInHierarchy | HideFlags.HideInInspector
+    let main: ParticleSystem.MainModule = GameObject.new().AddComponent<ParticleSystem>().main
+    let x: f32 = 2
+    let y: f32 = 0
+    Inc(mut x, mut y)
+    let owner = GameObject.new()
+    let mover: Mover = owner.AddComponent<Mover>()
+    assert mover != null
+    Mover__Awake(mut mover)
+    Mover__Start(mut mover)
+    Mover__Update(mut mover)
+    assert steps()
+    if key == 0 { return rb.transform.position.x }
+    if key == 1 { return if rb.transform.position == Vector3.new(2,2,6) { 1.0 } else { 0.0 } }
+    if key == 2 { return if camera.gameObject.name == "Player" { 1.0 } else { 0.0 } }
+    if key == 3 { return if box.enabled { 1.0 } else { 0.0 } }
+    if key == 4 { return if isType<Rigidbody>(c) && asType<Rigidbody>(c) == go.GetComponent<Rigidbody>() { 1.0 } else { 0.0 } }
+    if key == 5 { return if clone.name == "Player(Clone)" { 1.0 } else { 0.0 } }
+    if key == 6 { return flags.bits.to_f32() }
+    if key == 7 { return main.duration }
+    if key == 8 { return Apply(y, { a => a + x }) }
+    if key == 9 { return Mathf.Max(Mathf.Max(1,2), Mathf.Max(3.0f32,4.0f32)) }
+    if key == 10 { return if mover.Body() == null { 1.0 } else { 0.0 } }
+    if key == 11 { return owner.GetComponent<Mover>().speed }
+    if key == 12 { return mover.transform.position.y }
+    Object.DestroyImmediate(go)
+    if rb == null { 1.0 } else { 0.0 }
+}

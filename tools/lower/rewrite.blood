@@ -50,8 +50,9 @@ priv fn verbatim(t: blood.Surface, id: blood.SurfaceExprId, ty: str) -> Out { Ou
 // a.b.c when a is not a variable, else "".
 fn Work.path(w: Work, t: blood.Surface, id: blood.SurfaceExprId) -> str {
     match t.exprs[id.index()].kind {
-        .Path { name } => if w.find(name) is .Some(_) { "" } else { name.clone() }
+        .Path { name } => if w.find(name) is .Some(_) || ((name == "transform" || name == "gameObject") && w.script() is .Some(_)) { "" } else { name.clone() }
         .Field { base, name } => {
+            if w.staticOwner(t,id) != "" { return "" }
             let above = w.path(t, base)
             if above == "" { "" } else { "$above.$name" }
         }
@@ -116,6 +117,14 @@ priv fn Work.number(w: Work, move out: Out, want: str) -> Out {
 fn Work.fit(w: Work, move out: Out, want: str) -> Out {
     let o = move out
     if want == "" || o.ty == "" || o.ty == want { return o }
+    if o.ty == "null" && w.table.isScript(want) {
+        return Out { pieces: [text("$want { component: UnityEngine.Component { id: 0 } }")], ty: want.clone() }
+    }
+    if want.starts_with("UnityEngine.") && w.table.isScript(o.ty) && w.table.derives("UnityEngine.Component",want) {
+        o.pieces.push(text(".component"))
+        o.ty = "UnityEngine.Component"
+    }
+    if want.starts_with("UnityEngine.") && (w.table.derives(o.ty,want) || (o.ty == "null" && w.table.derives(want,"UnityEngine.Object"))) { return handle(move o,want) }
     if isNumber(want) && (o.ty == "int" || isNumber(o.ty)) { return w.number(move o, want) }
     let inner = option(want)
     if inner != "" {
@@ -338,14 +347,33 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
         }
         .Path { name } => {
             if w.find(name) is .Some(ty) { return Out { pieces: [if from == to { text(name) } else { piece(from, to) }], ty, place: true, plain: true } }
+            if name == "transform" || name == "gameObject" {
+                if w.script() is .Some(receiver) { return w.read(move receiver,name,[text(".$name")]) }
+            }
             if name == "null" { return Out { pieces: [text(".None")], ty: "null" } }
             let known = w.table.values.get_cloned("${w.ns}.$name") ?? functionType(w.fun(name))
             w.reference(from, to, name, known)
         }
         .Field { base, name } => {
             let path = w.path(t, id)
+            let shared = w.staticOwner(t,id)
+            if shared != "" {
+                return Out { pieces: [text("${shared}__get_$name()")], ty: w.table.field("${shared}Statics",name) ?? "" }
+            }
+            let owner = w.table.unity(w.path(t,base))
+            if owner != "" {
+                let key = "$owner.$name"
+                if w.table.funs.get_cloned(key) is .Some(f) {
+                    if f.params.len() == 0 { return Out { pieces: [text("$key()")], ty: f.ret.clone() } }
+                }
+                if w.table.values.get_cloned(key) is .Some(ty) { return Out { pieces: [text(key)], ty } }
+                if w.table.shapes.contains(key) { return Out { pieces: [text(key)], ty: owner } }
+                w.fail(to-name.len,"unknown $key")
+            }
             if w.isNodeValue(path) { return Out { pieces: [piece(from, to), text("()")], ty: "tsl.Node" } }
-            if path != "" {
+            // A static property can start a chain, e.g. Vector3.up.y.
+            let root = if path.starts_with("UnityEngine.") { sub(path,12,path.len) } else { path.clone() }
+            if path != "" && w.table.unity(root.split(".")[0]) == "" {
                 let known = w.table.values.get_cloned(path) ?? w.table.values.get_cloned("${w.ns}.$path") ?? functionType(w.fun(path))
                 // A constant struct: CONFIG.camera.fov.
                 if known == "" { if w.fieldOfConstant(t, base, name) is .Some(ty) { known = ty } }
@@ -354,6 +382,15 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
                 if owner == "" || w.table.method(owner, name) is .None { return w.reference(from, to, path, known) }
             }
             let b = w.emit(t, base, "", false)
+            if w.table.isScript(b.ty) && w.table.owner("UnityEngine.Component",name) != "" {
+                b.pieces.push(text(".component"))
+                b.ty = "UnityEngine.Component"
+            }
+            if b.ty.starts_with("UnityEngine.") && w.table.field(b.ty,name) is .None {
+                let parent = w.table.owner(b.ty,name)
+                if parent == "" { w.fail(to-name.len,"unknown ${b.ty}.$name") }
+                else if parent != b.ty { b = handle(move b,parent) }
+            }
             if want == "three.Background" && name == "background" && b.ty == "three.Object3D" {
                 return w.read(move b, "backgroundValue", [text(".backgroundValue")])
             }
@@ -389,6 +426,18 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             let number = if want == "f64" || want == "f32" { want.clone() } else { "" }
             let l = w.emit(t, lhs, if compares || logic { "" } else { number }, false)
             let r = w.emit(t, rhs, if compares || logic { "" } else { number }, false)
+            if op is .Eq || op is .Ne {
+                if w.table.isScript(l.ty) { l.pieces.push(text(".component")); l.ty = "UnityEngine.Component" }
+                if w.table.isScript(r.ty) { r.pieces.push(text(".component")); r.ty = "UnityEngine.Component" }
+            }
+            if l.ty.starts_with("UnityEngine.") || r.ty.starts_with("UnityEngine.") {
+                let name = match op {
+                    .Add => "Addition", .Sub => "Subtraction", .Mul => "Multiply", .Div => "Division",
+                    .Eq => "Equality", .Ne => "Inequality", .BitOr => "BitwiseOr", .BitAnd => "BitwiseAnd",
+                    _ => ""
+                }
+                if w.operator(name,[l.clone(),r.clone()],hi(t,lhs)) is .Some(result) { return result }
+            }
             if (l.ty == "f64" || l.ty == "f32") && r.ty == "int" { r = w.emit(t, rhs, l.ty, false) }
             else if (r.ty == "f64" || r.ty == "f32") && l.ty == "int" { l = w.emit(t, lhs, r.ty, false) }
             // JavaScript adds, multiplies and divides integers as floats: in a float slot both sides become floats.
@@ -409,13 +458,45 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             let ty = if compares || logic { "bool" } else if l.ty != "int" { l.ty.clone() } else { r.ty.clone() }
             Out { pieces: build(from, to, [Splice { lo: lo(t, lhs), hi: hi(t, lhs), pieces: l.pieces.clone() }, Splice { lo: lo(t, rhs), hi: hi(t, rhs), pieces: r.pieces.clone() }]), ty }
         }
-        .Unary { operand, .. } => {
+        .Unary { operand, op } => {
             let v = w.emit(t, operand, want, false)
+            if op is .Neg && v.ty.starts_with("UnityEngine.") {
+                if w.operator("UnaryNegation",[v.clone()],from) is .Some(result) { return result }
+            }
             w.one(from, to, t, operand, move v)
         }
         .DotCall { recv, member, args, type_args, member_hi } => w.call(t, id, recv, member, member_hi.to_u64(), args, type_args, want, stmt)
-        .Call { callee, args, .. } => {
+        .Call { callee, args, type_args } => {
             let path = w.path(t, callee)
+            if type_args.len() == 1 {
+                let ty = w.table.typeOf(t,type_args[0],w.ns)
+                if path == "GetComponent" && args.len() == 0 {
+                    if w.script() is .Some(receiver) { return w.component(receiver,path,ty,from) }
+                }
+                if (path == "isType" || path == "asType") && args.len() == 1 {
+                    let code = w.table.componentIds.get_cloned(ty) ?? ""
+                    if code == "" { w.fail(from,"$path<$ty> needs a component"); return verbatim(t,id,"") }
+                    let v = w.value(t,args[0].value,"UnityEngine.Component")
+                    if path == "isType" {
+                        v.pieces.push(text(".isType($code)"))
+                        return Out { pieces: v.pieces, ty: "bool" }
+                    }
+                    let tmp = w.fresh("cast")
+                    let pieces = joined([text("{ let $tmp = ")],v.pieces)
+                    pieces.push(text("; $ty { id: if $tmp.isType($code) { $tmp.id } else { 0 } } }"))
+                    return Out { pieces, ty }
+                }
+            }
+            if path == "Instantiate" && args.len() > 0 {
+                let ty = w.emit(t,args[0].value,"",false).ty
+                let result = w.unityCall(t,Out { pieces: Vec.new(), ty: "UnityEngine.Object" },path,args,from)
+                return handle(move result,ty)
+            }
+            if w.fun(path) is .None {
+                if w.table.funs.get_cloned("UnityEngine.$path") is .Some(f) {
+                    return w.finish([text("UnityEngine.$path")],t,hi(t,callee),to,f,0,args,stmt)
+                }
+            }
             // Blood puts the synthetic callee after the bound in a..=b. Only b has source text.
             if path == "std.iter.inclusive_bound" && lo(t, callee) == to && args.len() == 1 {
                 return w.emit(t, args[0].value, want, false)
@@ -436,6 +517,9 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             let path = w.path(t, name)
             let ty = if path == "" || path == "." { want.clone() } else { w.table.resolve(path, w.ns) }
             let parts: Vec<Splice> = Vec.new()
+            if ty.starts_with("UnityEngine.") && path != ty && path != "." {
+                parts.push(Splice { lo: lo(t,name), hi: hi(t,name), pieces: [text(ty)] })
+            }
             for f in fields {
                 let expected = w.table.field(ty, f.name) ?? ""
                 let v = w.value(t, f.value, expected)
@@ -578,6 +662,17 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             w.bindPattern(t, pat, each)
             let b = w.emit(t, body, "", true)
             w.vars.truncate(kept)
+            if s.ty.ends_with("List") && w.table.has(s.ty,"at") && end is .None {
+                if t.pats[pat.index()].kind is .Name { path } {
+                    let list = w.fresh("list")
+                    let index = w.fresh("index")
+                    let pieces = joined([text("{ let $list = ")],s.pieces)
+                    pieces.push(text("; for $index: u64 in 0..$list.len() { let $path = $list.at($index); "))
+                    append(mut pieces,b.pieces)
+                    pieces.push(text(" } }"))
+                    return Out { pieces, ty: "()" }
+                }
+            }
             parts.push(Splice { lo: lo(t, body), hi: hi(t, body), pieces: b.pieces.clone() })
             Out { pieces: build(from, to, parts), ty: "()" }
         }
@@ -754,8 +849,46 @@ fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: bl
     if sign.contains("(") { sign = std.text.trim(std.text.replace(sign, "(", "")) }
     match t.exprs[place.index()].kind {
         .Field { base, name } if w.path(t, place) == "" => {
+            let shared = w.staticOwner(t,place)
+            if shared != "" {
+                let ty = w.table.field("${shared}Statics",name) ?? ""
+                let v = w.value(t,right,ty)
+                let op = if compound { "${shared}__get_$name() $sign " } else { "" }
+                let pieces = joined([text("${shared}__set_$name($op")],v.pieces)
+                pieces.push(text(")"))
+                return Out { pieces, ty: "()" }
+            }
             let b = w.emit(t, base, "", false)
+            if w.table.isScript(b.ty) && w.table.owner("UnityEngine.Component","set${capital(name)}") != "" {
+                b.pieces.push(text(".component"))
+                b.ty = "UnityEngine.Component"
+            }
             let o = w.open(move b, name)
+            if o.ty.starts_with("UnityEngine.") {
+                if w.table.field(o.ty,name) is .Some(_) {
+                    if !o.place { w.fail(hi(t,place)-name.len,"cannot write ${o.ty}.$name through a value property") }
+                } else {
+                    let setter = "set${capital(name)}"
+                    let parent = w.table.owner(o.ty,setter)
+                    if parent == "" { w.fail(hi(t,place)-name.len,"cannot set ${o.ty}.$name"); return verbatim(t,id,"()") }
+                    if parent != o.ty { o = handle(move o,parent) }
+                    if compound {
+                        let temp = w.fresh("receiver")
+                        let getter = w.read(Out { pieces: [text(temp)], ty: parent.clone() },name,[text(".$name")])
+                        if getter.ty.starts_with("UnityEngine.") {
+                            let op = compoundName(sign)
+                            let v = w.emit(t,right,"",false)
+                            if w.operator(op,[move getter,move v],hi(t,place)) is .Some(result) {
+                                let pieces = joined([text("{ let $temp = ")],o.pieces)
+                                pieces.push(text("; $temp.$setter("))
+                                append(mut pieces,result.pieces)
+                                pieces.push(text(") }"))
+                                return Out { pieces, ty: "()" }
+                            }
+                        }
+                    }
+                }
+            }
             if w.table.field(o.ty, name) is .None {
                 let setter = "set${capital(name)}"
                 if w.table.method(o.ty, setter) is .Some(f) {
@@ -803,6 +936,12 @@ fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: bl
         }
         _ => {
             let p = w.emit(t, place, "", false)
+            if compound && p.ty.starts_with("UnityEngine.") {
+                let r = w.emit(t,right,"",false)
+                if w.operator(compoundName(sign),[p.clone(),move r],hi(t,place)) is .Some(result) {
+                    return Out { pieces: joined(joined(p.pieces,[text(" = ")]),result.pieces), ty: "()" }
+                }
+            }
             let v = w.value(t, right, p.ty)
             Out { pieces: build(from, to, [Splice { lo: lo(t, right), hi: hi(t, right), pieces: v.pieces.clone() }]), ty: "()" }
         }
@@ -932,6 +1071,10 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
     let from = lo(t, id)
     let to = hi(t, id)
     let path = w.path(t, recv)
+    let unity = w.table.unity(path)
+    if unity != "" && !member.contains("__") {
+        return w.unityCall(t,Out { pieces: Vec.new(), ty: unity },member,args,end-member.len)
+    }
     if path != "" && w.constant(t, recv) == "" {
         // three.SkeletonUtils.clone is three.SkeletonUtils.duplicate in Blood, as for handles.
         if member == "clone" {
@@ -973,6 +1116,17 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
         return w.finish([piece(from, end)], t, end, to, f, 0, args, stmt)
     }
     let inner = w.emit(t, recv, "", false)
+    if w.table.isScript(inner.ty) && member == "GetComponent" {
+        inner.pieces.push(text(".component"))
+        inner.ty = "UnityEngine.Component"
+    }
+    if inner.ty.starts_with("UnityEngine.") {
+        if (member == "GetComponent" || member == "AddComponent") && types.len() == 1 && args.len() == 0 {
+            let ty = w.table.typeOf(t,types[0],w.ns)
+            return w.component(inner,member,ty,end-member.len)
+        }
+        return w.unityCall(t,inner,member,args,end-member.len)
+    }
     if inner.ty == "" && path != "" { inner.ty = w.constant(t, recv) }
     if inner.ty == "Vec<>" && member == "push" && args.len() == 1 {
         // The first push gives an empty list its type.

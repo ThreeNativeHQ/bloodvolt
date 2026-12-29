@@ -1,0 +1,141 @@
+// A script reference is a Copy handle. Reacquire the field address after any
+// operation that can grow a column. Only the column owns the stored values.
+namespace lower
+
+fn Table.isScript(d: Table, ty: str) -> bool {
+    for script in d.scripts { if script == ty { return true } }
+    false
+}
+
+fn Table.owns(d: Table, ty: str) -> bool {
+    if ty == "str" || ty.starts_with("Vec<") || ty.starts_with("Option<") { return true }
+    if d.isScript(ty) { return false }
+    let shape = d.shapes.get_cloned(ty) ?? return false
+    for field in shape.fields { if d.owns(field.ty) { return true } }
+    false
+}
+
+fn Table.scriptAccessors(mut d: Table) {
+    for ty in d.scripts {
+        let row = d.shapes.get_cloned(ty) ?? continue
+        let receiver = Param { name: "instance", ty: ty.clone() }
+        let shape = Shape { fields: Vec.new() }
+        for field in row.fields {
+            if field.name == "component" { shape.fields.push(field.clone()); continue }
+            let ret = field.ty.clone()
+            let elem = element(ret)
+            if elem != "" {
+                ret = "${ty}__${field.name}List"
+                d.items.insert(ret.clone(),elem.clone())
+                let index = Param { name: "index", ty: "u64" }
+                d.funs.insert("$ret.at", Fun { params: [receiver.clone(),index.clone()], ret: elem.clone(), generics: Vec.new() })
+                d.funs.insert("$ret.setAt", Fun { params: [receiver.clone(),index,Param { name: "value", ty: elem }], ret: "()", generics: Vec.new() })
+            }
+            d.funs.insert("$ty.${field.name}", Fun { params: [receiver.clone()], ret, generics: Vec.new() })
+            d.funs.insert("$ty.set${capital(field.name)}", Fun { params: [receiver.clone(),field.clone()], ret: "()", generics: Vec.new() })
+        }
+        if d.method(ty,"OnTriggerEnter") is .Some(f) { d.funs.insert("${ty}__OnTriggerEnter",move f) }
+        d.shapes.insert("${ty}__Row",move row)
+        d.shapes.insert(ty.clone(),move shape)
+    }
+}
+
+fn Table.registration(d: Table, ty: str) -> str {
+    let code = d.componentIds.get_cloned(ty) ?? "0"
+    let row = d.shapes.get_cloned("${ty}__Row") ?? return ""
+    let hooks = ""
+    let refs = ""
+    let offset = "0u64"
+    for field in row.fields {
+        if field.name == "component" { continue }
+        if d.owns(field.ty) { hooks = ", .Some(${ty}__drop), .Some(${ty}__clone)" }
+        if d.isScript(field.ty) || d.derives(field.ty,"UnityEngine.Object") {
+            refs.push("UnityEngine.registerReference($code, $offset); ")
+        }
+        offset = "${ty}__after_${field.name}()"
+    }
+    "UnityEngine.registerComponent($code, ${ty}__stride()$hooks); $refs"
+}
+
+// Keep the list in its column. Arguments are evaluated before borrowing it,
+// so even a push that instantiates a prefab can safely move the column.
+fn listSource(name: str, key: str, elem: str, offset: str) -> str {
+    let view = "${name}__${key}List"
+    let addr = "UnityEngine.componentData(list.component) + $offset"
+    let edit = "std.web.Ref.from_id<Vec<$elem>>($addr).edit"
+    let src = "@derive(Copy) pub struct $view { component: UnityEngine.Component }\n"
+    src.push("pub fn $name.$key(instance: $name) -> $view { $view { component: instance.component } }\n")
+    src.push("pub fn $view.len(list: $view) -> u64 { $edit { v => v.len() } }\n")
+    src.push("pub fn $view.at(list: $view, index: u64) -> $elem { $edit { v => v[index].clone() } }\n")
+    src.push("pub fn $view.setAt(list: $view, index: u64, value: $elem) { $edit { v => v[index] = value.clone() } }\n")
+    src.push("pub fn $view.push(list: $view, value: $elem) { $edit { v => v.push(value.clone()) } }\n")
+    src
+}
+
+fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
+    let row = "${ty}__Row"
+    let shape = d.shapes.get_cloned(row) ?? return ""
+    let src = "\nnamespace $ns\n@derive(Copy) pub struct $name { component: UnityEngine.Component }\n"
+    let init = "pub fn ${name}__AddComponent(c: UnityEngine.Component) -> $ty { let defaults = $row { component: c }; "
+    let release = ""
+    let duplicate = ""
+    src.push("pub fn ${name}__GetComponent(c: UnityEngine.Component) -> $ty { $ty { component: c } }\n")
+    let offset = "0u64"
+    for field in shape.fields {
+        let key = field.name.clone()
+        if key == "component" { continue }
+        let ft = field.ty.clone()
+        let addr = "UnityEngine.componentData(instance.component) + $offset"
+        let get = "std.web.load<$ft>($addr)"
+        let set = "std.web.store<$ft>($addr, value)"
+        if d.owns(ft) {
+            get = "std.web.Ref.from_id<$ft>($addr).edit { v => v.clone() }"
+            set = "let old = std.web.load<$ft>($addr); std.web.store<$ft>($addr, value.clone())"
+            release.push("let old_$key = std.web.load<$ft>(ptr + $offset); ")
+            duplicate.push("let copy_$key = std.web.Ref.from_id<$ft>(a + $offset).edit { v => v.clone() }; std.web.store<$ft>(b + $offset, move copy_$key); ")
+        } else {
+            duplicate.push("std.web.store<$ft>(b + $offset, std.web.load<$ft>(a + $offset)); ")
+        }
+        let elem = element(ft)
+        if elem != "" { src.push(listSource(name,key,elem,offset)) }
+        else { src.push("pub fn $name.$key(instance: $ty) -> $ft { $get }\n") }
+        src.push("pub fn $name.set${capital(key)}(instance: $ty, value: $ft) { $set }\n")
+        init.push("std.web.store<$ft>(UnityEngine.componentData(c) + $offset, move defaults.$key); ")
+        src.push("pub fn ${name}__after_$key() -> u64 { $offset + (std.mem.size_of<$ft>() + 7) / 8 * 8 }\n")
+        offset = "${name}__after_$key()"
+    }
+    if release != "" {
+        src.push("pub fn ${name}__drop(ptr: u64) { $release }\n")
+        src.push("pub fn ${name}__clone(a: u64,b: u64) { $duplicate }\n")
+    }
+    if offset == "0u64" { offset = "8u64" }
+    src.push("pub fn ${name}__stride() -> u64 { $offset }\n")
+    src.push("$init $ty { component: c } }\n")
+    src
+}
+
+// FooStatics supplies defaults for Foo.field. The slot holds one table per
+// player, with one persistent Ref for each script that has shared state.
+fn Table.staticSource(d: Table, ty: str, name: str, index: u64) -> str {
+    let group = "${ty}Statics"
+    let shape = d.shapes.get_cloned(group) ?? return ""
+    let slot = "UnityEngine.stateRoot(2) + $index * 8"
+    let src = "pub fn ${name}__initStatics() { let refId = std.web.Ref.new($group {}).id(); std.web.store<u64>($slot, refId) }\n"
+    let edit = "std.web.Ref.from_id<$group>(std.web.load<u64>($slot)).edit"
+    for field in shape.fields {
+        let key = field.name.clone()
+        src.push("pub fn ${name}__get_$key() -> ${field.ty} { $edit { state => state.$key.clone() } }\n")
+        src.push("pub fn ${name}__set_$key(value: ${field.ty}) { $edit { state => state.$key = value.clone() } }\n")
+    }
+    src
+}
+
+fn Work.staticOwner(w: Work, t: blood.Surface, id: blood.SurfaceExprId) -> str {
+    if t.exprs[id.index()].kind is .Field { base, name } {
+        if t.exprs[base.index()].kind is .Path { name: owner } {
+            let ty = "${w.ns}.$owner"
+            if w.table.isScript(ty) && w.table.field("${ty}Statics",name) is .Some(_) { return ty }
+        }
+    }
+    ""
+}

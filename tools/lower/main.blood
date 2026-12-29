@@ -27,15 +27,32 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
         if app { files.push((args[i].clone(), move src)) }
     }
     let table = Table {}
+    let hierarchy = std.sys.Fs.read_text("hierarchy.txt") catch { _ => "" }
+    let next: u64 = 16
+    for line in hierarchy.split("\n") {
+        let row = line.split(" ")
+        if row.len() != 3 { continue }
+        table.parents.insert(row[0].clone(), row[1].clone())
+        if row[2] != "0" {
+            table.componentIds.insert(row[0].clone(), row[2].clone())
+            if row[2] != "1" { next += 1 }
+        }
+    }
     for t in trees { table.learnNames(t) }
     for i: u64 in 0..trees.len() { table.learn(trees[i], i < first) }
+    for script in table.scripts {
+        table.componentIds.insert(script.clone(), "$next")
+        next += 1
+    }
+    table.scriptAccessors()
     let failed = false
     let work = Work { table: move table, src: "", vars: Vec.new(), errors: Vec.new() }
     for n: u64 in 0..files.len() {
         let (path, src) = files[n].clone()
         work.src = src.clone()
         work.names = 0
-        let pieces = lowerFile(mut work, trees[first+n], src.len)
+        let raw = lowerFile(mut work, trees[first+n], src.len)
+        let pieces = work.qualify(trees[first+n], raw)
         for (at, message) in work.errors {
             let (line, column) = position(src, at)
             std.sys.Stdio.write_out("[lower] rejected: $message at $path:$line:$column\n --> $path:$line:$column\n  |\n$line | ${lineAt(src, line)}\n")?
@@ -62,7 +79,19 @@ priv fn lowerFile(mut w: Work, t: blood.Surface, end: u64) -> Vec<Piece> {
         for i: u64 in 0..count {
             let item = if list == 0 { t.items[i] } else { t.members[i] }
             w.ns = itemNs(t, item)
+            if item.kind is .Struct { .. } && w.table.isScript("${w.ns}.${item.name}") {
+                let end = item.name_span.hi.to_u64()
+                parts.push(Splice { lo: end, hi: end, pieces: [text("__Row")] })
+            }
             w.vars.clear()
+            if item.kind is .Struct { fields } {
+                for field in fields {
+                    let .Some(id) = field.default else { continue }
+                    let ty = w.table.typeOf(t,field.ty,w.ns)
+                    let value = w.value(t,id,ty)
+                    parts.push(Splice { lo: lo(t,id), hi: hi(t,id), pieces: move value.pieces })
+                }
+            }
             let body: Option<blood.SurfaceExprId> = .None
             w.ret = "()"
             if item.kind is .Fn { body: at, .. } {
@@ -82,6 +111,19 @@ priv fn lowerFile(mut w: Work, t: blood.Surface, end: u64) -> Vec<Piece> {
             let want = w.ret.clone()
             let out = w.emit(t, id, want, want == "()")
             if want != "()" { out = w.fit(move out, want) }
+            if item.name == "RuntimeInitializeOnLoadMethod" && w.table.scripts.len() > 0 {
+                let init = "{ "
+                let statics = ""
+                for script in w.table.scripts {
+                    init.push(w.table.registration(script))
+                    if w.table.shapes.contains("${script}Statics") { statics.push("${script}__initStatics(); ") }
+                }
+                if statics != "" {
+                    init.push("if UnityEngine.stateRoot(2) == 0 { UnityEngine.setStateRoot(2, std.web.cells<u64>(${w.table.scripts.len()})); $statics }; ")
+                }
+                out.pieces = joined([text(init)], out.pieces)
+                out.pieces.push(text(" }"))
+            }
             parts.push(Splice { lo: span.lo.to_u64(), hi: span.hi.to_u64(), pieces: out.pieces.clone() })
         }
     }
@@ -90,6 +132,22 @@ priv fn lowerFile(mut w: Work, t: blood.Surface, end: u64) -> Vec<Piece> {
     let out = build(0, end, parts)
     for item in t.items {
         let ns = itemNs(t, item)
+        if item.kind is .Struct { .. } {
+            let ty = "$ns.${item.name}"
+            for index: u64 in 0..w.table.scripts.len() {
+                if ty != w.table.scripts[index] { continue }
+                out.push(text(w.table.scriptSource(ty,ns,item.name)))
+                out.push(text(w.table.staticSource(ty,item.name,index)))
+                if w.table.has(ty,"OnTriggerEnter") {
+                    out.push(text("pub fn ${item.name}__OnTriggerEnter(mut instance: $ty, other: UnityEngine.Collider) { instance.OnTriggerEnter(other) }\n"))
+                }
+                for event in ["Awake", "OnEnable", "Start", "FixedUpdate", "Update", "LateUpdate", "OnDisable", "OnDestroy"] {
+                    if w.table.has(ty, event) {
+                        out.push(text("\nnamespace $ns\npub fn ${item.name}__${event}(mut instance: $ty) { instance.$event() }\n"))
+                    }
+                }
+            }
+        }
         if w.table.listeners.contains(fullName(w.table, ns, item.name)) {
             out.push(text("\nnamespace $ns\nfn ${item.name}__listener() -> fn(three.Event) -> () { ${item.name} }\n"))
         }
@@ -174,6 +232,8 @@ priv fn report(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.s
     let raw = std.sys.Stdio.read_all_bytes(16777216)?
     let lines = raw.to_str()?.split("\n")
     let source = ""
+    let generated: u64 = 0
+    let original: u64 = 0
     for i: u64 in 0..lines.len() {
         let line = lines[i].clone()
         for k: u64 in 1..args.len() {
@@ -192,7 +252,9 @@ priv fn report(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.s
                 let c = b+1
                 while c < line.len && std.text.is_ascii_digit(line.byte(c)) { c += 1 }
                 if b == a || c <= b+1 { break }
-                let (l, m) = mapped(map, std.text.parse_u64(line[a..b]) ?? 1, std.text.parse_u64(line[b+1..c]) ?? 1)
+                generated = std.text.parse_u64(line[a..b]) ?? 1
+                let (l, m) = mapped(map, generated, std.text.parse_u64(line[b+1..c]) ?? 1)
+                original = l
                 out.push(line[from..a])
                 out.push("$l:$m")
                 from = c
@@ -206,6 +268,7 @@ priv fn report(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.s
         let bar = line.find(" | ") ?? 0
         if bar != 0 && source != "" {
             let number = std.text.parse_u64(std.text.trim(line[0..bar])) ?? 0
+            if number == generated { number = original }
             if number != 0 { line = "$number | ${lineAt(source, number)}" }
         }
         std.sys.Stdio.write_out(line)?

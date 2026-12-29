@@ -1,0 +1,14 @@
+{
+"jump":4,
+"defaults":true,
+"hp":90,
+"chase":0.625,
+"follow":0.3125,
+"score":11,
+"text":true,
+"last":10,
+"count":2,
+"first":3,
+"path":7,
+"total":10
+}

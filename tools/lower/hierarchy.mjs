@@ -1,0 +1,21 @@
+// Keep the component numbers independent of which subset of the API is built.
+import { readFileSync } from 'node:fs'
+const api = JSON.parse(readFileSync(new URL('../../api/unity/api.json', import.meta.url)))
+const parents = new Map(api.filter(t => /^UnityEngine\.\w+$/.test(t.name) && t.kind === 'class')
+  .map(t => [t.name.slice(12), t.base]))
+function derives(type, base) {
+  const seen = new Set()
+  while (type && !seen.has(type)) {
+    if (type === base) return true
+    seen.add(type)
+    type = parents.get(type)
+  }
+  return false
+}
+let next = 16
+for (const type of [...parents.keys()].sort()) {
+  if (type === 'Object' || !derives(type, 'Object')) continue
+  const id = type === 'Transform' ? 1 : derives(type, 'Component') ? next++ : 0
+  // One string: with FORCE_COLOR, console.log puts color codes around a number.
+  console.log(`UnityEngine.${type} UnityEngine.${parents.get(type)} ${id}`)
+}

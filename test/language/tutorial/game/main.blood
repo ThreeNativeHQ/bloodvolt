@@ -1,0 +1,58 @@
+namespace game
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {}
+
+@export("run")
+pub fn run(key: u32) -> f32 {
+    RuntimeInitializeOnLoadMethod()
+    UnityEngine.reset(0.0)
+    let player = GameObject.new("Player")
+    let controller = player.AddComponent<PlayerController>()
+    controller.character = player.AddComponent<CharacterController>()
+    controller.Step(1, true, 0.5)
+    let enemy = GameObject.new().AddComponent<Enemy>()
+    let defaults = enemy.target == null && enemy.health == null
+    enemy.target = player.transform
+    enemy.health = enemy.gameObject.AddComponent<Health>()
+    enemy.GetComponent<Health>().TakeDamage(10)
+    enemy.Step(0.25)
+    let camera = GameObject.new().AddComponent<FollowCamera>()
+    camera.target = enemy.transform
+    FollowCamera__LateUpdate(mut camera)
+    let manager = GameObject.new().AddComponent<GameManager>()
+    GameManager__Awake(mut manager)
+    GameManager.score = 0
+    GameManager.score += 1
+    manager.title = "Coins"
+    let coin = GameObject.new().AddComponent<Coin>()
+    Coin__OnTriggerEnter(mut coin, controller.character)
+    let spawner = GameObject.new().AddComponent<Spawner>()
+    spawner.prefab = GameObject.new("Gem")
+    spawner.Spawn(Vector3.new(3,0,0))
+    spawner.Spawn(Vector3.new(7,0,0))
+    UnityEngine.cloneAndRelease(spawner)
+    UnityEngine.cloneAndRelease(manager)
+    let alias = spawner.gameObject.GetComponent<Spawner>()
+    alias.path[0] = Vector3.new(11,0,0)
+    assert spawner.path[0].x == 11
+    PlayerController__Update(mut controller)
+    Enemy__Update(mut enemy)
+    let result = match key {
+        0 => player.transform.position.y
+        1 => if defaults { 1.0f32 } else { 0.0f32 }
+        2 => enemy.health.hp
+        3 => enemy.transform.position.x
+        4 => camera.transform.position.x
+        5 => GameManager.score.to_f32()
+        6 => if manager.label.text == "Coins 11" { 1.0f32 } else { 0.0f32 }
+        7 => (manager.last ?? 0).to_f32()
+        8 => spawner.items.len().to_f32()
+        9 => spawner.items[0].transform.position.x
+        10 => spawner.path[1].x
+        _ => spawner.Total()
+    }
+    Object.DestroyImmediate(spawner.gameObject)
+    Object.DestroyImmediate(manager.gameObject)
+    assert UnityEngine.released() == 2
+    result
+}
