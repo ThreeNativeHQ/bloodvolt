@@ -1,0 +1,199 @@
+namespace forms
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {}
+
+pub struct Probe { component: Component, count:i32=0, total:i32=0 }
+pub struct Part { component: Component }
+// Its List fields stand where Unity takes an array.
+pub struct Cloud { component: Component, points: Vec<Vector3>=[], moved: Vec<Vector3>=[], turns: Vec<Quaternion>=[] }
+fn Cloud.Move(mut this:Cloud, t:Transform) {
+    this.points.Add(Vector3.new(1, 2, 3))
+    this.points.Add(Vector3.new(-4, 0, 1))
+    this.moved.Add(Vector3.zero)
+    this.moved.Add(Vector3.zero)
+    this.turns.Add(Quaternion.identity)
+    this.turns.Add(Quaternion.Euler(0, 30, 0))
+    t.TransformPoints(this.points, this.moved)
+    t.InverseTransformDirections(this.points)
+}
+
+// The values go to memory as f64, in the order of the groups in test/forms/unity/Forms.cs.
+@derive(Copy) struct Sink { ptr:u64, n:u64 }
+fn put(mut s:Sink,value:f32) { std.web.store<f64>(s.ptr+s.n*8,value.to_f64()); s.n+=1 }
+fn flag(mut s:Sink,value:bool) { put(mut s,if value { 1.0f32 } else { 0.0f32 }) }
+fn v3(mut s:Sink,v:Vector3) { put(mut s,v.x); put(mut s,v.y); put(mut s,v.z) }
+fn q4(mut s:Sink,q:Quaternion) { put(mut s,q.x); put(mut s,q.y); put(mut s,q.z); put(mut s,q.w) }
+
+fn tick() { UnityEngine.scriptFrame(0.016f32) }
+fn hit(c:Component,value:u64) { let p = c.GetComponent<Probe>(); p.count += 1; p.total += value.to_i64().to_i32() }
+
+fn node(name:str,position:Vector3,euler:Vector3,parent:Transform) -> GameObject {
+    let go = GameObject.new(name)
+    if parent != null { go.transform.SetParent(parent, false) }
+    go.transform.localPosition = position
+    go.transform.localEulerAngles = euler
+    go
+}
+fn place(mut s:Sink,g:GameObject) {
+    v3(mut s,g.transform.localPosition); v3(mut s,g.transform.position); v3(mut s,g.transform.localScale); v3(mut s,g.transform.eulerAngles)
+}
+fn lines() -> u64 { UnityEngine.stateRoot(25) }
+fn hear(kind:LogType,message:str) {
+    let name=match kind { .Error => "Error", .Assert => "Assert", .Warning => "Warning", .Log => "Log", .Exception => "Exception" }
+    std.web.Ref.from_id<str>(lines()).edit { t => t.push("$name $message\n") }
+}
+
+@export("run") pub fn run() -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    let s=Sink { ptr:std.web.cells<f64>(4096), n:0 }
+    let root = node("Root", Vector3.new(1, 2, 3), Vector3.new(20, 35, 10), null)
+    root.transform.localScale = Vector3.new(2, 2, 2)
+    let child = node("Child", Vector3.new(0.5, -1, 2), Vector3.new(5, 50, -15), root.transform)
+    let other = node("Other", Vector3.new(-3, 1, 4), Vector3.new(30, 60, 45), null)
+    let t = child.transform
+    let u = other.transform
+
+    // Integer literals go where Unity takes a float.
+    t.Rotate(0, 90, 0); q4(mut s,t.rotation)
+    t.Rotate(10, 20, 30, Space.World); q4(mut s,t.rotation)
+    t.Rotate(Vector3.new(0, 1, 1), 45); q4(mut s,t.rotation)
+    t.Rotate(Vector3.new(1, 1, 0), 30, Space.World); q4(mut s,t.rotation)
+    t.Rotate(Vector3.new(5, -15, 25), Space.World); q4(mut s,t.rotation)
+    t.Rotate(1.5, -90, 0); q4(mut s,t.rotation)
+    t.Rotate(Vector3.up, -30, Space.Self); q4(mut s,t.rotation)
+
+    t.Translate(1, 0, 0); v3(mut s,t.position)
+    t.Translate(0, 1, 0, Space.World); v3(mut s,t.position)
+    t.Translate(Vector3.new(0, 0, 1), u); v3(mut s,t.position)
+    t.Translate(1, 2, 3, u); v3(mut s,t.position)
+    t.Translate(Vector3.new(1, 1, 1), null); v3(mut s,t.position)
+
+    t.LookAt(u); q4(mut s,t.rotation)
+    t.LookAt(u, Vector3.right); q4(mut s,t.rotation)
+    t.LookAt(Vector3.new(3, 4, 5), Vector3.forward); q4(mut s,t.rotation)
+
+    v3(mut s,t.TransformPoint(1, 2, 3)); v3(mut s,t.InverseTransformPoint(1, 2, 3)); v3(mut s,t.TransformVector(1, 2, 3))
+    v3(mut s,t.InverseTransformVector(1, 2, 3)); v3(mut s,t.TransformDirection(1, 2, 3)); v3(mut s,t.InverseTransformDirection(1, 2, 3))
+
+    t.SetParent(u)
+    flag(mut s,t.parent == u); v3(mut s,t.position); v3(mut s,t.localPosition); q4(mut s,t.localRotation)
+
+    let source = node("Source", Vector3.new(1, 1, 1), Vector3.new(0, 45, 0), u)
+    source.transform.localScale = Vector3.new(1, 2, 1)
+    let a = Object.Instantiate(source, root.transform)
+    place(mut s,a)
+    let b = Object.Instantiate(source, root.transform, true)
+    place(mut s,b)
+    let c = Object.Instantiate(source, root.transform, false)
+    place(mut s,c)
+    let tree = SceneManagement.SceneManager.CreateScene("Forms")
+    let d = Instantiate(source, tree)
+    place(mut s,d)
+    flag(mut s,a.name == "Source(Clone)"); flag(mut s,d.name == "Source(Clone)"); flag(mut s,d.scene == tree)
+
+    let ops = [
+        Object.InstantiateAsync(source, root.transform),
+        Object.InstantiateAsync(source, Vector3.new(1, 0, 0), Quaternion.Euler(0, 10, 0)),
+        Object.InstantiateAsync(source, root.transform, Vector3.new(2, 0, 0), Quaternion.Euler(0, 20, 0)),
+        Object.InstantiateAsync(source, 2, root.transform),
+        Object.InstantiateAsync(source, 2, Vector3.new(3, 0, 0), Quaternion.Euler(0, 30, 0)),
+        Object.InstantiateAsync(source, 3, [Vector3.new(4, 0, 0), Vector3.new(5, 0, 0)], [Quaternion.identity, Quaternion.Euler(0, 40, 0)]),
+        Object.InstantiateAsync(source, 2, root.transform, Vector3.new(6, 0, 0), Quaternion.Euler(0, 50, 0)),
+        Object.InstantiateAsync(source, 2, root.transform, [Vector3.new(7, 0, 0), Vector3.new(8, 0, 0)], [Quaternion.identity, Quaternion.Euler(0, 60, 0)]),
+    ]
+    for i:u64 in 0..3 { tick() }
+    for op in ops {
+        assert op.isDone
+        for made in op.Result { let g=GameObject { id:made.id }; v3(mut s,g.transform.position); v3(mut s,g.transform.eulerAngles) }
+    }
+
+    let holder = GameObject.new("Holder")
+    holder.tag = "Player"
+    let inner = GameObject.new("Inner")
+    inner.transform.SetParent(holder.transform)
+    let part = inner.AddComponent<Part>()
+    let none:Part = null
+    let list:Vec<Part> = [none, none]
+    let parts:Vec<Component> = []
+    let found:Vec<GameObject> = []
+    holder.GetComponentsInChildren<Part>(true, list); put(mut s,list.len().to_i64().to_f32())
+    holder.GetComponentsInChildren<Part>(list); put(mut s,list.len().to_i64().to_f32())
+    inner.GetComponentsInParent<Part>(true, list); put(mut s,list.len().to_i64().to_f32())
+    inner.GetComponents<Part>(list); put(mut s,list.len().to_i64().to_f32())
+    holder.GetComponents(1, parts); put(mut s,parts.len().to_i64().to_f32())
+    GameObject.FindGameObjectsWithTag("Player", found); put(mut s,found.len().to_i64().to_f32())
+    inner.SetActive(false)
+    flag(mut s,holder.GetComponentInChildren<Part>() == null)
+    flag(mut s,holder.GetComponentInChildren<Part>(true) == part)
+    let active = holder.GetComponentsInChildren<Part>()
+    put(mut s,active.len().to_i64().to_f32())
+    let every = holder.GetComponentsInChildren<Part>(true)
+    put(mut s,every.len().to_i64().to_f32())
+    inner.SetActive(true)
+    flag(mut s,inner.GetComponentInParent<Transform>() == inner.transform)
+    let above = inner.GetComponentsInParent<Transform>()
+    put(mut s,above.len().to_i64().to_f32())
+    let got:Part = null
+    flag(mut s,inner.TryGetComponent<Part>(mut got) && got == part)
+    flag(mut s,inner.transform.TryGetComponent(mut got))
+    flag(mut s,holder.TryGetComponent(mut got))
+    flag(mut s,inner.GetComponent<Part>() == part)
+
+    let probe = holder.AddComponent<Probe>()
+    UnityEngine.registerMessage(Probe__type(), "Hit", hit)
+    UnityEngine.registerMessage(Probe__type(), "Value", hit)
+    holder.SendMessage("Hit")
+    holder.SendMessage("Hit", SendMessageOptions.DontRequireReceiver)
+    holder.SendMessage("Missing", SendMessageOptions.DontRequireReceiver)
+    holder.SendMessage("Value", 3)
+    probe.component.SendMessage("Hit", SendMessageOptions.RequireReceiver)
+    holder.SendMessageUpwards("Hit", SendMessageOptions.DontRequireReceiver)
+    holder.BroadcastMessage("Hit", SendMessageOptions.DontRequireReceiver)
+    put(mut s,probe.count.to_f32()); put(mut s,probe.total.to_f32())
+
+    let first = SceneManagement.SceneManager.CreateScene("FormsFirst")
+    let second = SceneManagement.SceneManager.CreateScene("FormsSecond")
+    let a1 = SceneManagement.SceneManager.UnloadSceneAsync("FormsFirst")
+    let a2 = SceneManagement.SceneManager.UnloadSceneAsync("FormsSecond", SceneManagement.UnloadSceneOptions.None)
+    for i:u64 in 0..3 { tick() }
+    assert a1.isDone && a2.isDone
+    flag(mut s,first.IsValid()); flag(mut s,second.IsValid())
+    let roots:Vec<GameObject> = [null]
+    tree.GetRootGameObjects(roots)
+    put(mut s,roots.len().to_i64().to_f32()); flag(mut s,roots[0] == d)
+
+    put(mut s,Vector2.SqrMagnitude(Vector2.new(3, 4))); q4(mut s,Quaternion.Euler(1, 2, 3).normalized)
+
+    UnityEngine.setStateRoot(25, std.web.Ref.new("").id())
+    UnityEngine.setLogHandler(hear)
+    Debug.Log(1.5f32); Debug.Log(100.0f32); Debug.Log(0.1f32); Debug.Log(-0.0f32); Debug.Log(10000000000.0f32); Debug.Log(1.0f32 / 3.0f32); Debug.Log(0.0f32 / 0.0f32)
+    Debug.Log(5); Debug.Log(-7i64); Debug.Log(true); Debug.Log(false); Debug.Log(2.5f64); Debug.Log("text")
+    Debug.Log(Vector3.new(1.25, 2, -3)); Debug.Log(Vector2.new(1, 2)); Debug.Log(Quaternion.identity); Debug.Log(Color.new(1, 0.5, 0, 1))
+    Debug.Log(holder); Debug.Log(holder.transform)
+    Debug.Log("context", holder)
+    Debug.LogWarning(3); Debug.LogWarning("warn", holder)
+    Debug.LogError(4.5f32); Debug.LogError("error", holder)
+    Debug.LogAssertion(true); Debug.LogAssertion("assertion", holder)
+    Debug.Assert(false, 12); Debug.Assert(false, "why", holder); Debug.Assert(false, holder)
+    let log = Debug.unityLogger
+    log.Log(1); log.Log("tag", 2); log.Log("tag", 3, holder); log.Log(LogType.Warning, 4); log.Log(LogType.Log, "tag", 5); log.Log(LogType.Log, 6, holder)
+    log.Log(LogType.Log, "tag", 7, holder)
+    log.LogWarning("tag", 8); log.LogWarning("tag", 9, holder); log.LogError("tag", 10); log.LogError("tag", 11, holder)
+    MonoBehaviour.print(19)
+    let cloud = GameObject.new("Cloud").AddComponent<Cloud>()
+    cloud.Move(u)
+    for i:u64 in 0..2 { v3(mut s,cloud.points[i]); v3(mut s,cloud.moved[i]) }
+    let spread = Object.InstantiateAsync(source, 2, cloud.moved, cloud.turns)
+    for i:u64 in 0..3 { tick() }
+    for made in spread.Result { let g=GameObject { id:made.id }; v3(mut s,g.transform.position); v3(mut s,g.transform.eulerAngles) }
+    std.web.store<f64>(s.ptr+4095*8, s.n.to_f64())
+    s.ptr
+}
+@export("text") pub fn text() -> u64 {
+    std.web.Ref.from_id<str>(lines()).edit { t =>
+        let p=std.web.cells<u8>(t.len)
+        for i:u64 in 0..t.len { std.web.store<u8>(p+i,t.byte(i)) }
+        p
+    }
+}
+@export("length") pub fn length() -> u64 { std.web.Ref.from_id<str>(lines()).edit { t => t.len } }

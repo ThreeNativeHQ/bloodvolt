@@ -45,3 +45,48 @@ test/scripts-speed.mjs: WaitForEndOfFrame.new YieldInstruction.new Debug.isDebug
 test/scripts.mjs: Debug.ClearDeveloperConsole Debug.RetrieveStartupLogs
 skip Debug.DrawLine: Only draws in the Unity Editor Scene and Game gizmo views, excluded from both release players.
 skip Debug.DrawRay: Only draws in the Unity Editor Scene and Game gizmo views, excluded from both release players.
+# Forms of a call that Blood does not have.
+differs MonoBehaviour.StartCoroutine(methodName:String): there is no run-time lookup of a coroutine by name. Pass the method: StartCoroutine(Blink)
+differs MonoBehaviour.StartCoroutine(methodName:String, value:Object): there is no run-time lookup of a coroutine by name. Pass the method: StartCoroutine(Blink)
+differs MonoBehaviour.StartCoroutine(routine:IEnumerator): a coroutine is a Blood function and not an IEnumerator: StartCoroutine(Blink), StopCoroutine(coroutine)
+differs MonoBehaviour.StopCoroutine(routine:IEnumerator): a coroutine is a Blood function and not an IEnumerator: StartCoroutine(Blink), StopCoroutine(coroutine)
+differs MonoBehaviour.StopCoroutine(methodName:String): there is no run-time lookup of a coroutine by name. Pass the method: StartCoroutine(Blink)
+skip WaitUntil.new(predicate:Func<Boolean>, timeout:TimeSpan, onTimeout:Action, timeoutMode?:WaitTimeoutMode): TimeSpan is a .NET type. Count Time.time in the predicate
+skip WaitWhile.new(predicate:Func<Boolean>, timeout:TimeSpan, onTimeout:Action, timeoutMode?:WaitTimeoutMode): TimeSpan is a .NET type. Count Time.time in the predicate
+differs Events.UnityEvent.AddListener(call:UnityAction<T0>): UnityEvent<T0> needs a second type with the name UnityEvent, which Blood cannot declare. UnityEvent has no arguments here
+differs Events.UnityEvent.AddListener(call:UnityAction<T0,T1>): UnityEvent<T0> needs a second type with the name UnityEvent, which Blood cannot declare. UnityEvent has no arguments here
+differs Events.UnityEvent.AddListener(call:UnityAction<T0,T1,T2>): UnityEvent<T0> needs a second type with the name UnityEvent, which Blood cannot declare. UnityEvent has no arguments here
+differs Events.UnityEvent.AddListener(call:UnityAction<T0,T1,T2,T3>): UnityEvent<T0> needs a second type with the name UnityEvent, which Blood cannot declare. UnityEvent has no arguments here
+differs Events.UnityEvent.RemoveListener(call:UnityAction<T0>): UnityEvent<T0> needs a second type with the name UnityEvent, which Blood cannot declare. UnityEvent has no arguments here
+differs Events.UnityEvent.RemoveListener(call:UnityAction<T0,T1>): UnityEvent<T0> needs a second type with the name UnityEvent, which Blood cannot declare. UnityEvent has no arguments here
+differs Events.UnityEvent.RemoveListener(call:UnityAction<T0,T1,T2>): UnityEvent<T0> needs a second type with the name UnityEvent, which Blood cannot declare. UnityEvent has no arguments here
+differs Events.UnityEvent.RemoveListener(call:UnityAction<T0,T1,T2,T3>): UnityEvent<T0> needs a second type with the name UnityEvent, which Blood cannot declare. UnityEvent has no arguments here
+differs Events.UnityEvent.Invoke(arg0:T0): UnityEvent<T0> needs a second type with the name UnityEvent, which Blood cannot declare. UnityEvent has no arguments here
+differs Events.UnityEvent.Invoke(arg0:T0, arg1:T1): UnityEvent<T0> needs a second type with the name UnityEvent, which Blood cannot declare. UnityEvent has no arguments here
+differs Events.UnityEvent.Invoke(arg0:T0, arg1:T1, arg2:T2): UnityEvent<T0> needs a second type with the name UnityEvent, which Blood cannot declare. UnityEvent has no arguments here
+differs Events.UnityEvent.Invoke(arg0:T0, arg1:T1, arg2:T2, arg3:T3): UnityEvent<T0> needs a second type with the name UnityEvent, which Blood cannot declare. UnityEvent has no arguments here
+skip ScriptableObject.CreateInstance(type:Type): System.Type. Use CreateInstance<T>() or the class name
+differs ScriptableObject.CreateInstance(<T>): the build step turns CreateInstance<T>() into CreateInstance("T")
+differs Logger.new(logHandler:ILogHandler): ILogHandler is a function here: Logger.new(fn(LogType, str))
+differs Assertions.Assert.AreEqual(<T>expected:T, actual:T, message:String, comparer:IEqualityComparer<T>): there is no comparer interface. Use Assert.IsTrue with a FloatComparer
+differs Assertions.Assert.AreNotEqual(<T>expected:T, actual:T, message:String, comparer:IEqualityComparer<T>): there is no comparer interface. Use Assert.IsTrue with a FloatComparer
+differs Debug.LogFormat(format:String, ...args:Object[]): Blood has no variadic arguments. Build the text: Debug.Log("$a $b")
+differs Debug.LogFormat(context:Object, format:String, ...args:Object[]): Blood has no variadic arguments. Build the text: Debug.Log("$a $b")
+differs Debug.LogFormat(logType:LogType, logOptions:LogOption, context:Object, format:String, ...args:Object[]): Blood has no variadic arguments. Build the text: Debug.Log("$a $b")
+differs Debug.LogWarningFormat(format:String, ...args:Object[]): Blood has no variadic arguments. Build the text: Debug.Log("$a $b")
+differs Debug.LogWarningFormat(context:Object, format:String, ...args:Object[]): Blood has no variadic arguments. Build the text: Debug.Log("$a $b")
+differs Debug.LogErrorFormat(format:String, ...args:Object[]): Blood has no variadic arguments. Build the text: Debug.Log("$a $b")
+differs Debug.LogErrorFormat(context:Object, format:String, ...args:Object[]): Blood has no variadic arguments. Build the text: Debug.Log("$a $b")
+differs Debug.LogAssertionFormat(format:String, ...args:Object[]): Blood has no variadic arguments. Build the text: Debug.Log("$a $b")
+differs Debug.LogAssertionFormat(context:Object, format:String, ...args:Object[]): Blood has no variadic arguments. Build the text: Debug.Log("$a $b")
+differs Debug.AssertFormat(condition:Boolean, format:String, ...args:Object[]): Blood has no variadic arguments. Build the text: Debug.Log("$a $b")
+differs Debug.AssertFormat(condition:Boolean, context:Object, format:String, ...args:Object[]): Blood has no variadic arguments. Build the text: Debug.Log("$a $b")
+differs Logger.LogFormat(logType:LogType, format:String, ...args:Object[]): Blood has no variadic arguments. Build the text: Debug.Log("$a $b")
+differs Logger.LogFormat(logType:LogType, context:Object, format:String, ...args:Object[]): Blood has no variadic arguments. Build the text: Debug.Log("$a $b")
+differs ILogger.LogFormat(logType:LogType, format:String, ...args:Object[]): Blood has no variadic arguments. Build the text: Debug.Log("$a $b")
+differs Pool.GenericPool.Get(): the build step adds the constructor: write GenericPool.Get<T>()
+differs Pool.GenericPool.Get(out value:T): the lease needs an ObjectPool. Call Get<T>() and Release
+differs Pool.UnsafeGenericPool.Get(): the build step adds the constructor: write GenericPool.Get<T>()
+differs Pool.UnsafeGenericPool.Get(out value:T): the lease needs an ObjectPool. Call Get<T>() and Release
+differs Pool.CollectionPool.Get(out value:TCollection): the lease needs an ObjectPool. Call Get<T>() and Release
+differs ILogHandler.LogFormat(logType:LogType, context:Object, format:String, ...args:Object[]): Blood has no variadic arguments. Build the text: Debug.Log("$a $b")

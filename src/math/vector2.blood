@@ -50,7 +50,7 @@ pub fn Vector2.set_Item(mut vector: Vector2, index: i32, value: f32) {
 }
 
 pub fn Vector2.Dot(lhs: Vector2, rhs: Vector2) -> f32 { lhs.x * rhs.x + lhs.y * rhs.y }
-pub fn Vector2.SqrMagnitude(vector: Vector2) -> f32 { vector.x * vector.x + vector.y * vector.y }
+pub fn Vector2.SqrMagnitude(a: Vector2) -> f32 { a.x * a.x + a.y * a.y }
 pub fn Vector2.sqrMagnitude(vector: Vector2) -> f32 { vector.x * vector.x + vector.y * vector.y }
 pub fn Vector2.magnitude(vector: Vector2) -> f32 { std.f32.sqrt(vector.x * vector.x + vector.y * vector.y) }
 pub fn Vector2.normalized(vector: Vector2) -> Vector2 {

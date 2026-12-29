@@ -166,6 +166,7 @@ pub fn Transform.SetParent(t:Transform,parent:Transform,worldPositionStays:bool=
         t.setLocalScale(vec(scale.x/unit.x,scale.y/unit.y,scale.z/unit.z))
     }
 }
+pub fn Transform.SetParent__Transform(t:Transform,p:Transform) { t.SetParent(p) }
 pub fn Transform.localRotation(t:Transform) -> Quaternion {
     let base=translations()
     let _=addressOf(t,base)
@@ -221,6 +222,12 @@ pub fn Transform.TransformVector(t:Transform,vector:Vector3) -> Vector3 { applyM
 pub fn Transform.InverseTransformVector(t:Transform,vector:Vector3) -> Vector3 { applyMatrix(t.packedInverse(),vector,0.0) }
 pub fn Transform.TransformDirection(t:Transform,direction:Vector3) -> Vector3 { rotateBy(t.rotation(),direction) }
 pub fn Transform.InverseTransformDirection(t:Transform,direction:Vector3) -> Vector3 { rotateBy(conjugate(t.rotation()),direction) }
+pub fn Transform.TransformPoint__Single_Single_Single(t:Transform,x:f32,y:f32,z:f32) -> Vector3 { t.TransformPoint(vec(x,y,z)) }
+pub fn Transform.InverseTransformPoint__Single_Single_Single(t:Transform,x:f32,y:f32,z:f32) -> Vector3 { t.InverseTransformPoint(vec(x,y,z)) }
+pub fn Transform.TransformVector__Single_Single_Single(t:Transform,x:f32,y:f32,z:f32) -> Vector3 { t.TransformVector(vec(x,y,z)) }
+pub fn Transform.InverseTransformVector__Single_Single_Single(t:Transform,x:f32,y:f32,z:f32) -> Vector3 { t.InverseTransformVector(vec(x,y,z)) }
+pub fn Transform.TransformDirection__Single_Single_Single(t:Transform,x:f32,y:f32,z:f32) -> Vector3 { t.TransformDirection(vec(x,y,z)) }
+pub fn Transform.InverseTransformDirection__Single_Single_Single(t:Transform,x:f32,y:f32,z:f32) -> Vector3 { t.InverseTransformDirection(vec(x,y,z)) }
 pub fn Transform.right(t:Transform) -> Vector3 { t.TransformDirection(Vector3 { x:1.0 }) }
 pub fn Transform.up(t:Transform) -> Vector3 { t.TransformDirection(Vector3 { y:1.0 }) }
 pub fn Transform.forward(t:Transform) -> Vector3 { t.TransformDirection(Vector3 { z:1.0 }) }
@@ -245,6 +252,12 @@ pub fn Transform.GetLocalPositionAndRotation(t:Transform,mut localPosition:Vecto
 pub fn Transform.Translate(t:Transform,translation:Vector3,relativeTo:Space=Space.r#Self) {
     t.setPosition(add(t.position(),if relativeTo==Space.r#Self { t.TransformDirection(translation) } else { translation }))
 }
+pub fn Transform.Translate__Single_Single_Single(t:Transform,x:f32,y:f32,z:f32,relativeTo:Space=Space.r#Self) { t.Translate(vec(x,y,z),relativeTo) }
+// Without a target, the translation is in world space.
+pub fn Transform.Translate__Vector3_Transform(t:Transform,translation:Vector3,relativeTo:Transform) {
+    t.setPosition(add(t.position(),if relativeTo.id==0 { translation } else { relativeTo.TransformDirection(translation) }))
+}
+pub fn Transform.Translate__Single_Single_Single_Transform(t:Transform,x:f32,y:f32,z:f32,relativeTo:Transform) { t.Translate__Vector3_Transform(vec(x,y,z),relativeTo) }
 fn axisAngle(axis:Vector3,angle:f32) -> Quaternion {
     let a=angle*0.00872664626
     let len=std.f32.sqrt(axis.x*axis.x+axis.y*axis.y+axis.z*axis.z)
@@ -274,6 +287,12 @@ pub fn Transform.Rotate(t:Transform,eulers:Vector3,relativeTo:Space=Space.r#Self
     if relativeTo==Space.r#Self { t.setLocalRotation(product(t.localRotation(),euler(eulers))) }
     else { t.setRotation(product(euler(eulers),t.rotation())) }
 }
+pub fn Transform.Rotate__Single_Single_Single(t:Transform,xAngle:f32,yAngle:f32,zAngle:f32,relativeTo:Space=Space.r#Self) { t.Rotate(vec(xAngle,yAngle,zAngle),relativeTo) }
+// The axis is in the space that relativeTo names.
+pub fn Transform.Rotate__Vector3_Single(t:Transform,axis:Vector3,angle:f32,relativeTo:Space=Space.r#Self) {
+    if relativeTo==Space.r#Self { t.setLocalRotation(product(t.localRotation(),axisAngle(axis,angle))) }
+    else { t.setRotation(product(axisAngle(axis,angle),t.rotation())) }
+}
 pub fn Transform.RotateAround(t:Transform,point:Vector3,axis:Vector3,angle:f32) {
     let q=axisAngle(axis,angle)
     t.SetPositionAndRotation(add(point,rotateBy(q,sub(t.position(),point))),product(q,t.rotation()))
@@ -286,6 +305,7 @@ pub fn Transform.LookAt(t:Transform,worldPosition:Vector3,worldUp:Vector3=Vector
     q.setFromRotationMatrix(m)
     t.setRotation(Quaternion { x:q.x.to_f32(),y:q.y.to_f32(),z:q.z.to_f32(),w:q.w.to_f32() })
 }
+pub fn Transform.LookAt__Transform_Vector3(t:Transform,target:Transform,worldUp:Vector3=Vector3 { y:1.0 }) { t.LookAt(target.position(),worldUp) }
 pub fn Transform.setForward(t:Transform,value:Vector3) { t.LookAt(add(t.position(),value)) }
 pub fn Transform.root(t:Transform) -> Transform {
     let p=t

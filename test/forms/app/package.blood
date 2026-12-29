@@ -1,0 +1,8 @@
+Package {
+    name: "forms"
+    src: "."
+    entry: "forms.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["run","text","length"] }
+}

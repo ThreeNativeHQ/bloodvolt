@@ -58,6 +58,10 @@ pub fn GameObject.FindWithTag(tag:str) -> GameObject {
     if list.len()==0 { GameObject {} } else { list[0] }
 }
 pub fn GameObject.FindGameObjectWithTag(tag:str) -> GameObject { GameObject.FindWithTag(tag) }
+pub fn GameObject.FindGameObjectsWithTag__String_List(tag:str,mut results:Vec<GameObject>) {
+    results.clear()
+    for g in GameObject.FindGameObjectsWithTag(tag) { results.push(g) }
+}
 pub fn Object.FindObjectsByType(type:u64,findObjectsInactive:FindObjectsInactive=FindObjectsInactive.Exclude) -> Vec<Object> {
     world().edit { w =>
         let out:Vec<Object> = []
@@ -104,6 +108,15 @@ pub fn Component.GetComponentsInChildren(c:Component,t:u64,includeInactive:bool=
 pub fn Component.GetComponentsInParent(c:Component,t:u64,includeInactive:bool=false) -> Vec<Component> { c.gameObject().GetComponentsInParent(t,includeInactive) }
 pub fn Component.GetComponentInChildren(c:Component,t:u64,includeInactive:bool=false) -> Component { c.gameObject().GetComponentInChildren(t,includeInactive) }
 pub fn Component.GetComponentInParent(c:Component,t:u64,includeInactive:bool=false) -> Component { c.gameObject().GetComponentInParent(t,includeInactive) }
+fn queryFill(mut results:Vec<Component>,found:Vec<Component>) { results.clear(); for c in found { results.push(c) } }
+pub fn GameObject.GetComponents__Type_List(g:GameObject,type:u64,mut results:Vec<Component>) { queryFill(mut results,g.GetComponents(type)) }
+pub fn GameObject.GetComponentsInChildren__Type_Bool_List(g:GameObject,type:u64,includeInactive:bool,mut results:Vec<Component>) { queryFill(mut results,g.GetComponentsInChildren(type,includeInactive)) }
+pub fn GameObject.GetComponentsInParent__Type_Bool_List(g:GameObject,type:u64,includeInactive:bool,mut results:Vec<Component>) { queryFill(mut results,g.GetComponentsInParent(type,includeInactive)) }
+pub fn GameObject.GetComponentsInChildren__Type_List(g:GameObject,type:u64,mut results:Vec<Component>) { queryFill(mut results,g.GetComponentsInChildren(type)) }
+pub fn Component.GetComponents__Type_List(c:Component,type:u64,mut results:Vec<Component>) { queryFill(mut results,c.GetComponents(type)) }
+pub fn Component.GetComponentsInChildren__Type_Bool_List(c:Component,type:u64,includeInactive:bool,mut result:Vec<Component>) { queryFill(mut result,c.GetComponentsInChildren(type,includeInactive)) }
+pub fn Component.GetComponentsInParent__Type_Bool_List(c:Component,type:u64,includeInactive:bool,mut results:Vec<Component>) { queryFill(mut results,c.GetComponentsInParent(type,includeInactive)) }
+pub fn Component.GetComponentsInChildren__Type_List(c:Component,type:u64,mut results:Vec<Component>) { queryFill(mut results,c.GetComponentsInChildren(type)) }
 
 pub fn registerMessage(typeId:u64,name:str,call:fn(Component,u64) -> ()) {
     world().edit { w => w.columns[typeId].messages.push(Message { name:name.clone(),call }) }
@@ -126,6 +139,18 @@ pub fn GameObject.BroadcastMessage(g:GameObject,methodName:str,parameter:u64=0,o
 pub fn Component.SendMessage(c:Component,methodName:str,value:u64=0,options:SendMessageOptions=SendMessageOptions.RequireReceiver) { c.gameObject().SendMessage(methodName,value,options) }
 pub fn Component.SendMessageUpwards(c:Component,methodName:str,value:u64=0,options:SendMessageOptions=SendMessageOptions.RequireReceiver) { c.gameObject().SendMessageUpwards(methodName,value,options) }
 pub fn Component.BroadcastMessage(c:Component,methodName:str,parameter:u64=0,options:SendMessageOptions=SendMessageOptions.RequireReceiver) { c.gameObject().BroadcastMessage(methodName,parameter,options) }
+pub fn GameObject.SendMessage__String_Object(g:GameObject,methodName:str,value:Object,options:SendMessageOptions=SendMessageOptions.RequireReceiver) { g.SendMessage(methodName,value.id,options) }
+pub fn GameObject.SendMessage__String_SendMessageOptions(g:GameObject,methodName:str,options:SendMessageOptions) { g.SendMessage(methodName,0,options) }
+pub fn Component.SendMessage__String_Object(c:Component,methodName:str,value:Object,options:SendMessageOptions=SendMessageOptions.RequireReceiver) { c.SendMessage(methodName,value.id,options) }
+pub fn Component.SendMessage__String_SendMessageOptions(c:Component,methodName:str,options:SendMessageOptions) { c.SendMessage(methodName,0,options) }
+pub fn GameObject.SendMessageUpwards__String_Object(g:GameObject,methodName:str,value:Object,options:SendMessageOptions=SendMessageOptions.RequireReceiver) { g.SendMessageUpwards(methodName,value.id,options) }
+pub fn GameObject.SendMessageUpwards__String_SendMessageOptions(g:GameObject,methodName:str,options:SendMessageOptions) { g.SendMessageUpwards(methodName,0,options) }
+pub fn Component.SendMessageUpwards__String_Object(c:Component,methodName:str,value:Object,options:SendMessageOptions=SendMessageOptions.RequireReceiver) { c.SendMessageUpwards(methodName,value.id,options) }
+pub fn Component.SendMessageUpwards__String_SendMessageOptions(c:Component,methodName:str,options:SendMessageOptions) { c.SendMessageUpwards(methodName,0,options) }
+pub fn GameObject.BroadcastMessage__String_Object(g:GameObject,methodName:str,parameter:Object,options:SendMessageOptions=SendMessageOptions.RequireReceiver) { g.BroadcastMessage(methodName,parameter.id,options) }
+pub fn GameObject.BroadcastMessage__String_SendMessageOptions(g:GameObject,methodName:str,options:SendMessageOptions) { g.BroadcastMessage(methodName,0,options) }
+pub fn Component.BroadcastMessage__String_Object(c:Component,methodName:str,parameter:Object,options:SendMessageOptions=SendMessageOptions.RequireReceiver) { c.BroadcastMessage(methodName,parameter.id,options) }
+pub fn Component.BroadcastMessage__String_SendMessageOptions(c:Component,methodName:str,options:SendMessageOptions) { c.BroadcastMessage(methodName,0,options) }
 pub struct HideFlags {}
 pub const HideFlags.None:i32=0
 pub const HideFlags.HideInHierarchy:i32=1

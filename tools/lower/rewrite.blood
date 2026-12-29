@@ -468,6 +468,9 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
         .DotCall { recv, member, args, type_args, member_hi } => w.call(t, id, recv, member, member_hi.to_u64(), args, type_args, want, stmt)
         .Call { callee, args, type_args } => {
             let path = w.path(t, callee)
+            if w.script() is .Some(c) && (isComponentCall(path) || path=="FindObjectsByType" || path=="FindAnyObjectByType" || path=="CreateInstance") {
+                if w.typed(t,c,path,type_args,args,from) is .Some(result) { return result }
+            }
             if w.table.names.contains("UnityEngine.MonoBehaviour") {
                 if path=="yieldReturn" && args.len()==1 {
                     let value=w.emit(t,args[0].value,"",false)
@@ -484,9 +487,6 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             }
             if type_args.len() == 1 {
                 let ty = w.table.typeOf(t,type_args[0],w.ns)
-                if path == "GetComponent" && args.len() == 0 {
-                    if w.script() is .Some(receiver) { return w.component(receiver,path,ty,from) }
-                }
                 if (path == "isType" || path == "asType") && args.len() == 1 {
                     let code = w.table.componentIds.get_cloned(ty) ?? ""
                     if code == "" { w.fail(from,"$path<$ty> needs a component"); return verbatim(t,id,"") }
@@ -1109,7 +1109,8 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
         }
     }
     if unity != "" && !member.contains("__") {
-        return w.unityCall(t,Out { pieces: Vec.new(), ty: unity },member,args,end-member.len)
+        if w.typed(t,Out { pieces: Vec.new(), ty: unity.clone() },member,types,args,end-member.len) is .Some(result) { return result }
+        return w.unityCall(t,Out { pieces: Vec.new(), ty: unity.clone() },member,args,end-member.len)
     }
     if path != "" && w.constant(t, recv) == "" {
         // three.SkeletonUtils.clone is three.SkeletonUtils.duplicate in Blood, as for handles.
@@ -1156,20 +1157,21 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
         inner.pieces.push(text(".component"))
         inner=handle(move inner,"UnityEngine.MonoBehaviour")
     }
-    if w.table.isScript(inner.ty) && member == "GetComponent" {
+    if w.table.isScript(inner.ty) && isComponentCall(member) && member != "AddComponent" {
         inner.pieces.push(text(".component"))
         inner.ty = "UnityEngine.Component"
     }
     if inner.ty.starts_with("UnityEngine.") {
-        if (member == "GetComponent" || member == "AddComponent") && types.len() == 1 && args.len() == 0 {
-            let ty = w.table.typeOf(t,types[0],w.ns)
-            return w.component(inner,member,ty,end-member.len)
-        }
+        if w.typed(t,inner.clone(),member,types,args,end-member.len) is .Some(result) { return result }
         let out=w.unityCall(t,inner,member,args,end-member.len)
         // GetPixelData<Color32>(0): the type argument stays on the call.
-        if types.len()==1 && out.pieces.len()>0 {
-            let head=out.pieces[0].text.clone()
-            out.pieces[0]=text("${sub(head,0,head.len-1)}<${w.table.typeOf(t,types[0],w.ns)}>(")
+        if types.len()==1 {
+            for i:u64 in 0..out.pieces.len() {
+                let head=out.pieces[i].text.clone()
+                if !head.starts_with("UnityEngine.") || !head.ends_with("(") { continue }
+                out.pieces[i]=text("${sub(head,0,head.len-1)}<${w.table.typeOf(t,types[0],w.ns)}>(")
+                break
+            }
         }
         return out
     }

@@ -154,15 +154,11 @@ pub fn scriptSetParent(t:Transform,parent:Transform,worldPositionStays:bool=true
     if was!=go.activeInHierarchy() { visit(Object { id:go.id },syncActive) }
 }
 fn attachCopy(c:Component,i:u64) { attachScript(c) }
-fn cloned(obj:Object) -> Object {
+pub fn scriptCloned(obj:Object) -> Object {
     let part=Component { id:obj.id }
     let go=if part.isType(0) { obj } else { Object { id:part.gameObject().id } }
     visit(go,attachCopy)
     obj
-}
-pub fn scriptInstantiate(original:Object) -> Object { cloned(Object.Instantiate(original)) }
-pub fn scriptInstantiateAt(original:Object,position:Vector3,rotation:Quaternion,parent:Transform=Transform {}) -> Object {
-    cloned(Object.Instantiate__Vector3_Quaternion(original,position,rotation,parent))
 }
 fn queueDestroy(c:Component,i:u64) {
     let bits=std.web.load<u64>(flags(c))

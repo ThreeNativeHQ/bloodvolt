@@ -96,6 +96,7 @@ fn Table.choose(d: Table, path: str, args: Vec<Out>, first: u64) -> Option<Choic
             if f.generics.len()>0 && (want==f.generics[0] || (want=="Vec<${f.generics[0]}>" && ty.starts_with("Vec<")) || want.ends_with("->${f.generics[0]}")) { continue }
             if ty == want || (ty == "int" && want == "i32") || (ty == "Vec<int>" && want == "Vec<i32>") { continue }
             if ty == "" || ((ty == "Vec<T>" || ty == "Vec<>" || ty == "null") && want.starts_with("Vec<")) || d.derives(ty,want) || (d.isScript(ty) && d.derives("UnityEngine.Component",want)) || (ty == "null" && d.derives(want,"UnityEngine.Object")) { score += 1 }
+            else if d.isList(ty,want) { score += 1 }
             else if (ty == "int" && isNumber(want)) || (isNumber(ty) && (want == "f32" || want == "f64")) { score += if ty == "int" && want == "f32" { 3 } else { 2 } }
             else { score = 1000000 }
         }
@@ -104,35 +105,78 @@ fn Table.choose(d: Table, path: str, args: Vec<Out>, first: u64) -> Option<Choic
     best
 }
 
+// A List field of a script, where the form takes an array of its elements.
+fn Table.isList(d: Table, ty: str, want: str) -> bool {
+    ty.ends_with("List") && want == "Vec<${d.items.get_cloned(ty) ?? ""}>"
+}
+
 fn Work.invoke(w: Work, choice: Choice, args: Vec<Out>) -> Out {
     let target=choice.path.clone()
     if w.table.names.contains("UnityEngine.MonoBehaviour") && w.table.scripts.len()>0 {
-        if target=="UnityEngine.Object.Instantiate" { target="UnityEngine.scriptInstantiate" }
-        if target=="UnityEngine.Object.Instantiate__Vector3_Quaternion" { target="UnityEngine.scriptInstantiateAt" }
         if target=="UnityEngine.Object.DestroyImmediate" { target="UnityEngine.scriptDestroyImmediate" }
         if target=="UnityEngine.GameObject.SetActive" { target="UnityEngine.scriptSetActive" }
-        if target=="UnityEngine.Transform.SetParent" { target="UnityEngine.scriptSetParent" }
+        if target.starts_with("UnityEngine.Transform.SetParent") { target="UnityEngine.scriptSetParent" }
         if target=="UnityEngine.Object.Destroy" { target="UnityEngine.scriptDestroy" }
     }
-    let pieces: Vec<Piece> = [text("$target(")]
+    // A clone of a script object also attaches its scripts.
+    let cloned = w.table.names.contains("UnityEngine.MonoBehaviour") && w.table.scripts.len()>0 &&
+        (target == "UnityEngine.Object.Instantiate" || target.starts_with("UnityEngine.Object.Instantiate__"))
+    // A List field goes to the call as a copy, which goes back after the call when it writes to the list.
+    let before: Vec<Piece> = Vec.new()
+    let after: Vec<Piece> = Vec.new()
+    let pieces: Vec<Piece> = [text(if cloned { "UnityEngine.scriptCloned($target(" } else { "$target(" })]
     for i: u64 in 0..args.len() {
         if i != 0 { pieces.push(text(", ")) }
         let p = choice.f.params[i].clone()
         let v = args[i].clone()
         if p.edits { pieces.push(text("mut ")) }
+        if w.table.isList(v.ty,p.ty) {
+            before.push(text("let listArgument$i = "))
+            append(mut before, v.pieces.clone())
+            before.push(text(".toVec(); "))
+            if p.edits {
+                append(mut after, v.pieces)
+                after.push(text(".fill(listArgument$i); "))
+            }
+            pieces.push(text("listArgument$i"))
+            continue
+        }
         if v.ty == "null" && p.ty.starts_with("Vec<") {
             append(mut pieces, [text("[]")])
             continue
         }
-        if v.ty == "f64" && p.ty == "f32" && v.plain && v.pieces.len() == 1 && v.pieces[0].lo < v.pieces[0].hi && std.text.is_ascii_digit(w.src.byte(v.pieces[0].lo)) && !sub(w.src,v.pieces[0].lo,v.pieces[0].hi).ends_with("f64") {
+        let generic = false
+        for g in choice.f.generics { if g == p.ty { generic = true } }
+        // A literal in a type parameter has no type from its place: C# takes int and double.
+        if generic && (v.ty == "int" || (v.ty == "f64" && v.plain)) && v.pieces.len() == 1 && v.pieces[0].lo < v.pieces[0].hi && std.text.is_ascii_digit(w.src.byte(v.pieces[0].lo)) && !sub(w.src,v.pieces[0].lo,v.pieces[0].hi).starts_with("0x") && !hasSuffix(sub(w.src,v.pieces[0].lo,v.pieces[0].hi)) {
+            v.pieces.push(text(if v.ty == "int" { "i32" } else { "f64" }))
+        } else if v.ty == "f64" && p.ty == "f32" && v.plain && v.pieces.len() == 1 && v.pieces[0].lo < v.pieces[0].hi && std.text.is_ascii_digit(w.src.byte(v.pieces[0].lo)) && !sub(w.src,v.pieces[0].lo,v.pieces[0].hi).ends_with("f64") {
             v.pieces.push(text("f32"))
         } else if v.ty == "int" && (p.ty == "f32" || p.ty == "f64") && v.pieces.len() == 1 && !sub(w.src,v.pieces[0].lo,v.pieces[0].hi).starts_with("0x") {
             v.pieces.push(text(".0"))
         } else { v = w.fit(move v, p.ty) }
         append(mut pieces, v.pieces)
     }
-    pieces.push(text(")"))
-    Out { pieces, ty: choice.f.ret.clone() }
+    pieces.push(text(if cloned { "))" } else { ")" }))
+    if before.len() > 0 {
+        let block: Vec<Piece> = [text("{ ")]
+        append(mut block, before)
+        let returns = choice.f.ret != "()" && choice.f.ret != ""
+        if returns { block.push(text("let listResult = ")) }
+        append(mut block, pieces)
+        block.push(text("; "))
+        append(mut block, after)
+        block.push(text(if returns { "listResult }" } else { "}" }))
+        pieces = move block
+    }
+    let out = Out { pieces, ty: choice.f.ret.clone() }
+    // Instantiate gives the type of its original, as C# does for a generic call.
+    if choice.path.starts_with("UnityEngine.Object.Instantiate") && !choice.path.starts_with("UnityEngine.Object.InstantiateAsync") && args.len() > 0 && args[0].ty != "UnityEngine.Object" {
+        let ty = args[0].ty.clone()
+        if w.table.isScript(ty) { return w.componentAs(Out { pieces: joined([text("UnityEngine.Component { id: (")],joined(out.pieces,[text(").id }")])), ty: "UnityEngine.Component" },ty) }
+        return handle(move out,ty)
+    }
+    out
 }
 
 fn Work.operator(mut w: Work, name: str, args: Vec<Out>, at: u64) -> Option<Out> {
@@ -167,26 +211,130 @@ fn Work.unityCall(mut w: Work, t: blood.Surface, receiver: Out, member: str, arg
     Out { pieces: Vec.new() }
 }
 
-fn Work.component(mut w: Work, receiver: Out, member: str, ty: str, at: u64) -> Out {
-    let code = w.table.componentIds.get_cloned(ty) ?? ""
-    if code == "" { w.fail(at, "$member<$ty> needs a component"); return receiver.clone() }
-    if receiver.ty != "UnityEngine.GameObject" && !w.table.derives(receiver.ty,"UnityEngine.Component") {
-        w.fail(at, "${receiver.ty}.$member needs a GameObject or Component")
-        return receiver.clone()
+// A Component value as the type that the game asked for.
+fn Work.componentAs(w: Work, move value: Out, ty: str) -> Out {
+    if !w.table.isScript(ty) { return handle(move value,ty) }
+    let out = joined([text("${ty}__GetComponent(")],value.pieces)
+    out.push(text(")"))
+    Out { pieces: out, ty: ty.clone() }
+}
+
+fn isComponentCall(member: str) -> bool {
+    member == "GetComponent" || member == "GetComponentInChildren" || member == "GetComponentInParent" || member == "AddComponent" ||
+    member == "GetComponents" || member == "GetComponentsInChildren" || member == "GetComponentsInParent" || member == "TryGetComponent"
+}
+
+// The calls that take their type as <T>, or as the type of their out argument. None for every other call.
+// receiver is the object of the call, and is not used by the static ones.
+fn Work.typed(mut w: Work, t: blood.Surface, receiver: Out, member: str, types: Vec<blood.SurfaceTyId>, args: Vec<blood.SurfaceArg>, at: u64) -> Option<Out> {
+    let one = member == "FindAnyObjectByType"
+    let every = member == "FindObjectsByType"
+    let create = member == "CreateInstance"
+    if !isComponentCall(member) && !one && !every && !create { return .None }
+    let out: Out = Out { pieces: Vec.new() }
+    let values: Vec<Out> = Vec.new()
+    let ty = ""
+    if types.len() == 1 { ty = w.table.typeOf(t,types[0],w.ns) }
+    else if member != "TryGetComponent" || args.len() != 1 { return .None }
+    for arg in args { values.push(w.emit(t,arg.value,"",false)) }
+    if ty == "" { ty = values[0].ty.clone() }
+    if create {
+        return .Some(Out { pieces: [text("UnityEngine.ScriptableObject.CreateInstance(\"${ty[ty.len-short(ty).len..ty.len]}\")")], ty: "UnityEngine.ScriptableObject" })
     }
-    let go = receiver.clone()
-    if go.ty != "UnityEngine.GameObject" {
-        go = handle(move go,"UnityEngine.Component")
-        go.pieces.push(text(".gameObject()"))
+    let code = if ty == "UnityEngine.Component" { "0" } else { w.table.componentIds.get_cloned(ty) ?? "" }
+    if code == "" { w.fail(at, "$member<$ty> needs a component"); return .Some(receiver.clone()) }
+    let includes = ""
+    let results: Option<Out> = .None
+    let place: Option<Out> = .None
+    for v in values {
+        if member == "TryGetComponent" { place = .Some(v.clone()) }
+        else if v.ty == "bool" { includes = ", " }
+        else if v.ty.starts_with("Vec<") || w.table.items.contains(v.ty) { results = .Some(v.clone()) }
     }
-    go.pieces.push(text(".$member($code)"))
-    go.ty = "UnityEngine.Component"
-    if w.table.isScript(ty) {
-        let out = joined([text("${ty}__${member}(")],go.pieces)
-        out.push(text(")"))
-        return Out { pieces: out, ty: ty.clone() }
+    // The text of the includeInactive argument, or of a FindObjectsInactive.
+    let extra: Vec<Piece> = Vec.new()
+    for v in values {
+        if v.ty == "bool" || v.ty == "UnityEngine.FindObjectsInactive" { extra.push(text(", ")); append(mut extra, v.pieces) }
     }
-    handle(move go,ty)
+    let call: Vec<Piece> = Vec.new()
+    if one || every {
+        call.push(text("UnityEngine.Object.$member($code"))
+    } else {
+        if receiver.ty != "UnityEngine.GameObject" && !w.table.derives(receiver.ty,"UnityEngine.Component") {
+            w.fail(at, "${receiver.ty}.$member needs a GameObject or Component")
+            return .Some(receiver.clone())
+        }
+        let go = receiver.clone()
+        if go.ty != "UnityEngine.GameObject" {
+            go = handle(move go,"UnityEngine.Component")
+            go.pieces.push(text(".gameObject()"))
+        }
+        call = move go.pieces
+        let name = if member == "TryGetComponent" { "GetComponent" } else { member.clone() }
+        call.push(text(".$name($code"))
+    }
+    append(mut call, extra)
+    call.push(text(")"))
+    let found = w.fresh("found")
+    if member == "TryGetComponent" {
+        let target = place ?? receiver.clone()
+        let pieces: Vec<Piece> = [text("{ let $found = ")]
+        append(mut pieces, call)
+        pieces.push(text("; "))
+        append(mut pieces, target.pieces)
+        pieces.push(text(" = "))
+        append(mut pieces, w.componentAs(Out { pieces: [text(found.clone())], ty: "UnityEngine.Component" },ty).pieces)
+        pieces.push(text("; $found.id != 0 }"))
+        return .Some(Out { pieces, ty: "bool" })
+    }
+    if member == "GetComponents" || member == "GetComponentsInChildren" || member == "GetComponentsInParent" || every {
+        let item = w.fresh("item")
+        let list = w.fresh("list")
+        let value = w.componentAs(Out { pieces: [text(if every { "UnityEngine.Component { id: $item.id }" } else { item.clone() })], ty: "UnityEngine.Component" },ty)
+        // An out list is emptied and filled. Without one, the call makes a list.
+        let pieces: Vec<Piece> = [text("{ let $found = ")]
+        append(mut pieces, call)
+        let target: Vec<Piece> = [text(list.clone())]
+        let push = "push"
+        if results is .Some(r) {
+            target = r.pieces.clone()
+            let clear = "clear"
+            if !r.ty.starts_with("Vec<") { clear = "Clear"; push = "Add" }
+            pieces.push(text("; "))
+            append(mut pieces, target.clone())
+            pieces.push(text(".$clear(); for $item in $found { "))
+        } else {
+            pieces.push(text("; let $list: Vec<$ty> = Vec.new(); for $item in $found { "))
+        }
+        append(mut pieces, target.clone())
+        pieces.push(text(".$push("))
+        append(mut pieces, value.pieces)
+        if results is .Some(_) {
+            pieces.push(text(") } }"))
+            return .Some(Out { pieces, ty: "()" })
+        }
+        pieces.push(text(") }; $list }"))
+        return .Some(Out { pieces, ty: "Vec<$ty>" })
+    }
+    out.pieces = move call
+    out.ty = "UnityEngine.Component"
+    if one { out = Out { pieces: joined([text("UnityEngine.Component { id: (")],joined(out.pieces,[text(").id }")])), ty: "UnityEngine.Component" } }
+    // A new script component also stores the default values of its fields.
+    if member == "AddComponent" && w.table.isScript(ty) {
+        return .Some(Out { pieces: joined([text("${ty}__AddComponent(")],joined(out.pieces,[text(")")])), ty: ty.clone() })
+    }
+    .Some(w.componentAs(move out,ty))
+}
+
+fn hasSuffix(number: str) -> bool {
+    for end in ["f32", "f64", "i32", "i64", "u32", "u64", "u8", "i8", "u16", "i16"] { if number.ends_with(end) { return true } }
+    false
+}
+
+// The last part of a name with its namespace.
+fn short(ty: str) -> str {
+    let at = std.bytes.rfind_byte(ty, '.') ?? 0
+    sub(ty, at+1, ty.len)
 }
 
 fn Work.script(w: Work) -> Option<Out> {

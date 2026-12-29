@@ -89,7 +89,7 @@ fn join(mut out: Strip, a: i32, b: i32, kind: i32) {
     out.last = [a, b]
 }
 // `first` is the start of a loop: only the last pair of its arc.
-fn emit(s: StripShape, mut out: Strip, j: Knot, first: bool) {
+fn stripEmit(s: StripShape, mut out: Strip, j: Knot, first: bool) {
     let v0 = 0.5f32 + 0.5f32 * s.scale.y
     let v1 = 0.5f32 - 0.5f32 * s.scale.y
     if !j.both {
@@ -213,7 +213,7 @@ fn buildStrip(s: StripShape) -> Strip {
         let j = joints[0]
         cap(s, mut out, j.at, j.going, j.u, j.half, j.tint, !s.inward)
     }
-    for i: u64 in 0..m { emit(s, mut out, joints[i], s.loops && i == 0) }
+    for i: u64 in 0..m { stripEmit(s, mut out, joints[i], s.loops && i == 0) }
     if s.caps > 0 && !s.loops {
         let j = joints[m - 1]
         cap(s, mut out, j.at, j.coming, j.u, j.half, j.tint, s.inward)

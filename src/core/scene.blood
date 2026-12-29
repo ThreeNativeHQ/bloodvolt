@@ -62,6 +62,10 @@ pub fn Scene.setName(s:Scene,value:str) { UnityEngine.renameScene(s.id,value) }
 pub fn Scene.IsValid(s:Scene) -> bool { s.name()!="" }
 pub fn Scene.isLoaded(s:Scene) -> bool { s.IsValid() }
 pub fn Scene.GetRootGameObjects(s:Scene) -> Vec<UnityEngine.GameObject> { UnityEngine.sceneRoots(s.id) }
+pub fn Scene.GetRootGameObjects__List(s:Scene,mut rootGameObjects:Vec<UnityEngine.GameObject>) {
+    rootGameObjects.clear()
+    for g in s.GetRootGameObjects() { rootGameObjects.push(g) }
+}
 pub fn Scene.rootCount(s:Scene) -> i32 { s.GetRootGameObjects().len().to_i32() }
 pub fn Scene.op_Equality(lhs:Scene,rhs:Scene) -> bool { lhs.id==rhs.id }
 pub fn Scene.op_Inequality(lhs:Scene,rhs:Scene) -> bool { lhs.id!=rhs.id }
@@ -137,6 +141,12 @@ pub fn SceneManager.UnloadSceneAsync(scene:Scene,options:UnloadSceneOptions=Unlo
     UnityEngine.queueUnload(scene.id)
     UnloadOperation { scene }
 }
+pub fn SceneManager.UnloadSceneAsync__String(sceneName:str,options:UnloadSceneOptions=UnloadSceneOptions.None) -> UnloadOperation {
+    SceneManager.UnloadSceneAsync(SceneManager.GetSceneByName(sceneName),options)
+}
+pub fn SceneManager.UnloadSceneAsync__Int32(sceneBuildIndex:i32,options:UnloadSceneOptions=UnloadSceneOptions.None) -> UnloadOperation {
+    SceneManager.UnloadSceneAsync(SceneManager.GetSceneByBuildIndex(sceneBuildIndex),options)
+}
 pub fn finishUnload(scene:Scene) {
     if !scene.IsValid() { return }
     if SceneManager.GetActiveScene().id==scene.id {
@@ -205,6 +215,24 @@ pub fn SceneManager.LoadScene(sceneName:str,mode:LoadSceneMode=LoadSceneMode.Sin
     if mode==LoadSceneMode.Additive { SceneManager.SetActiveScene(old) }
     if UnityEngine.sceneEvents().loaded is .Some(call) { call(scene,mode) }
     scene
+}
+// Build index 0 is the scene that the game starts in. It has no builder to run again.
+pub fn SceneManager.LoadScene__Int32(sceneBuildIndex:i32,mode:LoadSceneMode=LoadSceneMode.Single) {
+    let _=SceneManager.LoadScene(SceneUtility.GetScenePathByBuildIndex(sceneBuildIndex),mode)
+}
+pub fn SceneManager.LoadScene__String_LoadSceneParameters(sceneName:str,parameters:LoadSceneParameters) -> Scene { SceneManager.LoadScene(sceneName,parameters.loadSceneMode) }
+pub fn SceneManager.LoadScene__Int32_LoadSceneParameters(sceneBuildIndex:i32,parameters:LoadSceneParameters) -> Scene {
+    SceneManager.LoadScene(SceneUtility.GetScenePathByBuildIndex(sceneBuildIndex),parameters.loadSceneMode)
+}
+pub fn SceneManager.LoadSceneAsync__LoadableSceneId(loadableSceneId:u64,parameters:LoadSceneParameters=LoadSceneParameters { loadSceneMode:LoadSceneMode.Single,localPhysicsMode:LocalPhysicsMode.None }) -> LoadOperation {
+    SceneManager.LoadSceneAsync(SceneManager.GetSceneByLoadableSceneId(loadableSceneId).name(),parameters.loadSceneMode)
+}
+pub fn SceneManager.LoadSceneAsync__Int32(sceneBuildIndex:i32,mode:LoadSceneMode=LoadSceneMode.Single) -> LoadOperation {
+    SceneManager.LoadSceneAsync(SceneUtility.GetScenePathByBuildIndex(sceneBuildIndex),mode)
+}
+pub fn SceneManager.LoadSceneAsync__String_LoadSceneParameters(sceneName:str,parameters:LoadSceneParameters) -> LoadOperation { SceneManager.LoadSceneAsync(sceneName,parameters.loadSceneMode) }
+pub fn SceneManager.LoadSceneAsync__Int32_LoadSceneParameters(sceneBuildIndex:i32,parameters:LoadSceneParameters) -> LoadOperation {
+    SceneManager.LoadSceneAsync(SceneUtility.GetScenePathByBuildIndex(sceneBuildIndex),parameters.loadSceneMode)
 }
 pub fn SceneManager.LoadSceneAsync(sceneName:str,mode:LoadSceneMode=LoadSceneMode.Single) -> LoadOperation {
     let index=SceneUtility.GetBuildIndexByScenePath(sceneName)

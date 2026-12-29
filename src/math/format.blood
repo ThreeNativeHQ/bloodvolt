@@ -148,7 +148,14 @@ priv fn precision(format: str, missing: i32) -> i32 {
     value
 }
 
-priv fn formatNumber(value: f32, format: str) -> str {
+// A double as C# writes it in text: 15 digits.
+fn formatDouble(value: f64) -> str {
+    if std.f64.is_nan(value) { return "NaN" }
+    if std.f64.is_infinite(value) { return if value > 0.0 { "Infinity" } else { "-Infinity" } }
+    general(value, 15i32)
+}
+
+fn formatNumber(value: f32, format: str) -> str {
     if std.f32.is_nan(value) { return "NaN" }
     if std.f32.is_infinite(value) { return if value > 0.0f32 { "Infinity" } else { "-Infinity" } }
     let x = value.to_f64()

@@ -28,8 +28,13 @@ pub fn inStaticBatch(g:GameObject) -> bool {
         if w.poses[poseIndex(w,g.id)].instance is .Some(entry) { true } else { false }
     }
 }
-pub fn StaticBatchingUtility.Combine(staticBatchRoot:GameObject) {
-    let parts=staticBatchRoot.GetComponentsInChildren(1,true)
+pub fn StaticBatchingUtility.Combine__List_GameObject(gos:Vec<GameObject>,staticBatchRoot:GameObject) {
+    let parts:Vec<Component> = []
+    for g in gos { for part in g.GetComponentsInChildren(1,true) { parts.push(part) } }
+    combine(parts)
+}
+pub fn StaticBatchingUtility.Combine(staticBatchRoot:GameObject) { combine(staticBatchRoot.GetComponentsInChildren(1,true)) }
+fn combine(parts:Vec<Component>) {
     let ids:Vec<u64> = []
     world().edit { w =>
         let vertices:f64=0.0

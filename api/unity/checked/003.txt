@@ -17,3 +17,19 @@ skip Behaviour.new: A behaviour requires a GameObject and a registered component
 skip Component.new: A component requires an owning GameObject. Use AddComponent.
 skip SceneManagement.SceneManager.new: The manager exposes static methods and has no instance state in Blood.
 skip StaticBatchingUtility.new: The utility exposes only static operations and has no instance state in Blood.
+# Forms of a call that Blood does not have.
+differs GameObject.new(name:String, ...components:Type[]): Blood has no variadic arguments. Make the object, then call AddComponent for each type
+differs GameObject.GetComponent(type:String): the engine keeps no type names at run time. Use GetComponent<T>()
+skip GameObject.CompareTag(tag:TagHandle): TagHandle is after v1. Use the string form
+skip Component.CompareTag(tag:TagHandle): TagHandle is after v1. Use the string form
+differs Component.GetComponent(type:String): the engine keeps no type names at run time. Use GetComponent<T>()
+skip Object.Instantiate(<T>original:T, parameters:InstantiateParameters): InstantiateParameters is after v1
+skip Object.Instantiate(<T>original:T, position:Vector3, rotation:Quaternion, parameters:InstantiateParameters): InstantiateParameters is after v1
+skip Object.InstantiateAsync(<T>original:T, count:Int32, parent:Transform, position:Vector3, rotation:Quaternion, cancellationToken:CancellationToken): a CancellationToken belongs to the task runtime of .NET
+skip Object.InstantiateAsync(<T>original:T, count:Int32, parent:Transform, positions:ReadOnlySpan<Vector3>, rotations:ReadOnlySpan<Quaternion>, cancellationToken:CancellationToken): a CancellationToken belongs to the task runtime of .NET
+skip Object.InstantiateAsync(<T>original:T, parameters:InstantiateParameters, cancellationToken?:CancellationToken): InstantiateParameters is after v1
+skip Object.InstantiateAsync(<T>original:T, count:Int32, parameters:InstantiateParameters, cancellationToken?:CancellationToken): InstantiateParameters is after v1
+skip Object.InstantiateAsync(<T>original:T, position:Vector3, rotation:Quaternion, parameters:InstantiateParameters, cancellationToken?:CancellationToken): InstantiateParameters is after v1
+skip Object.InstantiateAsync(<T>original:T, count:Int32, position:Vector3, rotation:Quaternion, parameters:InstantiateParameters, cancellationToken?:CancellationToken): InstantiateParameters is after v1
+skip Object.InstantiateAsync(<T>original:T, count:Int32, positions:ReadOnlySpan<Vector3>, rotations:ReadOnlySpan<Quaternion>, parameters:InstantiateParameters, cancellationToken?:CancellationToken): InstantiateParameters is after v1
+skip SceneManagement.SceneHandle.ToString(format:String, formatProvider:IFormatProvider): IFormatProvider is a .NET culture object. ToString uses the invariant culture

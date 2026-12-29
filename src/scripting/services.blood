@@ -11,12 +11,33 @@ pub fn ScriptableObject.CreateInstance(className:str) -> ScriptableObject {
 pub fn ScriptableObject.op_Equality(x:ScriptableObject,y:ScriptableObject) -> bool { x.id==y.id }
 pub fn ScriptableObject.op_Inequality(x:ScriptableObject,y:ScriptableObject) -> bool { x.id!=y.id }
 pub struct Debug {}
-pub fn Debug.Log(message:str) { logMessage(.Log,message) }
-pub fn Debug.LogWarning(message:str) { logMessage(.Warning,message) }
-pub fn Debug.LogError(message:str) { logMessage(.Error,message) }
-pub fn Debug.LogAssertion(message:str) { logMessage(.Assert,message) }
-pub fn Debug.Assert(condition:bool,message:str="Assertion failed") { if !condition { Debug.LogAssertion(message) } }
-pub fn MonoBehaviour.print(message:str) { Debug.Log(message) }
+// The text that the console gets for a value, as C# writes it.
+pub trait LogText { fn logText(x:Self) -> str }
+impl LogText for str { fn logText(x:Self) -> str { x.clone() } }
+impl LogText for bool { fn logText(x:Self) -> str { if x { "True" } else { "False" } } }
+impl LogText for i32 { fn logText(x:Self) -> str { "$x" } }
+impl LogText for u32 { fn logText(x:Self) -> str { "$x" } }
+impl LogText for i64 { fn logText(x:Self) -> str { "$x" } }
+impl LogText for u64 { fn logText(x:Self) -> str { "$x" } }
+impl LogText for f32 { fn logText(x:Self) -> str { formatNumber(x,"G") } }
+impl LogText for f64 { fn logText(x:Self) -> str { formatDouble(x) } }
+impl LogText for Vector2 { fn logText(x:Self) -> str { x.ToString() } }
+impl LogText for Vector3 { fn logText(x:Self) -> str { x.ToString() } }
+impl LogText for Vector4 { fn logText(x:Self) -> str { x.ToString() } }
+impl LogText for Quaternion { fn logText(x:Self) -> str { x.ToString() } }
+impl LogText for Color { fn logText(x:Self) -> str { x.ToString() } }
+impl LogText for Object { fn logText(x:Self) -> str { "${x.name()} (UnityEngine.Object)" } }
+impl LogText for GameObject { fn logText(x:Self) -> str { "${(Object { id:x.id }).name()} (UnityEngine.GameObject)" } }
+impl LogText for Transform { fn logText(x:Self) -> str { "${(Object { id:x.id }).name()} (UnityEngine.Transform)" } }
+// The console has no place to highlight, so the context of a message is not used.
+pub fn Debug.Log<T:LogText>(message:T,context:Object=Object {}) { logMessage(.Log,message.logText()) }
+pub fn Debug.LogWarning<T:LogText>(message:T,context:Object=Object {}) { logMessage(.Warning,message.logText()) }
+pub fn Debug.LogError<T:LogText>(message:T,context:Object=Object {}) { logMessage(.Error,message.logText()) }
+pub fn Debug.LogAssertion<T:LogText>(message:T,context:Object=Object {}) { logMessage(.Assert,message.logText()) }
+// First the form with an object as the second argument, as C# prefers it for a GameObject.
+pub fn Debug.Assert(condition:bool,context:Object=Object {}) { if !condition { logMessage(.Assert,"Assertion failed") } }
+pub fn Debug.Assert__Object<T:LogText>(condition:bool,message:T,context:Object=Object {}) { if !condition { Debug.LogAssertion(message) } }
+pub fn MonoBehaviour.print<T:LogText>(message:T) { Debug.Log(message) }
 pub fn setLogHandler(handler:fn(LogType,str) -> ()) { scripts().edit { s => s.logger=.Some(handler) } }
 fn logMessage(kind:LogType,message:str) {
     scripts().edit { s =>
@@ -30,7 +51,7 @@ pub fn lastLog() -> str { scripts().edit { s => s.lastLog.clone() } }
 
 namespace UnityEngine.Assertions
 pub struct Assert {}
-pub fn Assert.IsTrue(condition:bool,message:str="Assertion failed") { UnityEngine.Debug.Assert(condition,message) }
+pub fn Assert.IsTrue(condition:bool,message:str="Assertion failed") { UnityEngine.Debug.Assert__Object(condition,message) }
 pub fn Assert.IsFalse(condition:bool,message:str="Assertion failed") { Assert.IsTrue(!condition,message) }
 pub fn Assert.AreEqual<T:std.Eq>(expected:T,actual:T,message:str="Assertion failed") { Assert.IsTrue(expected==actual,message) }
 pub fn Assert.AreNotEqual<T:std.Eq>(expected:T,actual:T,message:str="Assertion failed") { Assert.IsFalse(expected==actual,message) }
@@ -42,6 +63,8 @@ pub fn Assert.AreApproximatelyEqual(expected:f32,actual:f32,tolerance:f32=0.0000
 pub fn Assert.AreNotApproximatelyEqual(expected:f32,actual:f32,tolerance:f32=0.00001,message:str="Assertion failed") {
     Assert.IsTrue(std.f32.abs(expected-actual)>tolerance,message)
 }
+pub fn Assert.AreApproximatelyEqual__Single_Single_String(expected:f32,actual:f32,message:str) { Assert.AreApproximatelyEqual(expected,actual,0.00001,message) }
+pub fn Assert.AreNotApproximatelyEqual__Single_Single_String(expected:f32,actual:f32,message:str) { Assert.AreNotApproximatelyEqual(expected,actual,0.00001,message) }
 
 namespace UnityEngine.Events
 @derive(Copy,Eq) pub enum PersistentListenerMode { EventDefined, Void, Object, Int, Float, String, Bool }
@@ -110,6 +133,11 @@ pub fn ObjectPool.Release<T:std.Storable+std.Eq+std.Clone>(mut p:ObjectPool<T>,e
     if p.CountInactive()<p.max { std.hot.with_box_mut<Inventory<T>,()>(p.stock,{ s => s.items.push(element.clone()) }) }
     else { std.hot.with_box_mut<Inventory<T>,()>(p.stock,{ s => s.count-=1 }); if p.destroy is .Some(f) { f(element) } }
 }
+// The lease gives the object back to its pool when it is disposed.
+pub fn ObjectPool.Get__T<T:std.Storable+std.Clone>(mut p:ObjectPool<T>,mut v:T) -> PooledObject<T> {
+    v=p.Get()
+    PooledObject.new(v,p)
+}
 pub fn ObjectPool.CountAll<T:std.Storable>(p:ObjectPool<T>) -> i32 { std.hot.with_box<Inventory<T>,i32>(p.stock,{ s => s.count }) }
 pub fn ObjectPool.CountInactive<T:std.Storable>(p:ObjectPool<T>) -> i32 { std.hot.with_box<Inventory<T>,i32>(p.stock,{ s => s.items.len().to_i32() }) }
 pub fn ObjectPool.CountActive<T:std.Storable>(p:ObjectPool<T>) -> i32 { p.CountAll()-p.CountInactive() }
@@ -144,16 +172,21 @@ pub fn Logger.IsLogTypeAllowed(l:Logger,logType:LogType) -> bool {
 pub fn logLevel(kind:LogType) -> i32 {
     match kind { .Error => 0, .Assert => 1, .Warning => 2, .Log => 3, .Exception => 4 }
 }
-pub fn Logger.Log(l:Logger,logType:LogType,message:str) {
+fn logAt(l:Logger,logType:LogType,message:str) {
     if l.IsLogTypeAllowed(logType) { let write=l.logHandler; write(logType,message) }
 }
-pub fn Logger.LogWarning(l:Logger,tag:str,message:str) { l.Log(.Warning,"$tag: $message") }
-pub fn Logger.LogError(l:Logger,tag:str,message:str) { l.Log(.Error,"$tag: $message") }
+pub fn Logger.Log<T:LogText>(l:Logger,logType:LogType,message:T,context:Object=Object {}) { logAt(l,logType,message.logText()) }
+pub fn Logger.Log__LogType_String_Object<T:LogText>(l:Logger,logType:LogType,tag:str,message:T,context:Object=Object {}) { logAt(l,logType,"$tag: ${message.logText()}") }
+pub fn Logger.Log__Object<T:LogText>(l:Logger,message:T) { logAt(l,.Log,message.logText()) }
+pub fn Logger.Log__String_Object<T:LogText>(l:Logger,tag:str,message:T,context:Object=Object {}) { logAt(l,.Log,"$tag: ${message.logText()}") }
+pub fn Logger.LogWarning<T:LogText>(l:Logger,tag:str,message:T,context:Object=Object {}) { logAt(l,.Warning,"$tag: ${message.logText()}") }
+pub fn Logger.LogError<T:LogText>(l:Logger,tag:str,message:T,context:Object=Object {}) { logAt(l,.Error,"$tag: ${message.logText()}") }
 
 namespace UnityEngine.Assertions
 @derive(Copy) pub struct Comparers_FloatComparer { error:f32, relative:bool }
 pub const Comparers_FloatComparer.kEpsilon:f32=0.00001
 pub fn Comparers_FloatComparer.new(error:f32=0.00001,relative:bool=false) -> Comparers_FloatComparer { Comparers_FloatComparer { error,relative } }
+pub fn Comparers_FloatComparer.new__Boolean(relative:bool) -> Comparers_FloatComparer { Comparers_FloatComparer.new(0.00001,relative) }
 pub fn Comparers_FloatComparer.AreEqual(expected:f32,actual:f32,error:f32) -> bool { std.f32.abs(expected-actual)<=error }
 pub fn Comparers_FloatComparer.AreEqualRelative(expected:f32,actual:f32,error:f32) -> bool {
     let a=std.f32.abs(expected)
@@ -176,9 +209,12 @@ pub fn Debug.AssertFormat(condition:bool,format:str,args:i32) { if !condition { 
 pub fn Logger.LogFormat(l:Logger,logType:LogType,format:str,args:i32) { l.Log(logType,formatted(format,args)) }
 pub struct ILogger {}
 pub fn ILogger.IsLogTypeAllowed(l:Logger,logType:LogType) -> bool { l.IsLogTypeAllowed(logType) }
-pub fn ILogger.Log(l:Logger,logType:LogType,message:str) { l.Log(logType,message) }
-pub fn ILogger.LogError(l:Logger,tag:str,message:str) { l.LogError(tag,message) }
-pub fn ILogger.LogWarning(l:Logger,tag:str,message:str) { l.LogWarning(tag,message) }
+pub fn ILogger.Log<T:LogText>(l:Logger,logType:LogType,message:T,context:Object=Object {}) { l.Log(logType,message) }
+pub fn ILogger.Log__LogType_String_Object<T:LogText>(l:Logger,logType:LogType,tag:str,message:T,context:Object=Object {}) { l.Log__LogType_String_Object(logType,tag,message) }
+pub fn ILogger.Log__Object<T:LogText>(l:Logger,message:T) { l.Log__Object(message) }
+pub fn ILogger.Log__String_Object<T:LogText>(l:Logger,tag:str,message:T,context:Object=Object {}) { l.Log__String_Object(tag,message) }
+pub fn ILogger.LogError<T:LogText>(l:Logger,tag:str,message:T,context:Object=Object {}) { l.LogError(tag,message) }
+pub fn ILogger.LogWarning<T:LogText>(l:Logger,tag:str,message:T,context:Object=Object {}) { l.LogWarning(tag,message) }
 pub fn ILogger.LogFormat(l:Logger,logType:LogType,format:str,args:i32) { l.LogFormat(logType,format,args) }
 pub fn ILogger.logEnabled(l:Logger) -> bool { l.logEnabled }
 pub fn ILogger.setLogEnabled(mut l:Logger,value:bool) { l.logEnabled=value }
@@ -193,12 +229,14 @@ pub fn LinkedPool.new<T:std.Storable>(createFunc:fn() -> T,actionOnGet:Option<fn
     ObjectPool.new(createFunc,actionOnGet,actionOnRelease,actionOnDestroy,collectionCheck,0,maxSize)
 }
 pub fn LinkedPool.Get<T:std.Storable+std.Clone>(mut p:ObjectPool<T>) -> T { p.Get() }
+pub fn LinkedPool.Get__T<T:std.Storable+std.Clone>(mut p:ObjectPool<T>,mut v:T) -> PooledObject<T> { p.Get__T(mut v) }
 pub fn LinkedPool.Release<T:std.Storable+std.Eq+std.Clone>(mut p:ObjectPool<T>,item:T) { p.Release(item) }
 pub fn LinkedPool.CountInactive<T:std.Storable>(p:ObjectPool<T>) -> i32 { p.CountInactive() }
 pub fn LinkedPool.Clear<T:std.Storable>(mut p:ObjectPool<T>) { p.Clear() }
 pub fn LinkedPool.Dispose<T:std.Storable>(mut p:ObjectPool<T>) { LinkedPool.Clear(mut p) }
 pub struct IObjectPool {}
 pub fn IObjectPool.Get<T:std.Storable+std.Clone>(mut p:ObjectPool<T>) -> T { p.Get() }
+pub fn IObjectPool.Get__T<T:std.Storable+std.Clone>(mut p:ObjectPool<T>,mut v:T) -> PooledObject<T> { p.Get__T(mut v) }
 pub fn IObjectPool.Release<T:std.Storable+std.Eq+std.Clone>(mut p:ObjectPool<T>,element:T) { p.Release(element) }
 pub fn IObjectPool.CountInactive<T:std.Storable>(p:ObjectPool<T>) -> i32 { p.CountInactive() }
 pub fn IObjectPool.Clear<T:std.Storable>(mut p:ObjectPool<T>) { p.Clear() }

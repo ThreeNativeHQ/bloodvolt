@@ -84,6 +84,30 @@ pub fn Object.Instantiate__Vector3_Quaternion(original:Object,position:Vector3,r
     result
 }
 
+fn instantiateUnder(original:Object,parent:Transform,stays:bool) -> Object {
+    let result=Object.Instantiate(original)
+    let t=GameObject { id:world().edit { w => ownerOf(w,result.id) } }.transform()
+    // Without worldPositionStays the clone keeps the local values of the original under its new parent.
+    if parent.id!=0 {
+        let source=GameObject { id:world().edit { w => ownerOf(w,original.id) } }.transform()
+        t.SetParent(parent,stays)
+        if !stays { t.SetLocalPositionAndRotation(source.localPosition(),source.localRotation()); t.setLocalScale(source.localScale()) }
+    }
+    result
+}
+pub fn Object.Instantiate__Object_Transform(original:Object,parent:Transform) -> Object { instantiateUnder(original,parent,false) }
+pub fn Object.Instantiate__Object_Transform_Boolean(original:Object,parent:Transform,instantiateInWorldSpace:bool) -> Object { instantiateUnder(original,parent,instantiateInWorldSpace) }
+pub fn Object.Instantiate__T_Transform_Boolean(original:Object,parent:Transform,worldPositionStays:bool) -> Object { instantiateUnder(original,parent,worldPositionStays) }
+pub fn Object.Instantiate__Object_Scene(original:Object,scene:SceneManagement.Scene) -> Object {
+    let result=Object.Instantiate(original)
+    let copy=GameObject { id:world().edit { w => ownerOf(w,result.id) } }
+    // Unity makes this clone a root with the local values of the original.
+    let source=GameObject { id:world().edit { w => ownerOf(w,original.id) } }.transform()
+    copy.transform().SetLocalPositionAndRotation(source.localPosition(),source.localRotation())
+    SceneManagement.SceneManager.MoveGameObjectToScene(copy,scene)
+    result
+}
+
 pub fn GameObject.InstantiateGameObjects(sourceEntityId:u64,count:i32,mut newEntityIds:[u64],mut newTransformEntityIds:[u64],destinationScene:SceneManagement.Scene=SceneManagement.Scene {}) {
     assert count>=0 && newEntityIds.len()>=count.to_u64() && newTransformEntityIds.len()>=count.to_u64()
     for i:u64 in 0..count.to_u64() {
@@ -97,16 +121,25 @@ pub fn GameObject.InstantiateGameObjects(sourceEntityId:u64,count:i32,mut newEnt
 pub fn GameObject.SetGameObjectsActive(entityIds:[u64],active:bool) {
     for id in entityIds { GameObject { id }.SetActive(active) }
 }
-struct CloneRequest { original:Object,count:i32,results:Vec<Object> = [],done:bool=false }
+struct CloneRequest { original:Object,count:i32,parent:Transform=Transform {},positions:Vec<Vector3> = [],rotations:Vec<Quaternion> = [],results:Vec<Object> = [],done:bool=false }
 @derive(Copy) pub struct AsyncInstantiateOperation { request:u64 }
 pub fn AsyncInstantiateOperation.isDone(op:AsyncInstantiateOperation) -> bool { std.web.Ref.from_id<CloneRequest>(op.request).edit { r => r.done } }
 pub fn AsyncInstantiateOperation.Result(op:AsyncInstantiateOperation) -> Vec<Object> { std.web.Ref.from_id<CloneRequest>(op.request).edit { r => r.results.clone() } }
-pub fn Object.InstantiateAsync(original:Object,count:i32=1) -> AsyncInstantiateOperation {
-    assert count>0 && alive(original.id)
-    let op=AsyncInstantiateOperation { request:std.web.Ref.new(CloneRequest { original,count }).id() }
+fn requestClones(original:Object,count:i32,parent:Transform,move positions:Vec<Vector3>,move rotations:Vec<Quaternion>) -> AsyncInstantiateOperation {
+    assert count>0 && alive(original.id) && (positions.len()==0)==(rotations.len()==0)
+    let op=AsyncInstantiateOperation { request:std.web.Ref.new(CloneRequest { original,count,parent,positions,rotations }).id() }
     world().edit { w => w.clones.push(op) }
     op
 }
+pub fn Object.InstantiateAsync(original:Object,count:i32=1) -> AsyncInstantiateOperation { requestClones(original,count,Transform {},[],[]) }
+pub fn Object.InstantiateAsync__Object_Transform(original:Object,parent:Transform) -> AsyncInstantiateOperation { requestClones(original,1,parent,[],[]) }
+pub fn Object.InstantiateAsync__Object_Vector3_Quaternion(original:Object,position:Vector3,rotation:Quaternion) -> AsyncInstantiateOperation { requestClones(original,1,Transform {},[position],[rotation]) }
+pub fn Object.InstantiateAsync__Object_Transform_Vector3_Quaternion(original:Object,parent:Transform,position:Vector3,rotation:Quaternion) -> AsyncInstantiateOperation { requestClones(original,1,parent,[position],[rotation]) }
+pub fn Object.InstantiateAsync__Object_Int32_Transform(original:Object,count:i32,parent:Transform) -> AsyncInstantiateOperation { requestClones(original,count,parent,[],[]) }
+pub fn Object.InstantiateAsync__Object_Int32_Vector3_Quaternion(original:Object,count:i32,position:Vector3,rotation:Quaternion) -> AsyncInstantiateOperation { requestClones(original,count,Transform {},[position],[rotation]) }
+pub fn Object.InstantiateAsync__Object_Int32_ReadOnlySpan_ReadOnlySpan(original:Object,count:i32,positions:[Vector3],rotations:[Quaternion]) -> AsyncInstantiateOperation { requestClones(original,count,Transform {},positions.to_vec(),rotations.to_vec()) }
+pub fn Object.InstantiateAsync__Object_Int32_Transform_Vector3_Quaternion(original:Object,count:i32,parent:Transform,position:Vector3,rotation:Quaternion) -> AsyncInstantiateOperation { requestClones(original,count,parent,[position],[rotation]) }
+pub fn Object.InstantiateAsync__Object_Int32_Transform_ReadOnlySpan_ReadOnlySpan(original:Object,count:i32,parent:Transform,positions:[Vector3],rotations:[Quaternion]) -> AsyncInstantiateOperation { requestClones(original,count,parent,positions.to_vec(),rotations.to_vec()) }
 fn finishOperations() {
     loadPendingScenes()
     let store=world()
@@ -116,8 +149,11 @@ fn finishOperations() {
         std.web.Ref.from_id<CloneRequest>(op.request).edit { r =>
             if alive(r.original.id) {
                 for i:u64 in 0..r.count.to_u64() {
-                    let result=Object.Instantiate(r.original)
+                    let result=if r.parent.id==0 { Object.Instantiate(r.original) } else { instantiateUnder(r.original,r.parent,true) }
                     result.setName("${r.original.name()} (Clone)")
+                    let t=GameObject { id:world().edit { w => ownerOf(w,result.id) } }.transform()
+                    // A shorter list of places starts again from its first one.
+                    if r.positions.len()>0 { t.SetPositionAndRotation(r.positions[i%r.positions.len()],r.rotations[i%r.rotations.len()]) }
                     r.results.push(result)
                 }
             }

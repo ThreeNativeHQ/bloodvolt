@@ -7,6 +7,10 @@
 //   test/math.mjs: Vector3.Dot Vector3.normalized    the test compares these members with values that Unity wrote
 //   differs Vector3.foo: reason                      allowed signature difference, with the Blood spelling
 //   skip Vector3.bar: reason                         leaves the count and stays visible in the chart
+// A member is checked only when Blood has every Unity form of the call: each argument list of api.json, with its names,
+// types and optional arguments. A line that names one form excuses that form only:
+//   differs Vector3.foo(a:Single, b:Int32): reason   the form is written as in api.json
+//   skip Vector3.bar(t:Type): reason
 // An enum is one cell: Blood must have all its value names.
 // Names in Blood: namespace UnityEngine. A nested type A.B is A_B. An overload that default arguments cannot express is
 // Member__Type1_Type2, with the Unity types of the parameters that tell it apart. A property x is x() and setX(value).
@@ -63,21 +67,37 @@ function inventory() {
 }
 
 // ---------- Blood source ----------
+// Splits a parameter list on its outer commas.
+function split(list) {
+  const out = []
+  let depth = 0, from = 0
+  for (let i = 0; i <= list.length; i++) {
+    const c = list[i]
+    if (c === '(' || c === '[' || c === '{' || c === '<') depth++
+    else if (c === ')' || c === ']' || c === '}' || (c === '>' && list[i - 1] !== '-')) depth--
+    else if (i === list.length || (c === ',' && !depth)) { if (list.slice(from, i).trim()) out.push(list.slice(from, i).trim()); from = i + 1 }
+  }
+  return out
+}
+// Enums that Blood declares as i32 constants, such as TextureFormat.RGBA32.
+const integerEnums = new Set()
 function blood() {
   const has = new Map()
   const files = readdirSync('src', { recursive: true }).filter(f => f.endsWith('.blood') && !f.endsWith('package.blood'))
   for (const f of files) for (const part of readFileSync('src/' + f, 'utf8').split(/^(?=namespace )/m)) {
     const space = part.match(/^namespace UnityEngine\.?([\w.]*)/)?.[1] ?? ''
     const at = name => (space ? space + '.' : '') + name
-    for (const m of part.matchAll(/^(?:@\w+(?:\([^)]*\))? )*pub fn (?:r#)?([\w.]+)(?:<[^>]*>)?\(([^\n]*)/gm)) {
+    for (const m of part.matchAll(/^(?:@\w+(?:\([^)]*\))? )*pub fn (?:r#)?([\w.]+)(?:<([^>]*)>)?\(([^\n]*)/gm)) {
       let depth = 0, end = 0
-      for (; end < m[2].length && !(depth === 0 && m[2][end] === ')'); end++) depth += '([{'.includes(m[2][end]) ? 1 : ')]}'.includes(m[2][end]) ? -1 : 0
-      const params = [...m[2].slice(0, end).matchAll(/(?:^|, *)(?:mut |move )*(?:r#)?(\w+) *:/g)].map(p => p[1])
+      for (; end < m[3].length && !(depth === 0 && m[3][end] === ')'); end++) depth += '([{'.includes(m[3][end]) ? 1 : ')]}'.includes(m[3][end]) ? -1 : 0
+      const params = split(m[3].slice(0, end)).map(p => p.match(/^(?:mut |move )*(?:r#)?(\w+) *: *(.*?)( *=.*)?$/)).filter(Boolean)
       const [, name] = m[1].match(/^(.*?)(?:__\w+)?$/)
-      if (!has.has(at(name))) has.set(at(name), { calls: [] })
-      has.get(at(name))?.calls?.push(params)
+      if (!has.has(at(name))) has.set(at(name), { calls: [], typed: [] })
+      has.get(at(name))?.calls?.push(params.map(p => p[1]))
+      has.get(at(name))?.typed?.push({ generics: split(m[2] ?? '').map(g => g.split(':')[0]), params: params.map(p => ({ name: p[1], type: canon(p[2]), optional: !!p[3], enumOf: p[3]?.match(/= *(\w+)\./)?.[1] })) })
     }
     for (const m of part.matchAll(/^(?:@\w+(?:\([^)]*\))? )*pub const ([\w.]+)/gm)) has.set(at(m[1]), has.get(at(m[1])) ?? null)
+    for (const m of part.matchAll(/^pub const (\w+)\.\w+ *: *i32/gm)) integerEnums.add(m[1])
     for (const m of part.matchAll(/^(?:@\w+(?:\([^)]*\))? )*pub (struct|enum) (\w+)(?:<[^>]*>)? \{(.*\}$|[\s\S]*?^\})/gm)) {
       if (m[1] === 'enum') { has.set(at(m[2]), { values: new Set(m[3].match(/\b[A-Za-z_]\w*/g)) }); continue }
       if (!has.has(at(m[2]))) has.set(at(m[2]), null)
@@ -104,14 +124,70 @@ function present(g, m, has) {
 function drift(g, m, has) {
   const calls = has.get(spelled(g.name) + '.' + (RENAMED[m] ?? m))?.calls, wanted = g.info[m]?.s
   if (!calls || !wanted) return null
-  const lists = wanted.map(s => s.replace(/^<[^>]*>/, '')).map(s => (s.match(/[^,<]+(?:<[^>]*>[^,]*)?/g) ?? []).map(p => p.trim().replace(/^(out |ref |\.\.\.)/, '').split(/[?:]/)[0]).filter(Boolean))
+  const lists = wanted.flatMap(s => {
+    const list = (s.replace(/^<[^>]*>/, '').match(/[^,<]+(?:<[^>]*>[^,]*)?/g) ?? []).map(p => p.trim().replace(/^(out |ref |\.\.\.)/, '').split(/[?:]/)[0]).filter(Boolean)
+    // Blood takes the type code of a generic form as a first argument.
+    return s.startsWith('<') ? [list, ['type', ...list], ['t', ...list], ['componentType', ...list]] : [list]
+  })
   // An instance method has its object first.
   const bad = calls.find(c => !lists.some(l => [c, c.slice(1)].some(mine => mine.join() === l.join())))
   return bad ? `${g.name}.${m}(${bad.join(', ')}) is ${lists.map(l => `(${l.join(', ')})`).slice(0, 4).join(' or ')} in Unity` : null
 }
 
+// ---------- call forms ----------
+const PRIMITIVE = { Single: 'f32', Double: 'f64', Int32: 'i32', UInt32: 'u32', Int64: 'i64', UInt64: 'u64', Int16: 'i16', UInt16: 'u16', Byte: 'u8', Boolean: 'bool', String: 'str', Type: 'u64', EntityId: 'u64', LoadableSceneId: 'u64' }
+function canon(type) {
+  // api.json has names without a namespace. A null delegate is None in Blood.
+  const t = type.trim().replace(/^UnityEngine\./, '').replace(/^(SceneManagement|Events|Rendering|Assertions|Pool|LowLevel)\./, '').replace(/^Option<(.*)>$/, '$1')
+  // Delegates are function types: Func<Boolean> is fn() -> bool, Action<T> is fn(T) -> ().
+  const call = t.match(/^(Func|Action|UnityAction)(?:<(.*)>)?$/)
+  if (call) { const args = split(call[2] ?? '').map(canon), result = call[1] === 'Func' ? args.pop() : '()'; return `fn(${args})->${result}` }
+  const own = t.match(/^fn\((.*)\) *-> *(.*)$/)
+  if (own) return `fn(${split(own[1]).map(canon)})->${canon(own[2])}`
+  const list = t.match(/^(.*)\[\]$/) ?? t.match(/^(?:List|IList|Span|ReadOnlySpan|NativeArray|IEnumerable|IReadOnlyList|Vec)<(.*)>$/) ?? t.match(/^\[(.*?)(?:;.*)?\]$/)
+  // One pool type stands for the interface too.
+  return list ? `[${canon(list[1])}]` : PRIMITIVE[t] ?? t.replace(/^IObjectPool</, 'ObjectPool<').replaceAll('.', '_')
+}
+function sameType(unity, mine, generics) {
+  // A type parameter of the class, such as T0 or TCollection.
+  if (unity === mine || /^T([A-Z0-9]\w*)?$/.test(unity) || generics.includes(unity) || generics.includes(mine)) return true
+  return unity[0] === '[' && mine[0] === '[' && sameType(unity.slice(1, -1), mine.slice(1, -1), generics)
+}
+// The Unity forms of a call that no Blood function takes. A form with optional arguments needs each shorter call too.
+function missingForms(g, m, has) {
+  const overloads = has.get(spelled(g.name) + '.' + (RENAMED[m] ?? m))?.typed, info = g.info[m]
+  if (!overloads || !info?.s) return []
+  // Blood takes the object of an instance method as the first argument. A member can be static and instance, as
+  // Vector3.Scale: then only a first argument of the type itself is the object.
+  const owner = spelled(g.name).split(/[._]/).at(-1), method = m !== 'new' && !m.startsWith('op_')
+  return info.s.filter(form => {
+    const [, generics = '', list] = form.match(/^(?:<([^>]*)>)?(.*)$/)
+    const wanted = split(list).map(p => {
+      const [, name, optional, type] = p.replace(/^(?:out |ref |in |params |\.\.\.)+/, '').match(/^(\w+)(\?)?:(.*)$/)
+      return { name, optional: !!optional, type: canon(type) }
+    })
+    const names = split(generics).map(t => t.split(':')[0])
+    const required = wanted.findIndex(p => p.optional), from = required < 0 ? wanted.length : required
+    for (let count = from; count <= wanted.length; count++) {
+      const covered = overloads.some(o => {
+        const all = [...names, ...o.generics]
+        const receiver = method && (!info.st || o.params[0]?.type.replace(/<.*/, '').split(/[._]/).at(-1) === owner)
+        return (receiver ? [o.params, o.params.slice(1)] : [o.params]).some(mine => {
+          // Blood takes the type code of GetComponent<T>() as a first argument of type u64.
+          if (names.length && mine[0]?.type === 'u64' && /^(t|type|componentType)$/.test(mine[0].name) && mine[0].name !== wanted[0]?.name) mine = mine.slice(1)
+          // An i32 takes an enum of constants. Its default value, when it has one, names the enum.
+          const takes = (want, p) => sameType(want, p.type, all) || p.type === 'i32' && integerEnums.has(want) && (p.enumOf ?? want) === want
+          return mine.length >= count && mine.every((p, i) => i < count ? p.name === wanted[i].name && takes(wanted[i].type, p) : p.optional)
+        })
+      })
+      if (!covered) return true
+    }
+    return false
+  })
+}
+
 function states(groups, has) {
-  const checked = new Set(), problems = [], different = new Map(), skipped = new Map(), sources = new Map()
+  const checked = new Set(), problems = [], different = new Map(), skipped = new Map(), sources = new Map(), excused = new Map()
   const known = new Map(groups.flatMap(g => g.members.map(m => [g.name + '.' + m, g])))
   for (const g of groups) if (g.kind === 'enum') known.set(g.name, g)
   const dir = 'api/unity/checked/', full = id => known.get(id)?.kind === 'enum' && !id.endsWith('.values') ? id + '.values' : id
@@ -126,6 +202,13 @@ function states(groups, has) {
   }
   for (const f of readdirSync(dir).filter(f => f.endsWith('.txt')).sort()) for (const line of readFileSync(dir + f, 'utf8').split('\n')) {
     if (!line.trim() || line.startsWith('#')) continue
+    const form = line.match(/^(differs|skip) ([\w.\[\]]+)\((.*?)\):\s+(\S.*)$/)
+    if (form) {
+      const [, , id, list, reason] = form, g = known.get(id)
+      if (g?.info[id.slice(g.name.length + 1)]?.s?.includes(list)) excused.set(`${id}(${list})`, reason)
+      else problems.push(`${f}: Unity has no ${id}(${list})`)
+      continue
+    }
     const note = line.match(/^(differs|skip) (\S+):\s+(\S.*)$/)
     if (note) { if (known.has(note[2])) (note[1] === 'skip' ? skipped : different).set(full(note[2]), note[3]); else problems.push(`${f}: Unity has no ${note[2]}`); continue }
     const [test, rest] = line.split(/:\s+/)
@@ -140,13 +223,22 @@ function states(groups, has) {
     }
   }
   for (const id of checked) { const g = known.get(id), change = drift(g, id.slice(g.name.length + 1), has); if (change && !different.has(id)) problems.push(`${change}. Match it, or add "differs ${id}: reason"`) }
+  const holes = []
+  for (const id of checked) {
+    const g = known.get(id), m = id.slice(g.name.length + 1)
+    const gaps = missingForms(g, m, has).filter(form => !excused.has(`${id}(${form})`))
+    if (gaps.length) holes.push({ id, prd: g.prd, gaps })
+  }
+  for (const { id } of holes) checked.delete(id)
   if (problems.length) throw Error(problems.join('\n'))
   for (const g of groups) g.cells = g.members.map(m => {
     const id = g.name + '.' + m, info = g.info[m]
     const state = skipped.has(id) ? 'skipped' : checked.has(id) ? 'done' : present(g, m, has) ? 'partial' : 'missing'
     const call = g.kind === 'enum' ? `: ${g.values.length} values` : info.s ? info.s.slice(0, 6).map(s => `(${s})`).join(' | ') + (info.s.length > 6 ? ` | ${info.s.length - 6} more` : '') + (info.r && info.r !== 'Void' ? ` -> ${info.r}` : '') : `: ${info.t}${info.w ? '' : ', read only'}`
-    return { m, id, state, note: skipped.get(id) ?? different.get(id) ?? '', call, st: info?.st }
+    const forms = (info?.s ?? []).flatMap(s => excused.has(`${id}(${s})`) ? [`(${s}): ${excused.get(`${id}(${s})`)}`] : [])
+    return { m, id, state, note: skipped.get(id) ?? different.get(id) ?? forms.join(' '), call, st: info?.st }
   })
+  return holes
 }
 
 // ---------- treemap ----------
@@ -277,11 +369,12 @@ One box is one type, one cell is one public member, and an enum is one cell. Gre
 // ---------- run ----------
 const args = process.argv.slice(2)
 const groups = inventory(), inScope = groups.filter(g => !g.prd.startsWith('!'))
-states(inScope, blood())
+const holes = states(inScope, blood())
 const v1 = inScope.filter(g => g.prd !== 'later'), later = inScope.filter(g => g.prd === 'later'), out = groups.filter(g => g.prd.startsWith('!'))
 if (args[0] === '--prd') {
   const left = v1.filter(g => g.prd === args[1]).flatMap(g => g.cells).filter(c => c.state === 'missing' || c.state === 'partial')
   if (!PRDS[args[1]]) throw Error('No PRD ' + args[1])
+  for (const h of holes.filter(h => h.prd === args[1])) for (const form of h.gaps) console.log(`missing form ${h.id}(${form})`)
   console.log(left.length ? `${left.length} left in PRD-${args[1]}: ${left.map(c => c.id).join(' ')}` : `PRD-${args[1]} is complete`)
   process.exit(left.length ? 1 : 0)
 }
@@ -300,4 +393,8 @@ if (!args.includes('--check')) {
 console.log(`v1 ${count(v1, 'done')}/${live(v1)} checked, ${count(v1, 'partial')} unchecked in Blood; after v1 ${live(later)}; out of scope ${out.reduce((a, g) => a + g.members.length, 0)}`)
 for (const [id, name] of Object.entries(PRDS)) { const g = v1.filter(g => g.prd === id); console.log(id, name.padEnd(28), `${count(g, 'done')}/${live(g)}`, `${g.length} types`) }
 if (args.includes('--list')) for (const g of later.concat(out).filter(g => ['Core'].includes(g.module))) console.log(g.prd, g.name, g.members.length)
-if (args.includes('--check') && stale.length) { console.error('Stale: ' + stale.join(', ') + '. Run node tools/api-status.mjs'); process.exit(1) }
+// These PRDs have closed their forms: a new hole is an error. A lane that closes its forms adds its PRD.
+const open = holes.filter(h => ['003', '004', '005'].includes(h.prd))
+if (args.includes('--check') && open.length) console.error(open.flatMap(h => h.gaps.map(form => `missing form ${h.id}(${form})`)).join('\n'))
+if (args.includes('--check') && stale.length) console.error('Stale: ' + stale.join(', ') + '. Run node tools/api-status.mjs')
+if (args.includes('--check') && (open.length || stale.length)) process.exit(1)
