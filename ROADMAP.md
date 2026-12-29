@@ -17,6 +17,8 @@ graph LR
   003 --> 004[004 Scripts and time]
   003 --> 020[020 Object core speed]
   020 --> 018
+  004 --> 021[021 Script speed]
+  021 --> 018
   002 --> 004
   003 --> 006[006 Cameras, materials, drawing]
   005 --> 006
@@ -49,6 +51,7 @@ graph LR
 | 1 | [018 Speed gate](docs/PRDs/PRD-018-speed.md) | [001](docs/PRDs/done/PRD-001-foundation.md), then 007 | Sonnet high | `rivals/unity/`, `examples/stress/` |
 | 2 | [020 Object core speed](docs/PRDs/done/PRD-020-object-speed.md) | 003 | Astra medium | `src/core/` |
 | 2 | [004 Scripts and time](docs/PRDs/done/PRD-004-scripts.md) | 002, 003 | Astra medium | `src/scripting/` |
+| 2 | [021 Script speed](docs/PRDs/PRD-021-script-speed.md) | 004, 020 | Astra medium | `tools/lower/`, `src/scripting/` |
 | 2 | [006 Cameras, materials, drawing](docs/PRDs/PRD-006-render.md) | 003, 005 | Astra medium | `src/render/` |
 | 2 | [008 Meshes and lines](docs/PRDs/PRD-008-mesh.md) | 003, 005 | Sonnet high | `src/mesh/` |
 | 2 | [010 Physics](docs/PRDs/PRD-010-physics.md) | 003, 005 | Astra medium | `src/physics/` |
@@ -70,7 +73,7 @@ graph LR
 | Values | Equal to Unity in `test/golden/`: floats within 1e-5 relative plus 1e-6 absolute, discrete results and callback order exact | all |
 | Pictures | At least 99% of the pixels within 8 levels of Unity, browser and Linux. A PRD can set a stricter limit | 006, 007, 009, 014 |
 | Object update | 10,000 moving transforms in at most half the CPU time of the Unity release player. Passed against Mono, open against IL2CPP | 003, 018 |
-| Scripts | 10,000 `Update` calls in at most half the CPU time of the Unity release player (IL2CPP) | 004 |
+| Scripts | 10,000 `Update` calls in at most half the CPU time of the Unity release player (IL2CPP), with five normal game scripts | 004, 021 |
 | Physics | 1,000 falling boxes in at most the CPU time of Unity, with the same rest state within 2 cm | 010 |
 | Frame | The stress scene has more frames per second than the Unity release player at 1280×720 with the same picture settings | 018 |
 | Frame boundary | One host call for each frame, zero Wasm imports, zero memory growth after warm-up | 004, 018 |

@@ -1,0 +1,32 @@
+namespace game
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {}
+
+pub struct Mover { component: Component, speed: f32 = 2.0 }
+fn Mover.Update(mut this: Mover) { transform.position += Vector3.up * this.speed * Time.deltaTime }
+
+pub struct Health { component: Component, hp: f32 = 100.0 }
+fn Health.TakeDamage(mut this: Health, amount: f32) { this.hp -= amount }
+
+pub struct Chaser { component: Component, target: Transform = null, speed: f32 = 3.0, cooldown: f32 = 0.0, health: Health = null }
+fn Chaser.Start(mut this: Chaser) { this.health = GetComponent<Health>() }
+fn Chaser.Update(mut this: Chaser) {
+    if this.health.hp <= 0 || this.target == null { return }
+    let to = this.target.position - transform.position
+    if to.sqrMagnitude > 4 { transform.position += to.normalized * this.speed * Time.deltaTime }
+    this.cooldown -= Time.deltaTime
+    if this.cooldown <= 0 { this.cooldown = 1; this.health.TakeDamage(0.01) }
+}
+
+@export("setup") pub fn setup(kind: u32) {
+    RuntimeInitializeOnLoadMethod()
+    let target = GameObject.new("target")
+    target.transform.position = Vector3.new(500, 0, 500)
+    for i: u64 in 0..10000 {
+        let go = GameObject.new("a")
+        go.transform.position = Vector3.new(i.to_f32() * 0.01, 0, 0)
+        if kind == 0 { let _ = go.AddComponent<Mover>() } else { let _ = go.AddComponent<Health>(); let c = go.AddComponent<Chaser>(); c.target = target.transform }
+    }
+}
+@export("tick") pub fn tick() { UnityEngine.scriptFrame(0.016f32) }
+@export("result") pub fn result() -> f32 { GameObject.Find("a").transform.position.x + GameObject.Find("a").transform.position.y }
