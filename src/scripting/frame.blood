@@ -40,9 +40,10 @@ pub fn registerScript(kind:u64,flags:u64,phase:fn(u64,u64) -> (),notify:fn(Compo
     scripts().edit { s => s.groups.push(Group { kind,flags,phase,notify,dispatch }) }
 }
 fn groupOf(c:Component) -> u64 {
+    let kind=std.web.load<u32>(checkedLink(c.id,translations())+ROLE).to_u64()
     scripts().edit { s =>
         let result=s.groups.len()
-        for i:u64 in 0..s.groups.len() { if c.isType(s.groups[i].kind) { result=i; break } }
+        for i:u64 in 0..s.groups.len() { if kind==s.groups[i].kind { result=i; break } }
         result
     }
 }
@@ -56,7 +57,13 @@ fn activate(c:Component,i:u64) {
     let bits=std.web.load<u64>(p)
     if bits&48!=0 { return }
     std.web.store<u64>(p,bits|16)
-    scripts().edit { s => s.groups[i].active.push(c); s.groups[i].pending.push(c) }
+    // Awake can append another script before its own activation.
+    let row=world().edit { w => w.slots[idx(c.id)].row }
+    scripts().edit { s =>
+        if row!=s.groups[i].active.len() { s.groups[i].ordered=false }
+        s.groups[i].active.push(c)
+        s.groups[i].pending.push(c)
+    }
     notify(c,1)
 }
 pub fn attachScript(c:Component) {
@@ -73,14 +80,19 @@ fn wake(c:Component) {
     notify(c,0)
     if (Behaviour { id:c.id }).isActiveAndEnabled() { activate(c,groupOf(c)) }
 }
-fn disable(c:Component,i:u64) {
+fn disable(c:Component,i:u64,deferred:bool=false) {
     let found=scripts().edit { s =>
         let hit=false
-        for j:u64 in 0..s.groups[i].active.len() {
+        let start=0u64
+        if s.groups[i].ordered {
+            let row=world().edit { w => w.slots[idx(c.id)].row }
+            if row<s.groups[i].active.len() && s.groups[i].active[row].id==c.id { start=row }
+        }
+        for j:u64 in start..s.groups[i].active.len() {
             if s.groups[i].active[j].id==c.id {
                 s.groups[i].active[j]=Component {}
                 s.groups[i].dirty=true
-                s.groups[i].ordered=false
+                if !deferred { s.groups[i].ordered=false }
                 hit=true
                 break
             }
@@ -156,7 +168,7 @@ fn queueDestroy(c:Component,i:u64) {
     let bits=std.web.load<u64>(flags(c))
     if bits&32!=0 || bits&3==0 { return }
     setFlag(MonoBehaviour { id:c.id },32,true)
-    disable(c,i)
+    disable(c,i,true)
     scripts().edit { s => s.destroy.push(c) }
 }
 fn immediate(c:Component,i:u64) {
@@ -184,6 +196,8 @@ fn destroyDue() {
     let now=Time.timeAsDouble()
     scripts().edit { s => s.delayed.retain { d => d.due>now } }
 }
+// Valid until the next call that can change the active list.
+pub fn scriptActive(i:u64) -> u64 { scripts().edit { s => std.web.address<Component>(s.groups[i].active.view_of()) } }
 pub fn scriptAt(i:u64,j:u64) -> Component { scripts().edit { s => s.groups[i].active[j] } }
 pub fn scriptCount(i:u64) -> u64 { scripts().edit { s => s.groups[i].active.len() } }
 fn phase(event:u64) {
@@ -240,8 +254,17 @@ fn flags(c:Component) -> u64 {
 }
 pub fn MonoBehaviour.didAwake(b:MonoBehaviour) -> bool { std.web.load<u64>(flags(Component { id:b.id }))!=0 }
 pub fn MonoBehaviour.didStart(b:MonoBehaviour) -> bool { std.web.load<u64>(flags(Component { id:b.id }))&3==2 }
+// Deferred removals leave holes in the active list until starts(). Appends
+// preserve row indices, but may relocate both the list and the column.
+pub fn scriptRows(i:u64) -> u64 {
+    scripts().edit { s =>
+        if s.groups[i].ordered && s.groups[i].active.len()==componentCount(s.groups[i].kind) {
+            world().edit { w => std.web.load<u64>(w.columns[s.groups[i].kind].base) }
+        } else { 0u64 }
+    }
+}
 pub fn dense(i:u64) -> bool {
-    scripts().edit { s => s.groups[i].ordered && s.groups[i].active.len()==componentCount(s.groups[i].kind) }
+    scripts().edit { s => !s.groups[i].dirty && s.groups[i].ordered && s.groups[i].active.len()==componentCount(s.groups[i].kind) }
 }
 pub fn scriptEndOfFrame() { scripts().edit { s => s.clock.rendered+=1 }; runRoutines(2) }
 pub fn MonoBehaviour.useGUILayout(b:MonoBehaviour) -> bool { std.web.load<u64>(flags(Component { id:b.id }))&4==0 }

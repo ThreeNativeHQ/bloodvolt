@@ -270,18 +270,25 @@ fn compact(mut w:World) {
         let k=w.touched[n]
         let stride=w.columns[k].stride
         let dst=w.columns[k].gap-1
-        for j:u64 in dst..w.columns[k].ids.len() {
-            let id=w.columns[k].ids[j]
-            if id==0 { continue }
-            w.columns[k].ids[dst]=id
-            w.slots[idx(id)].row=dst
-            if k>1 { std.web.store<u64>(location(translations(),id)+16,dst*stride*8) }
-            if k==1 { let pose=w.poses[j]; w.poses[dst]=pose }
-            for x:u64 in 0..stride {
-                let word=w.columns[k].words[j*stride+x]
-                w.columns[k].words[dst*stride+x]=word
+        let base=translations()
+        let j=dst
+        // Move contiguous runs together, retaining component and sibling order.
+        while j<w.columns[k].ids.len() {
+            if w.columns[k].ids[j]==0 { j+=1; continue }
+            let start=j
+            let out=dst
+            while j<w.columns[k].ids.len() {
+                let id=w.columns[k].ids[j]
+                if id==0 { break }
+                w.slots[idx(id)].row=dst
+                if k>1 { std.web.store<u64>(location(base,id)+16,dst*stride*8) }
+                j+=1
+                dst+=1
             }
-            dst+=1
+            let count=j-start
+            w.columns[k].ids.copy_within(out,start,count)
+            if stride!=0 { w.columns[k].words.copy_within(out*stride,start*stride,count*stride) }
+            if k==1 { w.poses.copy_within(out,start,count) }
         }
         w.columns[k].ids.truncate(dst)
         w.columns[k].words.truncate(dst*stride)

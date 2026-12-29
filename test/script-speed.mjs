@@ -13,19 +13,20 @@ try {
   execFileSync('tools/runtime/build',['bench/scripts','game.root',file],{stdio:'inherit'})
   const mod=new WebAssembly.Module(readFileSync(file))
   assert.deepEqual(WebAssembly.Module.imports(mod),[])
-  assert.equal(new WebAssembly.Instance(mod).exports.mutation(),66)
+  assert.equal(new WebAssembly.Instance(mod).exports.mutation(),67)
   execFileSync('sh',['test/scripts/build-speed',resolve(dir),'bench/scripts/Driver.cs'],{stdio:'inherit'})
   const lock=spawn('flock',['/tmp/threeblood-gpu.lock','sh','-c','echo ready; cat >/dev/null'])
   await once(lock.stdout,'data')
   try {
     execFileSync('taskset',['-apc','0-5,12-17',String(process.pid)])
-    for(const [kind,name] of ['Mover','Chaser','Spinner','Bullet','PathSum'].entries()){
+    for(const [kind,name] of ['Mover','Chaser','Spinner','Bullet','PathSum','Runner','Carousel'].entries()){
       const output=resolve(dir,name+'.bin')
       execFileSync(dir+'/Build/bench',['-batchmode','-nographics','-logFile',resolve(dir,name+'.log')],{
         timeout:60000,env:{...process.env,SCRIPT_KIND:kind,SCRIPT_OUT:output}
       })
       const data=readFileSync(output)
-      assert.equal(data.length,160016)
+      const floats=name==="Carousel"?120000:40000
+      assert.equal(data.length,20+4*floats)
       const unity=[data.readDoubleLE(),data.readDoubleLE(8)]
       const e=new WebAssembly.Instance(mod).exports
       e.setup(kind)
@@ -40,12 +41,18 @@ try {
       const allocs=e.allocs()-count, growth=e.memory.buffer.byteLength-bytes
       times.sort()
       const wasm=[times[200],times[380]]
-      let error=0
-      for(let i=0;i<40000;i++) error=Math.max(error,Math.abs(e.result(i)-data.readFloatLE(16+4*i)))
-      console.log(name,{unity,wasm,error,allocs,growth,load:loadavg()})
-      if(!(error<=1e-3)) failures.push(name+' pose')
+      let position=0,forward=0
+      for(let i=0;i<floats;i++){
+        const error=Math.abs(e.result(i)-data.readFloatLE(20+4*i))
+        if(i%4===3) forward=Math.max(forward,error)
+        else position=Math.max(position,error)
+      }
+      assert.equal(e.score(),data.readInt32LE(16),name+" manager score")
+      console.log(name,{unity,wasm,position,forward,allocs,growth,load:loadavg()})
+      if(!(Math.max(position,forward)<=1e-3)) failures.push(name+' pose')
       if(allocs || growth) failures.push(name+' allocations')
-      if(!wasm.every((ms,i)=>ms<=unity[i]/2)) failures.push(name+' speed')
+      // The two additional workloads report speed without changing the five original gates.
+      if(kind<5 && !wasm.every((ms,i)=>ms<=unity[i]/2)) failures.push(name+' speed')
     }
   } finally {lock.stdin.end()}
 } finally {rmSync(dir,{recursive:true,force:true})}

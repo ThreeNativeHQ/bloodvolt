@@ -101,7 +101,9 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
     let shape = d.shapes.get_cloned(row) ?? return ""
     let src = "\nnamespace $ns\n@derive(Copy) pub struct $name { component: UnityEngine.Component }\n"
     let local=d.localUpdates.contains("$ty.Update")
-    if local { src.push("@derive(Copy) struct ${name}__View { ptr:u64, delta:f32 }\n") }
+    let guarded=d.guardedUpdates.contains("$ty.Update")
+    let extra=if guarded { ", handle:UnityEngine.Component, refresh:bool=false" } else { "" }
+    let cached=""
     let init = "pub fn ${name}__AddComponent(c: UnityEngine.Component) -> $ty { let defaults = $row { component: c }; "
     let release = ""
     let duplicate = ""
@@ -112,13 +114,16 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
         if key == "component" { continue }
         let ft = field.ty.clone()
         let addr = "UnityEngine.componentData(instance.component) + $offset"
-        if local && isNumber(element(ft)) {
+        if local && d.localLists.contains("$ty.$key") {
+            let elem=element(ft)
             let view="${name}__${key}Slice"
-            src.push("@derive(Copy) struct $view { ptr:u64 }\n")
-            src.push("fn ${name}__View.$key(x:${name}__View) -> $view { $view { ptr:x.ptr+$offset } }\n")
-            src.push("fn $view.len(x:$view) -> u64 { std.web.Ref.from_id<$ft>(x.ptr).edit { v => v.len() } }\n")
-            src.push("fn $view.setAt(x:$view,i:u64,value:${element(ft)}) { std.web.Ref.from_id<$ft>(x.ptr).edit { v => v[i]=value } }\n")
-            src.push("fn $view.at(x:$view,i:u64) -> ${element(ft)} { std.web.Ref.from_id<$ft>(x.ptr).edit { v => v[i] } }\n")
+            extra.push(", cache_$key:$view")
+            cached.push(", cache_$key:std.web.Ref.from_id<$ft>(ptr+$offset).edit { v => $view { ptr:std.web.address<$elem>(v.view_of()), count:v.len() } }")
+            src.push("@derive(Copy) struct $view { ptr:u64, count:u64 }\n")
+            src.push("@inline(always) fn ${name}__View.$key(x:${name}__View) -> $view { x.cache_$key }\n")
+            src.push("@inline(always) fn $view.len(x:$view) -> u64 { x.count }\n")
+            src.push("fn $view.setAt(x:$view,i:u64,value:$elem) { assert i<x.count; std.web.store<$elem>(x.ptr+i*std.mem.size_of<$elem>(),value) }\n")
+            src.push("@inline(always) fn $view.at(x:$view,i:u64) -> $elem { assert i<x.count; std.web.load<$elem>(x.ptr+i*std.mem.size_of<$elem>()) }\n")
         }
         if local && (isNumber(ft) || d.isScript(ft) || ft=="UnityEngine.Transform") {
             src.push("fn ${name}__View.$key(x:${name}__View) -> $ft { std.web.load<$ft>(x.ptr+$offset) }\n")
@@ -142,6 +147,7 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
         src.push("pub fn ${name}__after_$key() -> u64 { $offset + (std.mem.size_of<$ft>() + 7) / 8 * 8 }\n")
         offset = "${name}__after_$key()"
     }
+    if local { src.push("@derive(Copy) struct ${name}__View { ptr:u64, delta:f32$extra }\n") }
     if d.localUpdates.get_cloned("$ty.Update") ?? false {
         src.push("@inline(always) fn ${name}__View.transform(x:${name}__View) -> UnityEngine.Transform { std.web.load<UnityEngine.Transform>(x.ptr+$offset) }\n")
         init.push("std.web.store<UnityEngine.Transform>(UnityEngine.componentData(c)+$offset,c.transform()); ")
@@ -179,8 +185,15 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
         n=0
         for event in ["FixedUpdate","Update","LateUpdate"] {
             if d.has(ty,event) {
-                if local && event=="Update" {
-                    src.push("if event==$n && UnityEngine.dense(group) { let count=UnityEngine.scriptCount(group); if count==0 { return }; let base=UnityEngine.componentData(UnityEngine.scriptAt(group,0)); let stride=${name}__stride(); let delta=UnityEngine.Time.deltaTime(); for j:u64 in 0..count { let x=${name}__View { ptr:base+j*stride,delta }; ${name}__local(mut x) }; return }; ")
+                if guarded && event=="Update" {
+                    src.push("if event==$n { let count=UnityEngine.scriptCount(group); if count==0 { return }; ")
+                    src.push("let active=UnityEngine.scriptActive(group); let base=UnityEngine.scriptRows(group); let delta=UnityEngine.Time.deltaTime(); ")
+                    src.push("for j:u64 in 0..count { let handle=std.web.load<UnityEngine.Component>(active+j*8); if handle.id==0 { continue }; ")
+                    src.push("let ptr=if base==0 { UnityEngine.componentData(handle) } else { base+j*${name}__stride() }; ")
+                    src.push("let x=${name}__View { ptr,delta,handle$cached }; ${name}__local(mut x); ")
+                    src.push("if x.refresh { active=UnityEngine.scriptActive(group); base=UnityEngine.scriptRows(group); delta=UnityEngine.Time.deltaTime() } }; return }; ")
+                } else if local && event=="Update" {
+                    src.push("if event==$n && UnityEngine.dense(group) { let count=UnityEngine.scriptCount(group); if count==0 { return }; let base=UnityEngine.componentData(UnityEngine.scriptAt(group,0)); let stride=${name}__stride(); let delta=UnityEngine.Time.deltaTime(); for j:u64 in 0..count { let ptr=base+j*stride; let x=${name}__View { ptr,delta$cached }; ${name}__local(mut x) }; return }; ")
                 }
                 src.push("if event==$n { let count=UnityEngine.scriptCount(group); for j:u64 in 0..count { let c=UnityEngine.scriptAt(group,j); if c.id!=0 { let x=$ty { component:c }; x.$event() } } }; ")
             }
@@ -258,11 +271,30 @@ fn Table.findLocalUpdates(mut d:Table,t:blood.Surface) {
         if item.kind is .Fn { body,.. } {
             let span=t.exprs[body.index()].span
             let ok=true
+            let signature=d.signature(t,item,ns)
+            if signature.params.len()!=1 || signature.params[0].name!="this" { continue }
+            // A final conditional may enter arbitrary game code. Use handles
+            // from its opening brace onwards, when no direct reads follow.
+            let guard=0u64
+            if t.exprs[body.index()].kind is .Block { tail,.. } {
+                if tail is .Some(last) {
+                    if t.exprs[last.index()].kind is .If { then_branch,else_branch,.. } {
+                        if else_branch is .None && t.exprs[then_branch.index()].kind is .Block { .. } {
+                            let branch=t.exprs[then_branch.index()].span
+                            for e in t.exprs {
+                                if e.span.lo<branch.lo || e.span.hi>branch.hi { continue }
+                                if e.kind is .Call { .. } || e.kind is .DotCall { .. } { guard=branch.lo.to_u64(); break }
+                            }
+                        }
+                    }
+                }
+            }
             let transform=false
             let fields:Map<u64,bool> = Map.new()
             let paths:u64=0
             for e in t.exprs {
                 if e.span.lo<span.lo || e.span.hi>span.hi { continue }
+                if guard!=0 && e.span.lo.to_u64()>=guard { continue }
                 match e.kind {
                     .Path { name } => {
                         if name=="this" { paths+=1 }
@@ -274,6 +306,7 @@ fn Table.findLocalUpdates(mut d:Table,t:blood.Surface) {
                             if root=="this" {
                                 let ft=d.field(ty,name) ?? ""
                                 if !isNumber(ft) && !isNumber(element(ft)) && !d.isScript(ft) && ft!="UnityEngine.Transform" { ok=false }
+                                if isNumber(element(ft)) { d.localLists.insert("$ty.$name",true) }
                                 fields.insert(base.index(),true)
                             } else if root!="Vector3" && root!="Time" && !(root=="transform" && name=="position") && name!="sqrMagnitude" && name!="normalized" { ok=false }
                         } else if t.exprs[base.index()].kind is .Field { name:key,.. } {
@@ -299,7 +332,10 @@ fn Table.findLocalUpdates(mut d:Table,t:blood.Surface) {
                     _ => {}
                 }
             }
-            if ok && (paths>0 || transform) && paths==fields.len() { d.localUpdates.insert("$ty.Update",transform) }
+            if ok && (paths>0 || transform) && paths==fields.len() {
+                d.localUpdates.insert("$ty.Update",transform)
+                if guard!=0 { d.guardedUpdates.insert("$ty.Update",guard) }
+            }
         }
     }
 }

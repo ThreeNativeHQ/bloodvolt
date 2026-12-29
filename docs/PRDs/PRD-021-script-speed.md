@@ -1,6 +1,6 @@
 # PRD-021 — Script speed: normal game scripts faster than Unity
 
-**Status:** BLOCKED on AC-2
+**Status:** OPEN — AC-2 remains after two Bullet designs
 **Priority:** P0 — Scripts are most of the CPU time of a game.
 **Complexity:** 8 (HIGH)
 **Owner:** João
@@ -30,28 +30,42 @@ The speed test of PRD-004 uses a script that adds to its own numbers. A special 
 
 ## Acceptance Criteria
 
-- [x] AC-1 [local] C# twins of `Mover`, `Chaser` and three more scripts (a spinner with `transform.Rotate`, a bullet with a life time that is destroyed and spawned, a script with a `List` field and a loop) run in the Unity IL2CPP server player, with p50 and p95. — proof: `test/script-speed.mjs` — Evidence: Unity 6000.7.0f1 IL2CPP Server returned all five timing pairs and 40,000 floats per case. See the table below.
-- [ ] AC-2 [local] Each of the five takes at most half the CPU time of Unity IL2CPP for 10,000 scripts, on the same threads. — proof: `node test/script-speed.mjs` — Evidence: Open after the direct-row redesign. Bullet and PathSum fail both percentiles. The other three pass.
-- [x] AC-3 [local] The positions after 600 frames equal Unity within 1e-3, and frames after warm-up allocate nothing. — proof: `node test/script-speed.mjs` — Evidence: All positions matched exactly. Maximum forward X error 9.78e-6. All five measured zero heap allocations and zero bytes of growth over frames 201–600.
-- [x] AC-4 [local] `node test/scripts.mjs`, `node test/language.mjs`, `node test/objects.mjs` and `node test/object-speed.mjs` pass with unchanged limits. — proof: the four tests — Evidence: All four exited 0 with unchanged limits. Scripts matched 2,990 lifecycle events. Objects matched 200 edits × 50 objects. Language took 589.5 ms at load1 10.67. Object medians at load1 9.81 were 0.140/0.040/0.043/0.902 ms for rotate/getc/churn/wipe, ratio 2.049. During concurrent IL2CPP compilation at load1 24.44 language and object-speed initially failed at 1,442.6 ms and 0.260 ms rotate. Both passed in isolation.
-- [x] AC-5 [local] A test destroys, adds and instantiates scripts of the same type inside `Update`, and no call uses an old address. — proof: `node test/script-speed.mjs` — Evidence: The mutation export returned 66 after 64 same-type additions and deferred destroys, an Instantiate and clone destruction. The clone saw 65 before the final source write.
+- [x] AC-1 [local] C# twins of `Mover`, `Chaser` and three more scripts (a spinner with `transform.Rotate`, a bullet with a life time that is destroyed and spawned, a script with a `List` field and a loop) run in the Unity IL2CPP server player, with p50 and p95. — proof: `test/script-speed.mjs` — Evidence: Unity 6000.7.0f1 IL2CPP Server returned all seven timing pairs and 40,000 floats per case (120,000 for Carousel). See the table below.
+- [ ] AC-2 [local] Each of the five takes at most half the CPU time of Unity IL2CPP for 10,000 scripts, on the same threads. — proof: `node test/script-speed.mjs` — Evidence: Open for Bullet. The final run exited 1 only for Bullet speed. Its 0.6391/1.5701 ms missed 0.5812/0.7679 ms at load1 8.55. Mover, Chaser, Spinner and PathSum passed both percentiles.
+- [x] AC-3 [local] The positions after 600 frames equal Unity within 1e-3, and frames after warm-up allocate nothing. — proof: `node test/script-speed.mjs` — Evidence: All positions matched exactly. Maximum forward X error 1.19e-5 or less. All seven measured zero heap allocations and zero bytes of growth over frames 201–600.
+- [x] AC-4 [local] `node test/scripts.mjs`, `node test/language.mjs`, `node test/objects.mjs` and `node test/object-speed.mjs` pass with unchanged limits. — proof: the four tests — Evidence: All four exited 0 with unchanged limits. Scripts matched 2,990 lifecycle events. Objects matched 200 edits × 50 objects. Language compiled 3,000 lines in 603.8 ms at load 9.03/12.18/12.23. Object medians under the same load were 0.1376/0.0410/0.0418/0.8761 ms for rotate/getc/churn/wipe, ratio 2.066. Both browser and Linux matched 0.998685 of pixels in the object test.
+- [x] AC-5 [local] A test destroys, adds and instantiates scripts of the same type inside `Update`, and no call uses an old address. — proof: `node test/script-speed.mjs` — Evidence: The mutation export returned 67 after two frames with 64 same-type additions and deferred destroys, an Instantiate and clone destruction. The clone saw 65 before the next source write. A second live script advanced from 10 to 11 and 12 across the two frames.
 
-### Final run of `node test/script-speed.mjs` (exit 1)
+### Round two, 10,000 scripts per workload
 
-| 10,000 scripts | Unity p50/p95 ms | Wasm p50/p95 ms | Half-Unity limit ms | Load 1/5/15 |
+`node test/script-speed.mjs` compares all seven cases with a freshly built Unity 6000.7.0f1 IL2CPP Server. The first five retain their original limits. Runner and Carousel are additional measurements. Their timing does not affect the exit code.
+
+| Script | Unity p50/p95 ms | Wasm p50/p95 ms | Half Unity ms | Load 1/5/15 |
 |---|---:|---:|---:|---:|
-| Mover | 0.7881/1.4086 | 0.0760/0.0967 | 0.3941/0.7043 | 9.97/14.34/11.91 |
-| Chaser | 1.3633/4.0414 | 0.2494/0.3323 | 0.6817/2.0207 | 9.97/14.34/11.91 |
-| Spinner | 1.0641/1.3295 | 0.3116/0.3290 | 0.5321/0.6648 | 9.97/14.34/11.91 |
-| Bullet | 1.2265/4.9762 | 2.1370/3.3432 | 0.6133/2.4881 | 9.81/14.23/11.89 |
-| PathSum | 0.9454/1.4066 | 0.5940/0.7586 | 0.4727/0.7033 | 9.81/14.23/11.89 |
+| Mover | 0.7478/1.2748 | 0.0775/0.1167 | 0.3739/0.6374 | 8.55/12.02/12.18 |
+| Chaser | 1.2227/1.6016 | 0.2470/0.3146 | 0.6113/0.8008 | 8.55/12.02/12.18 |
+| Spinner | 1.0588/1.4838 | 0.3183/0.4390 | 0.5294/0.7419 | 8.55/12.02/12.18 |
+| Bullet | 1.1623/1.5358 | 0.6391/1.5701 | 0.5812/0.7679 | 8.55/12.02/12.18 |
+| PathSum | 0.9211/1.2318 | 0.1041/0.1101 | 0.4606/0.6159 | 8.55/12.02/12.18 |
+| Runner | 0.8577/1.1826 | 0.7834/0.8963 | 0.4289/0.5913 | 8.18/11.89/12.14 |
+| Carousel | 2.4741/3.3340 | 6.8614/11.7333 | 1.2370/1.6670 | 7.69/11.72/12.08 |
+
+Runner branches on an enum, compares the Player tag and calls a static score manager. Both players recorded 1,999,800 calls. Carousel walks two children per parent with GetChild and rotates them at different speeds. We compared all 30,000 transforms in that case. Both extra scripts missed the half-Unity target. Carousel varied from 3.1612/3.9937 ms in the previous run at load 3.00/10.46/11.52 to the slower final result above.
+
+### Round two profile and changes
+
+- Baseline under the same exclusive lock and CPU set as the comparisons. With expiry suppressed, the 10,000 Bullet updates took 0.822/1.000 ms p50/p95 at load1 9.64. With normal expiry, 1.711/2.133 ms at load1 9.03. Isolating 83 GameObject.new plus AddComponent calls without ticking or destroying took 0.175/0.239 ms per batch, about 2.10 µs per creation at load1 9.03. This growing scene allocates during setup.
+- First Bullet design. A final conditional with calls can run with checked handles after a direct prefix. Snapshot the starting count, skip removed entries and refresh the active list after the branch. The no-expiry case fell to 0.177/0.223 ms and the full case to 1.114/1.300 ms at load1 9.03. Instrumenting the frame stages at load1 6.78 measured medians of 0.002 ms before Update, 0.481 ms in Update, 0.083 ms through Start and 0.515 ms in the final stage including destruction.
+- Second Bullet design. Keep aligned columns on direct rows, refresh the column base after the branch, and fall back to checked handles if activation order differs. Deferred deletion preserves row order. Batch contiguous copies during compaction and look up script type once per group search. One run at load1 3.18 measured 0.5926/0.7359 ms against 1.1568/1.5365 ms, missing the median limit of 0.5784 ms.
+- PathSum needed one change. Cache the numeric list address and length in the row view and bounds-check direct indexing. Its profile fell from 0.605/0.649 to 0.108/0.173 ms at load1 9.03. Code that can grow the list uses checked accesses.
+- Final isolated profile at load 9.03/12.18/12.23 measured Bullet without expiry at 0.1415/0.1505 ms, normal Bullet at 0.5929/0.7310 ms, PathSum at 0.1051/0.1317 ms and 83 creations at 0.1141/0.1547 ms (1.37 µs median per creation). The profile used temporary variants of the benchmark. One set life to 200000. Another timed 150 batches of 83 creations after 25 warm-up batches. The stage probe split the regular frame at the Update and Start boundaries. None of those variants changes the measured twins.
 
 ## Decisions
 
 - Compare the median and p95 of 400 frames after 200 warm-up frames. Use 16 ms simulated steps, the same CPU set (0–5,12–17) and the exclusive ThreeBlood lock. Measure the Unity Update window in the server and the entire Wasm frame including the host call. Compare all 10,000 positions and forward X after frame 600. Measure both Blood heap allocation count and Wasm memory growth.
 - Stagger 120-frame bullet lifetimes. Create a fresh object and destroy the old one in both engines. Retain cleared component index tables and part vectors at their high-water mark. Sum eight list entries per update.
 - Profile before changing the lowering. Instrumenting the second tick for 10,000 Mover / Chaser scripts counted 10,000 / 80,000 componentData calls, 50,000 / 90,000 checked links, 130,154 / 350,154 stateRoot calls, 10,001 / 20,001 deltaTime reads, 20,003 / 100,003 world accesses and 10,000 / 30,000 position resolutions.
-- Direct views are for dense groups with known operations. Calls that can move a column use checked handles throughout the callback. The column base changes on growth and row offsets change during compaction. The transform link participates in clone remapping. WABT wasm2wat showed inline f32 vector math in the dense phase loops, a separate checked fallback and remaining rotation, hierarchy and list helper calls.
+- Direct views are for dense groups with known operations. Calls that can move a column use checked handles in the final branch or throughout the callback when the prefix cannot be isolated. The column base changes on growth and row offsets change during compaction. The transform link participates in clone remapping. WABT wasm2wat showed inline f32 vector math in the dense phase loops, a separate checked fallback and remaining rotation, hierarchy and list helper calls.
 - Two shared files outside the lane changed. The existing test/scripts/build-speed accepts an isolated project and alternate C# driver. src/core/transform.blood routes root position stores through the resolved address and avoids composing identity rotations for single-axis Euler input. Public signatures are unchanged.
 - The lane has no API entries. The API status tool rejects 021 as an unknown group.
 
@@ -66,7 +80,7 @@ The speed test of PRD-004 uses a script that adds to its own numbers. A special 
 
 #### Phase 2: Direct rows
 
-**Status:** BLOCKED on AC-2
+**Status:** OPEN — AC-2 remains after two Bullet designs
 **Implementation:** One look-up for each call, direct transform link, inlined math.
 
-- [ ] The test passes — open on AC-2. Bullet uses checked accesses across structural changes. PathSum still calls list helpers inside the loop. AC-3 through AC-5 passed.
+- [ ] The test passes — open on AC-2. Bullet uses checked accesses across structural changes. PathSum passes with one numeric list snapshot per call. AC-3 through AC-5 passed.

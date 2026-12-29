@@ -50,6 +50,26 @@ class PathSum : MonoBehaviour {
         transform.position += Vector3.up * sum * Time.deltaTime;
     }
 }
+enum Motion { Idle, Running }
+static class ScoreManager {
+    public static int score;
+    public static void Record() { score++; }
+}
+class Runner : MonoBehaviour {
+    public Motion state;
+    void Update() {
+        if (state == Motion.Running && gameObject.CompareTag("Player")) {
+            transform.position += Vector3.right * Time.deltaTime;
+            ScoreManager.Record();
+        }
+    }
+}
+class Carousel : MonoBehaviour {
+    void Update() {
+        for (int i = 0; i < transform.childCount; i++)
+            transform.GetChild(i).Rotate(Vector3.up * (30f + i) * Time.deltaTime);
+    }
+}
 [DefaultExecutionOrder(-1000)]
 class Before : MonoBehaviour {
     public static long begin;
@@ -70,7 +90,8 @@ public class Driver : MonoBehaviour {
         var target = new GameObject().transform;
         target.position = new Vector3(500,0,500);
         int kind = int.Parse(Environment.GetEnvironmentVariable("SCRIPT_KIND"));
-        for (int i = 0; i < objects.Length; i++) {
+        if (kind == 6) objects = new Transform[30000];
+        for (int i = 0; i < 10000; i++) {
             var go = new GameObject();
             objects[i] = go.transform;
             go.transform.position = new Vector3(i * 0.01f,0,0);
@@ -80,6 +101,18 @@ public class Driver : MonoBehaviour {
                 case 2: go.AddComponent<Spinner>(); break;
                 case 3: var b = go.AddComponent<Bullet>(); b.slot = i; b.life = i%120+1; break;
                 case 4: var p = go.AddComponent<PathSum>(); for (int j=1;j<=8;j++) p.weights.Add(j); break;
+                case 5:
+                    go.tag = i%3 == 0 ? "Untagged" : "Player";
+                    go.AddComponent<Runner>().state = i%2 == 0 ? Motion.Idle : Motion.Running;
+                    break;
+                case 6:
+                    go.AddComponent<Carousel>();
+                    for (int j=1;j<=2;j++) {
+                        var child = new GameObject().transform;
+                        child.SetParent(go.transform,false);
+                        objects[i+j*10000] = child;
+                    }
+                    break;
             }
         }
         root.AddComponent<Driver>();
@@ -92,6 +125,7 @@ public class Driver : MonoBehaviour {
         using (var w = new BinaryWriter(File.Create(Environment.GetEnvironmentVariable("SCRIPT_OUT")))) {
             w.Write(times[200]*1000.0/Stopwatch.Frequency);
             w.Write(times[380]*1000.0/Stopwatch.Frequency);
+            w.Write(ScoreManager.score);
             foreach (var t in objects) {
                 var v = t.position;
                 w.Write(v.x); w.Write(v.y); w.Write(v.z); w.Write(t.forward.x);

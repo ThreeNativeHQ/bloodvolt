@@ -43,30 +43,58 @@ fn PathSum.Update(mut this: PathSum) {
     transform.position += Vector3.up * sum * Time.deltaTime
 }
 
+@derive(Copy,Eq) pub enum Motion { Idle, Running }
+pub struct ScoreManagerStatics { score:i32 = 0 }
+pub struct ScoreManager { component: Component }
+fn ScoreManager.Record() { ScoreManager.score += 1 }
+@export("score") pub fn score() -> i32 { ScoreManager.score }
+
+pub struct Runner { component: Component, state: Motion = Motion.Idle }
+fn Runner.Update(mut this: Runner) {
+    if this.state == Motion.Running && gameObject.CompareTag("Player") {
+        transform.position += Vector3.right * Time.deltaTime
+        ScoreManager.Record()
+    }
+}
+
+pub struct Carousel { component: Component }
+fn Carousel.Update(mut this: Carousel) {
+    for i:i32 in 0..transform.childCount {
+        transform.GetChild(i).Rotate(Vector3.up * (30.0f32 + i.to_f32()) * Time.deltaTime)
+    }
+}
+
 pub struct Mutation { component: Component, value: i32 = 0 }
 fn Mutation.Update(mut this: Mutation) {
-    this.value = 1
-    for i:u64 in 0..64 {
-        let other = gameObject.AddComponent<Mutation>()
-        this.value += 1
-        Object.Destroy(other)
-    }
-    let clone = Instantiate(gameObject)
     this.value += 1
-    assert clone.GetComponent<Mutation>().value == 65
-    Object.Destroy(clone)
+    if this.value == 1 {
+        for i:u64 in 0..64 {
+            let other = gameObject.AddComponent<Mutation>()
+            this.value += 1
+            Object.Destroy(other)
+        }
+        let clone = Instantiate(gameObject)
+        this.value += 1
+        assert clone.GetComponent<Mutation>().value == 65
+        Object.Destroy(clone)
+    }
 }
 @export("mutation") pub fn mutation() -> i32 {
     RuntimeInitializeOnLoadMethod()
     let go = GameObject.new()
     let m = go.AddComponent<Mutation>()
+    let survivor=go.AddComponent<Mutation>()
+    survivor.value=10
     tick()
+    assert survivor.value==11
+    tick()
+    assert survivor.value==12
     m.value
 }
 
 @export("setup") pub fn setup(kind: u32) {
     RuntimeInitializeOnLoadMethod()
-    UnityEngine.setStateRoot(21,std.web.cells<u64>(10000))
+    UnityEngine.setStateRoot(21,std.web.cells<u64>(if kind==6 { 30000u64 } else { 10000u64 }))
     let target = GameObject.new("target")
     target.transform.position = Vector3.new(500, 0, 500)
     for i: u64 in 0..10000 {
@@ -78,6 +106,19 @@ fn Mutation.Update(mut this: Mutation) {
         if kind == 2 { let _ = go.AddComponent<Spinner>() }
         if kind == 3 { let b = go.AddComponent<Bullet>(); b.slot=i; b.life=(i%120).to_i32()+1 }
         if kind == 4 { let p = go.AddComponent<PathSum>(); for j:u64 in 1..9 { p.weights.push(j.to_f32()) } }
+        if kind == 5 {
+            if i%3!=0 { go.tag="Player" }
+            let r=go.AddComponent<Runner>()
+            if i%2!=0 { r.state=Motion.Running }
+        }
+        if kind == 6 {
+            let _=go.AddComponent<Carousel>()
+            for j:u64 in 1..3 {
+                let child=GameObject.new()
+                child.transform.SetParent(go.transform,false)
+                remember(i+j*10000,child.transform)
+            }
+        }
     }
 }
 @export("tick") pub fn tick() { UnityEngine.scriptFrame(0.016f32) }

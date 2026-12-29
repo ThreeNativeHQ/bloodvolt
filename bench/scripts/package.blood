@@ -1,1 +1,1 @@
-Package { name: "game", src: ".", entry: "game.root", deps: [Dep { name: "UnityEngine", caps: [] }], caps: [], ffi: Ffi { symbols: ["setup", "tick", "result", "mutation", "allocs"] } }
+Package { name: "game", src: ".", entry: "game.root", deps: [Dep { name: "UnityEngine", caps: [] }], caps: [], ffi: Ffi { symbols: ["setup", "tick", "result", "mutation", "allocs", "score"] } }

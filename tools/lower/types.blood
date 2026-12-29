@@ -10,6 +10,8 @@ struct Table {
     parents: Map<str, str> = Map.new()
     componentIds: Map<str, str> = Map.new()
     overloads: Map<str, Vec<str>> = Map.new()
+    localLists: Map<str,bool> = Map.new()
+    guardedUpdates: Map<str,u64> = Map.new()
     localUpdates: Map<str,bool> = Map.new()
     scripts: Vec<str> = Vec.new()
     names: Map<str, bool> = Map.new()
