@@ -1,6 +1,6 @@
 # PRD-010 — Physics: rigid bodies, colliders, joints, queries
 
-**Status:** IN PROGRESS — AC-6 remains open
+**Status:** IN PROGRESS — only AC-6 (speed) is open. [PRD-023](PRD-023-box3d.md) AC-1 has the same limit and the current numbers
 **Priority:** P0 — Most games use it.
 **Complexity:** 10 (HIGH)
 **Owner:** João
@@ -25,7 +25,7 @@ There is no physics engine in Blood. Unity uses PhysX. Equal contact forces for 
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 010` — Evidence: 361 of 367 checked. Exit 1. MeshCollider.convex, MeshCollider.cookingOptions, MeshCollider.new, MeshCollider.sharedMesh, MeshColliderCookingOptions.values and Physics.BakeMesh need mesh data and cooking from PRD-008. Checks include defaults and enum names. They do not cover every overload or flag.
+- [x] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 010` — Evidence: 367 of 367 checked, exit 0, with the mesh colliders of [PRD-023](PRD-023-box3d.md) (2026-12-29). Checks include defaults and enum names. They do not cover every overload or flag.
 - [x] AC-2 [local] Free fall, slides, bounces and rolls follow Unity within 1% of the traveled distance for 5 s, with the documented material values. — proof: `node test/physics.mjs` — Evidence: Passed all 250 steps. Maximum errors in metres for fall, slide, bounce and roll were 0.00000382, 0.000262, 0.00000108 and 0.0000321 respectively.
 - [x] AC-3 [local] A stack of 10 boxes, a pyramid of 55 boxes and a ragdoll come to rest, stay at rest for 30 s and end within 2 cm of Unity for the stack. — proof: `node test/physics.mjs` — Evidence: The stack, pyramid and three-body CharacterJoint ragdoll slept unchanged for 1,500 steps. Peak stack error was 9.713 mm at six engine substeps.
 - [x] AC-4 [local] 1,000 random ray, sphere, box, capsule and overlap queries give the hits of Unity: same colliders, distance within 1 mm, normal within 1 degree. — proof: `node test/physics.mjs` — Evidence: 1,000 seeded casts and overlaps against box, sphere and capsule fixtures passed, including All and NonAlloc. Cast direction was downward. Mesh waits for PRD-008.
@@ -49,7 +49,7 @@ Use the default scene and record events for script integration. Geometry uses a 
 
 #### Phase 1: Queries
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** Primitive shapes, persistent grid and queries. Mesh waits for PRD-008.
 
 - [x] Queries equal Unity — AC-4 passed on the primitive fixtures.
@@ -64,11 +64,11 @@ Use the default scene and record events for script integration. Geometry uses a 
 
 #### Phase 3: Messages, character, joints
 
-**Status:** IN PROGRESS — mesh depends on PRD-008
+**Status:** DONE
 **Implementation:** Controller, joints, body and scene operations, automatic simulation and event records.
 
 - [x] Event records passed AC-5.
-- [ ] Six mesh members remain open under AC-1.
+- [x] The six mesh members passed with PRD-023.
 
 ## Round 2 limits set before implementation
 
