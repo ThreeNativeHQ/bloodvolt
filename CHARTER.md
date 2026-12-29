@@ -22,6 +22,8 @@ Game code, scene logic and callbacks live in Blood. A user builds and runs witho
 
 ThreeBlood draws, loads files and talks to the hosts. This engine adds the Unity object model, lifecycle, physics and behavior on top. Do not write a second renderer. The game and both engines compile into one Wasm module or one native library, with one host call for each frame.
 
+**ThreeBlood is always available to the game.** A game that uses the Unity API can call every part of ThreeBlood at any time, in the same file and without setup, and can reach the ThreeBlood object behind a Unity object. So a person or an AI can cover a hole in the Unity API at once, and does not wait for this engine. Do not hide or block that way. A hole that games fill often is work for this engine.
+
 ## 5. Clean room
 
 Work only from public documentation, the list of public names, and measured output of the Unity Editor. Unity source code, decompiled code and Unity shader source stay out of this project.

@@ -23,6 +23,10 @@ graph LR
   022 --> 018
   010 --> 023[023 Physics on Box3D]
   023 --> 018
+  007 --> 024[024 ThreeBlood access]
+  024 --> 019
+  005 --> 025[025 Call forms]
+  025 --> 019
   002 --> 004
   003 --> 006[006 Cameras, materials, drawing]
   005 --> 006
@@ -60,6 +64,8 @@ graph LR
 | 2 | [008 Meshes and lines](docs/PRDs/PRD-008-mesh.md) | 003, 005 | Sonnet high | `src/mesh/` |
 | 2 | [010 Physics](docs/PRDs/PRD-010-physics.md) | 003, 005 | Astra medium | `src/physics/` |
 | 3 | [022 Physics speed](docs/PRDs/PRD-022-physics-speed.md) | 010 | Astra medium | `src/physics/` |
+| 3 | [024 ThreeBlood access](docs/PRDs/PRD-024-threeblood-access.md) | 006, 007 | Sonnet high | `src/bridge.blood` |
+| 3 | [025 Call forms](docs/PRDs/PRD-025-call-forms.md) | 003, 004, 005 | Sonnet high | `tools/api-status.mjs`, `test/forms/` |
 | 3 | [023 Physics on Box3D](docs/PRDs/PRD-023-box3d.md) | 010 | Astra medium | `src/physics/`, `tools/box3d/` |
 | 3 | [007 Lights and shadows](docs/PRDs/PRD-007-lights.md) | 006 | Astra medium | `src/lights/` |
 | 3 | [009 Textures and sprites](docs/PRDs/PRD-009-textures.md) | 006 | Sonnet high | `src/textures/` |

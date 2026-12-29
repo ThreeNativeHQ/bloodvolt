@@ -27,3 +27,5 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [021](PRD-021-script-speed.md) | Script speed: normal game scripts faster than Unity | 004, 020 | Astra 6.3 medium |
 | [022](PRD-022-physics-speed.md) | Physics speed: one step faster than PhysX | 010 | Astra 6.3 medium |
 | [023](PRD-023-box3d.md) | Physics on Box3D, in place of our own solver | 010 | Astra 6.3 medium |
+| [024](PRD-024-threeblood-access.md) | ThreeBlood is always available to a game | 006, 007 | Sonnet 5.6 high |
+| [025](PRD-025-call-forms.md) | Every Unity form of a call | 003, 004, 005 | Sonnet 5.6 high |
