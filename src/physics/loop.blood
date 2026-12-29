@@ -1,0 +1,26 @@
+namespace UnityEngine
+
+fn physicsTick(mode:SimulationMode) {
+    if stateRoot(10)==0 { return }
+    if mode==.FixedUpdate {
+        // ConstantForce is a fixed-update behaviour. Calling Simulate directly
+        // does not run it, even when the simulation mode is Script.
+        physicsWorld().edit { w =>
+            for f in w.forces {
+                if !alive(f.id) || !(Behaviour {id:f.id}).isActiveAndEnabled() { continue }
+                let c=Component {id:f.id}
+                let rb=c.GetComponent(85)
+                if rb.id==0 { continue }
+                let i=physicsIndex(rb.id)
+                let q=c.transform().rotation()
+                let force=physicsAdd(f.force,physicsRot(q,f.relativeForce))
+                let torque=physicsAdd(f.torque,physicsRot(q,f.relativeTorque))
+                if force.sqrMagnitude()+torque.sqrMagnitude()==0.0f32 { continue }
+                w.bodies[i].force=physicsAdd(w.bodies[i].force,force)
+                w.bodies[i].torque=physicsAdd(w.bodies[i].torque,torque)
+                w.bodies[i].wake()
+            }
+        }
+    }
+    if Physics.simulationMode()==mode { Physics.Simulate(Time.deltaTime()) }
+}

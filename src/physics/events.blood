@@ -1,0 +1,140 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct ContactPoint {
+    point:Vector3=Vector3 {}
+    normal:Vector3=Vector3 {}
+    impulse:Vector3=Vector3 {}
+    separation:f32=0.0f32
+    thisCollider:Collider=Collider {}
+    otherCollider:Collider=Collider {}
+}
+@derive(Copy) pub struct Collision {
+    collider:Collider=Collider {}
+    thisCollider:Collider=Collider {}
+    relativeVelocity:Vector3=Vector3 {}
+    linearVelocity:Vector3=Vector3 {}
+    angularVelocity:Vector3=Vector3 {}
+    thisLinearVelocity:Vector3=Vector3 {}
+    thisAngularVelocity:Vector3=Vector3 {}
+    contactCount:i32=0
+    impulse:Vector3=Vector3 {}
+    points:[ContactPoint;4]=[ContactPoint {};4]
+}
+@derive(Copy) pub struct PhysicsEvent { kind:i32,collision:Collision }
+pub fn physicsEventCount() -> u64 { physicsWorld().edit { w => w.events.len() } }
+pub fn physicsEvent(i:u64) -> PhysicsEvent { physicsWorld().edit { w => w.events[i] } }
+pub fn Collision.GetContact(c:Collision,index:i32) -> ContactPoint {
+    assert index>=0 && index<c.contactCount
+    c.points[index.to_u64()]
+}
+pub fn Collision.GetContacts(c:Collision,mut contacts:Vec<ContactPoint>) -> i32 {
+    let n=Mathf.Min__Int32_Int32(contacts.len().to_i32(),c.contactCount)
+    for i:i32 in 0..n { contacts[i.to_u64()]=c.GetContact(i) }
+    n
+}
+pub fn Collision.contacts(c:Collision) -> Vec<ContactPoint> {
+    let out:Vec<ContactPoint> = []
+    for i:i32 in 0..c.contactCount { out.push(c.GetContact(i)) }
+    out
+}
+pub fn Collision.gameObject(c:Collision) -> GameObject { Component {id:c.collider.id}.gameObject() }
+pub fn Collision.thisGameObject(c:Collision) -> GameObject { Component {id:c.thisCollider.id}.gameObject() }
+pub fn Collision.transform(c:Collision) -> Transform { c.gameObject().transform() }
+pub fn Collision.thisTransform(c:Collision) -> Transform { c.thisGameObject().transform() }
+pub fn Collision.rigidbody(c:Collision) -> Rigidbody { c.collider.attachedRigidbody() }
+pub fn Collision.thisRigidbody(c:Collision) -> Rigidbody { c.thisCollider.attachedRigidbody() }
+pub fn Collision.body(c:Collision) -> Component { Component {id:c.rigidbody().id} }
+pub fn Collision.thisBody(c:Collision) -> Component { Component {id:c.thisRigidbody().id} }
+pub fn Collider.attachedRigidbody(c:Collider) -> Rigidbody { Rigidbody {id:Component {id:c.id}.GetComponent(85).id} }
+pub fn RaycastHit.rigidbody(hit:RaycastHit) -> Rigidbody { hit.collider.attachedRigidbody() }
+pub fn RaycastHit.transform(hit:RaycastHit) -> Transform { Component {id:hit.collider.id}.transform() }
+pub fn RaycastHit.colliderEntityId(hit:RaycastHit) -> u64 { hit.collider.id }
+pub fn RaycastHit.textureCoord(hit:RaycastHit) -> Vector2 { Vector2.zero() }
+pub fn RaycastHit.textureCoord2(hit:RaycastHit) -> Vector2 { Vector2.zero() }
+pub fn RaycastHit.lightmapCoord(hit:RaycastHit) -> Vector2 { hit.textureCoord2() }
+
+fn physicsNotify(mut w:PhysicsWorld,pair:PhysicsPair,kind:i32,patch:PhysicsPatch) {
+    if !w.invokeCollisionCallbacks { return }
+    let i=w.fixtures[pair.i].body
+    let j=w.fixtures[pair.j].body
+    let flip=i==0
+    let a=w.bodies[if flip { j } else { i }]
+    let b=w.bodies[if flip { i } else { j }]
+    let left=Collider {id:w.fixtures[if flip {pair.j} else {pair.i}].id}
+    let right=Collider {id:w.fixtures[if flip {pair.i} else {pair.j}].id}
+    let c=Collision {thisCollider:left,collider:right,relativeVelocity:physicsSub(a.linearVelocity,b.linearVelocity),linearVelocity:b.linearVelocity,angularVelocity:b.angularVelocity,thisLinearVelocity:a.linearVelocity,thisAngularVelocity:a.angularVelocity,contactCount:patch.count.to_i32()}
+    let n=if flip {physicsNeg(patch.n)} else {patch.n}
+    for k:u64 in 0..patch.count {
+        let p=patch.points[k]
+        let point=if !w.fixtures[pair.i].shape.box || !w.fixtures[pair.j].shape.box {physicsSub(p.p,physicsMul(n,p.gap))} else {p.p}
+        c.points[k]=ContactPoint {point,normal:n,thisCollider:left,otherCollider:right,separation:p.gap}
+    }
+    if kind<=3 && (w.fixtures[pair.i].providesContacts || w.fixtures[pair.j].providesContacts) { physicsEmit(mut w,0,mut c) }
+    w.events.push(PhysicsEvent {kind,collision:c})
+}
+fn physicsLeave(mut w:PhysicsWorld,pair:PhysicsPair) {
+    if pair.touching { physicsNotify(mut w,pair,if pair.trigger {6i32} else {3i32},PhysicsPatch {}) }
+}
+fn physicsIgnored(w:PhysicsWorld,a:PhysicsFixture,b:PhysicsFixture) -> bool {
+    if (w.ignoredLayers[a.layer.to_u64()] & (1i32<<b.layer))!=0 { return true }
+    if ((a.excludeLayers.value | w.bodies[a.body].excludeLayers.value) & (1i32<<b.layer))!=0 { return true }
+    if ((b.excludeLayers.value | w.bodies[b.body].excludeLayers.value) & (1i32<<a.layer))!=0 { return true }
+    for p in w.ignored { if (p[0]==a.id && p[1]==b.id) || (p[1]==a.id && p[0]==b.id) { return true } }
+    for j in w.joints {
+        if j.enableCollision || j.broken || j.connectedBody.id==0 { continue }
+        if (j.body==a.body && j.connectedBody.id==w.bodies[b.body].id) || (j.body==b.body && j.connectedBody.id==w.bodies[a.body].id) { return true }
+    }
+    false
+}
+pub fn Physics.IgnoreLayerCollision(layer1:i32,layer2:i32,ignore:bool=true) {
+    assert layer1>=0 && layer1<32 && layer2>=0 && layer2<32
+    physicsWorld().edit { w =>
+        for i:u64 in 0..2 {
+            let a=if i==0 {layer1} else {layer2}
+            let b=if i==0 {layer2} else {layer1}
+            let mask=1i32<<b
+            let old=w.ignoredLayers[a.to_u64()]
+            w.ignoredLayers[a.to_u64()]=if ignore {old | mask} else {old & (mask ^ -1)}
+        }
+    }
+}
+pub fn Physics.GetIgnoreLayerCollision(layer1:i32,layer2:i32) -> bool {
+    physicsWorld().edit { w => (w.ignoredLayers[layer1.to_u64()] & (1i32<<layer2))!=0 }
+}
+pub fn Physics.GetIgnoreCollision(collider1:Collider,collider2:Collider) -> bool {
+    physicsWorld().edit { w =>
+        let found=false
+        for p in w.ignored { if (p[0]==collider1.id && p[1]==collider2.id) || (p[1]==collider1.id && p[0]==collider2.id) {found=true; break} }
+        found
+    }
+}
+pub fn Physics.IgnoreCollision(collider1:Collider,collider2:Collider,ignore:bool=true) {
+    if Physics.GetIgnoreCollision(collider1,collider2)==ignore { return }
+    physicsWorld().edit { w =>
+        if ignore { w.ignored.push([collider1.id,collider2.id]) }
+        else {
+            for i:u64 in 0..w.ignored.len() {
+                let p=w.ignored[i]
+                if (p[0]==collider1.id && p[1]==collider2.id) || (p[1]==collider1.id && p[0]==collider2.id) { let last=w.ignored.len()-1; w.ignored[i]=w.ignored[last]; w.ignored.truncate(last); break }
+            }
+        }
+    }
+}
+
+// Counts and callbacks for the last fixed step. The script bridge can register
+// a handler without making a host call from a simulation loop.
+@derive(Copy) pub struct PhysicsContactStream { index:u64 }
+pub fn Physics.ContactEvent() -> PhysicsContactStream { PhysicsContactStream {index:0} }
+pub fn Physics.ContactModifyEvent() -> PhysicsContactStream { PhysicsContactStream {index:1} }
+pub fn Physics.ContactModifyEventCCD() -> PhysicsContactStream { PhysicsContactStream {index:2} }
+pub fn PhysicsContactStream.count(s:PhysicsContactStream) -> i32 { physicsWorld().edit { w => w.counts[s.index] } }
+pub fn PhysicsContactStream.subscribe(s:PhysicsContactStream,call:fn(PhysicsScene,mut Collision) -> ()) {
+    physicsWorld().edit { w => w.callbacks[s.index]=.Some(call) }
+}
+pub fn PhysicsContactStream.unsubscribe(s:PhysicsContactStream) {
+    physicsWorld().edit { w => w.callbacks[s.index]=.None }
+}
+fn physicsEmit(mut w:PhysicsWorld,index:u64,mut collision:Collision) {
+    w.counts[index]+=1
+    if w.callbacks[index] is .Some(call) { call(Physics.defaultPhysicsScene(),mut collision) }
+}

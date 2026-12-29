@@ -1,0 +1,191 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct Rigidbody { id:u64=0 }
+@derive(Copy) pub struct PhysicsMaterial { id:u64=0 }
+@derive(Copy,Eq,Show) pub enum PhysicsMaterialCombine { Average, Minimum, Multiply, Maximum }
+@derive(Copy,Eq,Show) pub enum ForceMode { Force, Impulse, VelocityChange, Acceleration }
+@derive(Copy,Eq,Show) pub enum CollisionDetectionMode { Discrete, Continuous, ContinuousDynamic, ContinuousSpeculative }
+@derive(Copy,Eq,Show) pub enum RigidbodyInterpolation { None, Interpolate, Extrapolate }
+pub struct RigidbodyConstraints {}
+pub const RigidbodyConstraints.None:i32=0
+pub const RigidbodyConstraints.FreezePositionX:i32=2
+pub const RigidbodyConstraints.FreezePositionY:i32=4
+pub const RigidbodyConstraints.FreezePositionZ:i32=8
+pub const RigidbodyConstraints.FreezePosition:i32=14
+pub const RigidbodyConstraints.FreezeRotationX:i32=16
+pub const RigidbodyConstraints.FreezeRotationY:i32=32
+pub const RigidbodyConstraints.FreezeRotationZ:i32=64
+pub const RigidbodyConstraints.FreezeRotation:i32=112
+pub const RigidbodyConstraints.FreezeAll:i32=126
+
+@derive(Copy) struct PhysicsSurface {
+    staticFriction:f32=0.6f32
+    dynamicFriction:f32=0.6f32
+    bounciness:f32=0.0f32
+    frictionCombine:PhysicsMaterialCombine=.Average
+    bounceCombine:PhysicsMaterialCombine=.Average
+}
+fn physicsCombine(a:f32,b:f32,x:PhysicsMaterialCombine,y:PhysicsMaterialCombine) -> f32 {
+    if x==.Maximum || y==.Maximum { Mathf.Max(a,b) }
+    else if x==.Multiply || y==.Multiply { a*b }
+    else if x==.Minimum || y==.Minimum { Mathf.Min(a,b) }
+    else { (a+b)*0.5f32 }
+}
+pub fn PhysicsMaterial.new(name:str="") -> PhysicsMaterial {
+    physicsWorld().edit { w =>
+        let id=w.materials.len()
+        w.materials.push(PhysicsSurface {})
+        PhysicsMaterial {id}
+    }
+}
+@derive(Copy) struct PhysicsBody {
+    automaticCenterOfMass:bool=true
+    centerOfMass:Vector3=Vector3 {}
+    excludeLayers:LayerMask=LayerMask {}
+    includeLayers:LayerMask=LayerMask {}
+    maxDepenetrationVelocity:f32=10.0f32
+    id:u64=0
+    transform:Transform=Transform {}
+    position:Vector3=Vector3 {}
+    rotation:Quaternion=Quaternion {w:1.0f32}
+    linearVelocity:Vector3=Vector3 {}
+    angularVelocity:Vector3=Vector3 {}
+    force:Vector3=Vector3 {}
+    torque:Vector3=Vector3 {}
+    delta:Vector3=Vector3 {}
+    spin:Vector3=Vector3 {}
+    mass:f32=1.0f32
+    inv:f32=0.0f32
+    inertia:PhysicsTensor=PhysicsTensor {}
+    inertiaTensor:Vector3=Vector3 {x:1.0f32,y:1.0f32,z:1.0f32}
+    inertiaTensorRotation:Quaternion=Quaternion {w:1.0f32}
+    automaticInertiaTensor:bool=true
+    angularImpulse:Vector3=Vector3 {}
+    angularAcceleration:Vector3=Vector3 {}
+    constraints:i32=0
+    linearDamping:f32=0.0f32
+    angularDamping:f32=0.05f32
+    maxAngularVelocity:f32=50.0f32
+    maxLinearVelocity:f32=1.0e16f32
+    isKinematic:bool=false
+    useGravity:bool=true
+    detectCollisions:bool=true
+    collisionDetectionMode:CollisionDetectionMode=.Discrete
+    interpolation:RigidbodyInterpolation=.None
+    sleepThreshold:f32=0.005f32
+    solverIterations:i32=6
+    solverVelocityIterations:i32=1
+    supported:bool=false
+    previousPosition:Vector3=Vector3 {}
+    previousRotation:Quaternion=Quaternion {w:1.0f32}
+    renderPose:bool=false
+    hot:u64=0
+    colors:u64=0
+    parent:u64=0
+    canSleep:bool=false
+    quiet:f32=0.0f32
+    asleep:bool=false
+    active:bool=false
+}
+fn PhysicsBody.wake(mut b:PhysicsBody) { b.quiet=0.0f32; b.asleep=false }
+pub fn Rigidbody.WakeUp(b:Rigidbody) { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].wake() } }
+pub fn Rigidbody.Sleep(b:Rigidbody) {
+    physicsWorld().edit { w =>
+        let i=physicsIndex(b.id)
+        w.bodies[i].asleep=true
+        w.bodies[i].linearVelocity=Vector3.zero()
+        w.bodies[i].angularVelocity=Vector3.zero()
+    }
+}
+pub fn Rigidbody.IsSleeping(b:Rigidbody) -> bool { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].asleep } }
+pub fn Rigidbody.freezeRotation(b:Rigidbody) -> bool { (b.constraints() & 112)==112 }
+pub fn Rigidbody.setFreezeRotation(b:Rigidbody,value:bool) { b.setConstraints(if value { b.constraints() | 112 } else { b.constraints() & -113 }) }
+pub fn Rigidbody.position(b:Rigidbody) -> Vector3 { Component {id:b.id}.transform().position() }
+pub fn Rigidbody.rotation(b:Rigidbody) -> Quaternion { Component {id:b.id}.transform().rotation() }
+pub fn Rigidbody.setPosition(b:Rigidbody,value:Vector3) { Component {id:b.id}.transform().setPosition(value); b.WakeUp() }
+pub fn Rigidbody.setRotation(b:Rigidbody,value:Quaternion) { Component {id:b.id}.transform().setRotation(value); b.WakeUp() }
+pub fn Rigidbody.MovePosition(b:Rigidbody,position:Vector3) { b.setPosition(position) }
+pub fn Rigidbody.MoveRotation(b:Rigidbody,rotation:Quaternion) { b.setRotation(rotation) }
+pub fn Rigidbody.Move(b:Rigidbody,position:Vector3,rotation:Quaternion) { b.setPosition(position); b.setRotation(rotation) }
+pub fn Rigidbody.GetPointVelocity(b:Rigidbody,worldPoint:Vector3) -> Vector3 {
+    physicsAdd(b.linearVelocity(),Vector3.Cross(b.angularVelocity(),physicsSub(worldPoint,b.position())))
+}
+pub fn Rigidbody.GetRelativePointVelocity(b:Rigidbody,relativePoint:Vector3) -> Vector3 {
+    b.GetPointVelocity(physicsAdd(b.position(),physicsRot(b.rotation(),relativePoint)))
+}
+pub fn Rigidbody.AddForce(b:Rigidbody,force:Vector3,mode:ForceMode=.Force) {
+    physicsWorld().edit { w =>
+        let i=physicsIndex(b.id)
+        let body=w.bodies[i]
+        body.wake()
+        if mode==.Impulse || mode==.VelocityChange {
+            body.delta=physicsAdd(body.delta,if mode==.Impulse { Vector3.op_Division(force,body.mass) } else { force })
+        } else { body.force=physicsAdd(body.force,if mode==.Acceleration { physicsMul(force,body.mass) } else { force }) }
+        w.bodies[i]=body
+    }
+}
+pub fn Rigidbody.AddTorque(b:Rigidbody,torque:Vector3,mode:ForceMode=.Force) {
+    physicsWorld().edit { w =>
+        let i=physicsIndex(b.id)
+        let body=w.bodies[i]
+        body.wake()
+        if mode==.Impulse { body.angularImpulse=physicsAdd(body.angularImpulse,torque) }
+        else if mode==.VelocityChange { body.spin=physicsAdd(body.spin,torque) }
+        else if mode==.Acceleration { body.angularAcceleration=physicsAdd(body.angularAcceleration,torque) }
+        else { body.torque=physicsAdd(body.torque,torque) }
+        w.bodies[i]=body
+    }
+}
+pub fn Rigidbody.AddRelativeForce(b:Rigidbody,force:Vector3,mode:ForceMode=.Force) { b.AddForce(physicsRot(b.rotation(),force),mode) }
+pub fn Rigidbody.AddRelativeTorque(b:Rigidbody,torque:Vector3,mode:ForceMode=.Force) { b.AddTorque(physicsRot(b.rotation(),torque),mode) }
+pub fn Rigidbody.AddForceAtPosition(b:Rigidbody,force:Vector3,position:Vector3,mode:ForceMode=.Force) {
+    b.AddForce(force,mode)
+    b.AddTorque(Vector3.Cross(physicsSub(position,b.position()),force),mode)
+}
+pub fn Rigidbody.GetAccumulatedForce(b:Rigidbody,step:f32=0.02f32) -> Vector3 {
+    physicsWorld().edit { w => let v=w.bodies[physicsIndex(b.id)]; physicsAdd(v.force,physicsMul(v.delta,v.mass/step)) }
+}
+pub fn Rigidbody.linearVelocity(b:Rigidbody) -> Vector3 { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].linearVelocity } }
+pub fn Rigidbody.setLinearVelocity(b:Rigidbody,value:Vector3) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.bodies[i].linearVelocity=value; w.bodies[i].wake() } }
+pub fn Rigidbody.angularVelocity(b:Rigidbody) -> Vector3 { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].angularVelocity } }
+pub fn Rigidbody.setAngularVelocity(b:Rigidbody,value:Vector3) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.bodies[i].angularVelocity=value; w.bodies[i].wake() } }
+pub fn Rigidbody.mass(b:Rigidbody) -> f32 { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].mass } }
+pub fn Rigidbody.setMass(b:Rigidbody,value:f32) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.bodies[i].mass=value; w.bodies[i].wake() } }
+pub fn Rigidbody.linearDamping(b:Rigidbody) -> f32 { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].linearDamping } }
+pub fn Rigidbody.setLinearDamping(b:Rigidbody,value:f32) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.bodies[i].linearDamping=value; w.bodies[i].wake() } }
+pub fn Rigidbody.angularDamping(b:Rigidbody) -> f32 { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].angularDamping } }
+pub fn Rigidbody.setAngularDamping(b:Rigidbody,value:f32) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.bodies[i].angularDamping=value; w.bodies[i].wake() } }
+pub fn Rigidbody.constraints(b:Rigidbody) -> i32 { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].constraints } }
+pub fn Rigidbody.setConstraints(b:Rigidbody,value:i32) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.bodies[i].constraints=value; w.bodies[i].wake() } }
+pub fn Rigidbody.isKinematic(b:Rigidbody) -> bool { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].isKinematic } }
+pub fn Rigidbody.setIsKinematic(b:Rigidbody,value:bool) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.bodies[i].isKinematic=value; w.bodies[i].wake() } }
+pub fn Rigidbody.useGravity(b:Rigidbody) -> bool { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].useGravity } }
+pub fn Rigidbody.setUseGravity(b:Rigidbody,value:bool) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.bodies[i].useGravity=value; w.bodies[i].wake() } }
+pub fn Rigidbody.detectCollisions(b:Rigidbody) -> bool { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].detectCollisions } }
+pub fn Rigidbody.setDetectCollisions(b:Rigidbody,value:bool) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.bodies[i].detectCollisions=value; w.bodies[i].wake() } }
+pub fn Rigidbody.collisionDetectionMode(b:Rigidbody) -> CollisionDetectionMode { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].collisionDetectionMode } }
+pub fn Rigidbody.setCollisionDetectionMode(b:Rigidbody,value:CollisionDetectionMode) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.bodies[i].collisionDetectionMode=value; w.bodies[i].wake() } }
+pub fn Rigidbody.interpolation(b:Rigidbody) -> RigidbodyInterpolation { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].interpolation } }
+pub fn Rigidbody.setInterpolation(b:Rigidbody,value:RigidbodyInterpolation) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.bodies[i].interpolation=value; w.bodies[i].wake() } }
+pub fn Rigidbody.maxAngularVelocity(b:Rigidbody) -> f32 { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].maxAngularVelocity } }
+pub fn Rigidbody.setMaxAngularVelocity(b:Rigidbody,value:f32) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.bodies[i].maxAngularVelocity=value; w.bodies[i].wake() } }
+pub fn Rigidbody.maxLinearVelocity(b:Rigidbody) -> f32 { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].maxLinearVelocity } }
+pub fn Rigidbody.setMaxLinearVelocity(b:Rigidbody,value:f32) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.bodies[i].maxLinearVelocity=value; w.bodies[i].wake() } }
+pub fn Rigidbody.sleepThreshold(b:Rigidbody) -> f32 { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].sleepThreshold } }
+pub fn Rigidbody.setSleepThreshold(b:Rigidbody,value:f32) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.bodies[i].sleepThreshold=value; w.bodies[i].wake() } }
+pub fn Rigidbody.solverIterations(b:Rigidbody) -> i32 { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].solverIterations } }
+pub fn Rigidbody.setSolverIterations(b:Rigidbody,value:i32) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.bodies[i].solverIterations=value; w.bodies[i].wake() } }
+pub fn Rigidbody.solverVelocityIterations(b:Rigidbody) -> i32 { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].solverVelocityIterations } }
+pub fn Rigidbody.setSolverVelocityIterations(b:Rigidbody,value:i32) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.bodies[i].solverVelocityIterations=value; w.bodies[i].wake() } }
+pub fn PhysicsMaterial.staticFriction(b:PhysicsMaterial) -> f32 { physicsWorld().edit { w => w.materials[b.id].staticFriction } }
+pub fn PhysicsMaterial.setStaticFriction(b:PhysicsMaterial,value:f32) { physicsWorld().edit { w => let i=b.id; w.materials[i].staticFriction=value } }
+pub fn PhysicsMaterial.dynamicFriction(b:PhysicsMaterial) -> f32 { physicsWorld().edit { w => w.materials[b.id].dynamicFriction } }
+pub fn PhysicsMaterial.setDynamicFriction(b:PhysicsMaterial,value:f32) { physicsWorld().edit { w => let i=b.id; w.materials[i].dynamicFriction=value } }
+pub fn PhysicsMaterial.bounciness(b:PhysicsMaterial) -> f32 { physicsWorld().edit { w => w.materials[b.id].bounciness } }
+pub fn PhysicsMaterial.setBounciness(b:PhysicsMaterial,value:f32) { physicsWorld().edit { w => let i=b.id; w.materials[i].bounciness=value } }
+pub fn PhysicsMaterial.frictionCombine(b:PhysicsMaterial) -> PhysicsMaterialCombine { physicsWorld().edit { w => w.materials[b.id].frictionCombine } }
+pub fn PhysicsMaterial.setFrictionCombine(b:PhysicsMaterial,value:PhysicsMaterialCombine) { physicsWorld().edit { w => let i=b.id; w.materials[i].frictionCombine=value } }
+pub fn PhysicsMaterial.bounceCombine(b:PhysicsMaterial) -> PhysicsMaterialCombine { physicsWorld().edit { w => w.materials[b.id].bounceCombine } }
+pub fn PhysicsMaterial.setBounceCombine(b:PhysicsMaterial,value:PhysicsMaterialCombine) { physicsWorld().edit { w => let i=b.id; w.materials[i].bounceCombine=value } }
+pub fn Collider.sharedMaterial(b:Collider) -> PhysicsMaterial { physicsWorld().edit { w => w.fixtures[physicsIndex(b.id)].sharedMaterial } }
+pub fn Collider.setSharedMaterial(b:Collider,value:PhysicsMaterial) { physicsWorld().edit { w => let i=physicsIndex(b.id); w.fixtures[i].sharedMaterial=value; w.fixtures[i].privateMaterial=false } }

@@ -1,0 +1,136 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct QueryParameters {
+    layerMask:i32= -5
+    hitMultipleFaces:bool=false
+    hitTriggers:QueryTriggerInteraction=.UseGlobal
+    hitBackfaces:bool=false
+}
+pub fn QueryParameters.new(layerMask:i32= -5,hitMultipleFaces:bool=false,hitTriggers:QueryTriggerInteraction=.UseGlobal,hitBackfaces:bool=false) -> QueryParameters {
+    QueryParameters {layerMask,hitMultipleFaces,hitTriggers,hitBackfaces}
+}
+pub fn QueryParameters.Default() -> QueryParameters { QueryParameters.new() }
+@derive(Copy) pub struct PhysicsScene { id:u64=0 }
+pub struct PhysicsSceneExtensions {}
+pub fn Physics.defaultPhysicsScene() -> PhysicsScene { PhysicsScene {id:1} }
+pub fn PhysicsSceneExtensions.GetPhysicsScene(scene:SceneManagement.Scene) -> PhysicsScene {
+    if scene.IsValid() { Physics.defaultPhysicsScene() } else { PhysicsScene {} }
+}
+pub fn PhysicsScene.Equals(s:PhysicsScene,other:PhysicsScene) -> bool { s.id==other.id }
+pub fn PhysicsScene.op_Equality(lhs:PhysicsScene,rhs:PhysicsScene) -> bool { lhs.id==rhs.id }
+pub fn PhysicsScene.op_Inequality(lhs:PhysicsScene,rhs:PhysicsScene) -> bool { lhs.id!=rhs.id }
+pub fn PhysicsScene.IsValid(s:PhysicsScene) -> bool { s.id==1 }
+pub fn PhysicsScene.IsEmpty(s:PhysicsScene) -> bool {
+    physicsWorld().edit { w =>
+        let empty=true
+        for f in w.fixtures { if f.active && alive(f.id) { empty=false; break } }
+        empty
+    }
+}
+pub fn PhysicsScene.Simulate(s:PhysicsScene,step:f32) { assert s.IsValid(); Physics.Simulate(step) }
+pub fn PhysicsScene.RunSimulationStages(s:PhysicsScene,step:f32,stages:i32,options:i32=3) {
+    assert s.IsValid()
+    if (options & 2)!=0 && s.IsEmpty() { return }
+    physicsWorld().edit { w =>
+        if (stages & 1)!=0 { physicsPrepare(mut w,step); physicsBroad(mut w,step); physicsNarrow(mut w,step) }
+        if (stages & 2)!=0 { physicsSolveStep(mut w,step) }
+        if (stages & 4)!=0 { physicsFinish(mut w,step) }
+    }
+}
+pub fn PhysicsScene.ReleaseLastSimulationStepBuffers(s:PhysicsScene) {
+    physicsWorld().edit { w => w.contacts.truncate(0); w.previous.truncate(0); w.events.truncate(0) }
+}
+pub fn Physics.RebuildBroadphaseRegions(worldBounds:Bounds,subdivisions:i32) {
+    assert subdivisions>0
+    physicsWorld().edit { w => w.buckets.truncate(0); w.dormant=false }
+}
+pub fn PhysicsScene.Raycast__RaycastHitArray(s:PhysicsScene,origin:Vector3,direction:Vector3,mut raycastHits:Vec<RaycastHit>,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
+    assert s.IsValid()
+    Physics.RaycastNonAlloc(origin,direction,mut raycastHits,maxDistance,layerMask,queryTriggerInteraction)
+}
+pub fn PhysicsScene.Raycast__RaycastHit(s:PhysicsScene,origin:Vector3,direction:Vector3,mut hitInfo:RaycastHit,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    assert s.IsValid()
+    Physics.Raycast__RaycastHit(origin,direction,mut hitInfo,maxDistance,layerMask,queryTriggerInteraction)
+}
+pub fn PhysicsScene.Raycast(s:PhysicsScene,origin:Vector3,direction:Vector3,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    assert s.IsValid()
+    Physics.Raycast(origin,direction,maxDistance,layerMask,queryTriggerInteraction)
+}
+pub fn PhysicsScene.SphereCast__RaycastHitArray(s:PhysicsScene,origin:Vector3,radius:f32,direction:Vector3,mut results:Vec<RaycastHit>,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
+    assert s.IsValid()
+    Physics.SphereCastNonAlloc(origin,radius,direction,mut results,maxDistance,layerMask,queryTriggerInteraction)
+}
+pub fn PhysicsScene.SphereCast__RaycastHit(s:PhysicsScene,origin:Vector3,radius:f32,direction:Vector3,mut hitInfo:RaycastHit,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    assert s.IsValid()
+    Physics.SphereCast__RaycastHit(origin,radius,direction,mut hitInfo,maxDistance,layerMask,queryTriggerInteraction)
+}
+pub fn PhysicsScene.CapsuleCast__RaycastHitArray(s:PhysicsScene,point1:Vector3,point2:Vector3,radius:f32,direction:Vector3,mut results:Vec<RaycastHit>,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
+    assert s.IsValid()
+    Physics.CapsuleCastNonAlloc(point1,point2,radius,direction,mut results,maxDistance,layerMask,queryTriggerInteraction)
+}
+pub fn PhysicsScene.CapsuleCast__RaycastHit(s:PhysicsScene,point1:Vector3,point2:Vector3,radius:f32,direction:Vector3,mut hitInfo:RaycastHit,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    assert s.IsValid()
+    Physics.CapsuleCast__RaycastHit(point1,point2,radius,direction,mut hitInfo,maxDistance,layerMask,queryTriggerInteraction)
+}
+pub fn PhysicsScene.BoxCast__RaycastHitArray(s:PhysicsScene,center:Vector3,halfExtents:Vector3,direction:Vector3,mut results:Vec<RaycastHit>,orientation:Quaternion=Quaternion {w:1.0f32},maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
+    assert s.IsValid()
+    Physics.BoxCastNonAlloc(center,halfExtents,direction,mut results,orientation,maxDistance,layerMask,queryTriggerInteraction)
+}
+pub fn PhysicsScene.BoxCast__RaycastHit(s:PhysicsScene,center:Vector3,halfExtents:Vector3,direction:Vector3,mut hitInfo:RaycastHit,orientation:Quaternion=Quaternion {w:1.0f32},maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    assert s.IsValid()
+    Physics.BoxCast__RaycastHit(center,halfExtents,direction,mut hitInfo,orientation,maxDistance,layerMask,queryTriggerInteraction)
+}
+pub fn PhysicsScene.OverlapSphere(s:PhysicsScene,position:Vector3,radius:f32,mut results:Vec<Collider>,layerMask:i32= -1,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
+    assert s.IsValid()
+    Physics.OverlapSphereNonAlloc(position,radius,mut results,layerMask,queryTriggerInteraction)
+}
+pub fn PhysicsScene.OverlapCapsule(s:PhysicsScene,point0:Vector3,point1:Vector3,radius:f32,mut results:Vec<Collider>,layerMask:i32= -1,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
+    assert s.IsValid()
+    Physics.OverlapCapsuleNonAlloc(point0,point1,radius,mut results,layerMask,queryTriggerInteraction)
+}
+pub fn PhysicsScene.OverlapBox(s:PhysicsScene,center:Vector3,halfExtents:Vector3,mut results:Vec<Collider>,orientation:Quaternion=Quaternion {w:1.0f32},layerMask:i32= -1,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
+    assert s.IsValid()
+    Physics.OverlapBoxNonAlloc(center,halfExtents,mut results,orientation,layerMask,queryTriggerInteraction)
+}
+
+@derive(Copy) pub struct PhysicsSceneLoadScope { scene:PhysicsScene, previous:PhysicsScene }
+pub fn PhysicsSceneLoadScope.new(physicsScene:PhysicsScene) -> PhysicsSceneLoadScope {
+    assert physicsScene.IsValid()
+    physicsWorld().edit { w =>
+        let previous=w.loading
+        w.loading=physicsScene
+        PhysicsSceneLoadScope {scene:physicsScene,previous}
+    }
+}
+pub fn PhysicsSceneLoadScope.Dispose(mut scope:PhysicsSceneLoadScope) {
+    physicsWorld().edit { w => w.loading=scope.previous }
+    scope.scene=PhysicsScene {}
+}
+pub fn PhysicsScene.InterpolateBodies(s:PhysicsScene) {
+    physicsWorld().edit { w =>
+        for b in mut w.bodies {
+            if !b.active || b.interpolation==.None { continue }
+            let t=Mathf.Clamp01(w.alpha)
+            let p=if b.interpolation==.Interpolate {Vector3.Lerp(b.previousPosition,b.position,t)}
+                else {physicsAdd(b.position,physicsMul(b.linearVelocity,w.step*t))}
+            let q=if b.interpolation==.Interpolate {Quaternion.Slerp(b.previousRotation,b.rotation,t)} else {b.rotation}
+            b.transform.SetPositionAndRotation(p,q)
+            b.renderPose=true
+        }
+    }
+}
+pub fn PhysicsScene.ResetInterpolationPoses(s:PhysicsScene) {
+    physicsWorld().edit { w =>
+        for b in mut w.bodies {
+            if !b.active { continue }
+            b.previousPosition=b.position
+            b.previousRotation=b.rotation
+            if b.renderPose { b.transform.SetPositionAndRotation(b.position,b.rotation); b.renderPose=false }
+        }
+    }
+}
+pub fn physicsSetInterpolationFraction(alpha:f32) { physicsWorld().edit { w => w.alpha=alpha } }
+pub struct IntegrationInfo { id:u32, name:str, description:str, isFallback:bool }
+pub fn Physics.GetCurrentIntegrationInfo() -> IntegrationInfo {
+    IntegrationInfo { id:1,name:"Blood",description:"Rigid body simulation",isFallback:false }
+}

@@ -1,0 +1,61 @@
+namespace UnityEngine
+
+@derive(Copy) struct PhysicsTensor {
+    x:Vector3=Vector3 {}
+    y:Vector3=Vector3 {}
+    z:Vector3=Vector3 {}
+}
+fn PhysicsTensor.apply(t:PhysicsTensor,v:Vector3) -> Vector3 {
+    Vector3.new(Vector3.Dot(t.x,v),Vector3.Dot(t.y,v),Vector3.Dot(t.z,v))
+}
+fn physicsMoment(f:PhysicsFixture,m:f32) -> Vector3 {
+    let s=f.shape
+    if s.box {
+        let h=Vector3.Scale(s.h,s.h)
+        return physicsMul(Vector3.new(h.y+h.z,h.x+h.z,h.x+h.y),m/3.0f32)
+    }
+    // Cylinder and two hemispheres, including the parallel-axis terms.
+    let length=s.arm.magnitude()*2.0f32
+    let r=s.r
+    let tube=m*length/Mathf.Max(length+4.0f32*r/3.0f32,1e-9f32)
+    let ends=m-tube
+    let axial=(0.5f32*tube+0.4f32*ends)*r*r
+    let side=tube*(3.0f32*r*r+length*length)/12.0f32+ends*(0.4f32*r*r+length*(0.25f32*length+0.375f32*r))
+    let moment=Vector3.new(side,side,side)
+    moment.set_Item(f.direction,axial)
+    moment
+}
+fn physicsReciprocal(x:f32) -> f32 { if x>0.0f32 {1.0f32/x} else {0.0f32} }
+fn physicsWorldTensor(b:PhysicsBody) -> PhysicsTensor {
+    if b.inv==0.0f32 || (b.constraints & 112)==112 { return PhysicsTensor {} }
+    let m=b.inertiaTensor
+    let d=physicsConstrain(Vector3.new(physicsReciprocal(m.x),physicsReciprocal(m.y),physicsReciprocal(m.z)),b.constraints>>4)
+    let q=Quaternion.op_Multiply(b.rotation,b.inertiaTensorRotation)
+    let r=Quaternion.Inverse(q)
+    let x=physicsRot(q,Vector3.Scale(d,physicsRot(r,Vector3.right())))
+    let y=physicsRot(q,Vector3.Scale(d,physicsRot(r,Vector3.up())))
+    let z=physicsRot(q,Vector3.Scale(d,physicsRot(r,Vector3.forward())))
+    PhysicsTensor {x,y,z}
+}
+pub fn Rigidbody.ResetInertiaTensor(b:Rigidbody) {
+    physicsWorld().edit { w =>
+        w.bodies[physicsIndex(b.id)].automaticInertiaTensor=true
+        physicsSync(mut w)
+    }
+}
+pub fn Rigidbody.inertiaTensor(b:Rigidbody) -> Vector3 { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].inertiaTensor } }
+pub fn Rigidbody.setInertiaTensor(b:Rigidbody,value:Vector3) {
+    physicsWorld().edit { w =>
+        let i=physicsIndex(b.id)
+        w.bodies[i].inertiaTensor=value
+        w.bodies[i].automaticInertiaTensor=false
+    }
+}
+pub fn Rigidbody.inertiaTensorRotation(b:Rigidbody) -> Quaternion { physicsWorld().edit { w => w.bodies[physicsIndex(b.id)].inertiaTensorRotation } }
+pub fn Rigidbody.setInertiaTensorRotation(b:Rigidbody,value:Quaternion) {
+    physicsWorld().edit { w =>
+        let i=physicsIndex(b.id)
+        w.bodies[i].inertiaTensorRotation=value
+        w.bodies[i].automaticInertiaTensor=false
+    }
+}

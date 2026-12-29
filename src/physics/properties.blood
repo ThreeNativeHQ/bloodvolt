@@ -1,0 +1,344 @@
+namespace UnityEngine
+
+pub struct CollisionFlags {}
+pub const CollisionFlags.Above:i32=2
+pub const CollisionFlags.Below:i32=4
+pub const CollisionFlags.CollidedAbove:i32=2
+pub const CollisionFlags.CollidedBelow:i32=4
+pub const CollisionFlags.CollidedSides:i32=1
+pub const CollisionFlags.None:i32=0
+pub const CollisionFlags.Sides:i32=1
+@derive(Copy,Eq,Show) pub enum ConfigurableJointMotion { Locked, Limited, Free }
+@derive(Copy,Eq,Show) pub enum JointProjectionMode { None, PositionAndRotation, PositionOnly }
+@derive(Copy,Eq,Show) pub enum RotationDriveMode { XYAndZ, Slerp }
+@derive(Copy,Eq,Show) pub enum SimulationMode { FixedUpdate, Update, Script }
+pub struct SimulationOption {}
+pub const SimulationOption.All:i32=3
+pub const SimulationOption.IgnoreEmptyScenes:i32=2
+pub const SimulationOption.None:i32=0
+pub const SimulationOption.SyncTransforms:i32=1
+pub struct SimulationStage {}
+pub const SimulationStage.All:i32=7
+pub const SimulationStage.None:i32=0
+pub const SimulationStage.PrepareSimulation:i32=1
+pub const SimulationStage.PublishSimulationResults:i32=4
+pub const SimulationStage.RunSimulation:i32=2
+@derive(Copy) pub struct JointDrive { maximumForce:f32=0.0f32, positionDamper:f32=0.0f32, positionSpring:f32=0.0f32, useAcceleration:bool=false }
+@derive(Copy) pub struct JointLimits { bounceMinVelocity:f32=0.0f32, bounciness:f32=0.0f32, contactDistance:f32=0.0f32, max:f32=0.0f32, min:f32=0.0f32 }
+@derive(Copy) pub struct JointMotor { force:f32=0.0f32, freeSpin:bool=false, targetVelocity:f32=0.0f32 }
+@derive(Copy) pub struct JointSpring { damper:f32=0.0f32, spring:f32=0.0f32, targetPosition:f32=0.0f32 }
+@derive(Copy) pub struct SoftJointLimit { bounciness:f32=0.0f32, contactDistance:f32=0.0f32, limit:f32=0.0f32 }
+@derive(Copy) pub struct SoftJointLimitSpring { damper:f32=0.0f32, spring:f32=0.0f32 }
+@derive(Copy) pub struct WheelFrictionCurve { asymptoteSlip:f32=0.0f32, asymptoteValue:f32=0.0f32, extremumSlip:f32=0.0f32, extremumValue:f32=0.0f32, stiffness:f32=0.0f32 }
+pub fn Physics.bounceThreshold() -> f32 { physicsWorld().edit { w => w.bounceThreshold } }
+pub fn Physics.setBounceThreshold(value:f32) { physicsWorld().edit { w => w.bounceThreshold=value } }
+pub fn Physics.clothGravity() -> Vector3 { physicsWorld().edit { w => w.clothGravity } }
+pub fn Physics.setClothGravity(value:Vector3) { physicsWorld().edit { w => w.clothGravity=value } }
+pub fn Physics.defaultContactOffset() -> f32 { physicsWorld().edit { w => w.defaultContactOffset } }
+pub fn Physics.setDefaultContactOffset(value:f32) { physicsWorld().edit { w => w.defaultContactOffset=value } }
+pub fn Physics.defaultMaxAngularSpeed() -> f32 { physicsWorld().edit { w => w.defaultMaxAngularSpeed } }
+pub fn Physics.setDefaultMaxAngularSpeed(value:f32) { physicsWorld().edit { w => w.defaultMaxAngularSpeed=value } }
+pub fn Physics.defaultMaxDepenetrationVelocity() -> f32 { physicsWorld().edit { w => w.defaultMaxDepenetrationVelocity } }
+pub fn Physics.setDefaultMaxDepenetrationVelocity(value:f32) { physicsWorld().edit { w => w.defaultMaxDepenetrationVelocity=value } }
+pub fn Physics.defaultSolverIterations() -> i32 { physicsWorld().edit { w => w.defaultSolverIterations } }
+pub fn Physics.setDefaultSolverIterations(value:i32) { physicsWorld().edit { w => w.defaultSolverIterations=value } }
+pub fn Physics.defaultSolverVelocityIterations() -> i32 { physicsWorld().edit { w => w.defaultSolverVelocityIterations } }
+pub fn Physics.setDefaultSolverVelocityIterations(value:i32) { physicsWorld().edit { w => w.defaultSolverVelocityIterations=value } }
+pub fn Physics.generateOnTriggerStayEvents() -> bool { physicsWorld().edit { w => w.generateOnTriggerStayEvents } }
+pub fn Physics.improvedPatchFriction() -> bool { physicsWorld().edit { w => w.improvedPatchFriction } }
+pub fn Physics.setImprovedPatchFriction(value:bool) { physicsWorld().edit { w => w.improvedPatchFriction=value } }
+pub fn Physics.interCollisionDistance() -> f32 { physicsWorld().edit { w => w.interCollisionDistance } }
+pub fn Physics.setInterCollisionDistance(value:f32) { physicsWorld().edit { w => w.interCollisionDistance=value } }
+pub fn Physics.interCollisionSettingsToggle() -> bool { physicsWorld().edit { w => w.interCollisionSettingsToggle } }
+pub fn Physics.setInterCollisionSettingsToggle(value:bool) { physicsWorld().edit { w => w.interCollisionSettingsToggle=value } }
+pub fn Physics.interCollisionStiffness() -> f32 { physicsWorld().edit { w => w.interCollisionStiffness } }
+pub fn Physics.setInterCollisionStiffness(value:f32) { physicsWorld().edit { w => w.interCollisionStiffness=value } }
+pub fn Physics.invokeCollisionCallbacks() -> bool { physicsWorld().edit { w => w.invokeCollisionCallbacks } }
+pub fn Physics.setInvokeCollisionCallbacks(value:bool) { physicsWorld().edit { w => w.invokeCollisionCallbacks=value } }
+pub fn Physics.queriesHitBackfaces() -> bool { physicsWorld().edit { w => w.queriesHitBackfaces } }
+pub fn Physics.setQueriesHitBackfaces(value:bool) { physicsWorld().edit { w => w.queriesHitBackfaces=value } }
+pub fn Physics.reuseCollisionCallbacks() -> bool { physicsWorld().edit { w => w.reuseCollisionCallbacks } }
+pub fn Physics.setReuseCollisionCallbacks(value:bool) { physicsWorld().edit { w => w.reuseCollisionCallbacks=value } }
+pub fn Physics.simulationMode() -> SimulationMode { physicsWorld().edit { w => w.simulationMode } }
+pub fn Physics.setSimulationMode(value:SimulationMode) { physicsWorld().edit { w => w.simulationMode=value } }
+pub fn Physics.sleepThreshold() -> f32 { physicsWorld().edit { w => w.sleepThreshold } }
+pub fn Physics.setSleepThreshold(value:f32) { physicsWorld().edit { w => w.sleepThreshold=value } }
+pub fn Collider.excludeLayers(c:Collider) -> LayerMask { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].excludeLayers } }
+pub fn Collider.setExcludeLayers(c:Collider,value:LayerMask) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].excludeLayers=value } }
+pub fn Collider.hasModifiableContacts(c:Collider) -> bool { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].hasModifiableContacts } }
+pub fn Collider.setHasModifiableContacts(c:Collider,value:bool) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].hasModifiableContacts=value } }
+pub fn Collider.includeLayers(c:Collider) -> LayerMask { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].includeLayers } }
+pub fn Collider.setIncludeLayers(c:Collider,value:LayerMask) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].includeLayers=value } }
+pub fn Collider.layerOverridePriority(c:Collider) -> i32 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].layerOverridePriority } }
+pub fn Collider.setLayerOverridePriority(c:Collider,value:i32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].layerOverridePriority=value } }
+pub fn Collider.providesContacts(c:Collider) -> bool { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].providesContacts } }
+pub fn Collider.setProvidesContacts(c:Collider,value:bool) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].providesContacts=value } }
+pub fn Rigidbody.automaticCenterOfMass(c:Rigidbody) -> bool { physicsWorld().edit { w => w.bodies[physicsIndex(c.id)].automaticCenterOfMass } }
+pub fn Rigidbody.setAutomaticCenterOfMass(c:Rigidbody,value:bool) { physicsWorld().edit { w => w.bodies[physicsIndex(c.id)].automaticCenterOfMass=value } }
+pub fn Rigidbody.automaticInertiaTensor(c:Rigidbody) -> bool { physicsWorld().edit { w => w.bodies[physicsIndex(c.id)].automaticInertiaTensor } }
+pub fn Rigidbody.setAutomaticInertiaTensor(c:Rigidbody,value:bool) { physicsWorld().edit { w => w.bodies[physicsIndex(c.id)].automaticInertiaTensor=value } }
+pub fn Rigidbody.centerOfMass(c:Rigidbody) -> Vector3 { physicsWorld().edit { w => w.bodies[physicsIndex(c.id)].centerOfMass } }
+pub fn Rigidbody.setCenterOfMass(c:Rigidbody,value:Vector3) { physicsWorld().edit { w => w.bodies[physicsIndex(c.id)].centerOfMass=value } }
+pub fn Rigidbody.excludeLayers(c:Rigidbody) -> LayerMask { physicsWorld().edit { w => w.bodies[physicsIndex(c.id)].excludeLayers } }
+pub fn Rigidbody.setExcludeLayers(c:Rigidbody,value:LayerMask) { physicsWorld().edit { w => w.bodies[physicsIndex(c.id)].excludeLayers=value } }
+pub fn Rigidbody.includeLayers(c:Rigidbody) -> LayerMask { physicsWorld().edit { w => w.bodies[physicsIndex(c.id)].includeLayers } }
+pub fn Rigidbody.setIncludeLayers(c:Rigidbody,value:LayerMask) { physicsWorld().edit { w => w.bodies[physicsIndex(c.id)].includeLayers=value } }
+pub fn Rigidbody.maxDepenetrationVelocity(c:Rigidbody) -> f32 { physicsWorld().edit { w => w.bodies[physicsIndex(c.id)].maxDepenetrationVelocity } }
+pub fn Rigidbody.setMaxDepenetrationVelocity(c:Rigidbody,value:f32) { physicsWorld().edit { w => w.bodies[physicsIndex(c.id)].maxDepenetrationVelocity=value } }
+@derive(Copy) pub struct CharacterController { id:u64=0 }
+pub fn CharacterController.center(c:CharacterController) -> Vector3 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].center } }
+pub fn CharacterController.setCenter(c:CharacterController,value:Vector3) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].center=value } }
+pub fn CharacterController.collisionFlags(c:CharacterController) -> i32 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].collisionFlags } }
+pub fn CharacterController.detectCollisions(c:CharacterController) -> bool { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].detectCollisions } }
+pub fn CharacterController.setDetectCollisions(c:CharacterController,value:bool) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].detectCollisions=value } }
+pub fn CharacterController.enableOverlapRecovery(c:CharacterController) -> bool { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].enableOverlapRecovery } }
+pub fn CharacterController.setEnableOverlapRecovery(c:CharacterController,value:bool) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].enableOverlapRecovery=value } }
+pub fn CharacterController.height(c:CharacterController) -> f32 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].height } }
+pub fn CharacterController.setHeight(c:CharacterController,value:f32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].height=value } }
+pub fn CharacterController.minMoveDistance(c:CharacterController) -> f32 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].minMoveDistance } }
+pub fn CharacterController.setMinMoveDistance(c:CharacterController,value:f32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].minMoveDistance=value } }
+pub fn CharacterController.radius(c:CharacterController) -> f32 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].radius } }
+pub fn CharacterController.setRadius(c:CharacterController,value:f32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].radius=value } }
+pub fn CharacterController.skinWidth(c:CharacterController) -> f32 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].skinWidth } }
+pub fn CharacterController.setSkinWidth(c:CharacterController,value:f32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].skinWidth=value } }
+pub fn CharacterController.slopeLimit(c:CharacterController) -> f32 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].slopeLimit } }
+pub fn CharacterController.setSlopeLimit(c:CharacterController,value:f32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].slopeLimit=value } }
+pub fn CharacterController.stepOffset(c:CharacterController) -> f32 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].stepOffset } }
+pub fn CharacterController.setStepOffset(c:CharacterController,value:f32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].stepOffset=value } }
+pub fn CharacterController.velocity(c:CharacterController) -> Vector3 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].velocity } }
+@derive(Copy) pub struct ConstantForce { id:u64=0 }
+pub fn ConstantForce.force(c:ConstantForce) -> Vector3 { physicsWorld().edit { w => w.forces[physicsIndex(c.id)].force } }
+pub fn ConstantForce.setForce(c:ConstantForce,value:Vector3) { physicsWorld().edit { w => w.forces[physicsIndex(c.id)].force=value } }
+pub fn ConstantForce.relativeForce(c:ConstantForce) -> Vector3 { physicsWorld().edit { w => w.forces[physicsIndex(c.id)].relativeForce } }
+pub fn ConstantForce.setRelativeForce(c:ConstantForce,value:Vector3) { physicsWorld().edit { w => w.forces[physicsIndex(c.id)].relativeForce=value } }
+pub fn ConstantForce.relativeTorque(c:ConstantForce) -> Vector3 { physicsWorld().edit { w => w.forces[physicsIndex(c.id)].relativeTorque } }
+pub fn ConstantForce.setRelativeTorque(c:ConstantForce,value:Vector3) { physicsWorld().edit { w => w.forces[physicsIndex(c.id)].relativeTorque=value } }
+pub fn ConstantForce.torque(c:ConstantForce) -> Vector3 { physicsWorld().edit { w => w.forces[physicsIndex(c.id)].torque } }
+pub fn ConstantForce.setTorque(c:ConstantForce,value:Vector3) { physicsWorld().edit { w => w.forces[physicsIndex(c.id)].torque=value } }
+@derive(Copy) pub struct Joint { id:u64=0 }
+pub fn Joint.anchor(c:Joint) -> Vector3 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].anchor } }
+pub fn Joint.setAnchor(c:Joint,value:Vector3) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].anchor=value } }
+pub fn Joint.autoConfigureConnectedAnchor(c:Joint) -> bool { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].autoConfigureConnectedAnchor } }
+pub fn Joint.setAutoConfigureConnectedAnchor(c:Joint,value:bool) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].autoConfigureConnectedAnchor=value } }
+pub fn Joint.autoConfigureConnectedOrientation(c:Joint) -> bool { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].autoConfigureConnectedOrientation } }
+pub fn Joint.setAutoConfigureConnectedOrientation(c:Joint,value:bool) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].autoConfigureConnectedOrientation=value } }
+pub fn Joint.axis(c:Joint) -> Vector3 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].axis } }
+pub fn Joint.setAxis(c:Joint,value:Vector3) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].axis=value } }
+pub fn Joint.breakForce(c:Joint) -> f32 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].breakForce } }
+pub fn Joint.setBreakForce(c:Joint,value:f32) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].breakForce=value } }
+pub fn Joint.breakTorque(c:Joint) -> f32 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].breakTorque } }
+pub fn Joint.setBreakTorque(c:Joint,value:f32) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].breakTorque=value } }
+pub fn Joint.connectedAnchor(c:Joint) -> Vector3 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].connectedAnchor } }
+pub fn Joint.setConnectedAnchor(c:Joint,value:Vector3) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].connectedAnchor=value } }
+pub fn Joint.connectedMassScale(c:Joint) -> f32 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].connectedMassScale } }
+pub fn Joint.setConnectedMassScale(c:Joint,value:f32) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].connectedMassScale=value } }
+pub fn Joint.connectedOrientation(c:Joint) -> Quaternion { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].connectedOrientation } }
+pub fn Joint.setConnectedOrientation(c:Joint,value:Quaternion) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].connectedOrientation=value } }
+pub fn Joint.currentForce(c:Joint) -> Vector3 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].currentForce } }
+pub fn Joint.currentTorque(c:Joint) -> Vector3 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].currentTorque } }
+pub fn Joint.enableCollision(c:Joint) -> bool { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].enableCollision } }
+pub fn Joint.setEnableCollision(c:Joint,value:bool) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].enableCollision=value } }
+pub fn Joint.enablePreprocessing(c:Joint) -> bool { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].enablePreprocessing } }
+pub fn Joint.setEnablePreprocessing(c:Joint,value:bool) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].enablePreprocessing=value } }
+pub fn Joint.massScale(c:Joint) -> f32 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].massScale } }
+pub fn Joint.setMassScale(c:Joint,value:f32) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].massScale=value } }
+@derive(Copy) pub struct HingeJoint { id:u64=0 }
+pub fn HingeJoint.angle(c:HingeJoint) -> f32 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angle } }
+pub fn HingeJoint.extendedLimits(c:HingeJoint) -> bool { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].extendedLimits } }
+pub fn HingeJoint.setExtendedLimits(c:HingeJoint,value:bool) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].extendedLimits=value } }
+pub fn HingeJoint.limits(c:HingeJoint) -> JointLimits { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].limits } }
+pub fn HingeJoint.setLimits(c:HingeJoint,value:JointLimits) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].limits=value } }
+pub fn HingeJoint.motor(c:HingeJoint) -> JointMotor { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].motor } }
+pub fn HingeJoint.setMotor(c:HingeJoint,value:JointMotor) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].motor=value } }
+pub fn HingeJoint.spring(c:HingeJoint) -> JointSpring { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].hingeSpring } }
+pub fn HingeJoint.setSpring(c:HingeJoint,value:JointSpring) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].hingeSpring=value } }
+pub fn HingeJoint.useAcceleration(c:HingeJoint) -> bool { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].useAcceleration } }
+pub fn HingeJoint.setUseAcceleration(c:HingeJoint,value:bool) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].useAcceleration=value } }
+pub fn HingeJoint.useLimits(c:HingeJoint) -> bool { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].useLimits } }
+pub fn HingeJoint.setUseLimits(c:HingeJoint,value:bool) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].useLimits=value } }
+pub fn HingeJoint.useMotor(c:HingeJoint) -> bool { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].useMotor } }
+pub fn HingeJoint.setUseMotor(c:HingeJoint,value:bool) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].useMotor=value } }
+pub fn HingeJoint.useSpring(c:HingeJoint) -> bool { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].useSpring } }
+pub fn HingeJoint.setUseSpring(c:HingeJoint,value:bool) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].useSpring=value } }
+pub fn HingeJoint.velocity(c:HingeJoint) -> f32 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].velocity } }
+@derive(Copy) pub struct CharacterJoint { id:u64=0 }
+pub fn CharacterJoint.enableProjection(c:CharacterJoint) -> bool { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].enableProjection } }
+pub fn CharacterJoint.setEnableProjection(c:CharacterJoint,value:bool) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].enableProjection=value } }
+pub fn CharacterJoint.highTwistLimit(c:CharacterJoint) -> SoftJointLimit { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].highTwistLimit } }
+pub fn CharacterJoint.setHighTwistLimit(c:CharacterJoint,value:SoftJointLimit) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].highTwistLimit=value } }
+pub fn CharacterJoint.lowTwistLimit(c:CharacterJoint) -> SoftJointLimit { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].lowTwistLimit } }
+pub fn CharacterJoint.setLowTwistLimit(c:CharacterJoint,value:SoftJointLimit) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].lowTwistLimit=value } }
+pub fn CharacterJoint.projectionAngle(c:CharacterJoint) -> f32 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].projectionAngle } }
+pub fn CharacterJoint.setProjectionAngle(c:CharacterJoint,value:f32) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].projectionAngle=value } }
+pub fn CharacterJoint.projectionDistance(c:CharacterJoint) -> f32 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].projectionDistance } }
+pub fn CharacterJoint.setProjectionDistance(c:CharacterJoint,value:f32) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].projectionDistance=value } }
+pub fn CharacterJoint.swing1Limit(c:CharacterJoint) -> SoftJointLimit { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].swing1Limit } }
+pub fn CharacterJoint.setSwing1Limit(c:CharacterJoint,value:SoftJointLimit) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].swing1Limit=value } }
+pub fn CharacterJoint.swing2Limit(c:CharacterJoint) -> SoftJointLimit { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].swing2Limit } }
+pub fn CharacterJoint.setSwing2Limit(c:CharacterJoint,value:SoftJointLimit) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].swing2Limit=value } }
+pub fn CharacterJoint.swingAxis(c:CharacterJoint) -> Vector3 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].swingAxis } }
+pub fn CharacterJoint.setSwingAxis(c:CharacterJoint,value:Vector3) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].swingAxis=value } }
+pub fn CharacterJoint.swingLimitSpring(c:CharacterJoint) -> SoftJointLimitSpring { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].swingLimitSpring } }
+pub fn CharacterJoint.setSwingLimitSpring(c:CharacterJoint,value:SoftJointLimitSpring) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].swingLimitSpring=value } }
+pub fn CharacterJoint.twistLimitSpring(c:CharacterJoint) -> SoftJointLimitSpring { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].twistLimitSpring } }
+pub fn CharacterJoint.setTwistLimitSpring(c:CharacterJoint,value:SoftJointLimitSpring) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].twistLimitSpring=value } }
+@derive(Copy) pub struct SpringJoint { id:u64=0 }
+pub fn SpringJoint.damper(c:SpringJoint) -> f32 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].damper } }
+pub fn SpringJoint.setDamper(c:SpringJoint,value:f32) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].damper=value } }
+pub fn SpringJoint.maxDistance(c:SpringJoint) -> f32 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].maxDistance } }
+pub fn SpringJoint.setMaxDistance(c:SpringJoint,value:f32) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].maxDistance=value } }
+pub fn SpringJoint.minDistance(c:SpringJoint) -> f32 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].minDistance } }
+pub fn SpringJoint.setMinDistance(c:SpringJoint,value:f32) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].minDistance=value } }
+pub fn SpringJoint.spring(c:SpringJoint) -> f32 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].spring } }
+pub fn SpringJoint.setSpring(c:SpringJoint,value:f32) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].spring=value } }
+pub fn SpringJoint.tolerance(c:SpringJoint) -> f32 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].tolerance } }
+pub fn SpringJoint.setTolerance(c:SpringJoint,value:f32) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].tolerance=value } }
+@derive(Copy) pub struct ConfigurableJoint { id:u64=0 }
+pub fn ConfigurableJoint.angularXDrive(c:ConfigurableJoint) -> JointDrive { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularXDrive } }
+pub fn ConfigurableJoint.setAngularXDrive(c:ConfigurableJoint,value:JointDrive) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularXDrive=value } }
+pub fn ConfigurableJoint.angularXLimitSpring(c:ConfigurableJoint) -> SoftJointLimitSpring { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularXLimitSpring } }
+pub fn ConfigurableJoint.setAngularXLimitSpring(c:ConfigurableJoint,value:SoftJointLimitSpring) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularXLimitSpring=value } }
+pub fn ConfigurableJoint.angularXMotion(c:ConfigurableJoint) -> ConfigurableJointMotion { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularXMotion } }
+pub fn ConfigurableJoint.setAngularXMotion(c:ConfigurableJoint,value:ConfigurableJointMotion) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularXMotion=value } }
+pub fn ConfigurableJoint.angularYLimit(c:ConfigurableJoint) -> SoftJointLimit { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularYLimit } }
+pub fn ConfigurableJoint.setAngularYLimit(c:ConfigurableJoint,value:SoftJointLimit) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularYLimit=value } }
+pub fn ConfigurableJoint.angularYMotion(c:ConfigurableJoint) -> ConfigurableJointMotion { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularYMotion } }
+pub fn ConfigurableJoint.setAngularYMotion(c:ConfigurableJoint,value:ConfigurableJointMotion) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularYMotion=value } }
+pub fn ConfigurableJoint.angularYZDrive(c:ConfigurableJoint) -> JointDrive { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularYZDrive } }
+pub fn ConfigurableJoint.setAngularYZDrive(c:ConfigurableJoint,value:JointDrive) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularYZDrive=value } }
+pub fn ConfigurableJoint.angularYZLimitSpring(c:ConfigurableJoint) -> SoftJointLimitSpring { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularYZLimitSpring } }
+pub fn ConfigurableJoint.setAngularYZLimitSpring(c:ConfigurableJoint,value:SoftJointLimitSpring) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularYZLimitSpring=value } }
+pub fn ConfigurableJoint.angularZLimit(c:ConfigurableJoint) -> SoftJointLimit { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularZLimit } }
+pub fn ConfigurableJoint.setAngularZLimit(c:ConfigurableJoint,value:SoftJointLimit) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularZLimit=value } }
+pub fn ConfigurableJoint.angularZMotion(c:ConfigurableJoint) -> ConfigurableJointMotion { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularZMotion } }
+pub fn ConfigurableJoint.setAngularZMotion(c:ConfigurableJoint,value:ConfigurableJointMotion) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].angularZMotion=value } }
+pub fn ConfigurableJoint.configuredInWorldSpace(c:ConfigurableJoint) -> bool { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].configuredInWorldSpace } }
+pub fn ConfigurableJoint.setConfiguredInWorldSpace(c:ConfigurableJoint,value:bool) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].configuredInWorldSpace=value } }
+pub fn ConfigurableJoint.highAngularXLimit(c:ConfigurableJoint) -> SoftJointLimit { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].highAngularXLimit } }
+pub fn ConfigurableJoint.setHighAngularXLimit(c:ConfigurableJoint,value:SoftJointLimit) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].highAngularXLimit=value } }
+pub fn ConfigurableJoint.linearLimit(c:ConfigurableJoint) -> SoftJointLimit { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].linearLimit } }
+pub fn ConfigurableJoint.setLinearLimit(c:ConfigurableJoint,value:SoftJointLimit) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].linearLimit=value } }
+pub fn ConfigurableJoint.linearLimitSpring(c:ConfigurableJoint) -> SoftJointLimitSpring { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].linearLimitSpring } }
+pub fn ConfigurableJoint.setLinearLimitSpring(c:ConfigurableJoint,value:SoftJointLimitSpring) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].linearLimitSpring=value } }
+pub fn ConfigurableJoint.lowAngularXLimit(c:ConfigurableJoint) -> SoftJointLimit { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].lowAngularXLimit } }
+pub fn ConfigurableJoint.setLowAngularXLimit(c:ConfigurableJoint,value:SoftJointLimit) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].lowAngularXLimit=value } }
+pub fn ConfigurableJoint.projectionAngle(c:ConfigurableJoint) -> f32 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].projectionAngle } }
+pub fn ConfigurableJoint.setProjectionAngle(c:ConfigurableJoint,value:f32) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].projectionAngle=value } }
+pub fn ConfigurableJoint.projectionDistance(c:ConfigurableJoint) -> f32 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].projectionDistance } }
+pub fn ConfigurableJoint.setProjectionDistance(c:ConfigurableJoint,value:f32) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].projectionDistance=value } }
+pub fn ConfigurableJoint.projectionMode(c:ConfigurableJoint) -> JointProjectionMode { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].projectionMode } }
+pub fn ConfigurableJoint.setProjectionMode(c:ConfigurableJoint,value:JointProjectionMode) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].projectionMode=value } }
+pub fn ConfigurableJoint.rotationDriveMode(c:ConfigurableJoint) -> RotationDriveMode { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].rotationDriveMode } }
+pub fn ConfigurableJoint.setRotationDriveMode(c:ConfigurableJoint,value:RotationDriveMode) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].rotationDriveMode=value } }
+pub fn ConfigurableJoint.secondaryAxis(c:ConfigurableJoint) -> Vector3 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].secondaryAxis } }
+pub fn ConfigurableJoint.setSecondaryAxis(c:ConfigurableJoint,value:Vector3) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].secondaryAxis=value } }
+pub fn ConfigurableJoint.slerpDrive(c:ConfigurableJoint) -> JointDrive { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].slerpDrive } }
+pub fn ConfigurableJoint.setSlerpDrive(c:ConfigurableJoint,value:JointDrive) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].slerpDrive=value } }
+pub fn ConfigurableJoint.swapBodies(c:ConfigurableJoint) -> bool { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].swapBodies } }
+pub fn ConfigurableJoint.setSwapBodies(c:ConfigurableJoint,value:bool) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].swapBodies=value } }
+pub fn ConfigurableJoint.targetAngularVelocity(c:ConfigurableJoint) -> Vector3 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].targetAngularVelocity } }
+pub fn ConfigurableJoint.setTargetAngularVelocity(c:ConfigurableJoint,value:Vector3) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].targetAngularVelocity=value } }
+pub fn ConfigurableJoint.targetPosition(c:ConfigurableJoint) -> Vector3 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].targetPosition } }
+pub fn ConfigurableJoint.setTargetPosition(c:ConfigurableJoint,value:Vector3) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].targetPosition=value } }
+pub fn ConfigurableJoint.targetRotation(c:ConfigurableJoint) -> Quaternion { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].targetRotation } }
+pub fn ConfigurableJoint.setTargetRotation(c:ConfigurableJoint,value:Quaternion) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].targetRotation=value } }
+pub fn ConfigurableJoint.targetVelocity(c:ConfigurableJoint) -> Vector3 { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].targetVelocity } }
+pub fn ConfigurableJoint.setTargetVelocity(c:ConfigurableJoint,value:Vector3) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].targetVelocity=value } }
+pub fn ConfigurableJoint.xDrive(c:ConfigurableJoint) -> JointDrive { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].xDrive } }
+pub fn ConfigurableJoint.setXDrive(c:ConfigurableJoint,value:JointDrive) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].xDrive=value } }
+pub fn ConfigurableJoint.xMotion(c:ConfigurableJoint) -> ConfigurableJointMotion { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].xMotion } }
+pub fn ConfigurableJoint.setXMotion(c:ConfigurableJoint,value:ConfigurableJointMotion) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].xMotion=value } }
+pub fn ConfigurableJoint.yDrive(c:ConfigurableJoint) -> JointDrive { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].yDrive } }
+pub fn ConfigurableJoint.setYDrive(c:ConfigurableJoint,value:JointDrive) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].yDrive=value } }
+pub fn ConfigurableJoint.yMotion(c:ConfigurableJoint) -> ConfigurableJointMotion { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].yMotion } }
+pub fn ConfigurableJoint.setYMotion(c:ConfigurableJoint,value:ConfigurableJointMotion) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].yMotion=value } }
+pub fn ConfigurableJoint.zDrive(c:ConfigurableJoint) -> JointDrive { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].zDrive } }
+pub fn ConfigurableJoint.setZDrive(c:ConfigurableJoint,value:JointDrive) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].zDrive=value } }
+pub fn ConfigurableJoint.zMotion(c:ConfigurableJoint) -> ConfigurableJointMotion { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].zMotion } }
+pub fn ConfigurableJoint.setZMotion(c:ConfigurableJoint,value:ConfigurableJointMotion) { physicsWorld().edit { w => w.joints[physicsIndex(c.id)].zMotion=value } }
+@derive(Copy) struct PhysicsJoint {
+    kind:u64
+    body:u64
+    other:u64=0
+    connectedBody:Rigidbody=Rigidbody {}
+    broken:bool=false
+    id:u64
+    anchor:Vector3=Vector3 {}
+    autoConfigureConnectedAnchor:bool=true
+    autoConfigureConnectedOrientation:bool=true
+    axis:Vector3=Vector3 {x:1.0f32}
+    breakForce:f32=std.f32.INFINITY
+    breakTorque:f32=std.f32.INFINITY
+    connectedAnchor:Vector3=Vector3 {}
+    connectedMassScale:f32=1.0f32
+    connectedOrientation:Quaternion=Quaternion {w:1.0f32}
+    currentForce:Vector3=Vector3 {}
+    currentTorque:Vector3=Vector3 {}
+    enableCollision:bool=false
+    enablePreprocessing:bool=true
+    massScale:f32=1.0f32
+    angle:f32=0.0f32
+    extendedLimits:bool=false
+    limits:JointLimits=JointLimits {bounceMinVelocity:0.2f32}
+    motor:JointMotor=JointMotor {}
+    hingeSpring:JointSpring=JointSpring {}
+    useAcceleration:bool=false
+    useLimits:bool=false
+    useMotor:bool=false
+    useSpring:bool=false
+    velocity:f32=-0.0f32
+    enableProjection:bool=false
+    highTwistLimit:SoftJointLimit=SoftJointLimit {limit:70.0f32}
+    lowTwistLimit:SoftJointLimit=SoftJointLimit {limit:-20.0f32}
+    projectionAngle:f32=180.0f32
+    projectionDistance:f32=0.1f32
+    swing1Limit:SoftJointLimit=SoftJointLimit {limit:40.0f32}
+    swing2Limit:SoftJointLimit=SoftJointLimit {limit:40.0f32}
+    swingAxis:Vector3=Vector3 {y:1.0f32}
+    swingLimitSpring:SoftJointLimitSpring=SoftJointLimitSpring {}
+    twistLimitSpring:SoftJointLimitSpring=SoftJointLimitSpring {}
+    damper:f32=0.2f32
+    maxDistance:f32=0.0f32
+    minDistance:f32=0.0f32
+    spring:f32=10.0f32
+    tolerance:f32=0.025f32
+    angularXDrive:JointDrive=JointDrive {maximumForce:3.40282326e38f32}
+    angularXLimitSpring:SoftJointLimitSpring=SoftJointLimitSpring {}
+    angularXMotion:ConfigurableJointMotion=.Free
+    angularYLimit:SoftJointLimit=SoftJointLimit {}
+    angularYMotion:ConfigurableJointMotion=.Free
+    angularYZDrive:JointDrive=JointDrive {maximumForce:3.40282326e38f32}
+    angularYZLimitSpring:SoftJointLimitSpring=SoftJointLimitSpring {}
+    angularZLimit:SoftJointLimit=SoftJointLimit {}
+    angularZMotion:ConfigurableJointMotion=.Free
+    configuredInWorldSpace:bool=false
+    highAngularXLimit:SoftJointLimit=SoftJointLimit {}
+    linearLimit:SoftJointLimit=SoftJointLimit {}
+    linearLimitSpring:SoftJointLimitSpring=SoftJointLimitSpring {}
+    lowAngularXLimit:SoftJointLimit=SoftJointLimit {}
+    projectionMode:JointProjectionMode=.None
+    rotationDriveMode:RotationDriveMode=.XYAndZ
+    secondaryAxis:Vector3=Vector3 {y:1.0f32}
+    slerpDrive:JointDrive=JointDrive {maximumForce:3.40282326e38f32}
+    swapBodies:bool=false
+    targetAngularVelocity:Vector3=Vector3 {}
+    targetPosition:Vector3=Vector3 {}
+    targetRotation:Quaternion=Quaternion {w:1.0f32}
+    targetVelocity:Vector3=Vector3 {}
+    xDrive:JointDrive=JointDrive {maximumForce:3.40282326e38f32}
+    xMotion:ConfigurableJointMotion=.Free
+    yDrive:JointDrive=JointDrive {maximumForce:3.40282326e38f32}
+    yMotion:ConfigurableJointMotion=.Free
+    zDrive:JointDrive=JointDrive {maximumForce:3.40282326e38f32}
+    zMotion:ConfigurableJointMotion=.Free
+}
+@derive(Copy) struct PhysicsForce {
+    id:u64
+    force:Vector3=Vector3 {}
+    relativeForce:Vector3=Vector3 {}
+    relativeTorque:Vector3=Vector3 {}
+    torque:Vector3=Vector3 {}
+}
+@derive(Copy) pub struct FixedJoint { id:u64=0 }
+pub fn Rigidbody.worldCenterOfMass(c:Rigidbody) -> Vector3 { physicsAdd(c.position(),physicsRot(c.rotation(),c.centerOfMass())) }
+pub fn CharacterController.isGrounded(c:CharacterController) -> bool { (c.collisionFlags() & 4)!=0 }

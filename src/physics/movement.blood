@@ -1,0 +1,182 @@
+namespace UnityEngine
+
+fn physicsSweepBody(w:PhysicsWorld,id:u64,shape:PhysicsShape,d:Vector3,max:f32,trigger:QueryTriggerInteraction) -> RaycastHit {
+    let hit=RaycastHit {}
+    let limit=max
+    for f in w.fixtures {
+        if f.id==id || !f.active || (f.isTrigger && (trigger==.Ignore || (trigger==.UseGlobal && !w.queriesHitTriggers))) { continue }
+        let candidate=RaycastHit {collider:Collider {id:f.id}}
+        if physicsCast(shape,f.shape,d,limit,mut candidate) {
+            if candidate.distance==0.0f32 && Vector3.Dot(physicsGap(shape,f.shape).normal,d)>=0.0f32 { continue }
+            hit=candidate
+            limit=hit.distance
+        }
+    }
+    hit
+}
+pub fn Rigidbody.SweepTest(b:Rigidbody,direction:Vector3,mut hitInfo:RaycastHit,maxDistance:f32=std.f32.INFINITY,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    let i=physicsIndex(b.id)
+    hitInfo=physicsWorld().edit { w =>
+        let best=RaycastHit {}
+        let limit=maxDistance
+        for f in w.fixtures {
+            if f.body!=i || !f.active { continue }
+            let hit=physicsSweepBody(w,f.id,f.shape,direction.normalized(),limit,queryTriggerInteraction)
+            if hit.collider.id!=0 { best=hit; limit=hit.distance }
+        }
+        best
+    }
+    hitInfo.collider.id!=0
+}
+pub fn Rigidbody.SweepTestAll(b:Rigidbody,direction:Vector3,maxDistance:f32=std.f32.INFINITY,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> Vec<RaycastHit> {
+    let i=physicsIndex(b.id)
+    physicsWorld().edit { w =>
+        let results:Vec<RaycastHit> = []
+        for f in w.fixtures {
+            if f.body!=i || !f.active { continue }
+            for g in w.fixtures {
+                if g.body==i || !g.active || (g.isTrigger && (queryTriggerInteraction==.Ignore || (queryTriggerInteraction==.UseGlobal && !w.queriesHitTriggers))) { continue }
+                let hit=RaycastHit {collider:Collider {id:g.id}}
+                if physicsCast(f.shape,g.shape,direction.normalized(),maxDistance,mut hit) { results.push(hit) }
+            }
+        }
+        results
+    }
+}
+pub fn Rigidbody.ClosestPointOnBounds(b:Rigidbody,position:Vector3) -> Vector3 {
+    let index=physicsIndex(b.id)
+    physicsWorld().edit { w =>
+        let lo=Vector3.positiveInfinity()
+        let hi=Vector3.negativeInfinity()
+        for f in w.fixtures {
+            if f.body==index && f.active {
+                lo=Vector3.Min(lo,physicsSub(f.shape.c,f.extent))
+                hi=Vector3.Max(hi,physicsAdd(f.shape.c,f.extent))
+            }
+        }
+        if lo.x>hi.x {position} else {Vector3.Max(lo,Vector3.Min(hi,position))}
+    }
+}
+pub fn Rigidbody.AddExplosionForce(b:Rigidbody,explosionForce:f32,explosionPosition:Vector3,explosionRadius:f32,upwardsModifier:f32=0.0f32,mode:ForceMode=.Force) {
+    let p=b.ClosestPointOnBounds(explosionPosition)
+    let d=physicsSub(p,explosionPosition)
+    let scale=if explosionRadius>0.0f32 { Mathf.Clamp01(1.0f32-d.magnitude()/explosionRadius) } else {1.0f32}
+    let n=physicsSub(if d.sqrMagnitude()>0.0f32 { p } else { b.worldCenterOfMass() },explosionPosition)
+    n.y+=upwardsModifier
+    b.AddForceAtPosition(physicsMul(n.normalized(),scale*explosionForce),p,mode)
+}
+pub fn Rigidbody.ResetCenterOfMass(b:Rigidbody) { b.setCenterOfMass(Vector3.zero()); b.setAutomaticCenterOfMass(true) }
+pub fn Rigidbody.PublishTransform(b:Rigidbody) {
+    let state=physicsWorld().edit { w => w.bodies[physicsIndex(b.id)] }
+    state.transform.SetPositionAndRotation(state.position,state.rotation)
+}
+pub fn Rigidbody.GetAccumulatedTorque(b:Rigidbody,step:f32=0.02f32) -> Vector3 {
+    physicsWorld().edit { w =>
+        let v=w.bodies[physicsIndex(b.id)]
+        let angular=physicsAdd(v.angularAcceleration,Vector3.op_Division(v.spin,step))
+        let q=Quaternion.op_Multiply(v.rotation,v.inertiaTensorRotation)
+        let moment=physicsRot(q,Vector3.Scale(v.inertiaTensor,physicsRot(Quaternion.Inverse(q),angular)))
+        physicsAdd(physicsAdd(v.torque,Vector3.op_Division(v.angularImpulse,step)),moment)
+    }
+}
+@derive(Copy) pub struct ControllerColliderHit {
+    collider:Collider=Collider {}
+    controller:CharacterController=CharacterController {}
+    point:Vector3=Vector3 {}
+    normal:Vector3=Vector3 {}
+    moveDirection:Vector3=Vector3 {}
+    moveLength:f32=0.0f32
+}
+pub fn ControllerColliderHit.gameObject(h:ControllerColliderHit) -> GameObject { Component {id:h.collider.id}.gameObject() }
+pub fn ControllerColliderHit.transform(h:ControllerColliderHit) -> Transform { h.gameObject().transform() }
+pub fn ControllerColliderHit.rigidbody(h:ControllerColliderHit) -> Rigidbody { h.collider.attachedRigidbody() }
+pub fn CharacterController.Move(c:CharacterController,motion:Vector3) -> i32 {
+    let i=physicsIndex(c.id)
+    let t=Component {id:c.id}.transform()
+    physicsWorld().edit { w =>
+        physicsSync(mut w)
+        let f=w.fixtures[i]
+        let s=f.shape
+        let left=motion
+        let flags=0i32
+        let slope=Mathf.Cos(f.slopeLimit*0.0174532925f32)
+        for j:u64 in 0..4 {
+            let length=left.magnitude()
+            if length<Mathf.Max(f.minMoveDistance,1e-6f32) { break }
+            let d=left.normalized()
+            let hit=physicsSweepBody(w,c.id,s,d,length+f.skinWidth,.Ignore)
+            if !f.detectCollisions || hit.collider.id==0 { s.c=physicsAdd(s.c,left); break }
+            let travel=Mathf.Max(0.0f32,hit.distance-f.skinWidth)
+            s.c=physicsAdd(s.c,physicsMul(d,travel))
+            let n=hit.normal
+            flags|=if n.y>=slope {4i32} else if n.y<= -slope {2i32} else {1i32}
+            left=Vector3.ProjectOnPlane(physicsMul(d,length-travel),n)
+            w.lastHit=ControllerColliderHit {collider:hit.collider,controller:c,point:hit.point,normal:n,moveDirection:d,moveLength:length}
+        }
+        let delta=physicsSub(s.c,f.shape.c)
+        t.setPosition(physicsAdd(t.position(),delta))
+        w.fixtures[i].shape=s
+        w.fixtures[i].velocity=physicsMul(delta,60.0f32)
+        w.fixtures[i].collisionFlags=flags
+        flags
+    }
+}
+pub fn CharacterController.SimpleMove(c:CharacterController,speed:Vector3) -> bool {
+    let v=Vector3.new(speed.x,Mathf.Min(c.velocity().y,0.0f32)+Physics.gravity().y/60.0f32,speed.z)
+    let _=c.Move(physicsMul(v,1.0f32/60.0f32))
+    c.isGrounded()
+}
+pub fn ControllerColliderHit.new() -> ControllerColliderHit { ControllerColliderHit {} }
+pub fn physicsControllerHit() -> ControllerColliderHit { physicsWorld().edit { w => w.lastHit } }
+pub fn Collision.new() -> Collision { Collision {} }
+@derive(Copy) pub struct PhysicsGeometry {
+    Type:i32
+    HalfExtents:Vector3
+    Radius:f32
+    HalfLength:f32
+}
+pub fn Collider.GeometryHolder(c:Collider) -> PhysicsGeometry {
+    physicsWorld().edit { w =>
+        let s=w.fixtures[physicsIndex(c.id)].shape
+        PhysicsGeometry {Type:if s.box {3i32} else if s.arm.sqrMagnitude()>0.0f32 {2i32} else {0i32},HalfExtents:s.h,Radius:s.r,HalfLength:s.arm.magnitude()}
+    }
+}
+pub fn Collider.GetGeometry(c:Collider) -> PhysicsGeometry { c.GeometryHolder() }
+pub fn Collider.material(c:Collider) -> PhysicsMaterial {
+    physicsWorld().edit { w =>
+        let i=physicsIndex(c.id)
+        if !w.fixtures[i].privateMaterial {
+            let surface=w.materials[w.fixtures[i].sharedMaterial.id]
+            w.fixtures[i].sharedMaterial=PhysicsMaterial {id:w.materials.len()}
+            w.materials.push(surface)
+            w.fixtures[i].privateMaterial=true
+        }
+        w.fixtures[i].sharedMaterial
+    }
+}
+pub fn Collider.setMaterial(c:Collider,value:PhysicsMaterial) { c.setSharedMaterial(value) }
+fn physicsContinuous(mut w:PhysicsWorld,step:f32) {
+    for i:u64 in 0..w.fixtures.len() {
+        let f=w.fixtures[i]
+        if f.body==0 || !f.active || f.isTrigger { continue }
+        let b=w.bodies[f.body]
+        if b.hot==0 || b.collisionDetectionMode==.Discrete { continue }
+        let d=physicsXYZ(w.motion[b.hot].dp)
+        let length=d.magnitude()
+        if length<=f.contactOffset { continue }
+        let hit=physicsSweepBody(w,f.id,f.shape,d.normalized(),length,.Ignore)
+        if hit.collider.id==0 || hit.distance>=length { continue }
+        let n=hit.normal
+        if f.hasModifiableContacts || w.fixtures[physicsIndex(hit.collider.id)].hasModifiableContacts {
+            let data=Collision {collider:hit.collider,thisCollider:Collider {id:f.id},contactCount:1}
+            data.points[0]=ContactPoint {point:hit.point,normal:n}
+            physicsEmit(mut w,2,mut data)
+            if data.contactCount<1 { continue }
+            n=data.points[0].normal
+        }
+        let travel=physicsMul(d,hit.distance/length)
+        let rest=Vector3.ProjectOnPlane(physicsSub(d,travel),n)
+        w.motion[b.hot].dp=physicsPack(physicsAdd(travel,rest))
+        w.motion[b.hot].v=physicsPack(Vector3.ProjectOnPlane(physicsXYZ(w.motion[b.hot].v),n))
+    }
+}

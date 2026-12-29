@@ -1,0 +1,63 @@
+namespace UnityEngine
+
+// The oracle compares unattached Component constructors equal to null.
+// AddComponent creates a live handle and allocates the component row.
+pub fn BoxCollider.new() -> BoxCollider { BoxCollider {} }
+pub fn CapsuleCollider.new() -> CapsuleCollider { CapsuleCollider {} }
+pub fn CharacterController.new() -> CharacterController { CharacterController {} }
+pub fn CharacterJoint.new() -> CharacterJoint { CharacterJoint {} }
+pub fn Collider.new() -> Collider { Collider {} }
+pub fn ConfigurableJoint.new() -> ConfigurableJoint { ConfigurableJoint {} }
+pub fn ConstantForce.new() -> ConstantForce { ConstantForce {} }
+pub fn FixedJoint.new() -> FixedJoint { FixedJoint {} }
+pub fn HingeJoint.new() -> HingeJoint { HingeJoint {} }
+pub fn Joint.new() -> Joint { Joint {} }
+pub fn Rigidbody.new() -> Rigidbody { Rigidbody {} }
+pub fn SphereCollider.new() -> SphereCollider { SphereCollider {} }
+pub fn SpringJoint.new() -> SpringJoint { SpringJoint {} }
+pub fn Physics.new() -> Physics { Physics {} }
+
+// Articulation simulation is outside PRD-010. Ordinary contacts expose null handles.
+@derive(Copy) pub struct ArticulationBody { id:u64=0 }
+pub fn Collider.attachedArticulationBody(c:Collider) -> ArticulationBody { ArticulationBody {} }
+pub fn RaycastHit.articulationBody(c:RaycastHit) -> ArticulationBody { ArticulationBody {} }
+pub fn Collision.articulationBody(c:Collision) -> ArticulationBody { ArticulationBody {} }
+pub fn Collision.thisArticulationBody(c:Collision) -> ArticulationBody { ArticulationBody {} }
+pub fn Joint.connectedArticulationBody(c:Joint) -> ArticulationBody { ArticulationBody {} }
+pub fn Joint.setConnectedArticulationBody(c:Joint,value:ArticulationBody) { assert value.id==0 }
+
+// The core has allocated a destination row before cloning. Preserve that
+// row's identity and copy values, so changing the clone cannot edit its source.
+fn physicsCloneFixture(from:u64,to:u64) {
+    physicsWorld().edit { w =>
+        let i=std.web.load<u64>(from)
+        let j=std.web.load<u64>(to)
+        let id=w.fixtures[j].id
+        w.fixtures[j]=PhysicsFixture {id,body:0,active:false,..w.fixtures[i]}
+    }
+}
+fn physicsCloneBody(from:u64,to:u64) {
+    physicsWorld().edit { w =>
+        let i=std.web.load<u64>(from)
+        let j=std.web.load<u64>(to)
+        let row=w.bodies[j]
+        w.bodies[j]=PhysicsBody {id:row.id,transform:row.transform,hot:0,parent:j,renderPose:false,..w.bodies[i]}
+    }
+}
+fn physicsCloneJoint(from:u64,to:u64) {
+    physicsWorld().edit { w =>
+        let i=std.web.load<u64>(from)
+        let j=std.web.load<u64>(to)
+        let row=w.joints[j]
+        w.joints[j]=PhysicsJoint {id:row.id,body:row.body,..w.joints[i]}
+    }
+}
+fn physicsCloneForce(from:u64,to:u64) {
+    physicsWorld().edit { w =>
+        let i=std.web.load<u64>(from)
+        let j=std.web.load<u64>(to)
+        let id=w.forces[j].id
+        w.forces[j]=PhysicsForce {id,..w.forces[i]}
+    }
+}
+fn physicsDrop(at:u64) { physicsWorld().edit { w => w.dormant=false } }

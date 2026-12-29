@@ -1,0 +1,189 @@
+namespace UnityEngine
+
+@inline(always) fn physicsSplat(x:f32) -> simd<f32,4> { std.simd.f32x4.splat(x) }
+@inline(always) fn physicsPack(v:Vector3,w:f32=0.0f32) -> simd<f32,4> { std.simd.f32x4.from_array([v.x,v.y,v.z,w]) }
+@inline(always) fn physicsXYZ(v:simd<f32,4>) -> Vector3 {
+    let a=std.simd.f32x4.to_array(v)
+    Vector3.new(a[0],a[1],a[2])
+}
+@derive(Copy) struct PhysicsMass {
+    inv:f32
+    inertia:PhysicsTensor
+}
+@derive(Copy) struct PhysicsMotion {
+    v:simd<f32,4>
+    w:simd<f32,4>
+    dp:simd<f32,4>
+    dq:simd<f32,4>
+}
+@derive(Copy) struct PhysicsJacobian {
+    x:simd<f32,4>
+    y:simd<f32,4>
+    z:simd<f32,4>
+}
+@derive(Copy) struct PhysicsRow {
+    a:PhysicsJacobian
+    b:PhysicsJacobian
+    mass:simd<f32,4>
+    impulse:simd<f32,4>
+    axis:Vector3
+}
+// Four independent unilateral limits per manifold. Static bodies share read-only row zero.
+@derive(Copy) struct PhysicsBatch {
+    a:u64
+    b:u64
+    first:u64
+    count:u64
+    n:PhysicsRow
+    u:PhysicsRow
+    v:PhysicsRow
+    separation:simd<f32,4>
+    rebound:simd<f32,4>
+    friction:f32
+    support:bool
+    next:u64=0
+}
+@inline fn PhysicsJacobian.dot(j:PhysicsJacobian,v:Vector3) -> simd<f32,4> {
+    j.x*physicsSplat(v.x)+j.y*physicsSplat(v.y)+j.z*physicsSplat(v.z)
+}
+@inline fn PhysicsJacobian.sum(j:PhysicsJacobian,x:simd<f32,4>) -> Vector3 {
+    Vector3.new(std.simd.f32x4.reduce_add(j.x*x),std.simd.f32x4.reduce_add(j.y*x),std.simd.f32x4.reduce_add(j.z*x))
+}
+fn physicsHot(mut w:PhysicsWorld,id:u64) -> u64 {
+    if w.bodies[id].inv==0.0f32 { return 0 }
+    if w.bodies[id].hot!=0 { return w.bodies[id].hot }
+    let i=w.motion.len()
+    let b=w.bodies[id]
+    w.mass.push(PhysicsMass {inv:b.inv,inertia:b.inertia})
+    w.motion.push(PhysicsMotion {v:physicsPack(b.linearVelocity),w:physicsPack(b.angularVelocity),dp:physicsSplat(0.0f32),dq:physicsSplat(0.0f32)})
+    w.awake.push(id)
+    w.bodies[id].hot=i
+    i
+}
+fn physicsJacobian(v:[Vector3;4]) -> PhysicsJacobian {
+    PhysicsJacobian {
+        x:std.simd.f32x4.from_array([v[0].x,v[1].x,v[2].x,v[3].x]),
+        y:std.simd.f32x4.from_array([v[0].y,v[1].y,v[2].y,v[3].y]),
+        z:std.simd.f32x4.from_array([v[0].z,v[1].z,v[2].z,v[3].z])
+    }
+}
+fn physicsRow(w:PhysicsWorld,first:u64,count:u64,axis:Vector3,normal:bool) -> PhysicsRow {
+    let a=[Vector3 {};4]
+    let b=[Vector3 {};4]
+    let mass=[0.0f32;4]
+    let impulse=[0.0f32;4]
+    for j:u64 in 0..count {
+        let c=w.contacts[first+j]
+        a[j]=Vector3.Cross(c.ra,axis)
+        b[j]=Vector3.Cross(c.rb,axis)
+        let k=physicsEffective(w.bodies[c.a],w.bodies[c.b],c.ra,c.rb,axis)
+        let translation=w.bodies[c.a].inv+w.bodies[c.b].inv
+        mass[j]=1.0f32/Mathf.Max(k,translation*count.to_f32()+0.5f32*(count.to_f32()-1.0f32)*(k-translation))
+        impulse[j]=if normal {c.impulse} else {Vector3.Dot(c.tangent,axis)}
+    }
+    PhysicsRow {a:physicsJacobian(a),b:physicsJacobian(b),axis,mass:std.simd.f32x4.from_array(mass),impulse:std.simd.f32x4.from_array(impulse)}
+}
+fn physicsBatch(mut w:PhysicsWorld,first:u64,count:u64) {
+    let c=w.contacts[first]
+    let a=physicsHot(mut w,c.a)
+    let b=physicsHot(mut w,c.b)
+    if count>1 {
+        w.bodies[c.a].supported=a!=0 && (w.bodies[c.a].constraints & 112)!=112
+        w.bodies[c.b].supported=b!=0 && (w.bodies[c.b].constraints & 112)!=112
+    }
+    let used=w.bodies[c.a].colors | w.bodies[c.b].colors
+    let color=0u64
+    while color<63 && (used & (1u64<<color))!=0 { color+=1 }
+    if a!=0 { w.bodies[c.a].colors|=1u64<<color }
+    if b!=0 { w.bodies[c.b].colors|=1u64<<color }
+    let n=c.normal
+    let u=Vector3.Cross(n,physicsAxis(physicsSmallest(n))).normalized()
+    let v=Vector3.Cross(n,u)
+    let sep=[0.0f32;4]
+    let bounce=[0.0f32;4]
+    for j:u64 in 0..count {
+        sep[j]=w.contacts[first+j].gap
+        bounce[j]=w.contacts[first+j].target
+    }
+    let support=count>1 && (w.bodies[c.a].supported || w.bodies[c.b].supported)
+    let batch=PhysicsBatch {a,b,first,count,support,n:physicsRow(w,first,count,n,true),u:physicsRow(w,first,count,u,false),v:physicsRow(w,first,count,v,false),separation:std.simd.f32x4.from_array(sep),rebound:std.simd.f32x4.from_array(bounce),friction:c.friction,next:w.heads[color]}
+    w.batches.push(batch)
+    w.heads[color]=w.batches.len()
+    if w.colorCount<=color { w.colorCount=color+1 }
+}
+@inline fn physicsRelative(r:PhysicsRow,v:Vector3,a:Vector3,b:Vector3) -> simd<f32,4> {
+    physicsSplat(Vector3.Dot(r.axis,v))+r.a.dot(a)-r.b.dot(b)
+}
+@inline fn physicsKick(mut state:PhysicsMotion,body:PhysicsBody,linear:Vector3,angular:Vector3) {
+    if body.inv==0.0f32 { return }
+    state.v=state.v+physicsPack(physicsMul(linear,body.inv))
+    state.w=state.w+physicsPack(body.inertia.apply(angular))
+}
+@inline(always) fn physicsImpulse(mut motion:Vec<PhysicsMotion>,mass:Vec<PhysicsMass>,id:u64,linear:Vector3,angular:Vector3) {
+    if id==0 { return }
+    motion[id].v=motion[id].v+physicsPack(physicsMul(linear,mass[id].inv))
+    motion[id].w=motion[id].w+physicsPack(mass[id].inertia.apply(angular))
+}
+@inline fn physicsApplyRow(mut m:Vec<PhysicsMotion>,mass:Vec<PhysicsMass>,a:u64,b:u64,r:PhysicsRow,j:simd<f32,4>) {
+    let linear=physicsMul(r.axis,std.simd.f32x4.reduce_add(j))
+    physicsImpulse(mut m,mass,a,linear,r.a.sum(j))
+    physicsImpulse(mut m,mass,b,physicsNeg(linear),r.b.sum(-j))
+}
+@inline fn physicsFriction(mut m:Vec<PhysicsMotion>,mass:Vec<PhysicsMass>,c:PhysicsBatch,x:simd<f32,4>,y:simd<f32,4>) {
+    let linear=physicsAdd(physicsMul(c.u.axis,std.simd.f32x4.reduce_add(x)),physicsMul(c.v.axis,std.simd.f32x4.reduce_add(y)))
+    physicsImpulse(mut m,mass,c.a,linear,physicsAdd(c.u.a.sum(x),c.v.a.sum(y)))
+    physicsImpulse(mut m,mass,c.b,physicsNeg(linear),physicsAdd(c.u.b.sum(-x),c.v.b.sum(-y)))
+}
+fn physicsPass(mut m:Vec<PhysicsMotion>,mass:Vec<PhysicsMass>,mut c:PhysicsBatch,rate:f32,pass:i32) {
+    if pass==0 {
+        if rate==0.0f32 && !c.support { return }
+        physicsApplyRow(mut m,mass,c.a,c.b,c.n,c.n.impulse)
+        physicsFriction(mut m,mass,c,c.u.impulse,c.v.impulse)
+        return
+    }
+    if pass==3 && std.simd.f32x4.reduce_add(c.rebound)==0.0f32 { return }
+    let zero=physicsSplat(0.0f32)
+    let a=c.a
+    let b=c.b
+    let speed=physicsRelative(c.n,physicsXYZ(m[a].v-m[b].v),physicsXYZ(m[a].w),physicsXYZ(m[b].w))
+    let next=zero
+    if pass==3 {
+        let delta=std.simd.f32x4.max(zero,(c.rebound-speed)*c.n.mass)
+        next=c.n.impulse+std.simd.f32x4.select(c.rebound>zero,delta,zero)
+    } else {
+        let gap=c.separation+physicsRelative(c.n,physicsXYZ(m[a].dp-m[b].dp),physicsXYZ(m[a].dq),physicsXYZ(m[b].dq))
+        let spec=std.simd.f32x4.max(zero,gap)*physicsSplat(rate)
+        // Soft constraint coefficients for omega*h = 3 (12 for concentrated point loads) and critical damping.
+        if pass==1 {
+            let bias=std.simd.f32x4.max(physicsSplat(-3.0f32),std.simd.f32x4.min(zero,gap)*physicsSplat(rate/(if c.count==1 {14.0f32} else {5.0f32})))
+            next=std.simd.f32x4.max(zero,(c.n.impulse-(speed+spec+bias)*c.n.mass)*physicsSplat(if c.count==1 {0.99408284f32} else {0.9375f32}))
+        } else { next=std.simd.f32x4.max(zero,c.n.impulse-(speed+spec)*c.n.mass) }
+    }
+    physicsApplyRow(mut m,mass,a,b,c.n,next-c.n.impulse)
+    c.n.impulse=next
+    if pass==3 {
+        // The solver publishes post-impact velocity at the fixed-step boundary.
+        if a!=0 { m[a].dp=m[a].v*physicsSplat(rate) }
+        if b!=0 { m[b].dp=m[b].v*physicsSplat(rate) }
+        return
+    }
+    let v=physicsXYZ(m[a].v-m[b].v)
+    let x=physicsXYZ(m[a].w)
+    let y=physicsXYZ(m[b].w)
+    let u=c.u.impulse-physicsRelative(c.u,v,x,y)*c.u.mass
+    let t=c.v.impulse-physicsRelative(c.v,v,x,y)*c.v.mass
+    let scale=std.simd.f32x4.min(physicsSplat(1.0f32),next*physicsSplat(c.friction)/std.simd.f32x4.sqrt(u*u+t*t+physicsSplat(1e-24f32)))
+    physicsFriction(mut m,mass,c,u*scale-c.u.impulse,t*scale-c.v.impulse)
+    c.u.impulse=u*scale
+    c.v.impulse=t*scale
+}
+fn physicsColors(mut w:PhysicsWorld,rate:f32,pass:i32) {
+    for color:u64 in 0..w.colorCount {
+        let link=w.heads[color]
+        while link!=0 {
+            let index=link-1
+            link=w.batches[index].next
+            physicsPass(mut w.motion,w.mass,mut w.batches[index],rate,pass)
+        }
+    }
+}

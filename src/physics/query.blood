@@ -1,0 +1,210 @@
+namespace UnityEngine
+
+// Advance to the supporting plane. Each plane gives a lower bound on impact time.
+fn physicsCast(shape:PhysicsShape,target:PhysicsShape,d:Vector3,limit:f32,mut hit:RaycastHit) -> bool {
+    let s=shape
+    let time=0.0f32
+    let n=physicsNeg(d)
+    for i:u64 in 0..32 {
+        let g=physicsGap(s,target)
+        // Unity's box sweeps round the Minkowski sum by 0.5% of the smaller half extent.
+        if s.box && target.box {
+            let h=Vector3.Min(s.h,target.h)
+            let margin=0.005f32*Mathf.Min(h.x,Mathf.Min(h.y,h.z))
+            if s.q.w==1.0f32 && target.q.w==1.0f32 {
+                let delta=physicsSub(s.c,target.c)
+                let v=physicsSub(delta,physicsClampBox(delta,physicsAdd(s.h,target.h)))
+                if v.sqrMagnitude()>0.0f32 { g=PhysicsGap {distance:v.magnitude(),normal:v.normalized()} }
+            }
+            g.distance-=margin
+        }
+        if g.distance<=0.000001f32 {
+            if time==0.0f32 && !s.box && s.r==0.0f32 { return false }
+            if time>0.0f32 && (s.r>0.0f32 || s.box) { n=g.normal }
+            hit.distance=time
+            hit.normal=n
+            hit.barycentricCoordinate=Vector3.right()
+            hit.point=target.closest(s.c)
+            return true
+        }
+        n=g.normal
+        let speed= -Vector3.Dot(d,n)
+        if speed<=0.0f32 { return false }
+        time+=g.distance/speed
+        if time>limit { return false }
+        s.c=physicsAdd(shape.c,physicsMul(d,time))
+    }
+    false
+}
+pub fn Collider.Raycast(c:Collider,ray:Ray,mut hitInfo:RaycastHit,maxDistance:f32) -> bool {
+    let s=physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].shape }
+    hitInfo=RaycastHit {}
+    if !physicsCast(PhysicsShape {c:ray.origin},s,ray.direction(),maxDistance,mut hitInfo) { return false }
+    hitInfo.collider=c
+    true
+}
+fn physicsQuery(shape:PhysicsShape,direction:Vector3,limit:f32,mask:i32,trigger:QueryTriggerInteraction,overlap:bool,mut hits:Vec<RaycastHit>,mut colliders:Vec<Collider>,bounded:bool) -> i32 {
+    let d=direction.normalized()
+    if !overlap && d.sqrMagnitude()==0.0f32 { return 0 }
+    physicsWorld().edit { w =>
+        let count=0u64
+        for f in w.fixtures {
+            if !f.active || (mask & (1i32<<f.layer))==0 { continue }
+            if f.isTrigger && (trigger==.Ignore || (trigger==.UseGlobal && !w.queriesHitTriggers)) { continue }
+            let c=Collider {id:f.id}
+            if overlap {
+                if bounded && count==colliders.len() { break }
+                if physicsGap(shape,f.shape).distance>0.0f32 { continue }
+                if bounded { colliders[count]=c } else { colliders.push(c) }
+            } else {
+                if bounded && count==hits.len() { break }
+                let hit=RaycastHit {collider:c}
+                if !physicsCast(shape,f.shape,d,limit,mut hit) { continue }
+                if bounded { hits[count]=hit } else { hits.push(hit) }
+            }
+            count+=1
+        }
+        count.to_i32()
+    }
+}
+fn physicsAll(shape:PhysicsShape,d:Vector3,limit:f32,mask:i32,trigger:QueryTriggerInteraction) -> Vec<RaycastHit> {
+    let hits:Vec<RaycastHit> = []
+    let cs:Vec<Collider> = []
+    let _=physicsQuery(shape,d,limit,mask,trigger,false,mut hits,mut cs,false)
+    hits
+}
+fn physicsOverlap(shape:PhysicsShape,mask:i32,trigger:QueryTriggerInteraction) -> Vec<Collider> {
+    let hits:Vec<RaycastHit> = []
+    let cs:Vec<Collider> = []
+    let _=physicsQuery(shape,Vector3.zero(),0.0f32,mask,trigger,true,mut hits,mut cs,false)
+    cs
+}
+pub fn Physics.RaycastAll(origin:Vector3,direction:Vector3,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> Vec<RaycastHit> {
+    physicsAll(PhysicsShape {c:origin},direction,maxDistance,layerMask,queryTriggerInteraction)
+}
+pub fn Physics.SphereCastAll(origin:Vector3,radius:f32,direction:Vector3,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> Vec<RaycastHit> {
+    physicsAll(PhysicsShape {c:origin,r:radius},direction,maxDistance,layerMask,queryTriggerInteraction)
+}
+pub fn Physics.OverlapSphere(position:Vector3,radius:f32,layerMask:i32= -1,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> Vec<Collider> {
+    physicsOverlap(PhysicsShape {c:position,r:radius},layerMask,queryTriggerInteraction)
+}
+pub fn Physics.CapsuleCastAll(point1:Vector3,point2:Vector3,radius:f32,direction:Vector3,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> Vec<RaycastHit> {
+    physicsAll(physicsCapsule(point1,point2,radius),direction,maxDistance,layerMask,queryTriggerInteraction)
+}
+pub fn Physics.OverlapCapsule(point0:Vector3,point1:Vector3,radius:f32,layerMask:i32= -1,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> Vec<Collider> {
+    physicsOverlap(physicsCapsule(point0,point1,radius),layerMask,queryTriggerInteraction)
+}
+pub fn Physics.BoxCastAll(center:Vector3,halfExtents:Vector3,direction:Vector3,orientation:Quaternion=Quaternion {w:1.0f32},maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> Vec<RaycastHit> {
+    physicsAll(PhysicsShape {c:center,h:halfExtents,q:orientation,box:true},direction,maxDistance,layerMask,queryTriggerInteraction)
+}
+pub fn Physics.OverlapBox(center:Vector3,halfExtents:Vector3,orientation:Quaternion=Quaternion {w:1.0f32},layerMask:i32= -1,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> Vec<Collider> {
+    physicsOverlap(PhysicsShape {c:center,h:halfExtents,q:orientation,box:true},layerMask,queryTriggerInteraction)
+}
+fn physicsFirst(shape:PhysicsShape,direction:Vector3,limit:f32,mask:i32,trigger:QueryTriggerInteraction,mut hit:RaycastHit) -> bool {
+    let d=direction.normalized()
+    hit=RaycastHit {}
+    if d.sqrMagnitude()==0.0f32 { return false }
+    physicsWorld().edit { w =>
+        let best=limit
+        for f in w.fixtures {
+            if !f.active || (mask & (1i32<<f.layer))==0 { continue }
+            if f.isTrigger && (trigger==.Ignore || (trigger==.UseGlobal && !w.queriesHitTriggers)) { continue }
+            if physicsCast(shape,f.shape,d,best,mut hit) {
+                hit.collider=Collider {id:f.id}
+                best=hit.distance
+            }
+        }
+        hit.collider.id!=0
+    }
+}
+fn physicsCheck(shape:PhysicsShape,mask:i32,trigger:QueryTriggerInteraction) -> bool {
+    physicsWorld().edit { w =>
+        let found=false
+        for f in w.fixtures {
+            if !f.active || (mask & (1i32<<f.layer))==0 { continue }
+            if f.isTrigger && (trigger==.Ignore || (trigger==.UseGlobal && !w.queriesHitTriggers)) { continue }
+            if physicsGap(shape,f.shape).distance<=0.0f32 { found=true; break }
+        }
+        found
+    }
+}
+pub fn Physics.ComputePenetration(colliderA:Collider,positionA:Vector3,rotationA:Quaternion,colliderB:Collider,positionB:Vector3,rotationB:Quaternion,mut direction:Vector3,mut distance:f32) -> bool {
+    let g=physicsWorld().edit { w =>
+        let a=w.fixtures[physicsIndex(colliderA.id)].pose(positionA,rotationA,Component {id:colliderA.id}.transform().lossyScale())
+        let b=w.fixtures[physicsIndex(colliderB.id)].pose(positionB,rotationB,Component {id:colliderB.id}.transform().lossyScale())
+        physicsGap(a,b)
+    }
+    direction=g.normal
+    distance=Mathf.Max(0.0f32,-g.distance)
+    distance>0.0f32
+}
+pub fn Physics.RaycastNonAlloc(origin:Vector3,direction:Vector3,mut results:Vec<RaycastHit>,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
+    let cs:Vec<Collider> = []; physicsQuery(PhysicsShape {c:origin},direction,maxDistance,layerMask,queryTriggerInteraction,false,mut results,mut cs,true) }
+pub fn Physics.Raycast__RaycastHit(origin:Vector3,direction:Vector3,mut hitInfo:RaycastHit,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    physicsFirst(PhysicsShape {c:origin},direction,maxDistance,layerMask,queryTriggerInteraction,mut hitInfo) }
+pub fn Physics.Raycast(origin:Vector3,direction:Vector3,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    let hitInfo=RaycastHit {}
+    physicsFirst(PhysicsShape {c:origin},direction,maxDistance,layerMask,queryTriggerInteraction,mut hitInfo) }
+pub fn Physics.RaycastAll__Ray(ray:Ray,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> Vec<RaycastHit> { physicsAll(PhysicsShape {c:ray.origin},ray.direction(),maxDistance,layerMask,queryTriggerInteraction) }
+pub fn Physics.RaycastNonAlloc__Ray(ray:Ray,mut results:Vec<RaycastHit>,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
+    let cs:Vec<Collider> = []; physicsQuery(PhysicsShape {c:ray.origin},ray.direction(),maxDistance,layerMask,queryTriggerInteraction,false,mut results,mut cs,true) }
+pub fn Physics.Raycast__Ray_RaycastHit(ray:Ray,mut hitInfo:RaycastHit,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    physicsFirst(PhysicsShape {c:ray.origin},ray.direction(),maxDistance,layerMask,queryTriggerInteraction,mut hitInfo) }
+pub fn Physics.Raycast__Ray(ray:Ray,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    let hitInfo=RaycastHit {}
+    physicsFirst(PhysicsShape {c:ray.origin},ray.direction(),maxDistance,layerMask,queryTriggerInteraction,mut hitInfo) }
+pub fn Physics.SphereCastNonAlloc(origin:Vector3,radius:f32,direction:Vector3,mut results:Vec<RaycastHit>,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
+    let cs:Vec<Collider> = []; physicsQuery(PhysicsShape {c:origin,r:radius},direction,maxDistance,layerMask,queryTriggerInteraction,false,mut results,mut cs,true) }
+pub fn Physics.SphereCast__RaycastHit(origin:Vector3,radius:f32,direction:Vector3,mut hitInfo:RaycastHit,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    physicsFirst(PhysicsShape {c:origin,r:radius},direction,maxDistance,layerMask,queryTriggerInteraction,mut hitInfo) }
+pub fn Physics.SphereCastAll__Ray(ray:Ray,radius:f32,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> Vec<RaycastHit> { physicsAll(PhysicsShape {c:ray.origin,r:radius},ray.direction(),maxDistance,layerMask,queryTriggerInteraction) }
+pub fn Physics.SphereCastNonAlloc__Ray(ray:Ray,radius:f32,mut results:Vec<RaycastHit>,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
+    let cs:Vec<Collider> = []; physicsQuery(PhysicsShape {c:ray.origin,r:radius},ray.direction(),maxDistance,layerMask,queryTriggerInteraction,false,mut results,mut cs,true) }
+pub fn Physics.SphereCast__Ray_RaycastHit(ray:Ray,radius:f32,mut hitInfo:RaycastHit,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    physicsFirst(PhysicsShape {c:ray.origin,r:radius},ray.direction(),maxDistance,layerMask,queryTriggerInteraction,mut hitInfo) }
+pub fn Physics.SphereCast__Ray(ray:Ray,radius:f32,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    let hitInfo=RaycastHit {}
+    physicsFirst(PhysicsShape {c:ray.origin,r:radius},ray.direction(),maxDistance,layerMask,queryTriggerInteraction,mut hitInfo) }
+pub fn Physics.CapsuleCastNonAlloc(point1:Vector3,point2:Vector3,radius:f32,direction:Vector3,mut results:Vec<RaycastHit>,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
+    let cs:Vec<Collider> = []; physicsQuery(physicsCapsule(point1,point2,radius),direction,maxDistance,layerMask,queryTriggerInteraction,false,mut results,mut cs,true) }
+pub fn Physics.CapsuleCast__RaycastHit(point1:Vector3,point2:Vector3,radius:f32,direction:Vector3,mut hitInfo:RaycastHit,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    physicsFirst(physicsCapsule(point1,point2,radius),direction,maxDistance,layerMask,queryTriggerInteraction,mut hitInfo) }
+pub fn Physics.CapsuleCast(point1:Vector3,point2:Vector3,radius:f32,direction:Vector3,maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    let hitInfo=RaycastHit {}
+    physicsFirst(physicsCapsule(point1,point2,radius),direction,maxDistance,layerMask,queryTriggerInteraction,mut hitInfo) }
+pub fn Physics.BoxCastNonAlloc(center:Vector3,halfExtents:Vector3,direction:Vector3,mut results:Vec<RaycastHit>,orientation:Quaternion=Quaternion {w:1.0f32},maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
+    let cs:Vec<Collider> = []; physicsQuery(PhysicsShape {c:center,h:halfExtents,q:orientation,box:true},direction,maxDistance,layerMask,queryTriggerInteraction,false,mut results,mut cs,true) }
+pub fn Physics.BoxCast__RaycastHit(center:Vector3,halfExtents:Vector3,direction:Vector3,mut hitInfo:RaycastHit,orientation:Quaternion=Quaternion {w:1.0f32},maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    physicsFirst(PhysicsShape {c:center,h:halfExtents,q:orientation,box:true},direction,maxDistance,layerMask,queryTriggerInteraction,mut hitInfo) }
+pub fn Physics.BoxCast(center:Vector3,halfExtents:Vector3,direction:Vector3,orientation:Quaternion=Quaternion {w:1.0f32},maxDistance:f32=std.f32.INFINITY,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    let hitInfo=RaycastHit {}
+    physicsFirst(PhysicsShape {c:center,h:halfExtents,q:orientation,box:true},direction,maxDistance,layerMask,queryTriggerInteraction,mut hitInfo) }
+pub fn Physics.OverlapSphereNonAlloc(position:Vector3,radius:f32,mut results:Vec<Collider>,layerMask:i32= -1,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
+    let hits:Vec<RaycastHit> = []
+    physicsQuery(PhysicsShape {c:position,r:radius},Vector3.zero(),0.0f32,layerMask,queryTriggerInteraction,true,mut hits,mut results,true)
+}
+pub fn Physics.CheckSphere(position:Vector3,radius:f32,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    physicsCheck(PhysicsShape {c:position,r:radius},layerMask,queryTriggerInteraction)
+}
+pub fn Physics.OverlapCapsuleNonAlloc(point0:Vector3,point1:Vector3,radius:f32,mut results:Vec<Collider>,layerMask:i32= -1,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
+    let hits:Vec<RaycastHit> = []
+    physicsQuery(physicsCapsule(point0,point1,radius),Vector3.zero(),0.0f32,layerMask,queryTriggerInteraction,true,mut hits,mut results,true)
+}
+pub fn Physics.CheckCapsule(start:Vector3,end:Vector3,radius:f32,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    physicsCheck(physicsCapsule(start,end,radius),layerMask,queryTriggerInteraction)
+}
+pub fn Physics.OverlapBoxNonAlloc(center:Vector3,halfExtents:Vector3,mut results:Vec<Collider>,orientation:Quaternion=Quaternion {w:1.0f32},mask:i32= -1,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> i32 {
+    let hits:Vec<RaycastHit> = []
+    physicsQuery(PhysicsShape {c:center,h:halfExtents,q:orientation,box:true},Vector3.zero(),0.0f32,mask,queryTriggerInteraction,true,mut hits,mut results,true)
+}
+pub fn Physics.CheckBox(center:Vector3,halfExtents:Vector3,orientation:Quaternion=Quaternion {w:1.0f32},layermask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    physicsCheck(PhysicsShape {c:center,h:halfExtents,q:orientation,box:true},layermask,queryTriggerInteraction)
+}
+pub fn Physics.Linecast__RaycastHit(start:Vector3,end:Vector3,mut hitInfo:RaycastHit,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    let d=physicsSub(end,start)
+    Physics.Raycast__RaycastHit(start,d,mut hitInfo,d.magnitude(),layerMask,queryTriggerInteraction)
+}
+pub fn Physics.Linecast(start:Vector3,end:Vector3,layerMask:i32= -5,queryTriggerInteraction:QueryTriggerInteraction=.UseGlobal) -> bool {
+    let hit=RaycastHit {}
+    Physics.Linecast__RaycastHit(start,end,mut hit,layerMask,queryTriggerInteraction)
+}

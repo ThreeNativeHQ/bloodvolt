@@ -1,0 +1,268 @@
+namespace physics_test
+
+fn flag(value:bool) -> f32 { if value {1.0f32} else {0.0f32} }
+fn put(mut out:[f32],i:u64,v:Vector3) { out[i]=v.x; out[i+1]=v.y; out[i+2]=v.z }
+fn ground() -> BoxCollider {
+    let floor=GameObject.new().AddComponent<BoxCollider>()
+    floor.center=Vector3.down*0.5f32
+    floor.size=Vector3.new(30,1,30)
+    floor
+}
+@export("events")
+pub fn events(i:i32,mut out:[f32]) -> u64 {
+    let g=GameObject.new()
+    let target=GameObject.new().AddComponent<BoxCollider>()
+    target.isTrigger=i%2!=0
+    if i%4<2 { let _=g.AddComponent<SphereCollider>() } else { let _=g.AddComponent<BoxCollider>() }
+    let b=g.AddComponent<Rigidbody>()
+    b.useGravity=false
+    let count=0u64
+    for frame:i32 in 0..10 {
+        let x=if frame>=1+i%3 && frame<5+i%4 {0.99f32} else {3.0f32}
+        b.position=Vector3.right*x
+        b.linearVelocity=Vector3.zero
+        Physics.SyncTransforms()
+        Physics.Simulate(0.02f32)
+        for j:u64 in 0..UnityEngine.physicsEventCount() {
+            let event=UnityEngine.physicsEvent(j)
+            out[count]=(frame*10+event.kind).to_f32()
+            count+=1
+            if i==0 && event.kind==1 {
+                let c=event.collision
+                let p=c.GetContact(0)
+                let buffer:Vec<ContactPoint> = [ContactPoint {},ContactPoint {},ContactPoint {},ContactPoint {}]
+                out[32]=propInt(c.contactCount)
+                out[33]=propInt(c.GetContacts(mut buffer))
+                out[34]=c.contacts.len().to_f32()
+                out[35]=flag(c.collider.id==p.otherCollider.id)
+                out[36]=flag(c.thisCollider.id==p.thisCollider.id)
+                out[37]=flag(c.rigidbody.id==0)
+                out[38]=flag(c.thisRigidbody.id==b.id)
+                out[39]=flag(c.gameObject.id==target.gameObject.id)
+                out[40]=flag(c.transform.id==target.transform.id)
+                out[41]=flag(c.thisGameObject.id==g.id)
+                out[42]=flag(c.thisTransform.id==g.transform.id)
+                put(mut out,43,c.relativeVelocity)
+                put(mut out,46,p.normal)
+                out[49]=p.separation
+                put(mut out,50,p.point)
+                put(mut out,53,c.linearVelocity);put(mut out,56,c.angularVelocity)
+                put(mut out,59,c.thisLinearVelocity);put(mut out,62,c.thisAngularVelocity)
+                out[65]=flag(c.body.id==0);out[66]=flag(c.thisBody.id==b.id)
+                put(mut out,67,c.impulse);put(mut out,70,p.impulse)
+                out[73]=flag(c.articulationBody.id==0);out[74]=flag(c.thisArticulationBody.id==0)
+            }
+        }
+    }
+    count
+}
+@export("components")
+pub fn components(kind:i32,mut out:[f32]) {
+    let floor=ground()
+    if kind==0 {
+        let g=GameObject.new()
+        g.transform.position=Vector3.up*2.0f32
+        let cc=g.AddComponent<CharacterController>()
+        out[0]=propInt(cc.Move(Vector3.right))
+        out[1]=propInt(cc.Move(Vector3.down*2.0f32))
+        out[2]=flag(cc.isGrounded)
+        put(mut out,3,g.transform.position)
+        let h=UnityEngine.physicsControllerHit()
+        out[7]=flag(h.collider.id==floor.id);out[8]=flag(h.controller.id==cc.id)
+        out[9]=flag(h.gameObject.id==floor.gameObject.id);out[10]=flag(h.transform.id==floor.transform.id)
+        out[11]=flag(h.rigidbody.id==0)
+        put(mut out,12,h.point);put(mut out,15,h.normal);put(mut out,18,h.moveDirection)
+        out[21]=h.moveLength
+        out[6]=flag(cc.SimpleMove(Vector3.zero))
+        return
+    }
+    let b=body(Vector3.up*3.0f32)
+    let c=Collider {id:b.gameObject.GetComponent<BoxCollider>().id}
+    b.mass=2.0f32
+    Physics.SyncTransforms()
+    let p=Vector3.up*6.0f32
+    put(mut out,0,c.ClosestPoint(p))
+    put(mut out,3,c.ClosestPointOnBounds(p))
+    put(mut out,6,b.ClosestPointOnBounds(p))
+    put(mut out,9,Physics.ClosestPoint(p,c,b.position,b.rotation))
+    put(mut out,12,c.bounds.center)
+    put(mut out,15,c.bounds.size)
+    let hit=RaycastHit {}
+    let d=Vector3.down
+    out[18]=flag(c.Raycast(Ray.new(p,d),mut hit,10.0f32))
+    put(mut out,19,hit.point)
+    put(mut out,22,hit.normal)
+    out[25]=hit.distance
+    out[26]=propInt(hit.triangleIndex)
+    out[27]=flag(hit.collider.id==c.id)
+    out[28]=flag(hit.transform.id==b.transform.id)
+    out[29]=flag(hit.rigidbody.id==b.id && c.attachedRigidbody.id==b.id)
+    out[30]=hit.textureCoord.x; out[31]=hit.textureCoord.y
+    out[32]=hit.textureCoord2.x; out[33]=hit.textureCoord2.y
+    put(mut out,34,hit.barycentricCoordinate)
+    out[37]=flag(Physics.Linecast(p,Vector3.zero,mut hit))
+    out[38]=hit.distance
+    let n=Vector3.zero
+    let dist=0.0f32
+    let q=Quaternion.identity
+    let f=Collider {id:floor.id}
+    out[39]=flag(Physics.ComputePenetration(c,Vector3.up*0.25f32,q,f,Vector3.zero,q,mut n,mut dist))
+    put(mut out,40,n)
+    out[43]=dist
+    Physics.IgnoreCollision(c,f)
+    out[44]=flag(Physics.GetIgnoreCollision(c,f))
+    Physics.IgnoreCollision(c,f,false)
+    Physics.IgnoreLayerCollision(10,11)
+    out[45]=flag(Physics.GetIgnoreLayerCollision(11,10))
+    Physics.IgnoreLayerCollision(10,11,false)
+    out[46]=flag(b.SweepTest(d,mut hit,10.0f32))
+    out[47]=hit.distance
+    let all=b.SweepTestAll(d,10.0f32)
+    out[48]=all.len().to_f32()
+    b.angularVelocity=Vector3.forward
+    b.linearVelocity=Vector3.right
+    put(mut out,49,b.GetPointVelocity(b.position+Vector3.right))
+    put(mut out,52,b.GetRelativePointVelocity(Vector3.right))
+    b.AddForce(Vector3.right*2.0f32)
+    b.AddRelativeForce(Vector3.up*3.0f32)
+    b.AddTorque(Vector3.forward*4.0f32)
+    b.AddRelativeTorque(Vector3.up)
+    b.AddForceAtPosition(Vector3.right,b.position+Vector3.up)
+    put(mut out,55,b.GetAccumulatedForce())
+    put(mut out,58,b.GetAccumulatedTorque())
+    b.Sleep()
+    out[61]=flag(b.IsSleeping())
+    b.WakeUp()
+    out[62]=flag(b.IsSleeping())
+    let scene=Physics.defaultPhysicsScene
+    let hits:Vec<RaycastHit> = [RaycastHit {},RaycastHit {},RaycastHit {},RaycastHit {}]
+    let colliders:Vec<Collider> = [Collider {},Collider {},Collider {},Collider {}]
+    let h=Vector3.one*0.1f32
+    out[63]=flag(scene.IsValid())
+    out[64]=flag(scene.IsEmpty())
+    out[65]=flag(scene.Equals(scene))
+    let other=PhysicsSceneExtensions.GetPhysicsScene(b.gameObject.scene)
+    out[66]=flag(PhysicsScene.op_Equality(scene,other))
+    out[67]=flag(PhysicsScene.op_Inequality(scene,other))
+    out[68]=propInt(scene.Raycast(p,d,mut hits,10.0f32))
+    out[69]=propInt(scene.SphereCast(p,0.1f32,d,mut hits,10.0f32))
+    out[70]=propInt(scene.BoxCast(p,h,d,mut hits,q,10.0f32))
+    out[71]=propInt(scene.CapsuleCast(p,p+Vector3.up,0.1f32,d,mut hits,10.0f32))
+    out[72]=propInt(scene.OverlapSphere(b.position,0.1f32,mut colliders,-1,QueryTriggerInteraction.UseGlobal))
+    out[73]=propInt(scene.OverlapBox(b.position,h,mut colliders,q))
+    out[74]=propInt(scene.OverlapCapsule(b.position,b.position+Vector3.up,0.1f32,mut colliders))
+    let wheel=WheelFrictionCurve {extremumSlip:1,extremumValue:2,asymptoteSlip:3,asymptoteValue:4,stiffness:5}
+    out[75]=wheel.extremumSlip; out[76]=wheel.extremumValue; out[77]=wheel.asymptoteSlip
+    out[78]=wheel.asymptoteValue; out[79]=wheel.stiffness
+    out[80]=propInt(Physics.AllLayers); out[81]=propInt(Physics.DefaultRaycastLayers); out[82]=propInt(Physics.IgnoreRaycastLayer)
+    let qp=QueryParameters.Default
+    out[83]=propInt(qp.layerMask); out[84]=flag(qp.hitMultipleFaces)
+    out[85]=if qp.hitTriggers is .UseGlobal {1.0f32} else {0.0f32}
+    out[86]=flag(qp.hitBackfaces)
+}
+@export("rag")
+pub fn rag(mut out:[f32]) {
+    let _=ground()
+    let root=body(Vector3.up*2.0f32)
+    let torso=body(Vector3.up*3.0f32)
+    let head=body(Vector3.up*4.0f32)
+    let hip=torso.gameObject.AddComponent<CharacterJoint>()
+    hip.anchor=Vector3.down*0.5f32
+    hip.connectedBody=root
+    out[18012]=flag(hip.connectedArticulationBody.id==0)
+    let neck=head.gameObject.AddComponent<CharacterJoint>()
+    neck.anchor=Vector3.down*0.5f32
+    neck.connectedBody=torso
+    let scene=Physics.defaultPhysicsScene
+    for i:u64 in 1..2001 {
+        scene.Simulate(0.02f32)
+        if i>=500 {
+            let k=(i-500)*12
+            out[k]=flag(root.IsSleeping()); out[k+1]=flag(torso.IsSleeping()); out[k+2]=flag(head.IsSleeping())
+            put(mut out,k+3,root.position); put(mut out,k+6,torso.position); put(mut out,k+9,head.position)
+        }
+    }
+}
+
+fn pose(mut out:[f32],i:u64,b:Rigidbody) {
+    put(mut out,i,b.position)
+    let q=b.rotation
+    out[i+3]=q.x; out[i+4]=q.y; out[i+5]=q.z; out[i+6]=q.w
+}
+@export("more")
+pub fn more(mut out:[f32]) {
+    let b=body(Vector3.zero)
+    b.useGravity=false
+    let c=Collider {id:b.gameObject.GetComponent<BoxCollider>().id}
+    Physics.SyncTransforms()
+    let qp=QueryParameters.new(12,true,QueryTriggerInteraction.Ignore,true)
+    out[0]=propInt(qp.layerMask); out[1]=flag(qp.hitMultipleFaces)
+    out[2]=if qp.hitTriggers is .Ignore {1.0f32} else {0.0f32}
+    out[3]=flag(qp.hitBackfaces)
+    let collision=Collision.new()
+    let log=ControllerColliderHit.new()
+    out[4]=propInt(collision.contactCount); out[5]=log.moveLength
+    out[6]=propInt(c.GeometryHolder.Type)
+    put(mut out,7,c.GetGeometry().HalfExtents)
+    let m=c.material
+    out[10]=m.staticFriction; out[11]=flag(c.sharedMaterial.id==m.id)
+    let ray=RaycastHit {}
+    let _=c.Raycast(Ray.new(Vector3.up*2.0f32,Vector3.down),mut ray,5.0f32)
+    out[12]=flag(ray.colliderEntityId==c.id)
+    out[13]=ray.lightmapCoord.x; out[14]=ray.lightmapCoord.y
+    let scene=Physics.defaultPhysicsScene
+    let scope=PhysicsSceneLoadScope.new(scene)
+    out[15]=flag(scope.scene==scene)
+    scope.Dispose()
+    b.centerOfMass=Vector3.up
+    b.inertiaTensor=Vector3.one
+    b.ResetCenterOfMass()
+    b.ResetInertiaTensor()
+    put(mut out,16,b.centerOfMass)
+    put(mut out,19,b.inertiaTensor)
+    out[22]=flag(b.automaticCenterOfMass);out[23]=flag(b.automaticInertiaTensor)
+    b.AddExplosionForce(10.0f32,Vector3.left*2.0f32,5.0f32)
+    put(mut out,24,b.GetAccumulatedForce())
+    scene.RunSimulationStages(0.02f32,SimulationStage.All)
+    b.PublishTransform()
+    put(mut out,27,b.position); put(mut out,30,b.transform.position)
+    scene.InterpolateBodies()
+    scene.ResetInterpolationPoses()
+    scene.ReleaseLastSimulationStepBuffers()
+    b.isKinematic=true
+    b.MovePosition(Vector3.up)
+    b.MoveRotation(Quaternion.Euler(0,45,0))
+    scene.Simulate(0.02f32)
+    pose(mut out,33,b)
+    b.Move(Vector3.right*2.0f32,Quaternion.identity)
+    scene.Simulate(0.02f32)
+    pose(mut out,40,b)
+}
+@export("constraints")
+pub fn constraints(mut out:[f32]) {
+    for i:i32 in 0..6 {
+        let b=body(Vector3.right*(i*5).to_f32())
+        b.useGravity=false
+        let g=b.gameObject
+        if i==0 { let _=g.AddComponent<FixedJoint>() }
+        if i==1 { let _=g.AddComponent<HingeJoint>() }
+        if i==2 {
+            let j=g.AddComponent<SpringJoint>()
+            j.autoConfigureConnectedAnchor=false
+            j.connectedAnchor=b.position
+            j.spring=10.0f32
+            j.damper=1.0f32
+        }
+        if i==3 { let j=g.AddComponent<ConfigurableJoint>(); j.yMotion=ConfigurableJointMotion.Locked }
+        if i==4 { let f=g.AddComponent<ConstantForce>(); f.force=Vector3.up }
+        if i==5 { b.collisionDetectionMode=CollisionDetectionMode.Continuous }
+        let speed=if i==5 {100.0f32} else if i==4 {0.0f32} else {1.0f32}
+        b.linearVelocity=Vector3.up*speed
+    }
+    let plate=GameObject.new().AddComponent<BoxCollider>()
+    plate.size=Vector3.new(3,0.1,3)
+    plate.transform.position=Vector3.new(25,1,0)
+    Physics.SyncTransforms()
+    for i:u64 in 0..10 { Physics.Simulate(0.02f32) }
+    for i:u64 in 0..6 { out[i]=at(i).position.y }
+}

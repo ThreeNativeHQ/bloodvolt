@@ -1,0 +1,56 @@
+namespace physics_test
+pub fn root() {}
+
+@export("run")
+pub fn run(kind:i32, x:f32, y:f32, z:f32, r:f32, mut out:[f32]) -> i32 {
+    if kind == -1 {
+        for i:i32 in 0..3 {
+            let g=GameObject.new()
+            g.transform.position=Vector3.new((i-1).to_f32()*4.0f32,0.0f32,0.0f32)
+            if i==0 { let _=g.AddComponent<BoxCollider>() }
+            if i==1 { let _=g.AddComponent<SphereCollider>() }
+            if i==2 { let cap=g.AddComponent<CapsuleCollider>(); cap.height=2.0f32 }
+        }
+        Physics.SyncTransforms()
+        return 0
+    }
+    let p=Vector3.new(x,y,z)
+    let d=Vector3.down
+    let h=Vector3.one*r
+    let a=p+Vector3.up*0.25f32
+    let b=p-Vector3.up*0.25f32
+    let q=Quaternion.identity
+    let c=Collider {}
+    if kind<4 {
+        let hits=if kind==0 { Physics.RaycastAll(p,d) } else if kind==1 { Physics.SphereCastAll(p,r,d) }
+            else if kind==2 { Physics.BoxCastAll(p,h,d,q) } else { Physics.CapsuleCastAll(a,b,r,d) }
+        let buffer:Vec<RaycastHit> = [RaycastHit {}]
+        let count=if kind==0 { Physics.RaycastNonAlloc(p,d,mut buffer) } else if kind==1 { Physics.SphereCastNonAlloc(p,r,d,mut buffer) }
+            else if kind==2 { Physics.BoxCastNonAlloc(p,h,d,mut buffer,q) } else { Physics.CapsuleCastNonAlloc(a,b,r,d,mut buffer) }
+        let first=RaycastHit {}
+        let any=if kind==0 { Physics.Raycast(p,d,mut first) } else if kind==1 { Physics.SphereCast(p,r,d,mut first) }
+            else if kind==2 { Physics.BoxCast(p,h,d,mut first,q) } else { Physics.CapsuleCast(a,b,r,d,mut first) }
+        assert count.to_u64()==hits.len() && any==(count>0)
+        if any { assert first.collider.id==hits[0].collider.id && buffer[0].collider.id==first.collider.id }
+        if hits.len()==0 { return -1 }
+        assert hits.len()==1
+        let hit=hits[0]
+        c=hit.collider
+        out[0]=hit.distance
+        out[1]=hit.normal.x
+        out[2]=hit.normal.y
+        out[3]=hit.normal.z
+    } else {
+        let hits=if kind==4 { Physics.OverlapSphere(p,r) } else if kind==5 { Physics.OverlapBox(p,h,q) } else { Physics.OverlapCapsule(a,b,r) }
+        let buffer:Vec<Collider> = [Collider {}]
+        let count=if kind==4 { Physics.OverlapSphereNonAlloc(p,r,mut buffer) } else if kind==5 { Physics.OverlapBoxNonAlloc(p,h,mut buffer,q) } else { Physics.OverlapCapsuleNonAlloc(a,b,r,mut buffer) }
+        let any=if kind==4 { Physics.CheckSphere(p,r) } else if kind==5 { Physics.CheckBox(p,h,q) } else { Physics.CheckCapsule(a,b,r) }
+        assert count.to_u64()==hits.len() && any==(count>0)
+        if any { assert buffer[0].id==hits[0].id }
+        if hits.len()==0 { return -1 }
+        assert hits.len()==1
+        c=hits[0]
+    }
+    let t=UnityEngine.Component {id:c.id}.transform()
+    (t.position.x/4.0f32).to_i32()+1
+}

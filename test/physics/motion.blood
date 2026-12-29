@@ -1,0 +1,66 @@
+namespace physics_test
+
+fn body(p:Vector3,sphere:bool=false) -> Rigidbody {
+    let g=GameObject.new()
+    g.transform.position=p
+    if sphere { let _=g.AddComponent<SphereCollider>() }
+    else { let _=g.AddComponent<BoxCollider>() }
+    g.AddComponent<Rigidbody>()
+}
+@export("setup")
+pub fn setup(speed:i32) {
+    let floor=GameObject.new().AddComponent<BoxCollider>()
+    floor.size=Vector3.new(200.0f32,1.0f32,200.0f32)
+    floor.center=Vector3.down*0.5f32
+    if speed==1 {
+        for i:i32 in 0..1000 {
+            let x=i%10
+            let y=i/100
+            let z=i/10%10
+            let _=body(Vector3.new((x.to_f32()-4.5f32)*1.2f32+(y%3).to_f32()*0.3f32,1.0f32+y.to_f32()*1.4f32,(z.to_f32()-4.5f32)*1.2f32+(y%2).to_f32()*0.3f32))
+        }
+    } else {
+        let _=body(Vector3.new(120.0f32,10.0f32,0.0f32))
+        let slide=body(Vector3.new(0.0f32,0.5f32,-10.0f32))
+        slide.freezeRotation=true
+        slide.linearVelocity=Vector3.right*8.0f32
+        let roll=body(Vector3.new(0.0f32,0.5f32,10.0f32),true)
+        roll.linearVelocity=Vector3.right*4.0f32
+        let bounce=body(Vector3.new(-15.0f32,4.0f32,0.0f32),true)
+        let rubber=PhysicsMaterial.new()
+        rubber.bounciness=0.75f32
+        rubber.bounceCombine=PhysicsMaterialCombine.Maximum
+        let sphere=bounce.gameObject.GetComponent<SphereCollider>()
+        sphere.sharedMaterial=rubber
+        for i:i32 in 0..10 {
+            let _=body(Vector3.new(0.0f32,i.to_f32()+0.5f32,0.0f32))
+        }
+        for i:i32 in 0..10 {
+            for j:i32 in 0..(10-i) {
+                let _=body(Vector3.new(30.0f32+(j.to_f32()+i.to_f32()*0.5f32)*1.05f32,i.to_f32()+0.5f32,0.0f32))
+            }
+        }
+    }
+    Physics.SyncTransforms()
+}
+@export("step")
+pub fn step() { Physics.Simulate(0.02f32) }
+
+fn at(i:u64) -> Rigidbody { Rigidbody {id:UnityEngine.componentAt(85,i).id} }
+@export("top")
+pub fn top() -> f32 {
+    let y=0.0f32
+    for i:u64 in 0..1000 { y=Mathf.Max(y,at(i).position.y) }
+    y
+}
+@export("sample")
+pub fn sample(mut out:[f32]) {
+    for i:u64 in 0..69 {
+        let b=at(i)
+        let p=b.position
+        out[i*4]=p.x
+        out[i*4+1]=p.y
+        out[i*4+2]=p.z
+        out[i*4+3]=if b.IsSleeping() { 1.0f32 } else { 0.0f32 }
+    }
+}

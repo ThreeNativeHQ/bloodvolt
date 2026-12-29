@@ -1,0 +1,171 @@
+namespace UnityEngine
+
+@derive(Copy) struct PhysicsVertex {
+    p:Vector3=Vector3 {}
+    feature:u64=0
+    gap:f32=0.0f32
+}
+@derive(Copy) struct PhysicsPatch {
+    points:[PhysicsVertex;4]=[PhysicsVertex {};4]
+    count:u64=0
+    n:Vector3=Vector3 {}
+}
+fn physicsDominant(n:Vector3) -> i32 {
+    let v=physicsAbs(n)
+    if v.x>v.y && v.x>v.z { 0 } else if v.y>v.z { 1 } else { 2 }
+}
+fn physicsBasis(s:PhysicsShape,i:i32) -> Vector3 { physicsRot(s.q,physicsAxis(i)) }
+fn physicsEdge(s:PhysicsShape,n:Vector3,index:i32) -> PhysicsShape {
+    let p=s.c
+    for i:i32 in 0..3 {
+        if i==index { continue }
+        let v=physicsBasis(s,i)
+        let h=s.h.get_Item(i)
+        p=physicsAdd(p,physicsMul(v,if Vector3.Dot(v,n)>0.0f32 {h} else {-h}))
+    }
+    PhysicsShape {c:p,arm:physicsMul(physicsBasis(s,index),s.h.get_Item(index))}
+}
+// Closest point on segment A to B, clamping B first and reprojecting on A.
+fn physicsSegments(a:PhysicsShape,b:PhysicsShape) -> Vector3 {
+    let d=physicsSub(a.c,b.c)
+    let x=a.arm.sqrMagnitude()
+    let y=b.arm.sqrMagnitude()
+    let z=Vector3.Dot(a.arm,b.arm)
+    let u=Vector3.Dot(a.arm,d)
+    let v=Vector3.Dot(b.arm,d)
+    if x==0.0f32 { return a.c }
+    let det=x*y-z*z
+    let s=if det>1e-12f32 { Mathf.Clamp((v*z-u*y)/det,-1.0f32,1.0f32) } else { 0.0f32 }
+    let t=if y>0.0f32 { Mathf.Clamp((v+s*z)/y,-1.0f32,1.0f32) } else { 0.0f32 }
+    physicsAdd(a.c,physicsMul(a.arm,Mathf.Clamp((t*z-u)/x,-1.0f32,1.0f32)))
+}
+// Between consecutive slab crossings the squared distance is a quadratic.
+fn physicsSegmentBox(s:PhysicsShape,b:PhysicsShape) -> Vector3 {
+    let inv=Quaternion.Inverse(b.q)
+    let p=physicsRot(inv,physicsSub(s.c,b.c))
+    let d=physicsRot(inv,s.arm)
+    let cuts=[1.0f32;8]
+    cuts[0]= -1.0f32
+    let count=1u64
+    for i:i32 in 0..3 {
+        let v=d.get_Item(i)
+        if v==0.0f32 { continue }
+        for side in [-1.0f32,1.0f32] {
+            let t=(side*b.h.get_Item(i)-p.get_Item(i))/v
+            if t<= -1.0f32 || t>=1.0f32 { continue }
+            let j=count
+            while j>0 && cuts[j-1]>t { cuts[j]=cuts[j-1]; j-=1 }
+            cuts[j]=t
+            count+=1
+        }
+    }
+    let best=std.f32.INFINITY
+    let at=0.0f32
+    for i:u64 in 0..count {
+        let mid=(cuts[i]+cuts[i+1])*0.5f32
+        let point=physicsAdd(p,physicsMul(d,mid))
+        let diff=physicsSub(point,physicsClampBox(point,b.h))
+        let slope=d
+        if diff.x==0.0f32 { slope.x=0.0f32 }
+        if diff.y==0.0f32 { slope.y=0.0f32 }
+        if diff.z==0.0f32 { slope.z=0.0f32 }
+        let t=Mathf.Clamp(mid-Vector3.Dot(diff,slope)*physicsReciprocal(slope.sqrMagnitude()),cuts[i],cuts[i+1])
+        let value=physicsAdd(diff,physicsMul(slope,t-mid)).sqrMagnitude()
+        if value<best { best=value; at=t }
+    }
+    physicsAdd(s.c,physicsMul(s.arm,at))
+}
+fn physicsClip(mut vertices:[PhysicsVertex;10],count:u64,axis:Vector3,h:f32,side:u64) -> u64 {
+    if count==0 { return 0 }
+    let out=[PhysicsVertex {};10]
+    let prev=vertices[count-1]
+    let a=Vector3.Dot(axis,prev.p)-h
+    let size=0u64
+    for i:u64 in 0..count {
+        let cur=vertices[i]
+        let b=Vector3.Dot(axis,cur.p)-h
+        if (a>0.0f32)!=(b>0.0f32) {
+            let p=physicsAdd(prev.p,physicsMul(physicsSub(cur.p,prev.p),a/(a-b)))
+            out[size]=PhysicsVertex {p,feature:(prev.feature | cur.feature | side)}
+            size+=1
+        }
+        if b<=0.0f32 { out[size]=cur; size+=1 }
+        prev=cur
+        a=b
+    }
+    vertices=out
+    size
+}
+fn physicsManifold(a:PhysicsShape,b:PhysicsShape,g:PhysicsGap,limit:f32) -> PhysicsPatch {
+    let n=g.normal
+    let patch=PhysicsPatch {n}
+    if !a.box || !b.box {
+        let s=if a.box { b } else { a }
+        let t=if a.box { a } else { b }
+        let p=if s.arm.sqrMagnitude()==0.0f32 { s.c } else if t.box { physicsSegmentBox(s,t) } else { physicsSegments(s,t) }
+        patch.points[0]=PhysicsVertex {p:physicsAdd(p,physicsMul(n,if a.box {s.r} else {-s.r})),gap:g.distance}
+        patch.count=1
+        return patch
+    }
+    let na=physicsRot(Quaternion.Inverse(a.q),n)
+    let nb=physicsRot(Quaternion.Inverse(b.q),n)
+    let ia=physicsDominant(na)
+    let ib=physicsDominant(nb)
+    let da=Mathf.Abs(na.get_Item(ia))
+    let db=Mathf.Abs(nb.get_Item(ib))
+    if Mathf.Max(da,db)<0.99999f32 {
+        let ai=physicsSmallest(na)
+        let bi=physicsSmallest(nb)
+        let x=physicsEdge(a,physicsNeg(n),ai)
+        let y=physicsEdge(b,n,bi)
+        let p=physicsSegments(x,y)
+        patch.points[0]=PhysicsVertex {p:physicsMul(physicsAdd(p,y.closest(p)),0.5f32),gap:g.distance,feature:512+(ai*3+bi).to_u64()}
+        patch.count=1
+        return patch
+    }
+    let flip=db>da
+    let ref=if flip { b } else { a }
+    let inc=if flip { a } else { b }
+    let r=if flip { ib } else { ia }
+    let k=if flip { ia } else { ib }
+    let outward=if flip { n } else { physicsNeg(n) }
+    let center=physicsSub(inc.c,ref.c)
+    let face=physicsBasis(inc,k)
+    let offset=physicsMul(face,if Vector3.Dot(face,outward)>0.0f32 {-inc.h.get_Item(k)} else {inc.h.get_Item(k)})
+    let u=(k+1)%3
+    let v=(k+2)%3
+    let du=physicsMul(physicsBasis(inc,u),inc.h.get_Item(u))
+    let dv=physicsMul(physicsBasis(inc,v),inc.h.get_Item(v))
+    let verts=[PhysicsVertex {};10]
+    for i:u64 in 0..4 {
+        let delta=physicsAdd(if i<2 { du } else { physicsNeg(du) },if i==0 || i==3 {dv} else {physicsNeg(dv)})
+        verts[i]=PhysicsVertex {p:physicsAdd(physicsAdd(center,offset),delta),feature:1u64<<i}
+    }
+    let count=4u64
+    for j:i32 in 0..2 {
+        let index=(r+1+j)%3
+        let axis=physicsBasis(ref,index)
+        count=physicsClip(mut verts,count,axis,ref.h.get_Item(index),16u64<<(2*j).to_u64())
+        count=physicsClip(mut verts,count,physicsNeg(axis),ref.h.get_Item(index),32u64<<(2*j).to_u64())
+    }
+    let used=0u64
+    for i:u64 in 0..count {
+        let d=Vector3.Dot(verts[i].p,outward)-ref.h.get_Item(r)
+        if d>limit { continue }
+        let p=physicsSub(physicsAdd(verts[i].p,ref.c),physicsMul(outward,0.5f32*d))
+        verts[used]=PhysicsVertex {p,gap:d,feature:verts[i].feature+((ia*3+ib).to_u64()<<10)}
+        used+=1
+    }
+    // Keep the deepest point and spread the remaining samples around the polygon.
+    let deepest=0u64
+    for i:u64 in 1..used { if verts[i].gap<verts[deepest].gap { deepest=i } }
+    patch.count=if used>4 {4u64} else {used}
+    for i:u64 in 0..patch.count {
+        patch.points[i]=verts[if used>4 { (deepest+i*used/4)%used } else { i }]
+    }
+    patch
+}
+fn physicsSmallest(n:Vector3) -> i32 {
+    let v=physicsAbs(n)
+    if v.x<v.y && v.x<v.z {0} else if v.y<v.z {1} else {2}
+}

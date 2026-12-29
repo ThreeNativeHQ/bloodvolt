@@ -70,10 +70,9 @@ function tutorial(){
     execFileSync('tools/workspace',[dir,'test/language/tutorial/game'])
     copyFileSync('test/scripts/tutorial.blood',join(dir,'src/tutorial.blood'))
     if(!existsSync('src/math'))copyFileSync('test/scripts/math.blood',join(dir,'src/math.blood'))
-    const id=execFileSync('node',['tools/lower/hierarchy.mjs'],{encoding:'utf8'}).match(/UnityEngine.CharacterController \S+ (\d+)/)[1]
     const main=join(dir,'game/main.blood')
     writeFileSync(main,readFileSync(main,'utf8')
-      .replace('UnityEngine.reset(0.0)',`UnityEngine.registerComponent(${id},8)`)
+      .replace('UnityEngine.reset(0.0)','')
       .replace(/    (UnityEngine.cloneAndRelease|GameManager__Awake|assert UnityEngine.released).*\n/g,''))
     execFileSync('tools/lower/build',[dir,'game','game.root','--release','--emit','cdylib','--target','wasm32-unknown-unknown','-o','game.wasm'],{stdio:'inherit'})
     const mod=new WebAssembly.Module(readFileSync(join(dir,'game.wasm')))

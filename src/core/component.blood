@@ -62,6 +62,7 @@ fn world() -> std.web.Ref<World> {
         std.web.store<u64>(header,ref.id())
         std.web.store<u64>(header+8,0)
         setStateRoot(3,header)
+        physicsRegister()
     }
     std.web.Ref.from_id<World>(std.web.load<u64>(stateRoot(3)))
 }
@@ -160,10 +161,12 @@ pub fn GameObject.new(name:str="New Game Object") -> GameObject {
 }
 pub fn GameObject.AddComponent(g:GameObject,componentType:u64) -> Component {
     assert componentType>1
-    world().edit { w =>
+    let c=world().edit { w =>
         let i=checked(w,g.id)
         Component { id:allocate(mut w,componentType,g.id) }
     }
+    physicsAttach(c,componentType)
+    c
 }
 pub fn GameObject.GetComponentCount(g:GameObject) -> i32 { world().edit { w => w.slots[checked(w,g.id)].parts.len().to_i32() } }
 pub fn GameObject.GetComponentAtIndex(g:GameObject,index:i32) -> Component {

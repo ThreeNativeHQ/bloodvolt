@@ -1,0 +1,85 @@
+namespace physics_test
+
+@export("surface")
+pub fn surface(mut out:[f32]) {
+    let scene=Physics.defaultPhysicsScene
+    let scope=PhysicsSceneLoadScope.new(scene)
+    scope.Dispose()
+    out[0]=flag(scope.scene==scene)
+    out[1]=flag(BoxCollider.new().id==0)
+    out[2]=flag(CapsuleCollider.new().id==0)
+    out[3]=flag(CharacterController.new().id==0)
+    out[4]=flag(CharacterJoint.new().id==0)
+    out[5]=flag(Collider.new().id==0)
+    out[6]=flag(ConfigurableJoint.new().id==0)
+    out[7]=flag(ConstantForce.new().id==0)
+    out[8]=flag(FixedJoint.new().id==0)
+    out[9]=flag(HingeJoint.new().id==0)
+    out[10]=flag(Joint.new().id==0)
+    out[11]=flag(Rigidbody.new().id==0)
+    out[12]=flag(SphereCollider.new().id==0)
+    out[13]=flag(SpringJoint.new().id==0)
+    let physics=Physics.new()
+    out[14]=flag(physics.valid)
+    let b=body(Vector3.zero)
+    let box=b.gameObject.GetComponent<BoxCollider>()
+    b.useGravity=false
+    b.linearVelocity=Vector3.up
+    Physics.SyncTransforms()
+    scene.Simulate(0.02f32)
+    scene.InterpolateBodies()
+    put(mut out,15,b.transform.position)
+    scene.ResetInterpolationPoses()
+    put(mut out,18,b.transform.position)
+    scene.ReleaseLastSimulationStepBuffers()
+    put(mut out,21,b.position)
+    Physics.RebuildBroadphaseRegions(Bounds.new(Vector3.zero,Vector3.one*100.0f32),4)
+    out[24]=flag(Physics.CheckSphere(b.position,0.1f32))
+    b.linearVelocity=Vector3.zero
+    b.position=Vector3.zero
+    box.hasModifiableContacts=true
+    let wall=GameObject.new().AddComponent<BoxCollider>()
+    wall.transform.position=Vector3.right*0.99f32
+    Physics.SyncTransforms()
+    box.providesContacts=true
+    scene.Simulate(0.02f32)
+    out[25]=propInt(Physics.ContactEvent.count)
+    out[26]=propInt(Physics.ContactModifyEvent.count)
+    out[27]=propInt(Physics.ContactModifyEventCCD.count)
+    wall.transform.position=Vector3.right*2.0f32
+    b.position=Vector3.zero
+    b.collisionDetectionMode=CollisionDetectionMode.Continuous
+    b.linearVelocity=Vector3.right*150.0f32
+    Physics.SyncTransforms()
+    scene.Simulate(0.02f32)
+    out[28]=propInt(Physics.ContactModifyEventCCD.count)
+    out[29]=flag(box.attachedArticulationBody.id==0)
+    let ray=RaycastHit {}
+    let _=Physics.Raycast(Vector3.up*3.0f32,Vector3.down,mut ray)
+    out[30]=flag(ray.articulationBody.id==0)
+    let info=Physics.GetCurrentIntegrationInfo()
+    out[31]=flag(info.isFallback)
+}
+@export("fixed")
+pub fn fixed(mut out:[f32]) {
+    let b=body(Vector3.zero)
+    let g=b.gameObject
+    let c=g.GetComponent<BoxCollider>()
+    b.useGravity=false
+    b.mass=2.0f32
+    let f=g.AddComponent<ConstantForce>()
+    f.force=Vector3.right*4.0f32
+    let copy=UnityEngine.Object.Instantiate(UnityEngine.Object {id:g.id})
+    let clone=GameObject {id:copy.id}
+    clone.transform.position=Vector3.up*5.0f32
+    let other=clone.GetComponent<Rigidbody>()
+    let box=clone.GetComponent<BoxCollider>()
+    other.mass=4.0f32
+    box.size=Vector3.one*2.0f32
+    UnityEngine.scriptFrame(0.02f32)
+    out[0]=b.mass
+    put(mut out,1,c.size)
+    put(mut out,4,b.linearVelocity)
+    put(mut out,7,other.linearVelocity)
+    put(mut out,10,box.size)
+}

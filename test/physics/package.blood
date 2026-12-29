@@ -1,0 +1,8 @@
+Package {
+    name: "physics_test"
+    src: "."
+    entry: "physics_test.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }, Dep { name: "threeblood", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["run","setup","step","top","sample","impacts","poses","properties","events","components","rag","more","constraints","surface","fixed"] }
+}

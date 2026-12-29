@@ -1,0 +1,52 @@
+namespace physics_test
+fn impactBox(p:Vector3,size:Vector3,q:Quaternion) -> Rigidbody {
+    let g=GameObject.new()
+    g.transform.SetPositionAndRotation(p,q)
+    let c=g.AddComponent<BoxCollider>()
+    c.size=size
+    g.AddComponent<Rigidbody>()
+}
+@export("impacts")
+pub fn impacts(){
+    let floor=GameObject.new().AddComponent<BoxCollider>()
+    floor.size=Vector3.new(200,1,200)
+    floor.center=Vector3.down*0.5f32
+    let _=impactBox(Vector3.new(0,1.2,0),Vector3.one,Quaternion.Euler(0,0,30))
+    let _=impactBox(Vector3.new(0,1.2,5),Vector3.one,Quaternion.Euler(20,0,30))
+    let q=Quaternion.Euler(0,0,-20.0f32)
+    let ramp=GameObject.new().AddComponent<BoxCollider>()
+    ramp.size=Vector3.new(16,1,4)
+    ramp.transform.SetPositionAndRotation(Vector3.new(0,5,10),q)
+    let slider=impactBox(ramp.transform.position+q*Vector3.up,Vector3.one,q)
+    slider.linearVelocity=q*Vector3.right*2.0f32
+    let _=impactBox(Vector3.new(0,0.5,15),Vector3.one,Quaternion.identity)
+    let ball=body(Vector3.new(-1.5f32,0.25,15.35),true)
+    let c=ball.gameObject.GetComponent<SphereCollider>()
+    c.radius=0.25f32
+    ball.linearVelocity=Vector3.right*5.0f32
+    for i:i32 in 0..4 {
+        let b=impactBox(Vector3.new(0,20,(5*i).to_f32()),Vector3.new(4,0.4,0.4),Quaternion.identity)
+        b.useGravity=false
+        let axis=if i==0 {Vector3.right} else if i==1 {Vector3.up} else if i==2 {Vector3.forward} else {Vector3.one}
+        b.AddTorque(axis*0.1f32,ForceMode.Impulse)
+    }
+    for i:i32 in 0..20 {
+        let b=impactBox(Vector3.new(i.to_f32()*0.42f32,0.6,25),Vector3.new(0.16,1.2,0.6),Quaternion.identity)
+        if i==0 { b.angularVelocity=Vector3.back*4.0f32 }
+    }
+    Physics.SyncTransforms()
+}
+@export("poses")
+pub fn poses(mut out:[f32]){
+    for i:u64 in 0..29 {
+        let b=at(i)
+        let p=b.position
+        let q=b.rotation
+        let w=b.angularVelocity
+        let k=i*11
+        out[k]=p.x; out[k+1]=p.y; out[k+2]=p.z
+        out[k+3]=q.x; out[k+4]=q.y; out[k+5]=q.z; out[k+6]=q.w
+        out[k+7]=w.x; out[k+8]=w.y; out[k+9]=w.z
+        out[k+10]=if b.IsSleeping() {1.0f32} else {0.0f32}
+    }
+}
