@@ -100,6 +100,21 @@ fn ribbonBake(id: u64, mesh: Mesh, camera: Camera, baked: bool, useTransform: bo
     fillMesh(mesh, strip, lighting, forward)
 }
 
+// The node that draws a line or a trail, made with its mesh at the first use. It needs a material.
+fn ribbonNode(id: u64) -> three.Object3D {
+    let material = (Renderer { id }).binding().shared.row().node
+    ribbon(id).edit { r =>
+        if r.mesh.id == 0 { r.mesh = Mesh.new() }
+        if r.node is .Some(node) { return node }
+        let node = three.Mesh.new(r.mesh.geometry, .Some(material))
+        node.setMatrixAutoUpdate(false)
+        node.setFrustumCulled(false)
+        world().edit { w => if w.renderScene is .Some(scene) { let _ = scene.add(node) } else { std.web.stale() } }
+        r.node = .Some(node)
+        node
+    }
+}
+
 // Before a camera draws: the strips that changed, or that turn with this camera, are made again.
 fn ribbonsDraw(camera: Camera) {
     if stateRoot(8) == 0 { return }
@@ -135,20 +150,13 @@ fn ribbonDraw(part: Component, camera: Camera) {
             r.seen.truncate(0)
             for x in key { r.seen.push(x) }
         }
-        if r.mesh.id == 0 { r.mesh = Mesh.new() }
     }
+    let _ = ribbonNode(part.id)
     let mesh = state.edit { r => r.mesh }
     if stale { ribbonBake(part.id, mesh, camera, false, false) }
     let material = binding.shared.row().node
     let order = renderOrder(binding.shared, binding.sorting)
     state.edit { r =>
-        if r.node is .None {
-            let node = three.Mesh.new(mesh.geometry, .Some(material))
-            node.setMatrixAutoUpdate(false)
-            node.setFrustumCulled(false)
-            world().edit { w => if w.renderScene is .Some(scene) { let _ = scene.add(node) } else { std.web.stale() } }
-            r.node = .Some(node)
-        }
         if r.node is .Some(node) {
             node.setVisible(mesh.vertexCount() != 0)
             node.setRenderOrder(order)

@@ -113,7 +113,7 @@ fn lightCapture(mut player:Player) {
             let p=h.transform().position()
             let _=camera.position().set(p.x.to_f64(),p.y.to_f64(),-p.z.to_f64())
             camera.layers().setMask(r.cullingMask.to_u32())
-            camera.updateCube(mut player.renderer,player.scene)
+            player.renderer.edit { renderer => camera.updateCube(mut renderer,player.scene) }
             if r.requested==r.finished { r.requested+=1 }
             r.finished=r.requested
             std.web.store<ReflectionProbeRow>(componentData(Component { id:h.id }),r)

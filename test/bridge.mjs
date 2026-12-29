@@ -1,0 +1,143 @@
+// PRD-024: a game without threeblood in its package.blood uses three.*, tsl.* and the bridge, in the browser and on Linux.
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync, spawn } from 'node:child_process'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { once } from 'node:events'
+import { loadavg, tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { browser } from './reference/browser.mjs'
+import { hook, ready } from './reference/gpu.mjs'
+
+if (!process.env.DISPLAY) {
+  execFileSync('xvfb-run', ['-a', process.execPath, process.argv[1]], { stdio: 'inherit' })
+  process.exit(0)
+}
+assert.ok(!readFileSync('test/bridge/app/package.blood', 'utf8').includes('threeblood'))
+const root = mkdtempSync(join(tmpdir(), 'ua024-')), png = join(root, 'linux.png')
+let lock
+try {
+  execFileSync(resolve('tools/web/build'), [resolve('test/bridge/app')], { cwd: root, stdio: 'inherit' })
+  execFileSync('tools/native/build', ['test/bridge/app', join(root, 'linux')], { stdio: 'inherit' })
+  lock = spawn('tools/gpu-lock', ['-s', 'sh', '-c', 'echo ready; cat >/dev/null'])
+  await once(lock.stdout, 'data')
+  console.log({ load: loadavg() })
+  const errors = [], shots = []
+  await browser(join(root, 'dist'), async page => {
+    page.on('pageerror', e => errors.push(e.message))
+    for (let i = 0; i < 5; i++) {
+      if (i) {
+        await page.evaluate(i => sessionStorage.scene = i, i)
+        await page.reload()
+      }
+      const run = spawnSync(join(root, 'linux/threeblood-host'), [join(root, 'linux/app.so')], { encoding: 'utf8', timeout: 60000,
+        env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: String(i), STRESS_FRAMES: '5', STRESS_OUT: png } })
+      assert.equal(run.status, 0, run.stderr)
+      if (process.env.BRIDGE_SHOTS) copyFileSync(png, join(process.env.BRIDGE_SHOTS, `linux${i}.png`))
+      await ready(page)
+      for (let frame = 0; frame < 5; frame++) await page.evaluate(time => window.tick(time), frame * 16)
+      const web = (await page.locator('canvas').screenshot({ path: process.env.BRIDGE_SHOTS && join(process.env.BRIDGE_SHOTS, `web${i}.png`) })).toString('base64')
+      shots.push({ web, linux: readFileSync(png).toString('base64') })
+    }
+    // The share of pixels within 8 levels, and one pixel, of pictures at 640x360.
+    const same = (a, b) => page.evaluate(async ([a, b]) => {
+      async function pixels(s) {
+        const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob())
+        const ctx = new OffscreenCanvas(640, 360).getContext('2d')
+        const width = bitmap.height * 640 / 360
+        ctx.drawImage(bitmap, (bitmap.width - width) / 2, 0, width, bitmap.height, 0, 0, 640, 360)
+        return ctx.getImageData(0, 0, 640, 360).data
+      }
+      const x = await pixels(a), y = await pixels(b)
+      let same = 0
+      for (let i = 0; i < x.length; i += 4) if ([0, 1, 2].every(j => Math.abs(x[i + j] - y[i + j]) <= 8)) same++
+      return same / (640 * 360)
+    }, [a, b])
+    const pixel = (a, x, y) => page.evaluate(async ([a, x, y]) => {
+      const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + a)).blob())
+      const ctx = new OffscreenCanvas(640, 360).getContext('2d')
+      const width = bitmap.height * 640 / 360
+      ctx.drawImage(bitmap, (bitmap.width - width) / 2, 0, width, bitmap.height, 0, 0, 640, 360)
+      return [...ctx.getImageData(x, y, 1, 1).data].slice(0, 3)
+    }, [a, x, y])
+    for (const i of [0, 1, 2]) {
+      const unity = readFileSync(`test/golden/bridge/scene${i}.png`).toString('base64')
+      for (const [host, image] of Object.entries(shots[i])) {
+        const match = await same(unity, image)
+        console.log('scene', i, host, 'against Unity', match)
+        assert.ok(match >= .995, `scene ${i} ${host} ${match}`)
+      }
+    }
+    // One pixel in each object of scene 0, and in the textured quads of scene 2: a small object that is missing
+    // would still pass the share above.
+    for (const [i, points] of [[0, [[250, 180], [310, 150], [375, 167], [413, 128], [320, 251], [360, 251]]], [2, [[258, 102], [382, 102]]]]) {
+      const unity = readFileSync(`test/golden/bridge/scene${i}.png`).toString('base64')
+      for (const [x, y] of points) {
+        const expected = await pixel(unity, x, y)
+        for (const [host, image] of Object.entries(shots[i])) {
+          const got = await pixel(image, x, y)
+          assert.ok(got.every((v, j) => Math.abs(v - expected[j]) <= 8), `scene ${i} ${host} at ${x},${y}: ${got} expected ${expected}`)
+        }
+      }
+    }
+    for (const i of [3, 4]) {
+      const match = await same(shots[i].web, shots[i].linux)
+      console.log('scene', i, 'browser against Linux', match)
+      assert.ok(match >= .99)
+    }
+    for (const host of ['web', 'linux']) {
+      // Beside the bright cube: the bloom lights the background. In the middle: tone mapping keeps the color under white.
+      const halo = [await pixel(shots[3][host], 366, 180), await pixel(shots[4][host], 366, 180)]
+      const face = [await pixel(shots[3][host], 320, 180), await pixel(shots[4][host], 320, 180)]
+      console.log(host, { halo, face })
+      assert.ok(halo[0][0] > halo[1][0] + 20, 'bloom')
+      assert.ok(face[0].some((v, j) => Math.abs(v - face[1][j]) > 8), 'tone mapping')
+    }
+  }, async page => {
+    await hook(page)
+    await page.addInitScript(() => {
+      const i = Number(sessionStorage.scene || 0)
+      const instantiate = WebAssembly.instantiate
+      WebAssembly.instantiate = async (...args) => {
+        const result = await instantiate(...args)
+        const start = result.exports.start
+        result.exports.start = (w, h, t, s) => start(w, h, i * 1000, s)
+        return result
+      }
+    })
+  })
+  assert.deepEqual(errors, [])
+
+  // The recipes of docs/threeblood.md: they draw the same picture in both hosts.
+  const recipes = join(root, 'recipes')
+  mkdirSync(recipes)
+  execFileSync(resolve('tools/web/build'), [resolve('examples/bridge')], { cwd: recipes, stdio: 'inherit' })
+  execFileSync('tools/native/build', ['examples/bridge', join(recipes, 'linux')], { stdio: 'inherit' })
+  const drawn = spawnSync(join(recipes, 'linux/threeblood-host'), [join(recipes, 'linux/app.so')], { encoding: 'utf8', timeout: 60000,
+    env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: '0', STRESS_FRAMES: '5', STRESS_OUT: png } })
+  assert.equal(drawn.status, 0, drawn.stderr)
+  await browser(join(recipes, 'dist'), async page => {
+    page.on('pageerror', e => errors.push(e.message))
+    await ready(page)
+    for (let frame = 0; frame < 5; frame++) await page.evaluate(time => window.tick(time), frame * 16)
+    const web = (await page.locator('canvas').screenshot({ path: process.env.BRIDGE_SHOTS && join(process.env.BRIDGE_SHOTS, 'recipes.png') })).toString('base64')
+    const match = await page.evaluate(async ([a, b]) => {
+      async function pixels(s) {
+        const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob())
+        const ctx = new OffscreenCanvas(640, 360).getContext('2d')
+        const width = bitmap.height * 640 / 360
+        ctx.drawImage(bitmap, (bitmap.width - width) / 2, 0, width, bitmap.height, 0, 0, 640, 360)
+        return ctx.getImageData(0, 0, 640, 360).data
+      }
+      const x = await pixels(a), y = await pixels(b)
+      let same = 0
+      for (let i = 0; i < x.length; i += 4) if ([0, 1, 2].every(j => Math.abs(x[i + j] - y[i + j]) <= 8)) same++
+      return same / (640 * 360)
+    }, [web, readFileSync(png).toString('base64')])
+    console.log('recipes browser against Linux', match)
+    assert.ok(match >= .99)
+  }, hook)
+  assert.deepEqual(errors, [])
+} finally {
+  lock?.stdin.end()
+  rmSync(root, { recursive: true, force: true })
+}

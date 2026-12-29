@@ -1,0 +1,104 @@
+// The five recipes of docs/threeblood.md in one scene.
+namespace bridge
+pub fn root() {}
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let camera = GameObject.new("Main Camera").AddComponent<Camera>()
+    camera.gameObject.tag = "MainCamera"
+    camera.transform.position = Vector3.new(0, 2, -8)
+    camera.transform.eulerAngles = Vector3.new(10, 0, 0)
+    let sun = GameObject.new("Sun").AddComponent<Light>()
+    sun.type = LightType.Directional
+    sun.transform.eulerAngles = Vector3.new(50, 30, 0)
+
+    carried()
+    striped()
+    knotted()
+    field()
+    glowing()
+}
+
+// ---- 1. A ThreeBlood object on a GameObject ----
+
+pub struct Carried { component: Component }
+fn Carried.Start(mut this: Carried) {
+    let ring = three.Mesh.new(three.TorusGeometry.new(0.8, 0.25, 16, 48), .Some(three.MeshNormalMaterial.new()))
+    let _ = gameObject.object3D().add(ring)
+}
+fn Carried.Update(mut this: Carried) { transform.Rotate(Vector3.up * 9) }
+fn carried() {
+    let holder = GameObject.new("Ring")
+    holder.transform.position = Vector3.new(-3, 1, 0)
+    holder.AddComponent<Carried>()
+}
+
+// ---- 2. A TSL material on a Unity Renderer ----
+
+fn striped() {
+    let material = three.MeshBasicNodeMaterial.new()
+    let bands = tsl.positionLocal.y.mul(30).sin().mul(0.5).add(0.5)
+    material.setColorNode(.Some(tsl.mix(tsl.vec3(0.05, 0.1, 0.6), tsl.vec3(0.9, 0.5, 0.1), bands)))
+    let sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere)
+    sphere.transform.position = Vector3.new(-1, 1, 0)
+    sphere.transform.localScale = Vector3.one * 1.6
+    sphere.GetComponent<MeshRenderer>().sharedMaterial = Material.fromNode(material)
+}
+
+// ---- 3. A ThreeBlood geometry in a Unity Mesh, lit by Unity ----
+
+fn knotted() {
+    let knot = GameObject.new("Knot")
+    knot.transform.position = Vector3.new(1.2, 1, 0)
+    knot.AddComponent<MeshFilter>().sharedMesh = Mesh.fromGeometry(three.TorusKnotGeometry.new(0.55, 0.18, 96, 12))
+    let material = Material.new(Shader.Find("Standard"))
+    material.color = Color.new(0.3, 0.8, 0.4)
+    knot.AddComponent<MeshRenderer>().sharedMaterial = material
+}
+
+// ---- 4. Many copies of a Unity mesh in one draw ----
+
+fn field() {
+    let cube = GameObject.CreatePrimitive(PrimitiveType.Cube)
+    let shape = cube.GetComponent<MeshFilter>().sharedMesh.geometry()
+    Object.DestroyImmediate(cube)
+    let paint = Material.new(Shader.Find("Unlit/Color"))
+    paint.color = Color.new(0.2, 0.25, 0.3)
+    let many = three.InstancedMesh.new(shape, paint.node(), 400)
+    let place = three.Matrix4.new()
+    for i: u32 in 0..400 {
+        let x = (i % 20).to_f64() * 0.5 - 4.75
+        let z = (i / 20).to_f64() * 0.5 - 4.0
+        // ThreeBlood has -z.
+        let _ = place.makeScale(0.3, 0.1, 0.3).setPosition(x, -0.5, -z)
+        let _ = many.setMatrixAt(i, place)
+    }
+    let _ = ThreeBlood.scene().add(many)
+}
+
+// ---- 5. Bloom and tone mapping after the scene ----
+
+pub struct Glow { component: Component }
+pub struct GlowStatics { chain: Option<three.RenderPipeline> = .None }
+fn glowing() {
+    let lamp = three.MeshBasicNodeMaterial.new()
+    lamp.setColorNode(.Some(tsl.vec3(6.0, 3.0, 1.0)))
+    let bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere)
+    bulb.transform.position = Vector3.new(3, 1, 0)
+    bulb.transform.localScale = Vector3.one * 0.6
+    bulb.GetComponent<MeshRenderer>().sharedMaterial = Material.fromNode(lamp)
+    ThreeBlood.onBeforeRender(skip)
+    ThreeBlood.onAfterRender(compose)
+}
+// The pipeline draws the scene itself.
+fn skip(camera: Camera) { ThreeBlood.skipScene() }
+fn compose(camera: Camera) {
+    if Glow.chain is .None {
+        let view = tsl.pass(ThreeBlood.scene(), camera.object3D())
+        let color = view.getTextureNode()
+        Glow.chain = .Some(ThreeBlood.renderer().edit { r =>
+            r.toneMapping = three.ACESFilmicToneMapping
+            three.RenderPipeline.new(r, color.add(tsl.bloom(color, 0.5, 0.4, 0.9)))
+        })
+    }
+    if Glow.chain is .Some(chain) { ThreeBlood.renderer().edit { r => chain.render(mut r) } }
+}

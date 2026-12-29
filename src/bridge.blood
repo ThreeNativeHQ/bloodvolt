@@ -1,0 +1,113 @@
+// The way from this engine to ThreeBlood and back: the scene, the renderer and the object behind a Unity object.
+// ThreeBlood is right-handed: a Unity position (x, y, z) is (x, y, -z) there. See docs/threeblood.md.
+namespace UnityEngine
+
+pub struct ThreeBlood {}
+struct Bridge {
+    renderer: u64
+    before: Option<fn(Camera) -> ()> = .None
+    after: Option<fn(Camera) -> ()> = .None
+    skip: bool = false
+}
+fn bridge() -> std.web.Ref<Bridge> { std.web.Ref.from_id<Bridge>(stateRoot(24)) }
+// The player calls this once, before the game starts.
+fn bridgeStart(renderer: u64) { setStateRoot(24, std.web.Ref.new(Bridge { renderer }).id()) }
+
+pub fn ThreeBlood.scene() -> three.Object3D {
+    let held = world().edit { w => w.renderScene }
+    if held is .Some(scene) { return scene }
+    std.web.stale(); three.Object3D.new()
+}
+pub fn ThreeBlood.renderer() -> std.web.Ref<three.WebGPURenderer> { std.web.Ref.from_id<three.WebGPURenderer>(bridge().edit { b => b.renderer }) }
+// One callback for each: a second call replaces the first.
+pub fn ThreeBlood.onBeforeRender(callback: fn(Camera) -> ()) { bridge().edit { b => b.before = .Some(callback) } }
+pub fn ThreeBlood.onAfterRender(callback: fn(Camera) -> ()) { bridge().edit { b => b.after = .Some(callback) } }
+// In onBeforeRender: the player does not draw the scene for this camera. The game draws it.
+pub fn ThreeBlood.skipScene() { bridge().edit { b => b.skip = true } }
+fn bridgeBefore(camera: Camera) -> bool {
+    let call = bridge().edit { b => b.skip = false; b.before }
+    if call is .Some(f) { f(camera) }
+    bridge().edit { b => b.skip }
+}
+fn bridgeAfter(camera: Camera) {
+    let call = bridge().edit { b => b.after }
+    if call is .Some(f) { f(camera) }
+}
+
+// A node of its own that follows the Transform and hides with the GameObject. A game adds its objects to it.
+pub fn GameObject.object3D(g: GameObject) -> three.Object3D {
+    world().edit { w =>
+        let row = poseIndex(w, g.id)
+        if w.poses[row].anchor is .Some(anchor) { return anchor }
+        let anchor = three.Group.new()
+        anchor.setMatrixAutoUpdate(false)
+        anchor.setMatrixWorldAutoUpdate(false)
+        w.poses[row].anchor = .Some(anchor)
+        attachNode(mut w, g.id, anchor)
+        anchor
+    }
+}
+// The camera that draws for this Camera, at its place now.
+pub fn Camera.object3D(c: Camera) -> three.Object3D { c.drawNode() }
+// The light node of ThreeBlood. The Unity Light writes its color, place and shadow to it again when they change.
+pub fn Light.object3D(h: Light) -> three.Object3D {
+    let kind = h.type()
+    lightState().edit { s => lightNode(mut s, h.id, kind) }
+}
+// The object that draws this renderer.
+pub fn Renderer.object3D(r: Renderer) -> three.Object3D {
+    let part = Component { id: r.id }
+    let g = part.gameObject()
+    if r.binding().shared.id != 0 {
+        if part.isType(69) || part.isType(101) { return ribbonNode(part.id) }
+        meshShow(g)
+        if (world().edit { w => w.poses[poseIndex(w, g.id)].mesh }) is .Some(node) { return node }
+    }
+    Debug.LogError("Renderer.object3D: give the renderer a material first. The object that returns is not drawn.")
+    three.Object3D.new()
+}
+
+// The geometry that draws this mesh, in ThreeBlood space. A change of the mesh data writes it again.
+pub fn Mesh.geometry(mesh: Mesh) -> three.BufferGeometry { mesh.geometry }
+// A mesh that draws the geometry of the game. Its Unity data (vertices, triangles) is empty.
+pub fn Mesh.fromGeometry(geometry: three.BufferGeometry) -> Mesh {
+    let mesh = Mesh.new()
+    mesh.geometry = geometry
+    geometry.computeBoundingBox()
+    if geometry.boundingBox() is .Some(box) {
+        let x = box.min.x.to_f32()
+        let y = box.min.y.to_f32()
+        let z = box.min.z.to_f32()
+        let far = Vector3 { x: box.max.x.to_f32(), y: box.max.y.to_f32(), z: box.max.z.to_f32() }
+        meshState(mesh.id).edit { s =>
+            s.bounds = Bounds { center: vec((x + far.x) * 0.5, (y + far.y) * 0.5, -(z + far.z) * 0.5), extents: vec((far.x - x) * 0.5, (far.y - y) * 0.5, (far.z - z) * 0.5) }
+        }
+    }
+    mesh
+}
+
+// The ThreeBlood material that draws this material. The Standard shader has its own fragment node, so a
+// colorNode of the game shows only on the other shaders.
+pub fn Material.node(m: Material) -> three.Material { m.row().node }
+// A Unity material that draws with a material of the game. The engine writes no node of it.
+pub fn Material.fromNode(material: three.Material) -> Material {
+    let row = RenderMaterial { shader: Shader {}, node: material }
+    if material.transparent() { row.queue = 3000 }
+    renderState().edit { s =>
+        s.keywords.push([])
+        s.materials.push(row)
+        Material { id: s.materials.len() }
+    }
+}
+
+// The ThreeBlood texture that materials sample. A 3D texture and a texture array have none.
+pub fn Texture.texture(t: Texture) -> three.Texture {
+    if textureNode(t.id) is .Some(node) { return node }
+    Debug.LogError("Texture.texture: a 3D texture and a texture array have no ThreeBlood texture yet.")
+    three.Texture.new()
+}
+// A Unity texture that draws a texture of the game. Its pixels stay in ThreeBlood, so it is not readable.
+pub fn Texture.fromTexture(texture: three.Texture) -> Texture {
+    let row = TextureRow { dimension: if texture.isCubeTexture() { 4 } else { 2 }, width: texture.width().to_u64(), height: texture.height().to_u64(), readable: false, node: .Some(texture) }
+    Texture { id: textureAdd(row) }
+}

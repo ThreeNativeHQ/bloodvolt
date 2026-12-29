@@ -22,7 +22,7 @@ pub fn frame(app: u64, time: f64, mut output: [u32]) -> u32 {
     provide { std.Unsafe } {
         std.web.Ref.from_id<UnityEngine.Player>(app).edit { player =>
             player.frame(time)
-            player.renderer.flush(mut output)
+            player.flush(mut output)
         }
     }
 }

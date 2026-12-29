@@ -1,0 +1,7 @@
+Package {
+    name: "bridge"
+    src: "."
+    entry: "bridge.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+}

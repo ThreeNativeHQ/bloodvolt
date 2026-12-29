@@ -13,6 +13,7 @@ struct LightState {
     meshes:u64=0
     draws:Vec<LightDraw> = []
     attached:Vec<LightDraw> = []
+    nodes:Vec<LightNode> = []
     variants:Vec<LightVariant> = []
     masked:bool=false
     probeChanged:Option<fn(ReflectionProbe,i32) -> ()> = .None

@@ -80,11 +80,11 @@ One box is one type, one cell is one public member, and an enum is one cell. Gre
 | [Textures and sprites](docs/api/PRD-009.md) | 255 of 268 | Call forms open |
 | [Lights and shadows](docs/api/PRD-007.md) | 125 of 134 | In work |
 | [Cameras, materials, drawing](docs/api/PRD-006.md) | 375 of 665 | In work, one material for each mesh |
-| [Animation](docs/api/PRD-011.md) | 213 of 215 | In work, characters are not drawn yet |
+| [Animation](docs/api/PRD-011.md) | 213 of 215 | [Speed open](docs/PRDs/PRD-011-animation.md), 2 members wait for 006 |
 | Input, audio, particles, assets, navigation | 0 | Open |
 
 - Math, objects, scripts and physics have every C# form of each call, for example `transform.Rotate(0, 90, 0)`. Some meshes, textures and materials forms are [still missing](docs/PRDs/PRD-025-call-forms.md). A member counts as checked only when all its forms exist.
-- A game cannot yet reach the ThreeBlood scene behind the Unity objects. [PRD-024](docs/PRDs/PRD-024-threeblood-access.md) plans this.
+- For a hole in the Unity API, a game can use every part of ThreeBlood in the same file: [how to](docs/threeblood.md).
 
 ## Speed
 

@@ -16,6 +16,9 @@ if [ $# -gt 1 ]; then
     cp -R "$2" "$work/game"
     name=$(grep -m1 -o 'name: "[A-Za-z0-9_]*"' "$2/package.blood")
     name=${name#*\"} name=${name%\"}
+    # ThreeBlood is always available to a game, with or without it in its package.blood.
+    grep -q 'name: "threeblood"' "$work/game/package.blood" ||
+        sed -i 's/deps: \[/deps: [Dep { name: "threeblood", caps: [] }, /' "$work/game/package.blood"
     mkdir "$work/tools/entry"
     for file in entry package; do
         sed "s/GAME/$name/g" "$root/tools/entry/$file.blood" > "$work/tools/entry/$file.blood"

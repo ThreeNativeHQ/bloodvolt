@@ -46,11 +46,14 @@ fn meshShow(g: GameObject) {
     let order = renderOrder(binding.shared, binding.sorting)
     world().edit { w =>
         let row = poseIndex(w, g.id)
-        if w.poses[row].mesh is .Some(old) {
-            if old.geometry().id == geometry.id { return }
-            old.removeFromParent()
-        }
+        let old = w.poses[row].mesh
+        if old is .Some(shown) { if shown.geometry().id == geometry.id { return } }
         let drawn = three.Mesh.new(geometry, .Some(node))
+        if old is .Some(shown) {
+            // What the game added to the old node goes to the new one.
+            for child in shown.children() { let _ = drawn.add(child) }
+            shown.removeFromParent()
+        }
         drawn.setRenderOrder(order)
         drawn.setMatrixAutoUpdate(false)
         drawn.setMatrixWorldAutoUpdate(false)

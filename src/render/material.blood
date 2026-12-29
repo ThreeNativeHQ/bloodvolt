@@ -96,7 +96,8 @@ fn Renderer.apply(r:Renderer,binding:RenderBinding) {
         let first=renderSlots(b.slots).edit { s => s.blocks[0] }
         if !first.isEmpty() { block=first }
     }
-    if !block.isEmpty() {
+    // A material of the game (Material.fromNode) has no Unity properties to tint.
+    if !block.isEmpty() && m.shader().id!=0 {
         if b.tinted.id==0 || b.tinted.shader().id!=m.shader().id { b.tinted=Material.new(m.shader()) }
         b.tinted.CopyPropertiesFromMaterial(m)
         if block.HasColor("_Color") { b.tinted.setColor(block.GetColor("_Color")) }
@@ -116,6 +117,8 @@ fn Renderer.apply(r:Renderer,binding:RenderBinding) {
     if node.material()!=m.row().node { node.setMaterial(m.row().node) }
 }
 pub fn Material.new__Material(source:Material) -> Material {
+    // A material of the game (Material.fromNode) has one node. The copy draws with it too.
+    if source.shader().id==0 { return Material.fromNode(source.row().node) }
     let m=Material.new(source.shader())
     m.CopyPropertiesFromMaterial(source)
     m

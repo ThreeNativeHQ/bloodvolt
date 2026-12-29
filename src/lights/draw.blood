@@ -89,9 +89,10 @@ fn lightFrame(mut player:Player) {
         }
         let shadows=false
         let soft=false
+        if count<s.draws.len() { s.nodes.retain { n => alive(n.id) } }
         while s.draws.len()>count {
             let old=s.draws.pop() ?? s.draws[0]
-            let _=player.scene.remove(old.node)
+            if lightGone(old) { let _=player.scene.remove(old.node) }
         }
         for i:u64 in 0..count {
             let id=componentAt(67,i).id
@@ -102,13 +103,12 @@ fn lightFrame(mut player:Player) {
             active=active && kind<=LightType.Point
             let fresh=i>=s.draws.len() || s.draws[i].id!=id || s.draws[i].kind!=kind
             if fresh {
-                let node=if kind==LightType.Directional { three.DirectionalLight.new() } else if kind==LightType.Spot { three.SpotLight.new() } else { three.PointLight.new() }
-                let d=lightDraw(id,kind,node)
+                let d=lightDraw(id,kind,lightNode(mut s,id,kind))
                 if i<s.draws.len() {
-                    let _=player.scene.remove(s.draws[i].node)
+                    if lightGone(s.draws[i]) { let _=player.scene.remove(s.draws[i].node) }
                     s.draws[i]=d
                 } else { s.draws.push(d) }
-                let _=player.scene.add(node)
+                let _=player.scene.add(s.draws[i].node)
                 rebuild=true
             }
             if fresh || s.dirty || active!=s.draws[i].active {
@@ -121,8 +121,10 @@ fn lightFrame(mut player:Player) {
             lightMove(mut s.draws[i],t.position(),t.forward())
             if s.draws[i].node.castShadow() { shadows=true; soft=soft || s.draws[i].soft }
         }
-        player.renderer.shadowMap.enabled=shadows
-        player.renderer.shadowMap.type=if soft { three.PCFShadowMap } else { three.BasicShadowMap }
+        player.renderer.edit { r =>
+            r.shadowMap.enabled=shadows
+            r.shadowMap.type=if soft { three.PCFShadowMap } else { three.BasicShadowMap }
+        }
         if shadows && (!s.shadows || rebuild || s.meshes!=componentCount(72)) {
             s.meshes=componentCount(72)
             for i:u64 in 0..s.meshes {
@@ -143,6 +145,17 @@ fn lightFrame(mut player:Player) {
         s.dirty=false
     }
 }
+
+// One node for each light and type, so that a handle of the game stays the node that the light uses.
+@derive(Copy) struct LightNode { id:u64,kind:i32,node:three.Object3D }
+fn lightNode(mut s:LightState,id:u64,kind:i32) -> three.Object3D {
+    for n in s.nodes { if n.id==id && n.kind==kind { return n.node } }
+    let node=if kind==LightType.Directional { three.DirectionalLight.new() } else if kind==LightType.Spot { three.SpotLight.new() } else { three.PointLight.new() }
+    s.nodes.push(LightNode { id,kind,node })
+    node
+}
+// False when the node of this draw now belongs to the same light at another place.
+fn lightGone(old:LightDraw) -> bool { !alive(old.id) || (Light { id:old.id }).type()!=old.kind }
 
 // Renderers sharing a material can belong to different light masks.
 @derive(Copy) struct LightVariant { source:Material,layer:u32,node:three.Material }

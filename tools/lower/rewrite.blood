@@ -1112,7 +1112,9 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
         if w.typed(t,Out { pieces: Vec.new(), ty: unity.clone() },member,types,args,end-member.len) is .Some(result) { return result }
         return w.unityCall(t,Out { pieces: Vec.new(), ty: unity.clone() },member,args,end-member.len)
     }
-    if path != "" && w.constant(t, recv) == "" {
+    // Camera.main.x() and Mathf.Deg2Rad.x() are calls on a value: the receiver is a static property or a constant.
+    let held = w.table.funs.contains("UnityEngine.$path") || w.table.values.contains("UnityEngine.$path")
+    if !held && path != "" && w.constant(t, recv) == "" {
         // three.SkeletonUtils.clone is three.SkeletonUtils.duplicate in Blood, as for handles.
         if member == "clone" {
             if w.table.method(path, "duplicate") is .Some(duplicate) {

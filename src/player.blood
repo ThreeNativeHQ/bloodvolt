@@ -2,7 +2,7 @@
 namespace UnityEngine
 pub fn root() {}
 
-pub struct Player { priv scene: three.Object3D, priv camera: three.Object3D, renderer: three.WebGPURenderer, priv previous:f64, priv cameras:Vec<Camera> = [] }
+pub struct Player { priv scene: three.Object3D, priv camera: three.Object3D, renderer: std.web.Ref<three.WebGPURenderer>, priv previous:f64, priv cameras:Vec<Camera> = [] }
 
 pub fn Player.new(width: f64, height: f64) -> Player {
     renderState().edit { s => s.width=width.to_f32(); s.height=height.to_f32() }
@@ -12,7 +12,9 @@ pub fn Player.new(width: f64, height: f64) -> Player {
     renderer.setClearColor(0x314d79u32, 1.0)
     let scene=three.Scene.new()
     world().edit { w => w.renderScene=.Some(scene) }
-    Player { scene, camera: three.PerspectiveCamera.new(60.0, width / height, 0.3, 1000.0), renderer, previous:three.time() }
+    let shared=std.web.Ref.new(move renderer)
+    bridgeStart(shared.id())
+    Player { scene, camera: three.PerspectiveCamera.new(60.0, width / height, 0.3, 1000.0), renderer:shared, previous:three.time() }
 }
 pub fn Player.frame(mut player: Player, time: f64) {
     let dt=if time>player.previous { (time-player.previous)*0.001 } else { 0.0 }
@@ -22,7 +24,7 @@ pub fn Player.frame(mut player: Player, time: f64) {
     textureSpriteFrame(player.scene)
     renderQueues()
     lightFrame(mut player)
-    if componentCount(36)==0 { player.renderer.render(player.scene,player.camera) }
+    if componentCount(36)==0 { player.renderer.edit { r => r.render(player.scene,player.camera) } }
     player.cameras.clear()
     for i:u64 in 0..componentCount(36) {
         let c=Camera { id:componentAt(36,i).id }
@@ -48,22 +50,29 @@ pub fn Player.frame(mut player: Player, time: f64) {
         renderCamera(mut player,c)
         c.endRender()
     }
-    textureReadFrame(mut player.renderer)
+    player.renderer.edit { r => textureReadFrame(mut r) }
     scriptEndOfFrame()
 }
+// Hands the commands of the frame to the host.
+pub fn Player.flush(mut player: Player, mut output: [u32]) -> u32 { player.renderer.edit { r => r.flush(mut output) } }
 fn renderCamera(mut player:Player,c:Camera) {
     let r=c.pixelRect()
     let target=textureCameraTarget(c.renderTarget(),r)
-    if target is .None { player.renderer.setViewport(r.x.to_f64(),r.y.to_f64(),r.width.to_f64(),r.height.to_f64()) }
-    player.renderer.setRenderTarget(target)
-    renderClear(c,mut player.renderer)
+    player.renderer.edit { renderer =>
+        if target is .None { renderer.setViewport(r.x.to_f64(),r.y.to_f64(),r.width.to_f64(),r.height.to_f64()) }
+        renderer.setRenderTarget(target)
+        renderClear(c,mut renderer)
+    }
     ribbonsDraw(c)
-    player.renderer.render(player.scene,c.drawNode())
-    if target is .Some(_) { player.renderer.setRenderTarget(.None) }
+    let node=c.drawNode()
+    // The callbacks see the target of this camera: a pipeline of the game draws into it too.
+    if !bridgeBefore(c) { player.renderer.edit { renderer => renderer.render(player.scene,node) } }
+    bridgeAfter(c)
+    if target is .Some(_) { player.renderer.edit { renderer => renderer.setRenderTarget(.None) } }
 }
 pub fn Player.resize(mut player: Player, width: f64, height: f64) {
     renderState().edit { s => s.width=width.to_f32(); s.height=height.to_f32() }
     player.camera.setAspect(width / height)
     player.camera.updateProjectionMatrix()
-    player.renderer.setSize(width, height)
+    player.renderer.edit { r => r.setSize(width, height) }
 }

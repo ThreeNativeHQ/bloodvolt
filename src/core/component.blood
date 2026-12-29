@@ -355,6 +355,8 @@ fn destroy(mut w:World,id:u64,withOwner:bool=false) {
         if w.poses[row].instance is .Some(entry) { entry.batch.deleteInstance(entry.index) }
         reparent(id,0)
         if w.poses[row].mesh is .Some(mesh) { mesh.removeFromParent() }
+        // ponytail: not disposed, so that a handle of the game stays safe. One node stays for each object that had object3D().
+        if w.poses[row].anchor is .Some(anchor) { anchor.removeFromParent() }
     }
     let stride=w.columns[k].stride
     if w.columns[k].dropRow is .Some(drop) { drop(std.web.address<u64>(w.columns[k].words.view_of())+8*row*stride) }

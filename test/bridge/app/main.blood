@@ -1,0 +1,223 @@
+// The game of test/bridge.mjs. Its package.blood does not list threeblood.
+namespace bridge
+pub fn root() {}
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let scene = (three.time() / 1000.0).to_i32()
+    let camera = GameObject.new("Main Camera").AddComponent<Camera>()
+    camera.gameObject.tag = "MainCamera"
+    camera.transform.position = Vector3.new(0, 0, -1)
+    let host = GameObject.new("Case")
+    Case.scene = scene
+    if scene < 2 { host.AddComponent<Case>() }
+    else if scene == 2 { host.AddComponent<Custom>() }
+    else { host.AddComponent<Post>() }
+}
+
+fn unlit(color: Color) -> Material {
+    let material = Material.new(Shader.Find("Unlit/Color"))
+    material.color = color
+    material
+}
+fn make(type: PrimitiveType, color: Color, position: Vector3, angles: Vector3, size: f32) -> GameObject {
+    let go = GameObject.CreatePrimitive(type)
+    go.GetComponent<MeshRenderer>().sharedMaterial = unlit(color)
+    go.transform.position = position
+    go.transform.eulerAngles = angles
+    go.transform.localScale = Vector3.one * size
+    go
+}
+// A three mesh of one primary color. Names of UnityEngine stay bare, names of ThreeBlood have `three.`.
+fn box(r: f64, g: f64, b: f64) -> three.Object3D {
+    let material = three.MeshBasicMaterial.new()
+    let _ = material.color().setRGB(r, g, b)
+    three.Mesh.new(three.BoxGeometry.new(1.0, 1.0, 1.0), .Some(material))
+}
+
+// Scenes 0 and 1: ThreeBlood objects among Unity objects, then the Unity objects go away.
+pub struct Case { component: Component, frame: i32 = 0 }
+pub struct CaseStatics {
+    scene: i32 = 0
+    red: GameObject = null
+    parent: GameObject = null
+    white: GameObject = null
+    lamp: GameObject = null
+    anchor: Option<three.Object3D> = .None
+    drawn: Option<three.Object3D> = .None
+    light: Option<three.Object3D> = .None
+    second: Light = null
+    secondNode: Option<three.Object3D> = .None
+}
+fn Case.Start(mut this: Case) {
+    Case.red = make(PrimitiveType.Cube, Color.red, Vector3.new(-1.2f32, 0, 6), Vector3.new(0, 30, 0), 1.5)
+
+    // In ThreeBlood the same place has -z, and a turn about x or y has the other sign.
+    let green = box(0.0, 1.0, 0.0)
+    let _ = green.position().set(-0.2, 0.3, -6.4)
+    let _ = green.rotation().set(-20.0 * Mathf.Deg2Rad.to_f64(), 0.0, 0.0)
+    let _ = green.scale().setScalar(1.2)
+    let _ = ThreeBlood.scene().add(green)
+
+    // A Unity mesh and a Unity material, drawn by a three mesh.
+    let ball = GameObject.CreatePrimitive(PrimitiveType.Sphere)
+    let shape = ball.GetComponent<MeshFilter>().sharedMesh.geometry()
+    Object.DestroyImmediate(ball)
+    let cyan = three.Mesh.new(shape, .Some(unlit(Color.cyan).node()))
+    let _ = cyan.position().set(2.4, 1.3, -7.0)
+    let _ = ThreeBlood.scene().add(cyan)
+
+    // Its place comes from Update, after the three mesh is added to it.
+    let parent = GameObject.new("Parent")
+    parent.transform.position = Vector3.new(0, 0, 6)
+    Case.parent = parent
+    Case.anchor = .Some(parent.object3D())
+
+    let white = make(PrimitiveType.Cube, Color.white, Vector3.new(0, -1.6f32, 6), Vector3.zero, 0.5)
+    Case.white = white
+    let drawn = white.GetComponent<Renderer>().object3D()
+    let tail = box(1.0, 0.0, 1.0)
+    let _ = tail.position().set(1.8, 0.0, 0.0)
+    let _ = tail.scale().setScalar(0.6)
+    let _ = drawn.add(tail)
+    Case.drawn = .Some(drawn)
+
+    let lamp = GameObject.new("Lamp")
+    let light = lamp.AddComponent<Light>()
+    light.type = LightType.Directional
+    Case.lamp = lamp
+    let node = light.object3D()
+    assert node.isLight() && node.isDirectionalLight()
+    Case.light = .Some(node)
+    // This light stays when the first one goes: the node that the game holds stays its node.
+    let second = GameObject.new("Second").AddComponent<Light>()
+    second.type = LightType.Directional
+    Case.second = second
+    Case.secondNode = .Some(second.object3D())
+
+    // A line has its own object before its first draw.
+    let line = GameObject.new("Line").AddComponent<LineRenderer>()
+    line.sharedMaterial = unlit(Color.red)
+    line.positionCount = 0
+    assert line.object3D().parent() is .Some(_)
+
+    StartCoroutine(addChild)
+}
+fn addChild(b: MonoBehaviour, step: i32) -> YieldInstruction {
+    if step == 0 { return yieldReturn(null) }
+    let blue = box(0.0, 0.0, 1.0)
+    let _ = blue.position().set(0.3, 0.8, 0.5)
+    let _ = blue.scale().setScalar(0.7)
+    if Case.anchor is .Some(anchor) { let _ = anchor.add(blue) }
+    finishRoutine()
+}
+fn Case.Update(mut this: Case) {
+    this.frame += 1
+    // A call of tsl.* in Update.
+    let _ = tsl.vec3(1.0f64, tsl.float(0.0f64), tsl.float(0.0f64))
+    if this.frame == 1 {
+        Case.parent.transform.position = Vector3.new(1.2, -0.6f32, 6)
+        Case.parent.transform.eulerAngles = Vector3.new(0, 0, 25)
+        // The camera object is at the place of the Camera: ThreeBlood has -z.
+        let camera = Camera.main.object3D()
+        assert camera.isPerspectiveCamera()
+        assert Mathf.Abs(camera.matrix().get().elements[14].to_f32() - 1.0) < 0.001
+        // A new mesh gives a new three object. What the game added to the old one moves to it.
+        Case.white.GetComponent<MeshFilter>().sharedMesh = Mesh.fromGeometry(three.BoxGeometry.new(1.0, 1.0, 1.0))
+    }
+    if this.frame == 1 && Case.scene == 1 {
+        Object.Destroy(Case.red)
+        Object.Destroy(Case.parent)
+        Object.Destroy(Case.white)
+        Object.Destroy(Case.lamp)
+    }
+    if this.frame == 3 && Case.scene == 1 {
+        // The game still holds the handles. They are out of the scene, and a use of them draws nothing.
+        for held in [Case.anchor, Case.drawn, Case.light] {
+            if held is .Some(node) {
+                assert node.parent() is .None
+                node.setVisible(true)
+                let _ = node.position().set(0.0, 0.0, -6.0)
+                let _ = node.add(box(1.0, 1.0, 0.0))
+            }
+        }
+        if Case.secondNode is .Some(node) {
+            assert node.parent() is .Some(_)
+            assert Case.second.object3D() == node
+        }
+    }
+}
+
+// Scene 2: a TSL material of the game on a Unity renderer, and a three geometry in a Unity Mesh.
+pub struct Custom { component: Component }
+pub struct CustomStatics { tint: Option<tsl.Node> = .None }
+fn Custom.Start(mut this: Custom) {
+    let tint = tsl.uniform(three.Color.new(0.0, 0.0, 0.0))
+    Custom.tint = .Some(tint)
+    let node = three.MeshBasicNodeMaterial.new()
+    node.setColorNode(.Some(tint))
+    let cube = make(PrimitiveType.Cube, Color.white, Vector3.new(-1.2f32, 0, 5), Vector3.new(30, 30, 0), 1)
+    let renderer = cube.GetComponent<MeshRenderer>()
+    renderer.sharedMaterial = Material.fromNode(node)
+    // The instance that Unity makes for this renderer draws with the same node.
+    assert renderer.material.node() == node
+
+    let shape = GameObject.new("Box")
+    shape.transform.position = Vector3.new(1.2, 0, 5)
+    shape.transform.eulerAngles = Vector3.new(0, 45, 10)
+    let filter = shape.AddComponent<MeshFilter>()
+    filter.sharedMesh = Mesh.fromGeometry(three.BoxGeometry.new(1.0, 1.0, 1.0))
+    assert Mathf.Abs(filter.sharedMesh.bounds.extents.x - 0.5) < 0.001
+    shape.AddComponent<MeshRenderer>().sharedMaterial = unlit(Color.red)
+
+    // A texture of the game in a Unity material, and a Unity texture in a material of the game.
+    let data = three.DataTexture.new(.Some([255u8, 200u8, 0u8, 255u8]), 1, 1)
+    data.setColorSpace(three.SRGBColorSpace)
+    data.setNeedsUpdate(true)
+    let left = make(PrimitiveType.Quad, Color.white, Vector3.new(-1.2f32, 1.5, 5), Vector3.zero, 0.7)
+    let textured = Material.new(Shader.Find("Unlit/Texture"))
+    textured.mainTexture = Texture.fromTexture(data)
+    assert textured.mainTexture.width == 1
+    left.GetComponent<MeshRenderer>().sharedMaterial = textured
+
+    let made = Texture2D.new(1, 1)
+    made.SetPixel(0, 0, Color.new(0.0, 0.784314, 1.0))
+    made.Apply()
+    let sample = three.MeshBasicNodeMaterial.new()
+    sample.setColorNode(.Some(tsl.texture(made.texture())))
+    let right = make(PrimitiveType.Quad, Color.white, Vector3.new(1.2, 1.5, 5), Vector3.zero, 0.7)
+    right.GetComponent<MeshRenderer>().sharedMaterial = Material.fromNode(sample)
+}
+fn Custom.Update(mut this: Custom) {
+    if Custom.tint is .Some(tint) {
+        let color = three.Color.new()
+        let _ = color.setHex(0x8040ff)
+        tint.setValue(color)
+    }
+}
+
+// Scenes 3 and 4: the same objects with and without a bloom and tone mapping chain after the scene.
+pub struct Post { component: Component }
+pub struct PostStatics { pipeline: Option<three.RenderPipeline> = .None }
+fn Post.Start(mut this: Post) {
+    let glow = three.MeshBasicNodeMaterial.new()
+    glow.setColorNode(.Some(tsl.vec3(4.0f64, tsl.float(2.0f64), tsl.float(1.0f64))))
+    let lamp = make(PrimitiveType.Cube, Color.white, Vector3.new(0, 0, 5), Vector3.new(0, 30, 0), 0.8)
+    lamp.GetComponent<MeshRenderer>().sharedMaterial = Material.fromNode(glow)
+    let _ = make(PrimitiveType.Cube, Color.white, Vector3.new(-2.4f32, 0, 6), Vector3.zero, 1)
+    if Case.scene == 3 {
+        ThreeBlood.onBeforeRender(skip)
+        ThreeBlood.onAfterRender(compose)
+    }
+}
+fn skip(camera: Camera) { ThreeBlood.skipScene() }
+fn compose(camera: Camera) {
+    if Post.pipeline is .None {
+        let scenePass = tsl.pass(ThreeBlood.scene(), camera.object3D())
+        let color = scenePass.getTextureNode()
+        Post.pipeline = .Some(ThreeBlood.renderer().edit { r =>
+            r.toneMapping = three.ACESFilmicToneMapping
+            three.RenderPipeline.new(r, color.add(tsl.bloom(color, 0.6, 0.4, 0.8)))
+        })
+    }
+    if Post.pipeline is .Some(pipeline) { ThreeBlood.renderer().edit { r => pipeline.render(mut r) } }
+}
