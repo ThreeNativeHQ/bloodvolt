@@ -1,0 +1,41 @@
+// A ring of cubes that turn and bounce, with one light and shadows.
+namespace ring
+pub fn root() {}
+
+pub struct Spinner { component: Component, speed: f32 = 90.0, phase: f32 = 0.0 }
+
+fn Spinner.Update(mut this: Spinner) {
+    transform.Rotate(Vector3.up * this.speed * Time.deltaTime)
+    let p = transform.position
+    transform.position = Vector3.new(p.x, 1 + Mathf.Abs(Mathf.Sin(Time.time * 2 + this.phase)), p.z)
+}
+
+fn paint(go: GameObject, color: Color) {
+    let material = Material.new(Shader.Find("Standard"))
+    material.color = color
+    go.GetComponent<MeshRenderer>().sharedMaterial = material
+}
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let camera = GameObject.new("Main Camera").AddComponent<Camera>()
+    camera.transform.position = Vector3.new(0, 7, -11)
+    camera.transform.LookAt(Vector3.new(0, 1, 0))
+
+    let sun = GameObject.new("Sun").AddComponent<Light>()
+    sun.type = LightType.Directional
+    sun.shadows = LightShadows.Soft
+    sun.transform.rotation = Quaternion.Euler(50, -30, 0)
+
+    let ground = GameObject.CreatePrimitive(PrimitiveType.Plane)
+    ground.transform.localScale = Vector3.new(2, 1, 2)
+    paint(ground, Color.new(0.35, 0.4, 0.45))
+
+    for i: i32 in 0..12 {
+        let angle = i.to_f32() * Mathf.PI / 6
+        let cube = GameObject.CreatePrimitive(PrimitiveType.Cube)
+        cube.transform.position = Vector3.new(Mathf.Cos(angle) * 4, 1, Mathf.Sin(angle) * 4)
+        paint(cube, Color.HSVToRGB(i.to_f32() / 12, 0.75, 0.95))
+        let spinner = cube.AddComponent<Spinner>()
+        spinner.phase = angle
+    }
+}

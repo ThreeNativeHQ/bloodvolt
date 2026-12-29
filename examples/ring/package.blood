@@ -1,0 +1,7 @@
+Package {
+    name: "ring"
+    src: "."
+    entry: "ring.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+}

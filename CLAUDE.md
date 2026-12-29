@@ -4,11 +4,16 @@ Read [CHARTER.md](CHARTER.md) before planning, editing or reviewing. Its princip
 
 ## The name is temporary
 
-**The folder name of this project is a working title and a joke. It will change.** Use it nowhere else on the system:
+**The folder name of this project is a working title and a joke. It will change.** The name is allowed in two places only:
+
+- `README.md`: the title, the text and the clone command.
+- The address of the GitHub repository, in any file.
+
+Use it nowhere else:
 
 - Not in code: no function, type, variable, namespace, package, file, folder, asset or test name.
 - Not in output: no log text, error message, window title, page title or build artifact.
-- Not outside the folder: no repository, branch, tag, commit message, PRD, container, temp folder, lock, service or environment variable.
+- Not in other names: no branch, tag, commit message, PRD, container, temp folder, lock, service or environment variable.
 
 Say `UnityEngine` for the API and its Blood package, and "this engine" in text. Find the project root from the script's own path, so that a rename of the folder breaks nothing. `node test/naming.mjs` checks this rule.
 
