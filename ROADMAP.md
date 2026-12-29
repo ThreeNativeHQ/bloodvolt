@@ -69,7 +69,7 @@ graph LR
 |---|---|---|
 | Values | Equal to Unity in `test/golden/`: floats within 1e-5 relative plus 1e-6 absolute, discrete results and callback order exact | all |
 | Pictures | At least 99% of the pixels within 8 levels of Unity, browser and Linux. A PRD can set a stricter limit | 006, 007, 009, 014 |
-| Object update | 10,000 moving transforms in at most half the CPU time of the Unity release player | 003 |
+| Object update | 10,000 moving transforms in at most half the CPU time of the Unity release player. Passed against Mono, open against IL2CPP | 003, 018 |
 | Scripts | 10,000 `Update` calls in at most half the CPU time of the Unity release player (IL2CPP) | 004 |
 | Physics | 1,000 falling boxes in at most the CPU time of Unity, with the same rest state within 2 cm | 010 |
 | Frame | The stress scene has more frames per second than the Unity release player at 1280×720 with the same picture settings | 018 |

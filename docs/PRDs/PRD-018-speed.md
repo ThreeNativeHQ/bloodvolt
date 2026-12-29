@@ -26,6 +26,7 @@ ThreeBlood has a stress scene and a gate tool (`tools/stress-gate.py`) with a qu
 - [ ] AC-2 [local] `docs/performance/README.md` has a table with the Unity numbers of each case, the settings, the machine and the load. — proof: `tools/speed-gate --table` — Evidence: open.
 - [ ] AC-3 [local] The Unity stress scene matches the ThreeBlood stress picture in content: same objects, camera path and shadow setup. — proof: `tools/speed-gate unity stress --picture` — Evidence: open.
 - [ ] AC-4 [local] The Blood stress scene has more frames per second than the Unity release player at 1280×720, three valid runs each. — proof: `tools/speed-gate --round` — Evidence: open.
+- [ ] AC-5 [local] 10,000 moving transforms take at most half the time of the Unity IL2CPP player at depth 1 and 8. On 2026-12-29 this engine took 0.136 and 0.210 ms in Wasm, Unity IL2CPP 0.174 and 0.320 ms, Unity Mono 0.347 and 0.490 ms. PRD-003 and PRD-020 passed against Mono only. — proof: `tools/speed-gate --round transforms` — Evidence: open.
 
 ## Decisions
 
@@ -52,4 +53,4 @@ ThreeBlood has a stress scene and a gate tool (`tools/stress-gate.py`) with a qu
 **Status:** NOT STARTED
 **Implementation:** The same scene in Blood, three runs each. Blocked until PRD-007 and PRD-011 are merged.
 
-- [ ] The gate passes — covers AC-4.
+- [ ] The gate passes — covers AC-4, AC-5.
