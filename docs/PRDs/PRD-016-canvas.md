@@ -1,12 +1,12 @@
 # PRD-016 — Canvas, RectTransform and text
 
-**Status:** NOT STARTED
+**Status:** AFTER V1. João moved the 2D work that had not started out of v1 on 2026-12-29
 **Priority:** P2 — Menus and a HUD need it.
 **Complexity:** 6 (MEDIUM)
 **Owner:** João
 **Depends on:** PRD-009
 **Lane:** Sonnet 5.6 high. Follow the [lane rules](../../ROADMAP.md#lane-rules).
-**Work list:** [every member, with its Unity parameters](../api/PRD-016.md)
+**Work list:** `api/unity/api.json`, modules UI and TextRendering, and `RectTransform`
 
 ## Context
 
@@ -23,14 +23,14 @@ The engine has no user interface.
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 016` — Evidence: open.
-- [ ] AC-2 [local] 40 layouts at 3 screen sizes have the Unity corners within 0.01 units. — proof: `node test/canvas.mjs` — Evidence: open.
-- [ ] AC-3 [local] 8 pictures of canvases match Unity on 99% of the pixels within 8 levels, text excluded. — proof: `node test/canvas.mjs` — Evidence: open.
-- [ ] AC-4 [local] A still canvas makes no new vertices. — proof: `node test/canvas.mjs` — Evidence: open.
+- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 016` — Evidence: open, after v1.
+- [ ] AC-2 [local] 40 layouts at 3 screen sizes have the Unity corners within 0.01 units. — proof: `node test/canvas.mjs` — Evidence: open, after v1.
+- [ ] AC-3 [local] 8 pictures of canvases match Unity on 99% of the pixels within 8 levels, text excluded. — proof: `node test/canvas.mjs` — Evidence: open, after v1.
+- [ ] AC-4 [local] A still canvas makes no new vertices. — proof: `node test/canvas.mjs` — Evidence: open, after v1.
 
 ## Decisions
 
-None yet.
+- v1 is 3D only (João, 2026-12-29). Sprites were finished with PRD-009 and stay. Canvas, `RectTransform`, fonts, text, `SortingGroup` and `SpriteMask` come after v1, so v1 has no text API.
 
 ## Execution Phases
 

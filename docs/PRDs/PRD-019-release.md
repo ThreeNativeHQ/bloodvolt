@@ -29,7 +29,7 @@ Each PRD tests its own part.
 
 ## Decisions
 
-None yet.
+- v1 has no text API (PRD-016 is after v1). The game shows score, win and lose with 3D objects, and its C# twin does the same (coordinator, 2026-12-29).
 
 ## Execution Phases
 

@@ -2,7 +2,7 @@
 
 **v1 is the part of the Unity 6000.7 scripting API that a 3D game uses, in Blood, in the browser and on Linux, with the same behavior as Unity and faster.** [Status chart](README.md#api-status) · [work lists](docs/api/) · [charter](CHARTER.md) · [PRD index](docs/PRDs/README.md)
 
-**In v1:** 4,776 members in 15 groups. An enum counts as one member. **After v1:** Physics 2D, Terrain, Tilemap, UI Toolkit, Timeline and Playables, Video, VFX Graph, light baking, scriptable render pipelines, asset bundles, Awaitable (7,674 members). **Out of scope:** the Editor, XR, mobile and console platforms, vendor plugins.
+**In v1:** 4,386 members in 14 groups. An enum counts as one member. **After v1:** Canvas and text, `SortingGroup`, Physics 2D, Terrain, Tilemap, UI Toolkit, Timeline and Playables, Video, VFX Graph, light baking, scriptable render pipelines, asset bundles, Awaitable (7,966 members). **Out of scope:** the Editor, XR, mobile and console platforms, vendor plugins.
 
 ## Order
 
@@ -42,7 +42,6 @@ graph LR
   008 --> 011[011 Animation]
   004 --> 011
   006 --> 014[014 Particles]
-  009 --> 016[016 Canvas and text]
   023 --> 017[017 Navigation]
   007 --> 018
   010 --> 019[019 Sample game and release]
@@ -74,7 +73,7 @@ graph LR
 | 3 | [013 Audio](docs/PRDs/PRD-013-audio.md) | 004 | Sonnet high | `src/audio/` |
 | 3 | [015 Assets and data](docs/PRDs/PRD-015-assets.md) | 004 | Sonnet high | `src/assets/` |
 | 4 | [014 Particles](docs/PRDs/PRD-014-particles.md) | 006 | Astra medium | `src/particles/` |
-| 4 | [016 Canvas and text](docs/PRDs/PRD-016-canvas.md) | 009 | Sonnet high | `src/canvas/` |
+| After v1 | [016 Canvas and text](docs/PRDs/PRD-016-canvas.md) | 009 | Sonnet high | `src/canvas/` |
 | 4 | [017 Navigation](docs/PRDs/PRD-017-navigation.md) | 010, 023 | Astra medium | `src/ai/` |
 | 5 | [019 Sample game and release](docs/PRDs/PRD-019-release.md) | all | Sonnet high | `examples/game/` |
 
@@ -86,7 +85,7 @@ Finished open-source libraries, linked and not rewritten. Each one is pinned to 
 |---|---|---|---|---|
 | [Box3D](https://github.com/erincatto/box3d) | MIT | Physics | [PRD-023](docs/PRDs/PRD-023-box3d.md) | Linked |
 | [Recast and Detour](https://github.com/recastnavigation/recastnavigation) | zlib | Navigation mesh and agents | [PRD-017](docs/PRDs/PRD-017-navigation.md) | Planned |
-| [stb_truetype, stb_rect_pack](https://github.com/nothings/stb) | MIT or public domain | Glyphs and their atlas | [PRD-016](docs/PRDs/PRD-016-canvas.md) | Planned |
+| [stb_truetype, stb_rect_pack](https://github.com/nothings/stb) | MIT or public domain | Glyphs and their atlas | [PRD-016](docs/PRDs/PRD-016-canvas.md) | After v1 |
 | [Wuffs](https://github.com/google/wuffs), or stb_image | Apache-2.0 or MIT (Wuffs) | Read JPG in `LoadImage` | [PRD-009](docs/PRDs/done/PRD-009-textures.md) | Done |
 | stb_image_write | MIT or public domain | `EncodeToJPG` | PRD-009 | Done |
 | stb_dxt | MIT or public domain | `Texture2D.Compress` | PRD-009 | Done |

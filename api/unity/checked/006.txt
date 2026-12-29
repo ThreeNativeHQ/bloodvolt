@@ -3,3 +3,5 @@ test/render.mjs: Camera.rect Camera.pixelWidth Camera.pixelHeight Camera.ScreenT
 test/render.mjs: Renderer.material Renderer.HasPropertyBlock MaterialPropertyBlock.Clear MaterialPropertyBlock.isEmpty
 test/render.mjs: Material.new Material.renderQueue Material.GetFloat Material.SetFloat Material.SetColor Material.GetColor Material.EnableKeyword Material.DisableKeyword Material.IsKeywordEnabled Material.GetTexture Material.SetTexture MaterialPropertyBlock.SetColor MaterialPropertyBlock.GetColor MaterialPropertyBlock.GetFloat MaterialPropertyBlock.SetFloat
 test/render.mjs: Camera.main Camera.depth Camera.VerticalToHorizontalFieldOfView Camera.HorizontalToVerticalFieldOfView Renderer.sortingOrder Renderer.localBounds Renderer.enabled Renderer.isPartOfStaticBatch
+skip Renderer.sortingLayerID: 2D is after v1 (João, 2026-12-29). Only the Default sorting layer exists.
+skip Renderer.sortingLayerName: 2D is after v1 (João, 2026-12-29). Only the Default sorting layer exists.

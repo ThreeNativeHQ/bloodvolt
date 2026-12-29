@@ -26,3 +26,5 @@ skip LineRenderer.new: A component needs a GameObject. Use AddComponent.
 skip TrailRenderer.new: A component needs a GameObject. Use AddComponent.
 skip Mesh.GetNativeVertexBufferPtr: Blood code has no native graphics pointers.
 skip Mesh.GetNativeIndexBufferPtr: Blood code has no native graphics pointers.
+skip LineRenderer.maskInteraction: SpriteMask is 2D and after v1 (João, 2026-12-29).
+skip TrailRenderer.maskInteraction: SpriteMask is 2D and after v1 (João, 2026-12-29).
