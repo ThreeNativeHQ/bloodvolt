@@ -93,7 +93,7 @@ A person or an AI that knows Unity must be able to write the code from memory.
 | `if (Physics.Raycast(ray, out hit, 100))` | `if Physics.Raycast(ray, mut hit, 100)` with an initialized hit |
 | `if (target == null)` | `if target == null` uses Object equality for destroyed handles |
 
-3. Inside the library: the namespace is `UnityEngine`. A nested type `A.B` is `A_B`. The property `x` is `x()` and `setX(value)`. An overload that default arguments cannot express is `Member__Type1_Type2`, with the Unity types of the parameters that tell it apart. An operator is `op_Addition` and so on. The build step maps the Unity spelling of a game file to these names.
+3. Inside the library: the namespace is `UnityEngine`. A nested type `A.B` is `A_B`. The property `x` is `x()` and `setX(value)`. An overload that default arguments cannot express is `Member__Type1_Type2`, with the Unity types of the parameters that tell it apart. An operator is `op_Addition` and so on. The build step maps the Unity spelling of a game file to these names. All files share the namespace, so start the name of an internal helper or type with its area: `physicsSweep`, `meshWeld`. A short name such as `turn` or `Pose` collides with another lane.
 4. `Vector3`, `Quaternion`, `Color` and the other Unity structs are value structs with `f32` fields. `Object` and its derived types are `Copy` handles: two variables with one object see the same change.
 5. When Blood cannot express a signature, write a minimal example in the PRD and add `differs Class.member: reason` to your status file.
 

@@ -37,7 +37,7 @@ struct World {
     activeScene:u64=1
     scenes:Vec<str> = []
     subScenes:Vec<u64> = []
-    poses:Vec<Pose> = []
+    poses:Vec<TransformRow> = []
     dirty:Vec<u64> = []
     slots:Vec<Slot> = []
     free:Vec<u64> = []
@@ -124,7 +124,7 @@ pub fn GameObject.new(name:str="New Game Object") -> GameObject {
         w.slots[idx(id)].scene=scene
         w.slots[idx(id)].name=name.clone()
         let _=allocate(mut w,1,id)
-        w.poses.push(Pose {})
+        w.poses.push(TransformRow {})
         appendChild(mut w,0,id)
         GameObject { id }
     }

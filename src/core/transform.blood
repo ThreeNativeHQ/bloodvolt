@@ -1,6 +1,6 @@
 namespace UnityEngine
 
-@derive(Copy) struct Pose {
+@derive(Copy) struct TransformRow {
     mesh:Option<three.Object3D> = .None
     instance:Option<Instance> = .None
     capacity:i32=1
@@ -191,7 +191,7 @@ pub fn Transform.setLocalScale(t:Transform,value:Vector3) {
 fn add(a:Vector3,b:Vector3) -> Vector3 { vec(a.x+b.x,a.y+b.y,a.z+b.z) }
 fn sub(a:Vector3,b:Vector3) -> Vector3 { vec(a.x-b.x,a.y-b.y,a.z-b.z) }
 fn conjugate(q:Quaternion) -> Quaternion { Quaternion { x: -q.x,y: -q.y,z: -q.z,w:q.w } }
-fn turn(q:Quaternion,v:Vector3) -> Vector3 {
+fn rotateBy(q:Quaternion,v:Vector3) -> Vector3 {
     let r=product(product(q,Quaternion { x:v.x,y:v.y,z:v.z,w:0.0 }),conjugate(q))
     vec(r.x,r.y,r.z)
 }
@@ -216,8 +216,8 @@ pub fn Transform.TransformPoint(t:Transform,position:Vector3) -> Vector3 { apply
 pub fn Transform.InverseTransformPoint(t:Transform,position:Vector3) -> Vector3 { applyMatrix(t.packedInverse(),position,1.0) }
 pub fn Transform.TransformVector(t:Transform,vector:Vector3) -> Vector3 { applyMatrix(t.packedWorld(),vector,0.0) }
 pub fn Transform.InverseTransformVector(t:Transform,vector:Vector3) -> Vector3 { applyMatrix(t.packedInverse(),vector,0.0) }
-pub fn Transform.TransformDirection(t:Transform,direction:Vector3) -> Vector3 { turn(t.rotation(),direction) }
-pub fn Transform.InverseTransformDirection(t:Transform,direction:Vector3) -> Vector3 { turn(conjugate(t.rotation()),direction) }
+pub fn Transform.TransformDirection(t:Transform,direction:Vector3) -> Vector3 { rotateBy(t.rotation(),direction) }
+pub fn Transform.InverseTransformDirection(t:Transform,direction:Vector3) -> Vector3 { rotateBy(conjugate(t.rotation()),direction) }
 pub fn Transform.right(t:Transform) -> Vector3 { t.TransformDirection(Vector3 { x:1.0 }) }
 pub fn Transform.up(t:Transform) -> Vector3 { t.TransformDirection(Vector3 { y:1.0 }) }
 pub fn Transform.forward(t:Transform) -> Vector3 { t.TransformDirection(Vector3 { z:1.0 }) }
@@ -264,7 +264,7 @@ pub fn Transform.Rotate(t:Transform,eulers:Vector3,relativeTo:Space=Space.r#Self
 }
 pub fn Transform.RotateAround(t:Transform,point:Vector3,axis:Vector3,angle:f32) {
     let q=axisAngle(axis,angle)
-    t.SetPositionAndRotation(add(point,turn(q,sub(t.position(),point))),product(q,t.rotation()))
+    t.SetPositionAndRotation(add(point,rotateBy(q,sub(t.position(),point))),product(q,t.rotation()))
 }
 fn v64(v:Vector3) -> three.Vector3 { three.Vector3.new(v.x.to_f64(),v.y.to_f64(),v.z.to_f64()) }
 pub fn Transform.LookAt(t:Transform,worldPosition:Vector3,worldUp:Vector3=Vector3 { y:1.0 }) {
