@@ -21,6 +21,8 @@ graph LR
   021 --> 018
   010 --> 022[022 Physics speed]
   022 --> 018
+  010 --> 023[023 Physics on Box3D]
+  023 --> 018
   002 --> 004
   003 --> 006[006 Cameras, materials, drawing]
   005 --> 006
@@ -58,6 +60,7 @@ graph LR
 | 2 | [008 Meshes and lines](docs/PRDs/PRD-008-mesh.md) | 003, 005 | Sonnet high | `src/mesh/` |
 | 2 | [010 Physics](docs/PRDs/PRD-010-physics.md) | 003, 005 | Astra medium | `src/physics/` |
 | 3 | [022 Physics speed](docs/PRDs/PRD-022-physics-speed.md) | 010 | Astra medium | `src/physics/` |
+| 3 | [023 Physics on Box3D](docs/PRDs/PRD-023-box3d.md) | 010 | Astra medium | `src/physics/`, `tools/box3d/` |
 | 3 | [007 Lights and shadows](docs/PRDs/PRD-007-lights.md) | 006 | Astra medium | `src/lights/` |
 | 3 | [009 Textures and sprites](docs/PRDs/PRD-009-textures.md) | 006 | Sonnet high | `src/textures/` |
 | 3 | [011 Animation](docs/PRDs/PRD-011-animation.md) | 004, 008 | Astra medium | `src/animation/` |
@@ -77,7 +80,7 @@ graph LR
 | Pictures | At least 99% of the pixels within 8 levels of Unity, browser and Linux. A PRD can set a stricter limit | 006, 007, 009, 014 |
 | Object update | 10,000 moving transforms in at most half the CPU time of the Unity release player. Passed against Mono, open against IL2CPP | 003, 018 |
 | Scripts | 10,000 `Update` calls in at most half the CPU time of the Unity release player (IL2CPP), with five normal game scripts | 004, 021 |
-| Physics | 1,000 falling boxes in at most the CPU time of Unity, with the same rest state within 2 cm | 010, 022 |
+| Physics | 1,000 falling boxes in at most the CPU time of Unity, with the same rest state within 2 cm | 010, 023 |
 | Frame | The stress scene has more frames per second than the Unity release player at 1280×720 with the same picture settings | 018 |
 | Frame boundary | One host call for each frame, zero Wasm imports, zero memory growth after warm-up | 004, 018 |
 | API | `node tools/api-status.mjs --prd <id>` exits 0 | all |
