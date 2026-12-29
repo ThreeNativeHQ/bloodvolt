@@ -81,7 +81,7 @@ Finished open-source libraries, linked and not rewritten. Each one is pinned to 
 | [Box3D](https://github.com/erincatto/box3d) | MIT | Physics | [PRD-023](docs/PRDs/PRD-023-box3d.md) | In work |
 | [Recast and Detour](https://github.com/recastnavigation/recastnavigation) | zlib | Navigation mesh and agents | [PRD-017](docs/PRDs/PRD-017-navigation.md) | Planned |
 | [stb_truetype, stb_rect_pack](https://github.com/nothings/stb) | MIT or public domain | Glyphs and their atlas | [PRD-016](docs/PRDs/PRD-016-canvas.md) | Planned |
-| [Wuffs](https://github.com/google/wuffs), or stb_image | Apache-2.0 or MIT, to be checked, or MIT or public domain | Read JPG in `LoadImage` | [PRD-009](docs/PRDs/PRD-009-textures.md) | In work |
+| [Wuffs](https://github.com/google/wuffs), or stb_image | Apache-2.0 or MIT (Wuffs) | Read JPG in `LoadImage` | [PRD-009](docs/PRDs/PRD-009-textures.md) | In work |
 | stb_image_write | MIT or public domain | `EncodeToJPG` | PRD-009 | In work |
 | stb_dxt | MIT or public domain | `Texture2D.Compress` | PRD-009 | In work |
 | [meshoptimizer](https://github.com/zeux/meshoptimizer) | MIT | `Mesh.Optimize`, `OptimizeIndexBuffers`, `OptimizeReorderVertexBuffer` | [PRD-008](docs/PRDs/PRD-008-mesh.md) | In work |
