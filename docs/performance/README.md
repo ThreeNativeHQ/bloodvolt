@@ -1,0 +1,52 @@
+# Speed gate
+
+Unity numbers that the other PRDs compare with. `tools/speed-gate unity --all` measures them, `tools/speed-gate --table` writes this file.
+
+## Machine and settings
+
+- AMD Ryzen 9 5900X 12-Core Processor, 24 threads, NVIDIA GeForce RTX 2080 Vulkan, Linux 7.3.8-1-cachyos.
+- Unity 6000.7.0f1. Release build, Vulkan, Linear color space, 1280×720 window, no vsync, no frame limit, X11.
+- Quality: forward rendering, 4x MSAA, one sun, four shadow cascades of 2048 to 160 m, multithreaded rendering, GPU skinning.
+- **The desktop release player is Mono**: this Editor has no Linux IL2CPP module for it. The headless server player has IL2CPP,
+  so its column is the number for a gate that says IL2CPP. It draws nothing, so it has no render or GPU time.
+- `-batchmode -nographics` for the headless player. Warm-up 3 s, then 5 s (the boxes: 500 fixed steps).
+- **Each player runs on the threads 0-5,12-17 (`taskset`), one L3 cache group.** Compare on the same set.
+- Cases: `rivals/unity/Assets/Runtime/Cases.cs`. Characters are an FBX with a generic avatar and no Transform for each bone.
+- Stress scene: `Stress.cs`. Trees and rocks are `Graphics.RenderMeshInstanced` in 45 m cells (the fastest of four ways measured), the town is static batched.
+  Its picture beside the ThreeBlood one: [stress-compare.png](stress-compare.png), from `tools/speed-gate unity stress --picture`.
+- A run counts when the load was under 8 before it and, for the player that draws, the GPU under 15% used. Three runs must be at most 5% apart.
+
+## Gate numbers
+
+p50 / p95 in ms. `script` is the time of the work that the case names, `main` the main thread of the frame.
+A valid case has 3 quiet runs at most 5% apart and shows their median. A case marked **not valid** shows its
+fastest quiet run, because other load only makes a run slower: read it as provisional.
+`tools/speed-gate unity --all` measures only what is missing.
+
+| Case | What it does | Compare | Mono player | IL2CPP headless | Runs apart |
+|---|---|---|---|---|---|
+| `empty` | Camera only, the baseline | main | 0.084 / 0.119 | – | player: **not valid**, 2 quiet runs of 3 |
+| `transforms1` | 10,000 transforms at depth 1: set every localPosition, then read every position | script | 0.331 / 0.437 | 0.170 / 0.182 | player: **not valid**, 2 quiet runs of 3, server: **not valid**, 11.6% apart |
+| `transforms8` | 10,000 transforms in chains of 8: set every localPosition, then read every position | script | 0.478 / 0.623 | 0.324 / 0.336 | player: **not valid**, 2 quiet runs of 3, server: **not valid**, 5.5% apart |
+| `updates` | 10,000 scripts with `Update` | main | 1.035 / 1.345 | 0.380 / 0.415 | player: **not valid**, 2 quiet runs of 3, server: **not valid**, 13.0% apart |
+| `boxes` | 1,000 falling boxes, one `Physics.Simulate(0.02f)`, steps 1 to 500 | script | 0.985 / 1.312 | 0.933 / 1.220 | player: **not valid**, 2 quiet runs of 3, server: **not valid**, 5.6% apart |
+| `cubes` | 10,000 moving cubes, one instanced material | main | 2.489 / 2.693 | – | player: **not valid**, 2 quiet runs of 3 |
+| `characters` | 120 animated characters | main | 0.554 / 1.442 | – | player: **not valid**, 2 quiet runs of 3 |
+| `particles` | 100,000 particles, 5 modules | main | 4.814 / 5.940 | – | player: **not valid**, 2 quiet runs of 3 |
+| `agents` | 300 agents on a navigation mesh with 100 obstacles | main | 0.907 / 1.065 | 0.663 / 0.720 | player: **not valid**, 2 quiet runs of 3, server: **not valid**, 8.0% apart |
+| `stress` | The stress scene, orbit camera | frame | 2.050 / 2.313 | – | player: **not valid**, 1 quiet runs of 3 |
+
+## Frame detail of the release player
+
+| Case | FPS | Frame | Script | Main thread | Render thread | GPU | Load |
+|---|---|---|---|---|---|---|---|
+| `empty` | 6301 | 0.152 / 0.210 | – | 0.084 / 0.119 | 0.037 / 0.060 | 0.086 / 0.088 | 4.8–7.8 |
+| `transforms1` | 2131 | 0.434 / 0.587 | 0.331 / 0.437 | 0.413 / 0.550 | 0.041 / 0.062 | 0.136 / 0.143 | 3.7–7.7 |
+| `transforms8` | 1653 | 0.572 / 0.760 | 0.478 / 0.623 | 0.552 / 0.735 | 0.041 / 0.062 | 0.153 / 0.159 | 3.4–7.2 |
+| `updates` | 897 | 1.058 / 1.372 | – | 1.035 / 1.345 | 0.043 / 0.064 | 0.198 / 0.514 | 3.5–8.1 |
+| `boxes` | 780 | 1.327 / 1.647 | 0.985 / 1.312 | 1.306 / 1.631 | 0.077 / 0.114 | 0.140 / 0.166 | 6.8–8.0 |
+| `cubes` | 361 | 2.745 / 3.046 | 0.711 / 0.777 | 2.489 / 2.693 | 0.189 / 0.479 | 0.597 / 1.478 | 6.5–8.7 |
+| `characters` | 1392 | 0.685 / 0.895 | – | 0.554 / 1.442 | 0.059 / 0.151 | 0.649 / 0.687 | 7.0–8.4 |
+| `particles` | 100 | 10.081 / 11.875 | – | 4.814 / 5.940 | 3.583 / 4.304 | 3.539 / 4.490 | 6.5–8.9 |
+| `agents` | 1052 | 0.925 / 1.147 | 0.035 / 0.052 | 0.907 / 1.065 | 0.068 / 0.103 | 0.263 / 0.286 | 5.4–7.4 |
+| `stress` | 478 | 2.050 / 2.313 | 0.126 / 0.295 | 1.121 / 1.523 | 1.101 / 1.342 | 2.032 / 2.267 | 5.0–8.0 |

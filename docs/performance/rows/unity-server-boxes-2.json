@@ -1,0 +1,36 @@
+{
+ "case": "boxes",
+ "frames": 500,
+ "fps": 1026.35,
+ "frame": {
+  "p50": 0.9564,
+  "p95": 1.243
+ },
+ "script": {
+  "p50": 0.9334,
+  "p95": 1.2195
+ },
+ "main": {
+  "p50": 0.953,
+  "p95": 1.2437
+ },
+ "render": null,
+ "gpu": null,
+ "unity": "6000.7.0f1",
+ "backend": "IL2CPP",
+ "graphics": "Null Device Null",
+ "screen": "640x480",
+ "built": {
+  "bodies": 1000,
+  "top": 9.51
+ },
+ "cpus": "0-5,12-17",
+ "player": "server",
+ "run": 2,
+ "date": "2026-12-29 10:39",
+ "load": [
+  3.61,
+  3.48
+ ],
+ "busy": false
+}

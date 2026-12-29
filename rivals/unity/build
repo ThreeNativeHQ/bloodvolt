@@ -1,0 +1,39 @@
+#!/bin/sh
+# rivals/unity/build <out folder> [-speedServer]   Makes the Unity project and builds its Linux release player.
+set -eu
+root=$(cd "$(dirname "$0")/../.." && pwd)
+unity=${UNITY:-"$HOME/Unity/Hub/Editor/6000.7.0f1/Editor"}/Unity
+[ -x "$unity" ] || { echo "No Unity Editor at $unity. Set UNITY to its Editor folder." >&2; exit 2; }
+mkdir -p "$1"
+out=$(cd "$1" && pwd)
+shift
+project=$root/dist-speed/project
+mkdir -p "$project/Assets/Resources" "$project/Packages" "$project/ProjectSettings"
+exec 9> "$project/build.lock"
+flock 9
+cp "$root/rivals/unity/Packages/manifest.json" "$project/Packages/manifest.json"
+echo 'm_EditorVersion: 6000.7.0f1' > "$project/ProjectSettings/ProjectVersion.txt"
+rsync -a --delete "$root/rivals/unity/Assets/Runtime" "$root/rivals/unity/Assets/Editor" "$project/Assets/"
+assets=$root/.tools/threeblood/examples/stress/assets
+cp "$assets/meshes.glb" "$project/Assets/Resources/"
+fbx=$project/Assets/Resources/mannequin.fbx
+if [ ! -f "$fbx" ] || [ "$root/rivals/unity/fbx.py" -nt "$fbx" ] || [ "$assets/mannequin.glb" -nt "$fbx" ]; then
+    "${BLENDER:-blender}" -b --python-exit-code 1 --python "$root/rivals/unity/fbx.py" -- "$assets/mannequin.glb" "$fbx" > "$out/blender.log"
+fi
+log=$out/build.log
+# Unity's clang for IL2CPP asks for libncurses.so.6, and its linker for libxml2.so.2. A distribution with newer
+# names gets a local link for the first and uses its own ld.lld for the second.
+if ! ldconfig -p | grep -q 'libncurses\.so\.6 ' && [ -e /usr/lib/libncursesw.so.6 ]; then
+    mkdir -p "$root/dist-speed/lib"
+    ln -sf /usr/lib/libncursesw.so.6 "$root/dist-speed/lib/libncurses.so.6"
+    export LD_LIBRARY_PATH="$root/dist-speed/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+if ! ldconfig -p | grep -q 'libxml2\.so\.2 ' && command -v ld.lld > /dev/null; then
+    SPEED_LINKER=$(command -v ld.lld)
+    export SPEED_LINKER
+fi
+status=0
+nice -n 15 timeout "${BUILD_TIMEOUT:-1200}" "$unity" -batchmode -quit -projectPath "$project" -buildTarget Linux64 -logFile "$log" \
+    -executeMethod Build.Player -out "$out" "$@" 9>&- || status=$?
+grep -E "error CS|^Build |Exception" "$log" | sort -u | head -30 >&2 || true
+exit "$status"

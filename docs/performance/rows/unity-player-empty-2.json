@@ -1,0 +1,36 @@
+{
+ "case": "empty",
+ "frames": 30177,
+ "fps": 6035.27,
+ "frame": {
+  "p50": 0.1525,
+  "p95": 0.2214
+ },
+ "script": null,
+ "main": {
+  "p50": 0.0836,
+  "p95": 0.1188
+ },
+ "render": {
+  "p50": 0.0375,
+  "p95": 0.06
+ },
+ "gpu": {
+  "p50": 0.0865,
+  "p95": 0.0886
+ },
+ "unity": "6000.7.0f1",
+ "backend": "Mono",
+ "graphics": "NVIDIA GeForce RTX 2080 Vulkan",
+ "screen": "1280x720",
+ "built": {},
+ "cpus": "0-5,12-17",
+ "player": "player",
+ "run": 2,
+ "date": "2026-12-29 10:47",
+ "load": [
+  6.88,
+  7.84
+ ],
+ "busy": false
+}

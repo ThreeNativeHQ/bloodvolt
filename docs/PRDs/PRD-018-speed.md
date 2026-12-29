@@ -1,6 +1,6 @@
 # PRD-018 — Speed gate against the Unity release player
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Priority:** P0 — Performance is half of the goal.
 **Complexity:** 6 (MEDIUM)
 **Owner:** João
@@ -22,31 +22,38 @@ ThreeBlood has a stress scene and a gate tool (`tools/stress-gate.py`) with a qu
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] One command builds the release player and runs each micro case. Three runs differ by at most 5% on a quiet machine. — proof: `tools/speed-gate unity --all` — Evidence: open.
-- [ ] AC-2 [local] `docs/performance/README.md` has a table with the Unity numbers of each case, the settings, the machine and the load. — proof: `tools/speed-gate --table` — Evidence: open.
-- [ ] AC-3 [local] The Unity stress scene matches the ThreeBlood stress picture in content: same objects, camera path and shadow setup. — proof: `tools/speed-gate unity stress --picture` — Evidence: open.
-- [ ] AC-4 [local] The Blood stress scene has more frames per second than the Unity release player at 1280×720, three valid runs each. — proof: `tools/speed-gate --round` — Evidence: open.
-- [ ] AC-5 [local] 10,000 moving transforms take at most half the time of the Unity IL2CPP player at depth 1 and 8. On 2026-12-29 this engine took 0.136 and 0.210 ms in Wasm, Unity IL2CPP 0.174 and 0.320 ms, Unity Mono 0.347 and 0.490 ms. PRD-003 and PRD-020 passed against Mono only. — proof: `tools/speed-gate --round transforms` — Evidence: open.
+- [ ] AC-1 [local] One command builds the release player and runs each micro case. Three runs differ by at most 5% on a quiet machine. — proof: `tools/speed-gate unity --all` — Evidence: open. One `tools/speed-gate unity --all` built both players and ran the cases on 2026-12-29, and it now measures only what is missing. No case has a valid set yet: the headless sets are 5.5% to 13.0% apart (`transforms1` 11.6%, `transforms8` 5.5%, `updates` 13.0%, `boxes` 5.6%, `agents` 8.0%), and the rendered cases have at most 2 quiet runs. Reason: other lanes loaded the desktop (load 5 to 88). Finish with that command on a quiet PC.
+- [ ] AC-2 [local] `docs/performance/README.md` has a table with the Unity numbers of each case, the settings, the machine and the load. — proof: `tools/speed-gate --table` — Evidence: open. [The table](../performance/README.md) has all 9 micro cases, the baseline and the stress scene with settings, machine and load. Each number is marked **not valid** until AC-1 passes.
+- [x] AC-3 [local] The Unity stress scene matches the ThreeBlood stress picture in content: same objects, camera path and shadow setup. — proof: `tools/speed-gate unity stress --picture` — Evidence: 2026-12-29, built 4,000 trees, 6,000 rocks, 120 houses, 600 props and 120 walkers with the random state 1380539740 of the source scene. At t = 10 s the orbit picture has 99.0% of its pixels within 32 levels of ThreeBlood (87.4% within 8), the close picture 99.2% (82.2% within 8). [Side by side](../performance/stress-compare.png): the light models differ, the objects, places, poses and shadows do not.
+- [ ] AC-4 [local] The Blood stress scene has more frames per second than the Unity release player at 1280×720, three valid runs each. — proof: `tools/speed-gate --round` — Evidence: open, waits for PRD-011 (Phase 3). The Unity side has one quiet run of the stress scene: 478 FPS, frame p50 2.050 ms, p95 2.313 ms.
+- [ ] AC-5 [local] 10,000 moving transforms take at most half the time of the Unity IL2CPP player at depth 1 and 8. On 2026-12-29 this engine took 0.136 and 0.210 ms in Wasm, Unity IL2CPP 0.174 and 0.320 ms, Unity Mono 0.347 and 0.490 ms. PRD-003 and PRD-020 passed against Mono only. — proof: `tools/speed-gate --round transforms` — Evidence: open (Phase 3, `tools/speed-gate --round` does not exist yet). Unity IL2CPP, fastest of the quiet runs: 0.170 ms at depth 1 and 0.324 ms at depth 8. The limit is half: 0.085 and 0.162 ms. The engine numbers above, 0.136 and 0.210 ms, do not meet it.
 
 ## Decisions
 
 - 2026-12-29 (coordinator): This PRD has no API members, so it has no work list.
+- 2026-12-29: The desktop release player is Mono. The Editor on this machine has no Linux IL2CPP module for it (`Variations/linux64_player_nondevelopment_il2cpp` is absent), and this lane does not change the shared Editor.
+- 2026-12-29: The headless server player has IL2CPP, so each case without a picture also runs there. That column is the number for a gate that says IL2CPP (PRD-004). The build step links `libncurses.so.6` in `dist-speed/` and passes the system `ld.lld` when the distribution has no `libxml2.so.2`.
+- 2026-12-29: The measure tool is `tools/speed-gate`. A run counts when the load was under 8 before it and the GPU under 15% used. Each case runs three times.
+- 2026-12-29: The walking mannequin goes into Unity as FBX (`rivals/unity/fbx.py`, Blender at build time). Unity cannot drop the bone Transforms of a mesh that the glTF importer made, and a crowd that keeps them is not the best Unity can do.
+- 2026-12-29: Each player runs on the threads of one L3 cache group (`taskset`). Without it, the headless `boxes` p50 moved between 1.06 and 1.41 ms from run to run; with it, 0.93 to 0.98 ms. It also makes the Unity number faster, so the gates of the other PRDs get stricter.
+- 2026-12-29 (coordinator): The lane finishes without a quiet PC. Valid sets come later from the same command.
+- 2026-12-29: A micro case is defined in `rivals/unity/Assets/Runtime/Cases.cs`. A Blood test that compares with a number builds the same scene and does the same work.
 
 ## Execution Phases
 
 #### Phase 1: Unity player and micro cases
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Implementation:** Build command, measuring script and the micro cases.
 
 - [ ] The table has all micro cases — covers AC-1, AC-2.
 
 #### Phase 2: Stress scene in Unity
 
-**Status:** NOT STARTED
+**Status:** DONE
 **Implementation:** Scene, camera path and picture.
 
-- [ ] The picture has the same content — covers AC-3.
+- [x] The picture has the same content — covers AC-3.
 
 #### Phase 3: The round
 

@@ -1,0 +1,37 @@
+{
+ "case": "transforms8",
+ "frames": 14225,
+ "fps": 2844.84,
+ "frame": {
+  "p50": 0.3502,
+  "p95": 0.3614
+ },
+ "script": {
+  "p50": 0.3421,
+  "p95": 0.3517
+ },
+ "main": {
+  "p50": 0.35,
+  "p95": 0.3618
+ },
+ "render": null,
+ "gpu": null,
+ "unity": "6000.7.0f1",
+ "backend": "IL2CPP",
+ "graphics": "Null Device Null",
+ "screen": "640x480",
+ "built": {
+  "transforms": 10000,
+  "depth": 8,
+  "sum": 1
+ },
+ "cpus": "0-5,12-17",
+ "player": "server",
+ "run": 1,
+ "date": "2026-12-29 10:14",
+ "load": [
+  7.85,
+  7.19
+ ],
+ "busy": false
+}

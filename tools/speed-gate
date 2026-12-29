@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""The speed gate against the Unity release player.
+
+    tools/speed-gate unity --all              builds the release players and measures what is missing: each case
+                                              needs 3 quiet runs at most 5% apart. Run it again to finish.
+    tools/speed-gate unity <case> [...]       the same for some cases
+        --runs N      number of runs (3). To measure a case again, delete its rows.
+        --no-build    use the players that are built
+        --now         do not wait for a quiet machine: each row is marked busy and does not count
+    tools/speed-gate unity stress --picture   draws the Unity stress scene at t = 10 s beside the ThreeBlood one
+    tools/speed-gate --table                  writes docs/performance/README.md from the rows
+    tools/speed-gate check                    tests the rows: 3 quiet runs for each case, at most 5% apart
+
+A row is docs/performance/rows/unity-<player>-<case>-<run>.json.
+"""
+import contextlib, fcntl, glob, json, os, platform, re, subprocess, sys, tempfile, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROWS = os.path.join(ROOT, "docs/performance/rows")
+BUILD = os.path.join(ROOT, "dist-speed")
+LOCK = "/tmp/threeblood-gpu.lock"
+# name: (what it is, the number that the gate of another PRD compares, the players that run it)
+CASES = {
+    "empty": ("Camera only, the baseline", "main", ("player",)),
+    "transforms1": ("10,000 transforms at depth 1: set every localPosition, then read every position", "script", ("player", "server")),
+    "transforms8": ("10,000 transforms in chains of 8: set every localPosition, then read every position", "script", ("player", "server")),
+    "updates": ("10,000 scripts with `Update`", "main", ("player", "server")),
+    "boxes": ("1,000 falling boxes, one `Physics.Simulate(0.02f)`, steps 1 to 500", "script", ("player", "server")),
+    "cubes": ("10,000 moving cubes, one instanced material", "main", ("player",)),
+    "characters": ("120 animated characters", "main", ("player",)),
+    "particles": ("100,000 particles, 5 modules", "main", ("player",)),
+    "agents": ("300 agents on a navigation mesh with 100 obstacles", "main", ("player", "server")),
+    "stress": ("The stress scene, orbit camera", "frame", ("player",)),
+}
+GOLDEN = os.path.join(ROOT, ".tools/threeblood/test/stress/golden")
+BUILT = {"trees": 4000, "rocks": 6000, "houses": 120, "props": 600, "crowd": 120, "randomState": 1380539740}
+PLAYERS = {"player": "Release player", "server": "Headless release player"}
+QUIET_LOAD, QUIET_GPU, SPREAD = 8.0, 15, 0.05
+
+
+def one_cache():
+    """The threads that share the L3 cache of the first core. A process that moves between two such groups
+    has frame times that change by 30% from run to run. Another engine that compares with a row runs on the same set."""
+    path = "/sys/devices/system/cpu/cpu0/cache/index3/shared_cpu_list"
+    return open(path).read().strip() if os.path.exists(path) else None
+
+
+CPUS = one_cache()
+
+
+def load1():
+    return float(open("/proc/loadavg").read().split()[0])
+
+
+def gpu_use():
+    return int(subprocess.check_output(["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"], text=True).split()[0])
+
+
+def calm_now(player):
+    """The load is low and, for the player that draws, the GPU is free. The headless player never uses the GPU."""
+    return load1() < QUIET_LOAD and (player == "server" or gpu_use() < QUIET_GPU)
+
+
+def quiet(player):
+    """Waits for a quiet machine, at most `SPEED_WAIT` seconds. False when it stayed busy."""
+    end = time.monotonic() + float(os.environ.get("SPEED_WAIT", "900"))
+    calm = 0
+    while True:
+        calm = calm + 1 if calm_now(player) else 0
+        if calm >= 5:
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(1)
+
+
+@contextlib.contextmanager
+def gpu_lock(shared=False):
+    """The lock of tools/gpu-lock: a speed run holds the gate while it waits and runs, so later picture runs
+    line up behind it. A picture run gives the gate back as soon as it has its shared lock."""
+    with open(LOCK.removesuffix(".lock") + ".gate", "a") as gate, open(LOCK, "a") as lock:
+        fcntl.flock(gate, fcntl.LOCK_EX)
+        fcntl.flock(lock, fcntl.LOCK_SH if shared else fcntl.LOCK_EX)
+        if shared:
+            fcntl.flock(gate, fcntl.LOCK_UN)
+        yield
+
+
+def build(players):
+    for player in players:
+        out = os.path.join(BUILD, player)
+        subprocess.run([os.path.join(ROOT, "rivals/unity/build"), out, *(["-speedServer"] if player == "server" else [])], check=True)
+
+
+def launch(player, name, extra):
+    """One process of the player. Gives its JSON and the other load of the machine while it ran."""
+    binary = os.path.join(BUILD, player, "Speed.x86_64")
+    if not os.path.exists(binary):
+        raise SystemExit(f"speed-gate: {binary} is missing, build it first")
+    with tempfile.TemporaryDirectory() as folder:
+        out, log = os.path.join(folder, "row.json"), os.path.join(folder, "player.log")
+        args = ["taskset", "-c", CPUS] if CPUS else []
+        args += [binary, "-seconds", "5", "-case", name, "-out", out, "-logFile", log, *extra]
+        if player == "server":
+            args += ["-batchmode", "-nographics"]
+        elif "-picture" in extra:
+            args += ["-batchmode"]
+        else:
+            args += ["-screen-width", "1280", "-screen-height", "720", "-screen-fullscreen", "0"]
+        # An empty WAYLAND_DISPLAY puts every arm on X11, so the compositor path is the same.
+        done = subprocess.run(args, env={**os.environ, "WAYLAND_DISPLAY": ""}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=110)
+        if done.returncode or not os.path.exists(out):
+            text = open(log).read() if os.path.exists(log) else ""
+            raise SystemExit(f"speed-gate: {name} failed with exit {done.returncode}\n" + text[-3000:])
+        text = open(log).read()
+        errors = [line for line in text.splitlines() if re.search(r"^\w*Exception\b|Exception:", line)]
+        if errors:
+            raise SystemExit(f"speed-gate: {name} logged {errors[0]}")
+        return json.load(open(out))
+
+
+def measure(todo, now):
+    os.makedirs(ROWS, exist_ok=True)
+    skipped = []
+    for player, run, name in todo:
+        # A busy machine gives no number, and the player would open its window over the other work.
+        row, launches = None, 0
+        while launches < 3 and (now or quiet(player)):
+            with gpu_lock():
+                before = load1()
+                # Another job may have held the lock and loaded the machine since it was quiet.
+                if not now and not calm_now(player):
+                    continue
+                row = launch(player, name, [])
+                after = load1()
+            launches += 1
+            # The player adds to the load itself: a run with less than 4 threads of its own stays under the limit.
+            busy = now or after >= QUIET_LOAD + 4
+            if not busy:
+                break
+        if row is None:
+            skipped.append(f"{name} {player} run {run}")
+            print(f"{name:12} {player:6} run {run}: skipped, the machine stayed busy", flush=True)
+            continue
+        row.update(cpus=CPUS, player=player, run=run, date=time.strftime("%Y-%m-%d %H:%M"), load=[before, after], busy=busy)
+        with open(os.path.join(ROWS, f"unity-{player}-{name}-{run}.json"), "w") as handle:
+            json.dump(row, handle, indent=1)
+        key = row[CASES[name][1]]
+        print(f"{name:12} {player:6} run {run}: {CASES[name][1]} p50 {key and key['p50']} ms, load {before}->{after}{', BUSY' if busy else ''}", flush=True)
+    return skipped
+
+
+def picture():
+    """The stress scene at t = 10 s beside the ThreeBlood picture of the same scene, orbit and close view."""
+    import numpy as np
+    from PIL import Image
+    pairs = []
+    for view, golden in (("orbit", "crowd-t10.png"), ("close", "close-t10.png")):
+        out = os.path.join(ROOT, "docs/performance", f"stress-unity-{view}.png")
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with gpu_lock(shared=True):
+            row = launch("player", "stress", ["-picture", out, "-time", "10", "-view", view])
+        if row["built"] != BUILT:
+            raise SystemExit(f"speed-gate: the scene has {row['built']}, not {BUILT}")
+        ours = Image.open(out).convert("RGB")
+        theirs = Image.open(os.path.join(GOLDEN, golden)).convert("RGB")
+        apart = np.abs(np.asarray(ours).astype(int) - np.asarray(theirs).astype(int)).max(2)
+        print(f"{view}: {row['built']}; pixels within 8 levels {100 * (apart <= 8).mean():.1f}%, within 32 levels {100 * (apart <= 32).mean():.1f}%")
+        pairs.append((ours, theirs))
+    sheet = Image.new("RGB", (1280, 360 * len(pairs)))
+    for row, pair in enumerate(pairs):
+        for column, image in enumerate(pair):
+            sheet.paste(image.resize((640, 360), Image.LANCZOS), (640 * column, 360 * row))
+    sheet.save(os.path.join(ROOT, "docs/performance/stress-compare.png"))
+    print("wrote docs/performance/stress-compare.png (Unity left, ThreeBlood right)")
+
+
+def rows(name, player):
+    found = sorted(glob.glob(os.path.join(ROWS, f"unity-{player}-{name}-*.json")))
+    return [json.load(open(path)) for path in found]
+
+
+def median(values):
+    values = sorted(values)
+    return values[len(values) // 2]
+
+
+def spread(values):
+    return (max(values) - min(values)) / median(values)
+
+
+def verdict(found, key):
+    """The spread of the gate number over the quiet runs, and why the runs do not count, if they do not."""
+    good = [r for r in found if not r["busy"] and r[key]]
+    if len(good) < 3:
+        return None, f"{len(good)} quiet runs of 3"
+    apart = spread([r[key]["p50"] for r in good])
+    return apart, None if apart <= SPREAD else f"{100 * apart:.1f}% apart"
+
+
+def plan(names, runs):
+    """The runs that are still to measure, as (player, run, case): no row, a busy row, or all of a case whose
+    quiet runs are more than 5% apart. The headless runs go first: they need no free GPU and open no window."""
+    todo = []
+    for player in ("server", "player"):
+        for run in range(1, runs + 1):
+            for name in names:
+                if player not in CASES[name][2]:
+                    continue
+                found = rows(name, player)
+                apart = verdict(found, CASES[name][1])[0]
+                if run not in [r["run"] for r in found if not r["busy"]] or (apart is not None and apart > SPREAD):
+                    todo.append((player, run, name))
+    return todo
+
+
+def counted(found):
+    """The quiet rows. All rows while there is no quiet one, and the table says how many runs are quiet."""
+    return [r for r in found if not r["busy"]] or found
+
+
+def cell(found, key, valid):
+    """p50 / p95. The median of the runs of a valid case. Else the fastest quiet run: other load only makes
+    a run slower."""
+    values = sorted((r[key] for r in counted(found) if r.get(key)), key=lambda v: v["p50"])
+    if not values:
+        return "–"
+    p50, p95 = (median([v["p50"] for v in values]), median([v["p95"] for v in values])) if valid else (values[0]["p50"], values[0]["p95"])
+    return f"{p50:.3f} / {p95:.3f}"
+
+
+def table():
+    cpu = next(line.split(":", 1)[1].strip() for line in open("/proc/cpuinfo") if line.startswith("model name"))
+    any_row = rows("empty", "player") or rows("transforms1", "player")
+    graphics = any_row[0]["graphics"] if any_row else "no GPU run"
+    out = [
+        "# Speed gate", "",
+        "Unity numbers that the other PRDs compare with. `tools/speed-gate unity --all` measures them, `tools/speed-gate --table` writes this file.", "",
+        "## Machine and settings", "",
+        f"- {cpu}, {os.cpu_count()} threads, {graphics}, {platform.system()} {platform.release()}.",
+        f"- Unity {any_row[0]['unity'] if any_row else '?'}. Release build, Vulkan, Linear color space, 1280×720 window, no vsync, no frame limit, X11.",
+        "- Quality: forward rendering, 4x MSAA, one sun, four shadow cascades of 2048 to 160 m, multithreaded rendering, GPU skinning.",
+        "- **The desktop release player is Mono**: this Editor has no Linux IL2CPP module for it. The headless server player has IL2CPP,",
+        "  so its column is the number for a gate that says IL2CPP. It draws nothing, so it has no render or GPU time.",
+        "- `-batchmode -nographics` for the headless player. Warm-up 3 s, then 5 s (the boxes: 500 fixed steps).",
+        f"- **Each player runs on the threads {CPUS} (`taskset`), one L3 cache group.** Compare on the same set.",
+        "- Cases: `rivals/unity/Assets/Runtime/Cases.cs`. Characters are an FBX with a generic avatar and no Transform for each bone.",
+        "- Stress scene: `Stress.cs`. Trees and rocks are `Graphics.RenderMeshInstanced` in 45 m cells (the fastest of four ways measured), the town is static batched.",
+        "  Its picture beside the ThreeBlood one: [stress-compare.png](stress-compare.png), from `tools/speed-gate unity stress --picture`.",
+        f"- A run counts when the load was under {QUIET_LOAD:.0f} before it and, for the player that draws, the GPU under {QUIET_GPU}% used. Three runs must be at most {100 * SPREAD:.0f}% apart.", "",
+        "## Gate numbers", "",
+        "p50 / p95 in ms. `script` is the time of the work that the case names, `main` the main thread of the frame.",
+        "A valid case has 3 quiet runs at most 5% apart and shows their median. A case marked **not valid** shows its",
+        "fastest quiet run, because other load only makes a run slower: read it as provisional.",
+        "`tools/speed-gate unity --all` measures only what is missing.", "",
+        "| Case | What it does | Compare | Mono player | IL2CPP headless | Runs apart |", "|---|---|---|---|---|---|",
+    ]
+    detail = ["", "## Frame detail of the release player", "", "| Case | FPS | Frame | Script | Main thread | Render thread | GPU | Load |", "|---|---|---|---|---|---|---|---|"]
+    for name, (what, key, players) in CASES.items():
+        values, status = [], []
+        for player in ("player", "server"):
+            found = rows(name, player) if player in players else []
+            values.append(cell(found, key, verdict(found, key)[1] is None))
+            if found:
+                apart, why = verdict(found, key)
+                status.append(f"{player}: **not valid**, {why}" if why else f"{player}: 3 runs, {100 * apart:.1f}%")
+        out.append(f"| `{name}` | {what} | {key} | {values[0]} | {values[1]} | {', '.join(status) or 'not run'} |")
+        valid = verdict(rows(name, "player"), key)[1] is None
+        found = counted(rows(name, "player"))
+        if found:
+            loads = [x for r in found for x in r["load"]]
+            detail.append(f"| `{name}` | {(median if valid else max)([r['fps'] for r in found]):.0f} | {cell(found, 'frame', valid)} | {cell(found, 'script', valid)} | {cell(found, 'main', valid)} | "
+                          f"{cell(found, 'render', valid)} | {cell(found, 'gpu', valid)} | {min(loads):.1f}–{max(loads):.1f} |")
+    os.makedirs(os.path.dirname(ROWS), exist_ok=True)
+    with open(os.path.join(os.path.dirname(ROWS), "README.md"), "w") as handle:
+        handle.write("\n".join(out + detail) + "\n")
+    print("wrote docs/performance/README.md")
+
+
+def check():
+    bad = []
+    for name, (_, key, players) in CASES.items():
+        for player in players:
+            why = verdict(rows(name, player), key)[1]
+            if why:
+                bad.append(f"{name} {player}: {why}")
+    readme = os.path.join(os.path.dirname(ROWS), "README.md")
+    text = open(readme).read() if os.path.exists(readme) else ""
+    bad += [f"{name}: not in the table" for name in CASES if f"| `{name}` |" not in text]
+    print("\n".join(bad) or f"speed-gate: {len(CASES)} cases, 3 quiet runs each, at most {100 * SPREAD:.0f}% apart")
+    return 1 if bad else 0
+
+
+def main(argv):
+    if argv == ["--table"]:
+        return table()
+    if argv == ["check"]:
+        return check()
+    if argv[:1] != ["unity"]:
+        print(__doc__)
+        return 2
+    argv = argv[1:]
+    runs = 3
+    if "--runs" in argv:
+        at = argv.index("--runs")
+        runs = int(argv[at + 1])
+        del argv[at:at + 2]
+    if "--picture" in argv:
+        if "--no-build" not in argv:
+            build(["player"])
+        return picture()
+    names = list(CASES) if "--all" in argv else [a for a in argv if not a.startswith("--")]
+    unknown = [n for n in names if n not in CASES]
+    if not names or unknown:
+        raise SystemExit(f"speed-gate: cases are {', '.join(CASES)}; unknown: {unknown}")
+    todo = plan(names, runs)
+    print(f"speed-gate: {len(todo)} runs to measure", flush=True)
+    if todo and "--no-build" not in argv:
+        build(sorted({player for player, _, _ in todo}))
+    skipped = measure(todo, "--now" in argv)
+    table()
+    return 1 if skipped else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
