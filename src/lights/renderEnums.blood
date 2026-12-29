@@ -1,0 +1,62 @@
+namespace UnityEngine.Rendering
+
+pub struct AmbientMode {}
+pub const AmbientMode.Custom:i32= 4
+pub const AmbientMode.Flat:i32= 3
+pub const AmbientMode.Skybox:i32= 0
+pub const AmbientMode.Trilight:i32= 1
+
+pub struct DefaultReflectionMode {}
+pub const DefaultReflectionMode.Custom:i32= 1
+pub const DefaultReflectionMode.Skybox:i32= 0
+
+pub struct LightProbeUsage {}
+pub const LightProbeUsage.BlendProbes:i32= 1
+pub const LightProbeUsage.CustomProvided:i32= 4
+pub const LightProbeUsage.Off:i32= 0
+pub const LightProbeUsage.UseProxyVolume:i32= 2
+
+pub struct LightShadowResolution {}
+pub const LightShadowResolution.FromQualitySettings:i32= -1
+pub const LightShadowResolution.High:i32= 2
+pub const LightShadowResolution.Low:i32= 0
+pub const LightShadowResolution.Medium:i32= 1
+pub const LightShadowResolution.VeryHigh:i32= 3
+
+pub struct ReflectionProbeClearFlags {}
+pub const ReflectionProbeClearFlags.Skybox:i32= 1
+pub const ReflectionProbeClearFlags.SolidColor:i32= 2
+
+pub struct ReflectionProbeMode {}
+pub const ReflectionProbeMode.Baked:i32= 0
+pub const ReflectionProbeMode.Custom:i32= 2
+pub const ReflectionProbeMode.Realtime:i32= 1
+
+pub struct ReflectionProbeRefreshMode {}
+pub const ReflectionProbeRefreshMode.EveryFrame:i32= 1
+pub const ReflectionProbeRefreshMode.OnAwake:i32= 0
+pub const ReflectionProbeRefreshMode.ViaScripting:i32= 2
+
+pub struct ReflectionProbeTimeSlicingMode {}
+pub const ReflectionProbeTimeSlicingMode.AllFacesAtOnce:i32= 0
+pub const ReflectionProbeTimeSlicingMode.IndividualFaces:i32= 1
+pub const ReflectionProbeTimeSlicingMode.NoTimeSlicing:i32= 2
+
+pub struct ReflectionProbeUsage {}
+pub const ReflectionProbeUsage.BlendProbes:i32= 1
+pub const ReflectionProbeUsage.BlendProbesAndSkybox:i32= 2
+pub const ReflectionProbeUsage.Off:i32= 0
+pub const ReflectionProbeUsage.Simple:i32= 3
+
+pub struct ShadowCastingMode {}
+pub const ShadowCastingMode.Off:i32= 0
+pub const ShadowCastingMode.On:i32= 1
+pub const ShadowCastingMode.ShadowsOnly:i32= 3
+pub const ShadowCastingMode.TwoSided:i32= 2
+
+pub struct LightUnit {}
+pub const LightUnit.Candela:i32=1
+pub const LightUnit.Ev100:i32=4
+pub const LightUnit.Lumen:i32=0
+pub const LightUnit.Lux:i32=2
+pub const LightUnit.Nits:i32=3

@@ -162,11 +162,14 @@ pub fn GameObject.new(name:str="New Game Object") -> GameObject {
 pub fn GameObject.AddComponent(g:GameObject,componentType:u64) -> Component {
     assert componentType>1
     if componentType==36 || componentType==72 { let _=renderState() }
+    if componentType==67 || componentType==82 || componentType==88 { let _=lightState() }
     let part=world().edit { w =>
         let i=checked(w,g.id)
         Component { id:allocate(mut w,componentType,g.id) }
     }
     physicsAttach(part,componentType)
+    if componentType==67 { Light { id:part.id }.Reset() }
+    if componentType==82 { lightProbeAdded(part.id) }
     if componentType==36 { std.web.store<RenderCamera>(componentData(part),RenderCamera {}) }
     part
 }
@@ -238,6 +241,7 @@ pub fn GameObject.setTag(g:GameObject,value:str) { world().edit { w => let i=che
 pub fn GameObject.CompareTag(g:GameObject,tag:str) -> bool { g.tag()==tag }
 pub fn GameObject.layer(g:GameObject) -> i32 { world().edit { w => w.slots[checked(w,g.id)].layer } }
 pub fn GameObject.setLayer(g:GameObject,value:i32) {
+    if stateRoot(7)!=0 { lightState().edit { s => if s.masked { s.rebuild=true } } }
     assert value>=0 && value<32
     world().edit { w =>
         let i=checked(w,g.id)
@@ -314,6 +318,7 @@ fn destroy(mut w:World,id:u64,withOwner:bool=false) {
     if !valid(w,id) { return }
     let i=idx(id)
     let k=w.slots[i].kind
+    if k==82 { lightProbeRemoved(id) }
     let at=location(translations(),id)
     if k==0 {
         for j:u64 in 0..w.slots[i].children.len() { let child=w.slots[i].children[j]; destroy(mut w,child,true) }

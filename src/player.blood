@@ -20,6 +20,7 @@ pub fn Player.frame(mut player: Player, time: f64) {
     scriptFrame(dt.to_f32())
     updateTransforms()
     renderQueues()
+    lightFrame(mut player)
     if componentCount(36)==0 { player.renderer.render(player.scene,player.camera) }
     player.cameras.clear()
     for i:u64 in 0..componentCount(36) {

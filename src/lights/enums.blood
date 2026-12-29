@@ -1,0 +1,59 @@
+namespace UnityEngine
+
+pub struct FogMode {}
+pub const FogMode.Exponential:i32= 2
+pub const FogMode.ExponentialSquared:i32= 3
+pub const FogMode.Linear:i32= 1
+
+pub struct LightRenderMode {}
+pub const LightRenderMode.Auto:i32= 0
+pub const LightRenderMode.ForcePixel:i32= 1
+pub const LightRenderMode.ForceVertex:i32= 2
+
+pub struct LightShadowCasterMode {}
+pub const LightShadowCasterMode.Default:i32= 0
+pub const LightShadowCasterMode.DistanceShadowMask:i32= 2
+pub const LightShadowCasterMode.ShadowMask:i32= 1
+
+pub struct LightShadows {}
+pub const LightShadows.Hard:i32= 1
+pub const LightShadows.None:i32= 0
+pub const LightShadows.Soft:i32= 2
+
+pub struct LightType {}
+pub const LightType.Box:i32= 6
+pub const LightType.Directional:i32= 1
+pub const LightType.Disc:i32= 4
+pub const LightType.Point:i32= 2
+pub const LightType.Pyramid:i32= 5
+pub const LightType.Rectangle:i32= 3
+pub const LightType.Spot:i32= 0
+pub const LightType.Tube:i32= 7
+
+pub struct ReflectionProbe_ReflectionProbeEvent {}
+pub const ReflectionProbe_ReflectionProbeEvent.ReflectionProbeAdded:i32= 0
+pub const ReflectionProbe_ReflectionProbeEvent.ReflectionProbeRemoved:i32= 1
+
+pub struct ShadowmaskMode {}
+pub const ShadowmaskMode.DistanceShadowmask:i32= 1
+pub const ShadowmaskMode.Shadowmask:i32= 0
+
+pub struct ShadowObjectsFilter {}
+pub const ShadowObjectsFilter.AllObjects:i32= 0
+pub const ShadowObjectsFilter.DynamicOnly:i32= 1
+pub const ShadowObjectsFilter.StaticOnly:i32= 2
+
+pub struct ShadowProjection {}
+pub const ShadowProjection.CloseFit:i32= 0
+pub const ShadowProjection.StableFit:i32= 1
+
+pub struct ShadowQuality {}
+pub const ShadowQuality.All:i32= 2
+pub const ShadowQuality.Disable:i32= 0
+pub const ShadowQuality.HardOnly:i32= 1
+
+pub struct ShadowResolution {}
+pub const ShadowResolution.High:i32= 2
+pub const ShadowResolution.Low:i32= 0
+pub const ShadowResolution.Medium:i32= 1
+pub const ShadowResolution.VeryHigh:i32= 3

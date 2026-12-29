@@ -25,16 +25,83 @@ fn renderDirect(n:tsl.Node,v:tsl.Node,l:tsl.Node,base:tsl.Node,metal:tsl.Node,p:
     let fresnel=f0.add(f0.oneMinus().mul(renderFifth(lh.oneMinus())))
     diffuse.add(fresnel.mul(spec)).mul(nl)
 }
-fn renderStandard(light:three.Object3D,mode:i32) -> tsl.Node {
+// The point lookup starts half a texel into a 1024-entry squared-distance ramp.
+// The built-in spot cookie has a shallow shoulder before its linear edge.
+fn lightTerm(d:LightDraw,n:tsl.Node,v:tsl.Node,coverage:tsl.Node,legacy:bool) -> tsl.Node {
+    let l=tsl.positionView
+    let flux=d.flux
+    if d.kind!=LightType.Directional {
+        let delta=tsl.lightViewPosition(d.node).sub(tsl.positionView)
+        let r=delta.lengthSq().mul(d.scale)
+        let fade=r.oneMinus().div(0.36f64).saturate()
+        flux=flux.mul(fade.div(r.sub(0.00048828125f64).max(0f64).mul(25f64).add(1f64)))
+        l=delta.normalize()
+        if d.kind==LightType.Spot {
+            let axis=l.dot(tsl.lightTargetDirection(d.node)).max(0.00001f64)
+            let radius=axis.pow2().oneMinus().max(0f64).sqrt().div(axis).mul(d.cone)
+            let coarse=radius.mul(-0.17f64).add(1.064f64).min(radius.mul(-3.825f64).add(3.347f64)).saturate()
+            let fine=radius.smoothstep(0.66f64,0.99f64).oneMinus()
+            flux=flux.mul(tsl.mix(fine,coarse,radius.fwidth().mul(32f64).sub(0.4f64).saturate()))
+        }
+    }
+    if d.kind==LightType.Directional { l=tsl.lightTargetDirection(d.node) }
+    if d.id!=0 {
+        let lamp=Light { id:d.id }
+        if lamp.cookie().node is .Some(cookie) {
+            let rel=tsl.positionWorld.sub(tsl.lightPosition(d.node))
+            if d.kind==LightType.Point { flux=flux.mul(tsl.cubeTexture(cookie,rel).w()) }
+            else {
+                let right=lamp.transform().right()
+                let up=lamp.transform().up()
+                let u=rel.dot(lightVector(right.x.to_f64(),right.y.to_f64(),-right.z.to_f64()))
+                let w=rel.dot(lightVector(up.x.to_f64(),up.y.to_f64(),-up.z.to_f64()))
+                let size=lamp.cookieSize2D()
+                let uv=tsl.vec2(u,w).div(tsl.vec2(size.x.to_f64(),tsl.float(size.y.to_f64())))
+                if d.kind==LightType.Spot {
+                    let depth=tsl.positionView.sub(tsl.lightViewPosition(d.node)).dot(tsl.lightTargetDirection(d.node)).negate()
+                    uv=tsl.vec2(u,w).mul(d.cone).div(depth.max(0.00001f64)).mul(0.5f64)
+                }
+                flux=flux.mul(tsl.texture(cookie,uv.add(0.5f64)).w())
+            }
+        }
+    }
+    let base=tsl.materialColor().xyz()
+    if legacy { return base.mul(n.dot(l).saturate()).mul(flux) }
+    renderDirect(n,v,l.normalize(),base,tsl.materialMetalness(),tsl.materialRoughness(),coverage).mul(flux)
+}
+fn lightColor(c:Color) -> tsl.Node { tsl.color(lightRGB(c.linear())) }
+fn lightAmbient(r:RenderSettingsRow,coverage:tsl.Node) -> tsl.Node {
+    let sky=lightColor(r.ambientSkyColor)
+    if r.ambientMode==Rendering.AmbientMode.Custom { sky=lightHarmonics(r.ambientProbe) }
+    else if r.ambientMode!=Rendering.AmbientMode.Flat {
+        let y=tsl.normalWorld.y()
+        let middle=lightColor(r.ambientEquatorColor)
+        let ground=lightColor(r.ambientGroundColor)
+        let equator=middle.mul(0.76f64).add(sky.add(ground).mul(0.12f64))
+        sky=tsl.mix(tsl.mix(equator,sky,y.saturate()),ground,y.negate().saturate())
+        if r.ambientMode==Rendering.AmbientMode.Skybox { sky=sky.mul(r.ambientIntensity.to_f64()) }
+    }
+    sky.mul(tsl.materialColor().xyz()).mul(tsl.materialMetalness().oneMinus()).mul(0.96f64).mul(coverage).add(lightReflection(r))
+}
+fn lightFog(r:RenderSettingsRow,rgb:tsl.Node) -> tsl.Node {
+    if !r.fog { return rgb }
+    let z=tsl.positionView.z().negate()
+    let depth=z.mul(r.fogDensity.to_f64())
+    let keep=if r.fogMode==FogMode.Linear { z.negate().add(r.fogEndDistance.to_f64()).div(Mathf.Max(0.00001,r.fogEndDistance-r.fogStartDistance).to_f64()).saturate() }
+        else if r.fogMode==FogMode.Exponential { depth.negate().exp() } else { depth.pow2().negate().exp() }
+    tsl.mix(lightColor(r.fogColor),rgb,keep)
+}
+fn renderStandard(s:LightState,mode:i32,layer:u32=0xffffffff) -> tsl.Node {
     let v=tsl.positionView.negate().normalize()
-    let l=tsl.lightTargetDirection(light).normalize()
+    let n=tsl.materialNormal().normalize()
     let alpha=tsl.materialOpacity()
     let metal=tsl.materialMetalness()
-    let coverage=if mode==3 { alpha } else { tsl.float(1.0f64) }
-    let direct=renderDirect(tsl.materialNormal().normalize(),v,l,tsl.materialColor().xyz(),metal,tsl.materialRoughness(),coverage)
-    let radiance=tsl.color(light.color().get()).mul(light.intensity())
-    let outAlpha=if mode<2 { tsl.float(1.0f64) } else if mode==3 { metal.oneMinus().mul(0.96f64).mul(alpha.oneMinus()).oneMinus() } else { alpha }
-    let rgba=tsl.vec4(direct.mul(radiance).add(tsl.materialEmissive()),outAlpha)
+    let coverage=if mode==3 { alpha } else { tsl.float(1f64) }
+    let rgb=lightAmbient(s.settings,coverage)
+    for d in s.attached { rgb=rgb.add(lightTerm(d,n,v,coverage,mode==4)) }
+    for d in s.draws { if d.mask & layer!=0 { rgb=rgb.add(lightTerm(d,n,v,coverage,mode==4)) } }
+    let outAlpha=if mode<2 || mode==4 { tsl.float(1f64) } else if mode==3 { metal.oneMinus().mul(0.96f64).mul(alpha.oneMinus()).oneMinus() } else { alpha }
+    let rgba=tsl.vec4(lightFog(s.settings,rgb.add(tsl.materialEmissive())),outAlpha)
     if mode==1 {
         return tsl.Fn({ _ =>
             let _=tsl.Discard(alpha.lessThan(tsl.materialAlphaTest()))
@@ -43,15 +110,63 @@ fn renderStandard(light:three.Object3D,mode:i32) -> tsl.Node {
     }
     rgba
 }
-
-fn renderDiffuse(light:three.Object3D) -> tsl.Node {
-    let nl=tsl.materialNormal().normalize().dot(tsl.lightTargetDirection(light).normalize()).saturate()
-    let rgb=tsl.materialColor().xyz().mul(nl).mul(tsl.color(light.color().get())).mul(light.intensity())
-    tsl.vec4(rgb,tsl.float(1.0f64))
+fn lightRefresh(lights:LightState) {
+    let standard=renderStandard(lights,0)
+    let fade=renderStandard(lights,2)
+    let transparent=renderStandard(lights,3)
+    let cutout=renderStandard(lights,1)
+    let diffuse=renderStandard(lights,4)
+    let indirect=tsl.vec3(0f64)
+    if lights.shadows {
+        indirect=lightAmbient(lights.settings,tsl.float(1f64))
+        for d in lights.draws {
+            if !d.node.castShadow() {
+                indirect=indirect.add(lightTerm(d,tsl.materialNormal().normalize(),tsl.positionView.negate().normalize(),tsl.float(1f64),false))
+            }
+        }
+    }
+    let shadows=lights.shadows
+    let settings=lights.settings
+    let distance=Mathf.Max(0.001,lights.distance).to_f64()
+    renderState().edit { s =>
+        s.model=.None
+        if shadows {
+            s.shadowFade=.Some(tsl.Fn({ p =>
+                let fade=tsl.positionView.z().negate().div(distance).sub(0.9f64).mul(10f64).saturate()
+                tsl.mix(p[0],tsl.vec3(1f64),fade)
+            }))
+            let model=three.LightingModel.new()
+            model.setDirect({ light,_ =>
+                let brdf=renderDirect(tsl.materialNormal().normalize(),tsl.positionView.negate().normalize(),light.lightDirection,tsl.materialColor().xyz(),tsl.materialMetalness(),tsl.materialRoughness(),tsl.float(1f64))
+                light.reflectedLight.directDiffuse.addAssign(brdf.mul(light.lightColor))
+            })
+            let ambient=indirect
+            if settings.fog {
+                model.setFinish({ builder =>
+                    let out=builder.context.outgoingLight
+                    out.assign(lightFog(settings,out))
+                })
+            }
+            model.setIndirect({ builder => builder.context.reflectedLight.indirectDiffuse.addAssign(ambient) })
+            s.model=.Some(model)
+        }
+        s.standard=.Some(standard)
+        s.fade=.Some(fade)
+        s.transparent=.Some(transparent)
+        s.cutout=.Some(cutout)
+        s.diffuse=.Some(diffuse)
+        for m in s.materials { renderSetFragment(m,s) }
+    }
 }
 fn renderSetFragment(r:RenderMaterial,s:RenderState) {
     if r.shader.id==2 {
-        r.node.setFragmentNode(if r.mode==3 { s.transparent } else if r.mode==2 { s.fade } else if r.mode==1 { s.cutout } else { s.standard })
+        if s.model is .Some(model) {
+            r.node.setReceivedShadowNode(s.shadowFade)
+            r.node.setFragmentNode(.None)
+            r.node.setSetupLightingModel({ => model })
+        } else {
+            r.node.setFragmentNode(if r.mode==3 { s.transparent } else if r.mode==2 { s.fade } else if r.mode==1 { s.cutout } else { s.standard })
+        }
     }
     if r.shader.id==3 { r.node.setFragmentNode(s.diffuse) }
 }

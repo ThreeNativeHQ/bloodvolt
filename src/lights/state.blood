@@ -1,0 +1,38 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct Flare { id:u64=0 }
+struct LightState {
+    settings:RenderSettingsRow=RenderSettingsRow {}
+    dirty:bool=true
+    rebuild:bool=true
+    shadows:bool=false
+    linear:bool=false
+    temperature:bool=false
+    distance:f32=100.0
+    cascades:i32=0
+    meshes:u64=0
+    draws:Vec<LightDraw> = []
+    attached:Vec<LightDraw> = []
+    variants:Vec<LightVariant> = []
+    masked:bool=false
+    probeChanged:Option<fn(ReflectionProbe,i32) -> ()> = .None
+    skyChanged:Option<fn(Texture) -> ()> = .None
+}
+fn lightState() -> std.web.Ref<LightState> {
+    if stateRoot(7)==0 {
+        registerComponent(67,(std.mem.size_of<LightRow>()+7)/8*8)
+        registerComponent(82,(std.mem.size_of<ReflectionProbeRow>()+7)/8*8)
+        registerComponent(88,8)
+        let state=LightState {}
+        setStateRoot(7,std.web.Ref.new(move state).id())
+        let sky=Material.new(Shader.Find("Unlit/Color"))
+        RenderSettings.setSkybox(sky)
+    }
+    std.web.Ref.from_id<LightState>(stateRoot(7))
+}
+fn lightDirty() { lightState().edit { s => s.dirty=true } }
+pub fn lightLinearIntensity() -> bool { lightState().edit { s => s.linear } }
+pub fn lightSetLinearIntensity(value:bool) { lightState().edit { s => s.linear=value; s.dirty=true } }
+pub fn lightTemperature() -> bool { lightState().edit { s => s.temperature } }
+pub fn lightSetTemperature(value:bool) { lightState().edit { s => s.temperature=value; s.dirty=true } }
+fn lightRebuild() { lightState().edit { s => s.rebuild=true } }

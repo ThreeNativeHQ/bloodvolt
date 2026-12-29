@@ -1,0 +1,191 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct ReflectionProbe { id:u64=0 }
+pub fn ReflectionProbe.transform(h:ReflectionProbe) -> Transform { Component { id:h.id }.transform() }
+fn ReflectionProbe.read(h:ReflectionProbe) -> ReflectionProbeRow { std.web.load<ReflectionProbeRow>(componentData(Component { id:h.id })) }
+fn ReflectionProbe.save(h:ReflectionProbe,r:ReflectionProbeRow) { std.web.store<ReflectionProbeRow>(componentData(Component { id:h.id }),r); lightDirty() }
+pub fn ReflectionProbe.Reset(h:ReflectionProbe) { h.save(ReflectionProbeRow {}) }
+@derive(Copy) struct ReflectionProbeRow {
+    bakedTexture:Texture=Texture {}
+    customBakedTexture:Texture=Texture {}
+    realtimeTexture:Texture=Texture {}
+    camera:Option<three.Object3D> = .None
+    requested:i32=0
+    finished:i32=0
+    backgroundColor:Color= Color.new(0.19215687,0.3019608,0.47450981,0.0)
+    blendDistance:f32= 1.0
+    boxProjection:bool= false
+    center:Vector3= Vector3.new(0.0,0.0,0.0)
+    clearFlags:i32= 1
+    cullingMask:i32= -1
+    exposureValue:f32= 0.0
+    farClipPlane:f32= 1000.0
+    hdr:bool= true
+    importance:i32= 1
+    intensity:f32= 1.0
+    mode:i32= 0
+    nearClipPlane:f32= 0.30000001
+    refreshMode:i32= 0
+    renderDynamicObjects:bool= false
+    resolution:i32= 128
+    shadowDistance:f32= 100.0
+    size:Vector3= Vector3.new(10.0,10.0,10.0)
+    textureHDRDecodeValues:Vector4= Vector4.new(1.0,1.0,0.0,0.0)
+    timeSlicingMode:i32= 0
+}
+pub fn ReflectionProbe.backgroundColor(h:ReflectionProbe) -> Color { h.read().backgroundColor }
+pub fn ReflectionProbe.setBackgroundColor(h:ReflectionProbe,value:Color) { let r=h.read(); r.backgroundColor=value; h.save(r) }
+pub fn ReflectionProbe.blendDistance(h:ReflectionProbe) -> f32 { h.read().blendDistance }
+pub fn ReflectionProbe.setBlendDistance(h:ReflectionProbe,value:f32) { let r=h.read(); r.blendDistance=value; h.save(r) }
+pub fn ReflectionProbe.bounds(h:ReflectionProbe) -> Bounds { Bounds.new(Vector3.op_Addition(h.transform().position(),h.center()),h.size()) }
+pub fn ReflectionProbe.boxProjection(h:ReflectionProbe) -> bool { h.read().boxProjection }
+pub fn ReflectionProbe.setBoxProjection(h:ReflectionProbe,value:bool) { let r=h.read(); r.boxProjection=value; h.save(r) }
+pub fn ReflectionProbe.center(h:ReflectionProbe) -> Vector3 { h.read().center }
+pub fn ReflectionProbe.setCenter(h:ReflectionProbe,value:Vector3) { let r=h.read(); r.center=value; h.save(r) }
+pub fn ReflectionProbe.clearFlags(h:ReflectionProbe) -> i32 { h.read().clearFlags }
+pub fn ReflectionProbe.setClearFlags(h:ReflectionProbe,value:i32) { let r=h.read(); r.clearFlags=value; h.save(r) }
+pub fn ReflectionProbe.cullingMask(h:ReflectionProbe) -> i32 { h.read().cullingMask }
+pub fn ReflectionProbe.setCullingMask(h:ReflectionProbe,value:i32) { let r=h.read(); r.cullingMask=value; h.save(r) }
+pub fn ReflectionProbe.defaultTextureHDRDecodeValues() -> Vector4 { Vector4.new(34.493244,2.2,0.0,1.0) }
+pub fn ReflectionProbe.exposureValue(h:ReflectionProbe) -> f32 { h.read().exposureValue }
+pub fn ReflectionProbe.setExposureValue(h:ReflectionProbe,value:f32) { let r=h.read(); r.exposureValue=value; h.save(r) }
+pub fn ReflectionProbe.farClipPlane(h:ReflectionProbe) -> f32 { h.read().farClipPlane }
+pub fn ReflectionProbe.setFarClipPlane(h:ReflectionProbe,value:f32) { let r=h.read(); r.farClipPlane=value; h.save(r) }
+pub fn ReflectionProbe.hdr(h:ReflectionProbe) -> bool { h.read().hdr }
+pub fn ReflectionProbe.setHdr(h:ReflectionProbe,value:bool) { let r=h.read(); r.hdr=value; h.save(r) }
+pub fn ReflectionProbe.importance(h:ReflectionProbe) -> i32 { h.read().importance }
+pub fn ReflectionProbe.setImportance(h:ReflectionProbe,value:i32) { let r=h.read(); r.importance=value; h.save(r) }
+pub fn ReflectionProbe.intensity(h:ReflectionProbe) -> f32 { h.read().intensity }
+pub fn ReflectionProbe.setIntensity(h:ReflectionProbe,value:f32) { let r=h.read(); r.intensity=value; h.save(r) }
+pub fn ReflectionProbe.maxBakedCubemapResolution() -> i32 { 2048 }
+pub fn ReflectionProbe.minBakedCubemapResolution() -> i32 { 16 }
+pub fn ReflectionProbe.mode(h:ReflectionProbe) -> i32 { h.read().mode }
+pub fn ReflectionProbe.setMode(h:ReflectionProbe,value:i32) { let r=h.read(); r.mode=value; h.save(r) }
+pub fn ReflectionProbe.nearClipPlane(h:ReflectionProbe) -> f32 { h.read().nearClipPlane }
+pub fn ReflectionProbe.setNearClipPlane(h:ReflectionProbe,value:f32) { let r=h.read(); r.nearClipPlane=value; h.save(r) }
+pub fn ReflectionProbe.refreshMode(h:ReflectionProbe) -> i32 { h.read().refreshMode }
+pub fn ReflectionProbe.setRefreshMode(h:ReflectionProbe,value:i32) { let r=h.read(); r.refreshMode=value; h.save(r) }
+pub fn ReflectionProbe.renderDynamicObjects(h:ReflectionProbe) -> bool { h.read().renderDynamicObjects }
+pub fn ReflectionProbe.setRenderDynamicObjects(h:ReflectionProbe,value:bool) { let r=h.read(); r.renderDynamicObjects=value; h.save(r) }
+pub fn ReflectionProbe.resolution(h:ReflectionProbe) -> i32 { h.read().resolution }
+pub fn ReflectionProbe.setResolution(h:ReflectionProbe,value:i32) { let r=h.read(); r.resolution=value; h.save(r) }
+pub fn ReflectionProbe.shadowDistance(h:ReflectionProbe) -> f32 { h.read().shadowDistance }
+pub fn ReflectionProbe.setShadowDistance(h:ReflectionProbe,value:f32) { let r=h.read(); r.shadowDistance=value; h.save(r) }
+pub fn ReflectionProbe.size(h:ReflectionProbe) -> Vector3 { h.read().size }
+pub fn ReflectionProbe.setSize(h:ReflectionProbe,value:Vector3) { let r=h.read(); r.size=value; h.save(r) }
+pub fn ReflectionProbe.textureHDRDecodeValues(h:ReflectionProbe) -> Vector4 { h.read().textureHDRDecodeValues }
+pub fn ReflectionProbe.timeSlicingMode(h:ReflectionProbe) -> i32 { h.read().timeSlicingMode }
+pub fn ReflectionProbe.setTimeSlicingMode(h:ReflectionProbe,value:i32) { let r=h.read(); r.timeSlicingMode=value; h.save(r) }
+
+pub fn ReflectionProbe.bakedTexture(h:ReflectionProbe) -> Texture { h.read().bakedTexture }
+pub fn ReflectionProbe.setBakedTexture(h:ReflectionProbe,value:Texture) { let r=h.read(); r.bakedTexture=value; h.save(r) }
+pub fn ReflectionProbe.customBakedTexture(h:ReflectionProbe) -> Texture { h.read().customBakedTexture }
+pub fn ReflectionProbe.setCustomBakedTexture(h:ReflectionProbe,value:Texture) { let r=h.read(); r.customBakedTexture=value; h.save(r) }
+pub fn ReflectionProbe.realtimeTexture(h:ReflectionProbe) -> Texture { h.read().realtimeTexture }
+pub fn ReflectionProbe.setRealtimeTexture(h:ReflectionProbe,value:Texture) { let r=h.read(); r.realtimeTexture=value; h.save(r) }
+pub fn ReflectionProbe.texture(h:ReflectionProbe) -> Texture {
+    let r=h.read()
+    if r.mode==Rendering.ReflectionProbeMode.Realtime { r.realtimeTexture }
+    else if r.mode==Rendering.ReflectionProbeMode.Custom { r.customBakedTexture }
+    else { r.bakedTexture }
+}
+pub fn ReflectionProbe.UpdateCachedState() { lightRebuild() }
+pub fn ReflectionProbe.RenderProbe(h:ReflectionProbe) -> i32 {
+    let r=h.read()
+    r.requested+=1
+    h.save(r)
+    r.requested
+}
+pub fn ReflectionProbe.IsFinishedRendering(h:ReflectionProbe,renderId:i32) -> bool { renderId>0 && renderId<=h.read().finished }
+fn lightCapture(mut player:Player) {
+    for i:u64 in 0..componentCount(82) {
+        let h=ReflectionProbe { id:componentAt(82,i).id }
+        let r=h.read()
+        if r.mode!=Rendering.ReflectionProbeMode.Realtime || !(Behaviour { id:h.id }).isActiveAndEnabled() { continue }
+        if r.requested==r.finished && (r.refreshMode==2 || (r.refreshMode==0 && r.finished>0)) { continue }
+        if r.camera is .None {
+            let target=three.CubeRenderTarget.new(r.resolution.to_u32(),three.RenderTargetOptions { generateMipmaps:true })
+            r.camera=.Some(three.CubeCamera.new(r.nearClipPlane.to_f64(),r.farClipPlane.to_f64(),target))
+            r.realtimeTexture=Texture { id:h.id,node:.Some(target.texture()) }
+            ReflectionProbe.UpdateCachedState()
+        }
+        if r.camera is .Some(camera) {
+            let p=h.transform().position()
+            let _=camera.position().set(p.x.to_f64(),p.y.to_f64(),-p.z.to_f64())
+            camera.layers().setMask(r.cullingMask.to_u32())
+            camera.updateCube(mut player.renderer,player.scene)
+            if r.requested==r.finished { r.requested+=1 }
+            r.finished=r.requested
+            std.web.store<ReflectionProbeRow>(componentData(Component { id:h.id }),r)
+        }
+    }
+}
+
+// Fit to the white cubemap sweep. Perceptual roughness is squared twice
+// for the energy reduction, and the grazing response uses a fifth power.
+fn lightReflection(r:RenderSettingsRow) -> tsl.Node {
+    if r.reflectionIntensity==0.0 && componentCount(82)==0 { return tsl.vec3(0f64) }
+    let p=tsl.materialRoughness()
+    let v=tsl.positionView.negate().normalize()
+    let n=tsl.materialNormal().normalize()
+    let f0=tsl.mix(tsl.vec3(0.04f64),tsl.materialColor().xyz(),tsl.materialMetalness())
+    let edge=tsl.materialMetalness().mul(0.96f64).add(0.04f64).add(p.oneMinus()).saturate()
+    let weight=tsl.mix(f0,tsl.vec3(edge),renderFifth(n.dot(v).abs().oneMinus())).div(p.pow2().max(0.002f64).pow2().add(1f64))
+    let direction=tsl.transformDirection(tsl.cameraWorldMatrix(),tsl.reflect(v.negate(),n))
+    let level=p.mul(p.mul(-0.7f64).add(1.7f64)).mul(6f64)
+    let radiance=tsl.vec3(0f64)
+    if r.defaultReflectionMode==Rendering.DefaultReflectionMode.Custom {
+        if r.customReflectionTexture.node is .Some(map) { radiance=tsl.cubeTexture(map,direction,level).xyz() }
+    } else if r.skybox.id!=0 && r.reflectionIntensity>0.0 {
+        if r.skybox.GetTexture("_MainTex").node is .Some(map) { radiance=tsl.cubeTexture(map,direction,level).xyz() }
+        else { radiance=lightSky(direction.negate(),lightVector(0.0,0.0,1.0)) }
+    }
+    radiance=radiance.mul(r.reflectionIntensity.to_f64())
+    for i:u64 in 0..componentCount(82) {
+        let h=ReflectionProbe { id:componentAt(82,i).id }
+        if !(Behaviour { id:h.id }).isActiveAndEnabled() { continue }
+        if h.texture().node is .Some(map) {
+            let box=h.bounds()
+            let c=box.center
+            let e=box.extents
+            let delta=tsl.positionWorld.sub(lightVector(c.x.to_f64(),c.y.to_f64(),-c.z.to_f64()))
+            let margin=lightVector(e.x.to_f64(),e.y.to_f64(),e.z.to_f64()).sub(delta.abs())
+            let blend=margin.x().min(margin.y()).min(margin.z()).div(Mathf.Max(0.0001,h.blendDistance()).to_f64()).saturate()
+            let sample=tsl.cubeTexture(map,direction,level).xyz().mul(h.intensity().to_f64())
+            radiance=tsl.mix(radiance,sample,blend)
+        }
+    }
+    weight.mul(radiance)
+}
+
+pub fn ReflectionProbe.reflectionProbeChanged(call:fn(ReflectionProbe,i32) -> ()) {
+    lightState().edit { s => s.probeChanged=.Some(call) }
+}
+pub fn ReflectionProbe.defaultReflectionTexture(call:fn(Texture) -> ()) {
+    lightState().edit { s => s.skyChanged=.Some(call) }
+}
+pub fn ReflectionProbe.defaultTexture() -> Texture {
+    if RenderSettings.defaultReflectionMode()==Rendering.DefaultReflectionMode.Custom { return RenderSettings.customReflectionTexture() }
+    let m=RenderSettings.skybox()
+    if m.id==0 { Texture {} } else { m.GetTexture("_MainTex") }
+}
+fn lightProbeNotify(h:ReflectionProbe,enabled:bool) {
+    let callback=lightState().edit { s => s.rebuild=true; s.probeChanged }
+    if callback is .Some(call) { call(h,if enabled { 0i32 } else { 1i32 }) }
+}
+fn lightProbeAdded(id:u64) {
+    let h=ReflectionProbe { id }
+    h.Reset()
+    if (Behaviour { id }).isActiveAndEnabled() { lightProbeNotify(h,true) }
+}
+fn lightProbeRemoved(id:u64) {
+    let h=ReflectionProbe { id }
+    if h.read().camera is .Some(camera) { camera.renderTarget().dispose() }
+    if h.enabled() { lightProbeNotify(h,false) }
+}
+pub fn ReflectionProbe.enabled(h:ReflectionProbe) -> bool { Behaviour { id:h.id }.enabled() }
+pub fn ReflectionProbe.setEnabled(h:ReflectionProbe,value:bool) {
+    if h.enabled()==value { return }
+    Behaviour { id:h.id }.setEnabled(value)
+    if (Component { id:h.id }).gameObject().activeInHierarchy() { lightProbeNotify(h,value) }
+}

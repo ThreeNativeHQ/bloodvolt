@@ -1,0 +1,41 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct Skybox { id:u64=0 }
+pub fn Skybox.transform(h:Skybox) -> Transform { Component { id:h.id }.transform() }
+fn Skybox.read(h:Skybox) -> SkyboxRow { std.web.load<SkyboxRow>(componentData(Component { id:h.id })) }
+fn Skybox.save(h:Skybox,r:SkyboxRow) { std.web.store<SkyboxRow>(componentData(Component { id:h.id }),r); lightDirty() }
+@derive(Copy) struct SkyboxRow {
+    material:Material= Material {}
+}
+pub fn Skybox.material(h:Skybox) -> Material { h.read().material }
+pub fn Skybox.setMaterial(h:Skybox,value:Material) { let r=h.read(); r.material=value; h.save(r); lightRebuild() }
+
+// Elevation profile of the default atmosphere, in display levels. The forward
+// scattering lobe brightens the sky toward the main directional light.
+fn lightVector(r:f64,g:f64,b:f64) -> tsl.Node { tsl.vec3(r,tsl.float(g),tsl.float(b)) }
+fn lightSky(direction:tsl.Node,sun:tsl.Node) -> tsl.Node {
+    let y=direction.y().negate()
+    let facing=direction.dot(sun).pow2().sub(0.48f64)
+    let ground=tsl.mix(lightVector(76.0,58.0,29.0),lightVector(79.0,61.0,33.0),y.add(0.2f64).div(0.14f64).saturate())
+    let horizon=lightVector(188.0,172.0,101.0).add(lightVector(17.0,2.0,-22.0).mul(facing))
+    let sky=tsl.mix(ground,horizon,y.add(0.06f64).div(0.06f64).saturate())
+    let glow=lightVector(38.0,38.0,32.0).mul(facing)
+    sky=tsl.mix(sky,lightVector(175.0,176.0,134.0).add(lightVector(36.0,32.0,6.0).mul(facing)),y.div(0.05f64).saturate())
+    sky=tsl.mix(sky,lightVector(161.0,170.0,148.0).add(glow),y.sub(0.05f64).div(0.05f64).saturate())
+    sky=tsl.mix(sky,lightVector(137.0,152.0,151.0).add(glow),y.sub(0.1f64).div(0.1f64).saturate())
+    sky=tsl.mix(sky,lightVector(113.0,130.0,138.0).add(glow),y.sub(0.2f64).div(0.15f64).saturate())
+    sky=tsl.mix(sky,lightVector(87.0,104.0,127.0).add(glow),y.sub(0.35f64).div(0.3f64).saturate())
+    sky.div(255f64).add(0.055f64).div(1.055f64).pow(2.4f64)
+}
+fn lightBackground(scene:three.Object3D,r:RenderSettingsRow) {
+    if componentCount(88)==0 { return }
+    let m=Skybox { id:componentAt(88,0).id }.material()
+    if m.id==0 { m=r.skybox }
+    if m.id==0 { scene.setBackgroundNode(.None); return }
+    if m.GetTexture("_MainTex").node is .Some(cube) {
+        scene.setBackgroundNode(.Some(tsl.cubeTexture(cube,tsl.normalWorld)))
+    } else {
+        let sun=if alive(r.sun.id) { r.sun.transform().forward() } else { Vector3.forward() }
+        scene.setBackgroundNode(.Some(lightSky(tsl.normalWorld,lightVector(-sun.x.to_f64(),-sun.y.to_f64(),sun.z.to_f64()))))
+    }
+}

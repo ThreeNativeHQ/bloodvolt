@@ -1,0 +1,21 @@
+namespace UnityEngine.Rendering
+@derive(Copy) pub struct SphericalHarmonicsL2 { coefficients:[f32;27]=[0.0;27] }
+pub fn SphericalHarmonicsL2.get_Item(sh:SphericalHarmonicsL2,rgb:i32,coefficient:i32) -> f32 {
+    assert rgb>=0 && rgb<3 && coefficient>=0 && coefficient<9
+    sh.coefficients[(rgb*9+coefficient).to_u64()]
+}
+pub fn SphericalHarmonicsL2.set_Item(mut sh:SphericalHarmonicsL2,rgb:i32,coefficient:i32,value:f32) {
+    assert rgb>=0 && rgb<3 && coefficient>=0 && coefficient<9
+    sh.coefficients[(rgb*9+coefficient).to_u64()]=value
+}
+pub fn SphericalHarmonicsL2.AddAmbientLight(mut sh:SphericalHarmonicsL2,color:UnityEngine.Color) {
+    sh.coefficients[0]+=color.r
+    sh.coefficients[9]+=color.g
+    sh.coefficients[18]+=color.b
+}
+
+pub struct GraphicsSettings {}
+pub fn GraphicsSettings.lightsUseLinearIntensity() -> bool { UnityEngine.lightLinearIntensity() }
+pub fn GraphicsSettings.setLightsUseLinearIntensity(value:bool) { UnityEngine.lightSetLinearIntensity(value) }
+pub fn GraphicsSettings.lightsUseColorTemperature() -> bool { UnityEngine.lightTemperature() }
+pub fn GraphicsSettings.setLightsUseColorTemperature(value:bool) { UnityEngine.lightSetTemperature(value) }

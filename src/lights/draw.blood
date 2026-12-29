@@ -1,0 +1,174 @@
+namespace UnityEngine
+
+@derive(Copy) struct LightDraw {
+    id:u64
+    kind:i32
+    node:three.Object3D
+    flux:tsl.Node
+    scale:tsl.Node
+    cone:tsl.Node
+    pos:Vector3=Vector3 {}
+    axis:Vector3=Vector3 {}
+    active:bool=false
+    soft:bool=false
+    previous:three.Color=three.Color.new(-1.0,-1.0,-1.0)
+    mask:u32=0xffffffff
+}
+fn lightDraw(id:u64,kind:i32,node:three.Object3D) -> LightDraw {
+    LightDraw { id,kind,node,flux:tsl.uniform(node.color().get()),scale:tsl.uniform(1f64),cone:tsl.uniform(1f64) }
+}
+fn lightRGB(c:Color) -> three.Color { three.Color.new(c.r.to_f64(),c.g.to_f64(),c.b.to_f64()) }
+fn lightMove(mut d:LightDraw,position:Vector3,axis:Vector3) {
+    if Vector3.op_Equality(d.pos,position) && Vector3.op_Equality(d.axis,axis) { return }
+    d.pos=position
+    d.axis=axis
+    let p=if d.kind==LightType.Directional { Vector3.op_Subtraction(position,Vector3.op_Multiply(axis,10.0)) } else { position }
+    let _=d.node.position().set(p.x.to_f64(),p.y.to_f64(),-p.z.to_f64())
+    if d.kind==LightType.Spot || d.kind==LightType.Directional {
+        let t=if d.kind==LightType.Directional { position } else { Vector3.op_Addition(position,axis) }
+        let _=d.node.target().position().set(t.x.to_f64(),t.y.to_f64(),-t.z.to_f64())
+        d.node.target().updateMatrixWorld(true)
+    }
+}
+fn lightUpdate(mut d:LightDraw,r:LightRow,active:bool,cascades:i32,distance:f32,linear:bool,temperature:bool) {
+    d.active=active
+    d.soft=r.shadows==LightShadows.Soft
+    d.mask=r.cullingMask.to_u32()
+    let strength:f32=if active && r.cullingMask!=0 { r.intensity } else { 0.0 }
+    let c=if linear { Color.op_Multiply__Color_Single(r.color.linear(),strength) } else { Color.op_Multiply__Color_Single(r.color,strength).linear() }
+    if temperature && r.useColorTemperature { c=Color.op_Multiply(c,Mathf.CorrelatedColorTemperatureToRGB(r.colorTemperature)) }
+    d.node.color().setRGB(c.r.to_f64(),c.g.to_f64(),c.b.to_f64())
+    d.flux.setValue(lightRGB(c))
+    let range=Mathf.Max(0.001,r.range).to_f64()
+    d.scale.setValue(1.0/(range*range))
+    if d.kind==LightType.Spot {
+        let radians=Mathf.Clamp(r.spotAngle,1.0,179.0)*0.008726646
+        d.cone.setValue(1.0/Mathf.Tan(radians).to_f64())
+        d.node.setAngle(radians.to_f64())
+    }
+    if d.kind!=LightType.Directional { d.node.setDistance(range) }
+    let cast=active && r.shadows!=0 && distance>0.0
+    // Only casters enter the native lighting loop. Other lights use the measured ramp.
+    d.node.setIntensity(if cast { 1.0f64 } else { 0.0f64 })
+    d.node.setCastShadow(cast)
+    if cast {
+        let shadow=d.node.shadow()
+        if d.kind==LightType.Directional {
+            if cascades==0 { shadow.setShadowNode(.None) }
+            else if shadow.shadowNode() is .Some(csm) {
+                csm.setCascades(cascades.to_u32())
+                csm.setMaxFar(distance.to_f64())
+                csm.updateFrustums()
+            } else {
+                shadow.setShadowNode(.Some(three.CSMShadowNode.new(d.node,three.CSMOptions { cascades:cascades.to_u32(),maxFar:distance.to_f64() })))
+            }
+        }
+        let size=if r.shadowCustomResolution>0 { r.shadowCustomResolution.to_f64() } else if r.shadowResolution==0 { 512.0 } else if r.shadowResolution==1 { 1024.0 } else { 2048.0 }
+        let _=shadow.mapSize().setScalar(size)
+        shadow.setIntensity(r.shadowStrength.to_f64())
+        shadow.setBias(-r.shadowBias.to_f64()/size)
+        shadow.setNormalBias(r.shadowNormalBias.to_f64()*10.0/size)
+        shadow.camera().setNear(r.shadowNearPlane.to_f64())
+        shadow.camera().updateProjectionMatrix()
+    }
+}
+fn lightFrame(mut player:Player) {
+    let count=componentCount(67)
+    if count==0 && stateRoot(7)==0 { return }
+    lightCapture(mut player)
+    lightState().edit { s =>
+        let rebuild=s.rebuild || count!=s.draws.len()
+        for i:u64 in 0..s.attached.len() {
+            let node=s.attached[i].node
+            let c=node.color().get()
+            let _=c.multiplyScalar(node.intensity())
+            if !c.equals(s.attached[i].previous) {
+                s.attached[i].flux.setValue(c)
+                s.attached[i].previous=c
+            }
+        }
+        let shadows=false
+        let soft=false
+        while s.draws.len()>count {
+            let old=s.draws.pop() ?? s.draws[0]
+            let _=player.scene.remove(old.node)
+        }
+        for i:u64 in 0..count {
+            let id=componentAt(67,i).id
+            let l=Light { id }
+            let active=Behaviour { id }.isActiveAndEnabled()
+            let kind=if s.dirty || i>=s.draws.len() || s.draws[i].id!=id { l.type() } else { s.draws[i].kind }
+            // Rectangle and disc lights contribute only to baked lighting in the built-in pipeline.
+            active=active && kind<=LightType.Point
+            let fresh=i>=s.draws.len() || s.draws[i].id!=id || s.draws[i].kind!=kind
+            if fresh {
+                let node=if kind==LightType.Directional { three.DirectionalLight.new() } else if kind==LightType.Spot { three.SpotLight.new() } else { three.PointLight.new() }
+                let d=lightDraw(id,kind,node)
+                if i<s.draws.len() {
+                    let _=player.scene.remove(s.draws[i].node)
+                    s.draws[i]=d
+                } else { s.draws.push(d) }
+                let _=player.scene.add(node)
+                rebuild=true
+            }
+            if fresh || s.dirty || active!=s.draws[i].active {
+                if s.draws[i].mask!=l.cullingMask().to_u32() { rebuild=true }
+                let before=s.draws[i].node.castShadow()
+                lightUpdate(mut s.draws[i],l.read(),active,s.cascades,s.distance,s.linear,s.temperature)
+                if before!=s.draws[i].node.castShadow() { rebuild=true }
+            }
+            let t=l.transform()
+            lightMove(mut s.draws[i],t.position(),t.forward())
+            if s.draws[i].node.castShadow() { shadows=true; soft=soft || s.draws[i].soft }
+        }
+        player.renderer.shadowMap.enabled=shadows
+        player.renderer.shadowMap.type=if soft { three.PCFShadowMap } else { three.BasicShadowMap }
+        if shadows && (!s.shadows || rebuild || s.meshes!=componentCount(72)) {
+            s.meshes=componentCount(72)
+            for i:u64 in 0..s.meshes {
+                let node=Renderer { id:componentAt(72,i).id }.node()
+                node.setCastShadow(true)
+                node.setReceiveShadow(true)
+            }
+        }
+        if rebuild || shadows!=s.shadows {
+            s.shadows=shadows
+            s.masked=false
+            for draw in s.draws { if draw.mask!=0xffffffff { s.masked=true } }
+            lightBackground(player.scene,s.settings)
+            lightRefresh(s)
+            lightLayers(mut s)
+            s.rebuild=false
+        }
+        s.dirty=false
+    }
+}
+
+// Renderers sharing a material can belong to different light masks.
+@derive(Copy) struct LightVariant { source:Material,layer:u32,node:three.Material }
+fn lightLayers(mut s:LightState) {
+    if !s.masked && s.variants.len()==0 { return }
+    for i:u64 in 0..componentCount(72) {
+        let renderer=Renderer { id:componentAt(72,i).id }
+        let binding=renderer.binding()
+        let m=if binding.block.isEmpty() { binding.shared } else { binding.tinted }
+        let row=m.row()
+        if row.shader.id!=2 { continue }
+        let node=renderer.node()
+        let layer=node.layers().mask()
+        let filtered=false
+        for d in s.draws { if d.mask & layer==0 { filtered=true; break } }
+        if !filtered { node.setMaterial(row.node); continue }
+        let index=s.variants.len()
+        for j:u64 in 0..index {
+            if s.variants[j].source.id==m.id && s.variants[j].layer==layer { index=j; break }
+        }
+        if index==s.variants.len() {
+            s.variants.push(LightVariant { source:m,layer,node:three.MeshStandardNodeMaterial.new() })
+        }
+        let variant=s.variants[index].node
+        let _=variant.copyFrom(row.node)
+        variant.setFragmentNode(.Some(renderStandard(s,row.mode,layer)))
+        node.setMaterial(variant)
+    }
+}

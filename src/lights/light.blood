@@ -1,0 +1,148 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct Light { id:u64=0 }
+pub fn Light.transform(h:Light) -> Transform { Component { id:h.id }.transform() }
+fn Light.read(h:Light) -> LightRow { std.web.load<LightRow>(componentData(Component { id:h.id })) }
+fn Light.save(h:Light,r:LightRow) { std.web.store<LightRow>(componentData(Component { id:h.id }),r); lightDirty() }
+pub fn Light.Reset(h:Light) { h.save(LightRow {}) }
+@derive(Copy) struct LightRow {
+    cookie:Texture=Texture {}
+    layerShadowCullDistances:[f32;32]=[0.0;32]
+    bakingOutput:LightBakingOutput=LightBakingOutput {}
+    lightUnit:i32=1
+    lightmapBakeType:i32=4
+    areaSize:Vector2= Vector2.new(1.0,1.0)
+    bounceIntensity:f32= 1.0
+    boundingSphereOverride:Vector4= Vector4.new(0.0,0.0,0.0,0.0)
+    color:Color= Color.new(1.0,1.0,1.0,1.0)
+    colorTemperature:f32= 6570.0
+    cookieSize2D:Vector2= Vector2.new(0.5,0.5)
+    cullingMask:i32= -1
+    enableSpotReflector:bool= true
+    flare:Flare= Flare {}
+    forceVisible:bool= false
+    innerSpotAngle:f32= 21.80208
+    intensity:f32= 1.0
+    lightShadowCasterMode:i32= 0
+    luxAtDistance:f32= 1.0
+    range:f32= 10.0
+    renderMode:i32= 0
+    renderingLayerMask:u32= 1
+    shadowAngle:f32= 0.0
+    shadowBias:f32= 0.050000001
+    shadowCustomResolution:i32= -1
+    shadowMatrixOverride:Matrix4x4= Matrix4x4.identity()
+    shadowNearPlane:f32= 0.2
+    shadowNormalBias:f32= 0.40000001
+    shadowResolution:i32= -1
+    shadowStrength:f32= 1.0
+    shadows:i32= 0
+    shapeRadius:f32= 0.025
+    spotAngle:f32= 30.0
+    type:i32= 2
+    useBoundingSphereOverride:bool= false
+    useColorTemperature:bool= false
+    useShadowMatrixOverride:bool= false
+    useViewFrustumForShadowCasterCull:bool= true
+}
+pub fn Light.areaSize(h:Light) -> Vector2 { h.read().areaSize }
+pub fn Light.setAreaSize(h:Light,value:Vector2) { let r=h.read(); r.areaSize=value; h.save(r) }
+pub fn Light.bounceIntensity(h:Light) -> f32 { h.read().bounceIntensity }
+pub fn Light.setBounceIntensity(h:Light,value:f32) { let r=h.read(); r.bounceIntensity=value; h.save(r) }
+pub fn Light.boundingSphereOverride(h:Light) -> Vector4 { h.read().boundingSphereOverride }
+pub fn Light.setBoundingSphereOverride(h:Light,value:Vector4) { let r=h.read(); r.boundingSphereOverride=value; h.save(r) }
+pub fn Light.color(h:Light) -> Color { h.read().color }
+pub fn Light.setColor(h:Light,value:Color) { let r=h.read(); r.color=value; h.save(r) }
+pub fn Light.colorTemperature(h:Light) -> f32 { h.read().colorTemperature }
+pub fn Light.setColorTemperature(h:Light,value:f32) { let r=h.read(); r.colorTemperature=value; h.save(r) }
+pub fn Light.commandBufferCount(h:Light) -> i32 { 0 }
+pub fn Light.cookieSize2D(h:Light) -> Vector2 { h.read().cookieSize2D }
+pub fn Light.setCookieSize2D(h:Light,value:Vector2) { let r=h.read(); r.cookieSize2D=value; h.save(r); lightRebuild() }
+pub fn Light.cullingMask(h:Light) -> i32 { h.read().cullingMask }
+pub fn Light.setCullingMask(h:Light,value:i32) { let r=h.read(); r.cullingMask=value; h.save(r) }
+pub fn Light.dilatedRange(h:Light) -> f32 { h.range() }
+pub fn Light.enableSpotReflector(h:Light) -> bool { h.read().enableSpotReflector }
+pub fn Light.setEnableSpotReflector(h:Light,value:bool) { let r=h.read(); r.enableSpotReflector=value; h.save(r) }
+pub fn Light.flare(h:Light) -> Flare { h.read().flare }
+pub fn Light.setFlare(h:Light,value:Flare) { let r=h.read(); r.flare=value; h.save(r) }
+pub fn Light.forceVisible(h:Light) -> bool { h.read().forceVisible }
+pub fn Light.setForceVisible(h:Light,value:bool) { let r=h.read(); r.forceVisible=value; h.save(r) }
+pub fn Light.innerSpotAngle(h:Light) -> f32 { h.read().innerSpotAngle }
+pub fn Light.setInnerSpotAngle(h:Light,value:f32) { let r=h.read(); r.innerSpotAngle=value; h.save(r) }
+pub fn Light.intensity(h:Light) -> f32 { h.read().intensity }
+pub fn Light.setIntensity(h:Light,value:f32) { let r=h.read(); r.intensity=value; h.save(r) }
+pub fn Light.lightShadowCasterMode(h:Light) -> i32 { h.read().lightShadowCasterMode }
+pub fn Light.setLightShadowCasterMode(h:Light,value:i32) { let r=h.read(); r.lightShadowCasterMode=value; h.save(r) }
+pub fn Light.luxAtDistance(h:Light) -> f32 { h.read().luxAtDistance }
+pub fn Light.setLuxAtDistance(h:Light,value:f32) { let r=h.read(); r.luxAtDistance=value; h.save(r) }
+pub fn Light.range(h:Light) -> f32 { h.read().range }
+pub fn Light.setRange(h:Light,value:f32) { let r=h.read(); r.range=value; h.save(r) }
+pub fn Light.renderMode(h:Light) -> i32 { h.read().renderMode }
+pub fn Light.setRenderMode(h:Light,value:i32) { let r=h.read(); r.renderMode=value; h.save(r) }
+pub fn Light.renderingLayerMask(h:Light) -> u32 { h.read().renderingLayerMask }
+pub fn Light.setRenderingLayerMask(h:Light,value:u32) { let r=h.read(); r.renderingLayerMask=value; h.save(r) }
+pub fn Light.shadowAngle(h:Light) -> f32 { h.read().shadowAngle }
+pub fn Light.setShadowAngle(h:Light,value:f32) { let r=h.read(); r.shadowAngle=value; h.save(r) }
+pub fn Light.shadowBias(h:Light) -> f32 { h.read().shadowBias }
+pub fn Light.setShadowBias(h:Light,value:f32) { let r=h.read(); r.shadowBias=value; h.save(r) }
+pub fn Light.shadowCustomResolution(h:Light) -> i32 { h.read().shadowCustomResolution }
+pub fn Light.setShadowCustomResolution(h:Light,value:i32) { let r=h.read(); r.shadowCustomResolution=value; h.save(r) }
+pub fn Light.shadowMatrixOverride(h:Light) -> Matrix4x4 { h.read().shadowMatrixOverride }
+pub fn Light.setShadowMatrixOverride(h:Light,value:Matrix4x4) { let r=h.read(); r.shadowMatrixOverride=value; h.save(r) }
+pub fn Light.shadowNearPlane(h:Light) -> f32 { h.read().shadowNearPlane }
+pub fn Light.setShadowNearPlane(h:Light,value:f32) { let r=h.read(); r.shadowNearPlane=value; h.save(r) }
+pub fn Light.shadowNormalBias(h:Light) -> f32 { h.read().shadowNormalBias }
+pub fn Light.setShadowNormalBias(h:Light,value:f32) { let r=h.read(); r.shadowNormalBias=value; h.save(r) }
+pub fn Light.shadowResolution(h:Light) -> i32 { h.read().shadowResolution }
+pub fn Light.setShadowResolution(h:Light,value:i32) { let r=h.read(); r.shadowResolution=value; h.save(r) }
+pub fn Light.shadowStrength(h:Light) -> f32 { h.read().shadowStrength }
+pub fn Light.setShadowStrength(h:Light,value:f32) { let r=h.read(); r.shadowStrength=value; h.save(r) }
+pub fn Light.shadows(h:Light) -> i32 { h.read().shadows }
+pub fn Light.setShadows(h:Light,value:i32) { let r=h.read(); r.shadows=value; h.save(r) }
+pub fn Light.shapeRadius(h:Light) -> f32 { h.read().shapeRadius }
+pub fn Light.setShapeRadius(h:Light,value:f32) { let r=h.read(); r.shapeRadius=value; h.save(r) }
+pub fn Light.spotAngle(h:Light) -> f32 { h.read().spotAngle }
+pub fn Light.setSpotAngle(h:Light,value:f32) { let r=h.read(); r.spotAngle=value; h.save(r) }
+pub fn Light.type(h:Light) -> i32 { h.read().type }
+pub fn Light.setType(h:Light,value:i32) { let r=h.read(); r.type=value; h.save(r) }
+pub fn Light.useBoundingSphereOverride(h:Light) -> bool { h.read().useBoundingSphereOverride }
+pub fn Light.setUseBoundingSphereOverride(h:Light,value:bool) { let r=h.read(); r.useBoundingSphereOverride=value; h.save(r) }
+pub fn Light.useColorTemperature(h:Light) -> bool { h.read().useColorTemperature }
+pub fn Light.setUseColorTemperature(h:Light,value:bool) { let r=h.read(); r.useColorTemperature=value; h.save(r) }
+pub fn Light.useShadowMatrixOverride(h:Light) -> bool { h.read().useShadowMatrixOverride }
+pub fn Light.setUseShadowMatrixOverride(h:Light,value:bool) { let r=h.read(); r.useShadowMatrixOverride=value; h.save(r) }
+pub fn Light.useViewFrustumForShadowCasterCull(h:Light) -> bool { h.read().useViewFrustumForShadowCasterCull }
+pub fn Light.setUseViewFrustumForShadowCasterCull(h:Light,value:bool) { let r=h.read(); r.useViewFrustumForShadowCasterCull=value; h.save(r) }
+
+pub fn Light.new() -> Light { Light {} }
+pub fn ReflectionProbe.new() -> ReflectionProbe { ReflectionProbe {} }
+pub fn Skybox.new() -> Skybox { Skybox {} }
+pub fn Flare.new() -> Flare { Flare { id:std.web.Ref.new(0u64).id() } }
+pub fn Light.cookie(h:Light) -> Texture { h.read().cookie }
+pub fn Light.setCookie(h:Light,value:Texture) {
+    let r=h.read()
+    r.cookie=value
+    h.save(r)
+    lightRebuild()
+}
+pub fn Light.layerShadowCullDistances(h:Light) -> [f32;32] { h.read().layerShadowCullDistances }
+pub fn Light.setLayerShadowCullDistances(h:Light,value:[f32;32]) { let r=h.read(); r.layerShadowCullDistances=value; h.save(r) }
+pub fn Light.SetLightDirty(h:Light) { let _=h.read(); lightDirty() }
+
+pub struct LightmapBakeType {}
+pub const LightmapBakeType.Baked:i32=2
+pub const LightmapBakeType.Mixed:i32=1
+pub const LightmapBakeType.Realtime:i32=4
+@derive(Copy) pub struct LightBakingOutput {
+    isBaked:bool=false
+    lightmapBakeType:i32=4
+    mixedLightingMode:i32=2
+    occlusionMaskChannel:i32= -1
+    probeOcclusionLightIndex:i32= -1
+}
+pub fn Light.bakingOutput(h:Light) -> LightBakingOutput { h.read().bakingOutput }
+pub fn Light.setBakingOutput(h:Light,value:LightBakingOutput) { let r=h.read(); r.bakingOutput=value; h.save(r) }
+pub fn Light.lightUnit(h:Light) -> i32 { h.read().lightUnit }
+pub fn Light.setLightUnit(h:Light,value:i32) { let r=h.read(); r.lightUnit=value; h.save(r) }
+pub fn Light.lightmapBakeType(h:Light) -> i32 { h.read().lightmapBakeType }
+pub fn Light.setLightmapBakeType(h:Light,value:i32) { let r=h.read(); r.lightmapBakeType=value; h.save(r) }

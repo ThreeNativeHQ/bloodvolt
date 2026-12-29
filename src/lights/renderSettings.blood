@@ -1,0 +1,103 @@
+namespace UnityEngine
+
+pub struct RenderSettings {}
+@derive(Copy) struct RenderSettingsRow {
+    ambientProbe:Rendering.SphericalHarmonicsL2=Rendering.SphericalHarmonicsL2 {}
+    customReflectionTexture:Texture=Texture {}
+    ambientEquatorColor:Color= Color.new(0.114,0.125,0.133,1.0)
+    ambientGroundColor:Color= Color.new(0.046999998,0.043000001,0.035,1.0)
+    ambientIntensity:f32= 1.0
+    ambientMode:i32= 0
+    ambientSkyColor:Color= Color.new(0.212,0.227,0.259,1.0)
+    defaultReflectionMode:i32= 0
+    defaultReflectionResolution:i32= 128
+    flareFadeSpeed:f32= 3.0
+    flareStrength:f32= 1.0
+    fog:bool= false
+    fogColor:Color= Color.new(0.5,0.5,0.5,1.0)
+    fogDensity:f32= 0.0099999998
+    fogEndDistance:f32= 300.0
+    fogMode:i32= 3
+    fogStartDistance:f32= 0.0
+    haloStrength:f32= 0.5
+    reflectionBounces:i32= 1
+    reflectionIntensity:f32= 1.0
+    skybox:Material= Material {}
+    subtractiveShadowColor:Color= Color.new(0.41999999,0.47799999,0.62699997,1.0)
+    sun:Light= Light {}
+}
+pub fn RenderSettings.ambientEquatorColor() -> Color { lightState().edit { s => s.settings.ambientEquatorColor } }
+pub fn RenderSettings.setAmbientEquatorColor(value:Color) { lightState().edit { s => s.settings.ambientEquatorColor=value; s.rebuild=true } }
+pub fn RenderSettings.ambientGroundColor() -> Color { lightState().edit { s => s.settings.ambientGroundColor } }
+pub fn RenderSettings.setAmbientGroundColor(value:Color) { lightState().edit { s => s.settings.ambientGroundColor=value; s.rebuild=true } }
+pub fn RenderSettings.ambientIntensity() -> f32 { lightState().edit { s => s.settings.ambientIntensity } }
+pub fn RenderSettings.setAmbientIntensity(value:f32) { lightState().edit { s => s.settings.ambientIntensity=value; s.rebuild=true } }
+pub fn RenderSettings.ambientLight() -> Color { RenderSettings.ambientSkyColor() }
+pub fn RenderSettings.setAmbientLight(value:Color) { lightState().edit { s => s.settings.ambientSkyColor=value; s.rebuild=true } }
+pub fn RenderSettings.ambientMode() -> i32 { lightState().edit { s => s.settings.ambientMode } }
+pub fn RenderSettings.setAmbientMode(value:i32) { lightState().edit { s => s.settings.ambientMode=value; s.rebuild=true } }
+pub fn RenderSettings.ambientSkyColor() -> Color { lightState().edit { s => s.settings.ambientSkyColor } }
+pub fn RenderSettings.setAmbientSkyColor(value:Color) { lightState().edit { s => s.settings.ambientSkyColor=value; s.rebuild=true } }
+pub fn RenderSettings.defaultReflectionMode() -> i32 { lightState().edit { s => s.settings.defaultReflectionMode } }
+pub fn RenderSettings.setDefaultReflectionMode(value:i32) { lightState().edit { s => s.settings.defaultReflectionMode=value; s.rebuild=true } }
+pub fn RenderSettings.defaultReflectionResolution() -> i32 { lightState().edit { s => s.settings.defaultReflectionResolution } }
+pub fn RenderSettings.setDefaultReflectionResolution(value:i32) { lightState().edit { s => s.settings.defaultReflectionResolution=value; s.rebuild=true } }
+pub fn RenderSettings.flareFadeSpeed() -> f32 { lightState().edit { s => s.settings.flareFadeSpeed } }
+pub fn RenderSettings.setFlareFadeSpeed(value:f32) { lightState().edit { s => s.settings.flareFadeSpeed=value; s.rebuild=true } }
+pub fn RenderSettings.flareStrength() -> f32 { lightState().edit { s => s.settings.flareStrength } }
+pub fn RenderSettings.setFlareStrength(value:f32) { lightState().edit { s => s.settings.flareStrength=value; s.rebuild=true } }
+pub fn RenderSettings.fog() -> bool { lightState().edit { s => s.settings.fog } }
+pub fn RenderSettings.setFog(value:bool) { lightState().edit { s => s.settings.fog=value; s.rebuild=true } }
+pub fn RenderSettings.fogColor() -> Color { lightState().edit { s => s.settings.fogColor } }
+pub fn RenderSettings.setFogColor(value:Color) { lightState().edit { s => s.settings.fogColor=value; s.rebuild=true } }
+pub fn RenderSettings.fogDensity() -> f32 { lightState().edit { s => s.settings.fogDensity } }
+pub fn RenderSettings.setFogDensity(value:f32) { lightState().edit { s => s.settings.fogDensity=value; s.rebuild=true } }
+pub fn RenderSettings.fogEndDistance() -> f32 { lightState().edit { s => s.settings.fogEndDistance } }
+pub fn RenderSettings.setFogEndDistance(value:f32) { lightState().edit { s => s.settings.fogEndDistance=value; s.rebuild=true } }
+pub fn RenderSettings.fogMode() -> i32 { lightState().edit { s => s.settings.fogMode } }
+pub fn RenderSettings.setFogMode(value:i32) { lightState().edit { s => s.settings.fogMode=value; s.rebuild=true } }
+pub fn RenderSettings.fogStartDistance() -> f32 { lightState().edit { s => s.settings.fogStartDistance } }
+pub fn RenderSettings.setFogStartDistance(value:f32) { lightState().edit { s => s.settings.fogStartDistance=value; s.rebuild=true } }
+pub fn RenderSettings.haloStrength() -> f32 { lightState().edit { s => s.settings.haloStrength } }
+pub fn RenderSettings.setHaloStrength(value:f32) { lightState().edit { s => s.settings.haloStrength=value; s.rebuild=true } }
+pub fn RenderSettings.reflectionBounces() -> i32 { lightState().edit { s => s.settings.reflectionBounces } }
+pub fn RenderSettings.setReflectionBounces(value:i32) { lightState().edit { s => s.settings.reflectionBounces=value; s.rebuild=true } }
+pub fn RenderSettings.reflectionIntensity() -> f32 { lightState().edit { s => s.settings.reflectionIntensity } }
+pub fn RenderSettings.setReflectionIntensity(value:f32) { lightState().edit { s => s.settings.reflectionIntensity=value; s.rebuild=true } }
+pub fn RenderSettings.skybox() -> Material { lightState().edit { s => s.settings.skybox } }
+pub fn RenderSettings.setSkybox(value:Material) { lightState().edit { s => s.settings.skybox=value; s.rebuild=true } }
+pub fn RenderSettings.subtractiveShadowColor() -> Color { lightState().edit { s => s.settings.subtractiveShadowColor } }
+pub fn RenderSettings.setSubtractiveShadowColor(value:Color) { lightState().edit { s => s.settings.subtractiveShadowColor=value; s.rebuild=true } }
+pub fn RenderSettings.sun() -> Light { lightState().edit { s => s.settings.sun } }
+pub fn RenderSettings.setSun(value:Light) { lightState().edit { s => s.settings.sun=value; s.rebuild=true } }
+pub fn RenderSettings.customReflectionTexture() -> Texture { lightState().edit { s => s.settings.customReflectionTexture } }
+pub fn RenderSettings.setCustomReflectionTexture(value:Texture) {
+    if value.id==RenderSettings.customReflectionTexture().id { return }
+    let callback=lightState().edit { s => s.settings.customReflectionTexture=value; s.rebuild=true; s.skyChanged }
+    if callback is .Some(call) { call(value) }
+}
+pub fn RenderSettings.ambientProbe() -> Rendering.SphericalHarmonicsL2 { lightState().edit { s => s.settings.ambientProbe } }
+pub fn RenderSettings.setAmbientProbe(value:Rendering.SphericalHarmonicsL2) { lightState().edit { s => s.settings.ambientProbe=value; s.rebuild=true } }
+
+fn lightHarmonics(sh:Rendering.SphericalHarmonicsL2) -> tsl.Node {
+    let x=tsl.normalWorld.x()
+    let y=tsl.normalWorld.y()
+    let z=tsl.normalWorld.z().negate()
+    let basis=[tsl.float(1f64),y,z,x,x.mul(y),y.mul(z),z.pow2().mul(3f64).sub(1f64),x.mul(z),x.pow2().sub(y.pow2())]
+    let sum=tsl.vec3(0f64)
+    for i:u64 in 0..9 {
+        let v=lightVector(sh.coefficients[i].to_f64(),sh.coefficients[i+9].to_f64(),sh.coefficients[i+18].to_f64())
+        sum=sum.add(v.mul(basis[i]))
+    }
+    sum.max(0f64)
+}
+
+pub struct QualitySettings {}
+pub fn QualitySettings.shadowDistance() -> f32 { lightState().edit { s => s.distance } }
+pub fn QualitySettings.setShadowDistance(value:f32) {
+    lightState().edit { s => s.distance=value; s.dirty=true; s.rebuild=true }
+}
+pub fn QualitySettings.shadowCascades() -> i32 { lightState().edit { s => s.cascades } }
+pub fn QualitySettings.setShadowCascades(value:i32) {
+    if value==0 || value==2 || value==4 { lightState().edit { s => s.cascades=value; s.dirty=true } }
+}

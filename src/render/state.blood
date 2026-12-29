@@ -5,6 +5,8 @@ struct RenderState {
     fallback:Material=Material {}
     keywords:Vec<Vec<str>> = []
     queueDirty:bool=false
+    shadowFade:Option<tsl.FnNode> = .None
+    model:Option<three.LightingModel> = .None
     standard:Option<tsl.Node> = .None
     fade:Option<tsl.Node> = .None
     transparent:Option<tsl.Node> = .None
@@ -27,13 +29,17 @@ fn renderState() -> std.web.Ref<RenderState> {
 // Shared scene attachment for lights and other non-mesh nodes.
 pub fn renderAttach(node:three.Object3D) {
     if node.isLight() && node.isDirectionalLight() {
-        renderState().edit { s =>
-            s.standard=.Some(renderStandard(node,0))
-            s.fade=.Some(renderStandard(node,2))
-            s.transparent=.Some(renderStandard(node,3))
-            s.cutout=.Some(renderStandard(node,1))
-            s.diffuse=.Some(renderDiffuse(node))
-            for m in s.materials { renderSetFragment(m,s) }
+        let bare=stateRoot(7)==0
+        lightState().edit { s =>
+            let d=lightDraw(0,LightType.Directional,node)
+            s.attached.push(d)
+            // The low-level attachment path predates RenderSettings.
+            if bare {
+                s.settings.ambientMode=Rendering.AmbientMode.Flat
+                s.settings.ambientSkyColor=Color.black()
+                s.settings.reflectionIntensity=0.0
+            }
+            s.rebuild=true
         }
     }
     world().edit { w =>
