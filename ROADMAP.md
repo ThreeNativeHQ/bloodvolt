@@ -39,7 +39,7 @@ graph LR
   004 --> 011
   006 --> 014[014 Particles]
   009 --> 016[016 Canvas and text]
-  010 --> 017[017 Navigation]
+  023 --> 017[017 Navigation]
   007 --> 018
   010 --> 019[019 Sample game and release]
   011 --> 019
@@ -69,7 +69,7 @@ graph LR
 | 3 | [015 Assets and data](docs/PRDs/PRD-015-assets.md) | 004 | Sonnet high | `src/assets/` |
 | 4 | [014 Particles](docs/PRDs/PRD-014-particles.md) | 006 | Astra medium | `src/particles/` |
 | 4 | [016 Canvas and text](docs/PRDs/PRD-016-canvas.md) | 009 | Sonnet high | `src/canvas/` |
-| 4 | [017 Navigation](docs/PRDs/PRD-017-navigation.md) | 010 | Astra medium | `src/ai/` |
+| 4 | [017 Navigation](docs/PRDs/PRD-017-navigation.md) | 010, 023 | Astra medium | `src/ai/` |
 | 5 | [019 Sample game and release](docs/PRDs/PRD-019-release.md) | all | Sonnet high | `examples/game/` |
 
 ## Gates
@@ -119,3 +119,4 @@ A person or an AI that knows Unity must be able to write the code from memory.
 9. Setup in a new worktree: link `.tools` and `node_modules` from the main checkout. Do not write into them. `.oracle` is your own.
 10. `std.web.root` slots 0 to 15 and the spare words that ThreeBlood uses belong to ThreeBlood. This engine keeps its own state in `src/state.blood`: `stateRoot(slot)`, where the slot is the number of your PRD. Do not take another word.
 11. Push your branch after each commit. When all boxes pass, close the PRD with `git mv` into `docs/PRDs/done/` and fix its links.
+12. Do not reinvent the wheel. Before you write a solver, a codec or a search, look for a finished library: permissive license, C or C++ without a runtime, active, and usable in Wasm. Measure it on our own case, pin the commit, and link it as `tools/box3d/` does. Decided: Box3D for physics (PRD-023), Recast and Detour for navigation (PRD-017), ACL for clips if it wins its test (PRD-011). Rendering, loading, texture and mesh decoding stay in ThreeBlood.

@@ -20,7 +20,7 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [014](PRD-014-particles.md) | Particle system | 006 | Astra 6.3 medium |
 | [015](PRD-015-assets.md) | Resources, JSON and saved data | 004 | Sonnet 5.6 high |
 | [016](PRD-016-canvas.md) | Canvas, RectTransform and text | 009 | Sonnet 5.6 high |
-| [017](PRD-017-navigation.md) | Navigation mesh and agents | 010 | Astra 6.3 medium |
+| [017](PRD-017-navigation.md) | Navigation mesh and agents | 010, 023 | Astra 6.3 medium |
 | [018](PRD-018-speed.md) | Speed gate against the Unity release player | 001 | Sonnet 5.6 high |
 | [019](PRD-019-release.md) | Sample game and v1 release | 006, 007, 010, 011, 012, 015, 018 | Sonnet 5.6 high |
 | [020](PRD-020-object-speed.md) | Object core speed: destroy, rotate, look up | 003 | Astra 6.3 medium |

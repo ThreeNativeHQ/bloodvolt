@@ -15,7 +15,6 @@ There is no physics engine in Blood. Unity uses PhysX. Equal contact forces for 
 ## Solution
 
 - Replaced on 2026-12-29: [PRD-023](PRD-023-box3d.md) uses Box3D in place of our own solver.
-- Write a rigid body solver in Blood from published methods: sweep and prune or a dynamic tree, GJK and SAT, contact manifolds, a warm-started sequential solver with small substeps, islands and sleep, continuous collision. Packed arrays, four contacts at a time.
 - `Rigidbody` with forces, modes, drag, constraints, interpolation, kinematic moves. `BoxCollider`, `SphereCollider`, `CapsuleCollider`, `MeshCollider`, triggers, `PhysicsMaterial` with the Unity combine rules.
 - All `Physics` queries with their overloads and `NonAlloc` forms. Layers and ignored pairs. Collision and trigger messages to scripts in the Unity order.
 - `CharacterController`, `FixedJoint`, `HingeJoint`, `SpringJoint`, `ConfigurableJoint`, `CharacterJoint`, `WheelCollider` friction data only.
