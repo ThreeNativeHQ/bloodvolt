@@ -1,0 +1,146 @@
+namespace objects
+pub fn root() {}
+@export("components") pub fn components() -> u64 {
+    UnityEngine.registerComponent(16,8)
+    UnityEngine.registerComponent(17,8)
+    let go = UnityEngine.GameObject.new("Player")
+    go.setTag("Player")
+    go.setLayer(8)
+    let a = go.AddComponent(16)
+    assert a.isType(16) && !a.isType(17)
+    let b = go.AddComponent(17)
+    let behaviour = UnityEngine.Behaviour { id:b.id }
+    behaviour.setEnabled(false)
+    let result = std.web.cells<u64>(32)
+    let data = [go.GetComponentCount().to_u64(),a.GetComponentIndex().to_u64(),bit(go.GetComponent(16).id==a.id),
+        bit(a.gameObject().id==go.id),bit(a.transform().id==go.transform().id),bit(behaviour.enabled()),bit(behaviour.isActiveAndEnabled()),
+        bit(go.CompareTag("Player")),go.layer().to_u64(),bit(UnityEngine.GameObject.Find("Player").id==go.id),
+        bit(go.GetComponentAtIndex(2).id==b.id),go.GetComponentIndex(b).to_u64()]
+    for i:u64 in 0..12 { std.web.store<u64>(result+i*8,data[i]) }
+    std.web.store<u64>(UnityEngine.componentData(a),42)
+    UnityEngine.Object.DestroyImmediate(UnityEngine.Object { id:a.id })
+    let other = go.AddComponent(16)
+    assert a.id != other.id && std.web.load<u64>(UnityEngine.componentData(other))==0
+    assert UnityEngine.componentCount(16)==1 && UnityEngine.componentAt(16,0).id==other.id
+    let obj = UnityEngine.Object { id:a.id }
+    std.web.store<u64>(result+96,bit(UnityEngine.Object.op_Equality(obj,UnityEngine.Object {})))
+    std.web.store<u64>(result+104,bit(UnityEngine.Object.op_Inequality(obj,UnityEngine.Object {})))
+    UnityEngine.Object.Destroy(UnityEngine.Object { id:go.id })
+    std.web.store<u64>(result+112,bit(UnityEngine.alive(go.id)))
+    UnityEngine.endFrame(0.0)
+    std.web.store<u64>(result+120,bit(!UnityEngine.alive(go.id) && !UnityEngine.alive(b.id)))
+    result
+}
+fn bit(value:bool) -> u64 { if value { 1 } else { 0 } }
+@export("setup") pub fn setup(count:u64,depth:u64) -> u64 {
+    let ptr=std.web.cells<UnityEngine.GameObject>(count*2)
+    for i:u64 in 0..count {
+        let g=UnityEngine.GameObject.new("tree$i")
+        std.web.store<UnityEngine.GameObject>(ptr+i*8,g)
+        std.web.store<UnityEngine.Transform>(ptr+(count+i)*8,g.transform())
+        if i>0 && (depth==0 || i%depth!=0) {
+            let p=if depth==0 { (i-1)/3 } else { i-1 }
+            g.transform().SetParent(node(ptr,p).transform(),false)
+        }
+    }
+    ptr
+}
+fn node(ptr:u64,i:u64) -> UnityEngine.GameObject { std.web.load<UnityEngine.GameObject>(ptr+i*8) }
+@export("edit") pub fn edit(ptr:u64,op:u64,i:u64,v:u64,p:u64) {
+    let g=node(ptr,i)
+    let t=g.transform()
+    if op==0 { t.SetParent(node(ptr,p).transform(),false) }
+    if op==1 { t.setLocalPosition(UnityEngine.Vector3 { x:v.to_f32(),y: -v.to_f32(),z:i.to_f32() }) }
+    if op==2 { t.setLocalRotation(UnityEngine.Quaternion { x:0.0,y:0.5,z:0.0,w:0.8660254 }) }
+    if op==3 { t.setLocalScale(UnityEngine.Vector3 { x:v.to_f32(),y:1.0,z:2.0 }) }
+    if op==4 { t.SetSiblingIndex(v.to_i32()) }
+    if op==5 { UnityEngine.Object.DestroyImmediate(UnityEngine.Object { id:g.id }) }
+    if op==6 { g.SetActive(v%2==0) }
+}
+@export("row") pub fn row(ptr:u64,i:u64,out:u64) -> u64 {
+    let g=node(ptr,i)
+    if !UnityEngine.alive(g.id) { return 0 }
+    let t=g.transform()
+    std.web.store<UnityEngine.Vector3>(out,t.position())
+    std.web.store<UnityEngine.Quaternion>(out+12,t.rotation())
+    std.web.store<UnityEngine.Vector3>(out+28,t.lossyScale())
+    std.web.store<f32>(out+40,t.GetSiblingIndex().to_f32())
+    std.web.store<f32>(out+44,t.childCount().to_f32())
+    std.web.store<f32>(out+48,bit(g.activeSelf()).to_f32())
+    std.web.store<f32>(out+52,bit(g.activeInHierarchy()).to_f32())
+    writeMatrix(out+56,t.localToWorldMatrix())
+    1
+}
+// Same inputs, handle array and readback as PRD-018 Cases.cs.
+@export("step") pub fn step(ptr:u64,count:u64,depth:u64,frame:u64) -> f32 {
+    let y=(frame%60).to_f32()*0.01
+    let all=ptr+count*8
+    for i:u64 in 0..count {
+        let x:f32=if i%depth==0 { (i%100).to_f32() } else { 0.1 }
+        let z=(i%97).to_f32()*0.01
+        std.web.load<UnityEngine.Transform>(all+i*8).setLocalPosition(UnityEngine.Vector3 { x,y,z })
+    }
+    let sum=UnityEngine.Vector3 {}
+    for i:u64 in 0..count {
+        let p=std.web.load<UnityEngine.Transform>(all+i*8).position()
+        sum.x+=p.x
+        sum.y+=p.y
+        sum.z+=p.z
+    }
+    sum.x+sum.y+sum.z
+}
+@export("space") pub fn space() -> u64 {
+    let r=UnityEngine.GameObject.new().transform()
+    r.setPosition(UnityEngine.Vector3 { x: -1.0,z:6.0 })
+    let child=UnityEngine.GameObject.new().transform()
+    child.SetParent(r,false)
+    child.setLocalPosition(UnityEngine.Vector3 { x:2.0,y:1.0,z:1.0 })
+    r.Rotate(UnityEngine.Vector3 { y:30.0 })
+    r.setLocalScale(UnityEngine.Vector3 { x:2.0,y:2.0,z:2.0 })
+    let pt=UnityEngine.Vector3 { x:1.0,y:2.0,z:3.0 }
+    let out=std.web.cells<f32>(80)
+    let vectors=[child.TransformPoint(pt),child.InverseTransformPoint(pt),child.TransformDirection(pt),child.InverseTransformDirection(pt),child.TransformVector(pt),child.InverseTransformVector(pt)]
+    for i:u64 in 0..6 { std.web.store<UnityEngine.Vector3>(out+i*12,vectors[i]) }
+    writeMatrix(out+72,child.worldToLocalMatrix())
+    let axes=[child.right(),child.up(),child.forward(),child.eulerAngles()]
+    for i:u64 in 0..4 { std.web.store<UnityEngine.Vector3>(out+136+i*12,axes[i]) }
+    std.web.store<f32>(out+184,bit(child.root().id==r.id).to_f32())
+    std.web.store<f32>(out+188,bit(child.IsChildOf(r)).to_f32())
+    child.SetParent(UnityEngine.Transform {},true)
+    std.web.store<UnityEngine.Vector3>(out+192,child.localPosition())
+    std.web.store<UnityEngine.Quaternion>(out+204,child.localRotation())
+    std.web.store<UnityEngine.Vector3>(out+220,child.localScale())
+    std.web.store<f32>(out+232,bit(child.parent().id==0).to_f32())
+    let p=child.position()
+    child.LookAt(UnityEngine.Vector3 { x:p.x+1.0,y:p.y,z:p.z })
+    child.Translate(UnityEngine.Vector3 { z:1.0 })
+    child.RotateAround(UnityEngine.Vector3 {},UnityEngine.Vector3 { y:1.0 },30.0)
+    std.web.store<UnityEngine.Vector3>(out+236,child.position())
+    std.web.store<UnityEngine.Quaternion>(out+248,child.rotation())
+    out
+}
+@export("scene") pub fn scene() {
+    let scene=UnityEngine.SceneManagement.SceneManager.CreateScene("Tree")
+    assert UnityEngine.SceneManagement.SceneManager.SetActiveScene(scene)
+}
+@export("roots") pub fn roots(ptr:u64) -> u64 {
+    let s=UnityEngine.SceneManagement.SceneManager.GetActiveScene()
+    let g=node(ptr,0)
+    let result=std.web.cells<u64>(8)
+    let data=[bit(s.name()=="Tree"),bit(s.IsValid()),bit(s.isLoaded()),s.rootCount().to_u64(),bit(s.GetRootGameObjects()[0].id==g.id),
+        bit(UnityEngine.SceneManagement.Scene.op_Equality(s,UnityEngine.SceneManagement.SceneManager.GetActiveScene())),
+        bit(UnityEngine.SceneManagement.SceneManager.GetSceneByName("Tree").id==s.id),bit(g.scene().id==s.id)]
+    for i:u64 in 0..8 { std.web.store<u64>(result+i*8,data[i]) }
+    result
+}
+@export("dead") pub fn dead() -> u64 {
+    let g=UnityEngine.GameObject.new()
+    let c=g.AddComponent(16)
+    UnityEngine.Object.DestroyImmediate(UnityEngine.Object { id:c.id })
+    g.AddComponent(16)
+    c.transform().id
+}
+fn writeMatrix(ptr:u64,m:UnityEngine.Matrix4x4) {
+    let byColumn=[m.m00,m.m10,m.m20,m.m30,m.m01,m.m11,m.m21,m.m31,m.m02,m.m12,m.m22,m.m32,m.m03,m.m13,m.m23,m.m33]
+    std.web.store<[f32;16]>(ptr,byColumn)
+}

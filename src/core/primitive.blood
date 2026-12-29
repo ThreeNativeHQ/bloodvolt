@@ -1,0 +1,76 @@
+namespace UnityEngine
+@derive(Copy,Eq,Show) pub enum PrimitiveType { Sphere, Capsule, Cylinder, Cube, Plane, Quad }
+
+// Reflect both bases so the local vertices keep their winding.
+fn renderMatrix(m:PackedMatrix) -> three.Matrix4 {
+    let n=matrix64(m)
+    for i in [2u64,6u64,8u64,9u64,14u64] { n.elements[i]= -n.elements[i] }
+    n
+}
+pub fn GameObject.CreatePrimitive(type:PrimitiveType) -> GameObject {
+    let geo=match type {
+        .Sphere => three.SphereGeometry.new(0.5),
+        .Capsule => three.CapsuleGeometry.new(0.5,1.0),
+        .Cylinder => three.CylinderGeometry.new(0.5,0.5,2.0),
+        .Cube => three.BoxGeometry.new(),
+        .Plane => three.PlaneGeometry.new(10.0,10.0).rotateX(-1.5707963267948966),
+        .Quad => three.PlaneGeometry.new()
+    }
+    let name="$type"
+    let g=GameObject.new(name[14..name.len()].clone())
+    let mesh=three.Mesh.new(geo,.Some(three.MeshBasicMaterial.new()))
+    mesh.setMatrixAutoUpdate(false)
+    world().edit { w => attachMesh(mut w,g.id,mesh) }
+    g
+}
+pub fn setPrimitiveColor(g:GameObject,color:u32) {
+    world().edit { w =>
+        let i=checked(w,g.id)
+        if w.poses[poseIndex(w,g.id)].mesh is .Some(mesh) { mesh.material().color().setHex(color) }
+    }
+}
+
+pub struct StaticBatchingUtility {}
+@derive(Copy) struct Instance { batch:three.Object3D,index:u32 }
+pub fn inStaticBatch(g:GameObject) -> bool {
+    world().edit { w =>
+        let i=checked(w,g.id)
+        if w.poses[poseIndex(w,g.id)].instance is .Some(entry) { true } else { false }
+    }
+}
+pub fn StaticBatchingUtility.Combine(staticBatchRoot:GameObject) {
+    let parts=staticBatchRoot.GetComponentsInChildren(1,true)
+    let ids:Vec<u64> = []
+    world().edit { w =>
+        let vertices:f64=0.0
+        let indices:f64=0.0
+        for part in parts {
+            let r=w.slots[idx(part.id)].row
+            if w.poses[r].instance is .Some(entry) { continue }
+            if w.poses[r].mesh is .Some(mesh) {
+                let geometry=mesh.geometry()
+                if geometry.getAttribute("position") is .Some(position) {
+                    if geometry.getIndex() is .Some(index) {
+                        vertices+=position.count()
+                        indices+=index.count()
+                        ids.push(part.id)
+                    }
+                }
+            }
+        }
+        if ids.len()>1 {
+            let batch=three.BatchedMesh.new(ids.len().to_f64(),vertices,indices,.Some(three.MeshBasicMaterial.new()))
+            for tid in ids {
+                let r=w.slots[idx(tid)].row
+                if w.poses[r].mesh is .Some(mesh) {
+                    let index=batch.addInstance(batch.addGeometry(mesh.geometry()))
+                    batch.setColorAt(index,mesh.material().color().get())
+                    mesh.removeFromParent()
+                    w.poses[r].instance=.Some(Instance { batch,index })
+                }
+            }
+            if w.renderScene is .Some(scene) { let _=scene.add(batch) }
+        }
+    }
+    for tid in ids { mark(tid) }
+}

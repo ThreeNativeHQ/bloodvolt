@@ -1,0 +1,8 @@
+Package {
+    name: "objects"
+    src: "."
+    entry: "objects.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["setup","edit","row","step","components","dead","scene","space","roots","queries","hierarchy","settings","extras","owned","plain","invalid","batch","levels"] }
+}

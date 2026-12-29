@@ -42,7 +42,7 @@ graph LR
 | Wave | PRD | Needs | Lane | Main files |
 |---|---|---|---|---|
 | 1 | [002 Language layer](docs/PRDs/done/PRD-002-language.md) | [001](docs/PRDs/done/PRD-001-foundation.md) | Astra medium | `tools/lower/` |
-| 1 | [003 Objects and scenes](docs/PRDs/PRD-003-objects.md) | [001](docs/PRDs/done/PRD-001-foundation.md) | Astra medium | `src/core/` |
+| 1 | [003 Objects and scenes](docs/PRDs/done/PRD-003-objects.md) | [001](docs/PRDs/done/PRD-001-foundation.md) | Astra medium | `src/core/` |
 | 1 | [005 Math](docs/PRDs/PRD-005-math.md) | [001](docs/PRDs/done/PRD-001-foundation.md) | Sonnet high | `src/math/` |
 | 1 | [018 Speed gate](docs/PRDs/PRD-018-speed.md) | [001](docs/PRDs/done/PRD-001-foundation.md), then 007 | Sonnet high | `rivals/unity/`, `examples/stress/` |
 | 2 | [004 Scripts and time](docs/PRDs/PRD-004-scripts.md) | 002, 003 | Astra medium | `src/scripting/` |

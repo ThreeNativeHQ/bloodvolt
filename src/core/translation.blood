@@ -1,0 +1,149 @@
+namespace UnityEngine
+
+// The position read/write path touches one cache line per transform. A link is a slot
+// index, so growing the page doesn't invalidate it. Each public access checks generation.
+priv const LOCAL:u64=8
+priv const GLOBAL:u64=20
+priv const PARENT:u64=32
+priv const CHILD:u64=36
+priv const NEXT:u64=40
+priv const FLAGS:u64=44
+priv const MOVED:u32=1
+priv const STALE:u32=2
+priv const CHANGED:u32=4
+priv const BASIS:u32=8
+priv const DRAW:u32=16
+priv const QUEUED:u32=32
+priv const INHERITED:u32=64
+
+@inline(always) fn translations() -> u64 { std.web.load<u64>(stateRoot(3)+8) }
+@inline(always) fn location(base:u64,id:u64) -> u64 { base+idx(id)*64 }
+@inline(always) fn addressOf(t:Transform,base:u64) -> u64 {
+    if t.id==0 || idx(t.id)>=std.web.load<u64>(base) { std.web.stale() }
+    let at=location(base,t.id)
+    if std.web.load<u64>(at)!=t.id { std.web.stale() }
+    at
+}
+fn newTranslation(id:u64) {
+    let base=translations()
+    let n=if base==0 { 0u64 } else { std.web.load<u64>(base) }
+    if idx(id)>=n {
+        let capacity=if n==0 { 64u64 } else { n*2 }
+        while capacity<=idx(id) { capacity*=2 }
+        let page=std.web.cells<u64>(capacity*8)
+        for j:u64 in 0..n*8 { std.web.store<u64>(page+j*8,std.web.load<u64>(base+j*8)) }
+        for j:u64 in n*8..capacity*8 { std.web.store<u64>(page+j*8,0) }
+        std.web.store<u64>(page,capacity)
+        std.web.store<u64>(stateRoot(3)+8,page)
+        std.web.drop(base)
+        base=page
+    }
+    let at=location(base,id)
+    for j:u64 in 1..8 { std.web.store<u64>(at+j*8,0) }
+    std.web.store<u64>(at,id)
+}
+@inline fn link(at:u64) -> u64 { std.web.load<u32>(at).to_u64() }
+fn reparent(id:u64,parent:u64) {
+    let base=translations()
+    let at=location(base,id)
+    let prev=link(at+PARENT)
+    if prev!=0 {
+        let cursor=location(base,prev)+CHILD
+        while link(cursor)!=idx(id) { cursor=location(base,link(cursor))+NEXT }
+        std.web.store<u32>(cursor,link(at+NEXT).to_u32())
+    }
+    std.web.store<u32>(at+PARENT,idx(parent).to_u32())
+    if parent!=0 {
+        let first=location(base,parent)+CHILD
+        std.web.store<u32>(at+NEXT,link(first).to_u32())
+        std.web.store<u32>(first,idx(id).to_u32())
+    }
+}
+fn releaseTranslation(id:u64) { reparent(id,0); std.web.store<u64>(location(translations(),id),0) }
+fn markBranch(base:u64,at:u64) {
+    let flags=std.web.load<u32>(at+FLAGS)
+    let parent=link(at+PARENT)
+    flags=flags & (0xffffffffu32-INHERITED)
+    if parent!=0 && (std.web.load<u32>(location(base,parent)+FLAGS) & (BASIS|INHERITED))!=0 { flags=flags|INHERITED }
+    if (flags & (DRAW|QUEUED))==DRAW {
+        let id=std.web.load<u64>(at)
+        world().edit { w => w.dirty.push(id) }
+        flags=flags|QUEUED
+    }
+    std.web.store<u32>(at+FLAGS,flags|MOVED|STALE|CHANGED)
+    let child=link(at+CHILD)
+    while child!=0 {
+        let entry=location(base,child)
+        markBranch(base,entry)
+        child=link(entry+NEXT)
+    }
+}
+fn attachMesh(mut w:World,id:u64,mesh:three.Object3D) {
+    let r=poseIndex(w,id)
+    w.poses[r].mesh=.Some(mesh)
+    let tid=w.slots[idx(id)].parts[0]
+    let at=location(translations(),tid)+FLAGS
+    std.web.store<u32>(at,std.web.load<u32>(at)|DRAW|QUEUED)
+    w.dirty.push(tid)
+    if w.renderScene is .Some(scene) { let _=scene.add(mesh) }
+}
+fn mark(id:u64) {
+    let base=translations()
+    markBranch(base,location(base,id))
+}
+fn setBasis(id:u64,value:bool) {
+    let at=location(translations(),id)+FLAGS
+    let flags=std.web.load<u32>(at)
+    std.web.store<u32>(at,if value { flags|BASIS } else { flags & (0xffffffffu32-BASIS) })
+    mark(id)
+}
+fn hasBasis(p:Pose) -> bool {
+    p.rot.x!=0.0 || p.rot.y!=0.0 || p.rot.z!=0.0 || p.scale.x!=1.0 || p.scale.y!=1.0 || p.scale.z!=1.0
+}
+fn needsMatrix(id:u64) -> bool { (std.web.load<u32>(location(translations(),id)+FLAGS) & STALE)!=0 }
+fn cleanMatrix(id:u64,p:Vector3) {
+    let at=location(translations(),id)
+    std.web.store<Vector3>(at+GLOBAL,p)
+    std.web.store<u32>(at+FLAGS,std.web.load<u32>(at+FLAGS) & 0xfffffffcu32)
+}
+fn unqueue(id:u64) {
+    let at=location(translations(),id)+FLAGS
+    std.web.store<u32>(at,std.web.load<u32>(at) & (0xffffffffu32-QUEUED))
+}
+pub fn Transform.hasChanged(t:Transform) -> bool { (std.web.load<u32>(addressOf(t,translations())+FLAGS) & CHANGED)!=0 }
+pub fn Transform.setHasChanged(t:Transform,value:bool) {
+    let at=addressOf(t,translations())+FLAGS
+    let flags=std.web.load<u32>(at)
+    std.web.store<u32>(at,if value { flags|CHANGED } else { flags & (0xffffffffu32-CHANGED) })
+}
+@inline pub fn Transform.localPosition(t:Transform) -> Vector3 { std.web.load<Vector3>(addressOf(t,translations())+LOCAL) }
+@inline pub fn Transform.setLocalPosition(t:Transform,value:Vector3) {
+    let base=translations()
+    let at=addressOf(t,base)
+    std.web.store<Vector3>(at+LOCAL,value)
+    let flags=std.web.load<u32>(at+FLAGS)
+    if (flags & MOVED)!=0 || ((flags & DRAW)==0 && link(at+CHILD)==0) { std.web.store<u32>(at+FLAGS,flags|MOVED|STALE|CHANGED) }
+    else { markBranch(base,at) }
+}
+fn resolvePosition(base:u64,at:u64) -> Vector3 {
+    let flags=std.web.load<u32>(at+FLAGS)
+    if (flags & MOVED)==0 { return std.web.load<Vector3>(at+GLOBAL) }
+    let p=std.web.load<Vector3>(at+LOCAL)
+    let parent=link(at+PARENT)
+    if parent!=0 {
+        let above=location(base,parent)
+        if (flags & INHERITED)!=0 { return matrixPosition(at) }
+        p=add(resolvePosition(base,above),p)
+    }
+    std.web.store<Vector3>(at+GLOBAL,p)
+    std.web.store<u32>(at+FLAGS,flags & 0xfffffffeu32)
+    p
+}
+fn matrixPosition(at:u64) -> Vector3 {
+    let m=Transform { id:std.web.load<u64>(at) }.packedWorld()
+    vec(m.e[12],m.e[13],m.e[14])
+}
+@inline pub fn Transform.position(t:Transform) -> Vector3 {
+    let base=translations()
+    resolvePosition(base,addressOf(t,base))
+}

@@ -1,0 +1,7 @@
+Package {
+    name: "cubes"
+    src: "."
+    entry: "cubes.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+}

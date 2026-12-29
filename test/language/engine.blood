@@ -1,5 +1,6 @@
 // Only the operations exercised by Language.cs. Handles share two position slots.
 namespace UnityEngine
+pub fn root() {}
 @derive(Copy) pub struct Vector3 { x: f32, y: f32, z: f32 }
 pub fn Vector3.new(x: f32, y: f32, z: f32) -> Vector3 { Vector3 { x, y, z } }
 pub fn Vector3.up() -> Vector3 { Vector3.new(0.0,1.0,0.0) }

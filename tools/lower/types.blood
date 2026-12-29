@@ -179,7 +179,7 @@ fn Table.learn(mut d: Table, t: blood.Surface, engine: bool) {
             .Fn { .. } => {
                 let f = d.signature(t, item, ns)
                 if !engine && functionType(.Some(f.clone())) == LISTENER { d.listeners.insert(full.clone(), true) }
-                if ns == "UnityEngine" {
+                if ns == "UnityEngine" || ns.starts_with("UnityEngine.") {
                     let key = full.split("__")[0].clone()
                     let list = d.overloads.get_cloned(key) ?? Vec.new()
                     list.push(full.clone())

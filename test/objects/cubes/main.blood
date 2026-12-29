@@ -1,0 +1,13 @@
+namespace cubes
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {
+    let root=UnityEngine.GameObject.CreatePrimitive(UnityEngine.PrimitiveType.Cube)
+    root.transform().setPosition(UnityEngine.Vector3 { x: -1.0,z:6.0 })
+    UnityEngine.setPrimitiveColor(root,0xff0000)
+    for j:u64 in 1..3 {
+        let cube=UnityEngine.GameObject.CreatePrimitive(UnityEngine.PrimitiveType.Cube)
+        cube.transform().SetParent(root.transform(),false)
+        cube.transform().setLocalPosition(UnityEngine.Vector3 { x:2.0,y:if j==1 { 1.0 } else { -1.0 },z:j.to_f32() })
+        UnityEngine.setPrimitiveColor(cube,if j==1 { 0x00ff00u32 } else { 0x0000ffu32 })
+    }
+}

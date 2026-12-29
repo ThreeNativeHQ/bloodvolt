@@ -1,0 +1,24 @@
+namespace UnityEngine
+@derive(Copy) pub struct LayerMask { value:i32=0 }
+pub fn LayerMask.op_Implicit(mask:LayerMask) -> i32 { mask.value }
+pub fn LayerMask.op_Implicit__Int32(intVal:i32) -> LayerMask { LayerMask { value:intVal } }
+pub fn LayerMask.LayerToName(layer:i32) -> str {
+    if layer==0 { return "Default" }
+    if layer==1 { return "TransparentFX" }
+    if layer==2 { return "Ignore Raycast" }
+    if layer==4 { return "Water" }
+    if layer==5 { return "UI" }
+    ""
+}
+pub fn LayerMask.NameToLayer(layerName:str) -> i32 {
+    if layerName!="" { for i:u64 in 0..32 { if LayerMask.LayerToName(i.to_i32())==layerName { return i.to_i32() } } }
+    -1
+}
+pub fn LayerMask.GetMask(layerNames:[str]) -> i32 {
+    let mask:i32=0
+    for name in layerNames {
+        let layer=LayerMask.NameToLayer(name)
+        if layer>=0 { mask=mask | (1i32 << layer) }
+    }
+    mask
+}

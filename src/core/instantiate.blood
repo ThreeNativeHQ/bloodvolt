@@ -1,0 +1,131 @@
+namespace UnityEngine
+
+// Only explicitly registered handle fields are remapped. Other words can contain arbitrary numbers.
+pub fn registerReference(typeId:u64,offset:u64) {
+    world().edit { w =>
+        assert offset%8==0 && offset/8<w.columns[typeId].stride
+        w.columns[typeId].refs.push(offset/8)
+    }
+}
+@derive(Copy) struct Pair { source:u64,copy:u64 }
+fn copyTree(g:GameObject,parent:Transform,mut pairs:Vec<Pair>) -> GameObject {
+    let name=Object { id:g.id }.name()
+    let copy=GameObject.new(if parent.id==0 { "${name}(Clone)" } else { name.clone() })
+    let src=g.transform()
+    let dst=copy.transform()
+    pairs.push(Pair { source:g.id,copy:copy.id })
+    pairs.push(Pair { source:src.id,copy:dst.id })
+    if parent.id==0 { dst.SetPositionAndRotation(src.position(),src.rotation()) }
+    else { dst.SetParent(parent,false); dst.SetLocalPositionAndRotation(src.localPosition(),src.localRotation()) }
+    dst.setLocalScale(src.localScale())
+    copy.setTag(g.tag())
+    copy.setLayer(g.layer())
+    copy.setIsStatic(g.isStatic())
+    copy.SetActive(g.activeSelf())
+    world().edit { w =>
+        let from=poseIndex(w,g.id)
+        if w.poses[from].mesh is .Some(mesh) {
+            let duplicate=mesh.duplicate(false)
+            attachMesh(mut w,copy.id,duplicate)
+        }
+    }
+    for i:u64 in 1..g.GetComponentCount().to_u64() {
+        let c=g.GetComponentAtIndex(i.to_i32())
+        let kind=world().edit { w => w.slots[idx(c.id)].kind }
+        let part=copy.AddComponent(kind)
+        pairs.push(Pair { source:c.id,copy:part.id })
+    }
+    for i:u64 in 0..src.childCount().to_u64() { copyTree(src.GetChild(i.to_i32()).gameObject(),dst,mut pairs) }
+    copy
+}
+fn remap(pairs:[Pair],id:u64) -> u64 {
+    for pair in pairs { if pair.source==id { return pair.copy } }
+    id
+}
+pub fn Object.Instantiate(original:Object) -> Object {
+    let id=world().edit { w => ownerOf(w,original.id) }
+    let pairs:Vec<Pair> = []
+    copyTree(GameObject { id },Transform {},mut pairs)
+    world().edit { w =>
+        for pair in pairs {
+            let i=idx(pair.source)
+            let j=idx(pair.copy)
+            let kind=w.slots[i].kind
+            let enabled=w.slots[i].enabled
+            let flags=w.slots[i].flags
+            w.slots[j].enabled=enabled
+            w.slots[j].flags=flags
+            let stride=w.columns[kind].stride
+            let from=w.slots[i].row*stride
+            let to=w.slots[j].row*stride
+            if w.columns[kind].cloneRow is .Some(copy) {
+                let base=std.web.address<u64>(w.columns[kind].words.view_of())
+                copy(base+8*from,base+8*to)
+            } else {
+                for k:u64 in 0..stride {
+                    let value=w.columns[kind].words[from+k]
+                    w.columns[kind].words[to+k]=value
+                }
+            }
+            for k:u64 in 0..w.columns[kind].refs.len() {
+                let offset=w.columns[kind].refs[k]
+                let value=remap(pairs.view_of(),w.columns[kind].words[from+offset])
+                w.columns[kind].words[to+offset]=value
+            }
+        }
+    }
+    Object { id:remap(pairs.view_of(),original.id) }
+}
+pub fn Object.Instantiate__Vector3_Quaternion(original:Object,position:Vector3,rotation:Quaternion,parent:Transform=Transform {}) -> Object {
+    let result=Object.Instantiate(original)
+    let t=GameObject { id:world().edit { w => ownerOf(w,result.id) } }.transform()
+    t.SetParent(parent,false)
+    t.SetPositionAndRotation(position,rotation)
+    result
+}
+
+pub fn GameObject.InstantiateGameObjects(sourceEntityId:u64,count:i32,mut newEntityIds:[u64],mut newTransformEntityIds:[u64],destinationScene:SceneManagement.Scene=SceneManagement.Scene {}) {
+    assert count>=0 && newEntityIds.len()>=count.to_u64() && newTransformEntityIds.len()>=count.to_u64()
+    for i:u64 in 0..count.to_u64() {
+        let id=Object.Instantiate(Object { id:sourceEntityId }).id
+        let g=GameObject { id }
+        if destinationScene.IsValid() { SceneManagement.SceneManager.MoveGameObjectToScene(g,destinationScene) }
+        newEntityIds[i]=id
+        newTransformEntityIds[i]=g.transform().id
+    }
+}
+pub fn GameObject.SetGameObjectsActive(entityIds:[u64],active:bool) {
+    for id in entityIds { GameObject { id }.SetActive(active) }
+}
+struct CloneRequest { original:Object,count:i32,results:Vec<Object> = [],done:bool=false }
+@derive(Copy) pub struct AsyncInstantiateOperation { request:u64 }
+pub fn AsyncInstantiateOperation.isDone(op:AsyncInstantiateOperation) -> bool { std.web.Ref.from_id<CloneRequest>(op.request).edit { r => r.done } }
+pub fn AsyncInstantiateOperation.Result(op:AsyncInstantiateOperation) -> Vec<Object> { std.web.Ref.from_id<CloneRequest>(op.request).edit { r => r.results.clone() } }
+pub fn Object.InstantiateAsync(original:Object,count:i32=1) -> AsyncInstantiateOperation {
+    assert count>0 && alive(original.id)
+    let op=AsyncInstantiateOperation { request:std.web.Ref.new(CloneRequest { original,count }).id() }
+    world().edit { w => w.clones.push(op) }
+    op
+}
+fn finishOperations() {
+    loadPendingScenes()
+    let store=world()
+    while (store.edit { w => w.clones.len()>0 }) {
+        let op=store.edit { w => w.clones[0] }
+        store.edit { w => let _=w.clones.remove(0) ?? op }
+        std.web.Ref.from_id<CloneRequest>(op.request).edit { r =>
+            if alive(r.original.id) {
+                for i:u64 in 0..r.count.to_u64() {
+                    let result=Object.Instantiate(r.original)
+                    result.setName("${r.original.name()} (Clone)")
+                    r.results.push(result)
+                }
+            }
+            r.done=true
+        }
+    }
+    while (store.edit { w => w.unload.len()>0 }) {
+        let id=store.edit { w => w.unload.remove(0) ?? 0u64 }
+        SceneManagement.finishUnload(SceneManagement.Scene { id })
+    }
+}

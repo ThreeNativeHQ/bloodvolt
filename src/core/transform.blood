@@ -1,0 +1,370 @@
+namespace UnityEngine
+
+@derive(Copy) struct Pose {
+    mesh:Option<three.Object3D> = .None
+    instance:Option<Instance> = .None
+    rot:Quaternion = Quaternion { w:1.0 }
+    scale:Vector3 = Vector3 { x:1.0,y:1.0,z:1.0 }
+    world:PackedMatrix = PackedMatrix { e:[1.0,0.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,0.0,1.0] }
+    orientation:Quaternion = Quaternion { w:1.0 }
+    capacity:i32=1
+}
+fn vec(x:f32,y:f32,z:f32) -> Vector3 { Vector3 { x,y,z } }
+fn product(a:Quaternion,b:Quaternion) -> Quaternion {
+    Quaternion { x:a.w*b.x+a.x*b.w+a.y*b.z-a.z*b.y,y:a.w*b.y+a.y*b.w+a.z*b.x-a.x*b.z,
+        z:a.w*b.z+a.z*b.w+a.x*b.y-a.y*b.x,w:a.w*b.w-a.x*b.x-a.y*b.y-a.z*b.z }
+}
+fn trs(p:Vector3,q:Quaternion,s:Vector3) -> PackedMatrix {
+    let x=q.x+q.x
+    let y=q.y+q.y
+    let z=q.z+q.z
+    let xx=q.x*x
+    let xy=q.x*y
+    let xz=q.x*z
+    let yy=q.y*y
+    let yz=q.y*z
+    let zz=q.z*z
+    let wx=q.w*x
+    let wy=q.w*y
+    let wz=q.w*z
+    PackedMatrix { e:[(1.0-(yy+zz))*s.x,(xy+wz)*s.x,(xz-wy)*s.x,0.0,
+        (xy-wz)*s.y,(1.0-(xx+zz))*s.y,(yz+wx)*s.y,0.0,
+        (xz+wy)*s.z,(yz-wx)*s.z,(1.0-(xx+yy))*s.z,0.0,p.x,p.y,p.z,1.0] }
+}
+fn compose(a:PackedMatrix,b:PackedMatrix) -> PackedMatrix {
+    let m=b
+    for c:u64 in 0..4 {
+        let j=c*4
+        for i:u64 in 0..3 { m.e[j+i]=a.e[i]*b.e[j]+a.e[i+4]*b.e[j+1]+a.e[i+8]*b.e[j+2]+a.e[i+12]*b.e[j+3] }
+    }
+    m
+}
+fn poseIndex(w:World,id:u64) -> u64 { w.slots[idx(w.slots[idx(id)].parts[0])].row }
+fn refresh(mut w:World,id:u64) -> u64 {
+    let r=poseIndex(w,id)
+    let tid=w.slots[idx(id)].parts[0]
+    if needsMatrix(tid) {
+        let p=w.slots[idx(id)].parent
+        let local=trs(Transform { id:tid }.localPosition(),w.poses[r].rot,w.poses[r].scale)
+        let q=w.poses[r].rot
+        if p==0 {
+            w.poses[r].world=local
+            w.poses[r].orientation=q
+        } else {
+            let parent=refresh(mut w,p)
+            let m=compose(w.poses[parent].world,local)
+            let rot=product(w.poses[parent].orientation,q)
+            w.poses[r].world=m
+            w.poses[r].orientation=rot
+        }
+        let m=w.poses[r].world
+        cleanMatrix(tid,vec(m.e[12],m.e[13],m.e[14]))
+    }
+    r
+}
+pub fn updateTransforms() {
+    world().edit { w =>
+        for j:u64 in 0..w.dirty.len() {
+            let tid=w.dirty[j]
+            if valid(w,tid) {
+                let id=w.slots[idx(tid)].owner
+                let r=refresh(mut w,id)
+                unqueue(tid)
+                if w.poses[r].instance is .Some(entry) {
+                    entry.batch.setMatrixAt(entry.index,renderMatrix(w.poses[r].world))
+                    entry.batch.setVisibleAt(entry.index,active(w,id))
+                } else if w.poses[r].mesh is .Some(mesh) {
+                    mesh.setMatrix(renderMatrix(w.poses[r].world))
+                    mesh.setVisible(active(w,id))
+                }
+            }
+        }
+        w.dirty.clear()
+    }
+}
+pub fn Transform.gameObject(t:Transform) -> GameObject { Component { id:t.id }.gameObject() }
+fn Transform.packedWorld(t:Transform) -> PackedMatrix {
+    world().edit { w => let id=w.slots[checked(w,t.id)].owner; let r=refresh(mut w,id); w.poses[r].world }
+}
+pub fn Transform.rotation(t:Transform) -> Quaternion {
+    world().edit { w => let id=w.slots[checked(w,t.id)].owner; let r=refresh(mut w,id); w.poses[r].orientation }
+}
+fn projection(m:PackedMatrix,r:PackedMatrix,j:u64) -> f32 { m.e[j]*r.e[j]+m.e[j+1]*r.e[j+1]+m.e[j+2]*r.e[j+2] }
+pub fn Transform.lossyScale(t:Transform) -> Vector3 {
+    let m=t.packedWorld()
+    let r=trs(Vector3 {},t.rotation(),vec(1.0,1.0,1.0))
+    vec(projection(m,r,0),projection(m,r,4),projection(m,r,8))
+}
+pub fn Transform.childCount(t:Transform) -> i32 { let id=t.gameObject().id; world().edit { w => w.slots[idx(id)].children.len().to_i32() } }
+pub fn Transform.GetChild(t:Transform,index:i32) -> Transform {
+    let id=t.gameObject().id
+    world().edit { w => Transform { id:w.slots[idx(w.slots[idx(id)].children[index.to_u64()])].parts[0] } }
+}
+pub fn Transform.parent(t:Transform) -> Transform {
+    let id=t.gameObject().id
+    world().edit { w =>
+        let p=w.slots[idx(id)].parent
+        if p==0 { Transform {} } else { Transform { id:w.slots[idx(p)].parts[0] } }
+    }
+}
+pub fn Transform.GetSiblingIndex(t:Transform) -> i32 {
+    let id=t.gameObject().id
+    world().edit { w =>
+        let p=idx(w.slots[idx(id)].parent)
+        let n:i32=0
+        for child in w.slots[p].children { if child==id { break }; if w.slots[idx(child)].scene==w.slots[idx(id)].scene { n+=1 } }
+        n
+    }
+}
+pub fn Transform.SetSiblingIndex(t:Transform,index:i32) {
+    let id=t.gameObject().id
+    world().edit { w =>
+        let p=idx(w.slots[idx(id)].parent)
+        erase(mut w.slots[p].children,id)
+        let j=w.slots[p].children.len()
+        w.slots[p].children.push(id)
+        while j>0 && j.to_i32()>index {
+            let prev=w.slots[p].children[j-1]
+            w.slots[p].children[j]=prev
+            j-=1
+        }
+        w.slots[p].children[j]=id
+    }
+}
+pub fn Transform.IsChildOf(t:Transform,parent:Transform) -> bool {
+    let a=t
+    while a.id!=0 { if a.id==parent.id { return true }; a=a.parent() }
+    false
+}
+pub fn Transform.SetParent(t:Transform,parent:Transform,worldPositionStays:bool=true) {
+    if parent.IsChildOf(t) || t.parent().id==parent.id { return }
+    let pos=if worldPositionStays { t.position() } else { Vector3 {} }
+    let rot=if worldPositionStays { t.rotation() } else { Quaternion { w:1.0 } }
+    let scale=if worldPositionStays { t.lossyScale() } else { Vector3 {} }
+    let id=t.gameObject().id
+    let next=if parent.id==0 { 0u64 } else { parent.gameObject().id }
+    world().edit { w =>
+        let prev=w.slots[idx(id)].parent
+        if prev!=next {
+            erase(mut w.slots[idx(prev)].children,id)
+            w.slots[idx(id)].parent=next
+            if next!=0 { let scene=w.slots[idx(next)].scene; moveTree(mut w,id,scene) }
+            w.slots[idx(next)].children.push(id)
+        }
+    }
+    reparent(t.id,parent.id)
+    mark(t.id)
+    if worldPositionStays {
+        t.SetPositionAndRotation(pos,rot)
+        t.setLocalScale(vec(1.0,1.0,1.0))
+        let unit=t.lossyScale()
+        t.setLocalScale(vec(scale.x/unit.x,scale.y/unit.y,scale.z/unit.z))
+    }
+}
+pub fn Transform.localRotation(t:Transform) -> Quaternion { world().edit { w => w.poses[w.slots[checked(w,t.id)].row].rot } }
+pub fn Transform.setLocalRotation(t:Transform,value:Quaternion) {
+    let basis=world().edit { w =>
+        let i=checked(w,t.id)
+        let r=w.slots[i].row
+        w.poses[r].rot=value
+        hasBasis(w.poses[r])
+    }
+    setBasis(t.id,basis)
+}
+pub fn Transform.localScale(t:Transform) -> Vector3 { world().edit { w => w.poses[w.slots[checked(w,t.id)].row].scale } }
+pub fn Transform.setLocalScale(t:Transform,value:Vector3) {
+    let basis=world().edit { w =>
+        let i=checked(w,t.id)
+        let r=w.slots[i].row
+        w.poses[r].scale=value
+        hasBasis(w.poses[r])
+    }
+    setBasis(t.id,basis)
+}
+@derive(Copy,Eq) pub enum Space { World, r#Self }
+fn add(a:Vector3,b:Vector3) -> Vector3 { vec(a.x+b.x,a.y+b.y,a.z+b.z) }
+fn sub(a:Vector3,b:Vector3) -> Vector3 { vec(a.x-b.x,a.y-b.y,a.z-b.z) }
+fn conjugate(q:Quaternion) -> Quaternion { Quaternion { x: -q.x,y: -q.y,z: -q.z,w:q.w } }
+fn turn(q:Quaternion,v:Vector3) -> Vector3 {
+    let r=product(product(q,Quaternion { x:v.x,y:v.y,z:v.z,w:0.0 }),conjugate(q))
+    vec(r.x,r.y,r.z)
+}
+fn applyMatrix(m:PackedMatrix,v:Vector3,w:f32) -> Vector3 {
+    vec(m.e[0]*v.x+m.e[4]*v.y+m.e[8]*v.z+m.e[12]*w,
+        m.e[1]*v.x+m.e[5]*v.y+m.e[9]*v.z+m.e[13]*w,
+        m.e[2]*v.x+m.e[6]*v.y+m.e[10]*v.z+m.e[14]*w)
+}
+fn matrix64(m:PackedMatrix) -> three.Matrix4 {
+    let n=three.Matrix4.new()
+    for i:u64 in 0..16 { n.elements[i]=m.e[i].to_f64() }
+    n
+}
+fn Transform.packedInverse(t:Transform) -> PackedMatrix {
+    let m=t.packedWorld()
+    let n=matrix64(m)
+    n.invert()
+    for i:u64 in 0..16 { m.e[i]=n.elements[i].to_f32() }
+    m
+}
+pub fn Transform.TransformPoint(t:Transform,position:Vector3) -> Vector3 { applyMatrix(t.packedWorld(),position,1.0) }
+pub fn Transform.InverseTransformPoint(t:Transform,position:Vector3) -> Vector3 { applyMatrix(t.packedInverse(),position,1.0) }
+pub fn Transform.TransformVector(t:Transform,vector:Vector3) -> Vector3 { applyMatrix(t.packedWorld(),vector,0.0) }
+pub fn Transform.InverseTransformVector(t:Transform,vector:Vector3) -> Vector3 { applyMatrix(t.packedInverse(),vector,0.0) }
+pub fn Transform.TransformDirection(t:Transform,direction:Vector3) -> Vector3 { turn(t.rotation(),direction) }
+pub fn Transform.InverseTransformDirection(t:Transform,direction:Vector3) -> Vector3 { turn(conjugate(t.rotation()),direction) }
+pub fn Transform.right(t:Transform) -> Vector3 { t.TransformDirection(Vector3 { x:1.0 }) }
+pub fn Transform.up(t:Transform) -> Vector3 { t.TransformDirection(Vector3 { y:1.0 }) }
+pub fn Transform.forward(t:Transform) -> Vector3 { t.TransformDirection(Vector3 { z:1.0 }) }
+pub fn Transform.setPosition(t:Transform,value:Vector3) {
+    let p=t.parent()
+    t.setLocalPosition(if p.id==0 { value } else { p.InverseTransformPoint(value) })
+}
+pub fn Transform.setRotation(t:Transform,value:Quaternion) {
+    let p=t.parent()
+    t.setLocalRotation(if p.id==0 { value } else { product(conjugate(p.rotation()),value) })
+}
+pub fn Transform.SetPositionAndRotation(t:Transform,position:Vector3,rotation:Quaternion) { t.setPosition(position); t.setRotation(rotation) }
+pub fn Transform.SetLocalPositionAndRotation(t:Transform,localPosition:Vector3,localRotation:Quaternion) { t.setLocalPosition(localPosition); t.setLocalRotation(localRotation) }
+pub fn Transform.GetPositionAndRotation(t:Transform,mut position:Vector3,mut rotation:Quaternion) { position=t.position(); rotation=t.rotation() }
+pub fn Transform.GetLocalPositionAndRotation(t:Transform,mut localPosition:Vector3,mut localRotation:Quaternion) { localPosition=t.localPosition(); localRotation=t.localRotation() }
+pub fn Transform.Translate(t:Transform,translation:Vector3,relativeTo:Space=Space.r#Self) {
+    t.setPosition(add(t.position(),if relativeTo==Space.r#Self { t.TransformDirection(translation) } else { translation }))
+}
+fn axisAngle(axis:Vector3,angle:f32) -> Quaternion {
+    let a=angle*0.00872664626
+    let len=std.f32.sqrt(axis.x*axis.x+axis.y*axis.y+axis.z*axis.z)
+    if len==0.0 { return Quaternion { w:1.0 } }
+    let s=std.f32.sin(a)/len
+    Quaternion { x:axis.x*s,y:axis.y*s,z:axis.z*s,w:std.f32.cos(a) }
+}
+fn euler(v:Vector3) -> Quaternion {
+    product(product(axisAngle(Vector3 { y:1.0 },v.y),axisAngle(Vector3 { x:1.0 },v.x)),axisAngle(Vector3 { z:1.0 },v.z))
+}
+fn degrees(x:f32) -> f32 { let d=x*57.2957795; if d< -0.00573 { d+360.0 } else { d } }
+fn angles(q:Quaternion) -> Vector3 {
+    let m=trs(Vector3 {},q,vec(1.0,1.0,1.0))
+    if std.f32.abs(m.e[9])>=0.999999 {
+        return vec(if m.e[9]>0.0 { 270.0 } else { 90.0 },0.0,degrees(std.f32.atan2(-m.e[4],m.e[0])))
+    }
+    vec(degrees(std.f32.asin(-m.e[9])),degrees(std.f32.atan2(m.e[8],m.e[10])),degrees(std.f32.atan2(m.e[1],m.e[5])))
+}
+pub fn Transform.eulerAngles(t:Transform) -> Vector3 { angles(t.rotation()) }
+pub fn Transform.localEulerAngles(t:Transform) -> Vector3 { angles(t.localRotation()) }
+pub fn Transform.setEulerAngles(t:Transform,value:Vector3) { t.setRotation(euler(value)) }
+pub fn Transform.setLocalEulerAngles(t:Transform,value:Vector3) { t.setLocalRotation(euler(value)) }
+pub fn Transform.Rotate(t:Transform,eulers:Vector3,relativeTo:Space=Space.r#Self) {
+    if relativeTo==Space.r#Self { t.setLocalRotation(product(t.localRotation(),euler(eulers))) }
+    else { t.setRotation(product(euler(eulers),t.rotation())) }
+}
+pub fn Transform.RotateAround(t:Transform,point:Vector3,axis:Vector3,angle:f32) {
+    let q=axisAngle(axis,angle)
+    t.SetPositionAndRotation(add(point,turn(q,sub(t.position(),point))),product(q,t.rotation()))
+}
+fn v64(v:Vector3) -> three.Vector3 { three.Vector3.new(v.x.to_f64(),v.y.to_f64(),v.z.to_f64()) }
+pub fn Transform.LookAt(t:Transform,worldPosition:Vector3,worldUp:Vector3=Vector3 { y:1.0 }) {
+    let m=three.Matrix4.new()
+    m.lookAt(v64(worldPosition),v64(t.position()),v64(worldUp))
+    let q=three.Quaternion.new()
+    q.setFromRotationMatrix(m)
+    t.setRotation(Quaternion { x:q.x.to_f32(),y:q.y.to_f32(),z:q.z.to_f32(),w:q.w.to_f32() })
+}
+pub fn Transform.setForward(t:Transform,value:Vector3) { t.LookAt(add(t.position(),value)) }
+pub fn Transform.root(t:Transform) -> Transform {
+    let p=t
+    while p.parent().id!=0 { p=p.parent() }
+    p
+}
+pub fn Transform.setParent(t:Transform,value:Transform) { t.SetParent(value) }
+pub fn Transform.SetAsFirstSibling(t:Transform) { t.SetSiblingIndex(0) }
+pub fn Transform.SetAsLastSibling(t:Transform) { t.SetSiblingIndex(2147483647) }
+pub fn Transform.DetachChildren(t:Transform) { while t.childCount()>0 { t.GetChild(0).SetParent(Transform {}) } }
+fn alignAxis(t:Transform,axis:Vector3,value:Vector3) {
+    let q=three.Quaternion.new()
+    let to=v64(value)
+    to.normalize()
+    q.setFromUnitVectors(v64(axis),to)
+    t.setRotation(Quaternion { x:q.x.to_f32(),y:q.y.to_f32(),z:q.z.to_f32(),w:q.w.to_f32() })
+}
+pub fn Transform.setRight(t:Transform,value:Vector3) { alignAxis(t,Vector3 { x:1.0 },value) }
+pub fn Transform.setUp(t:Transform,value:Vector3) { alignAxis(t,Vector3 { y:1.0 },value) }
+@derive(Copy) pub struct TransformEnumerator { parent:Transform,index:i32= -1 }
+pub fn Transform.GetEnumerator(t:Transform) -> TransformEnumerator { TransformEnumerator { parent:t } }
+pub fn TransformEnumerator.MoveNext(mut e:TransformEnumerator) -> bool { e.index+=1; e.index<e.parent.childCount() }
+pub fn TransformEnumerator.Current(e:TransformEnumerator) -> Transform { e.parent.GetChild(e.index) }
+fn sizeOfTree(w:World,id:u64) -> i32 {
+    let n:i32=1
+    for child in w.slots[idx(id)].children { n+=sizeOfTree(w,child) }
+    n
+}
+pub fn Transform.hierarchyCount(t:Transform) -> i32 {
+    let id=t.root().gameObject().id
+    world().edit { w => sizeOfTree(w,id) }
+}
+pub fn Transform.hierarchyCapacity(t:Transform) -> i32 {
+    let id=t.root().gameObject().id
+    world().edit { w =>
+        let r=poseIndex(w,id)
+        let size=sizeOfTree(w,id)
+        while w.poses[r].capacity<size { w.poses[r].capacity*=2 }
+        w.poses[r].capacity
+    }
+}
+pub fn Transform.setHierarchyCapacity(t:Transform,value:i32) {
+    assert value>=t.hierarchyCount()
+    let id=t.root().gameObject().id
+    world().edit { w => let r=poseIndex(w,id); w.poses[r].capacity=value }
+}
+pub fn Transform.TransformPoints(t:Transform,mut positions:[Vector3]) {
+    for i:u64 in 0..positions.len() { let v=t.TransformPoint(positions[i]); positions[i]=v }
+}
+pub fn Transform.TransformPoints__ReadOnlySpan_Span(t:Transform,positions:[Vector3],mut transformedPositions:[Vector3]) {
+    assert positions.len()==transformedPositions.len()
+    for i:u64 in 0..positions.len() { transformedPositions[i]=t.TransformPoint(positions[i]) }
+}
+pub fn Transform.TransformVectors(t:Transform,mut vectors:[Vector3]) {
+    for i:u64 in 0..vectors.len() { let v=t.TransformVector(vectors[i]); vectors[i]=v }
+}
+pub fn Transform.TransformVectors__ReadOnlySpan_Span(t:Transform,vectors:[Vector3],mut transformedVectors:[Vector3]) {
+    assert vectors.len()==transformedVectors.len()
+    for i:u64 in 0..vectors.len() { transformedVectors[i]=t.TransformVector(vectors[i]) }
+}
+pub fn Transform.TransformDirections(t:Transform,mut directions:[Vector3]) {
+    for i:u64 in 0..directions.len() { let v=t.TransformDirection(directions[i]); directions[i]=v }
+}
+pub fn Transform.TransformDirections__ReadOnlySpan_Span(t:Transform,directions:[Vector3],mut transformedDirections:[Vector3]) {
+    assert directions.len()==transformedDirections.len()
+    for i:u64 in 0..directions.len() { transformedDirections[i]=t.TransformDirection(directions[i]) }
+}
+pub fn Transform.InverseTransformPoints(t:Transform,mut positions:[Vector3]) {
+    for i:u64 in 0..positions.len() { let v=t.InverseTransformPoint(positions[i]); positions[i]=v }
+}
+pub fn Transform.InverseTransformPoints__ReadOnlySpan_Span(t:Transform,positions:[Vector3],mut transformedPositions:[Vector3]) {
+    assert positions.len()==transformedPositions.len()
+    for i:u64 in 0..positions.len() { transformedPositions[i]=t.InverseTransformPoint(positions[i]) }
+}
+pub fn Transform.InverseTransformVectors(t:Transform,mut vectors:[Vector3]) {
+    for i:u64 in 0..vectors.len() { let v=t.InverseTransformVector(vectors[i]); vectors[i]=v }
+}
+pub fn Transform.InverseTransformVectors__ReadOnlySpan_Span(t:Transform,vectors:[Vector3],mut transformedVectors:[Vector3]) {
+    assert vectors.len()==transformedVectors.len()
+    for i:u64 in 0..vectors.len() { transformedVectors[i]=t.InverseTransformVector(vectors[i]) }
+}
+pub fn Transform.InverseTransformDirections(t:Transform,mut directions:[Vector3]) {
+    for i:u64 in 0..directions.len() { let v=t.InverseTransformDirection(directions[i]); directions[i]=v }
+}
+pub fn Transform.InverseTransformDirections__ReadOnlySpan_Span(t:Transform,directions:[Vector3],mut transformedDirections:[Vector3]) {
+    assert directions.len()==transformedDirections.len()
+    for i:u64 in 0..directions.len() { transformedDirections[i]=t.InverseTransformDirection(directions[i]) }
+}
+
+@derive(Copy) struct PackedMatrix { e:[f32;16] }
+fn unpack(m:PackedMatrix) -> Matrix4x4 {
+    Matrix4x4 {
+        m00:m.e[0],m01:m.e[4],m02:m.e[8],m03:m.e[12]
+        m10:m.e[1],m11:m.e[5],m12:m.e[9],m13:m.e[13]
+        m20:m.e[2],m21:m.e[6],m22:m.e[10],m23:m.e[14]
+        m30:m.e[3],m31:m.e[7],m32:m.e[11],m33:m.e[15]
+    }
+}
+pub fn Transform.localToWorldMatrix(t:Transform) -> Matrix4x4 { unpack(t.packedWorld()) }
+pub fn Transform.worldToLocalMatrix(t:Transform) -> Matrix4x4 { unpack(t.packedInverse()) }

@@ -1,0 +1,222 @@
+namespace UnityEngine
+
+fn moveTree(mut w:World,id:u64,scene:u64) {
+    w.slots[idx(id)].scene=scene
+    for i:u64 in 0..w.slots[idx(id)].children.len() {
+        let child=w.slots[idx(id)].children[i]
+        moveTree(mut w,child,scene)
+    }
+}
+pub fn GameObject.scene(g:GameObject) -> SceneManagement.Scene { GameObject.GetScene(g.id) }
+pub fn GameObject.GetScene(entityId:u64) -> SceneManagement.Scene {
+    world().edit { w => SceneManagement.Scene { id:w.slots[checked(w,entityId)].scene } }
+}
+pub fn sceneRoots(id:u64) -> Vec<GameObject> {
+    world().edit { w =>
+        let result:Vec<GameObject> = []
+        for child in w.slots[0].children {
+            if w.slots[idx(child)].scene==id { result.push(GameObject { id:child }) }
+        }
+        move result
+    }
+}
+pub fn moveRoot(g:GameObject,scene:u64) {
+    world().edit { w =>
+        assert w.slots[checked(w,g.id)].parent==0
+        moveTree(mut w,g.id,scene)
+    }
+}
+pub fn Object.DontDestroyOnLoad(target:Object) {
+    let owner=world().edit { w => w.slots[checked(w,target.id)].owner }
+    moveRoot(GameObject { id:if owner==0 { target.id } else { owner } },0)
+}
+pub fn addScene(name:str) -> u64 { world().edit { w => w.scenes.push(name.clone()); w.scenes.len()-1 } }
+pub fn activeSceneId() -> u64 { world().edit { w => w.activeScene } }
+pub fn setActiveSceneId(id:u64) { world().edit { w => w.activeScene=id } }
+pub fn sceneName(id:u64) -> str { world().edit { w => if id<w.scenes.len() { w.scenes[id].clone() } else { "" } } }
+pub fn renameScene(id:u64,name:str) { world().edit { w => w.scenes[id]=name.clone() } }
+pub fn sceneIds() -> Vec<u64> {
+    world().edit { w =>
+        let ids:Vec<u64> = []
+        for i:u64 in 1..w.scenes.len() { if w.scenes[i]!="" { ids.push(i) } }
+        move ids
+    }
+}
+pub fn subScene(id:u64) -> bool { world().edit { w => let result=false; for s in w.subScenes { if s==id { result=true } }; result } }
+pub fn setSubScene(id:u64,value:bool) { world().edit { w => erase(mut w.subScenes,id); if value { w.subScenes.push(id) } } }
+pub fn sceneEvents() -> SceneManagement.SceneEvents { world().edit { w => w.events } }
+pub fn installEvents(events:SceneManagement.SceneEvents) { world().edit { w => w.events=events } }
+pub fn queueUnload(id:u64) { world().edit { w => w.unload.push(id) } }
+namespace UnityEngine.SceneManagement
+@derive(Copy) pub struct Scene { id:u64=0xffffffff }
+@derive(Copy) pub struct SceneManager {}
+@derive(Copy) pub enum LocalPhysicsMode { None, Physics2D, Physics3D }
+@derive(Copy,Eq) pub enum LoadSceneMode { Single, Additive }
+@derive(Copy) pub enum UnloadSceneOptions { None, UnloadAllEmbeddedSceneObjects }
+@derive(Copy) pub struct CreateSceneParameters { localPhysicsMode:LocalPhysicsMode=LocalPhysicsMode.None }
+pub fn CreateSceneParameters.new(physicsMode:LocalPhysicsMode) -> CreateSceneParameters { CreateSceneParameters { localPhysicsMode:physicsMode } }
+@derive(Copy) pub struct LoadSceneParameters { loadSceneMode:LoadSceneMode,localPhysicsMode:LocalPhysicsMode }
+pub fn LoadSceneParameters.new(mode:LoadSceneMode,physicsMode:LocalPhysicsMode=LocalPhysicsMode.None) -> LoadSceneParameters { LoadSceneParameters { loadSceneMode:mode,localPhysicsMode:physicsMode } }
+pub fn Scene.name(s:Scene) -> str { UnityEngine.sceneName(s.id) }
+pub fn Scene.setName(s:Scene,value:str) { UnityEngine.renameScene(s.id,value) }
+pub fn Scene.IsValid(s:Scene) -> bool { s.name()!="" }
+pub fn Scene.isLoaded(s:Scene) -> bool { s.IsValid() }
+pub fn Scene.GetRootGameObjects(s:Scene) -> Vec<UnityEngine.GameObject> { UnityEngine.sceneRoots(s.id) }
+pub fn Scene.rootCount(s:Scene) -> i32 { s.GetRootGameObjects().len().to_i32() }
+pub fn Scene.op_Equality(lhs:Scene,rhs:Scene) -> bool { lhs.id==rhs.id }
+pub fn Scene.op_Inequality(lhs:Scene,rhs:Scene) -> bool { lhs.id!=rhs.id }
+pub fn Scene.path(s:Scene) -> str { SceneUtility.GetScenePathByBuildIndex(s.buildIndex()) }
+pub fn Scene.buildIndex(s:Scene) -> i32 { if s.id==1 { 0 } else { SceneUtility.GetBuildIndexByScenePath(s.name()) } }
+pub fn SceneManager.GetActiveScene() -> Scene { Scene { id:UnityEngine.activeSceneId() } }
+pub fn SceneManager.SetActiveScene(scene:Scene) -> bool {
+    if !scene.IsValid() { return false }
+    let old=SceneManager.GetActiveScene()
+    UnityEngine.setActiveSceneId(scene.id)
+    if old.id!=scene.id { if UnityEngine.sceneEvents().change is .Some(call) { call(old,scene) } }
+    true
+}
+pub fn SceneManager.CreateScene(sceneName:str,parameters:CreateSceneParameters=CreateSceneParameters {}) -> Scene {
+    assert sceneName!="" && !SceneManager.GetSceneByName(sceneName).IsValid()
+    Scene { id:UnityEngine.addScene(sceneName) }
+}
+pub fn SceneManager.GetSceneAt(index:i32) -> Scene { Scene { id:UnityEngine.sceneIds()[index.to_u64()] } }
+pub fn SceneManager.GetSceneByName(name:str) -> Scene {
+    for id in UnityEngine.sceneIds() { if UnityEngine.sceneName(id)==name { return Scene { id } } }
+    Scene {}
+}
+pub fn SceneManager.sceneCount() -> i32 { UnityEngine.sceneIds().len().to_i32() }
+pub fn SceneManager.loadedSceneCount() -> i32 { SceneManager.sceneCount() }
+pub fn SceneManager.MoveGameObjectToScene(go:UnityEngine.GameObject,scene:Scene) {
+    assert scene.IsValid()
+    UnityEngine.moveRoot(go,scene.id)
+}
+pub fn SceneManager.MergeScenes(sourceScene:Scene,destinationScene:Scene) {
+    assert sourceScene.id!=destinationScene.id && sourceScene.IsValid() && destinationScene.IsValid()
+    for go in sourceScene.GetRootGameObjects() { SceneManager.MoveGameObjectToScene(go,destinationScene) }
+    if SceneManager.GetActiveScene().id==sourceScene.id { SceneManager.SetActiveScene(destinationScene) }
+    UnityEngine.renameScene(sourceScene.id,"")
+}
+@derive(Copy) pub struct SceneHandle { id:u64=0 }
+pub fn Scene.handle(s:Scene) -> SceneHandle { SceneHandle { id:if s.IsValid() { s.id+1 } else { 0 } } }
+pub fn Scene.isDirty(s:Scene) -> bool { false }
+pub fn Scene.isSubScene(s:Scene) -> bool { UnityEngine.subScene(s.id) }
+pub fn Scene.setIsSubScene(s:Scene,value:bool) { UnityEngine.setSubScene(s.id,value) }
+pub fn SceneHandle.None() -> SceneHandle { SceneHandle {} }
+pub fn SceneHandle.GetRawData(h:SceneHandle) -> u64 { h.id }
+pub fn SceneHandle.FromRawData(rawdata:u64) -> SceneHandle { SceneHandle { id:rawdata } }
+pub fn SceneHandle.Equals(h:SceneHandle,other:SceneHandle) -> bool { h.id==other.id }
+pub fn SceneHandle.op_Equality(left:SceneHandle,right:SceneHandle) -> bool { left.Equals(right) }
+pub fn SceneHandle.op_Inequality(left:SceneHandle,right:SceneHandle) -> bool { !left.Equals(right) }
+@derive(Copy) pub struct SceneEvents {
+    change:Option<fn(Scene,Scene) -> ()> = .None
+    loaded:Option<fn(Scene,LoadSceneMode) -> ()> = .None
+    unloaded:Option<fn(Scene) -> ()> = .None
+}
+pub fn SceneManager.activeSceneChanged(call:fn(Scene,Scene) -> ()) {
+    let events=UnityEngine.sceneEvents()
+    events.change=.Some(call)
+    UnityEngine.installEvents(events)
+}
+pub fn SceneManager.sceneLoaded(call:fn(Scene,LoadSceneMode) -> ()) {
+    let events=UnityEngine.sceneEvents()
+    events.loaded=.Some(call)
+    UnityEngine.installEvents(events)
+}
+pub fn SceneManager.sceneUnloaded(call:fn(Scene) -> ()) {
+    let events=UnityEngine.sceneEvents()
+    events.unloaded=.Some(call)
+    UnityEngine.installEvents(events)
+}
+pub fn SceneManager.MoveGameObjectsToScene(entityIds:[u64],scene:Scene) {
+    for id in entityIds { SceneManager.MoveGameObjectToScene(UnityEngine.GameObject { id },scene) }
+}
+@derive(Copy) pub struct UnloadOperation { scene:Scene }
+pub fn UnloadOperation.isDone(op:UnloadOperation) -> bool { !op.scene.IsValid() }
+pub fn SceneManager.UnloadSceneAsync(scene:Scene,options:UnloadSceneOptions=UnloadSceneOptions.None) -> UnloadOperation {
+    assert scene.id!=0 && scene.IsValid() && SceneManager.sceneCount()>1
+    UnityEngine.queueUnload(scene.id)
+    UnloadOperation { scene }
+}
+pub fn finishUnload(scene:Scene) {
+    if !scene.IsValid() { return }
+    if SceneManager.GetActiveScene().id==scene.id {
+        for id in UnityEngine.sceneIds() { if id!=scene.id { SceneManager.SetActiveScene(Scene { id }); break } }
+    }
+    for g in scene.GetRootGameObjects() { UnityEngine.Object.DestroyImmediate(UnityEngine.Object { id:g.id }) }
+    UnityEngine.renameScene(scene.id,"")
+    if UnityEngine.sceneEvents().unloaded is .Some(call) { call(scene) }
+}
+pub fn SceneHandle.ToString(h:SceneHandle,format:str="") -> str {
+    let lo=h.id & 0xffffffff
+    let hi=h.id >> 32
+    if format=="X" { return "${std.text.fmt_hex_u64_upper(lo,1)}:${std.text.fmt_hex_u64_upper(hi,1)}" }
+    "$lo:$hi"
+}
+@derive(Copy) pub struct SceneUtility {}
+@derive(Copy) pub struct SceneManagerAPI { id:u64=0 }
+pub struct SceneBuilder { name:str,build:fn() -> () }
+pub struct LoadRequest { sceneName:str,mode:LoadSceneMode }
+@derive(Copy) pub struct LoadOperation { id:u64=0 }
+pub fn LoadOperation.isDone(op:LoadOperation) -> bool { op.id!=0 && SceneManager.GetSceneByBuildIndex((op.id-1).to_i32()).IsValid() }
+pub fn SceneManagerAPI.overrideAPI() -> SceneManagerAPI { UnityEngine.world().edit { w => w.api } }
+pub fn SceneManagerAPI.setOverrideAPI(value:SceneManagerAPI) { UnityEngine.world().edit { w => w.api=value } }
+pub fn SceneManager.sceneCountInBuildSettings() -> i32 { UnityEngine.world().edit { w => w.builders.len().to_i32()+1 } }
+pub fn SceneUtility.GetBuildIndexByScenePath(scenePath:str) -> i32 {
+    UnityEngine.world().edit { w =>
+        let index:i32= -1
+        for i:u64 in 0..w.builders.len() { if w.builders[i].name==scenePath { index=i.to_i32()+1 } }
+        index
+    }
+}
+pub fn SceneUtility.GetScenePathByBuildIndex(buildIndex:i32) -> str {
+    UnityEngine.world().edit { w =>
+        if buildIndex>0 && buildIndex<=w.builders.len().to_i32() { w.builders[buildIndex.to_u64()-1].name.clone() } else { "" }
+    }
+}
+pub fn Scene.loadableSceneId(s:Scene) -> u64 { (s.buildIndex()+1).to_u64() }
+pub fn SceneManager.GetSceneByLoadableSceneId(loadableSceneId:u64) -> Scene {
+    if loadableSceneId==0 || loadableSceneId>SceneManager.sceneCountInBuildSettings().to_u64() { return Scene {} }
+    SceneManager.GetSceneByBuildIndex((loadableSceneId-1).to_i32())
+}
+pub fn SceneManager.GetSceneByPath(scenePath:str) -> Scene {
+    for id in UnityEngine.sceneIds() { let s=Scene { id }; if s.path()==scenePath { return s } }
+    Scene {}
+}
+pub fn SceneManager.GetSceneByBuildIndex(buildIndex:i32) -> Scene {
+    assert buildIndex>=0 && buildIndex<SceneManager.sceneCountInBuildSettings()
+    for id in UnityEngine.sceneIds() { let s=Scene { id }; if s.buildIndex()==buildIndex { return s } }
+    Scene {}
+}
+pub fn registerScene(name:str,build:fn() -> ()) {
+    assert name!="" && SceneUtility.GetBuildIndexByScenePath(name)== -1
+    UnityEngine.world().edit { w => w.builders.push(SceneBuilder { name:name.clone(),build }) }
+}
+pub fn SceneManager.LoadScene(sceneName:str,mode:LoadSceneMode=LoadSceneMode.Single) -> Scene {
+    let index=SceneUtility.GetBuildIndexByScenePath(sceneName)
+    if index<1 { return Scene {} }
+    let old=SceneManager.GetActiveScene()
+    let scene=SceneManager.CreateScene(sceneName)
+    SceneManager.SetActiveScene(scene)
+    if mode==LoadSceneMode.Single {
+        for id in UnityEngine.sceneIds() { if id!=scene.id { finishUnload(Scene { id }) } }
+    }
+    let build=UnityEngine.world().edit { w => w.builders[index.to_u64()-1].build }
+    build()
+    if mode==LoadSceneMode.Additive { SceneManager.SetActiveScene(old) }
+    if UnityEngine.sceneEvents().loaded is .Some(call) { call(scene,mode) }
+    scene
+}
+pub fn SceneManager.LoadSceneAsync(sceneName:str,mode:LoadSceneMode=LoadSceneMode.Single) -> LoadOperation {
+    let index=SceneUtility.GetBuildIndexByScenePath(sceneName)
+    if index<1 { return LoadOperation {} }
+    UnityEngine.world().edit { w => w.loads.push(LoadRequest { sceneName:sceneName.clone(),mode }) }
+    LoadOperation { id:index.to_u64()+1 }
+}
+namespace UnityEngine
+fn loadPendingScenes() {
+    let store=world()
+    while (store.edit { w => w.loads.len()>0 }) {
+        let request=store.edit { w => w.loads.remove(0) ?? SceneManagement.LoadRequest { sceneName:"",mode:SceneManagement.LoadSceneMode.Single } }
+        SceneManagement.SceneManager.LoadScene(request.sceneName,request.mode)
+    }
+}

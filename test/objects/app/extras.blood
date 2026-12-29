@@ -1,0 +1,102 @@
+namespace objects
+fn changed(a:UnityEngine.SceneManagement.Scene,b:UnityEngine.SceneManagement.Scene) {
+    let p=UnityEngine.componentData(UnityEngine.componentAt(19,0))
+    std.web.store<u64>(p,std.web.load<u64>(p)+1)
+}
+fn loaded(s:UnityEngine.SceneManagement.Scene,m:UnityEngine.SceneManagement.LoadSceneMode) {
+    let p=UnityEngine.componentData(UnityEngine.componentAt(19,0))+8
+    std.web.store<u64>(p,std.web.load<u64>(p)+1)
+}
+fn unloaded(s:UnityEngine.SceneManagement.Scene) {
+    let p=UnityEngine.componentData(UnityEngine.componentAt(19,0))+16
+    std.web.store<u64>(p,std.web.load<u64>(p)+1)
+}
+@export("extras") pub fn extras() -> u64 {
+    let g=UnityEngine.GameObject.new("batch")
+    let obj=UnityEngine.Object { id:g.id }
+    obj.setHideFlags(UnityEngine.HideFlags.HideInHierarchy)
+    let s=g.scene()
+    let h=UnityEngine.SceneManagement.SceneHandle.FromRawData(1234)
+    let data:Vec<u64> = [obj.hideFlags().to_u64(),bit(UnityEngine.Object.op_Implicit(obj)),g.sceneCullingMask(),
+        UnityEngine.SceneManagement.SceneManager.sceneCountInBuildSettings().to_u64(),
+        bit(UnityEngine.SceneManagement.SceneManager.GetSceneByPath("Assets/Missing.unity").IsValid()),
+        bit(UnityEngine.SceneManagement.SceneUtility.GetBuildIndexByScenePath("Assets/Missing.unity")== -1),
+        bit(UnityEngine.SceneManagement.SceneUtility.GetScenePathByBuildIndex(222)==""),
+        bit(UnityEngine.SceneManagement.SceneManagerAPI.overrideAPI().id==0),bit(h.ToString()=="1234:0"),bit(h.ToString("X")=="4D2:0")]
+    UnityEngine.registerComponent(19,24)
+    let receiver=g.AddComponent(19)
+    UnityEngine.SceneManagement.SceneManager.activeSceneChanged(changed)
+    UnityEngine.SceneManagement.SceneManager.sceneLoaded(loaded)
+    UnityEngine.SceneManagement.SceneManager.sceneUnloaded(unloaded)
+    let temp=UnityEngine.SceneManagement.SceneManager.CreateScene("Temp")
+    data.push(bit(temp.loadableSceneId()==0))
+    data.push(bit(UnityEngine.SceneManagement.SceneManager.GetSceneByLoadableSceneId(temp.loadableSceneId()).IsValid()))
+    UnityEngine.SceneManagement.SceneManager.SetActiveScene(temp)
+    UnityEngine.SceneManagement.SceneManager.SetActiveScene(s)
+    let ids=[0u64,0u64]
+    let transforms=[0u64,0u64]
+    UnityEngine.GameObject.InstantiateGameObjects(g.id,2,mut ids,mut transforms,s)
+    UnityEngine.GameObject.SetGameObjectsActive(ids,false)
+    UnityEngine.SceneManagement.SceneManager.MoveGameObjectsToScene(ids,temp)
+    data.push(temp.rootCount().to_u64())
+    data.push(bit(temp.GetRootGameObjects()[0].activeSelf()))
+    data.push(bit(UnityEngine.GameObject.GetScene(ids[1]).id==temp.id))
+    data.push(bit(ids[0]!=ids[1]))
+    data.push(bit(transforms[0]!=transforms[1]))
+    UnityEngine.SceneManagement.SceneManager.UnloadSceneAsync(temp)
+    UnityEngine.endFrame(0.0)
+    for i:u64 in 0..3 { data.push(std.web.load<u64>(UnityEngine.componentData(receiver)+i*8)) }
+    data.push(bit(temp.IsValid()))
+    let operation=UnityEngine.Object.InstantiateAsync(obj,2)
+    UnityEngine.endFrame(0.0)
+    data.push(bit(operation.isDone()))
+    data.push(operation.Result().len())
+    data.push(bit(operation.Result()[0].name()=="batch (Clone)"))
+    data.push(bit(operation.Result()[0].id!=g.id))
+    let ptr=std.web.cells<u64>(data.len())
+    for i:u64 in 0..data.len() { std.web.store<u64>(ptr+i*8,data[i]) }
+    ptr
+}
+@export("plain") pub fn plain() -> u64 {
+    let obj=UnityEngine.Object.new()
+    let data=[bit(UnityEngine.Object.op_Equality(obj,UnityEngine.Object {})),bit(UnityEngine.Object.op_Implicit(obj)),
+        bit(!UnityEngine.SceneManagement.SceneManager.LoadScene("MissingScene").IsValid()),
+        bit(UnityEngine.SceneManagement.SceneManager.LoadSceneAsync("MissingScene").id==0)]
+    let out=std.web.cells<u64>(4)
+    for i:u64 in 0..4 { std.web.store<u64>(out+i*8,data[i]) }
+    out
+}
+@export("invalid") pub fn invalid() -> u64 { UnityEngine.SceneManagement.SceneManager.GetSceneByBuildIndex(222).id }
+@export("batch") pub fn batch() -> u64 {
+    let g=UnityEngine.GameObject.new("Batch")
+    let a=UnityEngine.GameObject.CreatePrimitive(UnityEngine.PrimitiveType.Cube)
+    let b=UnityEngine.GameObject.CreatePrimitive(UnityEngine.PrimitiveType.Cube)
+    a.transform().SetParent(g.transform(),false)
+    b.transform().SetParent(g.transform(),false)
+    UnityEngine.StaticBatchingUtility.Combine(g)
+    bit(UnityEngine.inStaticBatch(a))+2*bit(UnityEngine.inStaticBatch(b))
+}
+fn buildLevel() { let g=UnityEngine.GameObject.new("built") }
+@export("levels") pub fn levels() {
+    UnityEngine.SceneManagement.registerScene("Level",buildLevel)
+    let before=UnityEngine.SceneManagement.SceneManager.GetActiveScene()
+    let op=UnityEngine.SceneManagement.SceneManager.LoadSceneAsync("Level",UnityEngine.SceneManagement.LoadSceneMode.Additive)
+    assert !op.isDone()
+    UnityEngine.endFrame(0.0)
+    assert op.isDone()
+    let scene=UnityEngine.SceneManagement.SceneManager.GetSceneByPath("Level")
+    assert scene.rootCount()==1 && UnityEngine.SceneManagement.SceneManager.GetActiveScene().id==before.id
+    let g=UnityEngine.GameObject.Find("built")
+    assert g.scene().id==scene.id
+    let request=UnityEngine.SceneManagement.SceneManager.UnloadSceneAsync(scene)
+    UnityEngine.endFrame(0.0)
+    assert request.isDone() && !UnityEngine.alive(g.id)
+    let later=UnityEngine.SceneManagement.SceneManager.LoadScene("Level")
+    assert later.IsValid() && !before.IsValid()
+    let target=UnityEngine.GameObject.Find("built")
+    UnityEngine.Object.Destroy(UnityEngine.Object { id:target.id },0.25)
+    UnityEngine.endFrame(0.125)
+    assert UnityEngine.alive(target.id)
+    UnityEngine.endFrame(0.125)
+    assert !UnityEngine.alive(target.id)
+}

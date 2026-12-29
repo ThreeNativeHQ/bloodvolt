@@ -1,0 +1,226 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct Object { id:u64 = 0 }
+@derive(Copy) pub struct GameObject { id:u64 = 0 }
+@derive(Copy) pub struct Component { id:u64 = 0 }
+@derive(Copy) pub struct Behaviour { id:u64 = 0 }
+@derive(Copy) pub struct Transform { id:u64 = 0 }
+
+struct Slot {
+    id:u64 = 0
+    owner:u64 = 0
+    kind:u64 = 0
+    row:u64 = 0
+    enabled:bool = true
+    name:str = ""
+    tag:str = "Untagged"
+    layer:i32 = 0
+    parts:Vec<u64> = []
+    children:Vec<u64> = []
+    parent:u64 = 0
+    scene:u64 = 1
+    fixed:bool = false
+    flags:i32 = 0
+}
+struct Column { dropRow:Option<fn(u64) -> ()> = .None, cloneRow:Option<fn(u64,u64) -> ()> = .None, refs:Vec<u64> = [], messages:Vec<Message> = [], stride:u64 = 0, ids:Vec<u64> = [], words:Vec<u64> = [] }
+@derive(Copy) struct Pending { id:u64, delay:f32 }
+struct World {
+    events:SceneManagement.SceneEvents=SceneManagement.SceneEvents {}
+    builders:Vec<SceneManagement.SceneBuilder> = []
+    loads:Vec<SceneManagement.LoadRequest> = []
+    api:SceneManagement.SceneManagerAPI=SceneManagement.SceneManagerAPI {}
+    unload:Vec<u64> = []
+    clones:Vec<AsyncInstantiateOperation> = []
+    renderScene:Option<three.Object3D> = .None
+    activeScene:u64=1
+    scenes:Vec<str> = []
+    subScenes:Vec<u64> = []
+    poses:Vec<Pose> = []
+    dirty:Vec<u64> = []
+    slots:Vec<Slot> = []
+    free:Vec<u64> = []
+    columns:Vec<Column> = []
+    pending:Vec<Pending> = []
+    generation:u64 = 0
+}
+fn world() -> std.web.Ref<World> {
+    if stateRoot(3)==0 {
+        let w = World {}
+        w.scenes.push("DontDestroyOnLoad")
+        w.scenes.push("Untitled")
+        w.slots.push(Slot {})
+        w.columns.push(Column {})
+        w.columns.push(Column { stride:1 })
+        let ref = std.web.Ref.new(move w)
+        let header=std.web.cells<u64>(2)
+        std.web.store<u64>(header,ref.id())
+        std.web.store<u64>(header+8,0)
+        setStateRoot(3,header)
+    }
+    std.web.Ref.from_id<World>(std.web.load<u64>(stateRoot(3)))
+}
+@inline fn idx(id:u64) -> u64 { id & 0xffffffff }
+fn valid(w:World,id:u64) -> bool { id!=0 && idx(id)<w.slots.len() && w.slots[idx(id)].id==id }
+fn checked(w:World,id:u64) -> u64 {
+    if !valid(w,id) { std.web.stale() }
+    idx(id)
+}
+pub fn alive(id:u64) -> bool { world().edit { w => valid(w,id) } }
+pub fn Object.op_Equality(x:Object,y:Object) -> bool {
+    if x.id==0 { !alive(y.id) } else if y.id==0 { !alive(x.id) } else { x.id==y.id }
+}
+pub fn Object.op_Inequality(x:Object,y:Object) -> bool { !Object.op_Equality(x,y) }
+pub fn Object.op_Implicit(exists:Object) -> bool { alive(exists.id) }
+pub fn Object.GetEntityId(o:Object) -> u64 { o.id }
+pub fn registerComponent(typeId:u64,stride:u64,dropRow:Option<fn(u64) -> ()> = .None,cloneRow:Option<fn(u64,u64) -> ()> = .None) {
+    assert typeId>=2 && stride>0 && stride%8==0
+    world().edit { w =>
+        while w.columns.len()<=typeId { w.columns.push(Column {}) }
+        assert w.columns[typeId].stride==0
+        if dropRow is .Some(drop) {
+            if cloneRow is .Some(copy) {
+                w.columns[typeId].dropRow=.Some(drop)
+                w.columns[typeId].cloneRow=.Some(copy)
+            } else { assert false }
+        } else { if cloneRow is .Some(copy) { assert false } }
+        w.columns[typeId].stride=stride/8
+    }
+}
+fn allocate(mut w:World,kind:u64,owner:u64) -> u64 {
+    let i=w.free.pop() ?? w.slots.len()
+    if i==w.slots.len() { w.slots.push(Slot {}) }
+    w.generation+=1
+    assert w.generation<=0xffffffff && i<=0xffffffff
+    let id=w.generation*4294967296+i
+    let row=w.columns[kind].ids.len()
+    let stride=w.columns[kind].stride
+    assert kind==0 || stride>0
+    w.slots[i]=Slot { id,kind,owner,row }
+    w.columns[kind].ids.push(id)
+    for j:u64 in 0..stride { w.columns[kind].words.push(0) }
+    if kind!=0 { w.slots[idx(owner)].parts.push(id) }
+    id
+}
+pub fn componentCount(typeId:u64) -> u64 { world().edit { w => w.columns[typeId].ids.len() } }
+pub fn componentAt(typeId:u64,index:u64) -> Component { world().edit { w => Component { id:w.columns[typeId].ids[index] } } }
+pub fn componentData(component:Component) -> u64 {
+    world().edit { w =>
+        let i=checked(w,component.id)
+        let k=w.slots[i].kind
+        assert k!=0
+        std.web.address<u64>(w.columns[k].words.view_of())+8*w.columns[k].stride*w.slots[i].row
+    }
+}
+pub fn GameObject.new(name:str="New Game Object") -> GameObject {
+    world().edit { w =>
+        let id=allocate(mut w,0,0)
+        let scene=w.activeScene
+        w.slots[idx(id)].scene=scene
+        w.slots[idx(id)].name=name.clone()
+        let t=allocate(mut w,1,id)
+        w.poses.push(Pose {})
+        w.slots[0].children.push(id)
+        newTranslation(t)
+        mark(t)
+        GameObject { id }
+    }
+}
+pub fn GameObject.AddComponent(g:GameObject,componentType:u64) -> Component {
+    assert componentType>1
+    world().edit { w =>
+        let i=checked(w,g.id)
+        Component { id:allocate(mut w,componentType,g.id) }
+    }
+}
+pub fn GameObject.GetComponentCount(g:GameObject) -> i32 { world().edit { w => w.slots[checked(w,g.id)].parts.len().to_i32() } }
+pub fn GameObject.GetComponentAtIndex(g:GameObject,index:i32) -> Component {
+    world().edit { w => Component { id:w.slots[checked(w,g.id)].parts[index.to_u64()] } }
+}
+pub fn GameObject.GetComponentIndex(g:GameObject,component:Component) -> i32 {
+    world().edit { w =>
+        let i=checked(w,g.id)
+        let result:i32 = -1
+        for j:u64 in 0..w.slots[i].parts.len() { if w.slots[i].parts[j]==component.id { result=j.to_i32() } }
+        result
+    }
+}
+pub fn GameObject.GetComponent(g:GameObject,type:u64) -> Component {
+    world().edit { w =>
+        let id:u64=0
+        for part in w.slots[checked(w,g.id)].parts { if w.slots[idx(part)].kind==type { id=part; break } }
+        Component { id }
+    }
+}
+pub fn GameObject.transform(g:GameObject) -> Transform { Transform { id:g.GetComponentAtIndex(0).id } }
+pub fn GameObject.gameObject(g:GameObject) -> GameObject { g }
+pub fn Component.gameObject(c:Component) -> GameObject { world().edit { w => GameObject { id:w.slots[checked(w,c.id)].owner } } }
+pub fn Component.transform(c:Component) -> Transform { c.gameObject().transform() }
+pub fn Component.GetComponentIndex(c:Component) -> i32 { c.gameObject().GetComponentIndex(c) }
+pub fn Behaviour.enabled(b:Behaviour) -> bool { world().edit { w => w.slots[checked(w,b.id)].enabled } }
+pub fn Behaviour.setEnabled(b:Behaviour,value:bool) { world().edit { w => let i=checked(w,b.id); w.slots[i].enabled=value } }
+pub fn Behaviour.isActiveAndEnabled(b:Behaviour) -> bool { b.enabled() && Component { id:b.id }.gameObject().activeInHierarchy() }
+pub fn GameObject.activeSelf(g:GameObject) -> bool { Behaviour { id:g.id }.enabled() }
+pub fn GameObject.SetActive(g:GameObject,value:bool) { Behaviour { id:g.id }.setEnabled(value); mark(g.transform().id) }
+fn active(w:World,id:u64) -> bool {
+    let p=id
+    while p!=0 {
+        if !w.slots[idx(p)].enabled { return false }
+        p=w.slots[idx(p)].parent
+    }
+    true
+}
+pub fn GameObject.activeInHierarchy(g:GameObject) -> bool { world().edit { w => let i=checked(w,g.id); active(w,g.id) } }
+pub fn GameObject.tag(g:GameObject) -> str { world().edit { w => w.slots[checked(w,g.id)].tag.clone() } }
+pub fn GameObject.setTag(g:GameObject,value:str) { world().edit { w => let i=checked(w,g.id); w.slots[i].tag=value.clone() } }
+pub fn GameObject.CompareTag(g:GameObject,tag:str) -> bool { g.tag()==tag }
+pub fn GameObject.layer(g:GameObject) -> i32 { world().edit { w => w.slots[checked(w,g.id)].layer } }
+pub fn GameObject.setLayer(g:GameObject,value:i32) { assert value>=0 && value<32; world().edit { w => let i=checked(w,g.id); w.slots[i].layer=value } }
+fn erase(mut list:Vec<u64>,id:u64) {
+    for j:u64 in 0..list.len() { if list[j]==id { let _=list.remove(j) ?? 0u64; break } }
+}
+fn destroy(mut w:World,id:u64) {
+    if !valid(w,id) { return }
+    let i=idx(id)
+    let k=w.slots[i].kind
+    if k==0 {
+        while w.slots[i].children.len()>0 { let child=w.slots[i].children[0]; destroy(mut w,child) }
+        while w.slots[i].parts.len()>0 { let c=w.slots[i].parts[0]; destroy(mut w,c) }
+        let p=idx(w.slots[i].parent)
+        erase(mut w.slots[p].children,id)
+    } else {
+        let p=idx(w.slots[i].owner)
+        erase(mut w.slots[p].parts,id)
+    }
+    let row=w.slots[i].row
+    if k==1 { if w.poses[row].instance is .Some(entry) { entry.batch.deleteInstance(entry.index) } }
+    if k==1 { releaseTranslation(id); if w.poses[row].mesh is .Some(mesh) { mesh.removeFromParent() } }
+    if k==1 { let _=w.poses.remove(row) ?? Pose {} }
+    let stride=w.columns[k].stride
+    if w.columns[k].dropRow is .Some(drop) { drop(std.web.address<u64>(w.columns[k].words.view_of())+8*row*stride) }
+    let _=w.columns[k].ids.remove(row) ?? 0u64
+    for j:u64 in row..w.columns[k].ids.len() { let next=idx(w.columns[k].ids[j]); w.slots[next].row=j }
+    for j:u64 in 0..stride { let _=w.columns[k].words.remove(row*stride) ?? 0u64 }
+    w.slots[i]=Slot {}
+    w.free.push(i)
+}
+pub fn Object.DestroyImmediate(obj:Object,allowDestroyingAssets:bool=false) {
+    world().edit { w => if valid(w,obj.id) && w.slots[idx(obj.id)].kind!=1 { destroy(mut w,obj.id) } }
+}
+pub fn Object.Destroy(obj:Object,t:f32=0.0) {
+    world().edit { w => if valid(w,obj.id) && w.slots[idx(obj.id)].kind!=1 { w.pending.push(Pending { id:obj.id,delay:t }) } }
+}
+pub fn endFrame(deltaTime:f32) {
+    finishOperations()
+    world().edit { w =>
+        let i:u64=0
+        while i<w.pending.len() {
+            w.pending[i].delay-=deltaTime
+            if w.pending[i].delay<=0.0 { let id=w.pending[i].id; destroy(mut w,id); let _=w.pending.remove(i) ?? Pending { id:0,delay:0.0 } }
+            else { i+=1 }
+        }
+    }
+}
+pub fn Component.isType(c:Component,typeId:u64) -> bool {
+    world().edit { w => valid(w,c.id) && w.slots[idx(c.id)].kind==typeId }
+}
+pub fn Object.new() -> Object { Object {} }

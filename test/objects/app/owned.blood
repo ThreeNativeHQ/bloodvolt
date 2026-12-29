@@ -1,0 +1,53 @@
+namespace objects
+struct Owned { label:str,items:Vec<u64>,counts:u64 }
+fn increment(p:u64) { std.web.store<u64>(p,std.web.load<u64>(p)+1) }
+fn dropRow(p:u64) {
+    let row:Owned=std.web.load<Owned>(p)
+    assert row.label=="a string longer than the inline storage"
+    increment(row.counts)
+}
+fn cloneRow(src:u64,dst:u64) {
+    let row:Owned=std.web.load<Owned>(src)
+    increment(row.counts+8)
+    std.web.store<Owned>(dst,row.clone())
+    std.web.store<Owned>(src,move row)
+}
+fn attach(g:UnityEngine.GameObject,counts:u64) -> UnityEngine.Component {
+    let c=g.AddComponent(20)
+    let row=Owned { label:"a string longer than the inline storage",items:[42],counts }
+    std.web.store<Owned>(UnityEngine.componentData(c),move row)
+    c
+}
+@export("owned") pub fn owned() {
+    let counts=std.web.cells<u64>(2)
+    std.web.store<u64>(counts,0)
+    std.web.store<u64>(counts+8,0)
+    UnityEngine.registerComponent(20,std.mem.size_of<Owned>(),.Some(dropRow),.Some(cloneRow))
+    let parent=UnityEngine.GameObject.new()
+    let c=attach(parent,counts)
+    for i:u64 in 0..128 { attach(parent,counts) }
+    let original=UnityEngine.Object { id:parent.id }
+    let copy=UnityEngine.Object.Instantiate(original)
+    assert std.web.load<u64>(counts+8)==129 && std.web.load<u64>(counts)==0
+    let p=UnityEngine.componentData(c)
+    let row:Owned=std.web.load<Owned>(p)
+    row.items[0]=99
+    std.web.store<Owned>(p,move row)
+    let clone=UnityEngine.GameObject { id:copy.id }.GetComponent(20)
+    let addr=UnityEngine.componentData(clone)
+    let independent=std.web.load<Owned>(addr)
+    assert independent.items[0]==42
+    std.web.store<Owned>(addr,move independent)
+    UnityEngine.Object.DestroyImmediate(UnityEngine.Object { id:c.id })
+    UnityEngine.Object.Destroy(original)
+    UnityEngine.Object.Destroy(original)
+    assert std.web.load<u64>(counts)==1
+    UnityEngine.endFrame(0.0)
+    assert std.web.load<u64>(counts)==129
+    let scene=UnityEngine.SceneManagement.SceneManager.CreateScene("Owned")
+    UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(UnityEngine.GameObject { id:copy.id },scene)
+    UnityEngine.SceneManagement.SceneManager.UnloadSceneAsync(scene)
+    UnityEngine.endFrame(0.0)
+    assert std.web.load<u64>(counts)==258 && UnityEngine.componentCount(20)==0
+    std.web.drop(counts)
+}

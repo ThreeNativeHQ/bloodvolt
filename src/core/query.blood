@@ -1,0 +1,139 @@
+namespace UnityEngine
+@derive(Copy,Eq) pub enum FindObjectsInactive { Exclude, Include }
+@derive(Copy,Eq) pub enum SendMessageOptions { RequireReceiver, DontRequireReceiver }
+struct Message { name:str, call:fn(Component,u64) -> () }
+
+fn ownerOf(w:World,id:u64) -> u64 {
+    let owner=w.slots[checked(w,id)].owner
+    if owner==0 { id } else { owner }
+}
+pub fn Object.name(o:Object) -> str { world().edit { w => w.slots[idx(ownerOf(w,o.id))].name.clone() } }
+pub fn Object.setName(o:Object,value:str) { world().edit { w => let i=idx(ownerOf(w,o.id)); w.slots[i].name=value.clone() } }
+pub fn Object.hideFlags(o:Object) -> i32 { world().edit { w => w.slots[checked(w,o.id)].flags } }
+pub fn Object.setHideFlags(o:Object,value:i32) { world().edit { w => let i=checked(w,o.id); w.slots[i].flags=value } }
+pub fn GameObject.isStatic(g:GameObject) -> bool { world().edit { w => w.slots[checked(w,g.id)].fixed } }
+pub fn GameObject.setIsStatic(g:GameObject,value:bool) { world().edit { w => let i=checked(w,g.id); w.slots[i].fixed=value } }
+pub fn GameObject.IsDestroying(g:GameObject) -> bool { !alive(g.id) }
+pub fn GameObject.transformHandle(g:GameObject) -> u64 { g.transform().id }
+pub fn Component.transformHandle(c:Component) -> u64 { c.transform().id }
+pub fn Component.tag(c:Component) -> str { c.gameObject().tag() }
+pub fn Component.setTag(c:Component,value:str) { c.gameObject().setTag(value) }
+pub fn Component.CompareTag(c:Component,tag:str) -> bool { c.gameObject().CompareTag(tag) }
+
+fn searchPath(w:World,start:u64,path:str) -> u64 {
+    let parts=std.text.split(path,"/")
+    let parent=start
+    let anywhere=start==0 && parts[0]!=""
+    for part in parts {
+        if part=="" { continue }
+        let found:u64=0
+        for id in w.columns[0].ids {
+            let i=idx(id)
+            if (anywhere || w.slots[i].parent==parent) && w.slots[i].name==part && (start!=0 || active(w,id)) {
+                found=id
+                break
+            }
+        }
+        if found==0 { return 0 }
+        parent=found
+        anywhere=false
+    }
+    parent
+}
+pub fn GameObject.Find(name:str) -> GameObject { world().edit { w => GameObject { id:searchPath(w,0,name) } } }
+pub fn Transform.Find(t:Transform,n:str) -> Transform {
+    let start=t.gameObject().id
+    let id=world().edit { w => searchPath(w,start,n) }
+    if id==0 { Transform {} } else { GameObject { id }.transform() }
+}
+pub fn GameObject.FindGameObjectsWithTag(tag:str) -> Vec<GameObject> {
+    world().edit { w =>
+        let out:Vec<GameObject> = []
+        for id in w.columns[0].ids { if w.slots[idx(id)].tag==tag && active(w,id) { out.push(GameObject { id }) } }
+        move out
+    }
+}
+pub fn GameObject.FindWithTag(tag:str) -> GameObject {
+    let list=GameObject.FindGameObjectsWithTag(tag)
+    if list.len()==0 { GameObject {} } else { list[0] }
+}
+pub fn GameObject.FindGameObjectWithTag(tag:str) -> GameObject { GameObject.FindWithTag(tag) }
+pub fn Object.FindObjectsByType(type:u64,findObjectsInactive:FindObjectsInactive=FindObjectsInactive.Exclude) -> Vec<Object> {
+    world().edit { w =>
+        let out:Vec<Object> = []
+        if type<w.columns.len() {
+            for id in w.columns[type].ids {
+                if findObjectsInactive==FindObjectsInactive.Include || active(w,ownerOf(w,id)) { out.push(Object { id }) }
+            }
+        }
+        move out
+    }
+}
+pub fn Object.FindAnyObjectByType(type:u64,findObjectsInactive:FindObjectsInactive=FindObjectsInactive.Exclude) -> Object {
+    let list=Object.FindObjectsByType(type,findObjectsInactive)
+    if list.len()==0 { Object {} } else { list[0] }
+}
+fn gather(w:World,id:u64,kind:u64,up:bool,down:bool,include:bool,mut out:Vec<Component>) {
+    let i=idx(id)
+    if include || active(w,id) {
+        for part in w.slots[i].parts { if kind==0 || w.slots[idx(part)].kind==kind { out.push(Component { id:part }) } }
+    }
+    let p=w.slots[i].parent
+    if up && p!=0 { gather(w,p,kind,true,false,include,mut out) }
+    if down { for child in w.slots[i].children { gather(w,child,kind,false,true,include,mut out) } }
+}
+fn query(g:GameObject,kind:u64,up:bool,down:bool,include:bool) -> Vec<Component> {
+    world().edit { w =>
+        let i=checked(w,g.id)
+        let out:Vec<Component> = []
+        gather(w,g.id,kind,up,down,include,mut out)
+        move out
+    }
+}
+fn firstPart(parts:[Component]) -> Component { if parts.len()==0 { Component {} } else { parts[0] } }
+pub fn GameObject.TryGetComponent(g:GameObject,type:u64,mut component:Component) -> bool { component=g.GetComponent(type); component.id!=0 }
+pub fn GameObject.GetComponents(g:GameObject,type:u64) -> Vec<Component> { query(g,type,false,false,true) }
+pub fn GameObject.GetComponentsInChildren(g:GameObject,type:u64,includeInactive:bool=false) -> Vec<Component> { query(g,type,false,true,includeInactive) }
+pub fn GameObject.GetComponentsInParent(g:GameObject,type:u64,includeInactive:bool=false) -> Vec<Component> { query(g,type,true,false,includeInactive) }
+pub fn GameObject.GetComponentInChildren(g:GameObject,type:u64,includeInactive:bool=false) -> Component { firstPart(g.GetComponentsInChildren(type,includeInactive).view_of()) }
+pub fn GameObject.GetComponentInParent(g:GameObject,type:u64,includeInactive:bool=false) -> Component { firstPart(g.GetComponentsInParent(type,includeInactive).view_of()) }
+pub fn Component.GetComponent(c:Component,type:u64) -> Component { c.gameObject().GetComponent(type) }
+pub fn Component.TryGetComponent(c:Component,type:u64,mut component:Component) -> bool { c.gameObject().TryGetComponent(type,mut component) }
+pub fn Component.GetComponents(c:Component,type:u64) -> Vec<Component> { c.gameObject().GetComponents(type) }
+pub fn Component.GetComponentsInChildren(c:Component,t:u64,includeInactive:bool=false) -> Vec<Component> { c.gameObject().GetComponentsInChildren(t,includeInactive) }
+pub fn Component.GetComponentsInParent(c:Component,t:u64,includeInactive:bool=false) -> Vec<Component> { c.gameObject().GetComponentsInParent(t,includeInactive) }
+pub fn Component.GetComponentInChildren(c:Component,t:u64,includeInactive:bool=false) -> Component { c.gameObject().GetComponentInChildren(t,includeInactive) }
+pub fn Component.GetComponentInParent(c:Component,t:u64,includeInactive:bool=false) -> Component { c.gameObject().GetComponentInParent(t,includeInactive) }
+
+pub fn registerMessage(typeId:u64,name:str,call:fn(Component,u64) -> ()) {
+    world().edit { w => w.columns[typeId].messages.push(Message { name:name.clone(),call }) }
+}
+fn send(g:GameObject,name:str,value:u64,options:SendMessageOptions,up:bool,down:bool) {
+    let delivered=false
+    for c in query(g,0,up,down,false) {
+        if !alive(c.id) { continue }
+        let calls:Vec<fn(Component,u64) -> ()> = []
+        world().edit { w =>
+            for entry in w.columns[w.slots[idx(c.id)].kind].messages { if entry.name==name { calls.push(entry.call) } }
+        }
+        for i:u64 in 0..calls.len() { let call=calls[i]; call(c,value); delivered=true }
+    }
+    assert delivered || options==SendMessageOptions.DontRequireReceiver
+}
+pub fn GameObject.SendMessage(g:GameObject,methodName:str,value:u64=0,options:SendMessageOptions=SendMessageOptions.RequireReceiver) { send(g,methodName,value,options,false,false) }
+pub fn GameObject.SendMessageUpwards(g:GameObject,methodName:str,value:u64=0,options:SendMessageOptions=SendMessageOptions.RequireReceiver) { send(g,methodName,value,options,true,false) }
+pub fn GameObject.BroadcastMessage(g:GameObject,methodName:str,parameter:u64=0,options:SendMessageOptions=SendMessageOptions.RequireReceiver) { send(g,methodName,parameter,options,false,true) }
+pub fn Component.SendMessage(c:Component,methodName:str,value:u64=0,options:SendMessageOptions=SendMessageOptions.RequireReceiver) { c.gameObject().SendMessage(methodName,value,options) }
+pub fn Component.SendMessageUpwards(c:Component,methodName:str,value:u64=0,options:SendMessageOptions=SendMessageOptions.RequireReceiver) { c.gameObject().SendMessageUpwards(methodName,value,options) }
+pub fn Component.BroadcastMessage(c:Component,methodName:str,parameter:u64=0,options:SendMessageOptions=SendMessageOptions.RequireReceiver) { c.gameObject().BroadcastMessage(methodName,parameter,options) }
+pub struct HideFlags {}
+pub const HideFlags.None:i32=0
+pub const HideFlags.HideInHierarchy:i32=1
+pub const HideFlags.HideInInspector:i32=2
+pub const HideFlags.DontSaveInEditor:i32=4
+pub const HideFlags.NotEditable:i32=8
+pub const HideFlags.DontSaveInBuild:i32=16
+pub const HideFlags.DontUnloadUnusedAsset:i32=32
+pub const HideFlags.DontSave:i32=52
+pub const HideFlags.HideAndDontSave:i32=61
+pub fn GameObject.sceneCullingMask(g:GameObject) -> u64 { 0xe000000000000000 }

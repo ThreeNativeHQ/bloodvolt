@@ -11,9 +11,11 @@ try {
   execFileSync('tools/workspace', [work, 'test/language/game'])
   // Keep the stand-ins isolated when parallel engine lanes merge.
   for (const file of readdirSync(join(work,'src'))) {
-    if (!['state.blood','package.blood','player.blood'].includes(file)) rmSync(join(work,'src',file), {recursive:true})
+    if (!['state.blood','package.blood'].includes(file)) rmSync(join(work,'src',file), {recursive:true})
   }
   cpSync('test/language/engine.blood', join(work, 'src/engine.blood'))
+  // The host entry needs the real player, and these builds have none.
+  writeFileSync(join(work, 'workspace.blood'), 'Workspace { members: ["std", "threeblood", "src", "game"] }')
   const build = [work, 'game', 'game.root', '--release', '--emit', 'cdylib', '--target', 'wasm32-unknown-unknown', '-o', 'game.wasm']
   function compile() {
     execFileSync('tools/lower/build', build, {stdio:'inherit'})
