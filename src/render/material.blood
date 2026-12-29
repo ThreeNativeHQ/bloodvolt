@@ -1,0 +1,159 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct Shader { id:u64=0 }
+@derive(Copy) pub struct Material { id:u64=0 }
+@derive(Copy) pub struct Renderer { id:u64=0 }
+@derive(Copy) pub struct MeshRenderer { id:u64=0 }
+@derive(Copy) pub struct MaterialPropertyBlock { priv tint:Option<Color> = .None,priv emission:Option<Color> = .None,priv gloss:Option<f32> = .None,priv metallic:Option<f32> = .None }
+
+pub fn Shader.Find(name:str) -> Shader {
+    if name=="Unlit/Color" { Shader { id:1 } }
+    else if name=="Standard" { Shader { id:2 } }
+    else if name=="Legacy Shaders/Diffuse" { Shader { id:3 } }
+    else if name=="Sprites/Default" { Shader { id:4 } }
+    else if name=="Unlit/Texture" { Shader { id:5 } }
+    else if name=="Unlit/Transparent" { Shader { id:6 } }
+    else { Shader {} }
+}
+pub fn Material.new(shader:Shader) -> Material {
+    assert shader.id!=0
+    let node=if shader.id==2 { three.MeshStandardNodeMaterial.new() }
+        else if shader.id==3 { three.MeshLambertNodeMaterial.new() }
+        else { three.MeshBasicMaterial.new() }
+    let r=RenderMaterial { shader,node }
+    if shader.id==4 || shader.id==6 {
+        r.queue=3000
+        node.setTransparent(true)
+        node.setDepthWrite(false)
+        if shader.id==4 { node.setSide(three.DoubleSide); node.setVertexColors(true) }
+    }
+    renderState().edit { s =>
+        if shader.id==2 { node.setRoughness(0.5) }
+        renderSetFragment(r,s)
+        s.keywords.push([])
+        s.materials.push(r)
+        Material { id:s.materials.len() }
+    }
+}
+fn Material.row(m:Material) -> RenderMaterial { renderState().edit { s => s.materials[m.id-1] } }
+pub fn Material.color(m:Material) -> Color { m.row().color }
+pub fn Material.shader(m:Material) -> Shader { m.row().shader }
+pub fn Material.setColor(m:Material,value:Color) {
+    let c=value.linear()
+    let node=m.row().node
+    node.color().setRGB(c.r.to_f64(),c.g.to_f64(),c.b.to_f64())
+    node.setOpacity(c.a.to_f64())
+    renderState().edit { s => s.materials[m.id-1].color=value }
+}
+pub fn MaterialPropertyBlock.new() -> MaterialPropertyBlock { MaterialPropertyBlock {} }
+pub fn MaterialPropertyBlock.SetColor(mut b:MaterialPropertyBlock,name:str,value:Color) {
+    if name=="_Color" { b.tint=.Some(value) }
+    if name=="_EmissionColor" { b.emission=.Some(value) }
+}
+pub fn MaterialPropertyBlock.Clear(mut b:MaterialPropertyBlock) { b=MaterialPropertyBlock {} }
+pub fn MaterialPropertyBlock.SetFloat(mut b:MaterialPropertyBlock,name:str,value:f32) {
+    if name=="_Glossiness" { b.gloss=.Some(value) }
+    if name=="_Metallic" { b.metallic=.Some(value) }
+}
+pub fn MaterialPropertyBlock.GetFloat(b:MaterialPropertyBlock,name:str) -> f32 {
+    if name=="_Glossiness" { b.gloss ?? 0.0f32 } else if name=="_Metallic" { b.metallic ?? 0.0f32 } else { 0.0 }
+}
+fn Renderer.node(r:Renderer) -> three.Object3D {
+    let g=Component { id:r.id }.gameObject()
+    world().edit { w =>
+        if w.poses[poseIndex(w,g.id)].mesh is .Some(node) { node } else { std.web.stale(); three.Object3D.new() }
+    }
+}
+pub fn MaterialPropertyBlock.isEmpty(b:MaterialPropertyBlock) -> bool {
+    if b.tint is .Some(_) { return false }
+    if b.emission is .Some(_) { return false }
+    if b.gloss is .Some(_) { return false }
+    if b.metallic is .Some(_) { return false }
+    true
+}
+pub fn MaterialPropertyBlock.GetColor(b:MaterialPropertyBlock,name:str) -> Color {
+    if name=="_Color" { b.tint ?? Color {} } else if name=="_EmissionColor" { b.emission ?? Color {} } else { Color {} }
+}
+@derive(Copy) struct RenderBinding {
+    local:Bounds=Bounds {}
+    sorting:i32=0
+    shared:Material
+    own:Material=Material {}
+    tinted:Material=Material {}
+    block:MaterialPropertyBlock=MaterialPropertyBlock {}
+}
+fn Renderer.binding(r:Renderer) -> RenderBinding {
+    std.web.load<RenderBinding>(componentData(Component { id:r.id }))
+}
+fn Renderer.apply(r:Renderer,binding:RenderBinding) {
+    let b=binding
+    let m=b.shared
+    if !b.block.isEmpty() {
+        if b.tinted.id==0 || b.tinted.shader().id!=m.shader().id { b.tinted=Material.new(m.shader()) }
+        b.tinted.CopyPropertiesFromMaterial(m)
+        if b.block.tint is .Some(color) { b.tinted.setColor(color) }
+        if b.block.emission is .Some(color) { b.tinted.SetColor("_EmissionColor",color) }
+        if b.block.gloss is .Some(value) { b.tinted.SetFloat("_Glossiness",value) }
+        if b.block.metallic is .Some(value) { b.tinted.SetFloat("_Metallic",value) }
+        m=b.tinted
+    }
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
+    let node=r.node()
+    node.setRenderOrder(renderOrder(m,b.sorting))
+    if node.material()!=m.row().node { node.setMaterial(m.row().node) }
+}
+pub fn Material.new__Material(source:Material) -> Material {
+    let m=Material.new(source.shader())
+    m.CopyPropertiesFromMaterial(source)
+    m
+}
+pub fn Material.CopyPropertiesFromMaterial(m:Material,mat:Material) {
+    let r=mat.row()
+    r.node=m.row().node
+    r.shader=m.shader()
+    m.save(r)
+    m.setColor(r.color)
+    if r.shader.id==2 {
+        m.setMode(r.mode)
+        m.SetFloat("_Metallic",r.metallic)
+        m.SetFloat("_Glossiness",r.gloss)
+        m.SetFloat("_BumpScale",r.normalScale)
+        m.SetFloat("_OcclusionStrength",r.occlusionStrength)
+    }
+    let keywords=mat.shaderKeywords()
+    m.setShaderKeywords(keywords)
+    m.setRenderQueue(r.queue)
+}
+pub fn Renderer.sharedMaterial(r:Renderer) -> Material { r.binding().shared }
+pub fn Renderer.setSharedMaterial(r:Renderer,value:Material) {
+    let b=r.binding()
+    b.shared=value
+    b.own=Material {}
+    r.apply(b)
+}
+pub fn Renderer.material(r:Renderer) -> Material {
+    let b=r.binding()
+    if b.own.id==0 {
+        b.own=Material.new__Material(b.shared)
+        b.shared=b.own
+        r.apply(b)
+    }
+    b.own
+}
+pub fn Renderer.setMaterial(r:Renderer,value:Material) { r.setSharedMaterial(value) }
+pub fn Renderer.HasPropertyBlock(r:Renderer) -> bool { !r.binding().block.isEmpty() }
+pub fn Renderer.GetPropertyBlock(r:Renderer,mut properties:MaterialPropertyBlock) { properties=r.binding().block }
+pub fn Renderer.SetPropertyBlock(r:Renderer,properties:MaterialPropertyBlock) {
+    let b=r.binding()
+    b.block=properties
+    r.apply(b)
+}
+fn MeshRenderer.attach(g:GameObject,asset:Mesh,m:Material) {
+    let r=g.AddComponent(72)
+    let mesh=three.Mesh.new(asset.geometry,.Some(m.row().node))
+    mesh.setRenderOrder(renderOrder(m,0))
+    mesh.setMatrixAutoUpdate(false)
+    mesh.setMatrixWorldAutoUpdate(false)
+    std.web.store<RenderBinding>(componentData(r),RenderBinding { shared:m,local:asset.bounds })
+    world().edit { w => attachMesh(mut w,g.id,mesh) }
+}

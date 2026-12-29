@@ -2,9 +2,10 @@
 namespace UnityEngine
 pub fn root() {}
 
-pub struct Player { priv scene: three.Object3D, priv camera: three.Object3D, renderer: three.WebGPURenderer, priv previous:f64 }
+pub struct Player { priv scene: three.Object3D, priv camera: three.Object3D, renderer: three.WebGPURenderer, priv previous:f64, priv cameras:Vec<Camera> = [] }
 
 pub fn Player.new(width: f64, height: f64) -> Player {
+    renderState().edit { s => s.width=width.to_f32(); s.height=height.to_f32() }
     let renderer = three.WebGPURenderer.new()
     renderer.setSize(width, height)
     // The default background of a Unity camera with a solid color.
@@ -18,10 +19,30 @@ pub fn Player.frame(mut player: Player, time: f64) {
     player.previous=time
     scriptFrame(dt.to_f32())
     updateTransforms()
-    player.renderer.render(player.scene,player.camera)
+    renderQueues()
+    if componentCount(36)==0 { player.renderer.render(player.scene,player.camera) }
+    player.cameras.clear()
+    for i:u64 in 0..componentCount(36) {
+        let c=Camera { id:componentAt(36,i).id }
+        if (Behaviour { id:c.id }).isActiveAndEnabled() {
+            let j=player.cameras.len()
+            player.cameras.push(c)
+            while j>0 && player.cameras[j-1].depth()>c.depth() {
+                player.cameras[j]=player.cameras[j-1]
+                j-=1
+            }
+            player.cameras[j]=c
+        }
+    }
+    for c in player.cameras {
+        let r=c.pixelRect()
+        player.renderer.setViewport(r.x.to_f64(),r.y.to_f64(),r.width.to_f64(),r.height.to_f64())
+        player.renderer.render(player.scene,c.drawNode())
+    }
     scriptEndOfFrame()
 }
 pub fn Player.resize(mut player: Player, width: f64, height: f64) {
+    renderState().edit { s => s.width=width.to_f32(); s.height=height.to_f32() }
     player.camera.setAspect(width / height)
     player.camera.updateProjectionMatrix()
     player.renderer.setSize(width, height)

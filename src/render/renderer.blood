@@ -1,0 +1,37 @@
+namespace UnityEngine
+fn renderOrder(m:Material,sorting:i32) -> f64 { sorting.to_f64()*65536.0+m.renderQueue().to_f64() }
+pub fn Renderer.sortingOrder(r:Renderer) -> i32 { r.binding().sorting }
+pub fn Renderer.setSortingOrder(r:Renderer,value:i32) {
+    let b=r.binding()
+    b.sorting=value
+    r.apply(b)
+}
+pub fn Renderer.enabled(r:Renderer) -> bool { Behaviour { id:r.id }.enabled() }
+pub fn Renderer.setEnabled(r:Renderer,value:bool) {
+    if r.enabled()==value { return }
+    let g=Component { id:r.id }.gameObject()
+    Behaviour { id:r.id }.setEnabled(value)
+    world().edit { w =>
+        let row=poseIndex(w,g.id)
+        w.poses[row].rendererEnabled=value
+    }
+    mark(g.transform().id)
+}
+pub fn Renderer.isPartOfStaticBatch(r:Renderer) -> bool { inStaticBatch(Component { id:r.id }.gameObject()) }
+pub fn Renderer.localToWorldMatrix(r:Renderer) -> Matrix4x4 { Component { id:r.id }.transform().localToWorldMatrix() }
+pub fn Renderer.worldToLocalMatrix(r:Renderer) -> Matrix4x4 { Component { id:r.id }.transform().worldToLocalMatrix() }
+pub fn Renderer.localBounds(r:Renderer) -> Bounds { r.binding().local }
+pub fn Renderer.setLocalBounds(r:Renderer,value:Bounds) {
+    let b=r.binding()
+    b.local=value
+    std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
+}
+pub fn Renderer.bounds(r:Renderer) -> Bounds {
+    let b=r.localBounds()
+    let m=r.localToWorldMatrix()
+    let e=b.extents
+    let x=Mathf.Abs(m.m00)*e.x+Mathf.Abs(m.m01)*e.y+Mathf.Abs(m.m02)*e.z
+    let y=Mathf.Abs(m.m10)*e.x+Mathf.Abs(m.m11)*e.y+Mathf.Abs(m.m12)*e.z
+    let z=Mathf.Abs(m.m20)*e.x+Mathf.Abs(m.m21)*e.y+Mathf.Abs(m.m22)*e.z
+    Bounds { center:m.MultiplyPoint3x4(b.center),extents:vec(x,y,z) }
+}

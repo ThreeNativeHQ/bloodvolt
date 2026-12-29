@@ -1,0 +1,190 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct Camera { id:u64=0 }
+@derive(Copy) struct RenderCamera {
+    rect:Rect=Rect { width:1.0,height:1.0 }
+    depth:f32=0.0
+    aspect:f32=0.0
+    nearClipPlane:f32=0.3
+    farClipPlane:f32=1000.0
+    fieldOfView:f32=60.0
+    orthographicSize:f32=5.0
+    cullingMask:i32= -1
+    orthographic:bool=false
+    node:Option<three.Object3D> = .None
+}
+fn Camera.data(c:Camera) -> u64 { componentData(Component { id:c.id }) }
+fn Camera.settings(c:Camera) -> RenderCamera { std.web.load<RenderCamera>(c.data()) }
+pub fn Camera.aspect(c:Camera) -> f32 {
+    let a=c.settings().aspect
+    if a>0.0 { a } else { let r=c.pixelRect(); r.width/r.height }
+}
+pub fn Camera.transform(c:Camera) -> Transform { Component { id:c.id }.transform() }
+pub fn Camera.setAspect(c:Camera,value:f32) {
+    let s=c.settings()
+    s.aspect=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.nearClipPlane(c:Camera) -> f32 { c.settings().nearClipPlane }
+pub fn Camera.setNearClipPlane(c:Camera,value:f32) {
+    let s=c.settings()
+    s.nearClipPlane=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.farClipPlane(c:Camera) -> f32 { c.settings().farClipPlane }
+pub fn Camera.setFarClipPlane(c:Camera,value:f32) {
+    let s=c.settings()
+    s.farClipPlane=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.fieldOfView(c:Camera) -> f32 { c.settings().fieldOfView }
+pub fn Camera.setFieldOfView(c:Camera,value:f32) {
+    let s=c.settings()
+    s.fieldOfView=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.orthographicSize(c:Camera) -> f32 { c.settings().orthographicSize }
+pub fn Camera.setOrthographicSize(c:Camera,value:f32) {
+    let s=c.settings()
+    s.orthographicSize=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.cullingMask(c:Camera) -> i32 { c.settings().cullingMask }
+pub fn Camera.setCullingMask(c:Camera,value:i32) {
+    let s=c.settings()
+    s.cullingMask=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.orthographic(c:Camera) -> bool { c.settings().orthographic }
+pub fn Camera.setOrthographic(c:Camera,value:bool) {
+    let s=c.settings()
+    s.orthographic=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.projectionMatrix(c:Camera) -> Matrix4x4 {
+    let s=c.settings()
+    if s.orthographic {
+        let y=s.orthographicSize
+        let x=y*c.aspect()
+        Matrix4x4.Ortho(-x,x,-y,y,s.nearClipPlane,s.farClipPlane)
+    } else { Matrix4x4.Perspective(s.fieldOfView,c.aspect(),s.nearClipPlane,s.farClipPlane) }
+}
+pub fn Camera.cameraToWorldMatrix(c:Camera) -> Matrix4x4 {
+    let t=c.transform()
+    Matrix4x4.TRS(t.position(),t.rotation(),vec(1.0,1.0,-1.0))
+}
+pub fn Camera.worldToCameraMatrix(c:Camera) -> Matrix4x4 { c.cameraToWorldMatrix().inverse() }
+pub fn Camera.WorldToViewportPoint(c:Camera,position:Vector3) -> Vector3 {
+    let v=c.worldToCameraMatrix().MultiplyPoint3x4(position)
+    let p=c.projectionMatrix().MultiplyPoint(v)
+    vec((p.x+1.0)*0.5,(p.y+1.0)*0.5,-v.z)
+}
+pub fn Camera.ViewportToWorldPoint(c:Camera,position:Vector3) -> Vector3 {
+    let p=c.projectionMatrix()
+    let d=if c.orthographic() { 1.0f32 } else { position.z }
+    c.cameraToWorldMatrix().MultiplyPoint3x4(vec((2.0*position.x-1.0)*d/p.m00,(2.0*position.y-1.0)*d/p.m11,-position.z))
+}
+pub fn Camera.cullingMatrix(c:Camera) -> Matrix4x4 { Matrix4x4.op_Multiply(c.projectionMatrix(),c.worldToCameraMatrix()) }
+pub fn GeometryUtility.CalculateFrustumPlanes__Camera(camera:Camera) -> Vec<Plane> {
+    GeometryUtility.CalculateFrustumPlanes__Matrix4x4(camera.cullingMatrix())
+}
+pub fn GeometryUtility.CalculateFrustumPlanes__Camera_PlaneArray(camera:Camera,mut planes:[Plane]) {
+    GeometryUtility.CalculateFrustumPlanes__Matrix4x4_PlaneArray(camera.cullingMatrix(),mut planes)
+}
+fn Camera.drawNode(c:Camera) -> three.Object3D {
+    let s=c.settings()
+    let y=s.orthographicSize.to_f64()
+    let a=c.aspect().to_f64()
+    let x=y*a
+    let n=s.nearClipPlane.to_f64()
+    let f=s.farClipPlane.to_f64()
+    if s.node is .Some(node) {
+        if node.isOrthographicCamera()!=s.orthographic { s.node=.None }
+    }
+    if s.node is .None {
+        let camera=if s.orthographic { three.OrthographicCamera.new(-x,x,y,-y,n,f) } else { three.PerspectiveCamera.new(s.fieldOfView.to_f64(),a,n,f) }
+        camera.setMatrixAutoUpdate(false)
+        s.node=.Some(camera)
+        std.web.store<RenderCamera>(c.data(),s)
+    }
+    if s.node is .Some(node) {
+        node.setNear(n)
+        node.setFar(f)
+        if s.orthographic {
+            node.setLeft(-x)
+            node.setRight(x)
+            node.setTop(y)
+            node.setBottom(-y)
+        } else {
+            node.setAspect(a)
+            node.setFov(s.fieldOfView.to_f64())
+        }
+        node.updateProjectionMatrix()
+        node.layers().setMask(s.cullingMask.to_u32())
+        let t=c.transform()
+        node.setMatrix(renderMatrix(trs(t.position(),t.rotation(),Vector3.one())))
+        node.setMatrixWorldNeedsUpdate(true)
+        return node
+    }
+    std.web.stale(); three.Object3D.new()
+}
+pub fn Camera.rect(c:Camera) -> Rect { c.settings().rect }
+pub fn Camera.setRect(c:Camera,value:Rect) {
+    let s=c.settings()
+    s.rect=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.pixelRect(c:Camera) -> Rect {
+    let r=c.rect()
+    renderState().edit { s => Rect.new(r.x*s.width,r.y*s.height,r.width*s.width,r.height*s.height) }
+}
+pub fn Camera.setPixelRect(c:Camera,value:Rect) {
+    let r=renderState().edit { s => Rect.new(value.x/s.width,value.y/s.height,value.width/s.width,value.height/s.height) }
+    c.setRect(r)
+}
+pub fn Camera.pixelWidth(c:Camera) -> i32 { c.pixelRect().width.to_i32() }
+pub fn Camera.pixelHeight(c:Camera) -> i32 { c.pixelRect().height.to_i32() }
+pub fn Camera.ScreenToViewportPoint(c:Camera,position:Vector3) -> Vector3 {
+    let r=c.pixelRect()
+    vec((position.x-r.x)/r.width,(position.y-r.y)/r.height,position.z)
+}
+pub fn Camera.ViewportToScreenPoint(c:Camera,position:Vector3) -> Vector3 {
+    let r=c.pixelRect()
+    vec(r.x+position.x*r.width,r.y+position.y*r.height,position.z)
+}
+pub fn Camera.ScreenToWorldPoint(c:Camera,position:Vector3) -> Vector3 {
+    c.ViewportToWorldPoint(c.ScreenToViewportPoint(position))
+}
+pub fn Camera.WorldToScreenPoint(c:Camera,position:Vector3) -> Vector3 {
+    c.ViewportToScreenPoint(c.WorldToViewportPoint(position))
+}
+pub fn Camera.depth(c:Camera) -> f32 { c.settings().depth }
+pub fn Camera.setDepth(c:Camera,value:f32) {
+    let s=c.settings()
+    s.depth=value
+    std.web.store<RenderCamera>(c.data(),s)
+}
+pub fn Camera.main() -> Camera {
+    let _=renderState()
+    for i:u64 in 0..componentCount(36) {
+        let part=componentAt(36,i)
+        if (Behaviour { id:part.id }).isActiveAndEnabled() && part.gameObject().CompareTag("MainCamera") {
+            return Camera { id:part.id }
+        }
+    }
+    Camera {}
+}
+pub fn Camera.VerticalToHorizontalFieldOfView(verticalFieldOfView:f32,aspectRatio:f32) -> f32 {
+    Mathf.Atan(Mathf.Tan(verticalFieldOfView*0.00872664626)*aspectRatio)*114.591559
+}
+pub fn Camera.HorizontalToVerticalFieldOfView(horizontalFieldOfView:f32,aspectRatio:f32) -> f32 {
+    Camera.VerticalToHorizontalFieldOfView(horizontalFieldOfView,1.0/aspectRatio)
+}
+pub fn Camera.ViewportPointToRay(c:Camera,pos:Vector3) -> Ray {
+    let origin=c.ViewportToWorldPoint(vec(pos.x,pos.y,c.nearClipPlane()))
+    let t=c.transform()
+    Ray.new(origin,if c.orthographic() { t.forward() } else { Vector3.op_Subtraction(origin,t.position()) })
+}
+pub fn Camera.ScreenPointToRay(c:Camera,pos:Vector3) -> Ray {
+    c.ViewportPointToRay(c.ScreenToViewportPoint(pos))
+}

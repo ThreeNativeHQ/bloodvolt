@@ -1,0 +1,171 @@
+namespace UnityEngine
+
+// PRD-009 can supply the ThreeBlood texture without changing the material slots.
+@derive(Copy) pub struct Texture { id:u64=0,node:Option<three.Texture> = .None }
+@derive(Copy) struct RenderMaterial {
+    shader:Shader
+    node:three.Material
+    color:Color=Color.white()
+    emission:Color=Color {}
+    mode:i32=0
+    queue:i32=2000
+    cutoff:f32=0.5
+    metallic:f32=0.0
+    gloss:f32=0.5
+    normalScale:f32=1.0
+    occlusionStrength:f32=1.0
+    main:Texture=Texture {}
+    normal:Texture=Texture {}
+    occlusion:Texture=Texture {}
+    emissive:Texture=Texture {}
+    instancing:bool=false
+}
+fn Material.save(m:Material,row:RenderMaterial) { renderState().edit { s => s.materials[m.id-1]=row } }
+pub fn Material.renderQueue(m:Material) -> i32 { m.row().queue }
+pub fn Material.setRenderQueue(m:Material,value:i32) {
+    let row=m.row()
+    row.queue=if value<0 { if row.shader.id==4 || row.shader.id==6 { 3000 } else { 2000 } } else { value }
+    m.save(row)
+    renderState().edit { s => s.queueDirty=true }
+}
+pub fn Material.enableInstancing(m:Material) -> bool { m.row().instancing }
+pub fn Material.setEnableInstancing(m:Material,value:bool) {
+    let row=m.row()
+    row.instancing=value
+    m.save(row)
+}
+pub fn Material.shaderKeywords(m:Material) -> Vec<str> {
+    renderState().edit { s => s.keywords[m.id-1].clone() }
+}
+pub fn Material.IsKeywordEnabled(m:Material,keyword:str) -> bool {
+    renderState().edit { s =>
+        let found=false
+        for word in s.keywords[m.id-1] { if word==keyword { found=true; break } }
+        found
+    }
+}
+pub fn Material.EnableKeyword(m:Material,keyword:str) {
+    if !m.IsKeywordEnabled(keyword) {
+        renderState().edit { s => s.keywords[m.id-1].push(keyword.clone()) }
+        m.refreshMaps()
+    }
+}
+pub fn Material.DisableKeyword(m:Material,keyword:str) {
+    renderState().edit { s =>
+        for i:u64 in 0..s.keywords[m.id-1].len() {
+            if s.keywords[m.id-1][i]==keyword { let _=s.keywords[m.id-1].remove(i) ?? ""; break }
+        }
+    }
+    m.refreshMaps()
+}
+pub fn Material.setShaderKeywords(m:Material,value:[str]) {
+    renderState().edit { s =>
+        s.keywords[m.id-1].clear()
+        for word in value { s.keywords[m.id-1].push(word.clone()) }
+    }
+    m.refreshMaps()
+}
+fn Material.refreshMaps(m:Material) {
+    let r=m.row()
+    let emit=m.IsKeywordEnabled("_EMISSION")
+    let color=if emit { r.emission.linear() } else { Color {} }
+    r.node.emissive().setRGB(color.r.to_f64(),color.g.to_f64(),color.b.to_f64())
+    r.node.setMap(r.main.node)
+    r.node.setNormalMap(if m.IsKeywordEnabled("_NORMALMAP") { r.normal.node } else { .None })
+    r.node.setAoMap(r.occlusion.node)
+    r.node.setEmissiveMap(if emit { r.emissive.node } else { .None })
+}
+pub fn Material.SetTexture(m:Material,name:str,value:Texture) {
+    let r=m.row()
+    if name=="_MainTex" { r.main=value }
+    else if name=="_BumpMap" { r.normal=value }
+    else if name=="_OcclusionMap" { r.occlusion=value }
+    else if name=="_EmissionMap" { r.emissive=value }
+    else { return }
+    m.save(r)
+    m.refreshMaps()
+}
+pub fn Material.GetTexture(m:Material,name:str) -> Texture {
+    let r=m.row()
+    if name=="_MainTex" { r.main }
+    else if name=="_BumpMap" { r.normal }
+    else if name=="_OcclusionMap" { r.occlusion }
+    else if name=="_EmissionMap" { r.emissive }
+    else { Texture {} }
+}
+pub fn Material.mainTexture(m:Material) -> Texture { m.row().main }
+pub fn Material.setMainTexture(m:Material,value:Texture) { m.SetTexture("_MainTex",value) }
+pub fn Material.SetColor(m:Material,name:str,value:Color) {
+    if name=="_Color" { m.setColor(value) }
+    if name=="_EmissionColor" {
+        let r=m.row()
+        r.emission=value
+        m.save(r)
+        m.refreshMaps()
+    }
+}
+pub fn Material.GetColor(m:Material,name:str) -> Color {
+    if name=="_Color" { m.color() } else if name=="_EmissionColor" { m.row().emission } else { Color {} }
+}
+pub fn Material.GetFloat(m:Material,name:str) -> f32 {
+    let r=m.row()
+    if name=="_Metallic" { r.metallic }
+    else if name=="_Glossiness" { r.gloss }
+    else if name=="_Mode" { r.mode.to_f32() }
+    else if name=="_Cutoff" { r.cutoff }
+    else if name=="_BumpScale" { r.normalScale }
+    else if name=="_OcclusionStrength" { r.occlusionStrength }
+    else { 0.0 }
+}
+pub fn Material.SetFloat(m:Material,name:str,value:f32) {
+    let r=m.row()
+    if name=="_Metallic" {
+        r.metallic=value
+        r.node.setMetalness(Mathf.GammaToLinearSpace(value).to_f64())
+    } else if name=="_Glossiness" {
+        r.gloss=value
+        r.node.setRoughness(1.0-value.to_f64())
+    } else if name=="_Mode" {
+        r.mode=value.to_i32()
+        m.save(r)
+        m.setMode(r.mode)
+        return
+    } else if name=="_Cutoff" {
+        r.cutoff=value
+        if r.mode==1 { r.node.setAlphaTest(value.to_f64()) }
+    } else if name=="_BumpScale" {
+        r.normalScale=value
+        let _=r.node.normalScale().set(value.to_f64(),value.to_f64())
+    } else if name=="_OcclusionStrength" {
+        r.occlusionStrength=value
+        r.node.setAoMapIntensity(value.to_f64())
+    }
+    m.save(r)
+}
+fn Material.setMode(m:Material,mode:i32) {
+    let r=m.row()
+    r.node.setAlphaTest(if mode==1 { r.cutoff.to_f64() } else { 0.0 })
+    r.node.setTransparent(mode>=2)
+    r.node.setDepthWrite(mode<2)
+    r.node.setBlending(if mode==3 { three.CustomBlending } else { three.NormalBlending })
+    if mode==3 {
+        r.node.setBlendSrc(three.OneFactor)
+        r.node.setBlendDst(three.OneMinusSrcAlphaFactor)
+    }
+    m.setRenderQueue(if mode>=2 { 3000 } else if mode==1 { 2450 } else { 2000 })
+    for word in ["_ALPHATEST_ON","_ALPHABLEND_ON","_ALPHAPREMULTIPLY_ON"] { m.DisableKeyword(word) }
+    if mode==1 { m.EnableKeyword("_ALPHATEST_ON") }
+    if mode==2 { m.EnableKeyword("_ALPHABLEND_ON") }
+    if mode==3 { m.EnableKeyword("_ALPHAPREMULTIPLY_ON") }
+    renderState().edit { s => renderSetFragment(r,s) }
+}
+fn renderQueues() {
+    let dirty=renderState().edit { s => let changed=s.queueDirty; s.queueDirty=false; changed }
+    if dirty {
+        for i:u64 in 0..componentCount(72) {
+            let r=Renderer { id:componentAt(72,i).id }
+            let m=r.sharedMaterial()
+            if m.id!=0 { r.node().setRenderOrder(renderOrder(m,r.sortingOrder())) }
+        }
+    }
+}

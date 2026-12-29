@@ -1,0 +1,21 @@
+namespace moving
+pub fn root() {}
+pub struct Moving { component:Component,items:Vec<Transform> = Vec.new(),frame:u64=0 }
+pub fn RuntimeInitializeOnLoadMethod() {
+    let driver=GameObject.new().AddComponent<Moving>()
+    let m=Material.new(Shader.Find("Unlit/Color"))
+    for i:u64 in 0..10000 {
+        let go=GameObject.CreatePrimitive(PrimitiveType.Cube)
+        let r=go.GetComponent<MeshRenderer>()
+        r.sharedMaterial=m
+        driver.items.Add(go.transform)
+    }
+}
+fn Moving.Update(mut this:Moving) {
+    let shift=(this.frame%2).to_f32()*0.125f32
+    this.frame+=1
+    for i:u64 in 0..10000 {
+        let t=this.items[i]
+        t.position=Vector3.new((i%100).to_f32()-49.5+shift,(i/100).to_f32()-49.5,100.0)
+    }
+}

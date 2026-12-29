@@ -7,7 +7,10 @@ fn renderMatrix(m:PackedMatrix) -> three.Matrix4 {
     for i in [2u64,6u64,8u64,9u64,14u64] { n.elements[i]= -n.elements[i] }
     n
 }
-pub fn GameObject.CreatePrimitive(type:PrimitiveType) -> GameObject {
+fn primitiveMesh(type:PrimitiveType) -> Mesh {
+    let index=match type { .Sphere=>0u64,.Capsule=>1u64,.Cylinder=>2u64,.Cube=>3u64,.Plane=>4u64,.Quad=>5u64 }
+    let cached=renderState().edit { s => s.primitives[index] }
+    if cached.id!=0 { return cached }
     let geo=match type {
         .Sphere => three.SphereGeometry.new(0.5),
         .Capsule => three.CapsuleGeometry.new(0.5,1.0),
@@ -16,18 +19,26 @@ pub fn GameObject.CreatePrimitive(type:PrimitiveType) -> GameObject {
         .Plane => three.PlaneGeometry.new(10.0,10.0).rotateX(-1.5707963267948966),
         .Quad => three.PlaneGeometry.new()
     }
+    let size=match type {
+        .Plane=>vec(10.0,0.0,10.0),.Quad=>vec(1.0,1.0,0.0),
+        .Cylinder=>vec(1.0,2.0,1.0),.Capsule=>vec(1.0,2.0,1.0),
+        _=>Vector3.one()
+    }
+    let asset=Mesh { id:index+1,geometry:geo,bounds:Bounds.new(Vector3 {},size) }
+    renderState().edit { s => s.primitives[index]=asset }
+    asset
+}
+pub fn GameObject.CreatePrimitive(type:PrimitiveType) -> GameObject {
     let name="$type"
     let g=GameObject.new(name[14..name.len()].clone())
-    let mesh=three.Mesh.new(geo,.Some(three.MeshBasicMaterial.new()))
-    mesh.setMatrixAutoUpdate(false)
-    world().edit { w => attachMesh(mut w,g.id,mesh) }
+    let m=renderState().edit { s => s.fallback }
+    MeshRenderer.attach(g,primitiveMesh(type),m)
     g
 }
 pub fn setPrimitiveColor(g:GameObject,color:u32) {
-    world().edit { w =>
-        let i=checked(w,g.id)
-        if w.poses[poseIndex(w,g.id)].mesh is .Some(mesh) { mesh.material().color().setHex(color) }
-    }
+    let m=Material.new(Shader.Find("Unlit/Color"))
+    m.setColor(Color.new(((color>>16)&255).to_f32()/255.0,((color>>8)&255).to_f32()/255.0,(color&255).to_f32()/255.0))
+    Renderer { id:g.GetComponent(72).id }.setSharedMaterial(m)
 }
 
 pub struct StaticBatchingUtility {}

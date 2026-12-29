@@ -1,0 +1,42 @@
+namespace UnityEngine
+struct RenderState {
+    materials:Vec<RenderMaterial> = []
+    primitives:Vec<Mesh> = Vec.filled(6,Mesh {})
+    fallback:Material=Material {}
+    keywords:Vec<Vec<str>> = []
+    queueDirty:bool=false
+    standard:Option<tsl.Node> = .None
+    fade:Option<tsl.Node> = .None
+    transparent:Option<tsl.Node> = .None
+    cutout:Option<tsl.Node> = .None
+    diffuse:Option<tsl.Node> = .None
+    width:f32=640.0
+    height:f32=360.0
+}
+fn renderState() -> std.web.Ref<RenderState> {
+    if stateRoot(6)==0 {
+        registerComponent(36,(std.mem.size_of<RenderCamera>()+7)/8*8)
+        registerComponent(72,(std.mem.size_of<RenderBinding>()+7)/8*8)
+        let state=RenderState {}
+        setStateRoot(6,std.web.Ref.new(move state).id())
+        let m=Material.new(Shader.Find("Unlit/Color"))
+        renderState().edit { s => s.fallback=m }
+    }
+    std.web.Ref.from_id<RenderState>(stateRoot(6))
+}
+// Shared scene attachment for lights and other non-mesh nodes.
+pub fn renderAttach(node:three.Object3D) {
+    if node.isLight() && node.isDirectionalLight() {
+        renderState().edit { s =>
+            s.standard=.Some(renderStandard(node,0))
+            s.fade=.Some(renderStandard(node,2))
+            s.transparent=.Some(renderStandard(node,3))
+            s.cutout=.Some(renderStandard(node,1))
+            s.diffuse=.Some(renderDiffuse(node))
+            for m in s.materials { renderSetFragment(m,s) }
+        }
+    }
+    world().edit { w =>
+        if w.renderScene is .Some(scene) { let _=scene.add(node) } else { std.web.stale() }
+    }
+}

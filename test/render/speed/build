@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+p=$PWD/.blood/ua006
+mkdir -p "$p/Assets" "$p/Packages" "$p/ProjectSettings"
+cp test/render/speed/Moving.cs "$p/Assets/"
+cp tools/oracle/project/manifest.json "$p/Packages/"
+echo "m_EditorVersion: 6000.7.0f1" > "$p/ProjectSettings/ProjectVersion.txt"
+flock -s /tmp/threeblood-gpu.lock "$HOME/Unity/Hub/Editor/6000.7.0f1/Editor/Unity" -batchmode -quit -force-vulkan -projectPath "$p" -logFile "$p/build.log" -executeMethod Moving.Build

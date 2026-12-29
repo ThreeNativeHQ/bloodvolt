@@ -1,0 +1,44 @@
+namespace rendercase
+
+@export("views") pub fn views() -> u64 {
+    let g=GameObject.new("View")
+    g.tag="MainCamera"
+    let c=g.AddComponent<Camera>()
+    c.aspect=640.0f32/360.0f32
+    g.transform.position=Vector3.new(1.0,2.0,3.0)
+    g.transform.rotation=Quaternion.Euler(0.0,30.0,0.0)
+    c.depth=3.0
+    let p=std.web.cells<f32>(46)
+    std.web.store<f32>(p,bit(c.id==Camera.main.id))
+    std.web.store<f32>(p+4,c.depth)
+    std.web.store<f32>(p+8,bit(c.enabled))
+    std.web.store<f32>(p+12,Camera.VerticalToHorizontalFieldOfView(60.0,c.aspect))
+    std.web.store<f32>(p+16,Camera.HorizontalToVerticalFieldOfView(60.0,c.aspect))
+    for i:u64 in 0..2 {
+        c.orthographic=i==1
+        let first=c.ScreenPointToRay(Vector3.new(200.0,90.0,0.0))
+        let second=c.ViewportPointToRay(Vector3.new(0.7,0.4,0.0))
+        let at=p+20+i*48
+        std.web.store<UnityEngine.Vector3>(at,first.origin)
+        std.web.store<UnityEngine.Vector3>(at+12,first.direction)
+        std.web.store<UnityEngine.Vector3>(at+24,second.origin)
+        std.web.store<UnityEngine.Vector3>(at+36,second.direction)
+    }
+    let cube=GameObject.CreatePrimitive(PrimitiveType.Cube)
+    cube.transform.position=Vector3.new(-1.0f32,2.0,6.0)
+    cube.transform.localScale=Vector3.new(2.0,1.0,3.0)
+    cube.transform.rotation=Quaternion.Euler(0.0,30.0,0.0)
+    let r=cube.GetComponent<Renderer>()
+    r.sortingOrder=12
+    std.web.store<f32>(p+116,bit(r.id==cube.GetComponent<MeshRenderer>().id))
+    std.web.store<f32>(p+120,bit(r.enabled))
+    std.web.store<UnityEngine.Vector3>(p+124,r.localBounds.center)
+    std.web.store<UnityEngine.Vector3>(p+136,r.localBounds.size)
+    std.web.store<UnityEngine.Vector3>(p+148,r.bounds.center)
+    std.web.store<UnityEngine.Vector3>(p+160,r.bounds.size)
+    std.web.store<f32>(p+172,r.sortingOrder.to_f32())
+    std.web.store<f32>(p+176,bit(r.isPartOfStaticBatch))
+    r.enabled=false
+    std.web.store<f32>(p+180,bit(r.enabled))
+    p
+}

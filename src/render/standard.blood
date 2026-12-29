@@ -1,0 +1,57 @@
+namespace UnityEngine
+
+fn renderFifth(x:tsl.Node) -> tsl.Node { x.pow4().mul(x) }
+
+// Burley diffuse, GGX distribution, joint Smith visibility and Schlick Fresnel.
+// The light uses Unity intensity units. The Lambert and GGX pi factors cancel.
+fn renderDirect(n:tsl.Node,v:tsl.Node,l:tsl.Node,base:tsl.Node,metal:tsl.Node,p:tsl.Node,alpha:tsl.Node) -> tsl.Node {
+    let h=l.add(v).normalize()
+    let nl=n.dot(l).saturate()
+    let nv=n.dot(v).abs()
+    let nh=n.dot(h).saturate()
+    let lh=l.dot(h).saturate()
+    let k=lh.pow2().mul(p).mul(2.0f64).sub(0.5f64)
+    let scatterL=k.mul(renderFifth(nl.oneMinus())).add(1.0f64)
+    let scatterV=k.mul(renderFifth(nv.oneMinus())).add(1.0f64)
+    let diffuse=base.mul(alpha).mul(metal.oneMinus()).mul(0.96f64).mul(scatterL).mul(scatterV)
+    let a=p.pow2().max(0.002f64)
+    let aa=a.pow2()
+    let d=nh.pow2().mul(aa.sub(1.0f64)).add(1.0f64)
+    let distribution=aa.div(d.pow2().add(0.0000001f64))
+    let gl=nl.mul(nv.mul(a.oneMinus()).add(a))
+    let gv=nv.mul(nl.mul(a.oneMinus()).add(a))
+    let spec=distribution.mul(0.5f64).div(gl.add(gv).add(0.00001f64))
+    let f0=tsl.mix(tsl.vec3(0.04f64),base,metal)
+    let fresnel=f0.add(f0.oneMinus().mul(renderFifth(lh.oneMinus())))
+    diffuse.add(fresnel.mul(spec)).mul(nl)
+}
+fn renderStandard(light:three.Object3D,mode:i32) -> tsl.Node {
+    let v=tsl.positionView.negate().normalize()
+    let l=tsl.lightTargetDirection(light).normalize()
+    let alpha=tsl.materialOpacity()
+    let metal=tsl.materialMetalness()
+    let coverage=if mode==3 { alpha } else { tsl.float(1.0f64) }
+    let direct=renderDirect(tsl.materialNormal().normalize(),v,l,tsl.materialColor().xyz(),metal,tsl.materialRoughness(),coverage)
+    let radiance=tsl.color(light.color().get()).mul(light.intensity())
+    let outAlpha=if mode<2 { tsl.float(1.0f64) } else if mode==3 { metal.oneMinus().mul(0.96f64).mul(alpha.oneMinus()).oneMinus() } else { alpha }
+    let rgba=tsl.vec4(direct.mul(radiance).add(tsl.materialEmissive()),outAlpha)
+    if mode==1 {
+        return tsl.Fn({ _ =>
+            let _=tsl.Discard(alpha.lessThan(tsl.materialAlphaTest()))
+            rgba
+        }).call()
+    }
+    rgba
+}
+
+fn renderDiffuse(light:three.Object3D) -> tsl.Node {
+    let nl=tsl.materialNormal().normalize().dot(tsl.lightTargetDirection(light).normalize()).saturate()
+    let rgb=tsl.materialColor().xyz().mul(nl).mul(tsl.color(light.color().get())).mul(light.intensity())
+    tsl.vec4(rgb,tsl.float(1.0f64))
+}
+fn renderSetFragment(r:RenderMaterial,s:RenderState) {
+    if r.shader.id==2 {
+        r.node.setFragmentNode(if r.mode==3 { s.transparent } else if r.mode==2 { s.fade } else if r.mode==1 { s.cutout } else { s.standard })
+    }
+    if r.shader.id==3 { r.node.setFragmentNode(s.diffuse) }
+}

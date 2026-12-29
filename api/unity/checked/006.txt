@@ -1,0 +1,5 @@
+test/render.mjs: GeometryUtility.CalculateFrustumPlanes Camera.aspect Camera.orthographic Camera.farClipPlane
+test/render.mjs: Camera.rect Camera.pixelWidth Camera.pixelHeight Camera.ScreenToViewportPoint Camera.ViewportToScreenPoint Camera.fieldOfView Camera.orthographicSize Camera.cullingMask Material.color Renderer.sharedMaterial Shader.Find MaterialPropertyBlock.new
+test/render.mjs: Renderer.material Renderer.HasPropertyBlock MaterialPropertyBlock.Clear MaterialPropertyBlock.isEmpty
+test/render.mjs: Material.new Material.renderQueue Material.GetFloat Material.SetFloat Material.SetColor Material.GetColor Material.EnableKeyword Material.DisableKeyword Material.IsKeywordEnabled Material.GetTexture Material.SetTexture MaterialPropertyBlock.SetColor MaterialPropertyBlock.GetColor MaterialPropertyBlock.GetFloat MaterialPropertyBlock.SetFloat
+test/render.mjs: Camera.main Camera.depth Camera.VerticalToHorizontalFieldOfView Camera.HorizontalToVerticalFieldOfView Renderer.sortingOrder Renderer.localBounds Renderer.enabled Renderer.isPartOfStaticBatch

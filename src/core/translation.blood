@@ -132,6 +132,21 @@ fn mark(id:u64) {
         markBranch(base,at)
     }
 }
+// A root with identity rotation and scale needs no basis refresh for drawing.
+// Leave STALE set for a later world matrix query.
+fn drawMatrix(t:Transform) -> three.Matrix4 {
+    let base=translations()
+    let at=addressOf(t,base)
+    if (std.web.load<u32>(at+FLAGS) & BASIS)==0 && link(at+PARENT)==0 {
+        let p=resolvePosition(base,at)
+        let m=three.Matrix4.new()
+        m.elements[12]=p.x.to_f64()
+        m.elements[13]=p.y.to_f64()
+        m.elements[14]= -p.z.to_f64()
+        return m
+    }
+    renderMatrix(t.packedWorld())
+}
 fn unqueue(id:u64) {
     let at=location(translations(),id)+FLAGS
     std.web.store<u32>(at,std.web.load<u32>(at) & (0xffffffffu32-QUEUED))

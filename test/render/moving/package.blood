@@ -1,0 +1,7 @@
+Package {
+    name: "moving"
+    src: "."
+    entry: "moving.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+}

@@ -1,0 +1,6 @@
+namespace UnityEngine
+@derive(Copy) pub struct Mesh {
+    id:u64=0
+    geometry:three.BufferGeometry=three.BufferGeometry.new()
+    bounds:Bounds=Bounds {}
+}

@@ -3,6 +3,7 @@ namespace UnityEngine
 @derive(Copy) struct TransformRow {
     mesh:Option<three.Object3D> = .None
     instance:Option<Instance> = .None
+    rendererEnabled:bool=true
     capacity:i32=1
 }
 fn vec(x:f32,y:f32,z:f32) -> Vector3 { Vector3 { x,y,z } }
@@ -62,14 +63,14 @@ pub fn updateTransforms() {
             if valid(w,tid) {
                 let id=w.slots[idx(tid)].owner
                 let r=w.slots[idx(tid)].row
-                let matrix=Transform { id:tid }.packedWorld()
+                let matrix=drawMatrix(Transform { id:tid })
                 unqueue(tid)
                 if w.poses[r].instance is .Some(entry) {
-                    entry.batch.setMatrixAt(entry.index,renderMatrix(matrix))
-                    entry.batch.setVisibleAt(entry.index,active(w,id))
+                    entry.batch.setMatrixAt(entry.index,matrix)
+                    entry.batch.setVisibleAt(entry.index,w.poses[r].rendererEnabled && active(w,id))
                 } else if w.poses[r].mesh is .Some(mesh) {
-                    mesh.setMatrix(renderMatrix(matrix))
-                    mesh.setVisible(active(w,id))
+                    mesh.setMatrixWorld(matrix)
+                    mesh.setVisible(w.poses[r].rendererEnabled && active(w,id))
                 }
             }
         }
