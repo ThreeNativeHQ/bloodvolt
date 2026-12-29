@@ -1,0 +1,132 @@
+namespace UnityEngine
+
+fn skinMaterial(r:Renderer,m:Material,order:i32) {
+    SkinnedMeshRenderer { id:r.id }.record().edit { d =>
+        d.effective=m
+        if d.body is .Some(body) {
+            body.setMaterial(skinMaterials(r.binding(),m))
+            body.setRenderOrder(renderOrder(m,order))
+        }
+    }
+}
+fn skinMirror(m:Matrix4x4) -> three.Matrix4 {
+    let out=animMatrix(m)
+    for i:u64 in [2u64,6u64,8u64,9u64,11u64,14u64] { out.elements[i]= -out.elements[i] }
+    out
+}
+fn skinBuild(mut d:AnimSkin,g:GameObject,b:RenderBinding) {
+    let mesh=d.sharedMesh
+    if d.body is .Some(old) {
+        old.removeFromParent()
+        world().edit { w => w.poses[poseIndex(w,g.id)].mesh=.None }
+    }
+    d.body=.None
+    d.joints.clear()
+    if mesh.id==0 { return }
+    let poses=mesh.bindposes()
+    let weights=mesh.boneWeights()
+    if poses.len()!=d.bones.len() || weights.len()!=mesh.vertexCount().to_u64() { return }
+    let inverses:Vec<three.Matrix4> = []
+    for p in poses {
+        let joint=three.Bone.new()
+        joint.setMatrixAutoUpdate(false)
+        joint.setMatrixWorldAutoUpdate(false)
+        d.joints.push(joint)
+        inverses.push(skinMirror(p))
+    }
+    let geo=mesh.geometry.duplicate()
+    skinAttributes(geo,weights.view_of(),d.quality)
+    mesh.read { s =>
+        if s.shapes.len()==0 { return }
+        let targets:Vec<three.BufferAttribute> = []
+        for shape in s.shapes {
+            for frame in shape.frames {
+                let deltas:Vec<f32> = []
+                for v in frame.vertices { deltas.push(v.x); deltas.push(v.y); deltas.push(-v.z) }
+                targets.push(three.Float32BufferAttribute.new(move deltas,3.0))
+            }
+        }
+        let attrs=Map.new<str,Vec<three.BufferAttribute>>()
+        attrs.insert("position",targets)
+        let _=geo.setMorphAttributes(attrs)
+        let _=geo.setMorphTargetsRelative(true)
+    }
+    let m=if d.effective.id!=0 { d.effective } else if b.shared.id==0 { renderState().edit { s => s.fallback } } else { b.shared }
+    let body=three.SkinnedMesh.new(geo,.Some(skinMaterials(b,m)))
+    body.bind(three.Skeleton.new(d.joints.clone(),inverses),.Some(three.Matrix4.new()))
+    body.setBindMode(three.DetachedBindMode)
+    body.updateMorphTargets()
+    body.setRenderOrder(renderOrder(m,b.sorting))
+    body.setMatrixAutoUpdate(false)
+    body.setMatrixWorldAutoUpdate(false)
+    body.setFrustumCulled(false)
+    body.layers().setMask(1u32<<g.layer().to_u32())
+    body.setCastShadow(b.shadowCastingMode!=0)
+    body.material().setShadowSide(.Some(if b.shadowCastingMode==2 { three.DoubleSide } else { three.FrontSide }))
+    body.setReceiveShadow(b.receiveShadows)
+    world().edit { w => attachMesh(mut w,g.id,body) }
+    d.morphDirty=true
+    d.body=.Some(body)
+}
+fn skinFrame() {
+    if stateRoot(11)==0 { return }
+    for i:u64 in 0..componentCount(87) {
+        let part=componentAt(87,i)
+        let r=SkinnedMeshRenderer { id:part.id }
+        r.record().edit { d =>
+            if d.imported { if d.joints.len()>0 { syncBones(r,true) }; return }
+            if d.dirty {
+                skinBuild(mut d,part.gameObject(),Renderer { id:part.id }.binding())
+                d.dirty=false
+            }
+            if d.body is .Some(body) {
+                let origin=part.transform().worldToLocalMatrix()
+                for j:u64 in 0..d.joints.len() {
+                    let bone=if d.bones[j].id==0 { d.rootBone } else { d.bones[j] }
+                    if bone.id!=0 { d.joints[j].setMatrixWorld(skinMirror(Matrix4x4.op_Multiply(origin,bone.localToWorldMatrix()))) }
+                }
+                if !d.morphDirty { return }
+                d.morphDirty=false
+                if body.morphTargetInfluences() is .Some(morph) {
+                    d.sharedMesh.read { s =>
+                        let k:u64=0
+                        for j:u64 in 0..s.shapes.len() {
+                            let frames=s.shapes[j].frames
+                            let w=d.weights[j]
+                            let hi:u64=0
+                            while hi+1<frames.len() && frames[hi].weight<w { hi+=1 }
+                            let start=if hi==0 { 0.0f32 } else { frames[hi-1].weight }
+                            let span=frames[hi].weight-start
+                            let f=if span==0.0f32 { 0.0 } else { ((w-start)/span).to_f64() }
+                            for n:u64 in 0..frames.len() {
+                                morph.setAt(k,if n==hi { f } else if n+1==hi { 1.0-f } else { 0.0 })
+                                k+=1
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn skinMaterials(b:RenderBinding,first:Material) -> three.Material {
+    if b.slots==0 { return first.row().node }
+    renderSlots(b.slots).edit { slots =>
+        if slots.extra.len()==0 { return first.row().node }
+        let list:Vec<three.Material> = []
+        list.push(first.row().node)
+        for m in slots.extra { list.push(m.row().node) }
+        three.Material.list(list)
+    }
+}
+fn skinShadow(r:Renderer,b:RenderBinding) {
+    if !(Component { id:r.id }).isType(87) { return }
+    SkinnedMeshRenderer { id:r.id }.record().edit { d =>
+        if d.body is .Some(body) {
+            body.setCastShadow(b.shadowCastingMode!=0)
+            body.setReceiveShadow(b.receiveShadows)
+            body.material().setShadowSide(.Some(if b.shadowCastingMode==2 { three.DoubleSide } else { three.FrontSide }))
+        }
+    }
+}

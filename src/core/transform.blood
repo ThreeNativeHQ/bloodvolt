@@ -57,6 +57,7 @@ fn refresh(base:u64,at:u64) -> u64 {
     row
 }
 pub fn updateTransforms() {
+    skinFrame()
     world().edit { w =>
         for j:u64 in 0..w.dirty.len() {
             let tid=w.dirty[j]

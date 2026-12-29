@@ -32,3 +32,73 @@ fn skinCase(mut at:u64) {
     skin.SetShaderUserValue(123)
     put(mut at,skin.GetShaderUserValue().to_f64())
 }
+
+fn loopCase() {
+    let player=UnityEngine.Player.new(640.0,360.0)
+    let g=GameObject.new("Rig")
+    g.transform().setPosition(Vector3.new(0.0,0.0,4.0))
+    let bone=GameObject.new("Bone").transform()
+    bone.SetParent(g.transform(),false)
+    let skin=UnityEngine.SkinnedMeshRenderer { id:g.AddComponent(87).id }
+    let mesh=UnityEngine.Mesh.new()
+    mesh.setVertices([Vector3.zero(),Vector3.up(),Vector3.right()])
+    mesh.setTriangles([0i32,1i32,2i32])
+    let w=UnityEngine.BoneWeight { weight0:1.0 }
+    mesh.setBindposes([Matrix4x4.identity()])
+    mesh.setBoneWeights([w,w,w])
+    skin.setSharedMesh(mesh)
+    skin.setBones([bone])
+    let c=UnityEngine.AnimationClip.new()
+    c.SetCurve("Bone",1,"localPosition.x",AnimationCurve.Linear(0.0,0.0,1.0,1.0))
+    let ctrl=RuntimeAnimatorController.new()
+    let _=ctrl.AddState("walk",c)
+    let a=UnityEngine.Animator { id:g.AddComponent(18).id }
+    a.setRuntimeAnimatorController(ctrl)
+    UnityEngine.scriptFrame(0.025)
+    assert bone.localPosition().x>0.02f32
+    UnityEngine.updateTransforms()
+    assert UnityEngine.Renderer { id:skin.id }.localBounds().size.x>0.0f32
+}
+
+@export("allocate") pub fn allocate(n:u64) -> u64 { std.web.cells<u8>(n) }
+@export("character") pub fn character(at:u64,n:u64) -> i32 {
+    let bytes:Vec<u8> = Vec.with_capacity<u8>(n)
+    for i:u64 in 0..n { bytes.push(std.web.load<u8>(at+i)) }
+    let gltf=three.GLTFLoader.new().parseAsync(bytes.view_of(),"") ?? return 1
+    let g=GameObject.ImportRig(gltf)
+    let a=Animator { id:g.GetComponent(18).id }
+    let r=UnityEngine.SkinnedMeshRenderer { id:g.GetComponentInChildren(87).id }
+    let renderer=UnityEngine.Renderer { id:r.id }
+    if g.GetComponentInChildren(84).id!=r.id { return 2 }
+    let clips=a.runtimeAnimatorController().animationClips()
+    let found=false
+    for c in clips { if c.name()=="Walk_Loop" { found=true } }
+    if !found { return 3 }
+    a.Play("Walk_Loop")
+    a.Update(0.1)
+    let bones=r.bones()
+    if bones.len()!=65 || r.rootBone().id==0 { return 4 }
+    let mesh=r.sharedMesh()
+    if mesh.vertexCount()==0 || mesh.bindposes().len()!=65 || mesh.boneWeights().len()!=mesh.vertexCount().to_u64() { return 5 }
+    let first=bones[1].localRotation()
+    a.Update(0.3)
+    let second=bones[1].localRotation()
+    if first.x==second.x && first.y==second.y && first.z==second.z { return 6 }
+    let length=a.GetCurrentAnimatorStateInfo(0).length
+    a.Update(2.0f32*length-0.3f32)
+    let repeated=bones[1].localRotation()
+    if Quaternion.Angle(first,repeated)>0.1f32 || a.GetCurrentAnimatorStateInfo(0).normalizedTime<2.0f32 { return 10 }
+    a.CrossFadeInFixedTime("Idle_Loop",0.2)
+    a.Update(0.1)
+    if !a.IsInTransition(0) { return 8 }
+    a.Update(0.11)
+    if !a.GetCurrentAnimatorStateInfo(0).IsName("Idle_Loop") { return 9 }
+    let m=UnityEngine.Material.new(UnityEngine.Shader.Find("Unlit/Color"))
+    renderer.setSharedMaterials([m,m])
+    renderer.setSortingOrder(4)
+    renderer.setEnabled(false)
+    renderer.setReceiveShadows(false)
+    renderer.setShadowCastingMode(0)
+    if renderer.sharedMaterials().len()!=2 || renderer.sortingOrder()!=4 || renderer.enabled() || renderer.receiveShadows() || renderer.shadowCastingMode()!=0 { return 7 }
+    0
+}

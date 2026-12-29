@@ -1,0 +1,7 @@
+#!/bin/bash
+set -eu
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+cp test/animation/visual/*.cs "$dir/"
+blender -b --python-exit-code 1 --python rivals/unity/fbx.py -- "$PWD/.tools/threeblood/examples/stress/assets/mannequin.glb" "$dir/mannequin.fbx"
+xvfb-run -a tools/oracle/run "$dir" test/golden/animation/visual

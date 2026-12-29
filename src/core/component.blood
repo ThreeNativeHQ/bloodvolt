@@ -170,6 +170,7 @@ pub fn GameObject.AddComponent(g:GameObject,componentType:u64) -> Component {
         let i=checked(w,g.id)
         Component { id:allocate(mut w,componentType,g.id) }
     }
+    if componentType==87 { std.web.store<RenderBinding>(componentData(part),RenderBinding { shared:Material {} }) }
     physicsAttach(part,componentType)
     if componentType==67 { Light { id:part.id }.Reset() }
     if componentType==82 { lightProbeAdded(part.id) }
@@ -206,7 +207,7 @@ fn indexPart(owner:u64,kind:u64,id:u64) {
     if std.web.load<u64>(table+kind*8)==0 { std.web.store<u64>(table+kind*8,id) }
 }
 pub fn GameObject.GetComponent(g:GameObject,type:u64) -> Component {
-    if type==84 { return g.GetComponent(72) }
+    if type==84 { let r=g.GetComponent(72); return if r.id!=0 { r } else { g.GetComponent(87) } }
     let at=objectLink(g)
     if type==1 { return Component { id:std.web.load<u64>(at+PEER) } }
     let table=std.web.load<u64>(at+8)
@@ -247,6 +248,12 @@ pub fn GameObject.layer(g:GameObject) -> i32 { world().edit { w => w.slots[check
 pub fn GameObject.setLayer(g:GameObject,value:i32) {
     if stateRoot(7)!=0 { lightState().edit { s => if s.masked { s.rebuild=true } } }
     assert value>=0 && value<32
+    if stateRoot(11)!=0 {
+        let r=g.GetComponent(87)
+        if r.id!=0 { SkinnedMeshRenderer { id:r.id }.record().edit { d =>
+            if d.body is .Some(body) { body.layers().setMask(1u32<<value.to_u32()) }
+        } }
+    }
     world().edit { w =>
         let i=checked(w,g.id)
         w.slots[i].layer=value

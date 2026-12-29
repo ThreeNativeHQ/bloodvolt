@@ -6,10 +6,15 @@ fn animationColumns() {
     if stateRoot(11)!=0 { return }
     registerComponent(17,8+(std.mem.size_of<AnimLegacy>()+7)/8*8,.Some(dropLegacy),.Some(copyLegacy))
     registerComponent(18,8+(std.mem.size_of<AnimPlayer>()+7)/8*8,.Some(dropPlayer),.Some(copyPlayer))
-    registerComponent(87,8+(std.mem.size_of<AnimSkin>()+7)/8*8,.Some(dropSkin),.Some(copySkin))
+    registerComponent(87,skinOffset()+8+(std.mem.size_of<AnimSkin>()+7)/8*8,.Some(dropSkin),.Some(copySkin))
     setStateRoot(11,std.web.Ref.new(Vec.new<AnimProperty>()).id())
 }
-fn copySkin(src:u64,dst:u64) {
+// Renderer methods address the common binding at byte zero.
+fn skinOffset() -> u64 { (std.mem.size_of<RenderBinding>()+7)/8*8 }
+fn copySkin(from:u64,to:u64) {
+    std.web.store<RenderBinding>(to,std.web.load<RenderBinding>(from))
+    let src=from+skinOffset()
+    let dst=to+skinOffset()
     if std.web.load<u64>(src)==0 { return }
     std.web.Ref.from_id<AnimSkin>(src+8).edit { d =>
         std.web.store<AnimSkin>(dst+8,AnimSkin { sharedMesh:d.sharedMesh,bones:d.bones.clone(),weights:d.weights.clone(),rootBone:d.rootBone,quality:d.quality,updateWhenOffscreen:d.updateWhenOffscreen,skinnedMotionVectors:d.skinnedMotionVectors,forceMatrixRecalculationPerRender:d.forceMatrixRecalculationPerRender,vertexBufferTarget:d.vertexBufferTarget,shaderValue:d.shaderValue })
@@ -71,11 +76,12 @@ fn Animator.record(a:Animator) -> std.web.Ref<AnimPlayer> {
     }
     row
 }
-fn dropSkin(at:u64) {
+fn dropSkin(base:u64) {
+    let at=base+skinOffset()
     if std.web.load<u64>(at)!=0 { let _=std.web.load<AnimSkin>(at+8) }
 }
 fn SkinnedMeshRenderer.record(a:SkinnedMeshRenderer) -> std.web.Ref<AnimSkin> {
-    let at=componentData(Component { id:a.id })
+    let at=componentData(Component { id:a.id })+skinOffset()
     if std.web.load<u64>(at)==0 {
         std.web.store<AnimSkin>(at+8,AnimSkin {})
         std.web.store<u64>(at,1)

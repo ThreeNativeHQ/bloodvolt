@@ -12,6 +12,7 @@ fn animPlay(a:Animator,hash:i32,layer:i32,offset:f32,duration:f32,progress:f32,f
         if d.runtimeAnimatorController.id==0 { return }
         d.runtimeAnimatorController.graph().edit { g =>
             let index=animFind(g,layer,hash)
+            d.playing= -1
             if index<0 { return }
             let i=g.states[index.to_u64()].layer.to_u64()
             let l=d.layers[i]
@@ -110,18 +111,10 @@ fn animTick(mut d:AnimPlayer,g:AnimGraph,i:u64,dt:f32) {
     animMixState(mut d,g,l.next,l.nextTime,l.weight*f)
     animLayer(mut d.bindings)
 }
-// Imported TRS clips stay on ThreeBlood's fused path. Reading a bone resolves its deferred pose.
-pub fn Animator.bindRig(a:Animator,root:three.Object3D,clip:three.AnimationClip,normalizedTime:f32=0.0) {
-    let mixer=three.AnimationMixer.new(root)
-    let action=mixer.clipAction(clip,.None,.None) ?? return
-    action.setTime(normalizedTime.to_f64()*clip.duration())
-    let _=action.play()
-    a.record().edit { d => d.mixer=.Some(mixer) }
-}
 pub fn Animator.Update(a:Animator,deltaTime:f32) {
     a.record().edit { d =>
         let dt=deltaTime*d.speed
-        if d.mixer is .Some(m) { let _=m.update(dt.to_f64()) }
+        if d.mixer is .Some(m) { importedTick(mut d,m,dt); for r in d.exposed { syncBones(r,false) }; return }
         if d.runtimeAnimatorController.id==0 { return }
         for i:u64 in 0..d.bindings.len() { d.bindings[i].pose=d.bindings[i].rest }
         d.runtimeAnimatorController.graph().edit { g =>

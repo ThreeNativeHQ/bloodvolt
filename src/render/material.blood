@@ -109,6 +109,7 @@ fn Renderer.apply(r:Renderer,binding:RenderBinding) {
     std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
     // A line and a trail have their own node, made before each draw.
     if (Component { id:r.id }).isType(69) || (Component { id:r.id }).isType(101) { return }
+    if (Component { id:r.id }).isType(87) { skinMaterial(r,m,b.sorting); return }
     let node=r.node()
     node.setRenderOrder(renderOrder(m,b.sorting))
     if node.isGroup() { textureSpritesChanged(); return }

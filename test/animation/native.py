@@ -9,7 +9,7 @@ work = Path(argv[1])
 lib = C.CDLL(str(work / 'speed.so'))
 u = C.c_uint64
 for name, result, args in [
-    ('advance',None,[u]), ('draw',None,[u]), ('submit',C.c_uint32,[u]),
+    ('direct',None,[u]), ('offsets',None,[u]), ('advance',None,[u]), ('draw',None,[u]), ('submit',C.c_uint32,[u]),
     ('start',u,[C.c_char_p,u]), ('frame',C.c_float,[u]), ('data',u,[u]),
     ('bytes',u,[u]), ('sample',C.c_double,[u,C.c_double,u])
 ]:
@@ -56,6 +56,10 @@ def error(t):
         worst=max(worst,*(abs(actual[i+j]-(sign if j<4 else 1)*ref[i+j]) for j in range(12) if j not in (7,11)))
     return worst
 print('ACL bytes',len(encoded),'max local TRS error',max(error(i/120) for i in range(161)),flush=True)
+bench('Linux bare mixers',lambda i:lib.direct(crowd))
+lib.offsets(crowd)
+bench('Linux staggered mixers',lambda i:lib.direct(crowd))
+bench('Linux Animator only',lambda i:lib.advance(crowd))
 bench('Linux fused update + render commands',lambda i:lib.frame(crowd))
 bench('Linux ThreeBlood sampler',lambda i:lib.sample(crowd,i/80,120))
 bench('Linux ACL',lambda i:acl.decompress(i/80,120))

@@ -1,0 +1,203 @@
+namespace UnityEngine
+
+// The loader owns the shared geometry and tracks. Each character needs its own skeleton and clock.
+pub fn GameObject.ImportRig(model:three.GLTF) -> GameObject {
+    let root=three.SkeletonUtils.duplicate(model.scene)
+    let g=GameObject.new(model.scene.name())
+    // Unity FBX mirrors X. The renderer mirrors Z, so the imported basis differs by a half turn.
+    g.transform().setLocalRotation(Quaternion.Euler(0.0,180.0,0.0))
+    let player=Animator { id:g.AddComponent(18).id }
+    let graph=RuntimeAnimatorController.new()
+    for track in model.animations {
+        let clip=AnimationClip.new()
+        clip.record().edit { d =>
+            d.name=track.name()
+            d.length=track.duration().to_f32()
+            d.source=.Some(track)
+            d.wrapMode=WrapMode.Loop
+        }
+        let _=graph.AddState(track.name(),clip)
+    }
+    root.setMatrixAutoUpdate(false)
+    root.setMatrixWorldAutoUpdate(false)
+    root.traverse { body =>
+        if !body.isSkinnedMesh() { return }
+        let holder=GameObject.new(body.name())
+        holder.transform().SetParent(g.transform(),false)
+        let r=SkinnedMeshRenderer { id:holder.AddComponent(87).id }
+        body.setFrustumCulled(false)
+        body.setCastShadow(true)
+        body.setReceiveShadow(true)
+        r.record().edit { d =>
+            d.imported=true
+            d.dirty=false
+            d.body=.Some(body)
+        }
+        let m=Material.new(Shader.Find("Unlit/Color"))
+        let row=m.row()
+        row.node=body.material()
+        m.save(row)
+        std.web.store<RenderBinding>(componentData(Component { id:r.id }),RenderBinding { shared:m })
+    }
+    world().edit { w => attachMesh(mut w,g.id,root) }
+    player.record().edit { d => d.mixer=.Some(three.AnimationMixer.new(root)) }
+    player.setRuntimeAnimatorController(graph)
+    g
+}
+pub fn AnimationClip.name(c:AnimationClip) -> str { c.record().edit { d => d.name.clone() } }
+pub fn AnimationClip.setName(c:AnimationClip,value:str) { c.record().edit { d => d.name=value.clone() } }
+
+fn rigAction(m:three.AnimationMixer,c:AnimationClip,time:f32,weight:f32) {
+    let track=c.record().edit { clip => clip.source } ?? return
+    let action=m.clipAction(track,.None,.None) ?? return
+    action.setTime(time.to_f64())
+    let _=action.setEffectiveWeight(weight.to_f64())
+    let _=action.play()
+}
+fn rigState(d:AnimPlayer,g:AnimGraph,m:three.AnimationMixer,index:i32,time:f32,weight:f32) {
+    if index<0 || weight==0.0f32 { return }
+    let i=index.to_u64()
+    let other=g.states[i].second
+    let amount=if other.id==0 { 0.0f32 } else { Mathf.Clamp01(animValue(d,g.states[i].blend).number) }
+    rigAction(m,g.states[i].clip,time,weight*(1.0f32-amount))
+    if amount>0.0f32 { rigAction(m,other,time,weight*amount) }
+}
+// ThreeBlood resets all deferred rigs on a mixer loop event. The private mixer has
+// no listeners. Keep Unity's unbounded state time and seek only the wrapping action.
+fn advanceRig(mut d:AnimPlayer,m:three.AnimationMixer,dt:f32) {
+    d.layers[0].time+=dt
+    if d.action is .Some(action) {
+        let t=action.time()+dt.to_f64()
+        if d.duration>0.0 && (t>=d.duration || t<0.0) {
+            action.setTime(t-d.duration*std.f64.floor(t/d.duration))
+            let _=m.update(0.0)
+            return
+        }
+    }
+    let _=m.update(dt.to_f64())
+}
+fn importedTick(mut d:AnimPlayer,m:three.AnimationMixer,dt:f32) {
+    if d.layers.len()==0 || d.layers[0].current<0 { return }
+    let i=d.layers[0].current
+    // A plain looping state only needs the ThreeBlood clock. Keep one action alive so
+    // its cached bindings and the deferred pose banks survive successive frames.
+    if d.playing==i && d.layers[0].next<0 {
+        advanceRig(mut d,m,dt)
+        return
+    }
+    d.runtimeAnimatorController.graph().edit { g =>
+        let _=m.stopAllAction()
+        if d.layers[0].next<0 && g.edges.len()==0 && g.states[i.to_u64()].second.id==0 && g.states[i.to_u64()].info.speed==1.0f32 {
+            let track=g.states[i.to_u64()].clip.record().edit { c => c.source } ?? return
+            let action=m.clipAction(track,.None,.None) ?? return
+            action.setTime(d.layers[0].time.to_f64())
+            let _=action.setEffectiveWeight(1.0)
+            let _=action.play()
+            d.action=.Some(action)
+            d.duration=track.duration()
+            d.playing=i
+            advanceRig(mut d,m,dt)
+            return
+        }
+        d.playing= -1
+        animTick(mut d,g,0,dt)
+        let l=d.layers[0]
+        let f=l.transition.normalizedTime
+        rigState(d,g,m,l.current,l.time,1.0f32-f)
+        rigState(d,g,m,l.next,l.nextTime,f)
+        let _=m.update(0.0)
+    }
+}
+
+// Only scripts asking for the bones pay for a Transform hierarchy. The render path keeps
+// the loader's deferred rig until then. Cross the Z reflection once in each direction.
+fn readJoint(j:three.Object3D,b:Transform) {
+    let p=j.position().get()
+    let q=j.quaternion().get()
+    let s=j.scale().get()
+    b.SetLocalPositionAndRotation(vec(p.x.to_f32(),p.y.to_f32(),-p.z.to_f32()),Quaternion.new(-q.x.to_f32(),-q.y.to_f32(),q.z.to_f32(),q.w.to_f32()))
+    b.setLocalScale(vec(s.x.to_f32(),s.y.to_f32(),s.z.to_f32()))
+    b.setHasChanged(false)
+}
+fn exposeBones(r:SkinnedMeshRenderer) {
+    let body=r.record().edit { d => if d.imported && d.bones.len()==0 { d.body } else { Option.None } } ?? return
+    let joints=body.skeleton().bones()
+    let parent=Component { id:r.id }.transform().parent()
+    let bones:Vec<Transform> = []
+    for j in joints { bones.push(GameObject.new(j.name()).transform()) }
+    let root=parent
+    for i:u64 in 0..joints.len() {
+        let above=parent
+        if joints[i].parent() is .Some(p) {
+            for k:u64 in 0..joints.len() { if joints[k].id()==p.id() { above=bones[k]; break } }
+        }
+        if above.id==parent.id { root=bones[i] }
+        bones[i].SetParent(above,false)
+        readJoint(joints[i],bones[i])
+    }
+    r.record().edit { d => d.joints=joints.clone(); d.bones=bones.clone(); d.rootBone=root }
+    let player=Animator { id:parent.gameObject().GetComponent(18).id }
+    player.record().edit { d => d.exposed.push(r) }
+}
+fn syncBones(r:SkinnedMeshRenderer,write:bool) {
+    r.record().edit { d =>
+        for i:u64 in 0..d.joints.len() {
+            let b=d.bones[i]
+            let j=d.joints[i]
+            if !write { readJoint(j,b); continue }
+            if !b.hasChanged() { continue }
+            let p=b.localPosition()
+            let q=b.localRotation()
+            let s=b.localScale()
+            let _=j.position().set(p.x.to_f64(),p.y.to_f64(),-p.z.to_f64())
+            let _=j.quaternion().set(-q.x.to_f64(),-q.y.to_f64(),q.z.to_f64(),q.w.to_f64())
+            let _=j.scale().set(s.x.to_f64(),s.y.to_f64(),s.z.to_f64())
+            b.setHasChanged(false)
+        }
+    }
+}
+
+// Materialize the Unity-facing mesh on first asset access. Rendering continues to use the
+// original buffers. The asset can then be inspected or passed to BakeMesh independently.
+fn importMesh(body:three.Object3D) -> Mesh {
+    let mesh=Mesh.new()
+    mesh.setName(body.name())
+    let geo=body.geometry()
+    let pos=geo.getAttribute("position") ?? return mesh
+    let ids=geo.getAttribute("skinIndex") ?? return mesh
+    let ws=geo.getAttribute("skinWeight") ?? return mesh
+    let vertices:Vec<Vector3> = []
+    let weights:Vec<BoneWeight> = []
+    for j:u64 in 0..pos.count().to_u64() {
+        let i=j.to_f64()
+        vertices.push(vec(pos.getX(i).to_f32(),pos.getY(i).to_f32(),-pos.getZ(i).to_f32()))
+        weights.push(BoneWeight {
+            boneIndex0:ids.getX(i).to_i32(),boneIndex1:ids.getY(i).to_i32(),
+            boneIndex2:ids.getZ(i).to_i32(),boneIndex3:ids.getW(i).to_i32(),
+            weight0:ws.getX(i).to_f32(),weight1:ws.getY(i).to_f32(),
+            weight2:ws.getZ(i).to_f32(),weight3:ws.getW(i).to_f32()
+        })
+    }
+    mesh.setVertices(vertices.view_of())
+    mesh.setBoneWeights(weights.view_of())
+    let triangles:Vec<i32> = []
+    if geo.getIndex() is .Some(indices) {
+        for i:u64 in 0..indices.count().to_u64() {
+            let k=if i%3==1 { i+1 } else if i%3==2 { i-1 } else { i }
+            triangles.push(indices.getX(k.to_f64()).to_i32())
+        }
+    }
+    mesh.setTriangles(triangles.view_of())
+    let poses:Vec<Matrix4x4> = []
+    for inverse in body.skeleton().boneInverses() {
+        let pose=Matrix4x4.identity()
+        for k:u64 in 0..16 {
+            let v=inverse.elements[k].to_f32()
+            pose.set_Item(k.to_i32(),if (k%4==2)!=(k/4==2) { -v } else { v })
+        }
+        poses.push(pose)
+    }
+    mesh.setBindposes(poses.view_of())
+    mesh.RecalculateBounds()
+    mesh
+}

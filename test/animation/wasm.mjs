@@ -47,6 +47,10 @@ function bench(label,call){
   ms.sort((a,b)=>a-b)
   console.log(label,'ms median',(ms[179]+ms[180])/2,'p95',ms[341])
 }
+bench('Wasm bare mixers',()=>app.direct(id))
+app.offsets(id)
+bench('Wasm staggered mixers',()=>app.direct(id))
+bench('Wasm Animator only',()=>app.advance(id))
 bench('Wasm fused update + render commands',()=>app.frame(id))
 bench('Wasm ThreeBlood sampler',j=>app.sample(id,j/80,120n))
 bench('Wasm ACL',j=>acl.decompress(j/80,120))

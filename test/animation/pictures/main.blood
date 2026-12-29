@@ -1,0 +1,99 @@
+namespace rigcase
+pub fn root() {}
+fn loaded(model:three.GLTF) {
+    let g=UnityEngine.GameObject.ImportRig(model)
+    g.transform().setPosition(UnityEngine.Vector3.new(0.0,-0.9f32,5.0))
+    let a=UnityEngine.Animator { id:g.GetComponent(18).id }
+    let i=std.web.load<u64>(UnityEngine.stateRoot(30))
+    a.PlayInFixedTime("Walk_Loop",0,(i-2).to_f32()/3.0f32)
+    a.setSpeed(0.0)
+    for r in g.GetComponentsInChildren(87) { UnityEngine.Renderer { id:r.id }.setSharedMaterial(yellow()) }
+}
+fn yellow() -> UnityEngine.Material {
+    let m=UnityEngine.Material.new(UnityEngine.Shader.Find("Unlit/Color"))
+    m.setColor(UnityEngine.Color.new(1.0,1.0,0.0))
+    m
+}
+pub fn RuntimeInitializeOnLoadMethod() {
+    let i=(three.time()/1000.0).to_i32()
+    let c=UnityEngine.GameObject.new().AddComponent<Camera>()
+    c.setFarClipPlane(32.0)
+    c.setOrthographic(true)
+    c.setOrthographicSize(2.0)
+    if i>=2 && i<=4 {
+        let at=std.web.cells<u64>(1)
+        std.web.store<u64>(at,i.to_u64())
+        UnityEngine.setStateRoot(30,at)
+        three.GLTFLoader.new().load("mannequin.glb",.Some(loaded))
+        return
+    }
+    let g=UnityEngine.GameObject.new("Body")
+    g.transform().setPosition(UnityEngine.Vector3.new(0.0,0.0,4.0))
+    let arm=UnityEngine.GameObject.new("Arm")
+    arm.transform().SetParent(g.transform(),false)
+    let r=UnityEngine.SkinnedMeshRenderer { id:g.AddComponent(87).id }
+    let mesh=UnityEngine.Mesh.new()
+    let p:Vec<Vector3> = []
+    let weights:Vec<BoneWeight> = []
+    let delta:Vec<Vector3> = []
+    for j:i32 in 0..6 {
+        let side=if j%2==0 { -1.0f32 } else { 1.0f32 }
+        p.push(Vector3.new(side*0.65f32,(j/2-1).to_f32(),0.0))
+        weights.push(BoneWeight { boneIndex0:if j>=4 { 1 } else { 0 },weight0:1.0 })
+        delta.push(Vector3.new(if j>=4 { side } else { 0.0 },0.0,0.0))
+    }
+    mesh.setVertices(p.view_of())
+    mesh.setTriangles([0i32,2i32,1i32,1i32,2i32,3i32,2i32,4i32,3i32,3i32,4i32,5i32])
+    mesh.RecalculateNormals()
+    mesh.setBindposes([Matrix4x4.identity(),Matrix4x4.identity()])
+    mesh.setBoneWeights(weights.view_of())
+    let empty:Vec<Vector3> = []
+    mesh.AddBlendShapeFrame("Wide",100.0,delta.view_of(),empty.view_of(),empty.view_of())
+    r.setSharedMesh(mesh)
+    r.setBones([g.transform(),arm.transform()])
+    r.setRootBone(g.transform())
+    let render=UnityEngine.Renderer { id:r.id }
+    render.setSharedMaterial(yellow())
+    if i<2 { arm.transform().setLocalPosition(Vector3.new(0.6,0.0,0.0)) }
+    if i==1 { r.SetBlendShapeWeight(0,65.0) }
+    if i==5 {
+        let legacy=UnityEngine.Animation { id:g.AddComponent(17).id }
+        for name in ["left","right"] {
+            let clip=UnityEngine.AnimationClip.new()
+            clip.setLegacy(true)
+            clip.SetCurve("Arm",1,"localPosition.x",AnimationCurve.Linear(0.0,0.0,1.0,if name=="left" { -1.0f32 } else { 1.0f32 }))
+            legacy.AddClip(clip,name)
+            let s=legacy.get_Item(name)
+            s.setEnabled(true)
+            s.setSpeed(0.0)
+            s.setTime(0.8)
+            s.setWeight(if name=="left" { 0.75f32 } else { 0.25f32 })
+        }
+    }
+    if i==6 {
+        let wall=GameObject.CreatePrimitive(UnityEngine.PrimitiveType.Quad)
+        wall.transform().setPosition(Vector3.new(0.0,0.0,6.0))
+        wall.transform().setLocalScale(Vector3.new(4.0,4.0,4.0))
+        let paint=UnityEngine.Material.new(UnityEngine.Shader.Find("Standard"))
+        paint.setColor(UnityEngine.Color.new(0.8,0.6,0.4))
+        paint.SetFloat("_Glossiness",0.0)
+        wall.GetComponent<MeshRenderer>().setSharedMaterial(paint)
+        render.setSharedMaterial(paint)
+        let block=UnityEngine.MaterialPropertyBlock.new()
+        block.SetColor("_Color",UnityEngine.Color.new(0.3,0.65,0.9))
+        render.SetPropertyBlock(block)
+        let lamp=GameObject.new().AddComponent<Light>()
+        lamp.setType(UnityEngine.LightType.Directional)
+        lamp.transform().setRotation(Quaternion.Euler(0.0,30.0,0.0))
+        lamp.setIntensity(0.7)
+        lamp.setShadows(UnityEngine.LightShadows.Hard)
+        UnityEngine.QualitySettings.setShadowDistance(20.0)
+        UnityEngine.QualitySettings.setShadowCascades(0)
+        UnityEngine.RenderSettings.setReflectionIntensity(0.0)
+        UnityEngine.RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Flat)
+        UnityEngine.RenderSettings.setAmbientLight(UnityEngine.Color.black())
+        let _=arm.AddComponent<Turn>()
+    }
+}
+pub struct Turn { component:Component }
+fn Turn.LateUpdate(this:Turn) { this.component.transform().setLocalRotation(Quaternion.Euler(0.0,0.0,32.0)) }

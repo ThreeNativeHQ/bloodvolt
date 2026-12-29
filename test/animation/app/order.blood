@@ -1,0 +1,50 @@
+namespace game
+pub struct Sequence { component:Component }
+fn Sequence.FixedUpdate(this:Sequence) {
+    let at=UnityEngine.stateRoot(28)
+    std.web.store<f32>(at+32,std.web.load<Transform>(at+16).position().y)
+    std.web.store<f32>(at+36,std.web.load<Transform>(at+24).localPosition().x)
+}
+fn Sequence.Update(this:Sequence) {
+    let at=UnityEngine.stateRoot(28)
+    std.web.store<f32>(at+40,std.web.load<Transform>(at+24).localPosition().x)
+}
+fn Sequence.LateUpdate(this:Sequence) {
+    let at=UnityEngine.stateRoot(28)
+    if std.web.load<Transform>(at+24).localPosition().x>std.web.load<f32>(at+40) { std.web.store<i32>(at+4,1) }
+    std.web.store<i32>(at,1)
+}
+fn moved(message:UnityEngine.StateMessage,a:Animator,info:AnimatorStateInfo,layer:i32) {
+    if message!=UnityEngine.StateMessage.Move { return }
+    let at=UnityEngine.stateRoot(28)
+    if std.web.load<Transform>(at+24).localPosition().x<=std.web.load<f32>(at+36) { return }
+    std.web.store<i32>(at+8,1)
+    if std.web.load<Transform>(at+16).position().y==std.web.load<f32>(at+32) { std.web.store<i32>(at+12,1) }
+}
+pub fn RuntimeInitializeOnLoadMethod() {}
+@export("order") pub fn order() -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    let at=std.web.cells<u64>(6)
+    for i:u64 in 0..6 { std.web.store<u64>(at+i*8,0) }
+    UnityEngine.setStateRoot(28,at)
+    let fall=GameObject.new("fall")
+    let _=fall.AddComponent(85)
+    let g=GameObject.new("actor")
+    let joint=GameObject.new("Joint").transform()
+    joint.SetParent(g.transform(),false)
+    std.web.store<Transform>(at+16,fall.transform())
+    std.web.store<Transform>(at+24,joint)
+    let c=UnityEngine.AnimationClip.new()
+    c.SetCurve("Joint",1,"localPosition.x",AnimationCurve.Linear(0.0,0.0,60.0,60.0))
+    let graph=RuntimeAnimatorController.new()
+    let _=graph.AddState("go",c)
+    let a=UnityEngine.Animator { id:g.AddComponent(18).id }
+    a.setRuntimeAnimatorController(graph)
+    let _=g.AddComponent<Sequence>()
+    UnityEngine.scriptFrame(0.025)
+    let _=graph.AddStateMachineBehaviour(0,moved)
+    a.setUpdateMode(AnimatorUpdateMode.Fixed)
+    for i:u64 in 0..3 { UnityEngine.scriptFrame(0.025) }
+    assert fall.transform().position().y<0.0f32
+    at
+}

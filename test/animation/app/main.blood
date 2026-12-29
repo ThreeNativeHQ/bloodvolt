@@ -35,6 +35,7 @@ fn weighted(mut at:u64) {
     let at=start
     UnityEngine.setStateRoot(29,std.web.cells<u64>(6))
     for i:u64 in 0..6 { std.web.store<u64>(UnityEngine.stateRoot(29)+8*i,0) }
+    loopCase()
     legacy(mut at)
     skinCase(mut at)
     controllerCase(mut at)

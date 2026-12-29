@@ -30,8 +30,9 @@ ThreeBlood has a fused pass that samples and skins 120 characters in one go. Uni
 - [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 011` — Evidence: 2 left (exit 1). GetVertexBuffer and GetPreviousVertexBuffer on SkinnedMeshRenderer need GraphicsBuffer from PRD-006.
 - [x] AC-2 [local] Poses of 6 clips, blends and layers equal Unity at 60 times within 1e-4. — proof: `node test/animation.mjs` — Passed 1,260 position coordinates in release Wasm (six clips plus a layered blend at 60 times, absolute tolerance 1e-4). Five weighted samples passed too, including the flat-end case at 0.000125 s.
 - [x] AC-3 [local] The state log of an `Animator` with 8 states and 14 transitions equals Unity for 600 frames. — proof: `node test/animation.mjs` — All 2,400 values matched exactly at 60 Hz, including the integer parameter, current and next state hashes and transition flag.
-- [ ] AC-4 [local] 120 animated characters take at most half the CPU frame time of the Unity release player. — proof: `node test/animation-speed.mjs` — Missed the provisional 0.277 ms median target. Linux took 1.488 ms and Wasm 2.298 ms. See the CPU profile below.
+- [ ] AC-4 [local] 120 animated characters take at most half the CPU frame time of the Unity release player. — proof: `node test/animation-speed.mjs` — Missed the provisional 0.277 ms median target. The full player path took 0.669 ms on Linux and 1.410 ms in Wasm at load 63.57 / 63.84 / 48.46. See the CPU profile below.
 - [x] AC-5 [local] ACL against the ThreeBlood sampler with the clips of 120 characters: size in memory, time to sample all poses in Wasm and on Linux, and the largest pose error, which stays within the 1e-4 of AC-2. ACL is used if it is faster, or if it needs at most half the memory at the same speed. If not, it stays out and the numbers go here. — proof: `node test/animation-speed.mjs` — Comparison complete. ACL exceeded the error limit on both targets, so keep the ThreeBlood sampler. See the compression table below.
+- [x] AC-6 [local] Browser and Linux each match Unity on at least 99% of pixels within 8 levels per RGB channel on each of seven character views. `node test/animation/picture.mjs` passed all 14 comparisons. The lowest match was 99.61%.
 
 ## Decisions
 
@@ -39,9 +40,48 @@ Build the graph before assigning it to the Animator. `RuntimeAnimatorController.
 
 Use component IDs in SetCurve. Bind Transform channels, light intensity and blend shape weights directly. Register other scalar accessors with `AnimationClip.RegisterProperty`. WeightedPose keeps the flat-end regression that failed on ThreeBlood 1.0.1. Sampling stays on ThreeBlood 1.0.2, including script-created clips.
 
-`Animator.bindRig` feeds imported skinned characters to the deferred ThreeBlood mixer and renderer. Script-built Mesh data uses BakeMesh for explicit CPU readback. The timing measures command generation through flush, without GPU presentation. The Unity reference is the provisional rendered Mono main thread at load 7.0–8.4 (only two quiet runs). IL2CPP has no rendered result.
+Use `GameObject.ImportRig(model)` from PRD-015 with the loaded `three.GLTF`. It returns a GameObject with an Animator, one controller state per named clip and child SkinnedMeshRenderers. Play by clip name, for example `animator.Play("Walk_Loop")`. A half turn around Y converts the renderer’s Z reflection to the X reflection of the FBX reference. Geometry and tracks stay on the loaded model. Reading bones or rootBone creates script Transforms for that skeleton. Reading sharedMesh exposes vertices, triangle indices, bone weights and bindposes. The renderer continues using the original imported buffers.
 
-### CPU profile
+Script-built meshes supply GPU skin attributes and relative morph targets. After LateUpdate, the engine copies bone matrices and changed morph weights to ThreeBlood. BakeMesh remains an explicit CPU operation. The renderer shares material slots, property blocks, visibility, layers, sorting and bounds with the other renderers.
+
+The loop oracle checks that a joint advances between Update and LateUpdate. With AnimatorUpdateMode.Fixed it verifies that a falling Rigidbody has the same height in FixedUpdate and the animation callback. The Wasm test advances real physics and also asserts that the body falls. Regenerate the FBX pictures and loop values with `bash test/animation/reference`.
+
+The timing measures command generation through flush, without GPU presentation. The Unity reference is the provisional rendered Mono main thread at load 7.0–8.4 (only two quiet runs). IL2CPP has no rendered result.
+
+### AC-6 pictures
+
+Both hosts used the same 640 × 360 comparison against Unity 6000.7 with no registration or masks. The final binaries matched at load 62.77 / 63.45 / 49.05. The first full comparison at 37.90 / 42.09 / 31.15 yielded the same fractions. The character uses Walk_Loop from the stress glTF. Unity imported the FBX produced by the rival benchmark’s Blender converter. The script mesh has two bones, a relative morph target and a legacy clip blend. A LateUpdate script turns the upper joint by 32 degrees and a property block colors the caster blue against a brown wall.
+
+| View | Browser | Linux |
+|---|---:|---:|
+| Two bones | 99.859% | 99.859% |
+| Wide at 65% | 99.863% | 99.863% |
+| Walk at 0 s | 99.810% | 99.810% |
+| Walk at 1/3 s | 99.810% | 99.810% |
+| Walk at 2/3 s | 99.820% | 99.820% |
+| Two clips at 75% and 25% | 99.875% | 99.875% |
+| LateUpdate and shadow | 99.613% | 99.613% |
+
+### AC-4 player path
+
+The test now creates 120 GameObjects through ImportRig and calls Animator.Play with separate starting phases. The full frame runs Player.frame through renderer flush, including scriptFrame, transform updates, lighting and a camera. It reports 1,649,280 triangles. The separate mixer controls do no drawing.
+
+At load 40.89 / 42.79 / 31.26, the first Linux run measured 0.018 ms for synchronized mixers, 0.840 ms for staggered Animators and 2.231 / 4.202 ms median / p95 for the frame. Wasm took 0.034, 2.095 and 3.281 / 5.076 ms respectively. These are separate medians.
+
+ThreeBlood resets deferred pose bindings on a loop event. With staggered phases, some characters wrap nearly every frame. Keep the controller time unbounded, seek the private action on a wrap and let ThreeBlood sample it. A regression compares the pelvis after two complete cycles and checks that normalizedTime still counts both cycles. The benchmark also staggers the bare mixers to isolate the effect of phase.
+
+The final run at load 63.57 / 63.84 / 48.46 used 80 warmups and 360 samples. Each cell gives median / p95 in milliseconds for 120 characters.
+
+| Measurement | Linux | Wasm |
+|---|---:|---:|
+| Shared clip, bare mixers, synchronized | 0.024 / 1.894 | 0.038 / 1.210 |
+| Same bare mixers, staggered | 2.672 / 7.557 | 2.835 / 4.816 |
+| Staggered Animator.Update with private loop seeking | 0.035 / 0.062 | 0.071 / 0.098 |
+| Staggered Player.frame and flush | 0.669 / 1.278 | 1.410 / 2.969 |
+
+The standalone mixer comparison changes only the start times. The gap follows loop timing even without GameObjects. The full frame now spends most of its time outside Animator.Update. A separate Linux profile measured 0.044 ms to advance, 0.692 ms for a zero-delta player frame and 0.004 ms to flush. The zero-delta player frame still traverses the loop. These phases overlap. The comparison with the provisional Unity target is load-sensitive. AC-4 stays open. Further optimization of the renderer belongs in the shared speed work.
+
+### Round 1 CPU profile
 
 Median milliseconds for 120 characters on Linux. Phases were timed separately. They do not add up to the complete frame.
 
@@ -55,7 +95,7 @@ Advance dominates both runs. Stop after these two changes. Load varies too much 
 
 ### Compression decision
 
-The GPU-locked run at load 6.06 / 10.47 / 22.61 used 80 warmups and 360 timed frames. The Wasm frame took 2.298 / 3.647 ms median / p95. The renderer reported 1,649,281 triangles. Each player shares Walk_Loop on the ThreeBlood mannequin with a separate time offset. The sampler timings below exclude rendering.
+The round 1 GPU-locked run at load 6.06 / 10.47 / 22.61 used 80 warmups and 360 timed frames. The Wasm frame took 2.298 / 3.647 ms median / p95. The renderer reported 1,649,281 triangles. Each player shares Walk_Loop on the ThreeBlood mannequin with a separate time offset. The sampler timings below exclude rendering.
 
 | Target | ThreeBlood median / p95 ms | ACL median / p95 ms | Largest absolute local component error |
 |---|---:|---:|---:|

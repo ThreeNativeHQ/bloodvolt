@@ -4,5 +4,5 @@ Package {
     entry: "game.root"
     deps: [Dep { name: "UnityEngine", caps: [] }, Dep { name: "threeblood", caps: [] }]
     caps: []
-    ffi: Ffi { symbols: ["allocate", "start", "frame", "advance", "draw", "submit", "sample", "data", "bytes"] }
+    ffi: Ffi { symbols: ["allocate", "start", "frame", "direct", "offsets", "advance", "draw", "submit", "sample", "data", "bytes"] }
 }

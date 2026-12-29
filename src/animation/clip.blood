@@ -74,6 +74,8 @@ struct AnimTrack {
     end:f32
 }
 struct AnimClipData {
+    name:str=""
+    source:Option<three.AnimationClip> = .None
     tracks:Vec<AnimTrack> = []
     events:Vec<AnimationEvent> = []
     length:f32=0.0

@@ -12,6 +12,11 @@ pub fn Renderer.setEnabled(r:Renderer,value:bool) {
     let g=Component { id:r.id }.gameObject()
     let show=value && !r.forceRenderingOff()
     Behaviour { id:r.id }.setEnabled(value)
+    if (Component { id:r.id }).isType(87) {
+        SkinnedMeshRenderer { id:r.id }.record().edit { d =>
+            if d.body is .Some(body) { body.setVisible(value && g.activeInHierarchy()) }
+        }
+    }
     world().edit { w =>
         let row=poseIndex(w,g.id)
         w.poses[row].rendererEnabled=show
@@ -25,6 +30,7 @@ pub fn Renderer.worldToLocalMatrix(r:Renderer) -> Matrix4x4 { Component { id:r.i
 pub fn Renderer.localBounds(r:Renderer) -> Bounds {
     let b=r.binding()
     if b.ownBounds { return b.local }
+    if (Component { id:r.id }).isType(87) { let asset=SkinnedMeshRenderer { id:r.id }.sharedMesh(); return if asset.id==0 { b.local } else { asset.bounds() } }
     let filter=Component { id:r.id }.gameObject().GetComponent(71)
     if filter.id==0 { return b.local }
     let mesh=MeshFilter { id:filter.id }.sharedMesh()

@@ -11,6 +11,10 @@ namespace UnityEngine
     weight:f32=1.0
 }
 struct AnimPlayer {
+    playing:i32= -1
+    action:Option<three.AnimationAction> = .None
+    duration:f64=0.0
+    exposed:Vec<SkinnedMeshRenderer> = []
     pending:Vec<AnimFire> = []
     notices:Vec<AnimNotice> = []
     rebind:bool=false
@@ -45,6 +49,7 @@ pub fn Animator.setRuntimeAnimatorController(a:Animator,value:RuntimeAnimatorCon
     let root=Component { id:a.id }.transform()
     a.record().edit { d =>
         d.runtimeAnimatorController=value
+        d.playing= -1
         d.layers.clear()
         d.values.clear()
         d.bindings.clear()
