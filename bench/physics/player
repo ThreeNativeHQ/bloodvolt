@@ -13,5 +13,5 @@ cp bench/physics/Pile.cs "$dir/Assets/"
 cp tools/oracle/project/manifest.json "$dir/Packages/"
 echo 'm_EditorVersion: 6000.7.0f1' > "$dir/ProjectSettings/ProjectVersion.txt"
 "${UNITY:-$HOME/Unity/Hub/Editor/6000.7.0f1/Editor}/Unity" -batchmode -nographics -quit -projectPath "$dir" -buildTarget Linux64 -standaloneBuildSubtarget Server -executeMethod Pile.Build -logFile "$dir/build.log" || { grep -Ei "error:|error while loading|error CS|exception:" "$dir/build.log" >&2; exit 1; }
-flock /tmp/threeblood-gpu.lock sh -c 'uptime; "$1/out/Pile" -batchmode -nographics -job-worker-count 1 -logFile "$1/run.log" >/dev/null' sh "$dir"
+tools/gpu-lock sh -c 'uptime; "$1/out/Pile" -batchmode -nographics -job-worker-count 1 -logFile "$1/run.log" >/dev/null' sh "$dir"
 grep '^PILE ' "$dir/run.log"

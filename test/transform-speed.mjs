@@ -28,7 +28,7 @@ for(const [depth,baseline] of unity){
     const result=app.step(ptr,10000n,d,BigInt(f))
     if(f%33===0)assert.equal(result,checksum(depth,f))
   }
-  const lock=spawn('flock',['/tmp/threeblood-gpu.lock','sh','-c','echo ready; cat >/dev/null'])
+  const lock=spawn('tools/gpu-lock',['sh','-c','echo ready; cat >/dev/null'])
   await once(lock.stdout,'data')
   try{
     const gpu=Number(execFileSync('nvidia-smi',['--query-gpu=utilization.gpu','--format=csv,noheader,nounits'],{encoding:'utf8'}))

@@ -28,7 +28,7 @@ function measure(name,n,run,prepare){
   console.log({name,median,p95:samples[Math.floor(n*.95)],limit:unity[name]?unity[name]/2:"ratio"})
   return median
 }
-const lock=spawn('flock',['/tmp/threeblood-gpu.lock','sh','-c','echo ready; cat >/dev/null'])
+const lock=spawn('tools/gpu-lock',['sh','-c','echo ready; cat >/dev/null'])
 await once(lock.stdout,'data')
 try {
   console.log({load:loadavg()})

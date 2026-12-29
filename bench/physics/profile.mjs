@@ -21,7 +21,7 @@ try {
   appendFileSync(join(dir,'src/physics/solver.blood'),'\npub fn physicsProfileWork() -> u64 { physicsWorld().edit { w => w.batches.len()*w.passes.to_u64()*2 } }\n')
   execFileSync('tools/lower/build',[dir,'app','physics_test.root','--release','--emit','cdylib','--target','wasm32-unknown-unknown','-o','bench.wasm'],{stdio:'inherit'})
   const module=new WebAssembly.Module(readFileSync(join(dir,'bench.wasm')))
-  const lock=spawn('flock',['/tmp/threeblood-gpu.lock','sh','-c','echo ready; cat >/dev/null'])
+  const lock=spawn('tools/gpu-lock',['sh','-c','echo ready; cat >/dev/null'])
   await once(lock.stdout,'data')
   try {
     for(let run=0;run<2;run++){

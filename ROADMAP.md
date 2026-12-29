@@ -138,7 +138,7 @@ A person or an AI that knows Unity must be able to write the code from memory.
 5. Do not commit `docs/api/` or the README chart. The coordinator regenerates them after each merge.
 6. Build test programs with `tools/runtime/build` (Node), `tools/web/build` and `tools/native/build`. Run only the related tests. Use a unique port and temp folder in each test.
 7. Performance is a goal of this project: packed columns, no allocation for each frame, no work for objects that did not change, upload only what changed.
-8. Hold `flock /tmp/threeblood-gpu.lock` for a speed number and `flock -s` for a picture test. State the machine load beside each number.
+8. Run a speed number through `tools/gpu-lock <command>` and a picture test through `tools/gpu-lock -s <command>`. Do not call `flock` on the lock file directly: picture tests then block every speed run. State the machine load beside each number.
 9. Setup in a new worktree: link `.tools` and `node_modules` from the main checkout. Do not write into them. `.oracle` is your own.
 10. `std.web.root` slots 0 to 15 and the spare words that ThreeBlood uses belong to ThreeBlood. This engine keeps its own state in `src/state.blood`: `stateRoot(slot)`, where the slot is the number of your PRD. Do not take another word.
 11. Push your branch after each commit. When all boxes pass, close the PRD with `git mv` into `docs/PRDs/done/` and fix its links.

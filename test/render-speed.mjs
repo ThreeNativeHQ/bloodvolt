@@ -25,7 +25,7 @@ try {
   if(!existsSync(player))run('sh',['test/render/speed/build'])
   run('tools/native/build',['test/render/moving',dir])
   const host=join(dir,'threeblood-host')
-  lock=spawn('flock',['/tmp/threeblood-gpu.lock','sh','-c','echo ready; cat >/dev/null'])
+  lock=spawn('tools/gpu-lock',['sh','-c','echo ready; cat >/dev/null'])
   await once(lock.stdout,'data')
   const csv=join(dir,'host.csv'),out=join(dir,'unity.txt')
   console.log({load:loadavg()})

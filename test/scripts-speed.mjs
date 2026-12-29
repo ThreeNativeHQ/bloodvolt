@@ -24,7 +24,7 @@ for(let i=0;i<600;i++)probe.tick()
 assert.equal(probe.allocations.value,before)
 console.log("600 warm frames, zero allocations")
 app.setup()
-const lock=spawn('flock',['/tmp/threeblood-gpu.lock','sh','-c','echo ready; cat >/dev/null'])
+const lock=spawn('tools/gpu-lock',['sh','-c','echo ready; cat >/dev/null'])
 await once(lock.stdout,'data')
 try {
   console.log('load',loadavg())

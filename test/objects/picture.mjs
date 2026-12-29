@@ -12,7 +12,7 @@ const root = mkdtempSync(join(tmpdir(), 'ua003-cubes-')), png = join(root, 'linu
 try {
   execFileSync(resolve('tools/web/build'), [resolve('test/objects/cubes')], { cwd: root, stdio: 'inherit' })
   execFileSync('tools/native/build', ['test/objects/cubes', join(root, 'linux')], { stdio: 'inherit' })
-  lock=spawn("flock",["-s","/tmp/threeblood-gpu.lock","sh","-c","echo ready; cat >/dev/null"])
+  lock=spawn("tools/gpu-lock",["-s","sh","-c","echo ready; cat >/dev/null"])
   await once(lock.stdout,"data")
   const run = spawnSync(join(root, 'linux/threeblood-host'), [join(root, 'linux/app.so')], { encoding: 'utf8', timeout: 60000,
     env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: '1', STRESS_FRAMES: '3', STRESS_OUT: png } })

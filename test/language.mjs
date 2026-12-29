@@ -77,7 +77,7 @@ try {
   }
   for (const path of files) rmSync(join(work,path))
   console.log('10 source positions and member names match')
-  execFileSync('flock',['/tmp/threeblood-gpu.lock',process.execPath,'bench/language/run.mjs',work,lower],{stdio:'inherit'})
+  execFileSync('tools/gpu-lock',[process.execPath,'bench/language/run.mjs',work,lower],{stdio:'inherit'})
   execFileSync(resolve('.tools/threeblood/.tools/blood'), ['check','--db','.store','game.root'], {cwd:work,stdio:'inherit'})
   const game = join(work,'game')
   cpSync('test/language/tutorial/game',game,{recursive:true})

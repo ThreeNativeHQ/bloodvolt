@@ -1,0 +1,12 @@
+#!/bin/bash
+# tools/gpu-lock [-s] <command...>   Runs a command with the graphics card lock of this PC: -s for pictures, without it for speed numbers.
+# flock alone lets new shared holders pass a waiting speed run for ever. A speed run holds the gate while it waits, so later runs line up behind it.
+set -eu
+lock=${GPU_LOCK:-/tmp/threeblood-gpu.lock}
+mode=-x
+if [ "$1" = -s ]; then mode=-s; shift; fi
+exec 8>> "${lock%.lock}.gate" 9>> "$lock"
+flock 8
+flock $mode 9
+[ $mode = -x ] || exec 8>&-
+exec "$@"

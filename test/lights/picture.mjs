@@ -12,7 +12,7 @@ const root = mkdtempSync(join(tmpdir(), 'ua007-scenes-')), png = join(root, 'lin
 try {
   execFileSync(resolve('tools/web/build'), [resolve('test/lights/scenes')], { cwd: root, stdio: 'inherit' })
   execFileSync('tools/native/build', ['test/lights/scenes', join(root, 'linux')], { stdio: 'inherit' })
-  lock=spawn("flock",["-s","/tmp/threeblood-gpu.lock","sh","-c","echo ready; cat >/dev/null"])
+  lock=spawn("tools/gpu-lock",["-s","sh","-c","echo ready; cat >/dev/null"])
   await once(lock.stdout,"data")
   console.log({load:loadavg()})
   let minimum=1

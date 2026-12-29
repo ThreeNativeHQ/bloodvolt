@@ -149,6 +149,6 @@ else {
     writeFileSync(join(app, 'bench.blood'), bench)
     execFileSync('tools/runtime/build', [app, 'math_speed.root', join(work, 'speed.wasm')], { stdio: 'inherit' })
     // The lock is for the run only, not for the build.
-    execFileSync('flock', ['/tmp/threeblood-gpu.lock', process.execPath, self, '--measure', join(work, 'speed.wasm')], { stdio: 'inherit' })
+    execFileSync('tools/gpu-lock',[process.execPath, self, '--measure', join(work, 'speed.wasm')], { stdio: 'inherit' })
   } finally { rmSync(work, { recursive: true, force: true }) }
 }

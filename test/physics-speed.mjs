@@ -19,7 +19,7 @@ const module=new WebAssembly.Module(code)
   console.log({allocations})
   assert.equal(allocations,0)
 }
-const lock=spawn('flock',['/tmp/threeblood-gpu.lock','sh','-c','echo ready; cat >/dev/null'])
+const lock=spawn('tools/gpu-lock',['sh','-c','echo ready; cat >/dev/null'])
 await once(lock.stdout,'data')
 try {
   function measure(scene){

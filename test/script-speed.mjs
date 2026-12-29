@@ -15,7 +15,7 @@ try {
   assert.deepEqual(WebAssembly.Module.imports(mod),[])
   assert.equal(new WebAssembly.Instance(mod).exports.mutation(),67)
   execFileSync('sh',['test/scripts/build-speed',resolve(dir),'bench/scripts/Driver.cs'],{stdio:'inherit'})
-  const lock=spawn('flock',['/tmp/threeblood-gpu.lock','sh','-c','echo ready; cat >/dev/null'])
+  const lock=spawn('tools/gpu-lock',['sh','-c','echo ready; cat >/dev/null'])
   await once(lock.stdout,'data')
   try {
     execFileSync('taskset',['-apc','0-5,12-17',String(process.pid)])
