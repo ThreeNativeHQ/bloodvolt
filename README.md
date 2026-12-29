@@ -77,10 +77,11 @@ One box is one type, one cell is one public member, and an enum is one cell. Gre
 | [Math](docs/api/PRD-005.md) | 754 of 754 | [Speed work open](docs/PRDs/PRD-005-math.md) |
 | [Physics](docs/api/PRD-010.md) | 367 of 367 | [Speed, bounce and ramp open](docs/PRDs/PRD-023-box3d.md) |
 | [Meshes and lines](docs/api/PRD-008.md) | 209 of 236 | In work |
-| [Textures and sprites](docs/api/PRD-009.md) | 254 of 267 | Call forms open |
+| [Textures and sprites](docs/api/PRD-009.md) | 255 of 268 | Call forms open |
 | [Lights and shadows](docs/api/PRD-007.md) | 125 of 134 | In work |
-| [Cameras, materials, drawing](docs/api/PRD-006.md) | 29 of 673 | In work |
-| Animation, input, audio, particles, assets, navigation | 0 | Open |
+| [Cameras, materials, drawing](docs/api/PRD-006.md) | 375 of 665 | In work, one material for each mesh |
+| [Animation](docs/api/PRD-011.md) | 213 of 215 | In work, characters are not drawn yet |
+| Input, audio, particles, assets, navigation | 0 | Open |
 
 - Math, objects, scripts and physics have every C# form of each call, for example `transform.Rotate(0, 90, 0)`. Some meshes, textures and materials forms are [still missing](docs/PRDs/PRD-025-call-forms.md). A member counts as checked only when all its forms exist.
 - A game cannot yet reach the ThreeBlood scene behind the Unity objects. [PRD-024](docs/PRDs/PRD-024-threeblood-access.md) plans this.
