@@ -13,7 +13,7 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [007](done/PRD-007-lights.md) | Lights, shadows, ambient light and reflections | 006 | Astra 6.3 medium |
 | [008](done/PRD-008-mesh.md) | Done · Meshes, primitives, lines and trails | 003, 005 | Sonnet 5.6 high |
 | [009](done/PRD-009-textures.md) | Done · Textures, render textures and sprites | 006 | Sonnet 5.6 high |
-| [010](done/PRD-010-physics.md) | Physics: rigid bodies, colliders, joints, queries | 003, 005 | Astra 6.3 medium |
+| [010](done/PRD-010-physics.md) | Done · Physics: rigid bodies, colliders, joints, queries | 003, 005 | Astra 6.3 medium |
 | [011](PRD-011-animation.md) | Animation: clips, Animator, skinned meshes | 004, 008 | Astra 6.3 medium |
 | [012](PRD-012-input.md) | Input, screen, cursor and application | 004 | Sonnet 5.6 high |
 | [013](PRD-013-audio.md) | Audio sources, clips, listener and filters | 004 | Sonnet 5.6 high |
