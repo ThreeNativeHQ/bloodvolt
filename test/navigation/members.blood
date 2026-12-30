@@ -1,0 +1,150 @@
+namespace navigation
+
+// The same cases as test/navigation/members/Members.cs.
+fn memberHeight(x:i32,z:i32) -> f32 {
+    if z<24 && x>=14 && x<=18 {
+        if x==16 { 1.0f32 } else if x==15 || x==17 { 0.5f32 } else { 0.0f32 }
+    } else { z.to_f32()/320.0f32 }
+}
+fn memberTerrain() -> UnityEngine.TerrainData {
+    let terrain=UnityEngine.TerrainData.new()
+    terrain.heightmapResolution=33
+    terrain.size=UnityEngine.Vector3.new(32,8,32)
+    let res=terrain.heightmapResolution
+    let heights:Vec<f32> = []
+    for z:i32 in 0..res { for x:i32 in 0..res { heights.push(memberHeight(x,z)) } }
+    terrain.SetHeights(0,0,heights.view_of())
+    terrain
+}
+@derive(Copy) struct MemberPath { status:i32=0, length:f32=0.0f32 }
+fn memberPath(a:UnityEngine.Vector3,b:UnityEngine.Vector3) -> MemberPath {
+    let p=UnityEngine.AI.NavMeshPath.new()
+    let _=UnityEngine.AI.NavMesh.CalculatePath(a,b,UnityEngine.AI.NavMesh.AllAreas,p)
+    let v=p.corners
+    let length=0.0f32
+    for i:u64 in 1..v.len() { length+=UnityEngine.Vector3.Distance(v[i-1],v[i]) }
+    let status=if p.status==UnityEngine.AI.NavMeshPathStatus.PathInvalid {2i32} else if p.status==UnityEngine.AI.NavMeshPathStatus.PathPartial {1i32} else {0i32}
+    MemberPath { status, length }
+}
+fn memberBit(v:bool) -> f32 { if v { 1.0f32 } else { 0.0f32 } }
+fn memberBake(mut out:[f32],debugFlags:i32,maxWorkers:i32) {
+    let settings=UnityEngine.AI.NavMesh.GetSettingsByIndex(0)
+    settings.maxJobWorkers=maxWorkers.to_u32()
+    let debug=settings.debug
+    debug.flags=debugFlags
+    settings.debug=debug
+    let terrain=memberTerrain()
+    let source=UnityEngine.AI.NavMeshBuildSource {
+        shape:UnityEngine.AI.NavMeshBuildSourceShape.Terrain,
+        sourceObject:UnityEngine.Object { id:terrain.id },
+        transform:UnityEngine.Matrix4x4.Translate(UnityEngine.Vector3.new(-16,0,-16))
+    }
+    let bounds=UnityEngine.Bounds.new(UnityEngine.Vector3 {},UnityEngine.Vector3.new(40,20,40))
+    UnityEngine.AI.NavMesh.RemoveAllNavMeshData()
+    let data=UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(settings,[source],bounds,UnityEngine.Vector3 {},UnityEngine.Quaternion.identity())
+    let instance=UnityEngine.AI.NavMesh.AddNavMeshData(data)
+    let workers=std.web.load<f32>(UnityEngine.AI.navScratch()+68)
+    let around=memberPath(UnityEngine.Vector3.new(-8,0,-8),UnityEngine.Vector3.new(8,0,-8))
+    let flat=memberPath(UnityEngine.Vector3.new(-10,0,0),UnityEngine.Vector3.new(-10,1,12))
+    out[0]=around.status.to_f32()
+    out[1]=around.length
+    out[2]=flat.status.to_f32()
+    out[3]=flat.length
+    let tri=UnityEngine.AI.NavMesh.CalculateTriangulation()
+    out[4]=tri.vertices.len().to_f32()
+    out[5]=tri.indices.len().to_f32()
+    let points=[UnityEngine.Vector3.new(-10,0,-10),UnityEngine.Vector3.new(-10,0,14),UnityEngine.Vector3.new(8,0,4),
+        UnityEngine.Vector3.new(0,1,12),UnityEngine.Vector3.new(0,4,-8),UnityEngine.Vector3.new(15.5f32,1,15.5f32)]
+    for i:u64 in 0..6 {
+        let hit=UnityEngine.AI.NavMeshHit {}
+        let ok=UnityEngine.AI.NavMesh.SamplePosition(points[i],mut hit,6,UnityEngine.AI.NavMesh.AllAreas)
+        out[6+i]=memberBit(ok)
+        out[12+i*3]=hit.position.x
+        out[12+i*3+1]=hit.position.y
+        out[12+i*3+2]=hit.position.z
+    }
+    let sb=data.sourceBounds()
+    let center=sb.center
+    let size=sb.size
+    out[30]=center.x
+    out[31]=center.y
+    out[32]=center.z
+    out[33]=size.x
+    out[34]=size.y
+    out[35]=size.z
+    out[36]=workers
+    instance.Remove()
+}
+fn memberWorkerBake(mut out:[f32],maxWorkers:i32) {
+    let settings=UnityEngine.AI.NavMesh.GetSettingsByIndex(0)
+    settings.maxJobWorkers=maxWorkers.to_u32()
+    settings.overrideTileSize=true
+    settings.tileSize=128
+    let terrain=memberTerrain()
+    let source=UnityEngine.AI.NavMeshBuildSource {
+        shape:UnityEngine.AI.NavMeshBuildSourceShape.Terrain,
+        sourceObject:UnityEngine.Object { id:terrain.id },
+        transform:UnityEngine.Matrix4x4.Translate(UnityEngine.Vector3.new(-16,0,-16))
+    }
+    let bounds=UnityEngine.Bounds.new(UnityEngine.Vector3 {},UnityEngine.Vector3.new(40,20,40))
+    UnityEngine.AI.NavMesh.RemoveAllNavMeshData()
+    let data=UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(settings,[source],bounds,UnityEngine.Vector3 {},UnityEngine.Quaternion.identity())
+    let instance=UnityEngine.AI.NavMesh.AddNavMeshData(data)
+    out[0]=std.web.load<f32>(UnityEngine.AI.navScratch()+68)
+    out[1]=UnityEngine.AI.NavMesh.CalculateTriangulation().indices.len().to_f32()
+    instance.Remove()
+}
+@export("members")
+pub fn members(stage:i32,mut out:[f32]) {
+    if stage==0 {
+        let flags=[UnityEngine.AI.NavMeshBuildDebugFlags.None,UnityEngine.AI.NavMeshBuildDebugFlags.InputGeometry,
+            UnityEngine.AI.NavMeshBuildDebugFlags.Voxels,UnityEngine.AI.NavMeshBuildDebugFlags.Regions,
+            UnityEngine.AI.NavMeshBuildDebugFlags.RawContours,UnityEngine.AI.NavMeshBuildDebugFlags.SimplifiedContours,
+            UnityEngine.AI.NavMeshBuildDebugFlags.PolygonMeshes,UnityEngine.AI.NavMeshBuildDebugFlags.PolygonMeshesDetail,
+            UnityEngine.AI.NavMeshBuildDebugFlags.All]
+        for i:u64 in 0..9 { out[i]=flags[i].to_f32() }
+        let shapes=[UnityEngine.AI.NavMeshBuildSourceShape.Mesh,UnityEngine.AI.NavMeshBuildSourceShape.Terrain,
+            UnityEngine.AI.NavMeshBuildSourceShape.Box,UnityEngine.AI.NavMeshBuildSourceShape.Sphere,
+            UnityEngine.AI.NavMeshBuildSourceShape.Capsule,UnityEngine.AI.NavMeshBuildSourceShape.ModifierBox]
+        for i:u64 in 0..6 { out[9+i]=shapes[i].to_f32() }
+        let fresh=UnityEngine.AI.NavMeshBuildSettings {}
+        let first=UnityEngine.AI.NavMesh.GetSettingsByIndex(0)
+        out[15]=fresh.debug.flags.to_f32()
+        out[16]=fresh.maxJobWorkers.to_f32()
+        out[17]=first.debug.flags.to_f32()
+        out[18]=first.maxJobWorkers.to_f32()
+        let debug=first.debug
+        debug.flags=UnityEngine.AI.NavMeshBuildDebugFlags.All
+        first.debug=debug
+        out[19]=first.debug.flags.to_f32()
+    } else if stage==1 {
+        let terrain=UnityEngine.TerrainData.new()
+        out[0]=terrain.heightmapResolution.to_f32()
+        let s=terrain.size
+        out[1]=s.x; out[2]=s.y; out[3]=s.z
+        terrain.heightmapResolution=33
+        terrain.size=UnityEngine.Vector3.new(32,8,32)
+        let heights:Vec<f32> = []
+        for z:i32 in 0..33 { for x:i32 in 0..33 { heights.push(memberHeight(x,z)) } }
+        terrain.SetHeights(0,0,heights.view_of())
+        let read=terrain.GetHeights(16,10,1,1)
+        out[4]=terrain.heightmapResolution.to_f32()
+        let t=terrain.size
+        out[5]=t.x; out[6]=t.y; out[7]=t.z
+        out[8]=if read.len()==1 { read[0] } else { -1.0f32 }
+    } else if stage==2 {
+        memberBake(mut out,UnityEngine.AI.NavMeshBuildDebugFlags.None,0)
+    } else if stage==3 {
+        memberBake(mut out,UnityEngine.AI.NavMeshBuildDebugFlags.All,0)
+    } else if stage==4 {
+        memberBake(mut out,UnityEngine.AI.NavMeshBuildDebugFlags.None,1)
+    } else if stage==5 {
+        memberBake(mut out,UnityEngine.AI.NavMeshBuildDebugFlags.None,4)
+    } else if stage==6 {
+        memberBake(mut out,UnityEngine.AI.NavMeshBuildDebugFlags.None,100000)
+    } else if stage==7 {
+        memberWorkerBake(mut out,1)
+    } else if stage==8 {
+        memberWorkerBake(mut out,4)
+    }
+}

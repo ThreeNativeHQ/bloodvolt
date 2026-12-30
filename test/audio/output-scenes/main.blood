@@ -1,0 +1,82 @@
+// The sound of Mono and 5.1 modes on a stereo device, with the pans and places of test/audio/output/player/Probe.cs.
+namespace audiospeakers
+
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {
+    let _=GameObject.new("listener").AddComponent<AudioListener>()
+    let _=GameObject.new("scenes").AddComponent<Scenes>()
+}
+pub struct Scenes {
+    component:Component
+    started:bool=false
+    playing:bool=false
+    done:bool=false
+    modeIndex:i32=0
+    tone:i32=0
+    next:f32=1.0f32
+    end:f32=0.0f32
+    source:AudioSource=AudioSource {}
+}
+const MODES:[i32;2]=[AudioSpeakerMode.Mono,AudioSpeakerMode.Mode5point1]
+const BASE:[i32;2]=[7,28]
+fn tone(hz:f32) -> AudioClip {
+    let data:Vec<f32> = []
+    for i:i32 in 0..48000 { data.push(0.02f32*std.f64.sin(6.283185307179586*hz.to_f64()*i.to_f64()/48000.0).to_f32()) }
+    let clip=AudioClip.Create("tone",48000,1,48000,false)
+    clip.SetData(data.view_of(),0)
+    clip
+}
+fn Scenes.stop(mut this:Scenes) {
+    if this.source.id!=0 { Object.Destroy(this.source.gameObject) }
+    this.source=AudioSource {}
+    this.playing=false
+}
+fn Scenes.startMode(mut this:Scenes) {
+    AudioSettings.speakerMode=MODES[this.modeIndex.to_u64()]
+    this.tone=0
+    this.next=Time.time+0.5f32
+}
+fn Scenes.playTone(mut this:Scenes) {
+    let t=this.tone
+    let hz=(400+100*(BASE[this.modeIndex.to_u64()]+t)).to_f32()
+    let go=GameObject.new("source")
+    let s=go.AddComponent<AudioSource>()
+    s.clip=tone(hz)
+    s.loop=true
+    s.dopplerLevel=0
+    s.panStereo=0
+    s.spatialBlend=0
+    if t<3 { s.panStereo=if t==0 {-1.0f32} else if t==1 {0.0f32} else {1.0f32} }
+    else {
+        s.spatialBlend=1
+        let at=if t==3 {Vector3.new(0,0,1)} else if t==4 {Vector3.new(1,0,0)} else if t==5 {Vector3.new(0,0,-1)} else {Vector3.new(-1,0,-1)}
+        go.transform.position=at
+    }
+    s.Play()
+    this.source=s
+    this.playing=true
+    this.next=Time.time+0.5f32
+    this.end=this.next
+}
+fn Scenes.Update(mut this:Scenes) {
+    if this.done { return }
+    if !this.started {
+        if Time.time<1.0f32 { return }
+        this.started=true
+        this.startMode()
+        return
+    }
+    if this.playing {
+        if Time.time<this.end { return }
+        this.stop()
+        this.tone+=1
+        if this.tone>=7 {
+            this.modeIndex+=1
+            if this.modeIndex>=2 { this.done=true; return }
+            this.startMode()
+        } else { this.next=Time.time+0.2f32 }
+        return
+    }
+    if Time.time<this.next { return }
+    this.playTone()
+}

@@ -185,7 +185,7 @@ pub fn ParticlePhysicsExtensions.GetSafeCollisionEventSize(ps:ParticleSystem) ->
 // Dispatch outside the component edit. A receiver can query the same particle system.
 fn particleMessages(ps:ParticleSystem) {
     let targets:Vec<GameObject> = []
-    ps.data().edit { d =>
+    ps.simulation().edit { d =>
         for event in d.hits {
             if !alive(event.colliderComponent.id) { continue }
             let go=event.colliderComponent.gameObject()

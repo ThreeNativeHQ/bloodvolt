@@ -1,0 +1,5 @@
+// The exports of test/particles/picture.mjs. tools/workspace adds them to the web entry.
+namespace web
+
+@export("flightRows") pub fn flightRows() -> u64 { GAME.flightRows() }
+@export("flightRead") pub fn flightRead() -> u64 { GAME.flightRead() }

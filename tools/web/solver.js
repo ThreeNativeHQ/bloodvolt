@@ -78,7 +78,7 @@ export async function instantiate(app) {
     nav_step:s.nav_step,
     nav_free:s.nav_free,
     nav_build(b,v,count,i,n,a,volumes,m) {
-      return s.nav_build(BigInt(input(0,b,64)),BigInt(input(1,v,count*12)),count,
+      return s.nav_build(BigInt(input(0,b,72)),BigInt(input(1,v,count*12)),count,
         BigInt(input(2,i,n*12)),n,BigInt(input(3,a,n*4)),BigInt(input(4,volumes,m*56)),m)
     },
     nav_query(id,kind,mask,p,out) {

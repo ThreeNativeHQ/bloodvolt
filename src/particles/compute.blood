@@ -1,0 +1,386 @@
+namespace UnityEngine
+
+// Particles on the graphics card. The CPU keeps the births, one clock for each lifetime cohort and the steps
+// that no code has read. The compute pass keeps the moving state. A script read replays the steps.
+
+// Births with equal lifetimes die together. first is the first step of the cohort in pending.
+@derive(Copy) struct ParticleAgeGroup { count:u64, first:u64, left:f32 }
+
+// An interval that holds every position and velocity of the births of one lifetime.
+@derive(Copy) struct ParticleBox {
+    low:Vector3=Vector3 {}, high:Vector3=Vector3 {}, slow:Vector3=Vector3 {}, fast:Vector3=Vector3 {}, size:f32=0.0, age:f32=0.0, used:bool=false
+}
+
+fn particleResetSteps(mut d:ParticleData) {
+    d.pending.clear()
+    d.groups.clear()
+    d.boxes=[ParticleBox {},ParticleBox {}]
+    d.head=0
+    d.dead=0
+    d.uploaded=0
+    d.advanced=0
+    d.queued=0
+    d.mark=0
+}
+
+// Brings the particle records up to date.
+fn particleSync(mut d:ParticleData) {
+    if d.groups.len()==0 { return }
+    if d.dead>0 {
+        d.live.copy_within(0,d.dead,d.live.len()-d.dead)
+        d.live.truncate(d.live.len()-d.dead)
+    }
+    if d.pending.len()>0 {
+        d.pending[0].live=std.web.address(d.live.view_of())
+        let state=std.web.address(d.pending.view_of())
+        d.jobs.clear()
+        let first=0u64
+        for g in d.groups {
+            let last=first+g.count
+            while first<last {
+                let end=std.num.min(first+128,last)
+                d.jobs.push(ParticleJob { state,first,end,motion:true,from:g.first,steps:d.pending.len() })
+                first=end
+            }
+        }
+        std.nav.particles(std.web.address(d.jobs.view_of()),d.jobs.len(),std.mem.size_of<ParticleJob>())
+    }
+    particleResetSteps(mut d)
+    d.dirty=true
+}
+fn particleReplay(job:ParticleJob) {
+    let stride=std.mem.size_of<ParticleSystem_Particle>()
+    let size=std.mem.size_of<ParticleMotion>()
+    let live=std.web.load<ParticleMotion>(job.state).live
+    for i:u64 in job.first..job.end {
+        let q=std.web.load<ParticleSystem_Particle>(live+i*stride)
+        for k:u64 in job.from..job.steps {
+            let m=std.web.load<ParticleMotion>(job.state+k*size)
+            q.remainingLifetime-=m.dt
+            particleAdvance(mut q,m)
+        }
+        std.web.store<ParticleSystem_Particle>(live+i*stride,q)
+    }
+}
+
+// One curve segment as a cubic of the age past `from`. mid is an age inside the segment.
+fn particleCubic(curve:AnimationCurve,from:f32,mid:f32) -> Option<[f64;4]> {
+    let n=curve.length()
+    if n==0 { return .Some([0.0,0.0,0.0,0.0]) }
+    let a=curve.get_Item(0)
+    let b=curve.get_Item(n-1)
+    if n==1 { return .Some([a.value.to_f64(),0.0,0.0,0.0]) }
+    if mid<a.time { return if curve.preWrapMode()==WrapMode.ClampForever { .Some([a.value.to_f64(),0.0,0.0,0.0]) } else { .None } }
+    if mid>=b.time { return if curve.postWrapMode()==WrapMode.ClampForever { .Some([b.value.to_f64(),0.0,0.0,0.0]) } else { .None } }
+    let i=1i32
+    while curve.get_Item(i).time<=mid { i+=1 }
+    a=curve.get_Item(i-1)
+    b=curve.get_Item(i)
+    if a.outTangent==std.f32.INFINITY || b.inTangent==std.f32.INFINITY { return .Some([a.value.to_f64(),0.0,0.0,0.0]) }
+    if a.outTangent== -std.f32.INFINITY || b.inTangent== -std.f32.INFINITY { return .Some([b.value.to_f64(),0.0,0.0,0.0]) }
+    if a.weightedMode==WeightedMode.Out || a.weightedMode==WeightedMode.Both || b.weightedMode==WeightedMode.In || b.weightedMode==WeightedMode.Both { return .None }
+    let span=b.time.to_f64()-a.time.to_f64()
+    let rise=(b.value.to_f64()-a.value.to_f64())/span
+    let first=a.outTangent.to_f64()
+    let last=b.inTangent.to_f64()
+    let c3=(first+last-2.0*rise)/(span*span)
+    let c2=(3.0*rise-2.0*first-last)/span
+    let h=from.to_f64()-a.time.to_f64()
+    .Some([a.value.to_f64()+h*(first+h*(c2+h*c3)),first+h*(2.0*c2+h*3.0*c3),c2+3.0*c3*h,c3])
+}
+const PARTICLE_PIECES:u64=16
+// Red, green, blue and size over the lifetime: at most 16 pieces of one start age and four coefficients.
+// False when a curve has no such form. Random modes, weighted keys and repeats stay on the CPU.
+fn particlePieces(mut d:ParticleData) -> bool {
+    let c=d.config
+    let size=c.sizeOverLifetimeSize
+    let tint=c.colorOverLifetimeColor
+    let curved=c.sizeOverLifetimeEnabled && size.mode!=ParticleSystemCurveMode.Constant
+    let graded=c.colorOverLifetimeEnabled && tint.mode!=ParticleSystemGradientMode.Color
+    if curved && size.mode!=ParticleSystemCurveMode.Curve { return false }
+    if graded && (tint.mode!=ParticleSystemGradientMode.Gradient || tint.gradientMax.mode()!=GradientMode.Blend) { return false }
+    let starts:Vec<f32> = [0.0f32]
+    if curved { for key in size.curveMax.keys() { starts.push(key.time) } }
+    let keys:Vec<GradientColorKey> = []
+    if graded { keys=tint.gradientMax.colorKeys(); for key in keys { starts.push(key.time) } }
+    d.pieces.clear()
+    let at=0.0f32
+    while at<1.0f32 {
+        let next=1.0f32
+        for time in starts { if time>at && time<next { next=time } }
+        let mid=(at+next)*0.5f32
+        let row:[[f64;4];4]=[[1.0,0.0,0.0,0.0],[1.0,0.0,0.0,0.0],[1.0,0.0,0.0,0.0],[1.0,0.0,0.0,0.0]]
+        if graded {
+            let i=0u64
+            while i<keys.len() && keys[i].time<=mid { i+=1 }
+            let a=keys[if i==0 { 0u64 } else { i-1 }]
+            let b=keys[std.num.min(i,keys.len()-1)]
+            let span=b.time.to_f64()-a.time.to_f64()
+            for k:i32 in 0..3 {
+                let low=a.color.get_Item(k).to_f64()
+                let slope=if span>0.0 { (b.color.get_Item(k).to_f64()-low)/span } else { 0.0 }
+                row[k.to_u64()]=[low+slope*(at.to_f64()-a.time.to_f64()),slope,0.0,0.0]
+            }
+        } else if c.colorOverLifetimeEnabled { for k:i32 in 0..3 { row[k.to_u64()]=[tint.colorMax.get_Item(k).to_f64(),0.0,0.0,0.0] } }
+        if curved {
+            row[3]=particleCubic(size.curveMax,at,mid) ?? return false
+            for k:u64 in 0..4 { row[3][k]*=size.curveMultiplier.to_f64() }
+        } else if c.sizeOverLifetimeEnabled { row[3]=[size.constantMax.to_f64(),0.0,0.0,0.0] }
+        d.pieces.push(three.Vector4.new(at.to_f64(),0.0,0.0,0.0))
+        for k:u64 in 0..4 { d.pieces.push(three.Vector4.new(row[0][k],row[1][k],row[2][k],row[3][k])) }
+        at=next
+    }
+    if d.pieces.len()>PARTICLE_PIECES*5 { return false }
+    // An age is at most 1, so it reaches no unused piece.
+    while d.pieces.len()<PARTICLE_PIECES*5 { d.pieces.push(three.Vector4.new(2.0,0.0,0.0,0.0)) }
+    true
+}
+
+// True when the compute pass can draw this system: opaque or blended view billboards in birth order.
+// ponytail: a system for fewer than 4096 particles costs less as instances than as a pass and two pipelines.
+fn particleOnCard(mut d:ParticleData) -> bool {
+    let c=d.config
+    if d.scripted || !d.flat || d.isSub || c.mainMaxParticles<4096 || c.mainRingBufferMode!=ParticleSystemRingBufferMode.Disabled ||
+        d.mode!=ParticleSystemRenderMode.Billboard || d.sortMode!=ParticleSystemSortMode.None ||
+        d.look.alignment!=ParticleSystemRenderSpace.View || d.look.shadowCastingMode!=0 || !d.look.allowRoll ||
+        c.textureSheetAnimation.enabled || c.lights.enabled || c.noise.enabled || c.trails || d.segments.len()!=0 ||
+        c.sizeBySpeedEnabled || c.colorBySpeedEnabled || (c.sizeOverLifetimeEnabled && c.sizeOverLifetimeSeparateAxes) { return false }
+    if d.material.id!=0 {
+        let shader=d.material.shader().id
+        if (shader!=1 && shader!=4 && shader!=9) || d.material.mainTexture().id!=0 { return false }
+    }
+    if d.shade==0 { d.shade=if particlePieces(mut d) { 1 } else { 2 } }
+    d.shade==1
+}
+
+fn particleBoxStep(mut b:ParticleBox,m:ParticleMotion) {
+    if !b.used { return }
+    let push=if m.forceEnabled { Vector3.op_Addition(m.gravity,m.force) } else { m.gravity }
+    b.slow=Vector3.op_Addition(b.slow,push)
+    b.fast=Vector3.op_Addition(b.fast,push)
+    let x=Vector3.op_Multiply(Vector3.op_Addition(b.slow,m.animated),m.travel)
+    let y=Vector3.op_Multiply(Vector3.op_Addition(b.fast,m.animated),m.travel)
+    b.low=Vector3.op_Addition(b.low,Vector3.Min(x,y))
+    b.high=Vector3.op_Addition(b.high,Vector3.Max(x,y))
+    b.age+=m.dt
+}
+
+// Records a step in place of moving the particles. False: the caller moves them now.
+fn particleDefer(mut d:ParticleData,motion:ParticleMotion) -> bool {
+    if !particleOnCard(mut d) { return false }
+    // Nothing draws this system, or its state never comes back. Move the particles in batches, so that a later read stays short.
+    if d.queued>=8 || d.pending.len()>=4096 { particleSync(mut d) }
+    let n=d.live.len()-d.dead
+    let step=d.pending.len()
+    let known=d.groups.len()
+    for i:u64 in d.advanced..n {
+        let q=d.live[d.dead+i]
+        let last=d.groups.len()
+        // ponytail: only births that die in birth order. Random lifetimes need a compaction pass.
+        if q.retired || (last>0 && d.groups[last-1].left>q.remainingLifetime) {
+            d.groups.truncate(known)
+            return false
+        }
+        if last>0 && d.groups[last-1].left==q.remainingLifetime && d.groups[last-1].first==step { d.groups[last-1].count+=1 }
+        else { d.groups.push(ParticleAgeGroup { count:1,first:step,left:q.remainingLifetime }) }
+        // The older box is empty when the newer one has the age of the longest life.
+        d.longest=Mathf.Max(d.longest,q.remainingLifetime)
+        let b=d.boxes[0]
+        if b.used && b.age>d.longest { d.boxes[1]=b; b=ParticleBox {} }
+        if !b.used { b=ParticleBox { low:q.position,high:q.position,slow:q.velocity,fast:q.velocity,used:true } }
+        b.low=Vector3.Min(b.low,q.position)
+        b.high=Vector3.Max(b.high,q.position)
+        b.slow=Vector3.Min(b.slow,q.velocity)
+        b.fast=Vector3.Max(b.fast,q.velocity)
+        b.size=Mathf.Max(b.size,q.startSize)
+        d.boxes[0]=b
+    }
+    // The steps between two reads from the card, so that no frame allocates.
+    if step==0 { d.pending.reserve(640); d.jobs.reserve(n/128+1) }
+    d.pending.push(motion)
+    d.queued+=1
+    particleBoxStep(mut d.boxes[0],motion)
+    particleBoxStep(mut d.boxes[1],motion)
+    let expired=0u64
+    let removed=0u64
+    for i:u64 in 0..d.groups.len() {
+        d.groups[i].left-=motion.dt
+        if d.groups[i].left<=0.000001f32 { removed+=d.groups[i].count; expired+=1 }
+    }
+    if expired>0 {
+        d.groups.copy_within(0,expired,d.groups.len()-expired)
+        d.groups.truncate(d.groups.len()-expired)
+        d.dead+=removed
+        if d.capacity>0 { d.head=(d.head+removed)%d.capacity.to_u64() }
+        d.uploaded-=std.num.min(d.uploaded,removed)
+        if d.dead>=d.config.mainMaxParticles.to_u64() {
+            d.live.copy_within(0,d.dead,d.live.len()-d.dead)
+            d.live.truncate(d.live.len()-d.dead)
+            d.dead=0
+        }
+    }
+    d.advanced=n-removed
+    if d.advanced==0 { d.live.clear(); particleResetSteps(mut d); d.draining=false }
+    true
+}
+
+@derive(Copy) struct ParticleCompute {
+    buffer:three.gpu.Buffer, state:three.StorageBufferAttribute, output:three.StorageBufferAttribute
+    args:three.StorageBufferAttribute, back:three.ReadbackBuffer, kernel:tsl.Node
+    frame:tsl.Node, gravity:tsl.Node, force:tsl.Node, animated:tsl.Node, pieces:tsl.Node
+    world:tsl.Node, scale:tsl.Node, pivot:tsl.Node, limit:tsl.Node
+}
+// 12 floats of state for each particle: position and remaining life, velocity and start life, color, rotation,
+// angular velocity and start size. 8 floats of output: position and size, color and rotation.
+fn particleCompute(cap:u32,geo:three.BufferGeometry,material:three.Material,linear:bool) -> ParticleCompute {
+    let buffer=three.gpu.createBuffer(three.gpu.BufferDescriptor { size:cap*48,usage:three.gpu.BufferUsage.STORAGE | three.gpu.BufferUsage.COPY_DST | three.gpu.BufferUsage.COPY_SRC })
+    let state=three.StorageBufferAttribute.fromBuffer(buffer,cap*12)
+    let output=three.StorageBufferAttribute.new(cap*2,4)
+    let indices:Vec<u32> = [6,0,0,0,0]
+    let args=three.IndirectStorageBufferAttribute.new(indices,1)
+    let _=geo.setIndirectAttribute(args)
+    let zero=three.Vector4.new(0.0,0.0,0.0,0.0)
+    // First slot, live count, particles that take the step, seconds.
+    let frame=tsl.uniform(zero)
+    // Added velocity, and in w the travel seconds, the turn in degrees.
+    let gravity=tsl.uniform(zero)
+    let force=tsl.uniform(zero)
+    let animated=tsl.uniform(zero)
+    let pieces=tsl.uniformArray([zero for i:u64 in 0..PARTICLE_PIECES*5])
+    let data=tsl.storage(state,"vec4")
+    let out=tsl.storage(output,"vec4")
+    let cmd=tsl.storage(args,"uint")
+    let i=tsl.instanceIndex
+    let kernel=tsl.compute(tsl.Fn({ _ => {
+        let _=tsl.If(i.equal(0u32),{ => cmd.element(tsl.uint(1u32)).assign(tsl.uint(frame.y())) })
+        let _=tsl.If(i.lessThan(tsl.uint(frame.y())),{ =>
+            let base=i.add(tsl.uint(frame.x())).mod(cap).mul(3u32).toVar()
+            let p=data.element(base).toVar()
+            let v=data.element(base.add(1u32)).toVar()
+            let birth=data.element(base.add(2u32)).toVar()
+            let _=tsl.If(i.lessThan(tsl.uint(frame.z())),{ =>
+                let _=v.assign(tsl.vec4(v.xyz().add(gravity.xyz()).add(force.xyz()),v.w()))
+                let _=p.assign(tsl.vec4(p.xyz().add(v.xyz().add(animated.xyz()).mul(gravity.w())),p.w().sub(frame.w())))
+                let _=birth.assign(tsl.vec4(birth.x(),birth.y().add(birth.z().mul(frame.w())).add(force.w()),birth.z(),birth.w()))
+                let _=data.element(base).assign(p)
+                let _=data.element(base.add(1u32)).assign(v)
+                data.element(base.add(2u32)).assign(birth)
+            })
+            let age=tsl.float(1f64).sub(p.w().div(v.w())).saturate().toVar()
+            let row=tsl.uint(0u32).toVar()
+            for k:u64 in 1..PARTICLE_PIECES { let _=row.assign(row.add(age.greaterThanEqual(pieces.element(tsl.uint((k*5).to_u32())).x()).select(tsl.uint(5u32),tsl.uint(0u32)))) }
+            let x=age.sub(pieces.element(row).x())
+            let tint=pieces.element(row.add(4u32)).mul(x).add(pieces.element(row.add(3u32))).mul(x).add(pieces.element(row.add(2u32))).mul(x).add(pieces.element(row.add(1u32))).toVar()
+            // The start color is 24 bits in one float.
+            let start=tsl.vec3(birth.x().mod(256f64),birth.x().div(256f64).floor().mod(256f64),birth.x().div(65536f64).floor()).div(255f64)
+            let rgb=start.mul(tint.xyz()).saturate().mul(255f64).round().div(255f64).toVar()
+            let color=if linear { tsl.mix(rgb.div(12.92f64),rgb.add(0.055f64).div(1.055f64).pow(2.4f64),tsl.step(tsl.vec3(0.04045f64),rgb)) } else { rgb }
+            let _=out.element(i.mul(2u32)).assign(tsl.vec4(p.xyz(),birth.w().mul(tint.w())))
+            out.element(i.mul(2u32).add(1u32)).assign(tsl.vec4(color,birth.y()))
+        })
+    } }).call(),cap)
+    let world=tsl.uniform(three.Matrix4.new())
+    let scale=tsl.uniform(three.Vector3.new())
+    let pivot=tsl.uniform(three.Vector3.new())
+    let limit=tsl.uniform(three.Vector3.new())
+    let rows=tsl.storage(output,"vec4").toReadOnly()
+    let row=rows.element(i.mul(2u32))
+    let look=rows.element(i.mul(2u32).add(1u32))
+    let center=world.mul(tsl.vec4(row.xyz(),tsl.float(1f64))).xyz()
+    // The width of the view at this particle, from the projection, so that each camera has its own limits.
+    let depth=tsl.cameraViewMatrix.mul(tsl.vec4(center,tsl.float(1f64))).z().negate()
+    let perspective=tsl.cameraProjectionMatrix.element(3f64).w().lessThan(0.5f64)
+    let width=perspective.select(depth,tsl.float(1f64)).mul(2f64).div(tsl.cameraProjectionMatrix.element(0f64).x())
+    let size=scale.mul(row.w())
+    let fit=size.x().min(width.mul(limit.y())).max(width.mul(limit.x())).div(size.x())
+    let bounded=size.mul(width.greaterThan(0f64).and(size.x().greaterThan(0f64)).select(fit,tsl.float(1f64)))
+    let local=tsl.positionLocal.add(pivot).mul(bounded)
+    let angle=look.w().mul(0.017453292519943295f64)
+    let turned=tsl.vec3(local.x().mul(angle.cos()).add(local.y().mul(angle.sin())),local.y().mul(angle.cos()).sub(local.x().mul(angle.sin())),local.z())
+    material.setPositionNode(.Some(center.add(tsl.cameraWorldMatrix().mul(tsl.vec4(turned,tsl.float(0f64))).xyz())))
+    material.setColorNode(.Some(tsl.materialColor().mul(tsl.vec4(look.xyz(),tsl.float(1f64)))))
+    ParticleCompute { buffer,state,output,args,back:three.ReadbackBuffer.new(cap*48),kernel,frame,gravity,force,animated,pieces,world,scale,pivot,limit }
+}
+fn ParticleCompute.dispose(g:ParticleCompute) { g.back.dispose(); g.state.dispose(); g.output.dispose(); g.args.dispose(); g.buffer.destroy() }
+
+fn particlePair(v:Vector3,w:f32) -> three.Vector4 { three.Vector4.new(v.x.to_f64(),v.y.to_f64(),v.z.to_f64(),w.to_f64()) }
+
+// The state that came back from the card replaces the births, and the steps before it go away.
+fn particleCheckpoint(mut d:ParticleData,words:[u32]) {
+    let cap=d.capacity.to_u64()
+    let animated=d.pending[d.mark-1].animated
+    let i=0u64
+    for k:u64 in 0..d.groups.len() {
+        let g=d.groups[k]
+        if g.first<d.mark {
+            for j:u64 in i..i+g.count {
+                let at=(d.head+j)%cap*12
+                let q=d.live[d.dead+j]
+                q.position=Vector3.new(f32.from_bits(words[at]),f32.from_bits(words[at+1]),f32.from_bits(words[at+2]))
+                q.remainingLifetime=f32.from_bits(words[at+3])
+                q.velocity=Vector3.new(f32.from_bits(words[at+4]),f32.from_bits(words[at+5]),f32.from_bits(words[at+6]))
+                q.rotation=f32.from_bits(words[at+9])
+                q.animatedVelocity=animated
+                d.live[d.dead+j]=q
+            }
+        }
+        i+=g.count
+        d.groups[k].first=std.num.max(g.first,d.mark)-d.mark
+    }
+    d.pending.copy_within(0,d.mark,d.pending.len()-d.mark)
+    d.pending.truncate(d.pending.len()-d.mark)
+    d.mark=0
+}
+
+fn particleDispatchDraw(mut d:ParticleData,g:ParticleCompute,matrix:Matrix4x4,scale:Vector3,mut renderer:three.WebGPURenderer) {
+    if d.reading {
+        if g.back.buffer() is .Some(words) {
+            g.back.release()
+            d.reading=false
+            if d.mark>0 { particleCheckpoint(mut d,words.view_of()) }
+        }
+    }
+    let n=d.live.len()-d.dead
+    let cap=d.capacity.to_u64()
+    let m=matrix
+    let world=three.Matrix4.new()
+    let _=world.set(m.m00.to_f64(),m.m01.to_f64(),m.m02.to_f64(),m.m03.to_f64(),
+        m.m10.to_f64(),m.m11.to_f64(),m.m12.to_f64(),m.m13.to_f64(),
+        -m.m20.to_f64(),-m.m21.to_f64(),-m.m22.to_f64(),-m.m23.to_f64(),0.0,0.0,0.0,1.0)
+    g.world.setValue(world)
+    g.scale.setValue(three.Vector3.new(scale.x.to_f64(),scale.y.to_f64(),scale.z.to_f64()))
+    g.pivot.setValue(three.Vector3.new(d.pivot.x.to_f64(),d.pivot.y.to_f64(),-d.pivot.z.to_f64()))
+    g.limit.setValue(three.Vector3.new(d.look.minParticleSize.to_f64(),d.look.maxParticleSize.to_f64(),0.0))
+    if d.queued==0 && d.uploaded==n && !d.restyle { return }
+    if n>d.uploaded {
+        d.births.clear()
+        for i:u64 in d.uploaded..n {
+            let q=d.live[i+d.dead]
+            let c=q.startColor
+            d.births.push([q.position.x,q.position.y,q.position.z,q.remainingLifetime])
+            d.births.push([q.velocity.x,q.velocity.y,q.velocity.z,q.startLifetime])
+            d.births.push([c.r.to_f32()+c.g.to_f32()*256.0f32+c.b.to_f32()*65536.0f32,q.rotation,q.angularVelocity,q.startSize])
+        }
+        let offset=(d.head+d.uploaded)%cap
+        let first=std.num.min(n-d.uploaded,cap-offset)
+        let ptr=std.web.address(d.births.view_of())
+        three.gpu.writeMemory(g.buffer,offset.to_u32()*48,ptr,first.to_u32()*48)
+        if n-d.uploaded>first { three.gpu.writeMemory(g.buffer,0,ptr+first*48,(n-d.uploaded-first).to_u32()*48) }
+    }
+    if d.restyle { g.pieces.setArray(d.pieces.view_of()) }
+    let step=if d.queued>0 { d.pending[d.pending.len()-1] } else { ParticleMotion {} }
+    let moved=if d.queued>0 { d.advanced } else { 0u64 }
+    g.frame.setValue(three.Vector4.new(d.head.to_f64(),n.to_f64(),moved.to_f64(),step.dt.to_f64()))
+    g.gravity.setValue(particlePair(step.gravity,step.travel))
+    g.force.setValue(particlePair(if step.forceEnabled { step.force } else { Vector3 {} },if step.spinEnabled { step.spin } else { 0.0f32 }))
+    g.animated.setValue(particlePair(step.animated,0.0))
+    renderer.compute(g.kernel)
+    d.uploaded=n
+    d.queued=0
+    d.restyle=false
+    if d.pending.len()>=512 && !d.reading {
+        d.reading=true
+        d.mark=d.pending.len()
+        renderer.getArrayBufferAsync(g.state,g.back,0,d.capacity*48)
+    }
+}

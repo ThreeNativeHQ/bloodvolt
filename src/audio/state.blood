@@ -92,7 +92,11 @@ fn audioState() -> std.web.Ref<AudioState> {
     std.web.Ref.from_id<AudioState>(stateRoot(13))
 }
 // The samples that the mixer of Unity has made when the clock of the game is at this time.
-fn audioClock() -> f64 { std.f64.floor((clock().elapsed*AUDIO_RATE+0.5)/AUDIO_BLOCK)*AUDIO_BLOCK }
+fn audioClock() -> f64 {
+    let rate=if stateRoot(13)==0 { 48000i32 } else { audioState().edit { s => s.sampleRate } }
+    let r=rate.to_f64()
+    std.f64.floor((clock().elapsed*r+0.5)/AUDIO_BLOCK)*AUDIO_BLOCK*AUDIO_RATE/r
+}
 
 // Makes the columns of the audio components. AddComponent calls it before the first audio component.
 fn audioRegister() {

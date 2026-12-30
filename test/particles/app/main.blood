@@ -33,7 +33,46 @@ fn setup(count:i32) -> ParticleSystem {
     force.y=2.0f32
     p
 }
+// Two births straddle unequal time steps. A late read must see exactly the
+// same f32 values as continuous script access, including after a write.
+fn flightReadback() {
+    // At least 4096 for the deferred steps.
+    let a=setup(5000)
+    let b=setup(5000)
+    for p in [a,b] {
+        let m=p.main
+        m.gravityModifier=0.5f32
+        m.startRotation=0.25f32
+        p.transform.rotation=Quaternion.Euler(10,20,30)
+        let force=p.forceOverLifetime
+        force.space=ParticleSystemSimulationSpace.World
+        p.GetComponent<ParticleSystemRenderer>().sharedMaterial=UnityEngine.Material.new(UnityEngine.Shader.Find("Unlit/Color"))
+        p.Emit(1)
+    }
+    let expected=[UnityEngine.ParticleSystem_Particle {} for i:i32 in 0..2]
+    let actual=[UnityEngine.ParticleSystem_Particle {} for i:i32 in 0..2]
+    assert b.GetParticles(mut expected)==1
+    for dt in [0.01f32,0.023,0.012,0.025] {
+        for p in [a,b] {
+            p.Simulate(dt,false,false,false)
+            if p.particleCount()==1 { p.Emit(1) }
+        }
+    }
+    assert a.GetParticles(mut actual)==2 && b.GetParticles(mut expected)==2
+    for i:u64 in 0..2 {
+        assert actual[i].position.Equals(expected[i].position) && actual[i].velocity.Equals(expected[i].velocity) && actual[i].animatedVelocity.Equals(expected[i].animatedVelocity)
+        assert actual[i].rotation==expected[i].rotation && actual[i].remainingLifetime==expected[i].remainingLifetime
+    }
+    actual[1].position=Vector3.new(4,5,6)
+    a.SetParticles(actual,2)
+    a.Simulate(0.02,false,false,false)
+    b.SetParticles(actual,2)
+    b.Simulate(0.02,false,false,false)
+    assert a.GetParticles(mut actual)==2 && b.GetParticles(mut expected)==2
+    assert actual[1].position.Equals(expected[1].position) && Vector3.Distance(actual[1].position,Vector3.new(4,5,6))<0.1f32
+}
 @export("sample") pub fn sample() -> u64 {
+    flightReadback()
     let p=setup(10000)
     let start=std.web.cells<f32>(3424)
     let at=start

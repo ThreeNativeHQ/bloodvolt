@@ -30,16 +30,21 @@ def uploads(lib):
         # ThreeBlood v4 command stream. Inspect writeMemory payloads before the next frame.
         assert header[0] == 4
         commands = (ct.c_uint32 * header[12]).from_address(header[10] | header[11] << 32)
-        at, sizes = 0, []
+        at, sizes, dispatch, indirect = 0, [], 0, 0
         while at < len(commands):
             words = commands[at] >> 8
             assert 0 < words <= len(commands) - at
-            if commands[at] & 255 == 16 and commands[at + 5] >= 1200000:
+            op = commands[at] & 255
+            dispatch += op == 34
+            indirect += op == 32
+            if op == 16 and commands[at + 5] >= 4096:
                 sizes.append(commands[at + 5])
                 address = commands[at + 3] | commands[at + 4] << 32
                 digest.update(ct.string_at(address, sizes[-1]))
             at += words
-        assert sorted(sizes) == [100000 * 12, 100000 * 64], sizes
+        assert dispatch == 1 and indirect == 1, (step, dispatch, indirect)
+        # At 60 Hz the 20 ms prewarm cohorts contain at most 400 births.
+        assert sum(sizes) == 100000 * 48 if step == 1 else sum(sizes) <= 400 * 48, (step, sizes)
     return digest.digest()
 
 

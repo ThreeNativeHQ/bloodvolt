@@ -1,0 +1,5 @@
+// The browser test reads the measured period and the rate the app sees.
+namespace web
+
+@export("period") pub fn period() -> f32 { GAME.ratePeriod() }
+@export("sampleRate") pub fn sampleRate() -> i32 { GAME.rateSampleRate() }

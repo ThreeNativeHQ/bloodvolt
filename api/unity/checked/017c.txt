@@ -1,0 +1,4 @@
+# PRD-017 remaining members (lane ua017d). Terrain build sources are in test/navigation/members.mjs.
+test/navigation.mjs: AI.NavMeshBuildDebugFlags.values AI.NavMeshBuildSourceShape.values AI.NavMeshBuildSettings.maxJobWorkers
+skip AI.NavMeshBuildDebugSettings.flags: Unity reads these bake stages only in the Editor through UnityEditor.AI.NavMeshEditorHelpers.DrawBuildDebug; the measured bake is the same with None and All (test/golden/navigation/members/values.json).
+skip AI.NavMeshBuildSettings.debug: Unity reads these bake stages only in the Editor through UnityEditor.AI.NavMeshEditorHelpers.DrawBuildDebug; the measured bake is the same with None and All (test/golden/navigation/members/values.json).

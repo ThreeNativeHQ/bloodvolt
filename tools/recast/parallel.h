@@ -10,29 +10,30 @@ extern "C" {
     void finish(void *, void *);
 }
 inline int parallelWorkers() { return workerCount; }
-template<class F> void parallel(int count, F f) {
-    if (workerCount == 1 || count <= 4) { f(0, count, 0); return; }
+template<class F> void parallel(int count, F f, int limit = 0, int block = 4) {
+    int workers = limit > 0 && limit < workerCount ? limit : workerCount;
+    if (workers == 1 || count <= block) { f(0, count, 0); return; }
     int next = 0;
-    struct Task { F *body; int *next; int count, index; } tasks[8];
+    struct Task { F *body; int *next; int count, block, index; } tasks[8];
     void *handles[8];
     auto run = [](void *arg) {
         auto& t = *static_cast<Task*>(arg);
         for (;;) {
-            int i = __atomic_fetch_add(t.next, 4, __ATOMIC_RELAXED);
+            int i = __atomic_fetch_add(t.next, t.block, __ATOMIC_RELAXED);
             if (i >= t.count) return;
-            (*t.body)(i, i+4 < t.count ? i+4 : t.count, t.index);
+            (*t.body)(i, i+t.block < t.count ? i+t.block : t.count, t.index);
         }
     };
-    for (int i = workerCount-1; i >= 0; --i) {
-        tasks[i] = {&f, &next, count, i};
+    for (int i = workers-1; i >= 0; --i) {
+        tasks[i] = {&f, &next, count, block, i};
         if (i) handles[i] = submit(run, &tasks[i]);
     }
     run(tasks);
-    for (int i = 1; i < workerCount; ++i) finish(handles[i], nullptr);
+    for (int i = 1; i < workers; ++i) finish(handles[i], nullptr);
 }
 #elif defined(__wasm__)
 inline int parallelWorkers() { return 1; }
-template<class F> void parallel(int count, F f) { f(0, count, 0); }
+template<class F> void parallel(int count, F f, int limit = 0, int block = 4) { f(0, count, 0); }
 #else
 #include <atomic>
 #include <errno.h>
@@ -82,19 +83,20 @@ inline void startPool() {
         p.size = w + 1;
     }
 }
-template<class F> void parallel(int count, F f) {
+template<class F> void parallel(int count, F f, int limit = 0, int block = Pool::BLOCK) {
     Pool& p = pool();
     pthread_once(&p.once, startPool);
-    if (p.size == 1 || count <= Pool::BLOCK) { f(0, count, 0); return; }
+    int workers = limit > 0 && limit < p.size ? limit : p.size;
+    if (workers == 1 || count <= block) { f(0, count, 0); return; }
     std::atomic<int> next{0};
     auto body = [&](int w) {
-        for (int begin; (begin = next.fetch_add(Pool::BLOCK)) < count;)
-            f(begin, begin + Pool::BLOCK < count ? begin + Pool::BLOCK : count, w);
+        for (int begin; (begin = next.fetch_add(block)) < count;)
+            f(begin, begin + block < count ? begin + block : count, w);
     };
     p.job = &body;
     p.run = [](void* job, int w) { (*static_cast<decltype(body)*>(job))(w); };
-    for (int w = 1; w < p.size; w++) sem_post(&p.start[w]);
+    for (int w = 1; w < workers; w++) sem_post(&p.start[w]);
     body(0);
-    for (int w = 1; w < p.size; w++) wait(&p.done);
+    for (int w = 1; w < workers; w++) wait(&p.done);
 }
 #endif

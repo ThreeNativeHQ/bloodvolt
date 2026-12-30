@@ -90,7 +90,9 @@ struct Surface : dtTileCacheMeshProcess {
             flags[i]=1u<<(areas[i]&15);
         }
     }
-    bool tile(const float* volumes,int numVolumes,rcContext& ctx,rcConfig cfg,int x,int z,const float* vertices,int count,const int* indices,int n,const int* areas) {
+    struct Compressed { unsigned char* data; int size; };
+    bool tile(const float* volumes,int numVolumes,rcConfig cfg,int x,int z,const float* vertices,int count,const int* indices,int n,const int* areas,Compressed** out,int* outCount) {
+        rcContext ctx(false);
         const float span=cfg.tileSize*cfg.cs, border=cfg.borderSize*cfg.cs;
         cfg.bmin[0]+=x*span-border;
         cfg.bmin[2]+=z*span-border;
@@ -124,6 +126,7 @@ struct Surface : dtTileCacheMeshProcess {
             for(int j=0;j<compact.spanCount;j++) if(!compact.spans[j].reg) compact.areas[j]=RC_NULL_AREA;
         }
         if(!rcBuildHeightfieldLayers(&ctx,compact,cfg.borderSize,cfg.walkableHeight,set)) return false;
+        Compressed* list=(Compressed*)malloc(sizeof(Compressed)*set.nlayers); if(!list && set.nlayers) return false;
         for(int i=0;i<set.nlayers;i++) {
             const auto& l=set.layers[i];
             dtTileCacheLayerHeader h{};
@@ -134,14 +137,10 @@ struct Surface : dtTileCacheMeshProcess {
             h.minx=l.minx; h.maxx=l.maxx; h.miny=l.miny; h.maxy=l.maxy;
             unsigned char* data=nullptr;
             int size=0;
-            dtCompressedTileRef ref;
-            if(dtStatusFailed(dtBuildTileCacheLayer(&layers,&h,l.heights,l.areas,l.cons,&data,&size))) return false;
-            if(dtStatusFailed(cache.addTile(data,size,DT_COMPRESSEDTILE_FREE_DATA,&ref))) {
-                dtFree(data);
-                return false;
-            }
-            if(dtStatusFailed(cache.buildNavMeshTile(ref,&mesh))) return false;
+            if(dtStatusFailed(dtBuildTileCacheLayer(&layers,&h,l.heights,l.areas,l.cons,&data,&size))) { free(list); return false; }
+            list[i]={data,size};
         }
+        *out=list; *outCount=set.nlayers;
         return true;
     }
     // Probe across exposed polygon edges only on sources that opt into link generation.
@@ -200,7 +199,6 @@ struct Surface : dtTileCacheMeshProcess {
         }
     }
     bool build(const float* volumes,int numVolumes,const float* b,const float* vertices,int count,const int* indices,int n,const int* areas) {
-        rcContext ctx(false);
         rcConfig cfg{};
         dtVcopy(cfg.bmin,b); dtVcopy(cfg.bmax,b+3);
         cfg.cs=b[6]; cfg.ch=b[6]*.5f;
@@ -246,8 +244,19 @@ struct Surface : dtTileCacheMeshProcess {
         dtVcopy(m.orig,cfg.bmin);
         m.tileWidth=m.tileHeight=span; m.maxTiles=p.maxTiles; m.maxPolys=1<< (22-dtIlog2(dtNextPow2(m.maxTiles)));
         if(dtStatusFailed(cache.init(&p,&alloc,&layers,this)) || dtStatusFailed(mesh.init(&m))) return false;
-        for(int z=0;z<nz;z++) for(int x=0;x<nx;x++)
-            if(!tile(volumes,numVolumes,ctx,cfg,x,z,vertices,count,indices,n,areas)) return false;
+        Compressed** layers=(Compressed**)calloc(nx*nz,sizeof(Compressed*)); int* counts=(int*)calloc(nx*nz,sizeof(int)); int ok=layers && counts, used=0;
+        if(ok) parallel(nx*nz,[&](int begin,int end,int w) {
+            for(int i=begin;i<end;i++) if(!tile(volumes,numVolumes,cfg,i%nx,i/nx,vertices,count,indices,n,areas,&layers[i],&counts[i])) __atomic_store_n(&ok,0,__ATOMIC_RELAXED);
+            __atomic_fetch_or(&used,1u<<w,__ATOMIC_RELAXED);
+        },int(b[16]),1);
+        ((float*)b)[17]=float(__builtin_popcount(used));
+        int failed=!ok; for(int i=0;i<nx*nz;i++) for(int j=0;j<counts[i];j++) {
+            auto l=layers[i][j]; dtCompressedTileRef ref;
+            if(failed || dtStatusFailed(cache.addTile(l.data,l.size,DT_COMPRESSEDTILE_FREE_DATA,&ref))) { if(!failed) dtFree(l.data); failed=1; continue; }
+            if(dtStatusFailed(cache.buildNavMeshTile(ref,&mesh))) failed=1;
+        }
+        for(int i=0;i<nx*nz;i++) free(layers[i]); free(layers); free(counts);
+        if(failed) return false;
         if(dtStatusFailed(query.init(&mesh,4096)) || !crowd.init(512,dtMax(.5f,b[8]),&mesh)) return false;
         filter.ids=ids;
         filter.count=&links;

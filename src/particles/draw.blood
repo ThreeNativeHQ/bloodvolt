@@ -29,9 +29,9 @@ pub fn particleFrame(dt:f32) {
         let part=componentAt(74,i)
         let active=part.gameObject().activeInHierarchy()
         let ended=false
-        ParticleSystem { id:part.id }.data().edit { d => particleActivate(mut d,active) }
+        ParticleSystem { id:part.id }.simulation().edit { d => particleActivate(mut d,active) }
         if !active { continue }
-        let notify=ParticleSystem { id:part.id }.data().edit { d =>
+        let notify=ParticleSystem { id:part.id }.simulation().edit { d =>
             d.hits.clear()
             if d.config.mainEmitterVelocityMode==ParticleSystemEmitterVelocityMode.Transform && dt>0.0f32 {
                 let pos=part.transform().position()
@@ -59,14 +59,16 @@ pub fn particleFrame(dt:f32) {
     tiles:Option<three.BufferAttribute> = .None
     ownedMaterial:Option<three.Material> = .None
     offsets:Option<three.BufferAttribute> = .None
+    compute:Option<ParticleCompute> = .None
     used:u32=0
 }
 fn ParticleBatch.dispose(batch:ParticleBatch) {
+    if batch.compute is .Some(g) { g.dispose() }
     if batch.ownedMaterial is .Some(material) { material.dispose() }
     let _=batch.node.removeFromParent()
     batch.node.dispose()
 }
-fn particleDraw(scene:three.Object3D,camera:Camera) {
+fn particleDraw(scene:three.Object3D,camera:Camera,mut renderer:three.WebGPURenderer) {
     if stateRoot(14)==0 { return }
     let view=particleEye(camera)
     let eye=view.rotation
@@ -74,7 +76,7 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
     for i:u64 in 0..componentCount(74) {
         let part=componentAt(74,i)
         let enabled=part.gameObject().activeInHierarchy()
-        ParticleSystem { id:part.id }.data().edit { d =>
+        ParticleSystem { id:part.id }.simulation().edit { d =>
             // As with SpriteRenderer, there are no mask volumes in the scene yet.
             let active=enabled && d.look.maskInteraction!=SpriteMaskInteraction.VisibleInsideMask
             let matrix=Matrix4x4.identity()
@@ -82,24 +84,28 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
             if d.config.mainSimulationSpace==ParticleSystemSimulationSpace.Custom && alive(d.config.mainCustomSimulationSpace.id) { matrix=d.config.mainCustomSimulationSpace.localToWorldMatrix() }
             let trailMatrix=if particleWorldTrails(d.config) { Matrix4x4.identity() } else { matrix }
             let split=d.segments.len()>0 && (d.mode==ParticleSystemRenderMode.Mesh || (d.trailMaterial.id!=0 && d.trailMaterial.id!=d.material.id))
-            let count=if split { d.live.len() } else { d.live.len()+d.segments.len() }
+            view.scale=particleScale(d)
+            let gpu=particleOnCard(mut d)
+            // The pass takes one step for each picture, from a state that the card has.
+            if !gpu || d.queued>1 || (d.uploaded==0 && d.pending.len()>d.queued) || d.capacity.to_u64()<d.live.len()-d.dead { particleSync(mut d) }
+            let count=if gpu { d.live.len()-d.dead } else if split { d.live.len() } else { d.live.len()+d.segments.len() }
             if d.trailNode is .Some(strip) { strip.setVisible(active && split && d.mode!=ParticleSystemRenderMode.None) }
             if !active || (count==0 && !split) || d.mode==ParticleSystemRenderMode.None {
                 for batch in d.batches { batch.node.setVisible(false) }
                 return
             }
             for batch in d.batches { batch.node.setVisible(true) }
-            view.scale=particleScale(d)
             // The size limits and the facing alignment change with the camera's place.
             let placed=d.mode==ParticleSystemRenderMode.Stretch || d.sortMode!=ParticleSystemSortMode.None || d.look.alignment==ParticleSystemRenderSpace.Facing || d.look.maxParticleSize<1.0f32 || d.look.minParticleSize>0.0f32
             let stretch=d.mode==ParticleSystemRenderMode.Stretch && d.look.cameraVelocityScale!=0.0f32
-            if !d.dirty && (!stretch || d.lastVelocity.Equals(view.velocity)) && d.lastEye.Equals(eye) && d.lastWorld.Equals(matrix) && (!placed || d.lastCamera.Equals(cameraPosition)) { return }
+            if !d.dirty && !gpu && (!stretch || d.lastVelocity.Equals(view.velocity)) && d.lastEye.Equals(eye) && d.lastWorld.Equals(matrix) && (!placed || d.lastCamera.Equals(cameraPosition)) { return }
             let sheet=d.config.textureSheetAnimation
             let tiled=(sheet.enabled || d.look.flip.x>0.0f32 || d.look.flip.y>0.0f32) && d.material.id!=0 && d.material.mainTexture().id!=0
             let groups=if d.mode==ParticleSystemRenderMode.Mesh { std.num.max(1u64,d.meshes.len()) } else { 1u64 }
-            if d.capacity<count.to_i32() || d.batches.len()!=groups || tiled!=(d.batches[0].tiles is .Some(_)) {
+            if d.capacity<count.to_i32() || (d.batches.len()>0 && gpu!=(d.batches[0].compute is .Some(_))) || d.batches.len()!=groups || tiled!=(d.batches[0].tiles is .Some(_)) {
                 for batch in d.batches { batch.dispose() }
                 d.batches.clear()
+                d.reading=false
                 if d.material.id==0 { d.material=Material.new(Shader.Find("Unlit/Color")) }
                 // Reserve the live limit once. Shared trail segments may need extra slots.
                 d.capacity=if count.to_i32()>d.config.mainMaxParticles { count.to_i32()*2 } else { d.config.mainMaxParticles }
@@ -133,14 +139,35 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                     }
                     // A flat sprite needs only one pass for both faces.
                     if d.mode!=ParticleSystemRenderMode.Mesh && drawMaterial.transparent() && drawMaterial.side()==three.DoubleSide { drawMaterial.setForceSinglePass(true) }
-                    let node=three.InstancedMesh.new(geo,drawMaterial,d.capacity.to_u32())
+                    let compute:Option<ParticleCompute> = .None
+                    if gpu {
+                        drawMaterial=three.MeshBasicNodeMaterial.new()
+                        let _=drawMaterial.copyFrom(d.material.node())
+                        compute=.Some(particleCompute(d.capacity.to_u32(),geo,drawMaterial,d.look.applyActiveColorSpace))
+                        ownedMaterial=.Some(drawMaterial)
+                        d.head=0
+                        d.uploaded=0
+                        d.restyle=true
+                    }
+                    let node=if gpu { three.Mesh.new(geo,.Some(drawMaterial)) } else { three.InstancedMesh.new(geo,drawMaterial,d.capacity.to_u32()) }
+                    // Counted meshes share one transform across indirect instances.
+                    if gpu { node.setCount(d.capacity.to_u32()) }
                     node.setCastShadow(d.look.shadowCastingMode!=0)
                     node.setFrustumCulled(false)
                     let _=scene.add(node)
-                    d.batches.push(ParticleBatch { node,tiles,ownedMaterial,offsets })
+                    d.batches.push(ParticleBatch { node,tiles,ownedMaterial,offsets,compute })
                 }
             }
             if d.batches.len()>0 {
+                if d.batches[0].compute is .Some(g) {
+                    let node=d.batches[0].node
+                    node.material().setColor(d.material.node().color().get())
+                    node.material().setOpacity(d.material.node().opacity())
+                    particleLayer(node,d.material,d.look.sortingFudge)
+                    particleDispatchDraw(mut d,g,matrix,view.scale,mut renderer)
+                    d.dirty=true
+                    return
+                }
                 for k:u64 in 0..groups { d.batches[k].used=0 }
                 particleOrder(mut d,matrix,eye,cameraPosition,camera.orthographic())
                 d.lastCamera=cameraPosition

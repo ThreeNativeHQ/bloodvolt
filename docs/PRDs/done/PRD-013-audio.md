@@ -1,12 +1,12 @@
 # PRD-013 — Audio sources, clips, listener and filters
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Priority:** P2 — Sound comes after the first playable game.
 **Complexity:** 5 (MEDIUM)
 **Owner:** João
 **Depends on:** PRD-004
-**Lane:** Sonnet 5.6 high. Follow the [lane rules](../../ROADMAP.md#lane-rules).
-**Work list:** [every member, with its Unity parameters](../api/PRD-013.md)
+**Lane:** Sonnet 5.6 high. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
+**Work list:** [every member, with its Unity parameters](../../api/PRD-013.md)
 
 ## Context
 
@@ -17,23 +17,20 @@ ThreeBlood has an audio graph for the browser and Linux.
 - `AudioSource` with play, delay, schedule, loop, pitch, spatial blend, rolloff modes and curves, Doppler. `AudioClip` from files and from code. `AudioListener`, filters, reverb zones, `AudioSettings`, `Microphone`.
 - The Linux host of ThreeBlood sets its panner to HRTF and the inverse distance model (`host/native/src/audio.rs`). Compare both with Unity before you use the panner for `spatialBlend` and rolloff.
 
-**Files this lane owns:** `src/audio/`, `test/audio.mjs`, `test/audio/`, `test/golden/audio/`, `api/unity/checked/013.txt`, `api/unity/checked/013b.txt`, `api/unity/checked/013c.txt`
+**Files this lane owns:** `src/audio/`, `test/audio.mjs`, `test/audio/`, `test/golden/audio/`, `api/unity/checked/013.txt`, `api/unity/checked/013b.txt`, `api/unity/checked/013c.txt`, `api/unity/checked/013d.txt`
 
 **Not in this PRD:** Audio mixers and scriptable processors.
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 013` — Evidence: open. 2026-12-30: 143 of 146 members are checked or have a `skip` reason. The command exits 1 with 3 open. See "Open members". The six Microphone members pass `node test/audio/capture.mjs` against the virtual-source fixture and injected records in the player. Both velocity modes pass `node test/audio.mjs` against the pitch fixture.
+- [x] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 013` — Evidence: 2026-12-30: the command prints "PRD-013 is complete" and exits 0. 145 of 145 members are checked or have a `skip` reason. The last three: `AudioSettings.audioSpatialExperience` has a skip line with the visionOS documentation and the Linux measurement; `AudioSettings.outputSampleRate` and `AudioSettings.speakerMode` are checked by `test/audio/output.mjs` (settings, refusals, Mono mix rules, the browser GetOutputData period 22.05, and Mono and 5.1 levels against the Linux player on a null sink). The six Microphone members pass `node test/audio/capture.mjs` against the virtual-source fixture and injected records in the player. Both velocity modes pass `node test/audio.mjs` against the pitch fixture.
 - [x] AC-2 [local] Rolloff, pan and Doppler factors equal Unity at 100 positions within 1%. — proof: `node test/audio.mjs` — Evidence: 2026-12-30, CachyOS laptop, "rolloff, pan, spread and spatial blend at 100 positions" and "Doppler pitch" pass. The test compares the factors that the engine computes. `test/audio/render.mjs` compares the sound of a panned source, a panned stereo clip and a source with spread.
 - [x] AC-3 [local] `isPlaying`, `time` and `timeSamples` follow Unity for a script of 20 calls. — proof: `node test/audio.mjs` — Evidence: 2026-12-30, CachyOS laptop, "isPlaying, time and timeSamples follow Unity through a script of calls" passes.
 - [x] AC-4 [local] The rendered output of 5 scenes has the expected level within 1 dB, browser and Linux. — proof: `node test/audio/render.mjs` — Evidence: 2026-12-29, 15 scenes with a level and 2 pitches. Browser (Debian laptop, `laptop.sh --gpu`) and Linux (desktop, `AUDIO_PART=linux`): every level is within 0.01 dB of Unity, pitches 660 Hz and 452.9 Hz equal Unity.
 
 ## Open members
 
-| Members | Count | Why they stay open |
-| --- | --- | --- |
-| `AudioSettings.audioSpatialExperience` | 1 | Neither host provides a head pose or a spatial listening mode for this stereo graph. |
-| `AudioSettings.outputSampleRate`, `AudioSettings.speakerMode` | 2 | The hosts create their own output context. The setters cannot reconfigure the device rate or the channel layout. The tested mixer uses stereo at 48 kHz. |
+None. `AudioSettings.audioSpatialExperience` has a `skip` line (visionOS only; on Linux a write of HeadTracked still reads Bypassed). `AudioSettings.outputSampleRate` changes the mix context rate, and `AudioSettings.speakerMode` changes the speaker mode including the Mono mix rules; both restart audio and call `OnAudioConfigurationChanged(false)`, as Unity does.
 
 ## Decisions
 
@@ -43,6 +40,7 @@ ThreeBlood has an audio graph for the browser and Linux.
 - [Source](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/AudioSource-velocityUpdateMode.html) and [listener](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/AudioListener-velocityUpdateMode.html) sample independently after fixed physics or during the frame. Auto uses fixed steps for an attached Rigidbody. A two-second fixed interval separates these modes in the Unity pitch fixture.
 - [Display sync](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/QualitySettings-vSyncCount.html) sends 0, 1 or 2 directly at startup and on changes. For 3 and 4 use immediate presentation and the monitor rate divided by the count, rounded to integer FPS. Use 60 Hz until the host reports a rate. The web host reports zero. Keep the requested application limit and restore it at count 0. Browser compositor sync still applies. `node test/input.mjs node` passed startup, profile switching, the 30 FPS request, refresh changes and 120, 60, 40 and 30 presented frames per 120 simulated callbacks. `node test/render/calls.mjs` passed the Unity quality profiles.
 
+- `AudioSettings.outputSampleRate` clamps to 8000..96000 and ignores values below 8000; `speakerMode` accepts Mono through Prologic and refuses 7.1.4 with the `ArgumentException` message. Every rate or mode write, even of the same value, and `Reset` stop every source, call `OnAudioConfigurationChanged(false)`, rebuild the host context (ThreeBlood 1.2.2 `audioContextCreate` takes the rate) and invalidate the host buffers. In Mono mode a mono clip sends `sqrt(L*L + R*R)` to both ears and a stereo clip sends `0.7071*(L+R)` of the stereo mix to both ears; other modes on a stereo device sound as Stereo.
 - The engine holds all playback state in component columns. Once per frame `audioFrame` makes the host voices match it. The engine uses the `three.gpu.audio*` commands, not the ThreeBlood `Object3D` audio objects.
 - The audio clock is the game clock in blocks of 1024 samples at 48 kHz, as Unity reports `dspTime`. `Time.timeScale` does not change it.
 - No ThreeBlood panner. The mix law of Unity (rolloff, pan, spread, spatial blend, Doppler) runs in the engine. The host gets the four gains of each voice (`audioSetMatrix`) and one playback rate. The HRTF and inverse distance panner of the hosts differ from Unity.
@@ -97,8 +95,8 @@ Capture and display sync require ThreeBlood 1.1.3 or later. Its playback context
 
 #### Phase 2: Filters and the rest
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** The rest of the work list.
 
 - [x] The effects change the sound as in Unity — proof: `node test/audio/effects.mjs` — Evidence: 2026-12-30, all 53 cases pass in the browser (Debian laptop, `laptop.sh --gpu`) and on Linux (desktop, `desk.sh`).
-- [ ] The work list is complete — covers AC-1. 3 AudioSettings members require new host commands. See "Open members".
+- [x] The work list is complete — covers AC-1. 145 of 145 members checked or skipped.

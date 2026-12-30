@@ -1,0 +1,37 @@
+#!/bin/sh
+# test/audio/output/player/run   Writes test/golden/audio/output/player.json: what a Unity Linux player sends to a stereo
+# device. The player plays into a null sink of its own, so nothing sounds and no microphone opens. Run through desk.sh.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../../../.." && pwd)
+unity=${UNITY:-"$HOME/Unity/Hub/Editor/6000.7.0f1/Editor"}/Unity
+[ -x "$unity" ] || { echo "No Unity Editor at $unity. Set UNITY to its Editor folder." >&2; exit 2; }
+project=$root/.oracle/audio-player
+mkdir -p "$project/Assets/Editor" "$project/Packages" "$project/ProjectSettings" "$root/test/golden/audio/output"
+echo '{"dependencies":{"com.unity.modules.audio":"1.0.0"}}' > "$project/Packages/manifest.json"
+echo 'm_EditorVersion: 6000.7.0f1' > "$project/ProjectSettings/ProjectVersion.txt"
+cp "$here/Probe.cs" "$project/Assets/"
+cp "$here/Build.cs" "$project/Assets/Editor/"
+flock -o /tmp/threeblood-build.lock nice -n 15 "$unity" -batchmode -nographics -projectPath "$project" -executeMethod Build.Player -out "$project/Player" -logFile "$project/unity.log" ||
+    { grep -E "error CS|Build" "$project/unity.log" | head -20 >&2; exit 1; }
+sink= record= mover=
+cleanup() {
+    if [ -n "$mover" ]; then kill "$mover" 2>/dev/null || :; fi
+    if [ -n "$record" ]; then kill "$record" 2>/dev/null || :; fi
+    if [ -n "$sink" ]; then pactl unload-module "$sink"; fi
+}
+trap cleanup EXIT
+sink=$(pactl load-module module-null-sink sink_name=ua017sink rate=48000 channels=2 sink_properties=device.description=ua017sink)
+parec --device=ua017sink.monitor --format=float32le --rate=48000 --channels=2 --latency-msec=50 > "$project/device.raw" & record=$!
+# FMOD asks for the default sink by name, so PULSE_SINK does not hold. Each new stream of the probe moves to the null sink
+# at once. The tones are quiet for the moment before the move.
+( while :; do
+    pactl list sink-inputs | awk '/^Sink Input #/{id=substr($3,2)} /application.process.binary = "probe.x86_64"/{print id}' |
+        while read -r id; do pactl move-sink-input "$id" ua017sink 2>/dev/null || :; done
+    sleep 0.05
+done ) & mover=$!
+env -u WAYLAND_DISPLAY SDL_VIDEODRIVER=x11 nice -n 15 timeout 300 xvfb-run -a -s "-screen 0 640x360x24" \
+    "$project/Player/probe.x86_64" -force-vulkan -screen-width 320 -screen-height 200 -logFile "$project/player.log" -probeOut "$project/state.json"
+sleep 1
+kill "$record"; record=
+node "$here/analyze.mjs" "$project/device.raw" "$project/state.json" > "$root/test/golden/audio/output/player.json"

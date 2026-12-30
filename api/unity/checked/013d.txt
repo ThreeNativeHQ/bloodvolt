@@ -1,0 +1,4 @@
+# Output rate, speaker mode and spatial experience (test/audio/output.mjs).
+skip AudioSettings.audioSpatialExperience: Unity documents AudioSpatialExperience for visionOS only (https://docs.unity3d.com/6000.0/Documentation/ScriptReference/AudioSettings-audioSpatialExperience.html); on Linux a set of HeadTracked still reads Bypassed (test/golden/audio/output/values.json experienceHeadTracked).
+test/audio/output.mjs: AudioSettings.outputSampleRate
+test/audio/output.mjs: AudioSettings.speakerMode

@@ -76,20 +76,40 @@ fn audioMatrix(row:AudioSourceRow,place:AudioPlace,l:f32,r:f32,stereo:bool) -> V
     let master=if row.ignoreListenerVolume { 1.0f32 } else { audioState().edit { s => s.volume } }
     let volume=if row.mute { 0.0f32 } else { row.volume*master }
     let a=volume*(1.0f32+(place.gain-1.0f32)*b)
+    // Measured at half in space with a spread of 90 degrees (monoSpace9): in Mono speaker mode Unity mixes the two
+    // levels, not the two channels. Both sides share the level, so that their power sum is the level.
+    if b>0.0 && place.spread>0.0 && !stereo && audioState().edit({ s => s.speakerMode==AudioSpeakerMode.Mono }) {
+        let near=std.f32.sqrt(space.x*space.x+space.y*space.y)
+        let level=std.f32.sqrt(flat.x*flat.x+flat.y*flat.y)
+        let side=0.70710677f32*a*(level+(near-level)*b)
+        return Vector2 { x:side,y:side }
+    }
     Vector2 { x:a*(flat.x+(space.x-flat.x)*b),y:a*(flat.y+(space.y-flat.y)*b) }
 }
-// The mono gain of the host voice: the same power as the two outputs of Unity.
 // The gains of a voice: left from left, right from left, left from right, right from right. A mono voice has its
-// sound in both inputs, so it takes each side from its own input.
+// sound in both inputs, so it takes each side from its own input. In Mono speaker mode Unity sends the same level
+// to both ears: the power sum for a mono clip, and 0.7071 times the stereo mix sum for a stereo clip.
 fn audioHostMatrix(row:AudioSourceRow,place:AudioPlace,stereo:bool) -> [f32;4] {
     let out:[f32;4]=[0.0;4]
+    let mono=audioState().edit { s => s.speakerMode==AudioSpeakerMode.Mono }
     if stereo {
         let left=audioMatrix(row,place,1.0,0.0,true)
         let right=audioMatrix(row,place,0.0,1.0,true)
-        out[0]=left.x; out[1]=left.y; out[2]=right.x; out[3]=right.y
+        if mono {
+            let gl=0.70710677f32*(left.x+left.y)
+            let gr=0.70710677f32*(right.x+right.y)
+            out[0]=gl; out[1]=gl; out[2]=gr; out[3]=gr
+        } else {
+            out[0]=left.x; out[1]=left.y; out[2]=right.x; out[3]=right.y
+        }
     } else {
         let both=audioMatrix(row,place,1.0,1.0,false)
-        out[0]=both.x; out[3]=both.y
+        if mono {
+            let level=std.f32.sqrt(both.x*both.x+both.y*both.y)
+            out[0]=level; out[3]=level
+        } else {
+            out[0]=both.x; out[3]=both.y
+        }
     }
     out
 }
@@ -101,6 +121,14 @@ fn audioLevel(m:[f32;4]) -> f32 { std.f32.sqrt((m[0]*m[0]+m[1]*m[1]+m[2]*m[2]+m[
 pub fn audioGains(source:AudioSource,l:f32,r:f32) -> Vector2 {
     let row=audioSync(source)
     audioMatrix(row,audioPlace(row,audioListenerPose()),l,r,row.clip!=0 && (AudioClip { id:row.clip }).channels()==2)
+}
+// For tests: the left and right host gains of one stereo sample pair.
+pub fn audioHostGains(source:AudioSource,l:f32,r:f32) -> Vector2 {
+    let row=audioSync(source)
+    let stereo=row.clip!=0 && (AudioClip { id:row.clip }).channels()==2
+    let m=audioHostMatrix(row,audioPlace(row,audioListenerPose()),stereo)
+    if stereo { Vector2 { x:m[0]*l+m[2]*r,y:m[1]*l+m[3]*r } }
+    else { Vector2 { x:m[0]*l,y:m[3]*l } }
 }
 pub fn audioPitch(source:AudioSource) -> f32 {
     let row=audioSync(source)
@@ -271,10 +299,34 @@ fn audioContext() -> (u32,u32) {
     if context!=0 { return (context,listener) }
     let context=audioNextId()
     let listener=audioNextId()
-    three.gpu.audioContextCreate(context)
+    let rate=audioState().edit { s => s.sampleRate }
+    three.gpu.audioContextCreate(context,rate.to_u32())
     three.gpu.audioListenerCreate(listener,context,audioNextId())
     audioState().edit { s => s.context=context; s.hostListener=listener }
     (context,listener)
+}
+// A configuration change stops every source and rebuilds the host context and clips.
+fn audioRestart() {
+    let ids=audioState().edit { s => s.active.clone() }
+    for id in ids { if alive(id) { AudioSource.Stop(AudioSource { id }) } }
+    audioState().edit { s =>
+        for v in s.voices {
+            three.gpu.audioDestroy(2,v.audio)
+            for node in v.nodes { if node!=0 { three.gpu.audioDestroy(5,node) } }
+        }
+        s.voices.clear()
+        s.shots.clear()
+        s.taps.clear()
+        for i:u64 in 0..s.clips.len() { audioInvalidate(mut s.clips[i]) }
+        for r in s.responses { three.gpu.audioDestroy(4,r.buffer) }
+        s.responses.clear()
+        if s.hostListener!=0 { three.gpu.audioDestroy(1,s.hostListener) }
+        if s.context!=0 { three.gpu.audioDestroy(6,s.context) }
+        s.hostListener=0
+        s.context=0
+    }
+    let calls=audioState().edit { s => s.changed.clone() }
+    for call in calls { call(false) }
 }
 // The host buffer of a clip, backwards for a negative pitch.
 fn audioBuffer(context:u32,clip:u64,backward:bool) -> u32 {

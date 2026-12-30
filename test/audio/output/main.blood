@@ -1,0 +1,149 @@
+// The settings calls of test/audio/output/Output.cs, one state row after each call.
+namespace audiooutput
+
+pub struct OutputProbe { component:Component }
+pub struct OutputProbeStatics { changed:i32=0, lastDevice:bool=false }
+fn changed(device:bool) { OutputProbe.changed+=1; OutputProbe.lastDevice=device }
+fn listener() -> AudioListener { GameObject.new("listener").AddComponent<AudioListener>() }
+fn step() { UnityEngine.scriptFrame(0.02f32) }
+fn source() -> AudioSource {
+    let s=GameObject.new("source").AddComponent<AudioSource>()
+    s.playOnAwake=false
+    s.clip=AudioClip.Create("sine",48000*4,1,48000,false)
+    s.loop=true
+    s.dopplerLevel=0
+    s
+}
+fn state() -> str {
+    let c=AudioSettings.GetConfiguration()
+    list([n(AudioSettings.outputSampleRate),n(c.sampleRate),n(AudioSettings.speakerMode),n(c.speakerMode),
+        n(AudioSettings.driverCapabilities),n(AudioSettings.audioSpatialExperience),n(c.dspBufferSize),
+        n(OutputProbe.changed),b(OutputProbe.lastDevice)])
+}
+@export("states") pub fn states() -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    OutputProbe.changed=0
+    OutputProbe.lastDevice=false
+    let out:Vec<str> = []
+    let _=listener()
+    AudioSettings.OnAudioConfigurationChanged(changed)
+    out.push("\"defaults\":${state()}")
+    AudioSettings.audioSpatialExperience=AudioSpatialExperience.HeadTracked
+    out.push("\"experienceHeadTracked\":${state()}")
+    AudioSettings.audioSpatialExperience=AudioSpatialExperience.Bypassed
+    out.push("\"experienceBypassed\":${state()}")
+    let s=source()
+    s.Play()
+    for i:i32 in 0..30 { step() }
+    for rate in [22050i32,44100,96000,48000] {
+        AudioSettings.outputSampleRate=rate
+        out.push("\"rate$rate\":${state()}")
+        out.push("\"rate${rate}playing\":${list([b(s.isPlaying),n(s.timeSamples)])}")
+        s=source()
+        s.Play()
+        for i:i32 in 0..30 { step() }
+    }
+    object(out.view_of())
+}
+@export("oddRates") pub fn oddRates() -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    OutputProbe.changed=0
+    OutputProbe.lastDevice=false
+    let out:Vec<str> = []
+    let _=listener()
+    AudioSettings.OnAudioConfigurationChanged(changed)
+    for rate in [0i32,-1,1000,7999,8000,11025,192000,1000000] {
+        AudioSettings.outputSampleRate=22050
+        AudioSettings.outputSampleRate=rate
+        let c=AudioSettings.GetConfiguration()
+        out.push("\"odd$rate\":${list([n(AudioSettings.outputSampleRate),n(c.sampleRate),q(""),n(OutputProbe.changed)])}")
+    }
+    object(out.view_of())
+}
+
+fn modeName(mode:i32) -> str {
+    if mode==AudioSpeakerMode.Mono { "Mono" }
+    else if mode==AudioSpeakerMode.Quad { "Quad" }
+    else if mode==AudioSpeakerMode.Surround { "Surround" }
+    else if mode==AudioSpeakerMode.Mode5point1 { "Mode5point1" }
+    else if mode==AudioSpeakerMode.Mode7point1 { "Mode7point1" }
+    else if mode==AudioSpeakerMode.Mode7point1point4 { "Mode7point1point4" }
+    else if mode==AudioSpeakerMode.Prologic { "Prologic" }
+    else { "Stereo" }
+}
+@export("modes") pub fn modes() -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    OutputProbe.changed=0
+    OutputProbe.lastDevice=false
+    let out:Vec<str> = []
+    let _=listener()
+    AudioSettings.OnAudioConfigurationChanged(changed)
+    let s=source()
+    s.Play()
+    for i:i32 in 0..30 { step() }
+    for mode in [AudioSpeakerMode.Mono,AudioSpeakerMode.Quad,AudioSpeakerMode.Surround,AudioSpeakerMode.Mode5point1,AudioSpeakerMode.Mode7point1,AudioSpeakerMode.Prologic,AudioSpeakerMode.Stereo] {
+        AudioSettings.speakerMode=mode
+        let name=modeName(mode)
+        out.push("\"mode$name\":${state()}")
+        out.push("\"mode${name}playing\":${b(s.isPlaying)}")
+        s=source()
+        s.Play()
+        for i:i32 in 0..30 { step() }
+    }
+    AudioSettings.outputSampleRate=48000
+    AudioSettings.speakerMode=AudioSpeakerMode.Stereo
+    out.push("\"same\":${state()}")
+    out.push("\"samePlaying\":${b(s.isPlaying)}")
+    let config=AudioSettings.GetConfiguration()
+    let same=AudioSettings.Reset(config)
+    out.push("\"resetSame\":${list([b(same),n(OutputProbe.changed),b(s.isPlaying)])}")
+    s=source()
+    s.Play()
+    for i:i32 in 0..30 { step() }
+    config.sampleRate=22050
+    config.speakerMode=AudioSpeakerMode.Mono
+    let both=AudioSettings.Reset(config)
+    out.push("\"resetBoth\":${list([b(both),n(OutputProbe.changed),b(s.isPlaying)])}")
+    out.push("\"reset\":${state()}")
+    object(out.view_of())
+}
+@export("refuses") pub fn refuses() -> i32 {
+    RuntimeInitializeOnLoadMethod()
+    AudioSettings.speakerMode=AudioSpeakerMode.Mode7point1point4
+    AudioSettings.speakerMode
+}
+
+fn pair(s:AudioSource,l:f32,r:f32) -> str {
+    let g=audioHostGains(s,l,r)
+    list([f(g.x),f(g.y)])
+}
+@export("monoRules") pub fn monoRules() -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    let _=listener()
+    AudioSettings.speakerMode=AudioSpeakerMode.Mono
+    let clip=AudioClip.Create("dc",48000,2,48000,false)
+    let go=GameObject.new("source")
+    let s=go.AddComponent<AudioSource>()
+    s.playOnAwake=false; s.clip=clip; s.loop=true; s.dopplerLevel=0
+    let out:Vec<str> = []
+    // The order of Output.cs: four clips, each with a hard left pan and with none.
+    let k:i32=0
+    for c in [Vector2 { x:0.5,y:0.0 },Vector2 { x:0.0,y:0.5 },Vector2 { x:0.5,y:0.5 },Vector2 { x:0.5,y:-0.5 }] {
+        for pan in [-1.0f32,0.0f32] {
+            s.panStereo=pan
+            out.push("\"monoStereo${k}\":${pair(s,c.x,c.y)}")
+            k+=1
+        }
+    }
+    s.clip=AudioClip.Create("mono",48000,1,48000,false)
+    s.panStereo=0.0f32
+    go.transform.position=Vector3.new(1.0,0.0,0.0)
+    for at in [Vector2 { x:0.5,y:0.0 },Vector2 { x:0.5,y:90.0 },Vector2 { x:1.0,y:90.0 },Vector2 { x:0.25,y:0.0 }] {
+        s.spatialBlend=at.x
+        s.spread=at.y
+        // The level of a sine tone of 0.5.
+        out.push("\"monoSpace${k}\":${pair(s,0.35355338f32,0.35355338f32)}")
+        k+=1
+    }
+    object(out.view_of())
+}

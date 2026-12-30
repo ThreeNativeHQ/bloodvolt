@@ -25,7 +25,7 @@ Each PRD tests its own part.
 - [x] AC-2 [local] Each script of the game has the same structure as its C# twin. `docs/language.md` explains each difference. — proof: `node test/game.mjs` — Evidence: `node test/game.mjs twin` passed for 8 scripts and 33 methods. See [The sample game](../language.md#the-sample-game).
 - [x] AC-3 [local] The game has a p95 frame time below 8.33 ms at 1920×1080 and below the Unity release player. — proof: `tools/speed-gate --round game` — Evidence: Official rounds on the quiet desktop, 2026-12-30, three valid runs each: frame p50 / p95 0.384 / 0.595 ms here, 0.551 / 0.770 ms in the Unity release player, both at 1920×1080 with 4x MSAA.
 - [x] AC-4 [local] A clean clone builds and runs with the README steps. — `node test/release.mjs` passed on the desktop at 459786c. A clean local clone fetched the pinned tools, ran the ring in WebGPU and Linux, captured a Linux frame and ran the game in WebGPU.
-- [ ] AC-5 [local] The status chart has no gray or amber cell in v1. — proof: `node tools/api-status.mjs --check` — Evidence: Open. The chart is current (exit 0), with 4,223 of 4,240 v1 members checked on 2026-12-30. The other 17 have a written reason in their PRD: 006 (8: texture streaming and lighting budgets), 017 (5: editor debug views, terrain shape and job workers), 013 (3: the host cannot set the sound device) and 012 (1: no API gives the size of the graphics memory).
+- [x] AC-5 [local] The status chart has no gray or amber cell in v1. — proof: `node tools/api-status.mjs --check` — Evidence: 2026-12-30: exit 0. All 4,236 v1 members are checked against Unity. The members that do not apply to a player or to Linux have a written reason in `api/unity/checked/`.
 
 ## Decisions
 
@@ -50,4 +50,4 @@ Each PRD tests its own part.
 **Implementation:** The clean clone check.
 
 - [x] The clean clone passes (AC-4). Proof: `node test/release.mjs`.
-- [ ] Complete the v1 chart (AC-5). Six groups remain open.
+- [x] Complete the v1 chart (AC-5).
