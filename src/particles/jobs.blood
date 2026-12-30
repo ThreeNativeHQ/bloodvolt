@@ -1,7 +1,7 @@
 namespace UnityEngine
 
 // The pool claims eight jobs at a time. Keep each claim smaller than the per-core cache.
-@derive(Copy) struct ParticleJob { state:u64, first:u64, end:u64, motion:bool }
+@derive(Copy) struct ParticleJob { state:u64, first:u64, end:u64, motion:bool, from:u64=0, steps:u64=0 }
 fn particleDispatch(mut d:ParticleData,state:u64,motion:bool) {
     d.jobs.clear()
     let first=0u64
@@ -34,6 +34,7 @@ fn particleBillboards(mut d:ParticleData,eye:ParticleEye,world:Matrix4x4) -> u64
 
 pub fn particleRunJob(at:u64) {
     let job=std.web.load<ParticleJob>(at)
+    if job.steps>0 { particleReplay(job); return }
     if job.motion { particleMoveRange(at,job); return }
     let v=std.web.load<ParticleView>(job.state)
     let c=v.config
@@ -90,19 +91,19 @@ pub fn particleRunJob(at:u64) {
 // Constant forces and velocities can be transformed once per step. Leave time-dependent
 // modules, random draws and callbacks in the ordered loop.
 @derive(Copy) struct ParticleMotion {
-    live:u64, dt:f32, travel:f32, gravity:Vector3, force:Vector3, animated:Vector3
-    forceEnabled:bool, spinEnabled:bool, spin:f32
+    live:u64=0, dt:f32=0.0, travel:f32=0.0, gravity:Vector3=Vector3 {}, force:Vector3=Vector3 {}, animated:Vector3=Vector3 {}
+    forceEnabled:bool=false, spinEnabled:bool=false, spin:f32=0.0
 }
-fn particleMotion(mut d:ParticleData,dt:f32,basis:Quaternion,gravity:Vector3) -> bool {
+fn particleMotion(d:ParticleData,dt:f32,basis:Quaternion,gravity:Vector3) -> Option<ParticleMotion> {
     let c=d.config
     let constant=ParticleSystemCurveMode.Constant
     if c.mainRingBufferMode!=ParticleSystemRingBufferMode.Disabled || c.mainGravityModifier.mode!=constant ||
         c.externalEnabled || c.limitVelocityOverLifetimeEnabled || c.inheritVelocityEnabled || c.noise.enabled ||
         c.collisionEnabled || c.rotationBySpeedEnabled || c.subEnabled || c.triggerEnabled || c.trails ||
-        d.custom[0].len()!=0 || d.custom[1].len()!=0 { return false }
+        d.custom[0].len()!=0 || d.custom[1].len()!=0 { return .None }
     let force=Vector3 {}
     if c.forceOverLifetimeEnabled {
-        if c.forceRandomized || c.forceOverLifetimeX.mode!=constant || c.forceOverLifetimeY.mode!=constant || c.forceOverLifetimeZ.mode!=constant { return false }
+        if c.forceRandomized || c.forceOverLifetimeX.mode!=constant || c.forceOverLifetimeY.mode!=constant || c.forceOverLifetimeZ.mode!=constant { return .None }
         force=Vector3.new(c.forceOverLifetimeX.constantMax,c.forceOverLifetimeY.constantMax,c.forceOverLifetimeZ.constantMax)
         if c.forceSpace!=c.mainSimulationSpace { force=Quaternion.op_Multiply__Vector3(basis,force) }
     }
@@ -112,18 +113,22 @@ fn particleMotion(mut d:ParticleData,dt:f32,basis:Quaternion,gravity:Vector3) ->
         if c.velocityOverLifetimeX.mode!=constant || c.velocityOverLifetimeY.mode!=constant || c.velocityOverLifetimeZ.mode!=constant ||
             c.velocityOverLifetimeSpeedModifier.mode!=constant || c.velocityOrbitalX.mode!=constant || c.velocityOrbitalY.mode!=constant ||
             c.velocityOrbitalZ.mode!=constant || c.velocityRadial.mode!=constant || c.velocityOrbitalX.constantMax!=0.0f32 ||
-            c.velocityOrbitalY.constantMax!=0.0f32 || c.velocityOrbitalZ.constantMax!=0.0f32 || c.velocityRadial.constantMax!=0.0f32 { return false }
+            c.velocityOrbitalY.constantMax!=0.0f32 || c.velocityOrbitalZ.constantMax!=0.0f32 || c.velocityRadial.constantMax!=0.0f32 { return .None }
         animated=Vector3.new(c.velocityOverLifetimeX.constantMax,c.velocityOverLifetimeY.constantMax,c.velocityOverLifetimeZ.constantMax)
         if c.velocitySpace!=c.mainSimulationSpace { animated=Quaternion.op_Multiply__Vector3(basis,animated) }
         travel*=c.velocityOverLifetimeSpeedModifier.constantMax
     }
-    if c.rotationOverLifetimeEnabled && (c.rotationOverLifetimeSeparateAxes || c.rotationOverLifetimeZ.mode!=constant) { return false }
-    let motion=std.platform.Held<ParticleMotion> { value:ParticleMotion {
-        live:std.web.address(d.live.view_of()),dt,travel,animated,
+    if c.rotationOverLifetimeEnabled && (c.rotationOverLifetimeSeparateAxes || c.rotationOverLifetimeZ.mode!=constant) { return .None }
+    .Some(ParticleMotion {
+        dt,travel,animated,
         gravity:Vector3.op_Multiply(gravity,c.mainGravityModifier.constantMax*dt),
         force:Vector3.op_Multiply(force,dt),forceEnabled:c.forceOverLifetimeEnabled,
         spinEnabled:c.rotationOverLifetimeEnabled,spin:c.rotationOverLifetimeZ.constantMax*dt*57.29578f32
-    } }
+    })
+}
+fn particleMove(mut d:ParticleData,step:ParticleMotion) {
+    let motion=std.platform.Held<ParticleMotion> { value:step }
+    motion.value.live=std.web.address(d.live.view_of())
     particleDispatch(mut d,motion.at(),true)
     // Workers compact only inside their range. Close the gaps in birth order after the join.
     let dst=0u64
@@ -134,13 +139,26 @@ fn particleMotion(mut d:ParticleData,dt:f32,basis:Quaternion,gravity:Vector3) ->
     }
     d.live.truncate(dst)
     if dst==0 { d.draining=false }
-    true
+}
+
+@inline fn particleAdvance(mut q:ParticleSystem_Particle,m:ParticleMotion) {
+    q.velocity=Vector3.op_Addition(q.velocity,m.gravity)
+    if m.forceEnabled { q.velocity=Vector3.op_Addition(q.velocity,m.force) }
+    q.animatedVelocity=m.animated
+    let v=q.totalVelocity()
+    let speed=std.simd.f32x4.from_array([v.x,v.y,v.z,q.angularVelocity])
+    let pos=std.simd.f32x4.from_array([q.position.x,q.position.y,q.position.z,q.rotation])
+    let next=std.simd.f32x4.to_array(pos+speed*std.simd.f32x4.from_array([m.travel,m.travel,m.travel,m.dt]))
+    q.position=Vector3.new(next[0],next[1],next[2])
+    q.rotation=next[3]
+    q.tilt.x+=q.spinXY.x*m.dt
+    q.tilt.y+=q.spinXY.y*m.dt
+    if m.spinEnabled { q.rotation+=m.spin }
 }
 
 fn particleMoveRange(at:u64,job:ParticleJob) {
     let m=std.web.load<ParticleMotion>(job.state)
     let stride=std.mem.size_of<ParticleSystem_Particle>()
-    let step=std.simd.f32x4.from_array([m.travel,m.travel,m.travel,m.dt])
     let dst=job.first
     for i:u64 in job.first..job.end {
         let q=std.web.load<ParticleSystem_Particle>(m.live+i*stride)
@@ -148,18 +166,7 @@ fn particleMoveRange(at:u64,job:ParticleJob) {
         q.remainingLifetime-=m.dt
         if q.retired { q.remainingLifetime=Mathf.Max(0.0f32,q.remainingLifetime) }
         else if q.remainingLifetime<=0.000001f32 { continue }
-        q.velocity=Vector3.op_Addition(q.velocity,m.gravity)
-        if m.forceEnabled { q.velocity=Vector3.op_Addition(q.velocity,m.force) }
-        q.animatedVelocity=m.animated
-        let v=q.totalVelocity()
-        let speed=std.simd.f32x4.from_array([v.x,v.y,v.z,q.angularVelocity])
-        let pos=std.simd.f32x4.from_array([q.position.x,q.position.y,q.position.z,q.rotation])
-        let next=std.simd.f32x4.to_array(pos+speed*step)
-        q.position=Vector3.new(next[0],next[1],next[2])
-        q.rotation=next[3]
-        q.tilt.x+=q.spinXY.x*m.dt
-        q.tilt.y+=q.spinXY.y*m.dt
-        if m.spinEnabled { q.rotation+=m.spin }
+        particleAdvance(mut q,m)
         std.web.store<ParticleSystem_Particle>(m.live+dst*stride,q)
         dst+=1
     }

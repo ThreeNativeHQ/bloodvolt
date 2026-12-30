@@ -27,6 +27,8 @@ pub fn RuntimeInitializeOnLoadMethod() {
     material.color=UnityEngine.Color.red()
     r.sharedMaterial=material
     let scene=(three.time()/1000.0).to_i32()
+    if scene==27 { flight(); return }
+    if scene>=28 { turned(c,if scene==28 { 4095i32 } else { 5000i32 }); return }
     if scene>=22 {
         c.transform.position=Vector3.new(0,6,-4)
         c.transform.rotation=Quaternion.Euler(56.309933f32,0,0)
@@ -280,12 +282,136 @@ pub fn RuntimeInitializeOnLoadMethod() {
         p.SetParticlesAndTrails(a,snapshot,n,0)
         return
     }
+    // At least 4096: the graphics card moves and draws the system.
+    m.maxParticles=5000
     for i:i32 in -1..2 {
         let params=UnityEngine.ParticleSystem_EmitParams.new()
-        params.setPosition(Vector3.new(i.to_f32()*1.5f32,i.to_f32()*0.5f32,0.0f32))
+        // Reach the same golden positions from a different origin in the compute pass.
+        params.setPosition(Vector3.new(i.to_f32()*1.5f32-1.0f32,i.to_f32()*0.5f32,0.0f32))
+        params.setVelocity(Vector3.new(100,0,0))
         p.Emit(params,1)
     }
     p.Simulate(0.01f32,false,false,false)
+}
+
+// Two equal systems. A script write keeps the second one on the CPU.
+fn flight() {
+    for name in ["Card","Script"] {
+        let p=GameObject.new(name).AddComponent<ParticleSystem>()
+        p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+        p.transform.position=Vector3.new(1,-0.5,2)
+        p.transform.rotation=Quaternion.Euler(10,20,30)
+        p.transform.localScale=Vector3.new(0.5,1.5,1)
+        p.randomSeed=42u32
+        let m=p.main
+        m.maxParticles=if name=="Card" { 5000i32 } else { 5001i32 }
+        m.startLifetime=1.5f32
+        m.startSpeed=UnityEngine.ParticleSystem_MinMaxCurve.new__Single_Single(1.0,3.0)
+        m.startSize=UnityEngine.ParticleSystem_MinMaxCurve.new__Single_Single(0.1,0.3)
+        m.startRotation=UnityEngine.ParticleSystem_MinMaxCurve.new__Single_Single(-1.0,1.0)
+        m.startColor=UnityEngine.ParticleSystem_MinMaxGradient.new__Color_Color(UnityEngine.Color.new(1,0.25,0.5,1),UnityEngine.Color.new(0.125,1,0.75,1))
+        m.gravityModifier=0.25f32
+        let e=p.emission
+        e.rateOverTime=2000.0f32
+        let shape=p.shape
+        shape.enabled=true
+        shape.shapeType=ParticleSystemShapeType.Box
+        shape.scale=Vector3.new(2,1,1)
+        let velocity=p.velocityOverLifetime
+        velocity.enabled=true
+        velocity.y=1.0f32
+        velocity.speedModifier=0.75f32
+        let force=p.forceOverLifetime
+        force.enabled=true
+        force.space=ParticleSystemSimulationSpace.World
+        force.x= -1.0f32
+        let spin=p.rotationOverLifetime
+        spin.enabled=true
+        spin.z=2.0f32
+        let size=p.sizeOverLifetime
+        size.enabled=true
+        let ramp=UnityEngine.AnimationCurve.new()
+        for key in [UnityEngine.Keyframe.new(0.1,0.2,0,3),UnityEngine.Keyframe.new(0.4,1,0.5,-1),UnityEngine.Keyframe.new(0.9,0.3,-2,0)] { let _=ramp.AddKey(key) }
+        size.size=UnityEngine.ParticleSystem_MinMaxCurve.new__Single_AnimationCurve(1.5,ramp)
+        let color=p.colorOverLifetime
+        color.enabled=true
+        let g=UnityEngine.Gradient.new()
+        g.SetKeys([UnityEngine.GradientColorKey.new(UnityEngine.Color.white(),0.1),UnityEngine.GradientColorKey.new(UnityEngine.Color.new(1,0.5,0,1),0.45),UnityEngine.GradientColorKey.new(UnityEngine.Color.new(0.2,0.4,1,1),1.0)],
+            [UnityEngine.GradientAlphaKey.new(1.0,0.0),UnityEngine.GradientAlphaKey.new(1.0,1.0)])
+        color.color=g
+        let one=[UnityEngine.ParticleSystem_Particle {}]
+        if name=="Script" { let _=p.GetParticles(mut one) }
+        p.Play()
+    }
+}
+fn flightParticles(name:str) -> Vec<UnityEngine.ParticleSystem_Particle> {
+    let p=GameObject.Find(name).GetComponent<ParticleSystem>()
+    let list:Vec<UnityEngine.ParticleSystem_Particle> = [UnityEngine.ParticleSystem_Particle {} for i:i32 in 0..p.particleCount()]
+    let _=p.GetParticles(mut list)
+    list
+}
+// Turned, scaled and limited billboards in perspective. The limit of 4096 decides who draws them.
+fn turned(c:Camera,limit:i32) {
+    c.orthographic=false
+    c.fieldOfView=60.0f32
+    c.transform.position=Vector3.new(1,1,-6)
+    c.transform.rotation=Quaternion.Euler(8,-10,15)
+    let g=GameObject.new("Turned")
+    let p=g.AddComponent<ParticleSystem>()
+    p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+    g.transform.position=Vector3.new(0.5,0,1)
+    g.transform.rotation=Quaternion.Euler(20,30,40)
+    g.transform.localScale=Vector3.new(1.5,0.75,1)
+    let m=p.main
+    m.maxParticles=limit
+    m.startLifetime=10.0f32
+    let shape=p.shape
+    shape.enabled=false
+    let em=p.emission
+    em.enabled=false
+    let r=g.GetComponent<ParticleSystemRenderer>()
+    r.sharedMaterial=UnityEngine.Material.new(UnityEngine.Shader.Find("Sprites/Default"))
+    r.pivot=Vector3.new(0.25,-0.5,0)
+    r.minParticleSize=0.04
+    r.maxParticleSize=0.2
+    for i:i32 in 0..12 {
+        let e=UnityEngine.ParticleSystem_EmitParams.new()
+        e.position=Vector3.new((i%4).to_f32()*1.4f32-2.0f32,(i/4).to_f32()*2.0f32-2.0f32,(i%3).to_f32())
+        e.startSize=0.05f32+i.to_f32()*0.2f32
+        e.rotation=i.to_f32()*25.0f32
+        e.angularVelocity=90.0f32
+        e.startColor=UnityEngine.Color32.new((40+i*15).to_u8(),(250-i*20).to_u8(),(i*20).to_u8(),255)
+        p.Emit(e,1)
+    }
+    p.Simulate(0.02f32,false,false,false)
+}
+// The count of the first system, then what the shader must have for each particle of the second one.
+pub fn flightRows() -> u64 {
+    let p=GameObject.Find("Script").GetComponent<ParticleSystem>()
+    let list=flightParticles("Script")
+    let start=std.web.cells<f32>(1+list.len()*8)
+    std.web.store<f32>(start,GameObject.Find("Card").GetComponent<ParticleSystem>().particleCount().to_f32())
+    let at=start+4
+    for q in list {
+        let c=UnityEngine.Color32.op_Implicit__Color32(q.GetCurrentColor(p)).linear
+        for v in [q.position.x,q.position.y,q.position.z,q.GetCurrentSize(p),c.r,c.g,c.b,q.rotation] { std.web.store<f32>(at,v); at+=4 }
+    }
+    start
+}
+// The count, then the particles of both systems as a script reads them.
+pub fn flightRead() -> u64 {
+    let a=flightParticles("Card")
+    let b=flightParticles("Script")
+    assert a.len()==b.len()
+    let start=std.web.cells<f32>(1+a.len()*18)
+    std.web.store<f32>(start,a.len().to_f32())
+    let at=start+4
+    for i:u64 in 0..a.len() { for q in [a[i],b[i]] {
+        let v=q.velocity
+        let w=q.animatedVelocity
+        for x in [q.position.x,q.position.y,q.position.z,v.x,v.y,v.z,w.y,q.rotation,q.remainingLifetime] { std.web.store<f32>(at,x); at+=4 }
+    } }
+    start
 }
 
 pub struct Travel { component:Component }

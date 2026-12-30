@@ -960,3 +960,33 @@ Reject the extra check. The first set of depth-one pairs showed a small
 win. The second set lost its first pair and depth eight regressed in four
 of six pairs. Keep the original setter and the benchmark unchanged.
 
+
+## Particles on the graphics card (ua014i, 2026-12-30)
+
+A compute pass moves, ages, sizes and colors the particles. The CPU uploads each birth once and keeps one clock for each lifetime cohort. The draw is indirect. This is the complete path that the [rejected vertex trial](#measured-pairs-coordinator-2026-12-30) asked for.
+
+| Uploads per frame, 100,000 particles at 60 Hz | Before | After |
+|---|---:|---:|
+| First frame | 7.6 MB | 4.8 MB |
+| Other frames | 7.6 MB | 0 to 19,200 bytes |
+
+Six alternating pairs on the desktop, RTX 2080, invisible screen, player at 1280×720, 602c960 against 7c92b07. The desktop was loaded by other projects, so these are not quiet numbers. p50 in ms.
+
+| Pair | Load before / after | Main before / after | GPU before / after | Frame before / after |
+|---|---|---|---|---|
+| 1 | 36.3 / 34.3 | 5.451 / 0.126 | 0.599 / 0.169 | 5.453 / 0.260 |
+| 2 | 39.1 / 35.0 | 6.690 / 0.127 | 0.608 / 0.170 | 6.675 / 0.263 |
+| 3 | 37.4 / 36.8 | 6.215 / 0.120 | 0.609 / 0.168 | 6.178 / 0.244 |
+| 4 | 34.9 / 37.3 | 5.968 / 0.119 | 0.595 / 0.168 | 6.046 / 0.243 |
+| 5 | 35.8 / 35.1 | 5.463 / 0.124 | 0.598 / 0.168 | 5.504 / 0.254 |
+| 6 | 36.3 / 37.2 | 4.678 / 0.122 | 0.590 / 0.168 | 4.714 / 0.247 |
+
+The median main time fell by 97.9%, the GPU time by 71.9% and the frame by 95.7%. The new path wins all six pairs. The ratio on a quiet machine is smaller, because the old path needs many threads: it took 1.97 ms there. The frame of the app alone, without a host, took 0.010 ms against 1.39 ms at load 15.
+
+What made it work:
+
+1. Record the step, not the position. A script read replays the recorded steps with the function of the CPU path and gets the same bits.
+2. Read the state back every 512 steps. Without it, a read at a high frame rate replays thousands of steps for each particle.
+3. Lifetimes in birth order need no compaction: the oldest particles leave the ring at one end. Random lifetimes break this order and stay on the CPU.
+4. A variable (`toVar`) outside a `tsl.Fn` in a position node gave an empty picture and no error in the test. Use plain nodes there.
+5. Nothing draws a system on a server or behind the camera, so its steps wait for a reader. In batches of 32 one frame of single-thread Wasm took 19 ms. Batches of eight take 7 ms at most, with a mean of 0.80 ms for each step at load 13 (1.85 ms before, on the desktop). Judge this case by its mean and maximum: the median counts only the recorded steps.

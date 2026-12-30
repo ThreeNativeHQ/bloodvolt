@@ -75,7 +75,7 @@ fn renderCamera(mut player:Player,c:Camera,automatic:bool) {
         c.executeEvents(mut renderer,true)
     }
     ribbonsDraw(c)
-    particleDraw(player.scene,c)
+    player.renderer.edit { renderer => particleDraw(player.scene,c,mut renderer) }
     graphicsCamera(c)
     let node=c.drawNode()
     let style=if automatic { renderStyleNow() } else { c.settings().style }
