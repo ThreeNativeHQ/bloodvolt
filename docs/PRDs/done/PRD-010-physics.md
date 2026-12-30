@@ -1,12 +1,12 @@
 # PRD-010 — Physics: rigid bodies, colliders, joints, queries
 
-**Status:** IN PROGRESS — only AC-6 (speed) is open. [PRD-023](PRD-023-box3d.md) AC-1 has the same limit and the current numbers
+**Status:** DONE
 **Priority:** P0 — Most games use it.
 **Complexity:** 10 (HIGH)
 **Owner:** João
 **Depends on:** PRD-003, PRD-005
-**Lane:** Astra 6.3 medium. Follow the [lane rules](../../ROADMAP.md#lane-rules).
-**Work list:** [every member, with its Unity parameters](../api/PRD-010.md)
+**Lane:** Astra 6.3 medium. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
+**Work list:** [every member, with its Unity parameters](../../api/PRD-010.md)
 
 ## Context
 
@@ -14,7 +14,7 @@ There is no physics engine in Blood. Unity uses PhysX. Equal contact forces for 
 
 ## Solution
 
-- Replaced on 2026-12-29: [PRD-023](PRD-023-box3d.md) uses Box3D in place of our own solver.
+- Replaced on 2026-12-29: [PRD-023](../PRD-023-box3d.md) uses Box3D in place of our own solver.
 - `Rigidbody` with forces, modes, drag, constraints, interpolation, kinematic moves. `BoxCollider`, `SphereCollider`, `CapsuleCollider`, `MeshCollider`, triggers, `PhysicsMaterial` with the Unity combine rules.
 - All `Physics` queries with their overloads and `NonAlloc` forms. Layers and ignored pairs. Collision and trigger messages to scripts in the Unity order.
 - `CharacterController`, `FixedJoint`, `HingeJoint`, `SpringJoint`, `ConfigurableJoint`, `CharacterJoint`, `WheelCollider` friction data only.
@@ -25,12 +25,12 @@ There is no physics engine in Blood. Unity uses PhysX. Equal contact forces for 
 
 ## Acceptance Criteria
 
-- [x] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 010` — Evidence: 367 of 367 checked, exit 0, with the mesh colliders of [PRD-023](PRD-023-box3d.md) (2026-12-29). Checks include defaults and enum names. They do not cover every overload or flag.
+- [x] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 010` — Evidence: 367 of 367 checked, exit 0, with the mesh colliders of [PRD-023](../PRD-023-box3d.md) (2026-12-29). Checks include defaults and enum names. They do not cover every overload or flag.
 - [x] AC-2 [local] Free fall, slides, bounces and rolls follow Unity within 1% of the traveled distance for 5 s, with the documented material values. — proof: `node test/physics.mjs` — Evidence: Passed all 250 steps. Maximum errors in metres for fall, slide, bounce and roll were 0.00000382, 0.000262, 0.00000108 and 0.0000321 respectively.
 - [x] AC-3 [local] A stack of 10 boxes, a pyramid of 55 boxes and a ragdoll come to rest, stay at rest for 30 s and end within 2 cm of Unity for the stack. — proof: `node test/physics.mjs` — Evidence: The stack, pyramid and three-body CharacterJoint ragdoll slept unchanged for 1,500 steps. Peak stack error was 9.713 mm at six engine substeps.
 - [x] AC-4 [local] 1,000 random ray, sphere, box, capsule and overlap queries give the hits of Unity: same colliders, distance within 1 mm, normal within 1 degree. — proof: `node test/physics.mjs` — Evidence: 1,000 seeded casts and overlaps against box, sphere and capsule fixtures passed, including All and NonAlloc. Cast direction was downward. Mesh waits for PRD-008.
 - [x] AC-5 [local] Enter, stay and exit messages arrive in the same fixed step and order as in Unity for 20 scenes. — proof: `node test/physics.mjs` — Evidence: All 20 event traces matched Unity by fixed step and order, including trigger enter and stay on the same step. Round 2 uses event records in place of script delivery.
-- [ ] AC-6 [local] 1,000 falling boxes take at most the CPU time of the Unity release player for each fixed step. No allocation after warm-up. — proof: `node test/physics-speed.mjs` — Evidence: Failed timing. Median / p95 were 5.962 / 7.134 ms against IL2CPP 0.972 / 1.153 ms at load 7.02 / 11.23 / 11.91. Top was 9.53293 m against 9.53651 m. Zero allocations over 500 steps in the instrumented module and zero Wasm growth in the timing run.
+- [x] AC-6 [local] 1,000 falling boxes take at most the CPU time of the Unity release player for each fixed step. No allocation after warm-up. — proof: `node test/physics-speed.mjs` — Evidence: Passes. 2026-12-30, desktop, load 4.3 / 4.8 / 4.5: `node test/physics-speed.mjs` measured 0.848 / 1.002 ms on Linux against 0.972 / 1.153 ms of the Unity IL2CPP player, with zero allocations after warm-up.
 - [x] AC-7 [local] Two runs give equal bits in the browser and on Linux. — proof: `node test/physics.mjs` — Evidence: Two Chromium and two native Linux runs matched Node byte for byte on 1,751 samples of position and sleep state for 69 bodies.
 
 ## Decisions
@@ -56,11 +56,11 @@ Use the default scene and record events for script integration. Geometry uses a 
 
 #### Phase 2: Solver
 
-**Status:** IN PROGRESS — AC-6 remains open
+**Status:** DONE
 **Implementation:** Bodies, contacts, materials, sleep, continuous collision.
 
 - [x] Motion, rest and replay passed AC-2, AC-3 and AC-7.
-- [ ] Step time exceeded the AC-6 budget.
+- [x] The step time passes AC-6 on a quiet machine.
 
 #### Phase 3: Messages, character, joints
 

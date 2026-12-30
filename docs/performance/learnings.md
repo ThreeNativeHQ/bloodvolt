@@ -273,7 +273,8 @@ faster rival over this engine. PRD-026 AC-6 needs 1.0.
 - Wasm, Node, quiet laptop, three pairs: `transforms1` 0.2556 to 0.2250 ms (-12%), `transforms8` 0.3996 to
   0.3650 ms (-9%).
 - Native, 500 frames: instructions 959.6 to 944.6 M, 1,384.0 to 1,369.6 M, cubes 3,465.6 to 3,305.6 M (-5%).
-- The Chromium rerun with the lever is not valid: another load hit the laptop during the runs.
+- Chromium with the lever, v1.1.7, quiet, 3 runs: `transforms1` 0.800 ms against Unity 0.812 (1.02×, pass),
+  `transforms8` 0.880 ms against 0.801 (0.91×, missed). A first rerun is not valid: another load hit the laptop.
 
 ## Sample game CPU profile, 2026-12-30 (ua026d)
 
@@ -347,3 +348,30 @@ The ordinary host timer, one second settling and two seconds sampling per start,
 | 3 | 6.27/9.27/7.49 | 5.92/9.14/7.46 | 0.5428 → 0.3256 | 0.5955 → 0.3788 |
 
 **Rejected** the second prototype, moving the sky after opaque draws and enabling its depth test globally. An opaque material can disable depth writes. Its pixels would still have clear depth and the sky could overwrite them. A camera can also load existing depth. The prototype built, but these cases invalidate the change. Cancelled its queued comparison during the desktop reservation. No timing or picture claim for it. The remaining main geometry and sky already cost about 0.251 ms together before resolve, leaving 0.010 ms of the provisional frame budget for everything else.
+
+## Stress scene, main thread instructions, 2026-12-30 (CPU lane, 0d79f4d)
+
+500 frames of the `stress` case on the desktop: 6,653 M instructions for the process, 86% on the main thread (about
+11.5 M for each frame). Samples of the main thread: 70% engine library, 15% libc. Largest self shares, all in
+ThreeBlood: `Frame.signOf` 6.1%, `GpuCache.ownBinding` 4.9%, `GpuCache.choose` 3.3%, `Frame.mesh` 3.3%,
+`Frame.collect` 2.3%, `poseJoints` 2.2%. No lever tried here: these files belong to the stress lane.
+
+## Browser drawn cases, where the main thread goes, 2026-12-30 (CPU lane)
+
+Chromium CPU profile on the Debian laptop, 5 s, self time.
+
+- `cubes`: Wasm about 55% (`updateTransforms` 16%, `f64.sin` 9%), `writeBuffer` 22%. One upload of 1,049,230 bytes
+  each frame for 0.64 MB of drawn matrices.
+- `characters`: `getCurrentTexture` 30% (the page waits for the GPU), `poseJoints` 20%, `writeBuffer` 18% (750 KB
+  each frame).
+
+**Lever kept: InstancedMesh uploads only the drawn instances** (ThreeBlood branch `cpu-speed-instance-upload`).
+The upload of `cubes` falls to 640,406 bytes. Small laptop, three pairs, main p50: 5.18/4.91/5.49 to
+4.54/4.53/4.99 ms (-8 to -12%), fps 167/167/158 to 176/177/168. Instancing pictures pass, and
+`test/instance-count.mjs` of ThreeBlood is red without the upload on a count that grows.
+
+**Lever kept: meshes with equal skeletons share one palette** (ThreeBlood branch `cpu-speed-palette`, which holds
+the instance upload lever too). The two skins of a glTF character posed once but each wrote its own 65 bone rows.
+The `characters` upload falls from 749,586 to 374,801 bytes each frame and `writeBuffer` from 18-23% to 9% of the
+main thread. Small laptop, three pairs, main p50: 3.01/3.09/3.53 to 2.49/2.46/2.78 ms (-17 to -21%). All engine
+pictures, and the crowd, skinned, animation, playback and glTF tests of ThreeBlood, pass.

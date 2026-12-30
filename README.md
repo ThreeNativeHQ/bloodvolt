@@ -75,7 +75,7 @@ One box is one type, one cell is one public member, and an enum is one cell. Gre
 | [Objects and scenes](docs/api/PRD-003.md) | 179 of 179 | Done |
 | [Scripts and time](docs/api/PRD-004.md) | 158 of 158 | Done |
 | [Math](docs/api/PRD-005.md) | 754 of 754 | [Speed work open](docs/PRDs/PRD-005-math.md) |
-| [Physics](docs/api/PRD-010.md) | 367 of 367 | [Speed open](docs/PRDs/PRD-023-box3d.md) |
+| [Physics](docs/api/PRD-010.md) | 367 of 367 | [Done](docs/PRDs/done/PRD-010-physics.md), [browser speed open](docs/PRDs/PRD-023-box3d.md) |
 | [Meshes and lines](docs/api/PRD-008.md) | 236 of 236 | [Done](docs/PRDs/done/PRD-008-mesh.md) |
 | [Textures and sprites](docs/api/PRD-009.md) | 268 of 268 | Done |
 | [Lights and shadows](docs/api/PRD-007.md) | 134 of 134 | [Done](docs/PRDs/done/PRD-007-lights.md) |

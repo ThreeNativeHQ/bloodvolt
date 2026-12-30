@@ -72,14 +72,14 @@ struct Crowd {
     std.web.Ref.from_id<Crowd>(id).edit { c => c.player.frame(c.time) }
 }
 @export("submit") pub fn submit(id:u64) -> u32 {
-    std.web.Ref.from_id<Crowd>(id).edit { c => let _=c.player.renderer.flush(mut c.commands.view_of_mut()); c.commands[9]+c.commands[12]+c.commands[15] }
+    std.web.Ref.from_id<Crowd>(id).edit { c => let _=c.player.flush(mut c.commands.view_of_mut()); c.commands[9]+c.commands[12]+c.commands[15] }
 }
 @export("frame") pub fn frame(id:u64) -> f32 {
     std.web.Ref.from_id<Crowd>(id).edit { c =>
         c.time+=1000.0/60.0
         c.player.frame(c.time)
-        let triangles=c.player.renderer.info.render.triangles
-        let size=c.player.renderer.flush(mut c.commands.view_of_mut())
+        let triangles=c.player.renderer.edit { r => r.info.render.triangles }
+        let size=c.player.flush(mut c.commands.view_of_mut())
         assert size>0
         triangles.to_f32()
     }
