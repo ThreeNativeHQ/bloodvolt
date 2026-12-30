@@ -18,7 +18,7 @@ dir=.cache/$target
 mkdir -p "$dir" "$1/navigationlib/lib"
 flags+=(-O3 -DNDEBUG -DDT_VIRTUAL_QUERYFILTER -ffp-contract=off -fno-rtti -fno-threadsafe-statics -fno-exceptions -std=c++17 -I"$dir" -I. -I"$src"/Recast/Include)
 for d in Detour DetourCrowd DetourTileCache; do flags+=(-I"$src/$d/Include"); done
-key=$(cat build compat/new AreaFilter.h | sha256sum)
+key=$(cat build compat/new AreaFilter.h crowd.patch parallel.h | sha256sum)
 if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     if [[ ! -d $src ]]; then
         curl -fsSL --retry 3 "https://codeload.github.com/recastnavigation/recastnavigation/tar.gz/$rev" -o .cache/src.tar.gz
@@ -37,6 +37,8 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
          /m_obstacleQuery->reset();/a\            for(int b=0;b<bodies;b++) { auto p=obstacles[b]; if(dtAbs(p[1]-ag->npos[1])<(ag->params.height+p[7])*.5f && dtVdist2D(ag->npos,p)<ag->params.collisionQueryRange+p[6]) m_obstacleQuery->addCircle(p,p[6],p+3,p+3); }
          /m_obstacleQuery->addCircle/i\                if (ag->params.priority < nei->params.priority) continue;
         ' "$src/DetourCrowd/Source/DetourCrowd.cpp" > "$dir/DetourCrowd.cpp"
+    # The per-agent loops of the crowd run on worker threads (parallel.h).
+    patch -s -d "$dir" -p1 < crowd.patch
     printf '%s\n' "$src"/{Recast,Detour,DetourCrowd,DetourTileCache}/Source/*.cpp |
         sed "s|^.*Source/DetourCrowd.cpp$|$dir/DetourCrowd.cpp|" |
         xargs -P4 -I% bash -c 'clang++ "$@" -c % -o "$0/$(basename %).o"' "$dir" "${flags[@]}"

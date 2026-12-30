@@ -1,0 +1,33 @@
+{
+ "frames": 3148,
+ "fps": 629.4816070993367,
+ "frame": {
+  "p50": 1.5278,
+  "p95": 1.9518
+ },
+ "script": null,
+ "main": {
+  "p50": 1.4431,
+  "p95": 1.8387
+ },
+ "render": null,
+ "gpu": {
+  "p50": 0.2273,
+  "p95": 0.5764
+ },
+ "graphics": "NVIDIA GeForce RTX 2080 (Vulkan)",
+ "screen": "1280x720",
+ "built": {
+  "cubes": 10000.0
+ },
+ "case": "cubes",
+ "cpus": "0-5,12-17",
+ "player": "player",
+ "run": 2,
+ "date": "2026-12-29 21:40",
+ "load": [
+  6.94,
+  7.4
+ ],
+ "busy": false
+}

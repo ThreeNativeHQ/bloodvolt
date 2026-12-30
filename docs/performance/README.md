@@ -32,14 +32,14 @@ engine (`stress`: frames per second), and it counts only when all runs are valid
 
 | Case | Compare | Unity | Godot | This engine, Linux | This engine, browser | Factor | In the browser |
 |---|---|---:|---:|---:|---:|---|---|
-| `transforms1` | script | 0.170 / 0.182 † | 1.663 / 2.089 † | – | – | – | – |
-| `transforms8` | script | 0.324 / 0.336 † | 1.861 / 2.179 † | – | – | – | – |
-| `updates` | main | 0.380 / 0.415 † | 0.679 / 0.802 † | – | – | – | – |
-| `boxes` | script | 0.933 / 1.220 † | 2.069 / 4.288 † | – | – | – | – |
-| `cubes` | main | 2.489 / 2.693 † | 0.711 / 1.076 † | – | – | – | – |
-| `characters` | main | 0.554 / 1.442 † | 2.185 / 3.344 † | – | – | – | – |
-| `particles` | main | 4.814 / 5.940 † | 0.097 / 0.305 † | – | – | waits for the particle system (PRD-014) | waits for the particle system (PRD-014) |
-| `agents` | main | 0.663 / 0.720 † | 0.385 / 0.595 † | – | – | waits for navigation (PRD-017) | waits for navigation (PRD-017) |
+| `transforms1` | script | 0.174 / 0.183 | 1.518 / 1.543 † | 0.152 / 0.161 | – | 1.1× (**not valid**: godot: 5.0% apart) | – |
+| `transforms8` | script | 0.318 / 0.331 | 1.812 / 1.884 | 0.219 / 0.229 † | – | 1.4× (**not valid**: blood: 20.7% apart) | – |
+| `updates` | main | 0.442 / 0.462 † | 0.655 / 0.689 | 0.045 / 0.050 | – | 9.9× (**not valid**: unity: 6.2% apart) | – |
+| `boxes` | script | 0.955 / 1.240 | 1.805 / 2.173 | 1.289 / 1.479 † | – | 0.7× (**not valid**: blood: 7.3% apart) | – |
+| `cubes` | main | 2.569 / 2.979 | 0.651 / 0.868 | 1.433 / 1.749 | – | 0.5× | – |
+| `characters` | main | 0.497 / 0.570 † | 1.781 / 2.494 † | 0.419 / 0.499 | – | 1.2× (**not valid**: unity: 5.0% apart; godot: 6.2% apart) | – |
+| `particles` | main | 4.814 / 5.940 † | 0.097 / 0.305 † | – | – | – | – |
+| `agents` | main | 0.667 / 0.736 | 0.368 / 0.561 † | 1.032 / 1.138 | – | 0.4× (**not valid**: godot: 6.7% apart) | – |
 | `stress` | frame | 2.050 / 2.313 † | 3.143 / 5.150 † | – | – | – | – |
 
 ## Unity gate numbers
@@ -52,14 +52,14 @@ fastest quiet run, because other load only makes a run slower: read it as provis
 | Case | What it does | Compare | Mono player | IL2CPP headless | Runs apart |
 |---|---|---|---|---|---|
 | `empty` | Camera only, the baseline | main | 0.084 / 0.119 | – | player: **not valid**, 2 quiet runs of 3 |
-| `transforms1` | 10,000 transforms at depth 1: set every localPosition, then read every position | script | 0.331 / 0.437 | 0.170 / 0.182 | player: **not valid**, 2 quiet runs of 3, server: **not valid**, 11.6% apart |
-| `transforms8` | 10,000 transforms in chains of 8: set every localPosition, then read every position | script | 0.478 / 0.623 | 0.324 / 0.336 | player: **not valid**, 2 quiet runs of 3, server: **not valid**, 5.5% apart |
-| `updates` | 10,000 scripts with `Update` | main | 1.035 / 1.345 | 0.380 / 0.415 | player: **not valid**, 2 quiet runs of 3, server: **not valid**, 13.0% apart |
-| `boxes` | 1,000 falling boxes, one `Physics.Simulate(0.02f)`, steps 1 to 500 | script | 0.985 / 1.312 | 0.933 / 1.220 | player: **not valid**, 2 quiet runs of 3, server: **not valid**, 5.6% apart |
-| `cubes` | 10,000 moving cubes, one instanced material | main | 2.489 / 2.693 | – | player: **not valid**, 2 quiet runs of 3 |
-| `characters` | 120 animated characters | main | 0.554 / 1.442 | – | player: **not valid**, 2 quiet runs of 3 |
+| `transforms1` | 10,000 transforms at depth 1: set every localPosition, then read every position | script | 0.331 / 0.437 | 0.174 / 0.183 | player: **not valid**, 2 quiet runs of 3, server: 3 runs, 3.1% |
+| `transforms8` | 10,000 transforms in chains of 8: set every localPosition, then read every position | script | 0.478 / 0.623 | 0.318 / 0.331 | player: **not valid**, 2 quiet runs of 3, server: 3 runs, 2.4% |
+| `updates` | 10,000 scripts with `Update` | main | 1.035 / 1.345 | 0.442 / 0.462 | player: **not valid**, 2 quiet runs of 3, server: **not valid**, 6.2% apart |
+| `boxes` | 1,000 falling boxes, one `Physics.Simulate(0.02f)`, steps 1 to 500 | script | 0.985 / 1.312 | 0.955 / 1.240 | player: **not valid**, 2 quiet runs of 3, server: 3 runs, 3.0% |
+| `cubes` | 10,000 moving cubes, one instanced material | main | 2.569 / 2.979 | – | player: 3 runs, 3.8% |
+| `characters` | 120 animated characters | main | 0.497 / 0.570 | – | player: **not valid**, 5.0% apart |
 | `particles` | 100,000 particles, 5 modules | main | 4.814 / 5.940 | – | player: **not valid**, 2 quiet runs of 3 |
-| `agents` | 300 agents on a navigation mesh with 100 obstacles | main | 0.907 / 1.065 | 0.663 / 0.720 | player: **not valid**, 2 quiet runs of 3, server: **not valid**, 8.0% apart |
+| `agents` | 300 agents on a navigation mesh with 100 obstacles | main | 0.907 / 1.065 | 0.667 / 0.736 | player: **not valid**, 2 quiet runs of 3, server: 3 runs, 0.2% |
 | `stress` | The stress scene, orbit camera | frame | 2.050 / 2.313 | – | player: **not valid**, 1 quiet runs of 3 |
 
 ## Frame detail of the Unity release player
@@ -71,8 +71,8 @@ fastest quiet run, because other load only makes a run slower: read it as provis
 | `transforms8` | 1653 | 0.572 / 0.760 | 0.478 / 0.623 | 0.552 / 0.735 | 0.041 / 0.062 | 0.153 / 0.159 | 3.4–7.2 |
 | `updates` | 897 | 1.058 / 1.372 | – | 1.035 / 1.345 | 0.043 / 0.064 | 0.198 / 0.514 | 3.5–8.1 |
 | `boxes` | 780 | 1.327 / 1.647 | 0.985 / 1.312 | 1.306 / 1.631 | 0.077 / 0.114 | 0.140 / 0.166 | 6.8–8.0 |
-| `cubes` | 361 | 2.745 / 3.046 | 0.711 / 0.777 | 2.489 / 2.693 | 0.189 / 0.479 | 0.597 / 1.478 | 6.5–8.7 |
-| `characters` | 1392 | 0.685 / 0.895 | – | 0.554 / 1.442 | 0.059 / 0.151 | 0.649 / 0.687 | 7.0–8.4 |
+| `cubes` | 349 | 2.804 / 3.491 | 0.731 / 0.856 | 2.569 / 2.979 | 0.179 / 0.345 | 0.626 / 1.415 | 4.0–6.9 |
+| `characters` | 1503 | 0.667 / 0.745 | – | 0.497 / 0.570 | 0.055 / 0.214 | 0.573 / 0.688 | 1.6–8.2 |
 | `particles` | 100 | 10.081 / 11.875 | – | 4.814 / 5.940 | 3.583 / 4.304 | 3.539 / 4.490 | 6.5–8.9 |
 | `agents` | 1052 | 0.925 / 1.147 | 0.035 / 0.052 | 0.907 / 1.065 | 0.068 / 0.103 | 0.263 / 0.286 | 5.4–7.4 |
 | `stress` | 478 | 2.050 / 2.313 | 0.126 / 0.295 | 1.121 / 1.523 | 1.101 / 1.342 | 2.032 / 2.267 | 5.0–8.0 |

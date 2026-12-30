@@ -111,6 +111,28 @@ print(json.dumps(levels))
 `],{cwd:dir})
     assert.deepEqual(JSON.parse(native),levels)
     console.log('Linux player moved 20 transforms and matched five Wasm paths')
+    // The crowd runs on worker threads on Linux (tools/recast/parallel.h) and on one thread in Wasm: 300 agents
+    // must stand at the same places, bit for bit.
+    const crowd=new WebAssembly.Instance(module).exports
+    crowd.__wasm_call_ctors()
+    const app=crowd.game(), buffer=crowd.blood_alloc(4096,16)
+    crowd.level(0)
+    crowd.start(300)
+    for(let i=0;i<120;i++) crowd.tick(app,buffer,1024)
+    const places=execFileSync('python3',['-c',`
+import ctypes as c,sys
+lib=c.CDLL('./navigation.so')
+lib.game.restype=c.c_uint64
+game=c.c_uint64(lib.game())
+out=(c.c_float*1024)()
+lib.level(0)
+lib.start(300)
+for i in range(120):
+    lib.tick(game,out,c.c_uint64(1024))
+sys.stdout.buffer.write(bytes(out)[:3600])
+`],{cwd:dir})
+    assert.ok(places.equals(Buffer.from(crowd.memory.buffer,buffer,3600)),'the Linux crowd differs from the Wasm crowd')
+    console.log('300 agents at the same places after 120 frames, bit for bit')
   }
   buildCases(module)
   enemyCases(module)

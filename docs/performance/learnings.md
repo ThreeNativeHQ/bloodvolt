@@ -103,3 +103,90 @@ The drawn cases, open:
 - Characters: `drawRig` (ThreeBlood) 49%, `Frame.collect` 7%. Inside `drawRig`: the palette and world stores, `product32` and the quaternion normalize. `acos`/`sin` of the slerp are rarely taken on this clip (under 2%).
 
 The Wasm build gets the same gain. `bench_step` in Node, p50 of 2000 steps, three pairs: transforms1 0.174, 0.177, 0.178 ms to 0.140, 0.140, 0.148 ms. transforms8 0.284, 0.286, 0.290 ms to 0.211, 0.214, 0.209 ms.
+## First quiet rounds, 2026-12-29
+
+ThreeBlood 1.1.1, before the thread levers below. p50 ms, three runs each, load 3 to 8. Factor: the faster rival over this engine.
+
+| Case | Unity | Godot | This engine | Factor | Why not valid |
+|---|---:|---:|---:|---|---|
+| transforms1 | 0.174 | 1.518 | 0.152 | 1.15× | Godot 5.0% apart |
+| transforms8 | 0.318 | 1.812 | 0.219 | 1.44× | this engine 20.7% apart |
+| updates | 0.442 | 0.655 | 0.045 | 9.9× | Unity 6.2% apart |
+| boxes | 0.955 | 1.805 | 1.289 | 0.72× | this engine 7.3% apart |
+| cubes | 2.569 | 0.651 | 1.433 | 0.45× | valid |
+| characters | 0.497 | 1.781 | 0.419 | 1.20× | Unity 5.0%, Godot 6.2% apart |
+| agents | 0.667 | 0.368 | 1.032 | 0.36× | Godot 6.7% apart |
+
+`particles` stopped: one Unity run reported 99,999 live particles. The gate now accepts 10 short.
+
+## Threads, 2026-12-29
+
+The first quiet rounds put `boxes` at 0.72× and `agents` at 0.36× the faster rival. Both rivals step physics and the crowd on their job threads. This engine used one. `perf_event_paranoid` allows self samples only, so temporary `clock_gettime` timers in `tools/box3d/bridge.c` split the step.
+
+**Box3D** has its own scheduler: `workerCount > 1` without task callbacks starts it. The bridge asks for one worker for each core of the process, at most 8, and its block pool takes a lock. A/B of the boxes step on the 12 CPUs of the gate, three runs each, load 3 to 4:
+
+| Build | Cores | p50 ms | p95 ms |
+|---|---|---|---|
+| One worker | 6 | 1.34, 1.45, 1.33 | 1.55, 1.65, 1.54 |
+| 2 workers | 2 | 1.08, 1.07, 1.07 | 1.34, 1.32, 1.18 |
+| 4 workers | 4 | 0.97, 0.95, 0.90 | 1.15, 1.12, 1.04 |
+| 6 workers | 6 | 0.85, 0.84, 0.84 | 0.96, 0.97, 0.93 |
+
+Every run ended with a top height of 9.527689933776855 m. `test/physics.mjs` passes its replays: 8 workers on Linux equal the one-thread browser build byte for byte (PRD-023 AC-4). Of the 0.83 ms step, `b3World_Step` takes about 0.55 ms, the bridge 0.1 ms and `src/physics` about 0.2 ms. Twice Unity's speed is 0.48 ms, less than `b3World_Step` alone. The bridge asks Box3D for one substep per solver iteration (6). Fewer substeps change the motion, so that setting stays.
+
+**Detour** was 84% of the self samples of `agents`: avoidance sampling 39%, navmesh queries 34%, crowd loops 11%. Engine code was 8%, frame build 4%. `tools/recast/crowd.patch` runs four per-agent loops of `dtCrowd::update` on worker threads (`parallel.h`): neighbours and boundaries, corners, avoidance, and the move along the mesh. Each worker has its own `dtNavMeshQuery` and `dtObstacleAvoidanceQuery`. The loop bodies are Detour's.
+
+A/B of the `agents` main thread on the 12 CPUs of the gate, load 7 to 16: one thread 1.13, 1.04 and 1.02 ms p50, six workers 0.46, 0.46 and 0.45 ms (p95 1.54, 1.12, 1.06 against 0.53, 0.64, 0.58). 300 of 300 agents moved (299 in one old run). `test/navigation.mjs --native` passes its Unity comparisons, and 300 agents stand at the same places after 120 frames, bit for bit, with 6 workers on Linux and with one thread in Wasm.
+
+## Profiles after the threads, 2026-12-29
+
+`perf` instruction samples of the Linux player with symbols. They show shares of instructions, not times.
+
+`boxes`, the main thread of 500 steps (it runs 57% of the instructions, five Box3D workers run the rest):
+
+| Share | Part |
+|---:|---|
+| 53.6% | Box3D (`b3*`) |
+| 34.1% | engine (Blood): `PhysicsShape.extent` 4.2%, quaternion times vector 4.1%, `valid` 3.5%, `pose` 2.9% |
+| 6.5% | libc, locks, loader |
+| 5.7% | physics bridge (C) |
+
+`agents`, the whole frame of 500 frames, all threads:
+
+| Share | Part |
+|---:|---|
+| 34.5% | avoidance sampling of Detour (on the workers) |
+| 29.9% | navigation mesh queries and math (mostly on the workers) |
+| 17.5% | engine (Blood) on the main thread: render path first, the agent code under 4% |
+| 10.9% | crowd loops and proximity grid |
+| 7.4% | bridge, libc, frame |
+
+Why 2× stays open: `boxes` needs 0.48 ms and `b3World_Step` alone takes about 0.55 ms. `agents` needs about 0.19 ms (half of
+Godot in the first round) and the serial engine code alone is near that. Next lever for `boxes`, not tried: compute the
+extent and the pose of a fixture only when a query needs it. It cannot reach 2×.
+
+## Paired rounds without drawing on a small quiet machine, 2026-12-29
+
+**Machine: CachyOS laptop, Intel i5-7300U, 2 cores, 4 threads.** Headless players, built on the desktop. `tools/speed-gate
+--round <case>` ran there, three runs each in turn A B C, with the same work checks. Its quiet limit was load 1.5, not 8.
+p50 ms. These are not the numbers of the desktop table.
+
+All 4 threads (Box3D and the Detour crowd use 2 workers):
+
+| Case | Unity IL2CPP | Godot | This engine | Factor | Runs apart |
+|---|---:|---:|---:|---:|---|
+| updates | 1.294 | 1.565 | 0.078 | 16.55× | at most 3.5% |
+| boxes | 2.351 | 6.130 | 2.313 | 1.02× | at most 1.5% |
+| agents | 1.763 | 0.732 | 1.120 | 0.65× (1.57× Unity) | at most 1.2% |
+
+One thread on each core, so one worker (all three engines limited the same way):
+
+| Case | Unity IL2CPP | Godot | This engine | Factor | Runs apart |
+|---|---:|---:|---:|---:|---|
+| updates | 1.266 | 1.574 | 0.078 | 16.23× | at most 1.5% |
+| boxes | 2.494 | 7.053 | 2.894 | 0.86× | at most 1.0% |
+| agents | 2.214 | 0.960 † | 1.722 | 0.56× (1.29× Unity) | † Godot 7.4%: not valid |
+
+Same work: boxes end at 9.53 m (Unity 9.53, Godot 9.41). Agents moving of 300: this engine 299, Unity 297 to 300, Godot 300.
+The second worker gives `boxes` 20% and `agents` 35% on this machine.
+

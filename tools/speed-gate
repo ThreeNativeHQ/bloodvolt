@@ -47,8 +47,9 @@ EXPECT = {
     "updates": {"scripts": 10000, "called": 1}, "boxes": {"bodies": 1000, "top": 9.5}, "cubes": {"cubes": 10000},
     "characters": {"characters": 120}, "particles": {"particles": 100000}, "agents": {"agents": 300, "moving": 300}, "stress": BUILT,
 }
-# Solvers and path finders differ: the height of the pile and the agents that move at the end.
-TOLERANCE = {"top": 1.5, "moving": 30}
+# Solvers and path finders differ: the height of the pile and the agents that move at the end. Unity can report
+# one particle short of its limit.
+TOLERANCE = {"top": 1.5, "moving": 30, "particles": 10}
 QUIET_LOAD, QUIET_GPU, SPREAD = 8.0, 15, 0.05
 
 

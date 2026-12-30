@@ -1,0 +1,35 @@
+{
+ "frames": 18125,
+ "fps": 3624.8734781410935,
+ "frame": {
+  "p50": 0.27226799999971263,
+  "p95": 0.2885679999999411
+ },
+ "script": {
+  "p50": 0.264388,
+  "p95": 0.278299
+ },
+ "main": {
+  "p50": 0.271408,
+  "p95": 0.287558
+ },
+ "render": null,
+ "gpu": null,
+ "graphics": "headless",
+ "screen": "1280x720",
+ "built": {
+  "transforms": 10000.0,
+  "depth": 8.0,
+  "sum": 1.0
+ },
+ "case": "transforms8",
+ "cpus": "0-5,12-17",
+ "player": "server",
+ "run": 1,
+ "date": "2026-12-29 21:04",
+ "load": [
+  4.4,
+  4.45
+ ],
+ "busy": false
+}
