@@ -83,7 +83,7 @@ One box is one type, one cell is one public member, and an enum is one cell. Gre
 | [Animation](docs/api/PRD-011.md) | 213 of 215 | [Speed open](docs/PRDs/PRD-011-animation.md), 2 members wait for 006 |
 | [Sound](docs/api/PRD-013.md) | 83 of 146 | Echo, reverb, distortion and pan open |
 | [Input, screen, system](docs/api/PRD-012.md) | 312 of 348 | Mouse lock, gamepads and full screen open |
-| [Particles](docs/api/PRD-014.md) | 299 of 601 | In work |
+| [Particles](docs/api/PRD-014.md) | 503 of 601 | In work |
 | [Navigation](docs/api/PRD-017.md) | 167 of 172 | [Speed open](docs/PRDs/PRD-017-navigation.md) |
 | Assets | 0 | In work |
 
