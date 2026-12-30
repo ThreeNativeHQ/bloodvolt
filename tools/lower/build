@@ -23,6 +23,7 @@ if [ ! -x "$lower" ]; then
 fi
 cd "$1"
 "$root/tools/box3d/build" "$PWD" "$@"
+"$root/tools/recast/build" "$PWD" "$@"
 "$root/tools/codecs/build" "$PWD" "$@"
 "$root/tools/platform/build" "$PWD" "$@"
 app=$2

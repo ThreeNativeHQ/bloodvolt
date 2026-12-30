@@ -1,0 +1,72 @@
+namespace UnityEngine.AI
+@derive(Copy,Eq) pub enum NavMeshCollectGeometry { RenderMeshes, PhysicsColliders }
+@derive(Copy) pub struct NavMeshBuildMarkup {
+    root:UnityEngine.Transform=UnityEngine.Transform {}
+    applyToChildren:bool=false
+    area:i32=0
+    overrideArea:bool=false
+    ignoreFromBuild:bool=false
+    overrideIgnore:bool=false
+    generateLinks:bool=false
+    overrideGenerateLinks:bool=false
+}
+pub fn NavMeshBuilder.CollectSources(includedWorldBounds:UnityEngine.Bounds,includedLayerMask:i32,geometry:NavMeshCollectGeometry,defaultArea:i32,markups:Vec<NavMeshBuildMarkup>,mut results:Vec<NavMeshBuildSource>) {
+    navCollect(UnityEngine.Transform {},includedWorldBounds,includedLayerMask,geometry,defaultArea,markups,false,mut results)
+}
+pub fn NavMeshBuilder.CollectSources__Transform(root:UnityEngine.Transform,includedLayerMask:i32,geometry:NavMeshCollectGeometry,defaultArea:i32,markups:Vec<NavMeshBuildMarkup>,mut results:Vec<NavMeshBuildSource>) {
+    navCollect(root,UnityEngine.Bounds {},includedLayerMask,geometry,defaultArea,markups,false,mut results)
+}
+pub fn NavMeshBuilder.CollectSources__Bounds_Boolean(includedWorldBounds:UnityEngine.Bounds,includedLayerMask:i32,geometry:NavMeshCollectGeometry,defaultArea:i32,generateLinksByDefault:bool,markups:Vec<NavMeshBuildMarkup>,includeOnlyMarkedObjects:bool,mut results:Vec<NavMeshBuildSource>) {
+    navCollect(UnityEngine.Transform {},includedWorldBounds,includedLayerMask,geometry,defaultArea,markups,includeOnlyMarkedObjects,mut results)
+}
+pub fn NavMeshBuilder.CollectSources__Transform_Boolean(root:UnityEngine.Transform,includedLayerMask:i32,geometry:NavMeshCollectGeometry,defaultArea:i32,generateLinksByDefault:bool,markups:Vec<NavMeshBuildMarkup>,includeOnlyMarkedObjects:bool,mut results:Vec<NavMeshBuildSource>) {
+    navCollect(root,UnityEngine.Bounds {},includedLayerMask,geometry,defaultArea,markups,includeOnlyMarkedObjects,mut results)
+}
+fn navCollect(root:UnityEngine.Transform,bounds:UnityEngine.Bounds,mask:i32,geometry:NavMeshCollectGeometry,area:i32,markups:Vec<NavMeshBuildMarkup>,onlyMarked:bool,mut results:Vec<NavMeshBuildSource>) {
+    results.clear()
+    if UnityEngine.stateRoot(3)==0 { return }
+    for kind in [33u64,70,71] {
+        if (kind==71)!=(geometry==.RenderMeshes) { continue }
+        for i:u64 in 0..UnityEngine.componentCount(kind) {
+            let c=UnityEngine.componentAt(kind,i)
+            let t=c.transform()
+            let go=c.gameObject()
+            if !go.activeInHierarchy() || ((mask>>go.layer())&1)==0 { continue }
+            if root.id!=0 && !t.IsChildOf(root) { continue }
+            if kind!=71 && !(UnityEngine.Collider { id:c.id }.enabled()) { continue }
+            let source=NavMeshBuildSource { component:c,area,transform:t.localToWorldMatrix() }
+            let marked=false
+            let ignore=false
+            for m in markups {
+                if m.root.id!=t.id && !(m.root.id!=0 && m.applyToChildren && t.IsChildOf(m.root)) { continue }
+                marked=true
+                if m.overrideArea { source.area=m.area }
+                if m.overrideIgnore || m.ignoreFromBuild { ignore=m.ignoreFromBuild }
+            }
+            if ignore || (onlyMarked && !marked) { continue }
+            let local=UnityEngine.Bounds {}
+            if kind==33 {
+                let box=UnityEngine.BoxCollider { id:c.id }
+                source.shape=.Box
+                source.size=box.size()
+                source.transform=UnityEngine.Matrix4x4.op_Multiply(source.transform,UnityEngine.Matrix4x4.Translate(box.center()))
+                local=UnityEngine.Bounds.new(UnityEngine.Vector3 {},source.size)
+            } else {
+                let mesh=if kind==70 { UnityEngine.MeshCollider { id:c.id }.sharedMesh() } else { UnityEngine.MeshFilter { id:c.id }.sharedMesh() }
+                if mesh.id==0 { continue }
+                source.sourceObject=UnityEngine.Object { id:mesh.id }
+                local=mesh.bounds()
+            }
+            if bounds.extents.sqrMagnitude()>0.0f32 {
+                let world=UnityEngine.Bounds.new(source.transform.MultiplyPoint3x4(local.center),UnityEngine.Vector3 {})
+                for j:i32 in 0..8 {
+                    let e=local.extents
+                    let offset=UnityEngine.Vector3.new(if (j&1)==0 {-e.x} else {e.x},if (j&2)==0 {-e.y} else {e.y},if (j&4)==0 {-e.z} else {e.z})
+                    world.Encapsulate(source.transform.MultiplyPoint3x4(UnityEngine.Vector3.op_Addition(local.center,offset)))
+                }
+                if !bounds.Intersects(world) { continue }
+            }
+            results.push(source)
+        }
+    }
+}

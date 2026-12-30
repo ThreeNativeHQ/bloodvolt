@@ -21,3 +21,6 @@ for (const type of [...parents.keys()].sort()) {
   // One string: with FORCE_COLOR, console.log puts color codes around a number.
   console.log(`UnityEngine.${type} UnityEngine.${parents.get(type)} ${id}`)
 }
+// Append AI components so the existing built-in column numbers stay stable.
+for (const type of ['NavMeshAgent', 'NavMeshObstacle'])
+  console.log(`UnityEngine.AI.${type} UnityEngine.Behaviour ${next++}`)

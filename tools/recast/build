@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+mkdir -p .cache
+exec 9>.cache/lock
+flock 9
+rev=b4acaf060c35b1358733a6476f511097c87743f8
+src=.cache/recastnavigation-$rev
+target=linux
+flags=(-fPIC)
+libs='"recast"'
+if [[ "$*" == *wasm32* ]]; then
+    target=wasm
+    flags=(--target=wasm32-wasip1 --sysroot=../box3d/.cache/wasi-sysroot-35.0+m -Icompat)
+    libs='"recast", "wasic"'
+fi
+dir=.cache/$target
+mkdir -p "$dir" "$1/navigationlib/lib"
+flags+=(-O3 -DNDEBUG -DDT_VIRTUAL_QUERYFILTER -ffp-contract=off -fno-rtti -fno-threadsafe-statics -fno-exceptions -std=c++17 -I"$src"/Recast/Include)
+for d in Detour DetourCrowd DetourTileCache; do flags+=(-I"$src/$d/Include"); done
+key=$(cat build compat/new | sha256sum)
+if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
+    if [[ ! -d $src ]]; then
+        curl -fsSL --retry 3 "https://codeload.github.com/recastnavigation/recastnavigation/tar.gz/$rev" -o .cache/src.tar.gz
+        echo 'a748a22849a1d9769b0bd677be33447f40c69459bac355d34cd102058b2645c9  .cache/src.tar.gz' | sha256sum -c --quiet
+        tar xf .cache/src.tar.gz -C .cache
+    fi
+    printf '%s\n' "$src"/{Recast,Detour,DetourCrowd,DetourTileCache}/Source/*.cpp |
+        xargs -P4 -I% bash -c 'clang++ "$@" -c % -o "$0/$(basename %).o"' "$dir" "${flags[@]}"
+    echo "$key" > "$dir/key"
+fi
+clang++ "${flags[@]}" -c bridge.cpp -o "$dir/bridge.o"
+llvm-ar rcs "$1/navigationlib/lib/librecast.a" "$dir"/*.o
+echo 'namespace navigationlib' > "$1/navigationlib/main.blood"
+sed "s/LIBS/$libs/;s/name: \"box\"/name: \"navigationlib\"/" ../box3d/package.blood > "$1/navigationlib/package.blood"
+../link-c "$1" nav.blood

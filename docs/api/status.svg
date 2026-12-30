@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1010" width="1200" height="1010" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
 <style>.h{fill:#f0f6fc;font-size:17px}.g{fill:#c9d1d9;font-size:12px}.a{fill:#f0f6fc;font-size:11px;font-weight:600}.l{fill:#fff;font-size:9.5px;paint-order:stroke;stroke:#0d1117;stroke-width:2.5px}</style>
 <rect width="1200" height="1010" fill="#161b22"/>
-<text x="8" y="24" class="h">UnityEngine 6000.7 API in Blood, v1: 77.8% (3329/4277)</text>
-<rect x="8" y="36" width="11" height="11" fill="#2ea043"/><text x="24" y="46" class="g">checked against Unity 3329</text>
-<rect x="213.6" y="36" width="11" height="11" fill="#d29922"/><text x="229.6" y="46" class="g">in Blood, not checked 162</text>
-<rect x="412.6" y="36" width="11" height="11" fill="#6e7681"/><text x="428.6" y="46" class="g">missing 786</text>
+<text x="8" y="24" class="h">UnityEngine 6000.7 API in Blood, v1: 79.7% (3409/4277)</text>
+<rect x="8" y="36" width="11" height="11" fill="#2ea043"/><text x="24" y="46" class="g">checked against Unity 3409</text>
+<rect x="213.6" y="36" width="11" height="11" fill="#d29922"/><text x="229.6" y="46" class="g">in Blood, not checked 212</text>
+<rect x="412.6" y="36" width="11" height="11" fill="#6e7681"/><text x="428.6" y="46" class="g">missing 656</text>
 <rect x="519.2" y="36" width="11" height="11" fill="#30363d"/><text x="535.2" y="46" class="g">skipped with a reason 207</text>
 <text x="9" y="68" class="a">Math 100.0%</text>
 <rect x="8" y="72" width="136.7" height="222.1" fill="#0d1117"/>
@@ -1084,64 +1084,64 @@
 <g><title>FFTWindow: 1 of 1 checked, enum</title><path d="M1034.4 612.6h12.2v21.4h-12.2z" fill="#2ea043"/></g>
 <rect x="1047.4" y="611.6" width="14" height="23.2" fill="#0d1117"/>
 <g><title>AudioType: 1 of 1 checked, enum</title><path d="M1048.4 612.6h12.2v21.4h-12.2z" fill="#2ea043"/></g>
-<text x="830" y="648.8" class="a">Navigation 0.0%</text>
+<text x="830" y="648.8" class="a">Navigation 46.5%</text>
 <rect x="829" y="652.8" width="63.3" height="125.2" fill="#0d1117"/>
-<g><title>AI.NavMeshAgent: 0 of 49 checked, class</title><path d="M830 653.8h11.7v11.6h-11.7zM842.4 653.8h11.7v11.6h-11.7zM854.9 653.8h11.7v11.6h-11.7zM867.3 653.8h11.7v11.6h-11.7zM879.8 653.8h11.7v11.6h-11.7zM830 666.2h11.7v11.6h-11.7zM842.4 666.2h11.7v11.6h-11.7zM854.9 666.2h11.7v11.6h-11.7zM867.3 666.2h11.7v11.6h-11.7zM879.8 666.2h11.7v11.6h-11.7zM830 678.6h11.7v11.6h-11.7zM842.4 678.6h11.7v11.6h-11.7zM854.9 678.6h11.7v11.6h-11.7zM867.3 678.6h11.7v11.6h-11.7zM879.8 678.6h11.7v11.6h-11.7zM830 691h11.7v11.6h-11.7zM842.4 691h11.7v11.6h-11.7zM854.9 691h11.7v11.6h-11.7zM867.3 691h11.7v11.6h-11.7zM879.8 691h11.7v11.6h-11.7zM830 703.5h11.7v11.6h-11.7zM842.4 703.5h11.7v11.6h-11.7zM854.9 703.5h11.7v11.6h-11.7zM867.3 703.5h11.7v11.6h-11.7zM879.8 703.5h11.7v11.6h-11.7zM830 715.9h11.7v11.6h-11.7zM842.4 715.9h11.7v11.6h-11.7zM854.9 715.9h11.7v11.6h-11.7zM867.3 715.9h11.7v11.6h-11.7zM879.8 715.9h11.7v11.6h-11.7zM830 728.3h11.7v11.6h-11.7zM842.4 728.3h11.7v11.6h-11.7zM854.9 728.3h11.7v11.6h-11.7zM867.3 728.3h11.7v11.6h-11.7zM879.8 728.3h11.7v11.6h-11.7zM830 740.7h11.7v11.6h-11.7zM842.4 740.7h11.7v11.6h-11.7zM854.9 740.7h11.7v11.6h-11.7zM867.3 740.7h11.7v11.6h-11.7zM879.8 740.7h11.7v11.6h-11.7zM830 753.2h11.7v11.6h-11.7zM842.4 753.2h11.7v11.6h-11.7zM854.9 753.2h11.7v11.6h-11.7zM867.3 753.2h11.7v11.6h-11.7zM879.8 753.2h11.7v11.6h-11.7zM830 765.6h14.8v11.6h-14.8zM845.6 765.6h14.8v11.6h-14.8zM861.1 765.6h14.8v11.6h-14.8zM876.7 765.6h14.8v11.6h-14.8z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshAgent: 24 of 49 checked, class</title><path d="M830 653.8h11.7v11.6h-11.7zM842.4 653.8h11.7v11.6h-11.7zM854.9 653.8h11.7v11.6h-11.7zM867.3 653.8h11.7v11.6h-11.7zM879.8 653.8h11.7v11.6h-11.7zM830 666.2h11.7v11.6h-11.7zM842.4 666.2h11.7v11.6h-11.7zM854.9 666.2h11.7v11.6h-11.7zM867.3 666.2h11.7v11.6h-11.7zM879.8 666.2h11.7v11.6h-11.7zM830 678.6h11.7v11.6h-11.7zM842.4 678.6h11.7v11.6h-11.7zM854.9 678.6h11.7v11.6h-11.7zM867.3 678.6h11.7v11.6h-11.7zM879.8 678.6h11.7v11.6h-11.7zM830 691h11.7v11.6h-11.7zM842.4 691h11.7v11.6h-11.7zM854.9 691h11.7v11.6h-11.7zM867.3 691h11.7v11.6h-11.7zM879.8 691h11.7v11.6h-11.7zM830 703.5h11.7v11.6h-11.7zM842.4 703.5h11.7v11.6h-11.7zM854.9 703.5h11.7v11.6h-11.7zM867.3 703.5h11.7v11.6h-11.7z" fill="#2ea043"/><path d="M879.8 703.5h11.7v11.6h-11.7zM830 715.9h11.7v11.6h-11.7zM842.4 715.9h11.7v11.6h-11.7zM854.9 715.9h11.7v11.6h-11.7zM867.3 715.9h11.7v11.6h-11.7zM879.8 715.9h11.7v11.6h-11.7zM830 728.3h11.7v11.6h-11.7zM842.4 728.3h11.7v11.6h-11.7zM854.9 728.3h11.7v11.6h-11.7zM867.3 728.3h11.7v11.6h-11.7zM879.8 728.3h11.7v11.6h-11.7zM830 740.7h11.7v11.6h-11.7z" fill="#d29922"/><path d="M842.4 740.7h11.7v11.6h-11.7zM854.9 740.7h11.7v11.6h-11.7zM867.3 740.7h11.7v11.6h-11.7zM879.8 740.7h11.7v11.6h-11.7zM830 753.2h11.7v11.6h-11.7zM842.4 753.2h11.7v11.6h-11.7zM854.9 753.2h11.7v11.6h-11.7zM867.3 753.2h11.7v11.6h-11.7zM879.8 753.2h11.7v11.6h-11.7zM830 765.6h14.8v11.6h-14.8zM845.6 765.6h14.8v11.6h-14.8zM861.1 765.6h14.8v11.6h-14.8zM876.7 765.6h14.8v11.6h-14.8z" fill="#6e7681"/></g>
 <text x="832" y="662.8" class="l">AI.NavMes…</text>
 <rect x="892.2" y="652.8" width="60.7" height="79.9" fill="#0d1117"/>
-<g><title>AI.NavMesh: 0 of 30 checked, class</title><path d="M893.2 653.8h11.1v12.4h-11.1zM905.2 653.8h11.1v12.4h-11.1zM917.1 653.8h11.1v12.4h-11.1zM929 653.8h11.1v12.4h-11.1zM941 653.8h11.1v12.4h-11.1zM893.2 666.9h11.1v12.4h-11.1zM905.2 666.9h11.1v12.4h-11.1zM917.1 666.9h11.1v12.4h-11.1zM929 666.9h11.1v12.4h-11.1zM941 666.9h11.1v12.4h-11.1zM893.2 680.1h11.1v12.4h-11.1zM905.2 680.1h11.1v12.4h-11.1zM917.1 680.1h11.1v12.4h-11.1zM929 680.1h11.1v12.4h-11.1zM941 680.1h11.1v12.4h-11.1zM893.2 693.2h11.1v12.4h-11.1zM905.2 693.2h11.1v12.4h-11.1zM917.1 693.2h11.1v12.4h-11.1zM929 693.2h11.1v12.4h-11.1zM941 693.2h11.1v12.4h-11.1zM893.2 706.4h11.1v12.4h-11.1zM905.2 706.4h11.1v12.4h-11.1zM917.1 706.4h11.1v12.4h-11.1zM929 706.4h11.1v12.4h-11.1zM941 706.4h11.1v12.4h-11.1zM893.2 719.6h11.1v12.4h-11.1zM905.2 719.6h11.1v12.4h-11.1zM917.1 719.6h11.1v12.4h-11.1zM929 719.6h11.1v12.4h-11.1zM941 719.6h11.1v12.4h-11.1z" fill="#6e7681"/></g>
+<g><title>AI.NavMesh: 23 of 30 checked, class</title><path d="M893.2 653.8h11.1v12.4h-11.1zM905.2 653.8h11.1v12.4h-11.1zM917.1 653.8h11.1v12.4h-11.1zM929 653.8h11.1v12.4h-11.1zM941 653.8h11.1v12.4h-11.1zM893.2 666.9h11.1v12.4h-11.1zM905.2 666.9h11.1v12.4h-11.1zM917.1 666.9h11.1v12.4h-11.1zM929 666.9h11.1v12.4h-11.1zM941 666.9h11.1v12.4h-11.1zM893.2 680.1h11.1v12.4h-11.1zM905.2 680.1h11.1v12.4h-11.1zM917.1 680.1h11.1v12.4h-11.1zM929 680.1h11.1v12.4h-11.1zM941 680.1h11.1v12.4h-11.1zM893.2 693.2h11.1v12.4h-11.1zM905.2 693.2h11.1v12.4h-11.1zM917.1 693.2h11.1v12.4h-11.1zM929 693.2h11.1v12.4h-11.1zM941 693.2h11.1v12.4h-11.1zM893.2 706.4h11.1v12.4h-11.1zM905.2 706.4h11.1v12.4h-11.1zM917.1 706.4h11.1v12.4h-11.1z" fill="#2ea043"/><path d="M929 706.4h11.1v12.4h-11.1zM941 706.4h11.1v12.4h-11.1z" fill="#d29922"/><path d="M893.2 719.6h11.1v12.4h-11.1zM905.2 719.6h11.1v12.4h-11.1zM917.1 719.6h11.1v12.4h-11.1zM929 719.6h11.1v12.4h-11.1zM941 719.6h11.1v12.4h-11.1z" fill="#6e7681"/></g>
 <text x="895.2" y="662.8" class="l">AI.NavMesh</text>
 <rect x="892.2" y="732.7" width="60.7" height="45.3" fill="#0d1117"/>
-<g><title>AI.NavMeshBuildSettings: 0 of 17 checked, struct</title><path d="M893.2 733.7h11.1v10.3h-11.1zM905.2 733.7h11.1v10.3h-11.1zM917.1 733.7h11.1v10.3h-11.1zM929 733.7h11.1v10.3h-11.1zM941 733.7h11.1v10.3h-11.1zM893.2 744.8h11.1v10.3h-11.1zM905.2 744.8h11.1v10.3h-11.1zM917.1 744.8h11.1v10.3h-11.1zM929 744.8h11.1v10.3h-11.1zM941 744.8h11.1v10.3h-11.1zM893.2 755.9h11.1v10.3h-11.1zM905.2 755.9h11.1v10.3h-11.1zM917.1 755.9h11.1v10.3h-11.1zM929 755.9h11.1v10.3h-11.1zM941 755.9h11.1v10.3h-11.1zM893.2 766.9h29v10.3h-29zM923.1 766.9h29v10.3h-29z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshBuildSettings: 0 of 17 checked, struct</title><path d="M893.2 733.7h11.1v10.3h-11.1zM905.2 733.7h11.1v10.3h-11.1zM917.1 733.7h11.1v10.3h-11.1zM929 733.7h11.1v10.3h-11.1zM941 733.7h11.1v10.3h-11.1zM893.2 744.8h11.1v10.3h-11.1zM905.2 744.8h11.1v10.3h-11.1zM917.1 744.8h11.1v10.3h-11.1zM929 744.8h11.1v10.3h-11.1z" fill="#d29922"/><path d="M941 744.8h11.1v10.3h-11.1zM893.2 755.9h11.1v10.3h-11.1zM905.2 755.9h11.1v10.3h-11.1zM917.1 755.9h11.1v10.3h-11.1zM929 755.9h11.1v10.3h-11.1zM941 755.9h11.1v10.3h-11.1zM893.2 766.9h29v10.3h-29zM923.1 766.9h29v10.3h-29z" fill="#6e7681"/></g>
 <text x="895.2" y="742.7" class="l">AI.NavMes…</text>
 <rect x="952.9" y="652.8" width="45.9" height="38.8" fill="#0d1117"/>
-<g><title>AI.NavMeshObstacle: 0 of 11 checked, class</title><path d="M953.9 653.8h10.4v11.8h-10.4zM965.1 653.8h10.4v11.8h-10.4zM976.4 653.8h10.4v11.8h-10.4zM987.6 653.8h10.4v11.8h-10.4zM953.9 666.4h10.4v11.8h-10.4zM965.1 666.4h10.4v11.8h-10.4zM976.4 666.4h10.4v11.8h-10.4zM987.6 666.4h10.4v11.8h-10.4zM953.9 678.9h14.2v11.8h-14.2zM968.9 678.9h14.2v11.8h-14.2zM983.8 678.9h14.2v11.8h-14.2z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshObstacle: 4 of 11 checked, class</title><path d="M953.9 653.8h10.4v11.8h-10.4zM965.1 653.8h10.4v11.8h-10.4zM976.4 653.8h10.4v11.8h-10.4zM987.6 653.8h10.4v11.8h-10.4z" fill="#2ea043"/><path d="M953.9 666.4h10.4v11.8h-10.4zM965.1 666.4h10.4v11.8h-10.4zM976.4 666.4h10.4v11.8h-10.4zM987.6 666.4h10.4v11.8h-10.4zM953.9 678.9h14.2v11.8h-14.2z" fill="#d29922"/><path d="M968.9 678.9h14.2v11.8h-14.2zM983.8 678.9h14.2v11.8h-14.2z" fill="#6e7681"/></g>
 <text x="955.9" y="662.8" class="l">AI.Nav…</text>
 <rect x="998.8" y="652.8" width="33.4" height="38.8" fill="#0d1117"/>
-<g><title>AI.NavMeshBuildMarkup: 0 of 8 checked, struct</title><path d="M999.8 653.8h10v11.8h-10zM1010.6 653.8h10v11.8h-10zM1021.4 653.8h10v11.8h-10zM999.8 666.4h10v11.8h-10zM1010.6 666.4h10v11.8h-10zM1021.4 666.4h10v11.8h-10zM999.8 678.9h15.4v11.8h-15.4zM1016 678.9h15.4v11.8h-15.4z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshBuildMarkup: 0 of 8 checked, struct</title><path d="M999.8 653.8h10v11.8h-10zM1010.6 653.8h10v11.8h-10zM1021.4 653.8h10v11.8h-10zM999.8 666.4h10v11.8h-10zM1010.6 666.4h10v11.8h-10zM1021.4 666.4h10v11.8h-10zM999.8 678.9h15.4v11.8h-15.4zM1016 678.9h15.4v11.8h-15.4z" fill="#d29922"/></g>
 <text x="1001.8" y="662.8" class="l">AI.N…</text>
 <rect x="1032.2" y="652.8" width="29.2" height="38.8" fill="#0d1117"/>
-<g><title>AI.NavMeshBuildSource: 0 of 7 checked, struct</title><path d="M1033.2 653.8h13.3v8.6h-13.3zM1047.3 653.8h13.3v8.6h-13.3zM1033.2 663.2h13.3v8.6h-13.3zM1047.3 663.2h13.3v8.6h-13.3zM1033.2 672.7h13.3v8.6h-13.3zM1047.3 672.7h13.3v8.6h-13.3zM1033.2 682.1h27.4v8.6h-27.4z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshBuildSource: 6 of 7 checked, struct</title><path d="M1033.2 653.8h13.3v8.6h-13.3zM1047.3 653.8h13.3v8.6h-13.3zM1033.2 663.2h13.3v8.6h-13.3zM1047.3 663.2h13.3v8.6h-13.3zM1033.2 672.7h13.3v8.6h-13.3zM1047.3 672.7h13.3v8.6h-13.3z" fill="#2ea043"/><path d="M1033.2 682.1h27.4v8.6h-27.4z" fill="#6e7681"/></g>
 <text x="1035.2" y="662.8" class="l">AI.…</text>
 <rect x="952.9" y="691.5" width="33.7" height="33.6" fill="#0d1117"/>
-<g><title>AI.NavMeshLinkData: 0 of 7 checked, struct</title><path d="M953.9 692.5h10.1v10.1h-10.1zM964.8 692.5h10.1v10.1h-10.1zM975.7 692.5h10.1v10.1h-10.1zM953.9 703.4h10.1v10.1h-10.1zM964.8 703.4h10.1v10.1h-10.1zM975.7 703.4h10.1v10.1h-10.1zM953.9 714.3h31.9v10.1h-31.9z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshLinkData: 3 of 7 checked, struct</title><path d="M953.9 692.5h10.1v10.1h-10.1zM964.8 692.5h10.1v10.1h-10.1zM975.7 692.5h10.1v10.1h-10.1z" fill="#2ea043"/><path d="M953.9 703.4h10.1v10.1h-10.1zM964.8 703.4h10.1v10.1h-10.1zM975.7 703.4h10.1v10.1h-10.1zM953.9 714.3h31.9v10.1h-31.9z" fill="#d29922"/></g>
 <text x="955.9" y="701.5" class="l">AI.N…</text>
 <rect x="952.9" y="725.2" width="33.7" height="28.8" fill="#0d1117"/>
 <g><title>AI.OffMeshLinkData: 0 of 6 checked, struct</title><path d="M953.9 726.2h10.1v13.1h-10.1zM964.8 726.2h10.1v13.1h-10.1zM975.7 726.2h10.1v13.1h-10.1zM953.9 740.1h10.1v13.1h-10.1zM964.8 740.1h10.1v13.1h-10.1zM975.7 740.1h10.1v13.1h-10.1z" fill="#6e7681"/></g>
 <text x="955.9" y="735.2" class="l">AI.O…</text>
 <rect x="952.9" y="754" width="33.7" height="24" fill="#0d1117"/>
-<g><title>AI.NavMeshBuilder: 0 of 5 checked, class</title><path d="M953.9 755h10.1v10.7h-10.1zM964.8 755h10.1v10.7h-10.1zM975.7 755h10.1v10.7h-10.1zM953.9 766.5h15.5v10.7h-15.5zM970.2 766.5h15.5v10.7h-15.5z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshBuilder: 3 of 5 checked, class</title><path d="M953.9 755h10.1v10.7h-10.1zM964.8 755h10.1v10.7h-10.1zM975.7 755h10.1v10.7h-10.1z" fill="#2ea043"/><path d="M953.9 766.5h15.5v10.7h-15.5zM970.2 766.5h15.5v10.7h-15.5z" fill="#6e7681"/></g>
 <text x="955.9" y="764" class="l">AI.N…</text>
 <rect x="986.6" y="691.5" width="26.7" height="30.3" fill="#0d1117"/>
-<g><title>AI.NavMeshHit: 0 of 5 checked, struct</title><path d="M987.6 692.5h12.1v9h-12.1zM1000.4 692.5h12.1v9h-12.1zM987.6 702.3h12.1v9h-12.1zM1000.4 702.3h12.1v9h-12.1zM987.6 712h24.9v9h-24.9z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshHit: 2 of 5 checked, struct</title><path d="M987.6 692.5h12.1v9h-12.1zM1000.4 692.5h12.1v9h-12.1z" fill="#2ea043"/><path d="M987.6 702.3h12.1v9h-12.1zM1000.4 702.3h12.1v9h-12.1zM987.6 712h24.9v9h-24.9z" fill="#d29922"/></g>
 <text x="989.6" y="701.5" class="l">AI.…</text>
 <rect x="1013.3" y="691.5" width="26.7" height="30.3" fill="#0d1117"/>
-<g><title>AI.NavMeshPath: 0 of 5 checked, class</title><path d="M1014.3 692.5h12.1v9h-12.1zM1027.1 692.5h12.1v9h-12.1zM1014.3 702.3h12.1v9h-12.1zM1027.1 702.3h12.1v9h-12.1zM1014.3 712h24.9v9h-24.9z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshPath: 5 of 5 checked, class</title><path d="M1014.3 692.5h12.1v9h-12.1zM1027.1 692.5h12.1v9h-12.1zM1014.3 702.3h12.1v9h-12.1zM1027.1 702.3h12.1v9h-12.1zM1014.3 712h24.9v9h-24.9z" fill="#2ea043"/></g>
 <text x="1016.3" y="701.5" class="l">AI.…</text>
 <rect x="1040" y="691.5" width="21.4" height="30.3" fill="#0d1117"/>
-<g><title>AI.NavMeshData: 0 of 4 checked, class</title><path d="M1041 692.5h9.4v13.8h-9.4zM1051.2 692.5h9.4v13.8h-9.4zM1041 707.2h9.4v13.8h-9.4zM1051.2 707.2h9.4v13.8h-9.4z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshData: 1 of 4 checked, class</title><path d="M1041 692.5h9.4v13.8h-9.4z" fill="#2ea043"/><path d="M1051.2 692.5h9.4v13.8h-9.4z" fill="#d29922"/><path d="M1041 707.2h9.4v13.8h-9.4zM1051.2 707.2h9.4v13.8h-9.4z" fill="#6e7681"/></g>
 <text x="1043" y="701.5" class="l">AI…</text>
 <rect x="986.6" y="721.8" width="20.1" height="32.1" fill="#0d1117"/>
-<g><title>AI.NavMeshQueryFilter: 0 of 4 checked, struct</title><path d="M987.6 722.8h8.8v14.8h-8.8zM997.1 722.8h8.8v14.8h-8.8zM987.6 738.4h8.8v14.8h-8.8zM997.1 738.4h8.8v14.8h-8.8z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshQueryFilter: 3 of 4 checked, struct</title><path d="M987.6 722.8h8.8v14.8h-8.8zM997.1 722.8h8.8v14.8h-8.8zM987.6 738.4h8.8v14.8h-8.8z" fill="#2ea043"/><path d="M997.1 738.4h8.8v14.8h-8.8z" fill="#d29922"/></g>
 <rect x="986.6" y="753.9" width="20.1" height="24.1" fill="#0d1117"/>
-<g><title>AI.NavMeshDataInstance: 0 of 3 checked, struct</title><path d="M987.6 754.9h8.8v10.7h-8.8zM997.1 754.9h8.8v10.7h-8.8zM987.6 766.5h18.3v10.7h-18.3z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshDataInstance: 3 of 3 checked, struct</title><path d="M987.6 754.9h8.8v10.7h-8.8zM997.1 754.9h8.8v10.7h-8.8zM987.6 766.5h18.3v10.7h-18.3z" fill="#2ea043"/></g>
 <rect x="1006.7" y="721.8" width="23.4" height="20.7" fill="#0d1117"/>
-<g><title>AI.NavMeshTriangulation: 0 of 3 checked, struct</title><path d="M1007.7 722.8h10.4v9.1h-10.4zM1018.9 722.8h10.4v9.1h-10.4zM1007.7 732.7h21.6v9.1h-21.6z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshTriangulation: 3 of 3 checked, struct</title><path d="M1007.7 722.8h10.4v9.1h-10.4zM1018.9 722.8h10.4v9.1h-10.4zM1007.7 732.7h21.6v9.1h-21.6z" fill="#2ea043"/></g>
 <text x="1009.7" y="731.8" class="l">AI…</text>
 <rect x="1030.1" y="721.8" width="15.6" height="20.7" fill="#0d1117"/>
 <g><title>AI.NavMeshBuildDebugFlags: 0 of 1 checked, enum</title><path d="M1031.1 722.8h13.8v18.9h-13.8z" fill="#6e7681"/></g>
 <rect x="1045.7" y="721.8" width="15.6" height="20.7" fill="#0d1117"/>
 <g><title>AI.NavMeshBuildDebugSettings: 0 of 1 checked, struct</title><path d="M1046.7 722.8h13.8v18.9h-13.8z" fill="#6e7681"/></g>
 <rect x="1006.7" y="742.5" width="18.2" height="17.7" fill="#0d1117"/>
-<g><title>AI.NavMeshBuildSourceShape: 0 of 1 checked, enum</title><path d="M1007.7 743.5h16.4v15.9h-16.4z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshBuildSourceShape: 0 of 1 checked, enum</title><path d="M1007.7 743.5h16.4v15.9h-16.4z" fill="#d29922"/></g>
 <rect x="1006.7" y="760.3" width="18.2" height="17.7" fill="#0d1117"/>
-<g><title>AI.NavMeshCollectGeometry: 0 of 1 checked, enum</title><path d="M1007.7 761.3h16.4v15.9h-16.4z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshCollectGeometry: 0 of 1 checked, enum</title><path d="M1007.7 761.3h16.4v15.9h-16.4z" fill="#d29922"/></g>
 <rect x="1024.9" y="742.5" width="18.2" height="17.7" fill="#0d1117"/>
-<g><title>AI.NavMeshObstacleShape: 0 of 1 checked, enum</title><path d="M1025.9 743.5h16.4v15.9h-16.4z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshObstacleShape: 0 of 1 checked, enum</title><path d="M1025.9 743.5h16.4v15.9h-16.4z" fill="#d29922"/></g>
 <rect x="1024.9" y="760.3" width="18.2" height="17.7" fill="#0d1117"/>
-<g><title>AI.NavMeshPathStatus: 0 of 1 checked, enum</title><path d="M1025.9 761.3h16.4v15.9h-16.4z" fill="#6e7681"/></g>
+<g><title>AI.NavMeshPathStatus: 0 of 1 checked, enum</title><path d="M1025.9 761.3h16.4v15.9h-16.4z" fill="#d29922"/></g>
 <rect x="1043.1" y="742.5" width="18.2" height="17.7" fill="#0d1117"/>
-<g><title>AI.ObstacleAvoidanceType: 0 of 1 checked, enum</title><path d="M1044.1 743.5h16.4v15.9h-16.4z" fill="#6e7681"/></g>
+<g><title>AI.ObstacleAvoidanceType: 0 of 1 checked, enum</title><path d="M1044.1 743.5h16.4v15.9h-16.4z" fill="#d29922"/></g>
 <rect x="1043.1" y="760.3" width="18.2" height="17.7" fill="#0d1117"/>
 <g><title>AI.OffMeshLinkType: 0 of 1 checked, enum</title><path d="M1044.1 761.3h16.4v15.9h-16.4z" fill="#6e7681"/></g>
 <text x="1066.4" y="501.8" class="a">Lights and shadows…</text>

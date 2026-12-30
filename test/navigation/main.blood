@@ -1,0 +1,282 @@
+namespace navigation
+pub fn root() {}
+fn box(y:f32,w:f32,h:f32,d:f32) -> UnityEngine.AI.NavMeshBuildSource {
+    UnityEngine.AI.NavMeshBuildSource { shape:UnityEngine.AI.NavMeshBuildSourceShape.Box,size:Vector3.new(w,h,d),transform:Matrix4x4.Translate(Vector3.new(0,y,0)) }
+}
+@export("level")
+pub fn level(i:i32) -> u64 {
+    UnityEngine.AI.NavMesh.RemoveAllNavMeshData()
+    let sources:Vec<UnityEngine.AI.NavMeshBuildSource> = [box(-0.5f32,32.0f32,1.0f32,44.0f32)]
+    if i>0 { sources.push(box(1.5f32,2.0f32,3.0f32,if i==4 {44.0f32} else {i.to_f32()*4.0f32})) }
+    let data=UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(UnityEngine.AI.NavMesh.GetSettingsByIndex(0),sources,Bounds.new(Vector3.zero,Vector3.new(36,10,48)),Vector3.zero,Quaternion.identity)
+    let instance=UnityEngine.AI.NavMesh.AddNavMeshData(data)
+    instance.id
+}
+@export("valid")
+pub fn valid(id:u64,remove:bool) -> bool {
+    let instance=UnityEngine.AI.NavMeshDataInstance { id }
+    if remove { instance.Remove() }
+    instance.valid
+}
+@export("path")
+pub fn path(mut out:[f32]) -> i32 {
+    let p=UnityEngine.AI.NavMeshPath.new()
+    let a=Vector3.new(-12,0,0)
+    let b=Vector3.new(12,0,0)
+    let ok=UnityEngine.AI.NavMesh.CalculatePath(a,b,UnityEngine.AI.NavMesh.AllAreas,p)
+    let v=p.corners
+    out[0]=0.0f32
+    for i:u64 in 1..v.len() { out[0]+=Vector3.Distance(v[i-1],v[i]) }
+    if !ok { return 2 }
+    if p.status==UnityEngine.AI.NavMeshPathStatus.PathPartial {1} else {0}
+}
+@export("start")
+pub fn start(n:i32) {
+    if n==0 {
+        let obstacle=GameObject.new().AddComponent<UnityEngine.AI.NavMeshObstacle>()
+        obstacle.shape=UnityEngine.AI.NavMeshObstacleShape.Box
+        obstacle.size=Vector3.new(2,4,8)
+        obstacle.carveOnlyStationary=false
+        obstacle.carving=true
+        return
+    }
+    if n<0 {
+        Object.DestroyImmediate(UnityEngine.componentAt(107,0).gameObject)
+        return
+    }
+    for i:i32 in 0..n {
+        let go=GameObject.new()
+        let z=(i%20*2-19).to_f32()
+        let x=(i/20).to_f32()*1.1f32-12.0f32
+        go.transform.position=Vector3.new(x,0,z)
+        let agent=go.AddComponent<UnityEngine.AI.NavMeshAgent>()
+        agent.speed=4.0f32
+        agent.acceleration=10.0f32
+        assert agent.SetDestination(Vector3.new(12,0,z))
+    }
+}
+struct Game { player:UnityEngine.Player,time:f64=0.0,commands:Vec<u32> = Vec.filled(65536,0u32) }
+@export("game")
+pub fn game() -> u64 { std.web.Ref.new(Game { player:UnityEngine.Player.new(640.0,360.0) }).id() }
+@export("tick")
+pub fn tick(id:u64,mut out:[f32]) {
+    std.web.Ref.from_id<Game>(id).edit { g =>
+        g.time+=1000.0/60.0
+        g.player.frame(g.time)
+        let _=g.player.flush(mut g.commands.view_of_mut())
+    }
+    for i:u64 in 0..UnityEngine.componentCount(106) {
+        let p=UnityEngine.componentAt(106,i).transform.position
+        out[3*i]=p.x
+        out[3*i+1]=p.y
+        out[3*i+2]=p.z
+    }
+}
+fn bit(v:bool) -> f32 { if v {1.0f32} else {0.0f32} }
+@export("queries")
+pub fn queries(mut out:[f32]) {
+    let a=Vector3.new(-12,0,0)
+    let b=Vector3.new(12,0,0)
+    let filter=UnityEngine.AI.NavMeshQueryFilter { areaMask:UnityEngine.AI.NavMesh.AllAreas,agentTypeID:0 }
+    let route=UnityEngine.AI.NavMeshPath.new()
+    let copied:Vec<Vector3> = Vec.filled(8,Vector3.zero)
+    out[0]=UnityEngine.AI.NavMesh.AllAreas.to_f32()
+    out[1]=bit(UnityEngine.AI.NavMesh.CalculatePath(a,b,filter,route))
+    out[2]=route.GetCornersNonAlloc(mut copied).to_f32()
+    route.ClearCorners()
+    out[3]=route.corners.len().to_f32()
+    let hit=UnityEngine.AI.NavMeshHit {}
+    out[4]=bit(UnityEngine.AI.NavMesh.SamplePosition(a,mut hit,2.0f32,filter))
+    out[5]=hit.mask.to_f32()
+    out[6]=bit(hit.hit)
+    out[7]=bit(UnityEngine.AI.NavMesh.Raycast(a,b,mut hit,filter))
+    out[8]=bit(UnityEngine.AI.NavMesh.FindClosestEdge(a,mut hit,filter))
+    out[9]=bit(UnityEngine.AI.NavMesh.SamplePosition(a,mut hit,2.0f32,0))
+    out[10]=bit(UnityEngine.AI.NavMesh.Raycast(a,Vector3.new(24,0,0),mut hit,-1))
+}
+@export("navLink")
+pub fn navLink(i:i32,id:u64,mut out:[f32]) -> u64 {
+    if i==0 {
+        let h=UnityEngine.AI.NavMesh.AddLink(UnityEngine.AI.NavMeshLinkData { startPosition:Vector3.new(-3,0,0),endPosition:Vector3.new(3,0,0),area:2,bidirectional:true,costModifier:-1.0f32,width:0.0f32,agentTypeID:0 })
+        let owner=GameObject.new()
+        UnityEngine.AI.NavMesh.SetLinkOwner(h,owner)
+        out[0]=bit(UnityEngine.AI.NavMesh.IsLinkActive(h))
+        out[1]=bit(UnityEngine.AI.NavMesh.GetLinkOwner(h).id==owner.id)
+        out[2]=bit(UnityEngine.AI.NavMesh.IsLinkOccupied(h))
+        return h.id
+    }
+    let h=UnityEngine.AI.NavMeshLinkInstance { id }
+    if i==1 { UnityEngine.AI.NavMesh.SetLinkActive(h,false) } else { UnityEngine.AI.NavMesh.RemoveLink(h) }
+    if UnityEngine.AI.NavMesh.IsLinkValid(h) { 1 } else { 0 }
+}
+@export("floorCase")
+pub fn floorCase() -> i32 {
+    UnityEngine.AI.NavMesh.RemoveAllNavMeshData()
+    let floor=GameObject.new().AddComponent<BoxCollider>()
+    floor.center=Vector3.new(0,-0.5f32,0)
+    floor.size=Vector3.new(32,1,44)
+    let bounds=Bounds.new(Vector3.zero,Vector3.new(36,10,48))
+    let sources:Vec<UnityEngine.AI.NavMeshBuildSource> = []
+    let markups:Vec<UnityEngine.AI.NavMeshBuildMarkup> = []
+    UnityEngine.AI.NavMeshBuilder.CollectSources(bounds,-1,UnityEngine.AI.NavMeshCollectGeometry.PhysicsColliders,0,markups,mut sources)
+    assert sources[0].component.id==floor.id
+    let data=UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(UnityEngine.AI.NavMesh.GetSettingsByIndex(0),sources,bounds,Vector3.zero,Quaternion.identity)
+    let h=UnityEngine.AI.NavMesh.AddNavMeshData(data)
+    assert h.valid
+    sources.len().to_i32()
+}
+@export("probe")
+pub fn probe(stage:i32,mut out:[f32]) {
+    let end=Vector3.new(12,0,0)
+    if stage==0 {
+        let a=GameObject.new().AddComponent<UnityEngine.AI.NavMeshAgent>()
+        let ok=a.Warp(Vector3.new(-12,0,0))
+        a.speed=4.0f32
+        a.acceleration=10.0f32
+        a.isStopped=true
+        out[0]=bit(ok)
+        out[1]=bit(a.SetDestination(end))
+        return
+    }
+    let c=UnityEngine.componentAt(106,0)
+    let a=UnityEngine.AI.NavMeshAgent { id:c.id }
+    if stage==1 {
+        let hit=UnityEngine.AI.NavMeshHit {}
+        let route=UnityEngine.AI.NavMeshPath.new()
+        out[0]=bit(a.isOnNavMesh)
+        out[1]=bit(a.hasPath)
+        out[2]=bit(Mathf.Abs(c.transform.position.x+12.0f32)<0.01f32)
+        out[3]=bit(a.CalculatePath(end,route))
+        out[4]=bit(a.FindClosestEdge(mut hit))
+        out[5]=bit(a.Raycast(end,mut hit))
+        a.isStopped=false
+        a.updatePosition=false
+        a.updateRotation=false
+    } else if stage==2 {
+        out[0]=bit(a.nextPosition.x> -11.0f32)
+        out[1]=bit(c.transform.position.x< -11.9f32)
+        out[2]=bit(a.velocity.x>0.0f32)
+        out[3]=bit(a.desiredVelocity.x>0.0f32)
+        out[4]=bit(c.transform.forward.z>0.99f32)
+        a.updatePosition=true
+        a.updateRotation=true
+    } else if stage==3 {
+        out[0]=bit(c.transform.position.x> -10.0f32)
+        out[1]=bit(c.transform.forward.x>0.9f32)
+        out[2]=bit(a.remainingDistance<23.0f32)
+        out[3]=bit(a.destination.x>11.0f32)
+        out[4]=bit(a.pathPending)
+        out[6]=bit(a.path.status==UnityEngine.AI.NavMeshPathStatus.PathComplete)
+        out[7]=bit(a.pathStatus==UnityEngine.AI.NavMeshPathStatus.PathComplete)
+        out[8]=bit(a.steeringTarget.x>11.0f32)
+        out[9]=bit(a.pathEndPosition.x>11.0f32)
+        out[10]=bit(a.isOnOffMeshLink)
+        a.ResetPath()
+        out[5]=bit(a.hasPath)
+        a.Move(Vector3.forward)
+    } else if stage==4 {
+        out[0]=bit(c.transform.position.z>0.8f32)
+        let _=a.Warp(Vector3.new(-12,0,0))
+        a.stoppingDistance=2.0f32
+        let route=UnityEngine.AI.NavMeshPath.new()
+        let _=a.CalculatePath(Vector3.new(-6,0,0),route)
+        out[1]=bit(a.SetPath(route))
+    } else {
+        out[0]=bit(Mathf.Abs(c.transform.position.x+8.0f32)<0.35f32)
+        out[1]=c.transform.position.x
+        Object.DestroyImmediate(c.gameObject)
+    }
+}
+@export("settings")
+pub fn settings(mut out:[f32]) {
+    let s=UnityEngine.AI.NavMesh.GetSettingsByID(0)
+    out[0]=UnityEngine.AI.NavMesh.GetSettingsCount().to_f32()
+    out[1]=s.agentTypeID.to_f32()
+    out[2]=s.agentRadius
+    out[3]=s.agentHeight
+    out[4]=s.agentSlope
+    out[5]=s.agentClimb
+    out[6]=bit(UnityEngine.AI.NavMesh.GetSettingsNameFromID(s.agentTypeID)=="Humanoid")
+    out[7]=UnityEngine.AI.NavMesh.GetAreaFromName("Walkable").to_f32()
+    out[8]=UnityEngine.AI.NavMesh.GetAreaFromName("Not Walkable").to_f32()
+    out[9]=UnityEngine.AI.NavMesh.GetAreaFromName("Jump").to_f32()
+    out[10]=UnityEngine.AI.NavMesh.GetAreaFromName("unknown").to_f32()
+    let tri=UnityEngine.AI.NavMesh.CalculateTriangulation()
+    out[11]=bit(tri.indices.len()>0)
+    out[12]=bit(tri.areas.len()*3==tri.indices.len())
+    out[13]=1.0f32
+    out[14]=1.0f32
+    for i in tri.indices { if i<0 || i.to_u64()>=tri.vertices.len() { out[13]=0.0f32 } }
+    for area in tri.areas { if area!=0 { out[14]=0.0f32 } }
+}
+@export("meshCase")
+pub fn meshCase(mut out:[f32]) {
+    UnityEngine.AI.NavMesh.RemoveAllNavMeshData()
+    let mesh=Mesh.new()
+    mesh.vertices=[Vector3.new(-16,0,-6),Vector3.new(-16,0,6),Vector3.new(16,0,6),Vector3.new(16,0,-6)]
+    mesh.triangles=[0i32,1,2,0,2,3]
+    let geometry:Vec<UnityEngine.AI.NavMeshBuildSource> = [UnityEngine.AI.NavMeshBuildSource { shape:UnityEngine.AI.NavMeshBuildSourceShape.Mesh,sourceObject:UnityEngine.Object { id:mesh.id },transform:Matrix4x4.identity,area:2 }]
+    let data=UnityEngine.AI.NavMeshData.new(0)
+    let settings=UnityEngine.AI.NavMesh.GetSettingsByIndex(0)
+    out[0]=bit(UnityEngine.AI.NavMeshBuilder.UpdateNavMeshData(data,settings,geometry,Bounds.new(Vector3.zero,Vector3.new(36,10,48))))
+    let h=UnityEngine.AI.NavMesh.AddNavMeshData(data,Vector3.zero,Quaternion.identity)
+    out[1]=bit(h.valid)
+    let hit=UnityEngine.AI.NavMeshHit {}
+    out[2]=bit(UnityEngine.AI.NavMesh.SamplePosition(Vector3.zero,mut hit,1.0f32,4))
+    out[3]=hit.mask.to_f32()
+    out[4]=bit(UnityEngine.AI.NavMesh.SamplePosition(Vector3.zero,mut hit,1.0f32,1))
+    let updated=out[0]
+    let result=path(mut out)
+    out[5]=out[0]
+    out[6]=result.to_f32()
+    out[0]=updated
+    UnityEngine.AI.NavMesh.RemoveNavMeshData(h)
+    out[7]=bit(UnityEngine.AI.NavMesh.SamplePosition(Vector3.zero,mut hit,1.0f32,-1))
+    let a=Vector3.new(-20,0,0)
+    let b=Vector3.new(20,0,0)
+    let left=UnityEngine.AI.NavMesh.AddNavMeshData(data,a,Quaternion.identity)
+    let right=UnityEngine.AI.NavMesh.AddNavMeshData(data,b,Quaternion.identity)
+    let owner=GameObject.new()
+    left.owner=owner
+    out[8]=bit(left.valid)
+    out[9]=bit(right.valid)
+    out[10]=bit(left.owner.id==owner.id)
+    out[11]=bit(UnityEngine.AI.NavMesh.SamplePosition(a,mut hit,1.0f32,-1))
+    out[12]=bit(UnityEngine.AI.NavMesh.SamplePosition(b,mut hit,1.0f32,-1))
+    left.Remove()
+    out[13]=bit(left.valid)
+    out[14]=bit(right.valid)
+    out[15]=bit(UnityEngine.AI.NavMesh.SamplePosition(a,mut hit,1.0f32,-1))
+    out[16]=bit(UnityEngine.AI.NavMesh.SamplePosition(b,mut hit,1.0f32,-1))
+    UnityEngine.AI.NavMesh.RemoveAllNavMeshData()
+    out[17]=bit(UnityEngine.AI.NavMesh.SamplePosition(b,mut hit,1.0f32,-1))
+}
+@export("cost")
+pub fn cost(mut out:[f32]) {
+    let link=UnityEngine.AI.NavMeshLinkData { startPosition:Vector3.new(-3,0,0),endPosition:Vector3.new(3,0,0),area:0,bidirectional:true,costModifier:-1.0f32 }
+    let h=UnityEngine.AI.NavMesh.AddLink(link,Vector3.new(0,0,6),Quaternion.identity)
+    let old=UnityEngine.AI.NavMesh.GetAreaCost(2)
+    UnityEngine.AI.NavMesh.SetAreaCost(2,50.0f32)
+    out[1]=path(mut out).to_f32()
+    UnityEngine.AI.NavMesh.SetAreaCost(2,old)
+    let filter=UnityEngine.AI.NavMeshQueryFilter { areaMask:-1,agentTypeID:0 }
+    filter.SetAreaCost(2,50.0f32)
+    let detour=UnityEngine.AI.NavMeshPath.new()
+    let _=UnityEngine.AI.NavMesh.CalculatePath(Vector3.new(-12,0,0),Vector3.new(12,0,0),filter,detour)
+    out[2]=filter.GetAreaCost(2)
+    out[3]=0.0f32
+    for corner in detour.corners { if corner.z>4.0f32 { out[3]=1.0f32 } }
+    let walker=GameObject.new()
+    walker.transform.position=Vector3.new(-12,0,0)
+    let agent=walker.AddComponent<UnityEngine.AI.NavMeshAgent>()
+    agent.SetAreaCost(2,50.0f32)
+    let _=agent.CalculatePath(Vector3.new(12,0,0),detour)
+    out[4]=agent.GetAreaCost(2)
+    out[5]=0.0f32
+    for corner in detour.corners { if corner.z>4.0f32 { out[5]=1.0f32 } }
+    UnityEngine.AI.NavMesh.RemoveLink(h)
+    agent.areaMask=1
+    let _=agent.CalculatePath(Vector3.new(12,0,0),detour)
+    out[6]=bit(detour.status==UnityEngine.AI.NavMeshPathStatus.PathPartial)
+    Object.DestroyImmediate(walker)
+}

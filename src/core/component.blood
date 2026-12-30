@@ -63,6 +63,7 @@ fn world() -> std.web.Ref<World> {
         std.web.store<u64>(header+8,0)
         setStateRoot(3,header)
         physicsRegister()
+        AI.navRegister()
     }
     std.web.Ref.from_id<World>(std.web.load<u64>(stateRoot(3)))
 }
@@ -175,6 +176,7 @@ pub fn GameObject.AddComponent(g:GameObject,componentType:u64) -> Component {
     if componentType==87 { std.web.store<RenderBinding>(componentData(part),RenderBinding { shared:Material {} }) }
     physicsAttach(part,componentType)
     if componentType==74 { let _=g.AddComponent(76) }
+    if componentType==106 || componentType==107 { AI.navAttach(part,componentType) }
     if componentType==67 { Light { id:part.id }.Reset() }
     if componentType==82 { lightProbeAdded(part.id) }
     if componentType==36 { std.web.store<RenderCamera>(componentData(part),RenderCamera {}) }

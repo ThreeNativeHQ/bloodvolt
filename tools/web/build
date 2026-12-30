@@ -16,5 +16,6 @@ sed -i 's/canvas { display: block;/canvas { background: black; display: block;/'
 if [ -d "$1/assets" ]; then cp -R "$1/assets/." dist/assets/; fi
 cp "$host/assets/index.js" dist/assets/
 cp "$root/.tools/threeblood/src/core/LICENSE-three" dist/
+cp "$root/tools/recast/LICENSE-Recast" dist/
 cp "$root/tools/box3d/LICENSE-Box3D" dist/
 cp "$root"/tools/codecs/LICENSE-* dist/

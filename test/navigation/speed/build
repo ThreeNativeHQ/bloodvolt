@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+if [ -z "${DISPLAY:-}" ]; then exec xvfb-run -a sh "$0" "$@"; fi
+project=$1
+mkdir -p "$project/Assets" "$project/Packages" "$project/ProjectSettings"
+cp test/navigation/speed/CrowdSpeed.cs "$project/Assets/"
+cp tools/oracle/project/manifest.json "$project/Packages/"
+echo 'm_EditorVersion: 6000.7.0f1' > "$project/ProjectSettings/ProjectVersion.txt"
+"${UNITY:-$HOME/Unity/Hub/Editor/6000.7.0f1/Editor}/Unity" -batchmode -nographics -quit -projectPath "$project" -logFile "$project/build.log" -executeMethod CrowdSpeed.Build || {
+    tail -50 "$project/build.log" >&2
+    exit 1
+}

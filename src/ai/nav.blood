@@ -1,0 +1,327 @@
+namespace UnityEngine
+pub fn navMeshSource(id:u64) -> Mesh { Mesh { id } }
+
+namespace UnityEngine.AI
+
+@derive(Copy,Eq) pub enum NavMeshPathStatus { PathComplete, PathPartial, PathInvalid }
+@derive(Copy,Eq) pub enum NavMeshBuildSourceShape { Mesh, Terrain, Box, Sphere, Capsule, ModifierBox }
+@derive(Copy) pub struct NavMeshBuildSource {
+    shape:NavMeshBuildSourceShape = .Mesh
+    size:UnityEngine.Vector3 = UnityEngine.Vector3 {}
+    transform:UnityEngine.Matrix4x4 = UnityEngine.Matrix4x4 {}
+    area:i32=0
+    component:UnityEngine.Component = UnityEngine.Component { id:0 }
+    sourceObject:UnityEngine.Object = UnityEngine.Object { id:0 }
+}
+@derive(Copy) pub struct NavMeshBuildSettings {
+    agentTypeID:i32=0
+    agentHeight:f32=2.0f32
+    agentRadius:f32=0.5f32
+    agentClimb:f32=0.75f32
+    agentSlope:f32=45.0f32
+    overrideVoxelSize:bool=false
+    voxelSize:f32=0.16666667f32
+    overrideTileSize:bool=false
+    tileSize:i32=256
+}
+@derive(Copy) pub struct NavMeshData { id:u64=0 }
+@derive(Copy) pub struct NavMeshDataInstance { id:u64=0 }
+@derive(Copy) pub struct NavMesh {}
+@derive(Copy) pub struct NavMeshBuilder {}
+@derive(Copy) pub struct NavMeshQueryFilter {
+    areaMask:i32=0
+    agentTypeID:i32=0
+    costs:[f32;32]=[1.0;32]
+}
+pub fn NavMeshQueryFilter.GetAreaCost(f:NavMeshQueryFilter,areaIndex:i32) -> f32 { f.costs[areaIndex.to_u64()] }
+pub fn NavMeshQueryFilter.SetAreaCost(mut f:NavMeshQueryFilter,areaIndex:i32,cost:f32) { f.costs[areaIndex.to_u64()]=cost }
+@derive(Copy) struct SurfaceInstance {
+    data:NavMeshData
+    position:UnityEngine.Vector3
+    rotation:UnityEngine.Quaternion
+    owner:UnityEngine.Object=UnityEngine.Object {}
+}
+struct NavState {
+    links:Vec<NavLink> = []
+    instances:Vec<SurfaceInstance> = []
+    active:u64=0
+    scratch:u64=0
+    filter:NavMeshQueryFilter=NavMeshQueryFilter {}
+}
+pub fn NavMesh.GetAreaCost(areaIndex:i32) -> f32 { navState().edit { s => s.filter.GetAreaCost(areaIndex) } }
+pub fn NavMesh.SetAreaCost(areaIndex:i32,cost:f32) { navState().edit { s => s.filter.SetAreaCost(areaIndex,cost) } }
+fn navFilter(mask:i32) -> NavMeshQueryFilter {
+    let f=navState().edit { s => s.filter }
+    f.areaMask=mask
+    f
+}
+fn navState() -> std.web.Ref<NavState> {
+    if UnityEngine.stateRoot(17)==0 {
+        UnityEngine.setStateRoot(17,std.web.Ref.new(NavState { scratch:std.web.cells<f32>(3112) }).id())
+    }
+    std.web.Ref.from_id<NavState>(UnityEngine.stateRoot(17))
+}
+fn activeSurface() -> u64 { navState().edit { s => s.active } }
+fn navScratch() -> u64 { navState().edit { s => s.scratch } }
+pub const NavMesh.AllAreas:i32 = -1
+pub fn NavMesh.GetSettingsByIndex(index:i32) -> NavMeshBuildSettings {
+    NavMeshBuildSettings { agentTypeID:if index==0 {0} else {-1} }
+}
+struct NavGeometry {
+    vertices:Vec<UnityEngine.Vector3> = []
+    indices:Vec<i32> = []
+    areas:Vec<i32> = []
+    params:Vec<f32> = []
+    position:UnityEngine.Vector3=UnityEngine.Vector3 {}
+    rotation:UnityEngine.Quaternion=UnityEngine.Quaternion.identity()
+    bounds:UnityEngine.Bounds=UnityEngine.Bounds {}
+    agentTypeID:i32=0
+}
+pub fn NavMeshData.new(agentTypeID:i32=0) -> NavMeshData { NavMeshData { id:std.web.Ref.new(NavGeometry { agentTypeID }).id() } }
+fn NavMeshData.geometry(d:NavMeshData) -> std.web.Ref<NavGeometry> { std.web.Ref.from_id<NavGeometry>(d.id) }
+pub fn NavMeshData.position(d:NavMeshData) -> UnityEngine.Vector3 { d.geometry().edit { g => g.position } }
+pub fn NavMeshData.rotation(d:NavMeshData) -> UnityEngine.Quaternion { d.geometry().edit { g => g.rotation } }
+pub fn NavMeshData.sourceBounds(d:NavMeshData) -> UnityEngine.Bounds { d.geometry().edit { g => g.bounds } }
+pub fn NavMeshBuilder.BuildNavMeshData(buildSettings:NavMeshBuildSettings,sources:Vec<NavMeshBuildSource>,localBounds:UnityEngine.Bounds,position:UnityEngine.Vector3,rotation:UnityEngine.Quaternion) -> NavMeshData {
+    let data=NavMeshData.new(buildSettings.agentTypeID)
+    data.geometry().edit { g => g.position=position; g.rotation=rotation }
+    if !NavMeshBuilder.UpdateNavMeshData(data,buildSettings,sources,localBounds) { return NavMeshData {} }
+    data
+}
+pub fn NavMeshBuilder.UpdateNavMeshData(data:NavMeshData,buildSettings:NavMeshBuildSettings,sources:Vec<NavMeshBuildSource>,localBounds:UnityEngine.Bounds) -> bool {
+    if data.id==0 { return false }
+    let ok=data.geometry().edit { g => navBake(mut g,buildSettings,sources,localBounds) }
+    if !ok { return false }
+    let active=navState().edit { s =>
+        let found=false
+        for item in s.instances { if item.data.id==data.id { found=true } }
+        found
+    }
+    !active || navRebuild()
+}
+fn navBake(mut g:NavGeometry,buildSettings:NavMeshBuildSettings,sources:Vec<NavMeshBuildSource>,localBounds:UnityEngine.Bounds) -> bool {
+    let vertices:Vec<UnityEngine.Vector3> = []
+    let indices:Vec<i32> = []
+    let areas:Vec<i32> = []
+    for source in sources {
+        let base=vertices.len().to_i32()
+        if source.area<0 || source.area>31 { return false }
+        if source.shape==.Box {
+            let v=UnityEngine.Vector3.op_Multiply(source.size,0.5f32)
+            for i:i32 in 0..8 {
+                let p=UnityEngine.Vector3.new(if (i&1)==0 {-v.x} else {v.x},if (i&2)==0 {-v.y} else {v.y},if (i&4)==0 {-v.z} else {v.z})
+                vertices.push(source.transform.MultiplyPoint3x4(p))
+            }
+            for j in [2i32,6,7,2,7,3,0,1,5,0,5,4,0,4,6,0,6,2,1,3,7,1,7,5,0,2,3,0,3,1,4,5,7,4,7,6] { indices.push(base+j) }
+        } else if source.shape==.Mesh && source.sourceObject.id!=0 {
+            let mesh=UnityEngine.navMeshSource(source.sourceObject.id)
+            for p in mesh.vertices() { vertices.push(source.transform.MultiplyPoint3x4(p)) }
+            for j in mesh.triangles() { indices.push(base+j) }
+        }
+        while areas.len()<indices.len()/3 { areas.push(source.area) }
+    }
+    if areas.len()==0 { return false }
+    let b=buildSettings
+    let cs=if b.overrideVoxelSize { b.voxelSize } else { b.agentRadius/3.0f32 }
+    // DetourTileCache stores the layer dimensions in bytes.
+    let tile=if b.overrideTileSize && b.tileSize<255 { b.tileSize } else { 255 }
+    if cs<=0.0f32 || b.agentHeight<=0.0f32 { return false }
+    let params:Vec<f32> = [cs,b.agentHeight,b.agentRadius,b.agentClimb,b.agentSlope,tile.to_f32()]
+    g=NavGeometry { vertices:move vertices,indices:move indices,areas:move areas,params:move params,position:g.position,rotation:g.rotation,bounds:localBounds,agentTypeID:b.agentTypeID }
+    true
+}
+fn navAppend(mut combined:NavGeometry,g:NavGeometry,item:SurfaceInstance) {
+    let matrix=UnityEngine.Matrix4x4.TRS(item.position,item.rotation,UnityEngine.Vector3.one())
+    let original=UnityEngine.Matrix4x4.TRS(g.position,g.rotation,UnityEngine.Vector3.one())
+    let offset=UnityEngine.Matrix4x4.op_Multiply(matrix,original.inverse())
+    let base=combined.vertices.len().to_i32()
+    if base==0 {
+        combined.params=g.params.clone()
+        combined.bounds=UnityEngine.Bounds.new(matrix.MultiplyPoint3x4(g.bounds.center),UnityEngine.Vector3 {})
+    }
+    for p in g.vertices { combined.vertices.push(offset.MultiplyPoint3x4(p)) }
+    for i in g.indices { combined.indices.push(base+i) }
+    for a in g.areas { combined.areas.push(a) }
+    for i:i32 in 0..8 {
+        let e=g.bounds.extents
+        let corner=UnityEngine.Vector3.new(if (i&1)==0 {-e.x} else {e.x},if (i&2)==0 {-e.y} else {e.y},if (i&4)==0 {-e.z} else {e.z})
+        combined.bounds.Encapsulate(matrix.MultiplyPoint3x4(UnityEngine.Vector3.op_Addition(g.bounds.center,corner)))
+    }
+}
+fn navBuild(g:NavGeometry) -> u64 {
+    let ptr=navScratch()
+    for i:u64 in 0..g.params.len() { std.web.store<f32>(ptr+24+i*4,g.params[i]) }
+    std.web.store<UnityEngine.Vector3>(ptr,g.bounds.min())
+    std.web.store<UnityEngine.Vector3>(ptr+12,g.bounds.max())
+    std.nav.build(ptr,std.web.address<UnityEngine.Vector3>(g.vertices.view_of()),g.vertices.len().to_i32(),std.web.address<i32>(g.indices.view_of()),g.areas.len().to_i32(),std.web.address<i32>(g.areas.view_of()))
+}
+fn navRebuild() -> bool {
+    let combined=NavGeometry {}
+    navState().edit { s =>
+        for item in s.instances {
+            if item.data.id!=0 { item.data.geometry().edit { g => navAppend(mut combined,g,item) } }
+        }
+    }
+    let next=if combined.areas.len()==0 { 0u64 } else { navBuild(combined) }
+    if next==0 && combined.areas.len()!=0 { return false }
+    if UnityEngine.stateRoot(3)!=0 { navDetach() }
+    let n=navState().edit { s =>
+        std.nav.free(s.active)
+        s.active=next
+        s.links.len()
+    }
+    for i:u64 in 0..n {
+        let h=NavMeshLinkInstance { id:i+1 }
+        if NavMesh.IsLinkActive(h) {
+            navState().edit { s => s.links[i].active=false }
+            NavMesh.SetLinkActive(h,true)
+        }
+    }
+    true
+}
+pub fn NavMesh.AddNavMeshData(navMeshData:NavMeshData) -> NavMeshDataInstance {
+    if navMeshData.id==0 { return NavMeshDataInstance {} }
+    NavMesh.AddNavMeshData__Vector3_Quaternion(navMeshData,navMeshData.position(),navMeshData.rotation())
+}
+pub fn NavMesh.AddNavMeshData__Vector3_Quaternion(navMeshData:NavMeshData,position:UnityEngine.Vector3,rotation:UnityEngine.Quaternion) -> NavMeshDataInstance {
+    if navMeshData.id==0 { return NavMeshDataInstance {} }
+    let empty=navMeshData.geometry().edit { g => g.areas.len()==0 }
+    if empty { return NavMeshDataInstance {} }
+    let h=navState().edit { s =>
+        s.instances.push(SurfaceInstance { data:navMeshData,position,rotation })
+        NavMeshDataInstance { id:s.instances.len() }
+    }
+    if !navRebuild() {
+        navState().edit { s => s.instances.truncate(h.id-1) }
+        return NavMeshDataInstance {}
+    }
+    h
+}
+pub fn NavMeshDataInstance.valid(h:NavMeshDataInstance) -> bool {
+    navState().edit { s => h.id>0 && h.id<=s.instances.len() && s.instances[h.id-1].data.id!=0 }
+}
+pub fn NavMeshDataInstance.owner(h:NavMeshDataInstance) -> UnityEngine.Object {
+    if !h.valid() { return UnityEngine.Object {} }
+    navState().edit { s => s.instances[h.id-1].owner }
+}
+pub fn NavMeshDataInstance.setOwner(h:NavMeshDataInstance,value:UnityEngine.Object) {
+    if h.valid() { navState().edit { s => s.instances[h.id-1].owner=value } }
+}
+pub fn NavMeshDataInstance.Remove(h:NavMeshDataInstance) { NavMesh.RemoveNavMeshData(h) }
+pub fn NavMesh.RemoveNavMeshData(handle:NavMeshDataInstance) {
+    if !handle.valid() { return }
+    let old=navState().edit { s =>
+        let data=s.instances[handle.id-1].data
+        s.instances[handle.id-1].data=NavMeshData {}
+        data
+    }
+    if !navRebuild() { navState().edit { s => s.instances[handle.id-1].data=old } }
+}
+pub fn NavMesh.RemoveAllNavMeshData() {
+    if activeSurface()==0 { return }
+    navState().edit { s =>
+        for i:u64 in 0..s.instances.len() { s.instances[i].data=NavMeshData {} }
+    }
+    let _=navRebuild()
+}
+
+struct PathResult { points:Vec<UnityEngine.Vector3> = [], status:NavMeshPathStatus = .PathInvalid }
+@derive(Copy) pub struct NavMeshPath { id:u64 }
+pub fn NavMeshPath.new() -> NavMeshPath { NavMeshPath { id:std.web.Ref.new(PathResult {}).id() } }
+fn NavMeshPath.result(p:NavMeshPath) -> std.web.Ref<PathResult> { std.web.Ref.from_id<PathResult>(p.id) }
+pub fn NavMeshPath.status(p:NavMeshPath) -> NavMeshPathStatus { p.result().edit { r => r.status } }
+pub fn NavMeshPath.corners(p:NavMeshPath) -> Vec<UnityEngine.Vector3> { p.result().edit { r => r.points.clone() } }
+pub fn NavMeshPath.ClearCorners(p:NavMeshPath) { p.result().edit { r => r.points.clear() } }
+pub fn NavMeshPath.GetCornersNonAlloc(p:NavMeshPath,mut results:[UnityEngine.Vector3]) -> i32 {
+    p.result().edit { r =>
+        let n=if results.len()<r.points.len() { results.len() } else { r.points.len() }
+        for i:u64 in 0..n { results[i]=r.points[i] }
+        n.to_i32()
+    }
+}
+fn navQuery(kind:i32,a:UnityEngine.Vector3,b:UnityEngine.Vector3,d:f32,filter:NavMeshQueryFilter) -> i32 {
+    let out=navScratch()
+    if filter.agentTypeID!=0 { return 0 }
+    let input=out+12288
+    std.web.store<UnityEngine.Vector3>(input,a)
+    std.web.store<UnityEngine.Vector3>(input+12,b)
+    std.web.store<f32>(input+24,d)
+    for i:u64 in 0..32 { std.web.store<f32>(input+28+i*4,filter.costs[i]) }
+    std.nav.query(activeSurface(),kind,filter.areaMask,input,out)
+}
+pub fn NavMesh.CalculatePath(sourcePosition:UnityEngine.Vector3,targetPosition:UnityEngine.Vector3,areaMask:i32,path:NavMeshPath) -> bool {
+    NavMesh.CalculatePath__NavMeshQueryFilter(sourcePosition,targetPosition,navFilter(areaMask),path)
+}
+pub fn NavMesh.CalculatePath__NavMeshQueryFilter(sourcePosition:UnityEngine.Vector3,targetPosition:UnityEngine.Vector3,filter:NavMeshQueryFilter,path:NavMeshPath) -> bool {
+    let n=navQuery(0,sourcePosition,targetPosition,0.0f32,filter)
+    let ptr=navScratch()
+    path.result().edit { r =>
+        r.points.clear()
+        r.status=if n==0 { NavMeshPathStatus.PathInvalid } else if n<0 { NavMeshPathStatus.PathPartial } else { NavMeshPathStatus.PathComplete }
+        let count=if n<0 {-n} else {n}
+        for i:u64 in 0..count.to_u64() { r.points.push(std.web.load<UnityEngine.Vector3>(ptr+i*12)) }
+    }
+    n!=0
+}
+@derive(Copy) pub struct NavMeshHit {
+    position:UnityEngine.Vector3=UnityEngine.Vector3 {}
+    normal:UnityEngine.Vector3=UnityEngine.Vector3 {}
+    distance:f32=0.0f32
+    mask:i32=0
+    hit:bool=false
+}
+fn navHit(mut hit:NavMeshHit,mask:i32,normal:bool) -> bool {
+    hit=NavMeshHit {}
+    if mask==0 { return false }
+    let p=navScratch()
+    hit.hit=true
+    hit.mask=mask
+    hit.position=std.web.load<UnityEngine.Vector3>(p)
+    if normal { hit.normal=std.web.load<UnityEngine.Vector3>(p+12) }
+    hit.distance=std.web.load<f32>(p+24)
+    true
+}
+pub fn NavMesh.SamplePosition(sourcePosition:UnityEngine.Vector3,mut hit:NavMeshHit,maxDistance:f32,areaMask:i32) -> bool {
+    NavMesh.SamplePosition__NavMeshQueryFilter(sourcePosition,mut hit,maxDistance,navFilter(areaMask))
+}
+pub fn NavMesh.SamplePosition__NavMeshQueryFilter(sourcePosition:UnityEngine.Vector3,mut hit:NavMeshHit,maxDistance:f32,filter:NavMeshQueryFilter) -> bool {
+    navHit(mut hit,navQuery(1,sourcePosition,sourcePosition,maxDistance,filter),false)
+}
+pub fn NavMesh.Raycast(sourcePosition:UnityEngine.Vector3,targetPosition:UnityEngine.Vector3,mut hit:NavMeshHit,areaMask:i32) -> bool {
+    NavMesh.Raycast__NavMeshQueryFilter(sourcePosition,targetPosition,mut hit,navFilter(areaMask))
+}
+pub fn NavMesh.Raycast__NavMeshQueryFilter(sourcePosition:UnityEngine.Vector3,targetPosition:UnityEngine.Vector3,mut hit:NavMeshHit,filter:NavMeshQueryFilter) -> bool {
+    navHit(mut hit,navQuery(2,sourcePosition,targetPosition,0.0f32,filter),true)
+}
+pub fn NavMesh.FindClosestEdge(sourcePosition:UnityEngine.Vector3,mut hit:NavMeshHit,areaMask:i32) -> bool {
+    NavMesh.FindClosestEdge__NavMeshQueryFilter(sourcePosition,mut hit,navFilter(areaMask))
+}
+pub fn NavMesh.FindClosestEdge__NavMeshQueryFilter(sourcePosition:UnityEngine.Vector3,mut hit:NavMeshHit,filter:NavMeshQueryFilter) -> bool {
+    navHit(mut hit,navQuery(3,sourcePosition,sourcePosition,0.0f32,filter),true)
+}
+
+pub struct NavMeshTriangulation {
+    vertices:Vec<UnityEngine.Vector3> = []
+    indices:Vec<i32> = []
+    areas:Vec<i32> = []
+}
+pub fn NavMesh.CalculateTriangulation() -> NavMeshTriangulation {
+    let surface=activeSurface()
+    let n=std.nav.triangles(surface,0,0).to_u64()
+    if n==0 { return NavMeshTriangulation {} }
+    let vertices:Vec<UnityEngine.Vector3> = Vec.filled(n*3,UnityEngine.Vector3 {})
+    let areas:Vec<i32> = Vec.filled(n,0i32)
+    let indices:Vec<i32> = []
+    for i:u64 in 0..n*3 { indices.push(i.to_i32()) }
+    let _=std.nav.triangles(surface,std.web.address<UnityEngine.Vector3>(vertices.view_of()),std.web.address<i32>(areas.view_of()))
+    NavMeshTriangulation { vertices:move vertices,indices:move indices,areas:move areas }
+}
+pub fn NavMesh.GetAreaNames() -> Vec<str> { ["Walkable","Not Walkable","Jump"] }
+pub fn NavMesh.GetAreaFromName(areaName:str) -> i32 {
+    let names=NavMesh.GetAreaNames()
+    for i:u64 in 0..names.len() { if names[i]==areaName { return i.to_i32() } }
+    -1
+}
+pub fn NavMesh.GetSettingsByID(agentTypeID:i32) -> NavMeshBuildSettings { NavMesh.GetSettingsByIndex(agentTypeID) }
+pub fn NavMesh.GetSettingsCount() -> i32 { 1 }
+pub fn NavMesh.GetSettingsNameFromID(agentTypeID:i32) -> str { if agentTypeID==0 { "Humanoid" } else { "" } }
