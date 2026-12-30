@@ -3,14 +3,14 @@
 // spread as two sources at plus and minus half the angle, and a linear Doppler factor at 340 m/s.
 namespace UnityEngine
 
-@derive(Copy) struct AudioPose { position:Vector3=Vector3 {}, listener:Transform=Transform {}, found:bool=false }
+@derive(Copy) struct AudioPose { id:u64=0, position:Vector3=Vector3 {}, listener:Transform=Transform {}, found:bool=false }
 
 fn audioListenerPose() -> AudioPose {
     for i:u64 in 0..componentCount(AUDIO_LISTENER_KIND) {
         let part=componentAt(AUDIO_LISTENER_KIND,i)
         if (Behaviour { id:part.id }).isActiveAndEnabled() {
             let t=part.transform()
-            return AudioPose { position:t.position(),listener:t,found:true }
+            return AudioPose { id:part.id,position:t.position(),listener:t,found:true }
         }
     }
     AudioPose {}
@@ -137,7 +137,7 @@ fn audioFrame() {
     let now=audioClock()
     let dt=clock().raw
     let pose=audioListenerPose()
-    let velocity=audioListenerMoves(pose,dt)
+    let velocity=audioListenerMoves(pose,dt,false)
     let wanted:Vec<Wanted> = []
     let ids=audioState().edit { s => s.active.clone() }
     for id in ids {
@@ -170,8 +170,29 @@ fn audioFrame() {
     audioTaps()
 }
 fn audioForget(id:u64) { audioState().edit { s => s.active.retain { e => e!=id } } }
-fn audioListenerMoves(pose:AudioPose,dt:f32) -> Vector3 {
-    let id=if pose.found { pose.listener.gameObject().id } else { 0u64 }
+fn audioFixed(id:u64,mode:i32) -> bool {
+    mode==AudioVelocityUpdateMode.Fixed || (mode==AudioVelocityUpdateMode.Auto && (Component { id }).GetComponent(85).id!=0)
+}
+fn audioFixedStep() {
+    if stateRoot(13)==0 { return }
+    let dt=Time.fixedUnscaledDeltaTime()
+    let _=audioListenerMoves(audioListenerPose(),dt,true)
+    let count=audioState().edit { s => s.active.len() }
+    for i:u64 in 0..count {
+        let id=audioState().edit { s => s.active[i] }
+        if !alive(id) { continue }
+        let row=audioRow(AudioSource { id })
+        if row.dopplerLevel>0.0 && (row.spatialBlend>0.0 || row.hasCurve[1]) && audioFixed(id,row.velocityUpdateMode) {
+            audioSampleSource(mut row,dt)
+            audioSave(row)
+        }
+    }
+}
+fn audioListenerMoves(pose:AudioPose,dt:f32,fixed:bool) -> Vector3 {
+    let id=pose.id
+    if pose.found && audioFixed(id,(AudioListener { id }).velocityUpdateMode())!=fixed {
+        return audioState().edit { s => if s.listener==id { s.listenerVelocity } else { Vector3 {} } }
+    }
     audioState().edit { s =>
         if s.listener!=id { s.listenerVelocity=Vector3 {} }
         else if dt>0.0 { s.listenerVelocity=Vector3.op_Division(Vector3.op_Subtraction(pose.position,s.listenerPosition),dt) }
@@ -180,15 +201,17 @@ fn audioListenerMoves(pose:AudioPose,dt:f32) -> Vector3 {
         s.listenerVelocity
     }
 }
-// Velocity from the positions of two frames, then the step with Doppler.
+fn audioSampleSource(mut row:AudioSourceRow,dt:f32) {
+    let position=Component { id:row.id }.transform().position()
+    if !row.hasPrevious { row.velocity=Vector3 {} }
+    else if dt>0.0 { row.velocity=Vector3.op_Division(Vector3.op_Subtraction(position,row.previous),dt) }
+    row.previous=position
+    row.hasPrevious=true
+}
 fn audioMove(mut row:AudioSourceRow,place:AudioPlace,listener:Vector3,dt:f32,now:f64) {
     let step=audioStep(row)
     if place.blend>0.0 && row.dopplerLevel>0.0 {
-        let position=Component { id:row.id }.transform().position()
-        if !row.hasPrevious { row.velocity=Vector3 {} }
-        else if dt>0.0 { row.velocity=Vector3.op_Division(Vector3.op_Subtraction(position,row.previous),dt) }
-        row.previous=position
-        row.hasPrevious=true
+        if !audioFixed(row.id,row.velocityUpdateMode) { audioSampleSource(mut row,dt) }
         step*=audioDoppler(row,place,listener)
     }
     if step!=row.step {
@@ -258,6 +281,15 @@ fn audioBuffer(context:u32,clip:u64,backward:bool) -> u32 {
     let i=audioClipRow(AudioClip { id:clip })
     let made=audioState().edit { s => if backward { s.clips[i].backward } else { s.clips[i].forward } }
     if made!=0 { return made }
+    // A playing microphone clip changes every frame. Upload mono directly from its ring.
+    if !backward && (audioState().edit { s => s.clips[i].channels==1 }) {
+        let id=audioNextId()
+        audioState().edit { s =>
+            three.gpu.audioBufferCreate(id,context,s.clips[i].frequency.to_f64(),s.clips[i].data.view_of())
+            s.clips[i].forward=id
+        }
+        return id
+    }
     let (data,rate,channels)=audioState().edit { s =>
         let ch=s.clips[i].channels
         let n=s.clips[i].samples

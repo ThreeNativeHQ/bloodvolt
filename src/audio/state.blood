@@ -57,6 +57,10 @@ struct ClipRow {
 @derive(Copy) struct AudioResponse { params:[f32;12], buffer:u32 }
 struct AudioTap { owner:u64, channel:u32, count:u32, idle:u32=0, kind:u32=0, host:u32=0, data:Vec<f32> = [] }
 struct AudioState {
+    devices:Vec<AudioDevice> = []
+    pendingDevices:Vec<AudioDevice> = []
+    listing:bool=false
+    captures:Vec<AudioCapture> = []
     taps:Vec<AudioTap> = []
     responses:Vec<AudioResponse> = []
     clips:Vec<ClipRow> = []

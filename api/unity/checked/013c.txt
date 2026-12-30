@@ -1,0 +1,3 @@
+test/audio/capture.mjs: Microphone.devices Microphone.Start Microphone.End Microphone.IsRecording Microphone.GetPosition Microphone.GetDeviceCaps
+test/audio.mjs: AudioSource.velocityUpdateMode AudioListener.velocityUpdateMode
+test/input.mjs: QualitySettings.vSyncCount

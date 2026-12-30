@@ -275,7 +275,8 @@ pub fn inputFrame(dt:f32) {
         s.scrollY=0.0
         let record=three.gpu.records()
         while record.kind!=0 {
-            if record.kind==16 {
+            if record.kind>=8 && record.kind<=10 { audioCaptureRecord(record) }
+            else if record.kind==16 {
                 s.left=inputReal(record,1)
                 s.top=inputReal(record,3)
                 s.boxWidth=inputReal(record,5)

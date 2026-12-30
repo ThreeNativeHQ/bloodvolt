@@ -132,7 +132,7 @@ pub fn Application.setRunInBackground(value:bool) { inputState().edit { s => s.a
 pub fn Application.targetFrameRate() -> i32 { inputState().edit { s => s.app.frameRate } }
 pub fn Application.setTargetFrameRate(value:i32) {
     inputState().edit { s => s.app.frameRate=value }
-    three.gpu.targetFrameRate(value)
+    if QualitySettings.vSyncCount()==0 { three.gpu.targetFrameRate(value) }
 }
 pub fn Application.backgroundLoadingPriority() -> i32 { inputState().edit { s => s.app.priority } }
 pub fn Application.setBackgroundLoadingPriority(value:i32) { inputState().edit { s => s.app.priority=value } }

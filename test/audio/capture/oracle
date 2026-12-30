@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Run through desk.sh. Unity may start only this virtual source, by exact name.
+set -euo pipefail
+work=$(mktemp -d)
+sink= source=
+cleanup() {
+    if [ -n "$source" ]; then pactl unload-module "$source"; fi
+    if [ -n "$sink" ]; then pactl unload-module "$sink"; fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
+if pactl list short sources | grep -w ua013c; then exit 1; fi
+sink=$(pactl load-module module-null-sink sink_name=ua013sink sink_properties=device.description=ua013sink)
+source=$(pactl load-module module-remap-source master=ua013sink.monitor source_name=ua013c source_properties=device.description=ua013c)
+cp test/audio/unity/Rig.cs test/audio/capture/unity/Capture.cs "$work/"
+echo 'pcm.default { type null }' > "$work/alsa.conf"
+PULSE_SOURCE=ua013c ALSA_CONFIG_PATH="$work/alsa.conf" tools/oracle/run "$work" test/golden/audio/capture

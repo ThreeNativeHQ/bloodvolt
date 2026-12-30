@@ -75,3 +75,13 @@ fn mode(value:i32) -> i32 { if value==0 { AudioRolloffMode.Logarithmic } else if
     }
     sum/18.0f32*440.0f32
 }
+
+@export("velocity") pub fn velocity(which:i32) -> f32 {
+    Time.fixedDeltaTime=if which>=4 { 1.0f32/60.0f32 } else { 2.0f32 }
+    let moveListener=which%4>=2
+    let mode=if which%2==0 { AudioVelocityUpdateMode.Fixed } else { AudioVelocityUpdateMode.Dynamic }
+    voice().velocityUpdateMode=if !moveListener { mode } else { AudioVelocityUpdateMode.Dynamic }
+    let l=ears().gameObject.GetComponent<AudioListener>()
+    l.velocityUpdateMode=if moveListener { mode } else { AudioVelocityUpdateMode.Dynamic }
+    doppler(0,0,30,0,0,if !moveListener { -20.0f32 } else { 0.0f32 },0,0,if moveListener { 20.0f32 } else { 0.0f32 },1,1,1)
+}

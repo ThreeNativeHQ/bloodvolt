@@ -36,6 +36,19 @@ fn screenSize(width:i32,height:i32,mode:i32) {
 
 // The window and the monitor, from record 29. Before the first record, the canvas stands for the monitor.
 struct Monitor { name:str="",reported:bool=false,x:i32=0,y:i32=0,full:bool=false,width:i32=0,height:i32=0,refresh:u32=0u32,modes:Vec<Resolution> = [] }
+// The host supports every blank and every other blank. Longer intervals use its frame limiter.
+fn screenLimit(refresh:u32,count:i32) {
+    let mhz=if refresh==0 { 60000u32 } else { refresh }
+    let divisor=count.to_u32()*1000u32
+    three.gpu.targetFrameRate(((mhz+divisor/2)/divisor).to_i32())
+}
+fn screenSync(old:i32) {
+    let count=QualitySettings.vSyncCount()
+    three.gpu.vSyncCount(if count>2 { 0u32 } else { count.to_u32() })
+    if count>2 { screenLimit(inputState().edit { s => s.monitor.refresh },count) }
+    else if count==0 { three.gpu.targetFrameRate(Application.targetFrameRate()) }
+    else if old==0 || old>2 { three.gpu.targetFrameRate(-1) }
+}
 fn screenRecord(mut s:InputState,record:three.gpu.Record) {
     let full=record.word(4)!=0u32
     // A user can leave the full screen with a key of the browser or of the desktop.
@@ -46,7 +59,11 @@ fn screenRecord(mut s:InputState,record:three.gpu.Record) {
     s.monitor.full=full
     s.monitor.width=record.word(6).to_i32()
     s.monitor.height=record.word(7).to_i32()
-    s.monitor.refresh=record.word(8)
+    if s.monitor.refresh!=record.word(8) {
+        s.monitor.refresh=record.word(8)
+        let count=QualitySettings.vSyncCount()
+        if count>2 { screenLimit(s.monitor.refresh,count) }
+    }
     s.monitor.name=record.text(10+record.word(9).to_u64()*3)
     s.monitor.modes=Vec.new()
     for i:u64 in 0..record.word(9).to_u64() {

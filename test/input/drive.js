@@ -16,14 +16,14 @@ export async function drive(bytes, width, height) {
     push(kind, payload) { records.push([kind, payload.length + 2, ...payload]) },
     resize(w, h) { wasm.resize(app, w, h) },
     // The window calls 90 to 99 of the last frame, each as [code, ...words]. The frame header has their address and count.
-    commands() {
+    commands(low = 90, high = 99) {
       const header = new Uint32Array(wasm.memory.buffer, output, 16)
       const words = new Uint32Array(wasm.memory.buffer, header[10], header[12])
       const found = []
       for (let at = 0; at < words.length; at += words[at] >>> 8) {
         if (!(words[at] >>> 8)) throw Error('Invalid command')
         const code = words[at] & 255
-        if (code >= 90 && code <= 99) found.push([code, ...words.subarray(at + 1, at + (words[at] >>> 8))])
+        if (code >= low && code <= high) found.push([code, ...words.subarray(at + 1, at + (words[at] >>> 8))])
       }
       return found
     },

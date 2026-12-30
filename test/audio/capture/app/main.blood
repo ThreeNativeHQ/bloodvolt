@@ -1,0 +1,48 @@
+// Only the Node harness supplies capture records. No device access.
+namespace game
+pub fn root() {}
+pub struct Capture { component:Component }
+pub struct CaptureStatics { clip:AudioClip=AudioClip {}, position:i32=0 }
+pub fn RuntimeInitializeOnLoadMethod() {
+    let _=GameObject.new().AddComponent<Capture>()
+    let _=GameObject.new().AddComponent<AudioListener>()
+}
+fn Capture.Update(mut this:Capture) { Capture.position=Microphone.GetPosition("ua013c") }
+pub fn probe(op:i32) -> i32 {
+    if op==0 { return Microphone.devices.len().to_i32() }
+    if op==1 { Capture.clip=Microphone.Start(null,true,1,48000); return Capture.clip.samples }
+    if op==2 { return Capture.clip.frequency }
+    if op==3 { return Capture.clip.channels }
+    if op==4 { return if Microphone.IsRecording("") { 1 } else { 0 } }
+    if op==5 { return Capture.position }
+    if op==6 { Microphone.End(null); return Microphone.GetPosition("") }
+    if op==7 {
+        let old=Capture.clip
+        Capture.clip=Microphone.Start("ua013c",false,1,48000)
+        return if Capture.clip==null { 1 } else if Capture.clip==old { 2 } else { 0 }
+    }
+    if op==8 {
+        let s=GameObject.new().AddComponent<AudioSource>()
+        s.clip=Capture.clip
+        s.Play()
+        return 0
+    }
+    if op==9 { return if Microphone.devices[0]=="ua013c" { 1 } else { 0 } }
+    if op==10 || op==11 {
+        let lo= -1i32
+        let hi= -1i32
+        Microphone.GetDeviceCaps("ua013c",mut lo,mut hi)
+        return if op==10 { lo } else { hi }
+    }
+    if op==12 { return Microphone.GetPosition("missing") }
+    if op==13 { return if Microphone.IsRecording("missing") { 1 } else { 0 } }
+    if op==14 { return if Microphone.Start("missing",true,1,48000)==null { 1 } else { 0 } }
+    if op==15 { return if Microphone.IsRecording("ua013c") { 1 } else { 0 } }
+    if op==20 {
+        let data:Vec<f32> = Vec.filled(2,0.0f32)
+        let _=Capture.clip.GetData(mut data.slice_mut(0,2),47999)
+        return if data[0]==1.0 && data[1]==0.0 { 1 } else { 0 }
+    }
+    if op==16 { return Microphone.Start("",true,1,0).samples }
+    Microphone.Start("",true,op-17,48000).samples
+}

@@ -8,6 +8,7 @@ pub fn Player.new(width: f64, height: f64) -> Player {
     renderState().edit { s => s.width=width.to_f32(); s.height=height.to_f32() }
     let renderer = three.WebGPURenderer.new()
     renderer.setSize(width, height)
+    screenSync(-1)
     // The default background of a Unity camera with a solid color.
     renderer.setClearColor(0x314d79u32, 1.0)
     let scene=three.Scene.new()

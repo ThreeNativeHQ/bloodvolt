@@ -1,0 +1,13 @@
+{
+"listed":true,
+"limits":[0,0],
+"invalid0":"ArgumentException",
+"invalid1":"ArgumentException",
+"invalid3601":"ArgumentException",
+"missing":[0,false],
+"clip":[48000,48000,1,true],
+"again":[false,false],
+"end":[0,false],
+"finish":[0,false],
+"pitch":[440.00003051757813,465.88223266601563,442.15731811523438,465.88241577148438]
+}

@@ -132,3 +132,15 @@ test('filter and reverb defaults, presets, cutoff curves and clip lengths equal 
     }
     none(out)
 })
+
+test('fixed and dynamic listener and source Doppler follow Unity',()=>{
+    const {pitch}=JSON.parse(readFileSync('test/golden/audio/capture/values.json'))
+    // With one fixed step per frame the fixed sampler hears the same motion as Dynamic.
+    for(const i of [0,1,2,3,4,6]) {
+        const hz=pitch[i<4?i:i-3]
+        const {e}=app()
+        e.positionsSetup()
+        const got=e.velocity(i)
+        assert.ok(near(got,hz,0.01*hz),`mode ${i} got ${got} expected ${hz}`)
+    }
+})

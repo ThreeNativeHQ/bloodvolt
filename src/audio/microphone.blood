@@ -1,0 +1,99 @@
+namespace UnityEngine
+
+pub struct Microphone {}
+struct AudioDevice { name:str, low:i32, high:i32 }
+struct AudioCapture { name:str, id:u32, clip:u64, looping:bool, position:i32=0 }
+
+// Keep the previous list visible until the host terminates its reply.
+pub fn Microphone.devices() -> Vec<str> {
+    audioState().edit { s =>
+        if !s.listing { three.gpu.audioCaptureDevices(); s.listing=true }
+        let names:Vec<str> = []
+        for d in s.devices { names.push(d.name.clone()) }
+        names
+    }
+}
+fn audioDevice(s:AudioState,name:str) -> u64 {
+    if name.len==0 { return 0 }
+    for i:u64 in 0..s.devices.len() { if s.devices[i].name==name { return i } }
+    s.devices.len()
+}
+pub fn Microphone.GetDeviceCaps(deviceName:str,mut minFreq:i32,mut maxFreq:i32) {
+    let caps=audioState().edit { s =>
+        let i=audioDevice(s,deviceName)
+        if i<s.devices.len() { (s.devices[i].low,s.devices[i].high) } else { (0i32,0i32) }
+    }
+    minFreq=caps.0
+    maxFreq=caps.1
+}
+fn audioCaptureIndex(s:AudioState,name:str) -> u64 {
+    for i:u64 in 0..s.captures.len() {
+        if s.captures[i].name==name || (s.devices.len()>0 && audioDevice(s,name)==0 && audioDevice(s,s.captures[i].name)==0) { return i }
+    }
+    s.captures.len()
+}
+pub fn Microphone.Start(deviceName:str,r#loop:bool,lengthSec:i32,frequency:i32) -> AudioClip {
+    assert lengthSec>0 && lengthSec<=3600 && frequency>0
+    assert frequency<=2147483647i32/lengthSec
+    if deviceName.len>0 && !(audioState().edit { s => audioDevice(s,deviceName)<s.devices.len() }) { return AudioClip {} }
+    Microphone.End(deviceName)
+    let clip=AudioClip.Create("Microphone",frequency*lengthSec,1,frequency,false)
+    let id=audioNextId()
+    audioState().edit { s => s.captures.push(AudioCapture { name:deviceName.clone(),id,clip:clip.id,looping:r#loop }) }
+    three.gpu.audioCaptureStart(id,deviceName,frequency.to_u32())
+    clip
+}
+pub fn Microphone.End(deviceName:str) {
+    audioState().edit { s =>
+        let i=audioCaptureIndex(s,deviceName)
+        if i<s.captures.len() {
+            let id=s.captures[i].id
+            three.gpu.audioCaptureStop(id)
+            s.captures.retain { c => c.id!=id }
+        }
+    }
+}
+pub fn Microphone.IsRecording(deviceName:str) -> bool {
+    audioState().edit { s => audioCaptureIndex(s,deviceName)<s.captures.len() }
+}
+pub fn Microphone.GetPosition(deviceName:str) -> i32 {
+    audioState().edit { s =>
+        let i=audioCaptureIndex(s,deviceName)
+        if i<s.captures.len() { s.captures[i].position } else { 0i32 }
+    }
+}
+fn audioCaptureRecord(record:three.gpu.Record) {
+    audioState().edit { s =>
+        if record.kind==8 {
+            if record.words==0 {
+                s.devices=s.pendingDevices.clone()
+                s.pendingDevices=[]
+                s.listing=false
+            } else if record.words>=3 {
+                s.pendingDevices.push(AudioDevice { name:record.text(2),low:record.word(0).to_i32(),high:record.word(1).to_i32() })
+            }
+            return
+        }
+        if record.words<3 { return }
+        let id=record.word(0)
+        if record.kind==9 {
+            if record.word(1)!=1 { s.captures.retain { c => c.id!=id } }
+            return
+        }
+        for i:u64 in 0..s.captures.len() {
+            if s.captures[i].id!=id { continue }
+            let k=s.captures[i].clip-1
+            let n=s.clips[k].samples
+            let offset=record.word(1).to_u64()+(record.word(2).to_u64()<<32)
+            let count=record.words-3
+            if !s.captures[i].looping { count=std.num.min(count,n-std.num.min(n,offset)) }
+            for j:u64 in 0..count { s.clips[k].data[(offset+j)%n]=f32.from_bits(record.word(3+j)) }
+            if count>0 { audioInvalidate(mut s.clips[k]) }
+            if !s.captures[i].looping && offset+count>=n {
+                three.gpu.audioCaptureStop(id)
+                s.captures.retain { c => c.id!=id }
+            } else { s.captures[i].position=((offset+count)%n).to_i32() }
+            break
+        }
+    }
+}

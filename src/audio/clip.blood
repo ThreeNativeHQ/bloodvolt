@@ -76,18 +76,17 @@ pub fn AudioClip.GetData(c:AudioClip,mut data:[f32],offsetSamples:i32) -> bool {
 }
 pub fn AudioClip.SetData(c:AudioClip,data:[f32],offsetSamples:i32) -> bool {
     let i=audioClipRow(c)
-    let old=audioState().edit { s =>
+    audioState().edit { s =>
         let total=s.clips[i].data.len()
-        if s.clips[i].stream { return (0u32,0u32,false) }
+        if s.clips[i].stream { return false }
         let first=offsetSamples.to_u64()*s.clips[i].channels
         for k:u64 in 0..std.num.min(data.len,total) { s.clips[i].data[(first+k)%total]=data[k] }
-        let old=(s.clips[i].forward,s.clips[i].backward,true)
-        s.clips[i].forward=0
-        s.clips[i].backward=0
-        old
+        audioInvalidate(mut s.clips[i])
+        true
     }
-    // The host keeps an old buffer while a voice plays it.
-    if old.0!=0 { three.gpu.audioDestroy(4,old.0) }
-    if old.1!=0 { three.gpu.audioDestroy(4,old.1) }
-    old.2
+}
+// The host keeps an old buffer while a voice plays it.
+fn audioInvalidate(mut row:ClipRow) {
+    if row.forward!=0 { three.gpu.audioDestroy(4,row.forward); row.forward=0 }
+    if row.backward!=0 { three.gpu.audioDestroy(4,row.backward); row.backward=0 }
 }

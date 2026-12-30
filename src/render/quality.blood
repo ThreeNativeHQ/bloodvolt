@@ -151,7 +151,13 @@ pub fn QualitySettings.setTerrainTreeDistance(value:f32) { renderState().edit { 
 pub fn QualitySettings.useLegacyDetailDistribution() -> bool { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].useLegacyDetailDistribution } }
 pub fn QualitySettings.setUseLegacyDetailDistribution(value:bool) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].useLegacyDetailDistribution=value } }
 pub fn QualitySettings.vSyncCount() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].vSyncCount } }
-pub fn QualitySettings.setVSyncCount(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].vSyncCount=std.num.clamp(value,0i32,4i32) } }
+pub fn QualitySettings.setVSyncCount(value:i32) {
+    let count=std.num.clamp(value,0i32,4i32)
+    let old=QualitySettings.vSyncCount()
+    if count==old { return }
+    renderState().edit { s => s.quality[s.qualityLevel.to_u64()].vSyncCount=count }
+    screenSync(old)
+}
 pub fn QualitySettings.shadowCascade2Split() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowCascade2Split } }
 pub fn QualitySettings.shadowCascade4Split() -> Vector3 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowCascade4Split } }
 
@@ -187,7 +193,9 @@ pub fn QualitySettings.activeColorSpace() -> ColorSpace { ColorSpace.Linear }
 pub fn QualitySettings.desiredColorSpace() -> ColorSpace { ColorSpace.Linear }
 
 fn renderSetLevel(level:i32) {
+    let sync=QualitySettings.vSyncCount()
     renderState().edit { s => s.qualityLevel=level; s.screenSamples=s.quality[level.to_u64()].antiAliasing }
+    screenSync(sync)
     let filtering=QualitySettings.anisotropicFiltering()
     if Texture.anisotropicFiltering()!=filtering { Texture.setAnisotropicFiltering(filtering) }
     renderShadowQualityChanged()

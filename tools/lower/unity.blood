@@ -215,6 +215,9 @@ fn Work.unityCall(mut w: Work, t: blood.Surface, receiver: Out, member: str, arg
     let values: Vec<Out> = Vec.new()
     for arg in args { values.push(w.emit(t,arg.value,"",false)) }
     let first: u64 = if receiver.pieces.len() == 0 { 0 } else { 1 }
+    if owner=="UnityEngine.Microphone" && values.len()>0 && values[0].ty=="null" {
+        values[0]=Out { pieces:[text("\"\"")],ty:"str" }
+    }
     if w.table.choose(path,values,first) is .Some(choice) {
         let all: Vec<Out> = Vec.new()
         if first == 1 { all.push(receiver.clone()) }

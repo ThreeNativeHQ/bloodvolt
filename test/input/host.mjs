@@ -4,6 +4,9 @@
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 
+import {screen} from '../../.tools/threeblood/host/web/gpu/screen.js'
+
+const quality = JSON.parse(readFileSync('test/golden/render/quality/values.json'))
 const unity = JSON.parse(readFileSync('test/golden/input/host.json'))
 const steps = JSON.parse(readFileSync('test/input/player/pad.json'))
 
@@ -63,7 +66,18 @@ async function windows({app, frame, value}, textWords) {
   // The one mode of the virtual monitor, which DisplayInfo of Unity lists. Screen.resolutions of Unity also has the
   // smaller sizes that its window library makes up.
   const modes = states.start.mainWindowDisplayInfo[7]
-  frame()
+  // Profiles.cs puts vSyncCount at index 44. Replay the player's commands through the web scheduler.
+  const canvas = Object.assign(new EventTarget(), {ownerDocument: Object.assign(new EventTarget(), {defaultView:new EventTarget()})})
+  const cadence = (commands, count) => {
+    const display = screen(canvas, app.push)
+    for (const [code, ...args] of commands) display.run(code, args)
+    const shown = Array.from({length:120}, (_, i) => display.due(i * 1000 / 120)).filter(Boolean).length
+    display.dispose()
+    assert.equal(shown, 120 / count)
+    return commands
+  }
+  const startup = frame().filter(([code]) => code === 99)
+  assert.deepEqual(cadence(startup, 1), [[99, quality['level' + quality.start][44]]])
   app.push(29, report(states.start, modes, textWords))
   frame()
   const compare = (name, mine) => {
@@ -89,10 +103,33 @@ async function windows({app, frame, value}, textWords) {
   }
   console.log('screen values equal Unity in', STEPS.length + 1, 'window states')
   // Application.OpenURL and Application.targetFrameRate give their calls. The address is its length, then its bytes.
-  const address = Buffer.from('https://example.com/a?b=1'), padded = Buffer.alloc(Math.ceil(address.length / 4) * 4)
-  address.copy(padded)
+  const address = Buffer.from('https://example.com/a?b=1')
+  app.wasm.op(17, 2)
+  assert.deepEqual(cadence(frame(), 2), [[99, 2]])
+  app.wasm.op(19, 24)
+  assert.deepEqual(frame(), [])
+  const monitor = report(states.start, modes, textWords)
+  monitor[8] = 120000
+  app.push(29, monitor)
+  frame()
+  for (const n of [3, 4]) {
+    app.wasm.op(17, n)
+    assert.deepEqual(cadence(frame(), n), [[99, 0], [98, 120 / n]])
+  }
+  monitor[8] = 60000
+  app.push(29, monitor)
+  assert.deepEqual(frame(), [[98, 15]])
+  app.wasm.op(18, 0)
+  assert.deepEqual(frame(), [[99, quality.level0[44]], [98, 24]])
+  app.wasm.op(17, 1)
+  assert.deepEqual(frame(), [[99, 1], [98, 0xffffffff]])
+  app.wasm.op(17, 0)
+  assert.deepEqual(frame(), [[99, 0], [98, 24]])
   app.wasm.op(16, 30)
-  assert.deepEqual(frame(), [[96, address.length, ...new Uint32Array(padded.buffer, 0, padded.length / 4)], [98, 30]], 'OpenURL and targetFrameRate')
+  const [[code, length, ...words], ...calls] = frame()
+  assert.deepEqual([code, length, ...calls], [96, address.length, [98, 30]], 'OpenURL and targetFrameRate')
+  // Only the declared bytes are part of the URL. The last word can contain old command bytes.
+  assert.deepEqual(Buffer.from(Uint32Array.from(words).buffer).subarray(0, length), address)
 }
 
 async function cursor({app, frame}) {
