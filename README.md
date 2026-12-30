@@ -72,11 +72,11 @@ In the browser the engine has one thread. There the boxes, the crowd, the partic
 | 10,000 moving objects | 0.17 | 1.49 | 0.10 | **1.8×** | 0.17&nbsp;(1.0×) |
 | 120 animated characters | 0.51 | 1.70 | 0.19&nbsp;† | **2.7×**&nbsp;† | 0.56&nbsp;(0.9×)&nbsp;† |
 | 100,000 particles | 5.72&nbsp;† | 0.09&nbsp;† | 3.95&nbsp;† | **0.02×**&nbsp;† | 24.81&nbsp;(0.00×)&nbsp;† |
-| 1,000 falling boxes | 0.92&nbsp;† | 1.87 | 0.62 | **1.5×**&nbsp;† | 1.93&nbsp;(0.5×)&nbsp;† |
+| 1,000 falling boxes | 0.92 | 1.87 | 0.62 | **1.5×** | 1.93&nbsp;(0.5×) |
 | 10,000 moving cubes, drawn | 2.32 | 0.64 | 0.44 | **1.4×** | 0.88&nbsp;(0.7×)&nbsp;† |
 | 300 agents on a navigation mesh | 0.67 | 0.35&nbsp;† | 0.36&nbsp;† | **1.0×**&nbsp;† | 1.25&nbsp;(0.3×)&nbsp;† |
 | Town and forest, whole frame | 2.08 | 2.60 | 1.47 | **1.4×** | 2.03&nbsp;(1.0×)&nbsp;† |
-| Sample game, whole frame | 0.55 | – | 0.38 | **1.4×** | – |
+| Sample game, whole frame | 0.55 | – | 0.37 | **1.5×** | – |
 <!-- speed:end -->
 
 - **Factor:** this engine against the faster of Unity and Godot. More than 1× is faster.

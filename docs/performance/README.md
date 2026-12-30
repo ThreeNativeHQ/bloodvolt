@@ -35,13 +35,13 @@ engine (`stress`: frames per second), and it counts only when all runs are valid
 | `transforms1` | script | 0.171 / 0.180 | 1.494 / 1.512 | 0.096 / 0.101 | 0.170 / 0.245 | 1.8× | 1.0× |
 | `transforms8` | script | 0.341 / 0.352 | 1.883 / 1.930 | 0.154 / 0.160 | 0.250 / 0.330 | 2.2× | 1.4× |
 | `updates` | main | 0.378 / 0.385 | 0.709 / 0.830 | 0.046 / 0.050 | 0.140 / 0.685 | 8.2× | 2.7× |
-| `boxes` | script | 0.908 / 1.149 † | 1.872 / 2.150 | 0.620 / 0.725 | 1.930 / 2.490 | 1.5× (**not valid**: unity: 6.1% apart) | 0.5× (**not valid**: unity: 6.1% apart) |
+| `boxes` | script | 0.923 / 1.155 | 1.872 / 2.150 | 0.620 / 0.725 | 1.930 / 2.490 | 1.5× | 0.5× |
 | `cubes` | main | 2.318 / 2.527 | 0.637 / 0.689 | 0.443 / 0.461 | 0.765 / 0.975 † | 1.4× | 0.7× (**not valid**: blood: 14.9% apart) |
 | `characters` | main | 0.508 / 0.600 | 1.705 / 1.764 | 0.189 / 0.226 † | 0.530 / 1.215 † | 2.7× (**not valid**: blood: 6.8% apart) | 0.9× (**not valid**: blood: 9.9% apart) |
 | `particles` | main | 5.299 / 6.767 † | 0.090 / 0.111 † | 2.918 / 4.023 † | 24.440 / 27.705 † | 0.0× (**not valid**: unity: 12.1% apart; godot: 6.4% apart; blood: 26.7% apart) | 0.0× (**not valid**: unity: 12.1% apart; godot: 6.4% apart; blood: 10.2% apart) |
 | `agents` | main | 0.673 / 0.749 | 0.341 / 0.558 † | 0.350 / 0.388 † | 1.255 / 1.600 | 1.0× (**not valid**: godot: 8.0% apart; blood: 6.4% apart) | 0.3× (**not valid**: godot: 8.0% apart) |
 | `stress` | frame | 2.081 / 2.399 | 2.602 / 3.155 | 1.471 / 1.739 | 1.875 / 2.355 † | 1.4× | 1.0× (**not valid**: blood: 11.8% apart) |
-| `game` | frame | 0.551 / 0.770 | – | 0.384 / 0.595 | – | 1.4× | – |
+| `game` | frame | 0.551 / 0.779 | – | 0.367 / 0.605 | – | 1.5× | – |
 
 ## Unity gate numbers
 
@@ -56,13 +56,13 @@ fastest quiet run, because other load only makes a run slower: read it as provis
 | `transforms1` | 10,000 transforms at depth 1: set every localPosition, then read every position | script | 0.344 / 0.441 | 0.171 / 0.180 | player: 3 runs, 2.8%, server: 3 runs, 2.0% |
 | `transforms8` | 10,000 transforms in chains of 8: set every localPosition, then read every position | script | 0.495 / 0.646 | 0.341 / 0.352 | player: 3 runs, 3.5%, server: 3 runs, 0.9% |
 | `updates` | 10,000 scripts with `Update` | main | 1.016 / 1.340 | 0.378 / 0.385 | player: 3 runs, 3.6%, server: 3 runs, 3.9% |
-| `boxes` | 1,000 falling boxes with sleep disabled, one `Physics.Simulate(0.02f)`, steps 1 to 500 | script | 0.954 / 1.201 | 0.908 / 1.149 | player: 3 runs, 0.8%, server: **not valid**, 6.1% apart |
+| `boxes` | 1,000 falling boxes with sleep disabled, one `Physics.Simulate(0.02f)`, steps 1 to 500 | script | 0.954 / 1.201 | 0.923 / 1.155 | player: 3 runs, 0.8%, server: 3 runs, 1.7% |
 | `cubes` | 10,000 moving cubes, one instanced material | main | 2.318 / 2.527 | – | player: 3 runs, 1.6% |
 | `characters` | 120 animated characters | main | 0.508 / 0.600 | – | player: 3 runs, 1.6% |
 | `particles` | 100,000 particles, 5 modules | main | 5.299 / 6.767 | – | player: **not valid**, 12.1% apart |
 | `agents` | 300 agents on a navigation mesh with 100 obstacles | main | 0.936 / 1.033 | 0.673 / 0.749 | player: 3 runs, 2.3%, server: 3 runs, 1.7% |
 | `stress` | The stress scene, orbit camera | frame | 2.081 / 2.399 | – | player: 3 runs, 0.9% |
-| `game` | The sample game at 1920×1080, no input: three wardens chase the player | frame | 0.551 / 0.770 | – | player: 3 runs, 0.7% |
+| `game` | The sample game at 1920×1080, no input: three wardens chase the player | frame | 0.551 / 0.779 | – | player: 3 runs, 2.1% |
 
 ## Frame detail of the Unity release player
 
@@ -78,4 +78,4 @@ fastest quiet run, because other load only makes a run slower: read it as provis
 | `particles` | 93 | 10.809 / 13.076 | – | 5.299 / 6.767 | 3.592 / 4.737 | 3.579 / 4.571 | 2.6–5.6 |
 | `agents` | 1042 | 0.952 / 1.052 | 0.039 / 0.055 | 0.936 / 1.033 | 0.070 / 0.099 | 0.265 / 0.280 | 4.6–9.1 |
 | `stress` | 469 | 2.081 / 2.399 | 0.134 / 0.365 | 1.197 / 1.680 | 1.046 / 1.314 | 2.060 / 2.318 | 3.5–7.5 |
-| `game` | 1748 | 0.551 / 0.770 | – | 0.280 / 0.352 | 0.321 / 0.413 | 0.528 / 0.736 | 3.5–4.9 |
+| `game` | 1749 | 0.551 / 0.779 | – | 0.278 / 0.346 | 0.312 / 0.392 | 0.525 / 0.712 | 3.1–5.2 |
