@@ -1,0 +1,511 @@
+// The Blood side of test/input.mjs: what Unity's test/input/player/Probe.cs and test/input/unity/Touch.cs read, in the
+// same order. Node, a browser and the Linux host run this one app.
+namespace game
+pub fn root() {}
+pub struct Recorder { component:Component }
+pub struct RecorderStatics {
+    rows:u64=0
+    events:u64=0
+    values:u64=0
+    marksAt:u64=0
+    marks:str=""
+    asked:i32=0
+    touch:bool=false
+    last:str=""
+    lines:str=""
+}
+pub fn RuntimeInitializeOnLoadMethod() {
+    let c=GameObject.new().AddComponent<Recorder>()
+    Recorder.rows=std.web.cells<f32>(100000)
+    std.web.store<f32>(Recorder.rows,0.0f32)
+    Recorder.events=std.web.cells<u8>(65536)
+    std.web.store<u32>(Recorder.events,0u32)
+    Recorder.values=std.web.cells<u8>(16384)
+    std.web.store<u32>(Recorder.values,0u32)
+    Recorder.marksAt=std.web.cells<u8>(16384)
+    std.web.store<u32>(Recorder.marksAt,0u32)
+    Application.logMessageReceived(onLog)
+    Application.logMessageReceivedThreaded(onThreaded)
+    Application.wantsToQuit(onWantsToQuit)
+    Application.quitting(onQuitting)
+    Application.onBeforeRender(onBeforeRender)
+}
+fn flag(b:bool) -> f32 { if b { 1.0f32 } else { 0.0f32 } }
+fn axisNames() -> Vec<str> { ["Horizontal","Vertical","Fire1","Jump","Mouse X","Mouse Y","Mouse ScrollWheel","Submit","Cancel","Nope"] }
+fn buttonNames() -> Vec<str> { ["Fire1","Fire2","Fire3","Jump","Submit","Cancel","Nope"] }
+fn someKeys() -> Vec<str> { ["w","left shift","space","mouse 0","return"] }
+fn keysWhere(kind:i32) -> Vec<f32> {
+    let on:Vec<f32> = []
+    for k:i32 in 1..680 {
+        let yes=if kind==0 { Input.GetKey(k) } else if kind==1 { Input.GetKeyDown(k) } else { Input.GetKeyUp(k) }
+        if yes { on.push(k.to_f32()) }
+    }
+    on
+}
+fn state() -> Vec<f32> {
+    let row:Vec<f32> = []
+    for kind:i32 in 0..3 {
+        let on=keysWhere(kind)
+        row.push(on.len().to_f32())
+        for k in on { row.push(k) }
+    }
+    for name in axisNames() { row.push(Input.GetAxis(name)); row.push(Input.GetAxisRaw(name)) }
+    for name in buttonNames() { row.push(flag(Input.GetButton(name))); row.push(flag(Input.GetButtonDown(name))); row.push(flag(Input.GetButtonUp(name))) }
+    for i:i32 in 0..7 { row.push(flag(Input.GetMouseButton(i))); row.push(flag(Input.GetMouseButtonDown(i))); row.push(flag(Input.GetMouseButtonUp(i))) }
+    let p=Input.mousePosition
+    let d=Input.mousePositionDelta
+    let s=Input.mouseScrollDelta
+    let lock=Cursor.lockState
+    for v in [p.x,p.y,d.x,d.y,s.x,s.y,flag(Input.anyKey),flag(Input.anyKeyDown),lock.to_f32()] { row.push(v) }
+    for name in someKeys() { row.push(flag(Input.GetKey(name))); row.push(flag(Input.GetKeyDown(name))); row.push(flag(Input.GetKeyUp(name))) }
+    let text=Input.inputString
+    row.push(text.len.to_f32())
+    for i:u64 in 0..text.len { row.push(text.byte(i).to_f32()) }
+    row
+}
+fn touchState() -> Vec<f32> {
+    let row:Vec<f32> = []
+    let count=Input.touchCount
+    row.push(count.to_f32())
+    for i:i32 in 0..count {
+        let t=Input.GetTouch(i)
+        for v in [t.fingerId.to_f32(),t.phase.to_f32(),t.position.x,t.position.y,t.deltaPosition.x,t.deltaPosition.y,t.r#type.to_f32()] { row.push(v) }
+    }
+    let p=Input.mousePosition
+    let all=Input.touches
+    for v in [all.len().to_f32(),flag(Input.GetMouseButton(0)),flag(Input.GetMouseButtonDown(0)),flag(Input.GetMouseButtonUp(0)),p.x,p.y,flag(Input.anyKey),flag(Input.anyKeyDown),Input.GetAxis("Mouse X")] { row.push(v) }
+    row
+}
+// One line for each frame in which something happened. It does not depend on the frame time, so two hosts that get the
+// same events write the same lines.
+fn record() {
+    let line=""
+    for kind:i32 in 1..3 { for k in keysWhere(kind) { line=if kind==1 { "$line +${k.to_i32()}" } else { "$line -${k.to_i32()}" } } }
+    let s=Input.mouseScrollDelta
+    if s.x!=0.0f32 || s.y!=0.0f32 { line="$line scroll ${s.x.to_i32()} ${s.y.to_i32()}" }
+    let text=Input.inputString
+    for i:u64 in 0..text.len { line="$line char ${text.byte(i)}" }
+    let p=Input.mousePosition
+    let at="${p.x.to_i32()} ${p.y.to_i32()}"
+    if at!=Recorder.last { Recorder.last=at.clone(); line="$line at $at" }
+    if line=="" { return }
+    Debug.Log("IN$line")
+    Recorder.lines="${Recorder.lines}IN$line\n"
+    writeText(Recorder.events,Recorder.lines.clone())
+}
+fn writeText(address:u64,text:str) {
+    std.web.store<u32>(address,text.len.to_u32())
+    for i:u64 in 0..text.len { std.web.store<u8>(address+4+i,text.byte(i)) }
+}
+fn Recorder.Update(mut this:Recorder) {
+    let row=if Recorder.touch { touchState() } else { state() }
+    let at=std.web.load<f32>(Recorder.rows).to_u64()
+    let next=Recorder.rows+4+at*4
+    std.web.store<f32>(next,row.len().to_f32())
+    for i:u64 in 0..row.len() { std.web.store<f32>(next+4+i*4,row[i]) }
+    std.web.store<f32>(Recorder.rows,(at+row.len()+1).to_f32())
+    record()
+}
+fn Recorder.LateUpdate(mut this:Recorder) { if Recorder.asked>0 { mark("LateUpdate") } }
+fn mark(name:str) { Debug.Log("EVENT $name") }
+fn onLog(condition:str,stackTrace:str,kind:LogType) {
+    if condition=="one" || condition=="two" || condition=="three" { Recorder.marks="${Recorder.marks}log ${kindName(kind)} $condition\n" }
+    else if condition.starts_with("EVENT ") { Recorder.marks="${Recorder.marks}${condition[6..condition.len]}\n" }
+    else if kind==.Error { Recorder.marks="$condition" }
+    else { return }
+    writeText(Recorder.marksAt,Recorder.marks.clone())
+}
+fn onThreaded(condition:str,stackTrace:str,kind:LogType) {
+    if condition=="one" || condition=="two" || condition=="three" {
+        Recorder.marks="${Recorder.marks}threaded $condition\n"
+        writeText(Recorder.marksAt,Recorder.marks.clone())
+    }
+}
+fn kindName(kind:LogType) -> str { match kind { .Error => "Error", .Assert => "Assert", .Warning => "Warning", .Log => "Log", .Exception => "Exception" } }
+fn onWantsToQuit() -> bool { mark("wantsToQuit"); Recorder.asked>1 }
+fn onQuitting() { mark("quitting playing=${if Application.isPlaying { "True" } else { "False" }}") }
+fn onBeforeRender() { if Recorder.asked>0 { mark("onBeforeRender") } }
+
+// test/input.mjs puts the names of the golden here.
+fn nameList() -> Vec<str> { [] }
+fn chars(bytes:Vec<u8>) -> str {
+    let text=""
+    for b in bytes { text.push_byte(b) }
+    text
+}
+fn nameCodes() -> str {
+    let codes=""
+    for name in nameList() { codes="$codes${UnityEngine.inputNamed(name)} " }
+    codes
+}
+// The value types, in the order of test/input/unity/Values.cs.
+fn rate(numerator:u32,denominator:u32) -> RefreshRate { RefreshRate { numerator,denominator } }
+fn valueTypes() -> str {
+    let out:Vec<str> = []
+    // a==b and a!=b are op_Equality and op_Inequality.
+    let rates=[rate(60u32,1u32),rate(120u32,2u32),rate(60000u32,1001u32),rate(0u32,0u32)]
+    let numbers:Vec<str> = []
+    for a in rates {
+        numbers.push("${a.numerator}")
+        numbers.push("${a.denominator}")
+        let value=a.value.to_f32()
+        // JSON has no NaN: as the oracle, a string.
+        numbers.push(if value!=value { q("NaN") } else { "$value" })
+        for b in rates {
+            numbers.push("${a.CompareTo(b)}")
+            numbers.push(bit(a.Equals(b)))
+            numbers.push(bit(a==b))
+            numbers.push(bit(a!=b))
+        }
+    }
+    put(mut out,"RefreshRate",list(numbers))
+    put(mut out,"SystemInfo",systemInfo())
+    let sizes=[Resolution { width:640,height:480,refreshRateRatio:rate(60u32,1u32) },Resolution { width:640,height:480,refreshRateRatio:rate(120u32,2u32) },
+        Resolution { width:800,height:480,refreshRateRatio:rate(60u32,1u32) },Resolution { width:640,height:480,refreshRateRatio:rate(60000u32,1001u32) }]
+    let found:Vec<str> = []
+    for a in sizes {
+        found.push("${a.width}")
+        found.push("${a.height}")
+        found.push("${a.refreshRateRatio.numerator}")
+        for b in sizes {
+            found.push(bit(a.Equals(b)))
+            found.push(bit(a==b))
+            found.push(bit(a!=b))
+        }
+    }
+    put(mut out,"Resolution",list(found))
+    let one=DisplayInfo { width:1280,height:720,refreshRate:rate(60u32,1u32),workArea:RectInt { x:1,y:2,width:3,height:4 },name:"screen",physicalDpi:96.0 }
+    let same=DisplayInfo { width:1280,height:720,refreshRate:rate(60u32,1u32),workArea:RectInt { x:1,y:2,width:3,height:4 },name:"screen",physicalDpi:96.0 }
+    let other=DisplayInfo { width:1280,height:720,refreshRate:rate(60u32,1u32),workArea:RectInt { x:1,y:2,width:3,height:4 },name:"other",physicalDpi:96.0 }
+    let empty=DisplayInfo {}
+    put(mut out,"DisplayInfo",list(["${one.width}","${one.height}","${one.refreshRate.numerator}","${one.workArea.width}",q(one.name.clone()),n(one.physicalDpi),
+        "${empty.width}",bit(one.Equals(same)),bit(one.Equals(other))]))
+    let t=Touch { fingerId:2,position:Vector2 { x:1.0,y:2.0 },rawPosition:Vector2 { x:3.0,y:4.0 },deltaPosition:Vector2 { x:5.0,y:6.0 },deltaTime:0.5,
+        tapCount:2,phase:TouchPhase.Moved,r#type:TouchType.Stylus,pressure:0.5,maximumPossiblePressure:1.0,radius:3.0,radiusVariance:1.0,
+        altitudeAngle:0.25,azimuthAngle:0.75 }
+    put(mut out,"Touch",list(["${t.fingerId}",n(t.position.x),n(t.position.y),n(t.rawPosition.x),n(t.rawPosition.y),n(t.deltaPosition.x),n(t.deltaPosition.y),n(t.deltaTime),
+        "${t.tapCount}","${t.phase}","${t.r#type}",n(t.pressure),n(t.maximumPossiblePressure),n(t.radius),n(t.radiusVariance),n(t.altitudeAngle),n(t.azimuthAngle)]))
+    let pen=PenData { position:Vector2 { x:1.0,y:2.0 },tilt:Vector2 { x:3.0,y:4.0 },deltaPos:Vector2 { x:5.0,y:6.0 },pressure:0.5,twist:0.25,
+        penStatus:PenStatus.Contact,contactType:PenEventType.PenDown }
+    put(mut out,"PenData",list([n(pen.position.x),n(pen.position.y),n(pen.tilt.x),n(pen.tilt.y),n(pen.deltaPos.x),n(pen.deltaPos.y),n(pen.pressure),n(pen.twist),
+        "${pen.penStatus}","${pen.contactType}"]))
+    let moved=AccelerationEvent {}
+    let place=LocationInfo {}
+    let change=ApplicationMemoryUsageChange.new(ApplicationMemoryUsage.High)
+    put(mut out,"readonly",list([n(moved.acceleration.x),n(moved.deltaTime),n(place.latitude),n(place.longitude),n(place.altitude),n(place.horizontalAccuracy),
+        n(place.verticalAccuracy),"${place.timestamp.to_i32()}","${change.memoryUsage}"]))
+    let text=""
+    for i:u64 in 0..out.len() { text=if i==0 { out[i].clone() } else { "$text,${out[i]}" } }
+    "{$text}"
+}
+// SystemInfo, in the order of test/input/unity/Values.cs. Each format that is true is created, so a wrong true stops here.
+fn one(value:bool) -> i32 { if value { 1 } else { 0 } }
+fn systemInfo() -> str {
+    let out:Vec<str> = []
+    out.push(q("maxTextureSize=${SystemInfo.maxTextureSize}"))
+    out.push(q("maxCubemapSize=${SystemInfo.maxCubemapSize}"))
+    out.push(q("maxTexture3DSize=${SystemInfo.maxTexture3DSize}"))
+    out.push(q("maxTextureArraySlices=${SystemInfo.maxTextureArraySlices}"))
+    out.push(q("maxAnisotropyLevel=${SystemInfo.maxAnisotropyLevel}"))
+    out.push(q("maxConstantBufferSize=${SystemInfo.maxConstantBufferSize}"))
+    out.push(q("constantBufferOffsetAlignment=${SystemInfo.constantBufferOffsetAlignment}"))
+    out.push(q("maxGraphicsBufferSize=${SystemInfo.maxGraphicsBufferSize}"))
+    out.push(q("maxComputeWorkGroupSize=${SystemInfo.maxComputeWorkGroupSize}"))
+    out.push(q("maxComputeWorkGroupSizeX=${SystemInfo.maxComputeWorkGroupSizeX}"))
+    out.push(q("maxComputeWorkGroupSizeY=${SystemInfo.maxComputeWorkGroupSizeY}"))
+    out.push(q("maxComputeWorkGroupSizeZ=${SystemInfo.maxComputeWorkGroupSizeZ}"))
+    out.push(q("maxComputeBufferInputsCompute=${SystemInfo.maxComputeBufferInputsCompute}"))
+    out.push(q("maxComputeBufferInputsFragment=${SystemInfo.maxComputeBufferInputsFragment}"))
+    out.push(q("maxComputeBufferInputsVertex=${SystemInfo.maxComputeBufferInputsVertex}"))
+    out.push(q("maxComputeBufferInputsGeometry=${SystemInfo.maxComputeBufferInputsGeometry}"))
+    out.push(q("maxComputeBufferInputsHull=${SystemInfo.maxComputeBufferInputsHull}"))
+    out.push(q("maxComputeBufferInputsDomain=${SystemInfo.maxComputeBufferInputsDomain}"))
+    out.push(q("supportedRenderTargetCount=${SystemInfo.supportedRenderTargetCount}"))
+    out.push(q("supportedRandomWriteTargetCount=${SystemInfo.supportedRandomWriteTargetCount}"))
+    out.push(q("maxDrawIndirectCount=${SystemInfo.maxDrawIndirectCount}"))
+    out.push(q("supportsMultisampledTextures=${SystemInfo.supportsMultisampledTextures}"))
+    out.push(q("supportsTextureWrapMirrorOnce=${SystemInfo.supportsTextureWrapMirrorOnce}"))
+    out.push(q("batteryLevel=${SystemInfo.batteryLevel.to_i32()}"))
+    out.push(q("batteryStatus=${SystemInfo.batteryStatus}"))
+    out.push(q("copyTextureSupport=${SystemInfo.copyTextureSupport}"))
+    out.push(q("renderingThreadingMode=${SystemInfo.renderingThreadingMode}"))
+    out.push(q("hdrDisplaySupportFlags=${SystemInfo.hdrDisplaySupportFlags}"))
+    out.push(q("supports32bitsIndexBuffer=${one(SystemInfo.supports32bitsIndexBuffer)}"))
+    out.push(q("supportsAnisotropicFilter=${one(SystemInfo.supportsAnisotropicFilter)}"))
+    out.push(q("supportsRendering=${one(SystemInfo.supportsRendering)}"))
+    out.push(q("supportsMultisampleAutoResolve=${one(SystemInfo.supportsMultisampleAutoResolve)}"))
+    out.push(q("hasDynamicUniformArrayIndexingInFragmentShaders=${one(SystemInfo.hasDynamicUniformArrayIndexingInFragmentShaders)}"))
+    out.push(q("hasMipMaxLevel=${one(SystemInfo.hasMipMaxLevel)}"))
+    out.push(q("usesLoadStoreActions=${one(SystemInfo.usesLoadStoreActions)}"))
+    out.push(q("graphicsMultiThreaded=${one(SystemInfo.graphicsMultiThreaded)}"))
+    out.push(q("usesReversedZBuffer=${one(SystemInfo.usesReversedZBuffer)}"))
+    out.push(q("supports3DRenderTextures=${one(SystemInfo.supports3DRenderTextures)}"))
+    out.push(q("supportsAsyncCompute=${one(SystemInfo.supportsAsyncCompute)}"))
+    out.push(q("supportsAsyncGPUReadback=${one(SystemInfo.supportsAsyncGPUReadback)}"))
+    out.push(q("supportsBackbufferInMultipleRenderTargets=${one(SystemInfo.supportsBackbufferInMultipleRenderTargets)}"))
+    out.push(q("supportsCompressed3DTextures=${one(SystemInfo.supportsCompressed3DTextures)}"))
+    out.push(q("supportsConservativeRaster=${one(SystemInfo.supportsConservativeRaster)}"))
+    out.push(q("supportsCubemapArrayTextures=${one(SystemInfo.supportsCubemapArrayTextures)}"))
+    out.push(q("supportsDepthAttachmentAsInputAttachment=${one(SystemInfo.supportsDepthAttachmentAsInputAttachment)}"))
+    out.push(q("supportsDepthFetchInRenderPass=${one(SystemInfo.supportsDepthFetchInRenderPass)}"))
+    out.push(q("supportsDynamicResolution=${one(SystemInfo.supportsDynamicResolution)}"))
+    out.push(q("supportsGeometryShaders=${one(SystemInfo.supportsGeometryShaders)}"))
+    out.push(q("supportsGraphicsFence=${one(SystemInfo.supportsGraphicsFence)}"))
+    out.push(q("supportsHardwareQuadTopology=${one(SystemInfo.supportsHardwareQuadTopology)}"))
+    out.push(q("supportsIndirectArgumentsBuffer=${one(SystemInfo.supportsIndirectArgumentsBuffer)}"))
+    out.push(q("supportsIndirectDispatchRays=${one(SystemInfo.supportsIndirectDispatchRays)}"))
+    out.push(q("supportsInlineRayTracing=${one(SystemInfo.supportsInlineRayTracing)}"))
+    out.push(q("supportsMipStreaming=${one(SystemInfo.supportsMipStreaming)}"))
+    out.push(q("supportsMotionVectors=${one(SystemInfo.supportsMotionVectors)}"))
+    out.push(q("supportsMultiDrawIndirect=${one(SystemInfo.supportsMultiDrawIndirect)}"))
+    out.push(q("supportsMultiDrawIndirectCountBuffer=${one(SystemInfo.supportsMultiDrawIndirectCountBuffer)}"))
+    out.push(q("supportsMultisampleResolveDepth=${one(SystemInfo.supportsMultisampleResolveDepth)}"))
+    out.push(q("supportsMultisampleResolveStencil=${one(SystemInfo.supportsMultisampleResolveStencil)}"))
+    out.push(q("supportsMultisampled2DArrayTextures=${one(SystemInfo.supportsMultisampled2DArrayTextures)}"))
+    out.push(q("supportsMultisampledBackBuffer=${one(SystemInfo.supportsMultisampledBackBuffer)}"))
+    out.push(q("supportsMultisampledShaderResolve=${one(SystemInfo.supportsMultisampledShaderResolve)}"))
+    out.push(q("supportsParallelPSOCreation=${one(SystemInfo.supportsParallelPSOCreation)}"))
+    out.push(q("supportsRawShadowDepthSampling=${one(SystemInfo.supportsRawShadowDepthSampling)}"))
+    out.push(q("supportsRayTracing=${one(SystemInfo.supportsRayTracing)}"))
+    out.push(q("supportsRayTracingShaders=${one(SystemInfo.supportsRayTracingShaders)}"))
+    out.push(q("supportsRenderTargetArrayIndexFromVertexShader=${one(SystemInfo.supportsRenderTargetArrayIndexFromVertexShader)}"))
+    out.push(q("supportsSeparatedRenderTargetsBlend=${one(SystemInfo.supportsSeparatedRenderTargetsBlend)}"))
+    out.push(q("supportsSetConstantBuffer=${one(SystemInfo.supportsSetConstantBuffer)}"))
+    out.push(q("supportsSparseTextures=${one(SystemInfo.supportsSparseTextures)}"))
+    out.push(q("supportsStoreAndResolveAction=${one(SystemInfo.supportsStoreAndResolveAction)}"))
+    out.push(q("supportsTessellationShaders=${one(SystemInfo.supportsTessellationShaders)}"))
+    out.push(q("supportsVariableRateShading=${one(SystemInfo.supportsVariableRateShading)}"))
+    for f in [1i32,63,2,5,7,9,62,15,3,4,14,19,18,16,17,20,10,26,12,27,13,28,73,45,48,25,24,22] {
+        let has=SystemInfo.SupportsTextureFormat(f)
+        if has { assert Texture2D.new(4,4,f,false).format==f }
+        out.push(q("SupportsTextureFormat($f)=${one(has)}"))
+    }
+    for f in [7i32,9,0,2,11,16,14,1,3] {
+        out.push(q("SupportsRenderTextureFormat($f)=${one(SystemInfo.SupportsRenderTextureFormat(f))}"))
+        out.push(q("SupportsBlendingOnRenderTextureFormat($f)=${one(SystemInfo.SupportsBlendingOnRenderTextureFormat(f))}"))
+        out.push(q("SupportsRandomWriteOnRenderTextureFormat($f)=${one(SystemInfo.SupportsRandomWriteOnRenderTextureFormat(f))}"))
+    }
+    for f in [0i32,4,5,8,48,49,52] {
+        for u in [1i32,2,16,32,64,128,256,512,1024,2048,4096,8192] {
+            out.push(q("IsFormatSupported($f,$u)=${one(SystemInfo.IsFormatSupported(f,u))}"))
+            out.push(q("GetCompatibleFormat($f,$u)=${SystemInfo.GetCompatibleFormat(f,u)}"))
+        }
+        out.push(q("SupportsTypedUAVShaderLoadStoreOnGraphicsFormat($f)=${one(SystemInfo.SupportsTypedUAVShaderLoadStoreOnGraphicsFormat(f,true))}"))
+    }
+    for d in [0i32,1,2,3,4] { out.push(q("GetGraphicsFormat($d)=${SystemInfo.GetGraphicsFormat(d)}")) }
+    for n in [1i32,2,4,8] {
+        let desc=RenderTextureDescriptor.new(16,16)
+        desc.msaaSamples=n
+        out.push(q("GetRenderTextureSupportedMSAASampleCount($n)=${SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc)}"))
+    }
+    let formats:[Rendering.VertexAttributeFormat;12]=[.Float32,.Float16,.UNorm8,.SNorm8,.UNorm16,.SNorm16,.UInt8,.SInt8,.UInt16,.SInt16,.UInt32,.SInt32]
+    for i:u64 in 0..12u64 {
+        for d in [1i32,2,3,4] {
+            let has=SystemInfo.SupportsVertexAttributeFormat(formats[i],d)
+            // The mesh keeps its layout when it refuses one.
+            let mesh=Mesh.new()
+            mesh.SetVertexBufferParams(3,[Rendering.VertexAttributeDescriptor.new(.Position,.Float32,3)])
+            mesh.SetVertexBufferParams(3,[Rendering.VertexAttributeDescriptor.new(.Position,formats[i],d)])
+            assert mesh.GetVertexAttributeDimension(.Position)==(if has { d } else { 3 })
+            out.push(q("SupportsVertexAttributeFormat($i,$d)=${one(has)}"))
+        }
+    }
+    let text=""
+    for i:u64 in 0..out.len() { text=if i==0 { out[i].clone() } else { "$text,${out[i]}" } }
+    "[$text]"
+}
+// One wrong call: the engine logs the message of Unity and stops.
+fn wrong(which:i32) {
+    if which==0 { let a=Input.GetKey("nope") }
+    else if which==1 { let b=Input.GetMouseButton(7) }
+    else if which==2 { let c=Input.GetTouch(0) }
+    else if which==3 { let d=Input.GetPenEvent(0) }
+    else if which==4 { let e=Input.GetAccelerationEvent(0) }
+    else if which==5 { let f=Application.IsPlaying(GameObject {}) }
+    // A format that SystemInfo refuses.
+    else { let g=Texture2D.new(4,4,TextureFormat.BC7,false) }
+}
+// 0 ResetInputAxes, 1 timeScale, 2 lockState, 3 touch rows, 4 the three logs, 5 Quit, 6 values, 7 name codes, 8 value types, 9 a wrong call.
+pub fn op(kind:i32,value:f32) {
+    if kind==0 { Input.ResetInputAxes() }
+    else if kind==1 { Time.timeScale=value }
+    else if kind==2 {
+        let mode=value.to_i32()
+        Cursor.lockState=mode
+    }
+    else if kind==3 { Recorder.touch=true; std.web.store<f32>(Recorder.rows,0.0f32) }
+    else if kind==4 { Debug.Log("one"); Debug.LogWarning("two"); Debug.LogError("three") }
+    else if kind==5 { Recorder.asked+=1; mark("Quit"); Application.Quit(value.to_i32()); mark("after Quit") }
+    else if kind==8 { writeText(Recorder.values,valueTypes()) }
+    else if kind==9 { wrong(value.to_i32()) }
+    else if kind==7 { writeText(Recorder.values,nameCodes()) }
+    else if kind==6 { Debug.Log("VALUES ${valuesJson()}"); writeText(Recorder.values,valuesJson()) }
+}
+pub fn rows() -> u64 { Recorder.rows }
+pub fn events() -> u64 { Recorder.events }
+pub fn values() -> u64 { Recorder.values }
+pub fn marks() -> u64 { Recorder.marksAt }
+
+fn q(text:str) -> str { "\"$text\"" }
+fn n(value:f32) -> str { if value==value.to_i32().to_f32() { "${value.to_i32()}" } else { "$value" } }
+fn bit(value:bool) -> str { if value { "true" } else { "false" } }
+fn list(items:Vec<str>) -> str {
+    let text=""
+    for i:u64 in 0..items.len() { text=if i==0 { items[i].clone() } else { "$text,${items[i]}" } }
+    "[$text]"
+}
+fn v3(v:Vector3) -> str { list([n(v.x),n(v.y),n(v.z)]) }
+fn trace(kind:LogType) -> str { match Application.GetStackTraceLogType(kind) { .None => "0", .ScriptOnly => "1", .Full => "2" } }
+fn put(mut out:Vec<str>,name:str,value:str) { out.push("${q(name)}:$value") }
+fn valuesJson() -> str {
+    let go=GameObject.new()
+    let out:Vec<str> = []
+    put(mut out,"Application.platform","${Application.platform}")
+    put(mut out,"Application.isEditor",bit(Application.isEditor))
+    put(mut out,"Application.isPlaying",bit(Application.isPlaying))
+    put(mut out,"Application.isFocused",bit(Application.isFocused))
+    put(mut out,"Application.isBatchMode",bit(Application.isBatchMode))
+    put(mut out,"Application.isMobilePlatform",bit(Application.isMobilePlatform))
+    put(mut out,"Application.isConsolePlatform",bit(Application.isConsolePlatform))
+    put(mut out,"Application.IsPlaying",bit(Application.IsPlaying(go)))
+    put(mut out,"Application.unityVersion",q(Application.unityVersion))
+    put(mut out,"Application.version",q(Application.version))
+    put(mut out,"Application.companyName",q(Application.companyName))
+    put(mut out,"Application.productName",q(Application.productName))
+    put(mut out,"Application.identifier",q(Application.identifier))
+    put(mut out,"Application.cloudProjectId",q(Application.cloudProjectId))
+    put(mut out,"Application.absoluteURL",q(Application.absoluteURL))
+    put(mut out,"Application.installerName",q(Application.installerName))
+    put(mut out,"Application.installMode","${Application.installMode}")
+    put(mut out,"Application.sandboxType","${Application.sandboxType}")
+    put(mut out,"Application.genuine",bit(Application.genuine))
+    put(mut out,"Application.genuineCheckAvailable",bit(Application.genuineCheckAvailable))
+    put(mut out,"Application.HasProLicense",bit(Application.HasProLicense()))
+    put(mut out,"Application.HasUserAuthorization",bit(Application.HasUserAuthorization(UserAuthorization.WebCam)))
+    put(mut out,"Application.dataPath",q(Application.dataPath))
+    put(mut out,"Application.streamingAssetsPath",q(Application.streamingAssetsPath))
+    put(mut out,"Application.persistentDataPath",q(Application.persistentDataPath))
+    put(mut out,"Application.temporaryCachePath",q(Application.temporaryCachePath))
+    put(mut out,"Application.systemLanguage","${Application.systemLanguage}")
+    put(mut out,"Application.runInBackground",bit(Application.runInBackground))
+    put(mut out,"Application.targetFrameRate","${Application.targetFrameRate}")
+    put(mut out,"Application.backgroundLoadingPriority","${Application.backgroundLoadingPriority}")
+    put(mut out,"Application.backButtonLeavesApp",bit(Application.backButtonLeavesApp))
+    put(mut out,"Application.internetReachability","${Application.internetReachability}")
+    put(mut out,"Application.GetStackTraceLogType",list([trace(.Error),trace(.Assert),trace(.Warning),trace(.Log),trace(.Exception)]))
+    let first=Application.CanStreamedLevelBeLoaded(0)
+    let ninth=Application.CanStreamedLevelBeLoaded(9)
+    let named=Application.CanStreamedLevelBeLoaded("Nope")
+    put(mut out,"Application.CanStreamedLevelBeLoaded",list([bit(first),bit(ninth),bit(named)]))
+    put(mut out,"SystemInfo.operatingSystem",q(SystemInfo.operatingSystem))
+    put(mut out,"SystemInfo.operatingSystemFamily","${SystemInfo.operatingSystemFamily}")
+    put(mut out,"SystemInfo.deviceName",q(SystemInfo.deviceName))
+    put(mut out,"SystemInfo.deviceModel",q(SystemInfo.deviceModel))
+    put(mut out,"SystemInfo.deviceType","${SystemInfo.deviceType}")
+    put(mut out,"SystemInfo.deviceUniqueIdentifier",q(SystemInfo.deviceUniqueIdentifier))
+    put(mut out,"SystemInfo.unsupportedIdentifier",q(SystemInfo.unsupportedIdentifier))
+    put(mut out,"SystemInfo.processorType",q(SystemInfo.processorType))
+    put(mut out,"SystemInfo.processorModel",q(SystemInfo.processorModel))
+    put(mut out,"SystemInfo.processorManufacturer",q(SystemInfo.processorManufacturer))
+    put(mut out,"SystemInfo.processorCount","${SystemInfo.processorCount}")
+    put(mut out,"SystemInfo.systemMemorySize","${SystemInfo.systemMemorySize}")
+    put(mut out,"SystemInfo.supportsInstancing",bit(SystemInfo.supportsInstancing))
+    put(mut out,"SystemInfo.supportsShadows",bit(SystemInfo.supportsShadows))
+    put(mut out,"SystemInfo.supportsComputeShaders",bit(SystemInfo.supportsComputeShaders))
+    put(mut out,"SystemInfo.supports2DArrayTextures",bit(SystemInfo.supports2DArrayTextures))
+    put(mut out,"SystemInfo.supports3DTextures",bit(SystemInfo.supports3DTextures))
+    put(mut out,"SystemInfo.npotSupport","${SystemInfo.npotSupport}")
+    put(mut out,"SystemInfo.graphicsUVStartsAtTop",bit(SystemInfo.graphicsUVStartsAtTop))
+    put(mut out,"SystemInfo.supportsAudio",bit(SystemInfo.supportsAudio))
+    put(mut out,"SystemInfo.supportsAccelerometer",bit(SystemInfo.supportsAccelerometer))
+    put(mut out,"SystemInfo.supportsGyroscope",bit(SystemInfo.supportsGyroscope))
+    put(mut out,"SystemInfo.supportsVibration",bit(SystemInfo.supportsVibration))
+    put(mut out,"SystemInfo.supportsLocationService",bit(SystemInfo.supportsLocationService))
+    put(mut out,"Screen.width","${Screen.width}")
+    put(mut out,"Screen.height","${Screen.height}")
+    put(mut out,"Screen.dpi",n(Screen.dpi))
+    let area=Screen.safeArea
+    put(mut out,"Screen.safeArea",list([n(area.x),n(area.y),n(area.width),n(area.height)]))
+    let cutouts=Screen.cutouts
+    put(mut out,"Screen.cutouts","${cutouts.len()}")
+    put(mut out,"Screen.msaaSamples","${Screen.msaaSamples}")
+    put(mut out,"Screen.currentBackbufferMSAASamples","${Screen.currentBackbufferMSAASamples}")
+    put(mut out,"Screen.brightness",n(Screen.brightness))
+    put(mut out,"Screen.orientation","${Screen.orientation}")
+    put(mut out,"Screen.sleepTimeout","${Screen.sleepTimeout}")
+    put(mut out,"Screen.autorotate",list([bit(Screen.autorotateToPortrait),bit(Screen.autorotateToPortraitUpsideDown),bit(Screen.autorotateToLandscapeLeft),bit(Screen.autorotateToLandscapeRight)]))
+    put(mut out,"SleepTimeout",list(["${SleepTimeout.NeverSleep}","${SleepTimeout.SystemSetting}"]))
+    put(mut out,"Cursor.lockState","${Cursor.lockState}")
+    put(mut out,"Cursor.visible",bit(Cursor.visible))
+    let screen=Display.main
+    let screens=Display.displays
+    put(mut out,"Display",list(["${screens.len()}",bit(screen.active),"${screen.renderingWidth}","${screen.renderingHeight}",
+        bit(screen.requiresBlitToBackbuffer),bit(screen.requiresSrgbBlitToBackbuffer),v3(Display.RelativeMouseAt(Vector3 { x:10.0,y:20.0,z:3.0 }))]))
+    put(mut out,"Input.mousePresent",bit(Input.mousePresent))
+    put(mut out,"Input.touchSupported",bit(Input.touchSupported))
+    put(mut out,"Input.touchPressureSupported",bit(Input.touchPressureSupported))
+    put(mut out,"Input.stylusTouchSupported",bit(Input.stylusTouchSupported))
+    put(mut out,"Input.multiTouchEnabled",bit(Input.multiTouchEnabled))
+    put(mut out,"Input.simulateMouseWithTouches",bit(Input.simulateMouseWithTouches))
+    put(mut out,"Input.touchCount","${Input.touchCount}")
+    let touches=Input.touches
+    put(mut out,"Input.touches","${touches.len()}")
+    put(mut out,"Input.compositionString",q(Input.compositionString))
+    put(mut out,"Input.imeIsSelected",bit(Input.imeIsSelected))
+    put(mut out,"Input.imeCompositionMode","${Input.imeCompositionMode}")
+    let cursor=Input.compositionCursorPos
+    put(mut out,"Input.compositionCursorPos",list([n(cursor.x),n(cursor.y)]))
+    put(mut out,"Input.compensateSensors",bit(Input.compensateSensors))
+    put(mut out,"Input.deviceOrientation","${Input.deviceOrientation}")
+    put(mut out,"Input.acceleration",v3(Input.acceleration))
+    put(mut out,"Input.accelerationEventCount","${Input.accelerationEventCount}")
+    let events=Input.accelerationEvents
+    put(mut out,"Input.accelerationEvents","${events.len()}")
+    put(mut out,"Input.penEventCount","${Input.penEventCount}")
+    put(mut out,"Input.GetLastPenContactEvent",list(["${Input.GetLastPenContactEvent().contactType}",n(Input.GetLastPenContactEvent().pressure)]))
+    put(mut out,"Input.GetJoystickNames","${Input.GetJoystickNames().len()}")
+    put(mut out,"Input.IsJoystickPreconfigured",bit(Input.IsJoystickPreconfigured("x")))
+    Input.compass.enabled=true
+    Input.gyro.enabled=true
+    Input.gyro.updateInterval=0.5f32
+    let c=Input.compass
+    put(mut out,"Compass",list([bit(c.enabled),n(c.magneticHeading),n(c.trueHeading),n(c.headingAccuracy),v3(c.rawVector),"${c.timestamp.to_i32()}"]))
+    let g=Input.gyro
+    let a=g.attitude
+    put(mut out,"Gyroscope",list([bit(g.enabled),list([n(a.x),n(a.y),n(a.z),n(a.w)]),v3(g.gravity),v3(g.rotationRate),v3(g.rotationRateUnbiased),v3(g.userAcceleration),n(g.updateInterval)]))
+    Input.location.Start()
+    let l=Input.location.lastData
+    put(mut out,"LocationService",list(["${Input.location.status}",bit(Input.location.isEnabledByUser),n(l.latitude),n(l.longitude),n(l.altitude),n(l.horizontalAccuracy),n(l.verticalAccuracy),"${l.timestamp.to_i32()}"]))
+    Input.location.Stop()
+    Input.ClearLastPenContactEvent()
+    Input.ResetPenEvents()
+    let pen=Input.GetLastPenContactEvent()
+    put(mut out,"after",list(["${Input.penEventCount}","${pen.contactType}"]))
+    Screen.orientation=ScreenOrientation.LandscapeLeft
+    Screen.sleepTimeout=SleepTimeout.SystemSetting
+    Screen.brightness=0.5f32
+    Screen.autorotateToPortrait=true
+    Cursor.visible=false
+    Input.multiTouchEnabled=false
+    Input.simulateMouseWithTouches=false
+    Input.compensateSensors=true
+    Input.imeCompositionMode=IMECompositionMode.On
+    Input.compositionCursorPos=Vector2 { x:3.0,y:4.0 }
+    Application.targetFrameRate=30
+    Application.backgroundLoadingPriority=ThreadPriority.High
+    Application.backButtonLeavesApp=true
+    Application.runInBackground=true
+    Application.SetStackTraceLogType(.Warning,.Full)
+    let at=Input.compositionCursorPos
+    put(mut out,"set",list(["${Screen.orientation}","${Screen.sleepTimeout}",n(Screen.brightness),bit(Screen.autorotateToPortrait),bit(Cursor.visible),bit(Input.multiTouchEnabled),
+        bit(Input.simulateMouseWithTouches),bit(Input.compensateSensors),"${Input.imeCompositionMode}",list([n(at.x),n(at.y)]),"${Application.targetFrameRate}",
+        "${Application.backgroundLoadingPriority}",bit(Application.backButtonLeavesApp),bit(Application.runInBackground),trace(.Warning)]))
+    Cursor.visible=true
+    Application.targetFrameRate= -1
+    Input.multiTouchEnabled=true
+    Input.simulateMouseWithTouches=true
+    Application.SetStackTraceLogType(.Warning,.ScriptOnly)
+    let text=""
+    for i:u64 in 0..out.len() { text=if i==0 { out[i].clone() } else { "$text,${out[i]}" } }
+    "{$text}"
+}

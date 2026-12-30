@@ -1,0 +1,205 @@
+namespace UnityEngine
+// Application and SystemInfo. The platform values come from tools/platform: the Linux player asks the system, and a
+// browser build has no imports, so it answers with what a page without a host call can know.
+
+struct AppState {
+    rotate:u32=0u32
+    lock:i32=0
+    visible:bool=true
+    runInBackground:bool=false
+    frameRate:i32= -1
+    priority:i32=1
+    product:str=""
+    traces:Vec<StackTraceLogType> = Vec.filled(5,StackTraceLogType.ScriptOnly)
+    quit:bool=false
+    stopped:bool=false
+    exitCode:i32=0
+    wantsToQuit:Vec<fn() -> bool> = []
+    quitting:Vec<fn() -> ()> = []
+    beforeRender:Vec<fn() -> ()> = []
+    logs:Vec<fn(str,str,LogType) -> ()> = []
+}
+
+pub struct Application {}
+pub fn Application.platform() -> i32 { std.platform.number(0).to_i32() }
+// Linux looks for a network interface that is up. A page came over a network.
+pub fn Application.internetReachability() -> i32 { std.platform.number(3).to_i32() }
+pub fn Application.isEditor() -> bool { false }
+pub fn Application.isPlaying() -> bool { true }
+pub fn Application.isFocused() -> bool { true }
+pub fn Application.isBatchMode() -> bool { false }
+pub fn Application.isMobilePlatform() -> bool { false }
+pub fn Application.isConsolePlatform() -> bool { false }
+pub fn Application.IsPlaying(obj:Object) -> bool {
+    if Object.op_Equality(obj,Object {}) { inputFail("Value cannot be null.") }
+    true
+}
+pub fn Application.unityVersion() -> str { "6000.7.0f1" }
+pub fn Application.version() -> str { "1.0" }
+pub fn Application.companyName() -> str { "DefaultCompany" }
+// The entry of the build gives the name of the game package.
+pub fn Application.productName() -> str { inputState().edit { s => s.app.product.clone() } }
+pub fn setApplicationName(name:str) { inputState().edit { s => s.app.product=name.clone() } }
+pub fn Application.identifier() -> str { "" }
+pub fn Application.cloudProjectId() -> str { "" }
+pub fn Application.absoluteURL() -> str { "" }
+pub fn Application.installerName() -> str { "" }
+pub fn Application.installMode() -> i32 { ApplicationInstallMode.Unknown }
+pub fn Application.sandboxType() -> i32 { ApplicationSandboxType.Unknown }
+pub fn Application.genuine() -> bool { true }
+pub fn Application.genuineCheckAvailable() -> bool { false }
+pub fn Application.HasProLicense() -> bool { false }
+pub fn Application.HasUserAuthorization(mode:i32) -> bool { true }
+
+fn systemText(kind:i32) -> str {
+    let bytes=Vec.filled(512,0u8)
+    let length=std.platform.text(kind,mut bytes.slice_mut(0,512))
+    bytes.truncate(length)
+    bytes.into_str() ?? ""
+}
+// The folder of the app.
+pub fn Application.dataPath() -> str { systemText(5) }
+pub fn Application.streamingAssetsPath() -> str { let data=Application.dataPath(); if data=="" { "" } else { "$data/StreamingAssets" } }
+// As the Linux player: ~/.config/unity3d/<company>/<product>. The engine does not make the folder.
+pub fn Application.persistentDataPath() -> str { applicationFolder(systemText(6)) }
+pub fn Application.temporaryCachePath() -> str { applicationFolder(systemText(7)) }
+fn applicationFolder(root:str) -> str { if root=="" { "" } else { "$root/${Application.companyName()}/${Application.productName()}" } }
+// The language of the locale, such as pt of pt_BR.UTF-8. The C locale has none: Unknown, as the Linux player.
+pub fn Application.systemLanguage() -> i32 {
+    let locale=systemText(8)
+    let code=if locale.len>=2 { locale[0..2].clone() } else { "" }
+    match code {
+        "af" => SystemLanguage.Afrikaans
+        "ar" => SystemLanguage.Arabic
+        "en" => SystemLanguage.English
+        "eu" => SystemLanguage.Basque
+        "be" => SystemLanguage.Belarusian
+        "bg" => SystemLanguage.Bulgarian
+        "ca" => SystemLanguage.Catalan
+        "cs" => SystemLanguage.Czech
+        "da" => SystemLanguage.Danish
+        "nl" => SystemLanguage.Dutch
+        "et" => SystemLanguage.Estonian
+        "fo" => SystemLanguage.Faroese
+        "fi" => SystemLanguage.Finnish
+        "fr" => SystemLanguage.French
+        "de" => SystemLanguage.German
+        "el" => SystemLanguage.Greek
+        "he" => SystemLanguage.Hebrew
+        "hi" => SystemLanguage.Hindi
+        "hu" => SystemLanguage.Hungarian
+        "is" => SystemLanguage.Icelandic
+        "id" => SystemLanguage.Indonesian
+        "it" => SystemLanguage.Italian
+        "ja" => SystemLanguage.Japanese
+        "ko" => SystemLanguage.Korean
+        "lv" => SystemLanguage.Latvian
+        "lt" => SystemLanguage.Lithuanian
+        "nb" => SystemLanguage.Norwegian
+        "no" => SystemLanguage.Norwegian
+        "pl" => SystemLanguage.Polish
+        "pt" => SystemLanguage.Portuguese
+        "ro" => SystemLanguage.Romanian
+        "ru" => SystemLanguage.Russian
+        "sr" => SystemLanguage.SerboCroatian
+        "hr" => SystemLanguage.SerboCroatian
+        "sk" => SystemLanguage.Slovak
+        "sl" => SystemLanguage.Slovenian
+        "es" => SystemLanguage.Spanish
+        "sv" => SystemLanguage.Swedish
+        "th" => SystemLanguage.Thai
+        "tr" => SystemLanguage.Turkish
+        "uk" => SystemLanguage.Ukrainian
+        "vi" => SystemLanguage.Vietnamese
+        "zh" => SystemLanguage.Chinese
+        _ => SystemLanguage.Unknown
+    }
+}
+
+pub fn Application.runInBackground() -> bool { inputState().edit { s => s.app.runInBackground } }
+pub fn Application.setRunInBackground(value:bool) { inputState().edit { s => s.app.runInBackground=value } }
+pub fn Application.targetFrameRate() -> i32 { inputState().edit { s => s.app.frameRate } }
+pub fn Application.setTargetFrameRate(value:i32) { inputState().edit { s => s.app.frameRate=value } }
+pub fn Application.backgroundLoadingPriority() -> i32 { inputState().edit { s => s.app.priority } }
+pub fn Application.setBackgroundLoadingPriority(value:i32) { inputState().edit { s => s.app.priority=value } }
+// A desktop has no back button.
+pub fn Application.backButtonLeavesApp() -> bool { false }
+pub fn Application.setBackButtonLeavesApp(value:bool) {}
+pub fn Application.GetStackTraceLogType(logType:LogType) -> StackTraceLogType { inputState().edit { s => s.app.traces[logLevel(logType).to_u64()] } }
+pub fn Application.SetStackTraceLogType(logType:LogType,stackTraceType:StackTraceLogType) {
+    inputState().edit { s => s.app.traces[logLevel(logType).to_u64()]=stackTraceType }
+}
+pub fn Application.CanStreamedLevelBeLoaded(levelIndex:i32) -> bool { levelIndex>=0 && levelIndex<SceneManagement.SceneManager.sceneCountInBuildSettings() }
+pub fn Application.CanStreamedLevelBeLoaded__String(levelName:str) -> bool {
+    world().edit { w => let found=false; for b in w.builders { if b.name==levelName { found=true } }; found }
+}
+
+// An event of Unity takes its listener: Application.quitting += Save is Application.quitting(Save).
+pub fn Application.wantsToQuit(value:fn() -> bool) { inputState().edit { s => s.app.wantsToQuit.push(value) } }
+pub fn Application.quitting(value:fn() -> ()) { inputState().edit { s => s.app.quitting.push(value) } }
+pub fn Application.onBeforeRender(value:fn() -> ()) { inputState().edit { s => s.app.beforeRender.push(value) } }
+pub fn Application.logMessageReceived(value:fn(str,str,LogType) -> ()) { inputState().edit { s => s.app.logs.push(value) } }
+pub fn Application.logMessageReceivedThreaded(value:fn(str,str,LogType) -> ()) { Application.logMessageReceived(value) }
+// The listeners run outside the edit of the state, so that each can use Input and Application. The engine has no
+// script stack trace to give.
+pub fn applicationLog(kind:LogType,message:str) {
+    std.platform.log(message)
+    if stateRoot(12)==0 { return }
+    let listeners=inputState().edit { s => s.app.logs.clone() }
+    for call in listeners { call(message.clone(),"",kind) }
+}
+// An empty list is not copied with an allocation, so a frame without listeners costs nothing.
+pub fn applicationBeforeRender() {
+    let listeners=inputState().edit { s => s.app.beforeRender.clone() }
+    for call in listeners { call() }
+}
+pub fn Application.Quit(exitCode:i32=0) { inputState().edit { s => s.app.quit=true; s.app.exitCode=exitCode } }
+pub fn applicationStopped() -> bool { inputState().edit { s => s.app.stopped } }
+// At the end of the frame: each wantsToQuit can cancel, then quitting runs and the Linux process ends. A page stays,
+// and no more scripts run on it.
+pub fn applicationEndFrame() {
+    if !(inputState().edit { s => s.app.quit }) { return }
+    inputState().edit { s => s.app.quit=false }
+    let allowed=true
+    let asks=inputState().edit { s => s.app.wantsToQuit.clone() }
+    for call in asks { if !call() { allowed=false } }
+    if !allowed { return }
+    let listeners=inputState().edit { s => s.app.quitting.clone() }
+    for call in listeners { call() }
+    inputState().edit { s => s.app.stopped=true }
+    std.platform.quit(inputState().edit { s => s.app.exitCode })
+}
+
+@derive(Copy) pub struct ApplicationMemoryUsageChange { memoryUsage:i32=0 }
+pub fn ApplicationMemoryUsageChange.new(usage:i32) -> ApplicationMemoryUsageChange { ApplicationMemoryUsageChange { memoryUsage:usage } }
+
+pub struct SystemInfo {}
+pub const SystemInfo.unsupportedIdentifier:str="n/a"
+fn systemName(kind:i32) -> str { let text=systemText(kind); if text=="" { SystemInfo.unsupportedIdentifier.clone() } else { text } }
+pub fn SystemInfo.operatingSystem() -> str { systemName(0) }
+pub fn SystemInfo.operatingSystemFamily() -> i32 {
+    if Application.platform()==RuntimePlatform.LinuxPlayer { OperatingSystemFamily.Linux } else { OperatingSystemFamily.Other }
+}
+pub fn SystemInfo.deviceName() -> str { systemName(1) }
+pub fn SystemInfo.deviceModel() -> str { "PC" }
+pub fn SystemInfo.deviceType() -> i32 { DeviceType.Desktop }
+pub fn SystemInfo.deviceUniqueIdentifier() -> str { systemName(4) }
+pub fn SystemInfo.processorType() -> str { systemName(2) }
+pub fn SystemInfo.processorModel() -> str { systemName(2) }
+pub fn SystemInfo.processorManufacturer() -> str { systemName(3) }
+pub fn SystemInfo.processorCount() -> i32 { std.platform.number(1).to_i32() }
+// Megabytes.
+pub fn SystemInfo.systemMemorySize() -> i32 { std.platform.number(2).to_i32() }
+// What every WebGPU device has.
+pub fn SystemInfo.supportsInstancing() -> bool { true }
+pub fn SystemInfo.supportsShadows() -> bool { true }
+pub fn SystemInfo.supportsComputeShaders() -> bool { true }
+pub fn SystemInfo.supports2DArrayTextures() -> bool { true }
+pub fn SystemInfo.supports3DTextures() -> bool { true }
+pub fn SystemInfo.npotSupport() -> i32 { NPOTSupport.Full }
+pub fn SystemInfo.graphicsUVStartsAtTop() -> bool { true }
+pub fn SystemInfo.supportsAudio() -> bool { true }
+pub fn SystemInfo.supportsAccelerometer() -> bool { false }
+pub fn SystemInfo.supportsGyroscope() -> bool { false }
+pub fn SystemInfo.supportsVibration() -> bool { false }
+pub fn SystemInfo.supportsLocationService() -> bool { false }

@@ -68,7 +68,6 @@ function tutorial(){
   const dir=mkdtempSync(join(tmpdir(),'ua004-tutorial-'))
   try {
     execFileSync('tools/workspace',[dir,'test/language/tutorial/game'])
-    copyFileSync('test/scripts/tutorial.blood',join(dir,'src/tutorial.blood'))
     if(!existsSync('src/math'))copyFileSync('test/scripts/math.blood',join(dir,'src/math.blood'))
     const main=join(dir,'game/main.blood')
     writeFileSync(main,readFileSync(main,'utf8')

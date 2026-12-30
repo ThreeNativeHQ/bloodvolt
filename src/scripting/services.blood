@@ -40,6 +40,7 @@ pub fn Debug.Assert__Object<T:LogText>(condition:bool,message:T,context:Object=O
 pub fn MonoBehaviour.print<T:LogText>(message:T) { Debug.Log(message) }
 pub fn setLogHandler(handler:fn(LogType,str) -> ()) { scripts().edit { s => s.logger=.Some(handler) } }
 fn logMessage(kind:LogType,message:str) {
+    applicationLog(kind,message.clone())
     scripts().edit { s =>
         if s.capturing && s.logger is .None { s.startup.push(Debug_StartupLog { logType:kind,message:message.clone(),timestamp:(s.clock.real*1000.0).to_i64() }) }
     }

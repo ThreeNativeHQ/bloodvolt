@@ -1,0 +1,482 @@
+namespace UnityEngine
+// The legacy Input class. The host records of one frame are read once, at the start of the frame, into columns that
+// stay: nothing is allocated for a frame. The measured behavior is in test/golden/input/.
+
+// Past the last KeyCode, Joystick16Button19 and F24.
+const INPUT_KEYS:u64=680
+// The default InputManager of a new project: the key and mouse rows. Its joystick rows stay out, because the hosts
+// send no gamepad. Source 1, 2 and 3 are the mouse axes X, Y and the wheel.
+struct InputAxis {
+    name:str,negative:i32=0,positive:i32=0,altNegative:i32=0,altPositive:i32=0
+    gravity:f32=1000.0f32,sensitivity:f32=1000.0f32,snap:bool=false,source:u8=0u8,value:f32=0.0f32
+}
+struct InputState {
+    frame:u32=1
+    held:Vec<u8> = Vec.filled(INPUT_KEYS,0u8)
+    pressed:Vec<u32> = Vec.filled(INPUT_KEYS,0u32)
+    released:Vec<u32> = Vec.filled(INPUT_KEYS,0u32)
+    heldCount:u32=0
+    anyDown:u32=0
+    axes:Vec<InputAxis> = []
+    text:Vec<u8> = Vec.filled(64,0u8)
+    textLength:u64=0
+    // Pixels from the lower left corner. The host gives the box of the canvas once, and again when it changes.
+    mouseX:f32=0.0
+    mouseY:f32=0.0
+    moved:bool=false
+    deltaX:f32=0.0
+    deltaY:f32=0.0
+    scrollX:f32=0.0
+    scrollY:f32=0.0
+    left:f64=0.0
+    top:f64=0.0
+    boxWidth:f64=0.0
+    boxHeight:f64=0.0
+    fingers:Vec<Finger> = []
+    changed:Vec<u64> = []
+    pending:Vec<TouchChange> = []
+    tapAt:f64= -1.0
+    tapX:f32=0.0
+    tapY:f32=0.0
+    taps:i32=0
+    simulate:bool=true
+    multiTouch:bool=true
+    composition:i32=0
+    compositionX:f32=0.0
+    compositionY:f32=0.0
+    app:AppState=AppState {}
+}
+struct TouchChange { id:i32,phase:i32,x:f32,y:f32,time:f64 }
+// A touch of the screen, with the id that the host gives its pointer and the time of its last change.
+@derive(Copy) struct Finger { touch:Touch,pointer:i32,time:f64 }
+@inline fn inputDown(phase:i32) -> bool { phase!=TouchPhase.Ended && phase!=TouchPhase.Canceled }
+fn inputState() -> std.web.Ref<InputState> {
+    if stateRoot(12)==0 { setStateRoot(12,std.web.Ref.new(inputDefaults()).id()) }
+    std.web.Ref.from_id<InputState>(stateRoot(12))
+}
+fn inputDefaults() -> InputState {
+    let s=InputState {}
+    s.axes.push(InputAxis { name:"Horizontal",negative:KeyCode.LeftArrow,positive:KeyCode.RightArrow,altNegative:KeyCode.A,altPositive:KeyCode.D,gravity:3.0,sensitivity:3.0,snap:true })
+    s.axes.push(InputAxis { name:"Vertical",negative:KeyCode.DownArrow,positive:KeyCode.UpArrow,altNegative:KeyCode.S,altPositive:KeyCode.W,gravity:3.0,sensitivity:3.0,snap:true })
+    s.axes.push(InputAxis { name:"Fire1",positive:KeyCode.LeftControl,altPositive:KeyCode.Mouse0 })
+    s.axes.push(InputAxis { name:"Fire2",positive:KeyCode.LeftAlt,altPositive:KeyCode.Mouse1 })
+    s.axes.push(InputAxis { name:"Fire3",positive:KeyCode.LeftShift,altPositive:KeyCode.Mouse2 })
+    s.axes.push(InputAxis { name:"Jump",positive:KeyCode.Space })
+    s.axes.push(InputAxis { name:"Mouse X",sensitivity:0.1,source:1u8 })
+    s.axes.push(InputAxis { name:"Mouse Y",sensitivity:0.1,source:2u8 })
+    s.axes.push(InputAxis { name:"Mouse ScrollWheel",sensitivity:0.1,source:3u8 })
+    s.axes.push(InputAxis { name:"Submit",positive:KeyCode.Return })
+    s.axes.push(InputAxis { name:"Submit",positive:KeyCode.KeypadEnter,altPositive:KeyCode.Space })
+    s.axes.push(InputAxis { name:"Cancel",positive:KeyCode.Escape })
+    s
+}
+
+fn inputPress(mut s:InputState,key:i32) {
+    if key<=0 { return }
+    let k=key.to_u64()
+    if s.held[k]!=0u8 { return }
+    s.held[k]=1u8
+    s.pressed[k]=s.frame
+    s.heldCount+=1
+    s.anyDown=s.frame
+}
+fn inputRelease(mut s:InputState,key:i32) {
+    if key<=0 { return }
+    let k=key.to_u64()
+    if s.held[k]==0u8 { return }
+    s.held[k]=0u8
+    s.released[k]=s.frame
+    s.heldCount-=1
+}
+// GetKey is also true in the frame of a press and a release.
+@inline fn inputHeld(s:InputState,key:i32) -> bool {
+    let k=key.to_u64()
+    k<INPUT_KEYS && (s.held[k]!=0u8 || s.pressed[k]==s.frame)
+}
+fn inputType(mut s:InputState,byte:u8) {
+    if s.textLength<64 { s.text[s.textLength]=byte; s.textLength+=1 }
+}
+// The two Meta keys each have two KeyCodes.
+fn inputSecond(key:i32) -> i32 {
+    if key==KeyCode.LeftMeta { KeyCode.LeftWindows } else if key==KeyCode.RightMeta { KeyCode.RightWindows } else { 0 }
+}
+fn inputKeyRecord(mut s:InputState,record:three.gpu.Record,down:bool) {
+    let modifiers=record.word(0)
+    let repeat=record.word(1)!=0
+    let code=record.text(2)
+    let name=record.text(3+(code.len+3)/4)
+    let key=inputKey(code,name)
+    if down {
+        // A repeat of a held key is no new press, but it types again.
+        if !repeat { inputPress(mut s,key); inputPress(mut s,inputSecond(key)) }
+        if code=="Backspace" { inputType(mut s,8u8) }
+        else if key==KeyCode.Return { inputType(mut s,13u8) }
+        else if key==KeyCode.Tab { inputType(mut s,9u8) }
+        else if name.len==1 && modifiers&9==0 { inputType(mut s,name.byte(0)) }
+    } else {
+        inputRelease(mut s,key)
+        inputRelease(mut s,inputSecond(key))
+    }
+}
+fn inputReal(record:three.gpu.Record,index:u64) -> f64 {
+    std.f64.from_bits(record.word(index).to_u64() | (record.word(index+1).to_u64()<<32))
+}
+// Host coordinates (from the top, in CSS pixels) to screen pixels from the lower left, as the Unity player counts them.
+fn inputPoint(s:InputState,x:f64,y:f64,width:f32,height:f32) -> (f32,f32) {
+    let scaleX=if s.boxWidth>0.0 { width.to_f64()/s.boxWidth } else { 1.0 }
+    let scaleY=if s.boxHeight>0.0 { height.to_f64()/s.boxHeight } else { 1.0 }
+    (((x-s.left)*scaleX).to_f32(), height-1.0f32-((y-s.top)*scaleY).to_f32())
+}
+fn inputMouseTo(mut s:InputState,x:f32,y:f32) {
+    // The Unity Linux player reports a quarter of the pixels as the movement, at every screen DPI.
+    if s.moved { s.deltaX+=(x-s.mouseX)*0.25f32; s.deltaY+=(y-s.mouseY)*0.25f32 }
+    s.mouseX=x
+    s.mouseY=y
+    s.moved=true
+}
+fn inputPointerRecord(mut s:InputState,record:three.gpu.Record,width:f32,height:f32,now:f64) {
+    let kind=record.kind
+    let id=record.word(0).to_i32()
+    let button=record.word(2).to_i32()
+    let (x,y)=inputPoint(s,inputReal(record,4),inputReal(record,6),width,height)
+    if record.word(1)==2u32 {
+        let phase=if kind==17 { TouchPhase.Began } else if kind==18 { TouchPhase.Moved } else if kind==19 { TouchPhase.Ended } else { TouchPhase.Canceled }
+        s.pending.push(TouchChange { id,phase,x,y,time:now })
+        return
+    }
+    inputMouseTo(mut s,x,y)
+    // DOM buttons are left, middle, right, back, forward. Unity has left, right, middle.
+    if button<0 || button>6 { return }
+    let key=KeyCode.Mouse0+(if button==1 { 2 } else if button==2 { 1 } else { button })
+    if kind==17 { inputPress(mut s,key) }
+    else if kind==19 || kind==20 { inputRelease(mut s,key) }
+    // A second button of a held pointer arrives as a move that names it.
+    else if s.held[key.to_u64()]!=0u8 { inputRelease(mut s,key) } else { inputPress(mut s,key) }
+}
+// One change for each finger and frame, as Unity does: the next one waits for the next frame.
+fn inputTouches(mut s:InputState) {
+    let n:u64=0
+    for i:u64 in 0..s.fingers.len() {
+        let f=s.fingers[i]
+        if inputDown(f.touch.phase) {
+            let still=Touch { phase:TouchPhase.Stationary,deltaPosition:Vector2 {},deltaTime:0.0,..f.touch }
+            s.fingers[n]=Finger { touch:still,..f }
+            n+=1
+        }
+    }
+    s.fingers.truncate(n)
+    if s.pending.len()==0 { return }
+    s.changed.clear()
+    let rest:u64=0
+    for i:u64 in 0..s.pending.len() {
+        let c=s.pending[i]
+        let finger:u64=c.id.to_u64()
+        let done=false
+        for known in s.changed { if known==finger { done=true } }
+        if done { s.pending[rest]=c; rest+=1 }
+        else { s.changed.push(finger); inputTouch(mut s,c) }
+    }
+    s.pending.truncate(rest)
+}
+// The finger ids of Unity count from 0, the pointer ids of the hosts do not.
+fn inputTouch(mut s:InputState,c:TouchChange) {
+    let at:u64=s.fingers.len()
+    for i:u64 in 0..s.fingers.len() { if s.fingers[i].pointer==c.id && inputDown(s.fingers[i].touch.phase) { at=i } }
+    let position=Vector2 { x:c.x,y:c.y }
+    if c.phase==TouchPhase.Began {
+        let finger:i32=0
+        while true {
+            let used=false
+            for f in s.fingers { if f.touch.fingerId==finger { used=true } }
+            if !used { break }
+            finger+=1
+        }
+        // A tap soon after the last one and close to it counts up.
+        let again=s.tapAt>=0.0 && c.time-s.tapAt<0.3 && std.f32.abs(c.x-s.tapX)<20.0f32 && std.f32.abs(c.y-s.tapY)<20.0f32
+        s.taps=if again { s.taps+1 } else { 1 }
+        let touch=Touch { fingerId:finger,position,rawPosition:position,phase:c.phase,tapCount:s.taps,pressure:1.0,maximumPossiblePressure:1.0 }
+        s.fingers.push(Finger { touch,pointer:c.id,time:c.time })
+        if s.simulate { s.anyDown=s.frame }
+        return
+    }
+    if at==s.fingers.len() { return }
+    let f=s.fingers[at]
+    if c.phase==TouchPhase.Ended { s.tapAt=c.time; s.tapX=c.x; s.tapY=c.y }
+    let delta=Vector2 { x:c.x-f.touch.position.x,y:c.y-f.touch.position.y }
+    let touch=Touch { position,deltaPosition:delta,deltaTime:(c.time-f.time).to_f32(),phase:c.phase,..f.touch }
+    s.fingers[at]=Finger { touch,pointer:c.id,time:c.time }
+}
+// The first touch holds the left mouse button until the last one ends.
+fn inputTouchMouse(mut s:InputState) {
+    if s.fingers.len()==0 || !s.simulate { return }
+    let down=false
+    let began=false
+    for f in s.fingers {
+        if inputDown(f.touch.phase) { down=true }
+        if f.touch.phase==TouchPhase.Began { began=true }
+    }
+    // A touch that begins and ends in one frame presses and releases the button.
+    if (down || began) && s.held[KeyCode.Mouse0.to_u64()]==0u8 { inputPress(mut s,KeyCode.Mouse0) }
+    if !down { inputRelease(mut s,KeyCode.Mouse0) }
+}
+fn inputAxisStep(a:InputAxis,s:InputState,dt:f32) -> f32 {
+    if a.source!=0u8 {
+        let moved=if a.source==1u8 { s.deltaX } else if a.source==2u8 { s.deltaY } else { s.scrollY }
+        return moved*a.sensitivity
+    }
+    let positive=inputHeld(s,a.positive) || (a.altPositive!=0 && inputHeld(s,a.altPositive))
+    let negative=(a.negative!=0 && inputHeld(s,a.negative)) || (a.altNegative!=0 && inputHeld(s,a.altNegative))
+    if positive || negative {
+        let raw:f32=(if positive { 1.0f32 } else { 0.0f32 })-(if negative { 1.0f32 } else { 0.0f32 })
+        // Snap: the opposite direction starts at 0. Both directions together hold the value.
+        if a.snap && a.value*raw<0.0f32 { 0.0f32 } else { std.num.clamp(a.value+raw*a.sensitivity*dt,-1.0f32,1.0f32) }
+    } else if a.value>0.0f32 { std.num.max(a.value-a.gravity*dt,0.0f32) }
+    else { std.num.min(a.value+a.gravity*dt,0.0f32) }
+}
+// Called once for each frame, after the clock and before the scripts.
+pub fn inputFrame(dt:f32) {
+    let width=renderState().edit { r => r.width }
+    let height=renderState().edit { r => r.height }
+    let now=Time.realtimeSinceStartupAsDouble()
+    inputState().edit { s =>
+        s.frame+=1
+        s.textLength=0
+        s.deltaX=0.0
+        s.deltaY=0.0
+        s.scrollX=0.0
+        s.scrollY=0.0
+        let record=three.gpu.records()
+        while record.kind!=0 {
+            if record.kind==16 {
+                s.left=inputReal(record,1)
+                s.top=inputReal(record,3)
+                s.boxWidth=inputReal(record,5)
+                s.boxHeight=inputReal(record,7)
+            } else if record.kind>=17 && record.kind<=20 { inputPointerRecord(mut s,record,width,height,now) }
+            else if record.kind==21 {
+                // Lines and pages count as they are. A browser gives 100 pixels for each notch of a wheel.
+                let unit:f64=if record.word(1)==0u32 { 100.0 } else { 1.0 }
+                s.scrollX+=(inputReal(record,2)/unit).to_f32()
+                s.scrollY+=(0.0-inputReal(record,4)/unit).to_f32()
+            } else if record.kind==22 || record.kind==23 { inputKeyRecord(mut s,record,record.kind==22) }
+            record=three.gpu.next(record)
+        }
+        inputTouches(mut s)
+        inputTouchMouse(mut s)
+        for i:u64 in 0..s.axes.len() {
+            let value=inputAxisStep(s.axes[i],s,dt)
+            s.axes[i].value=value
+        }
+    }
+}
+
+pub struct Input {}
+// Unity throws an ArgumentException. Blood has no exceptions, so the message is logged and the app stops.
+fn inputFail(message:str) { Debug.LogError(message); assert false }
+pub fn Input.GetKey(key:i32) -> bool { inputState().edit { s => inputHeld(s,key) } }
+pub fn Input.GetKeyDown(key:i32) -> bool { inputState().edit { s => key>=0 && key.to_u64()<INPUT_KEYS && s.pressed[key.to_u64()]==s.frame } }
+pub fn Input.GetKeyUp(key:i32) -> bool { inputState().edit { s => key>=0 && key.to_u64()<INPUT_KEYS && s.released[key.to_u64()]==s.frame } }
+fn inputCode(name:str) -> i32 {
+    let key=inputNamed(name)
+    if key<0 { inputFail("Input Key named: $name is unknown") }
+    key
+}
+pub fn Input.GetKey__String(name:str) -> bool { let key=inputCode(name); key!=0 && Input.GetKey(key) }
+pub fn Input.GetKeyDown__String(name:str) -> bool { let key=inputCode(name); key!=0 && Input.GetKeyDown(key) }
+pub fn Input.GetKeyUp__String(name:str) -> bool { let key=inputCode(name); key!=0 && Input.GetKeyUp(key) }
+fn inputButton(button:i32) -> i32 {
+    if button<0 || button>6 { inputFail("Invalid mouse button index.") }
+    KeyCode.Mouse0+button
+}
+pub fn Input.GetMouseButton(button:i32) -> bool { Input.GetKey(inputButton(button)) }
+pub fn Input.GetMouseButtonDown(button:i32) -> bool { Input.GetKeyDown(inputButton(button)) }
+pub fn Input.GetMouseButtonUp(button:i32) -> bool { Input.GetKeyUp(inputButton(button)) }
+// Several rows can have one name: the value with the largest size counts. An unknown name gives 0, as in Unity.
+pub fn Input.GetAxis(axisName:str) -> f32 {
+    inputState().edit { s =>
+        let value:f32=0.0
+        for a in s.axes { if a.name==axisName && std.f32.abs(a.value)>std.f32.abs(value) { value=a.value } }
+        value
+    }
+}
+pub fn Input.GetAxisRaw(axisName:str) -> f32 {
+    inputState().edit { s =>
+        let value:f32=0.0
+        for a in s.axes {
+            if a.name!=axisName { continue }
+            let raw:f32=a.value
+            if a.source==0u8 {
+                let positive=inputHeld(s,a.positive) || (a.altPositive!=0 && inputHeld(s,a.altPositive))
+                let negative=(a.negative!=0 && inputHeld(s,a.negative)) || (a.altNegative!=0 && inputHeld(s,a.altNegative))
+                raw=(if positive { 1.0f32 } else { 0.0f32 })-(if negative { 1.0f32 } else { 0.0f32 })
+            }
+            if std.f32.abs(raw)>std.f32.abs(value) { value=raw }
+        }
+        value
+    }
+}
+// A button is down or up when one of its keys is, also while another of its keys stays held.
+fn inputAny(buttonName:str,state:i32) -> bool {
+    inputState().edit { s =>
+        let found=false
+        for a in s.axes {
+            if a.name!=buttonName { continue }
+            for key in [a.positive,a.altPositive] {
+                if key==0 { continue }
+                let k=key.to_u64()
+                if state==0 && inputHeld(s,key) { found=true }
+                if state==1 && s.pressed[k]==s.frame { found=true }
+                if state==2 && s.released[k]==s.frame { found=true }
+            }
+        }
+        found
+    }
+}
+pub fn Input.GetButton(buttonName:str) -> bool { inputAny(buttonName,0) }
+pub fn Input.GetButtonDown(buttonName:str) -> bool { inputAny(buttonName,1) }
+pub fn Input.GetButtonUp(buttonName:str) -> bool { inputAny(buttonName,2) }
+pub fn Input.ResetInputAxes() {
+    inputState().edit { s =>
+        for k:u64 in 0..INPUT_KEYS { s.held[k]=0u8; s.pressed[k]=0u32; s.released[k]=0u32 }
+        for i:u64 in 0..s.axes.len() { s.axes[i].value=0.0 }
+        s.heldCount=0
+        s.anyDown=0
+        s.textLength=0
+        s.deltaX=0.0
+        s.deltaY=0.0
+        s.scrollX=0.0
+        s.scrollY=0.0
+    }
+}
+pub fn Input.anyKey() -> bool { inputState().edit { s => s.heldCount>0 || s.anyDown==s.frame } }
+pub fn Input.anyKeyDown() -> bool { inputState().edit { s => s.anyDown==s.frame } }
+pub fn Input.inputString() -> str {
+    inputState().edit { s =>
+        let text=""
+        for i:u64 in 0..s.textLength { text.push_byte(s.text[i]) }
+        text
+    }
+}
+pub fn Input.mousePosition() -> Vector3 {
+    // A locked cursor stays in the middle of the screen.
+    if Cursor.lockState()==CursorLockMode.Locked {
+        let width=Screen.width()
+        let height=Screen.height()
+        return Vector3 { x:(width/2).to_f32(),y:(height-1-height/2).to_f32(),z:0.0 }
+    }
+    inputState().edit { s =>
+        // While fingers touch the screen, the mouse is in their middle.
+        if s.fingers.len()==0 { return Vector3 { x:s.mouseX,y:s.mouseY,z:0.0 } }
+        let x:f32=0.0
+        let y:f32=0.0
+        for f in s.fingers { x+=f.touch.position.x; y+=f.touch.position.y }
+        Vector3 { x:x/s.fingers.len().to_f32(),y:y/s.fingers.len().to_f32(),z:0.0 }
+    }
+}
+pub fn Input.mousePositionDelta() -> Vector3 { inputState().edit { s => Vector3 { x:s.deltaX,y:s.deltaY,z:0.0 } } }
+pub fn Input.mouseScrollDelta() -> Vector2 { inputState().edit { s => Vector2 { x:s.scrollX,y:s.scrollY } } }
+pub fn Input.mousePresent() -> bool { true }
+pub fn Input.simulateMouseWithTouches() -> bool { inputState().edit { s => s.simulate } }
+pub fn Input.setSimulateMouseWithTouches(value:bool) { inputState().edit { s => s.simulate=value } }
+pub fn Input.multiTouchEnabled() -> bool { inputState().edit { s => s.multiTouch } }
+pub fn Input.setMultiTouchEnabled(value:bool) { inputState().edit { s => s.multiTouch=value } }
+
+@derive(Copy) pub struct Touch {
+    fingerId:i32=0
+    position:Vector2=Vector2 {}
+    rawPosition:Vector2=Vector2 {}
+    deltaPosition:Vector2=Vector2 {}
+    deltaTime:f32=0.0
+    tapCount:i32=0
+    phase:i32=0
+    r#type:i32=0
+    pressure:f32=0.0
+    maximumPossiblePressure:f32=0.0
+    radius:f32=0.0
+    radiusVariance:f32=0.0
+    altitudeAngle:f32=0.0
+    azimuthAngle:f32=0.0
+}
+// With multi-touch off, only the first finger is there.
+pub fn Input.touchCount() -> i32 {
+    inputState().edit { s => if s.multiTouch { s.fingers.len().to_i32() } else { std.num.min(s.fingers.len(),1).to_i32() } }
+}
+pub fn Input.GetTouch(index:i32) -> Touch {
+    if index<0 || index>=Input.touchCount() { inputFail("Invalid touch index.") }
+    inputState().edit { s => s.fingers[index.to_u64()].touch }
+}
+pub fn Input.touches() -> Vec<Touch> {
+    let found:Vec<Touch> = []
+    for i:i32 in 0..Input.touchCount() { found.push(Input.GetTouch(i)) }
+    found
+}
+pub fn Input.touchSupported() -> bool { true }
+pub fn Input.touchPressureSupported() -> bool { true }
+pub fn Input.stylusTouchSupported() -> bool { false }
+
+// Text of an input method: the hosts send none.
+pub fn Input.compositionString() -> str { "" }
+pub fn Input.imeIsSelected() -> bool { false }
+pub fn Input.imeCompositionMode() -> i32 { inputState().edit { s => s.composition } }
+pub fn Input.setImeCompositionMode(value:i32) { inputState().edit { s => s.composition=value } }
+pub fn Input.compositionCursorPos() -> Vector2 { inputState().edit { s => Vector2 { x:s.compositionX,y:s.compositionY } } }
+pub fn Input.setCompositionCursorPos(value:Vector2) { inputState().edit { s => s.compositionX=value.x; s.compositionY=value.y } }
+
+// A desktop has no pen, joystick or motion sensor. Each answer is the one of the Unity Linux player.
+pub fn Input.GetJoystickNames() -> Vec<str> { Vec.new() }
+pub fn Input.IsJoystickPreconfigured(joystickName:str) -> bool { false }
+@derive(Copy) pub struct PenData {
+    position:Vector2=Vector2 {}
+    tilt:Vector2=Vector2 {}
+    deltaPos:Vector2=Vector2 {}
+    pressure:f32=0.0
+    twist:f32=0.0
+    penStatus:i32=0
+    contactType:i32=0
+}
+pub fn Input.penEventCount() -> i32 { 0 }
+pub fn Input.GetPenEvent(index:i32) -> PenData { inputFail("Invalid pen event index."); PenData {} }
+pub fn Input.GetLastPenContactEvent() -> PenData { PenData {} }
+pub fn Input.ClearLastPenContactEvent() {}
+pub fn Input.ResetPenEvents() {}
+@derive(Copy) pub struct AccelerationEvent { acceleration:Vector3=Vector3 {},deltaTime:f32=0.0 }
+pub fn Input.acceleration() -> Vector3 { Vector3 {} }
+pub fn Input.accelerationEventCount() -> i32 { 0 }
+pub fn Input.accelerationEvents() -> Vec<AccelerationEvent> { Vec.new() }
+pub fn Input.GetAccelerationEvent(index:i32) -> AccelerationEvent { inputFail("Index out of bounds."); AccelerationEvent {} }
+pub fn Input.compensateSensors() -> bool { false }
+pub fn Input.setCompensateSensors(value:bool) {}
+pub fn Input.deviceOrientation() -> i32 { DeviceOrientation.Unknown }
+
+@derive(Copy) pub struct Compass {}
+pub fn Input.compass() -> Compass { Compass {} }
+pub fn Compass.new() -> Compass { Compass {} }
+pub fn Compass.enabled(c:Compass) -> bool { false }
+pub fn Compass.setEnabled(c:Compass,value:bool) {}
+pub fn Compass.magneticHeading(c:Compass) -> f32 { 0.0 }
+pub fn Compass.trueHeading(c:Compass) -> f32 { 0.0 }
+pub fn Compass.headingAccuracy(c:Compass) -> f32 { 0.0 }
+pub fn Compass.rawVector(c:Compass) -> Vector3 { Vector3 {} }
+pub fn Compass.timestamp(c:Compass) -> f64 { 0.0 }
+
+@derive(Copy) pub struct Gyroscope {}
+pub fn Input.gyro() -> Gyroscope { Gyroscope {} }
+pub fn Gyroscope.enabled(g:Gyroscope) -> bool { false }
+pub fn Gyroscope.setEnabled(g:Gyroscope,value:bool) {}
+pub fn Gyroscope.attitude(g:Gyroscope) -> Quaternion { Quaternion.identity() }
+pub fn Gyroscope.gravity(g:Gyroscope) -> Vector3 { Vector3 {} }
+pub fn Gyroscope.rotationRate(g:Gyroscope) -> Vector3 { Vector3 {} }
+pub fn Gyroscope.rotationRateUnbiased(g:Gyroscope) -> Vector3 { Vector3 {} }
+pub fn Gyroscope.userAcceleration(g:Gyroscope) -> Vector3 { Vector3 {} }
+pub fn Gyroscope.updateInterval(g:Gyroscope) -> f32 { 0.0 }
+pub fn Gyroscope.setUpdateInterval(g:Gyroscope,value:f32) {}
+
+@derive(Copy) pub struct LocationInfo { latitude:f32=0.0,longitude:f32=0.0,altitude:f32=0.0,horizontalAccuracy:f32=0.0,verticalAccuracy:f32=0.0,timestamp:f64=0.0 }
+@derive(Copy) pub struct LocationService {}
+pub fn Input.location() -> LocationService { LocationService {} }
+pub fn LocationService.new() -> LocationService { LocationService {} }
+pub fn LocationService.Start(l:LocationService,desiredAccuracyInMeters:f32=10.0,updateDistanceInMeters:f32=10.0) {}
+pub fn LocationService.Stop(l:LocationService) {}
+pub fn LocationService.status(l:LocationService) -> i32 { LocationServiceStatus.Stopped }
+pub fn LocationService.lastData(l:LocationService) -> LocationInfo { LocationInfo {} }
+pub fn LocationService.isEnabledByUser(l:LocationService) -> bool { true }

@@ -1,0 +1,121 @@
+namespace UnityEngine
+// SystemInfo answers what the engine and ThreeBlood decide. Both hosts ask for no device limits, so the limits are the
+// WebGPU defaults. What only the graphics card knows waits for an adapter record of the host.
+pub fn SystemInfo.maxTextureSize() -> i32 { 8192 }
+pub fn SystemInfo.maxCubemapSize() -> i32 { 8192 }
+pub fn SystemInfo.maxTexture3DSize() -> i32 { 2048 }
+pub fn SystemInfo.maxTextureArraySlices() -> i32 { 256 }
+pub fn SystemInfo.maxAnisotropyLevel() -> i32 { 16 }
+pub fn SystemInfo.maxConstantBufferSize() -> i32 { 65536 }
+pub fn SystemInfo.constantBufferOffsetAlignment() -> i32 { 256 }
+pub fn SystemInfo.maxGraphicsBufferSize() -> i64 { 268435456 }
+pub fn SystemInfo.maxComputeWorkGroupSize() -> i32 { 256 }
+pub fn SystemInfo.maxComputeWorkGroupSizeX() -> i32 { 256 }
+pub fn SystemInfo.maxComputeWorkGroupSizeY() -> i32 { 256 }
+pub fn SystemInfo.maxComputeWorkGroupSizeZ() -> i32 { 64 }
+pub fn SystemInfo.maxComputeBufferInputsCompute() -> i32 { 8 }
+pub fn SystemInfo.maxComputeBufferInputsFragment() -> i32 { 8 }
+pub fn SystemInfo.maxComputeBufferInputsVertex() -> i32 { 8 }
+pub fn SystemInfo.maxComputeBufferInputsGeometry() -> i32 { 0 }
+pub fn SystemInfo.maxComputeBufferInputsHull() -> i32 { 0 }
+pub fn SystemInfo.maxComputeBufferInputsDomain() -> i32 { 0 }
+pub fn SystemInfo.supportedRenderTargetCount() -> i32 { 1 }
+pub fn SystemInfo.supportedRandomWriteTargetCount() -> i32 { 0 }
+pub fn SystemInfo.maxDrawIndirectCount() -> u32 { 0u32 }
+pub fn SystemInfo.supportsMultisampledTextures() -> i32 { 0 }
+pub fn SystemInfo.supportsTextureWrapMirrorOnce() -> i32 { 0 }
+pub fn SystemInfo.batteryLevel() -> f32 { -1.0 }
+pub fn SystemInfo.batteryStatus() -> i32 { BatteryStatus.Unknown }
+pub fn SystemInfo.copyTextureSupport() -> i32 { Rendering.CopyTextureSupport.None }
+pub fn SystemInfo.renderingThreadingMode() -> i32 { Rendering.RenderingThreadingMode.Direct }
+pub fn SystemInfo.hdrDisplaySupportFlags() -> i32 { HDRDisplaySupportFlags.None }
+pub fn SystemInfo.supports32bitsIndexBuffer() -> bool { true }
+pub fn SystemInfo.supportsAnisotropicFilter() -> bool { true }
+pub fn SystemInfo.supportsRendering() -> bool { true }
+pub fn SystemInfo.supportsMultisampleAutoResolve() -> bool { true }
+pub fn SystemInfo.hasDynamicUniformArrayIndexingInFragmentShaders() -> bool { true }
+pub fn SystemInfo.hasMipMaxLevel() -> bool { true }
+pub fn SystemInfo.usesLoadStoreActions() -> bool { true }
+pub fn SystemInfo.graphicsMultiThreaded() -> bool { false }
+pub fn SystemInfo.usesReversedZBuffer() -> bool { false }
+pub fn SystemInfo.supports3DRenderTextures() -> bool { false }
+pub fn SystemInfo.supportsAsyncCompute() -> bool { false }
+pub fn SystemInfo.supportsAsyncGPUReadback() -> bool { false }
+pub fn SystemInfo.supportsBackbufferInMultipleRenderTargets() -> bool { false }
+pub fn SystemInfo.supportsCompressed3DTextures() -> bool { false }
+pub fn SystemInfo.supportsConservativeRaster() -> bool { false }
+pub fn SystemInfo.supportsCubemapArrayTextures() -> bool { false }
+pub fn SystemInfo.supportsDepthAttachmentAsInputAttachment() -> bool { false }
+pub fn SystemInfo.supportsDepthFetchInRenderPass() -> bool { false }
+pub fn SystemInfo.supportsDynamicResolution() -> bool { false }
+pub fn SystemInfo.supportsGeometryShaders() -> bool { false }
+pub fn SystemInfo.supportsGraphicsFence() -> bool { false }
+pub fn SystemInfo.supportsHardwareQuadTopology() -> bool { false }
+pub fn SystemInfo.supportsIndirectArgumentsBuffer() -> bool { false }
+pub fn SystemInfo.supportsIndirectDispatchRays() -> bool { false }
+pub fn SystemInfo.supportsInlineRayTracing() -> bool { false }
+pub fn SystemInfo.supportsMipStreaming() -> bool { false }
+pub fn SystemInfo.supportsMotionVectors() -> bool { false }
+pub fn SystemInfo.supportsMultiDrawIndirect() -> bool { false }
+pub fn SystemInfo.supportsMultiDrawIndirectCountBuffer() -> bool { false }
+pub fn SystemInfo.supportsMultisampleResolveDepth() -> bool { false }
+pub fn SystemInfo.supportsMultisampleResolveStencil() -> bool { false }
+pub fn SystemInfo.supportsMultisampled2DArrayTextures() -> bool { false }
+pub fn SystemInfo.supportsMultisampledBackBuffer() -> bool { false }
+pub fn SystemInfo.supportsMultisampledShaderResolve() -> bool { false }
+pub fn SystemInfo.supportsParallelPSOCreation() -> bool { false }
+pub fn SystemInfo.supportsRawShadowDepthSampling() -> bool { false }
+pub fn SystemInfo.supportsRayTracing() -> bool { false }
+pub fn SystemInfo.supportsRayTracingShaders() -> bool { false }
+pub fn SystemInfo.supportsRenderTargetArrayIndexFromVertexShader() -> bool { false }
+pub fn SystemInfo.supportsSeparatedRenderTargetsBlend() -> bool { false }
+pub fn SystemInfo.supportsSetConstantBuffer() -> bool { false }
+pub fn SystemInfo.supportsSparseTextures() -> bool { false }
+pub fn SystemInfo.supportsStoreAndResolveAction() -> bool { false }
+pub fn SystemInfo.supportsTessellationShaders() -> bool { false }
+pub fn SystemInfo.supportsVariableRateShading() -> bool { false }
+
+// The formats that Texture2D creates: textureMake refuses the others.
+pub fn SystemInfo.SupportsTextureFormat(format:i32) -> bool { textureBytes(format)>0 || textureBlockBytes(format)>0 }
+// The color targets of textureGpu. A shader cannot read the depth of a target, so Depth is not one.
+pub fn SystemInfo.SupportsRenderTextureFormat(format:i32) -> bool {
+    format==RenderTextureFormat.Default || format==RenderTextureFormat.DefaultHDR || format==RenderTextureFormat.ARGB32 || format==RenderTextureFormat.ARGBHalf ||
+        format==RenderTextureFormat.ARGBFloat || format==RenderTextureFormat.R8 || format==RenderTextureFormat.RFloat
+}
+// WebGPU blends 32-bit floats only with a feature of the card.
+pub fn SystemInfo.SupportsBlendingOnRenderTextureFormat(format:i32) -> bool {
+    SystemInfo.SupportsRenderTextureFormat(format) && format!=RenderTextureFormat.ARGBFloat && format!=RenderTextureFormat.RFloat
+}
+pub fn SystemInfo.SupportsRandomWriteOnRenderTextureFormat(format:i32) -> bool { false }
+pub fn SystemInfo.SupportsTypedUAVShaderLoadStoreOnGraphicsFormat(graphicsFormat:i32,isLoad:bool) -> bool { false }
+// The usages of each graphics format of the engine. 32-bit floats filter and blend only with a feature of the card.
+fn graphicsUsage(format:i32) -> i32 {
+    let base=Experimental.Rendering.GraphicsFormatUsage.Sample | Experimental.Rendering.GraphicsFormatUsage.Render | Experimental.Rendering.GraphicsFormatUsage.GetPixels |
+        Experimental.Rendering.GraphicsFormatUsage.SetPixels | Experimental.Rendering.GraphicsFormatUsage.ReadPixels
+    let filtered=base | Experimental.Rendering.GraphicsFormatUsage.Linear | Experimental.Rendering.GraphicsFormatUsage.Blend | Experimental.Rendering.GraphicsFormatUsage.MSAA4x
+    if format==Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB || format==Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm || format==Experimental.Rendering.GraphicsFormat.R8_UNorm {
+        filtered | Experimental.Rendering.GraphicsFormatUsage.SetPixels32
+    } else if format==Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat { filtered } else if format==Experimental.Rendering.GraphicsFormat.R32_SFloat || format==Experimental.Rendering.GraphicsFormat.R32G32B32A32_SFloat { base } else { 0 }
+}
+pub fn SystemInfo.IsFormatSupported(format:i32,usage:i32) -> bool {
+    let has=graphicsUsage(format)
+    has!=0 && (has & usage)==usage
+}
+pub fn SystemInfo.GetCompatibleFormat(format:i32,usage:i32) -> i32 {
+    if SystemInfo.IsFormatSupported(format,usage) { format }
+    else if format!=Experimental.Rendering.GraphicsFormat.None && SystemInfo.IsFormatSupported(Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm,usage) { Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm }
+    else { Experimental.Rendering.GraphicsFormat.None }
+}
+// The depth formats are those of textureDepthFormat: 94 has a stencil, 90 has 16 bits.
+pub fn SystemInfo.GetGraphicsFormat(format:i32) -> i32 {
+    if format==Experimental.Rendering.DefaultFormat.HDR { Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat }
+    else if format==Experimental.Rendering.DefaultFormat.DepthStencil { textureDepthFormat(24) }
+    else if format==Experimental.Rendering.DefaultFormat.Shadow { textureDepthFormat(16) }
+    else { Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB }
+}
+// A target has 1 or 4 samples.
+pub fn SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc:RenderTextureDescriptor) -> i32 { if desc.msaaSamples>1 { 4 } else { 1 } }
+// The rule of Mesh.SetVertexBufferParams.
+pub fn SystemInfo.SupportsVertexAttributeFormat(format:Rendering.VertexAttributeFormat,dimension:i32) -> bool {
+    dimension>=1 && dimension<=4 && (dimension.to_u64()*formatBytes(format))%4==0
+}

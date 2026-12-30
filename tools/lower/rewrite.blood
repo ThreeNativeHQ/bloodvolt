@@ -849,6 +849,15 @@ fn isSwizzle(name: str) -> bool {
     true
 }
 
+// Input.compass is a static property: a call or a write on it goes to the value that it returns.
+fn Work.staticProperty(w: Work, t: blood.Surface, id: blood.SurfaceExprId) -> bool {
+    if t.exprs[id.index()].kind is .Field { base, name } {
+        let owner=w.table.unity(w.path(t,base))
+        if owner=="" { return false }
+        if w.table.funs.get_cloned("$owner.$name") is .Some(f) { f.params.len()==0 } else { false }
+    } else { false }
+}
+
 fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: blood.SurfaceExprId, value: blood.SurfaceExprId) -> Out {
     let from = lo(t, id)
     let to = hi(t, id)
@@ -863,19 +872,22 @@ fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: bl
     if sign.contains("(") { sign = std.text.trim(std.text.replace(sign, "(", "")) }
     if t.exprs[place.index()].kind is .Field { base,name } {
         let owner=w.table.unity(w.path(t,base))
-        if owner=="UnityEngine.Time" || owner=="UnityEngine.AudioListener" || owner=="UnityEngine.AudioSettings" {
+        // A static property, such as Time.timeScale or Cursor.lockState: its setter takes the value alone.
+        if owner!="" {
             let setter="$owner.set${capital(name)}"
             if w.table.funs.get_cloned(setter) is .Some(f) {
+                if f.params.len()==1 {
                 let v=w.value(t,right,f.params[0].ty)
                 let op=if compound { "$owner.$name() $sign " } else { "" }
                 let pieces=joined([text("$setter($op")],v.pieces)
                 pieces.push(text(")"))
                 return Out { pieces,ty:"()" }
+                }
             }
         }
     }
     match t.exprs[place.index()].kind {
-        .Field { base, name } if w.path(t, place) == "" => {
+        .Field { base, name } if w.path(t, place) == "" || w.staticProperty(t,base) => {
             let shared = w.staticOwner(t,place)
             if shared != "" {
                 let ty = w.table.field("${shared}Statics",name) ?? ""

@@ -19,7 +19,9 @@ pub fn Player.new(width: f64, height: f64) -> Player {
 pub fn Player.frame(mut player: Player, time: f64) {
     let dt=if time>player.previous { (time-player.previous)*0.001 } else { 0.0 }
     player.previous=time
+    if applicationStopped() { return }
     scriptFrame(dt.to_f32())
+    applicationBeforeRender()
     updateTransforms()
     textureSpriteFrame(player.scene)
     renderQueues()
@@ -52,6 +54,7 @@ pub fn Player.frame(mut player: Player, time: f64) {
     }
     player.renderer.edit { r => textureReadFrame(mut r) }
     scriptEndOfFrame()
+    applicationEndFrame()
 }
 // Hands the commands of the frame to the host.
 pub fn Player.flush(mut player: Player, mut output: [u32]) -> u32 { player.renderer.edit { r => r.flush(mut output) } }

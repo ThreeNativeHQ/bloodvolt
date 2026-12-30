@@ -1,0 +1,180 @@
+namespace UnityEngine
+// From a key of the host records to a KeyCode, and from a Unity key name to a KeyCode.
+// The names and the pairs are the ones that the Unity Linux player reports, see test/input/player/Probe.cs.
+
+fn inputNumber(text:str,from:u64) -> i32 {
+    if from>=text.len { return -1 }
+    let value:i32=0
+    for i:u64 in from..text.len {
+        let b=text.byte(i)
+        if b<'0' || b>'9' || value>999 { return -1 }
+        value=value*10+(b-'0').to_i32()
+    }
+    value
+}
+// DOM code and key, as input.js and input.rs send them. The key only matters on the number pad. 0 is no key.
+fn inputKey(code:str,key:str) -> i32 {
+    if code.len==4 && code.starts_with("Key") { return code.byte(3).to_i32()+32 }
+    if code.len==6 && code.starts_with("Digit") { return code.byte(5).to_i32() }
+    if code.starts_with("Numpad") {
+        let digit=inputNumber(code,6)
+        if digit>=0 { return if key.len==1 { KeyCode.Keypad0+digit } else { inputNavigation(key) } }
+        return match code {
+            "NumpadDecimal" => if key.len==1 { KeyCode.KeypadPeriod } else { inputNavigation(key) }
+            "NumpadDivide" => KeyCode.KeypadDivide
+            "NumpadMultiply" => KeyCode.KeypadMultiply
+            "NumpadSubtract" => KeyCode.KeypadMinus
+            "NumpadAdd" => KeyCode.KeypadPlus
+            "NumpadEnter" => KeyCode.KeypadEnter
+            "NumpadEqual" => KeyCode.KeypadEquals
+            _ => 0
+        }
+    }
+    let function=inputNumber(code,1)
+    if code.starts_with("F") && function>=1 && function<=24 {
+        return if function<=15 { KeyCode.F1+function-1 } else { KeyCode.F16+function-16 }
+    }
+    match code {
+        "ArrowUp" => KeyCode.UpArrow
+        "ArrowDown" => KeyCode.DownArrow
+        "ArrowRight" => KeyCode.RightArrow
+        "ArrowLeft" => KeyCode.LeftArrow
+        "ShiftLeft" => KeyCode.LeftShift
+        "ShiftRight" => KeyCode.RightShift
+        "ControlLeft" => KeyCode.LeftControl
+        "ControlRight" => KeyCode.RightControl
+        "AltLeft" => KeyCode.LeftAlt
+        "AltRight" => KeyCode.RightAlt
+        "MetaLeft" => KeyCode.LeftMeta
+        "MetaRight" => KeyCode.RightMeta
+        "ContextMenu" => KeyCode.Menu
+        "NumLock" => KeyCode.Numlock
+        "CapsLock" => KeyCode.CapsLock
+        "ScrollLock" => KeyCode.ScrollLock
+        "PrintScreen" => KeyCode.Print
+        "Pause" => KeyCode.Pause
+        "Help" => KeyCode.Help
+        "Space" => KeyCode.Space
+        "Minus" => KeyCode.Minus
+        "Equal" => KeyCode.Equals
+        "BracketLeft" => KeyCode.LeftBracket
+        "BracketRight" => KeyCode.RightBracket
+        "Backslash" => KeyCode.Backslash
+        "Semicolon" => KeyCode.Semicolon
+        "Quote" => KeyCode.Quote
+        "Backquote" => KeyCode.BackQuote
+        "Comma" => KeyCode.Comma
+        "Period" => KeyCode.Period
+        "Slash" => KeyCode.Slash
+        "Enter" => KeyCode.Return
+        "Escape" => KeyCode.Escape
+        "Backspace" => KeyCode.Backspace
+        "Tab" => KeyCode.Tab
+        _ => inputNavigation(code)
+    }
+}
+// The keys that the number pad also sends when NumLock is off.
+fn inputNavigation(name:str) -> i32 {
+    match name {
+        "Insert" => KeyCode.Insert
+        "Delete" => KeyCode.Delete
+        "Home" => KeyCode.Home
+        "End" => KeyCode.End
+        "PageUp" => KeyCode.PageUp
+        "PageDown" => KeyCode.PageDown
+        "ArrowUp" => KeyCode.UpArrow
+        "ArrowDown" => KeyCode.DownArrow
+        "ArrowRight" => KeyCode.RightArrow
+        "ArrowLeft" => KeyCode.LeftArrow
+        _ => 0
+    }
+}
+// The KeyCode of a name of Input.GetKey. 0 is a name that Unity takes and no key of this engine has, -1 is unknown.
+pub fn inputNamed(name:str) -> i32 {
+    if name.len==0 { return -1 }
+    if name.starts_with("world ") {
+        let n=inputNumber(name,6)
+        return if n>=0 && n<=95 { 0 } else { -1 }
+    }
+    if name.len==1 {
+        let b=name.byte(0)
+        // A letter is its lower-case form. Every other printable character has the number of its KeyCode.
+        return if b>32 && b<127 && (b<'A' || b>'Z') { b.to_i32() } else { -1 }
+    }
+    if name.starts_with("mouse ") {
+        let n=inputNumber(name,6)
+        return if n>=0 && n<=6 { KeyCode.Mouse0+n } else { -1 }
+    }
+    if name.starts_with("joystick button ") {
+        let n=inputNumber(name,16)
+        return if n>=0 && n<=19 { KeyCode.JoystickButton0+n } else { -1 }
+    }
+    if name.starts_with("joystick ") {
+        let at:u64=0
+        for i:u64 in 9..name.len { if name.byte(i)==' ' { at=i; break } }
+        if at==0 || !name[at..name.len].starts_with(" button ") { return -1 }
+        let stick=inputNumber(name[9..at].clone(),0)
+        let n=inputNumber(name,at+8)
+        return if stick>=1 && stick<=16 && n>=0 && n<=19 { KeyCode.Joystick1Button0+(stick-1)*20+n } else { -1 }
+    }
+    if name.byte(0)=='f' {
+        let n=inputNumber(name,1)
+        if n>=1 && n<=24 { return if n<=15 { KeyCode.F1+n-1 } else { KeyCode.F16+n-16 } }
+    }
+    if name.len==3 && name.byte(0)=='[' && name.byte(2)==']' {
+        let b=name.byte(1)
+        return match b {
+            '.' => KeyCode.KeypadPeriod
+            '/' => KeyCode.KeypadDivide
+            '*' => KeyCode.KeypadMultiply
+            '-' => KeyCode.KeypadMinus
+            '+' => KeyCode.KeypadPlus
+            _ => if b>='0' && b<='9' { KeyCode.Keypad0+(b-'0').to_i32() } else { -1 }
+        }
+    }
+    match name {
+        "backspace" => KeyCode.Backspace
+        "tab" => KeyCode.Tab
+        "clear" => KeyCode.Clear
+        "return" => KeyCode.Return
+        "pause" => KeyCode.Pause
+        "escape" => KeyCode.Escape
+        "space" => KeyCode.Space
+        "delete" => KeyCode.Delete
+        "enter" => KeyCode.KeypadEnter
+        "equals" => KeyCode.KeypadEquals
+        "up" => KeyCode.UpArrow
+        "down" => KeyCode.DownArrow
+        "right" => KeyCode.RightArrow
+        "left" => KeyCode.LeftArrow
+        "insert" => KeyCode.Insert
+        "home" => KeyCode.Home
+        "end" => KeyCode.End
+        "page up" => KeyCode.PageUp
+        "page down" => KeyCode.PageDown
+        "numlock" => KeyCode.Numlock
+        "caps lock" => KeyCode.CapsLock
+        "scroll lock" => KeyCode.ScrollLock
+        "right shift" => KeyCode.RightShift
+        "left shift" => KeyCode.LeftShift
+        "right ctrl" => KeyCode.RightControl
+        "left ctrl" => KeyCode.LeftControl
+        "right alt" => KeyCode.RightAlt
+        "left alt" => KeyCode.LeftAlt
+        "right cmd" => KeyCode.RightMeta
+        "left cmd" => KeyCode.LeftMeta
+        "left super" => KeyCode.LeftWindows
+        "right super" => KeyCode.RightWindows
+        "alt gr" => KeyCode.AltGr
+        "help" => KeyCode.Help
+        "print screen" => KeyCode.Print
+        "sys req" => KeyCode.SysReq
+        "break" => KeyCode.Break
+        "menu" => KeyCode.Menu
+        "power" => 0
+        "euro" => 0
+        "undo" => 0
+        "compose" => 0
+        _ => -1
+    }
+}

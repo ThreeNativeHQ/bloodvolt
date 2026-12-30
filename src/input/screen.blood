@@ -1,0 +1,94 @@
+namespace UnityEngine
+// Screen, Cursor and Display. The screen is the canvas of the player: the hosts report its size and nothing about the
+// monitor, and they have no call that changes a window or a cursor.
+
+pub struct Screen {}
+pub fn Screen.width() -> i32 { renderState().edit { r => r.width.to_i32() } }
+pub fn Screen.height() -> i32 { renderState().edit { r => r.height.to_i32() } }
+// 0 is the answer of Unity for an unknown density.
+pub fn Screen.dpi() -> f32 { 0.0 }
+pub fn Screen.safeArea() -> Rect { Rect { x:0.0,y:0.0,width:Screen.width().to_f32(),height:Screen.height().to_f32() } }
+pub fn Screen.cutouts() -> Vec<Rect> { Vec.new() }
+pub fn Screen.msaaSamples() -> i32 { 0 }
+pub fn Screen.currentBackbufferMSAASamples() -> i32 { 1 }
+// The hosts cannot make the window full screen, so these have no setter yet.
+pub fn Screen.fullScreen() -> bool { false }
+pub fn Screen.fullScreenMode() -> i32 { FullScreenMode.Windowed }
+// A desktop screen has no backlight control: Unity keeps 1 too.
+pub fn Screen.brightness() -> f32 { 1.0 }
+pub fn Screen.setBrightness(value:f32) {}
+// A desktop screen does not turn or sleep for an app: the Linux player of Unity ignores both setters too.
+pub fn Screen.orientation() -> i32 { ScreenOrientation.Portrait }
+pub fn Screen.setOrientation(value:i32) {}
+pub fn Screen.sleepTimeout() -> i32 { SleepTimeout.NeverSleep }
+pub fn Screen.setSleepTimeout(value:i32) {}
+pub fn Screen.autorotateToPortrait() -> bool { inputState().edit { s => s.app.rotate&1!=0 } }
+pub fn Screen.setAutorotateToPortrait(value:bool) { screenRotate(1,value) }
+pub fn Screen.autorotateToPortraitUpsideDown() -> bool { inputState().edit { s => s.app.rotate&2!=0 } }
+pub fn Screen.setAutorotateToPortraitUpsideDown(value:bool) { screenRotate(2,value) }
+pub fn Screen.autorotateToLandscapeLeft() -> bool { inputState().edit { s => s.app.rotate&4!=0 } }
+pub fn Screen.setAutorotateToLandscapeLeft(value:bool) { screenRotate(4,value) }
+pub fn Screen.autorotateToLandscapeRight() -> bool { inputState().edit { s => s.app.rotate&8!=0 } }
+pub fn Screen.setAutorotateToLandscapeRight(value:bool) { screenRotate(8,value) }
+fn screenRotate(mask:u32,value:bool) { inputState().edit { s => if (s.app.rotate&mask!=0)!=value { s.app.rotate=s.app.rotate^mask } } }
+
+pub struct SleepTimeout {}
+pub const SleepTimeout.NeverSleep:i32= -1
+pub const SleepTimeout.SystemSetting:i32= -2
+
+pub struct Cursor {}
+// The value reads back as in Unity. The hosts cannot lock or hide the pointer yet.
+pub fn Cursor.lockState() -> i32 { inputState().edit { s => s.app.lock } }
+pub fn Cursor.setLockState(value:i32) { inputState().edit { s => s.app.lock=value } }
+pub fn Cursor.visible() -> bool { inputState().edit { s => s.app.visible } }
+pub fn Cursor.setVisible(value:bool) { inputState().edit { s => s.app.visible=value } }
+
+// One display: the canvas of the player.
+@derive(Copy) pub struct Display { index:u64=0 }
+pub fn Display.main() -> Display { Display {} }
+pub fn Display.displays() -> Vec<Display> { [Display {}] }
+// A field in Unity, so it takes a write too. The one display stays.
+pub fn Display.setDisplays(value:Vec<Display>) {}
+pub fn Display.active(d:Display) -> bool { true }
+pub fn Display.Activate(d:Display) {}
+pub fn Display.Activate__Int32_Int32_RefreshRate(d:Display,width:i32,height:i32,refreshRate:RefreshRate) {}
+pub fn Display.renderingWidth(d:Display) -> i32 { Screen.width() }
+pub fn Display.renderingHeight(d:Display) -> i32 { Screen.height() }
+pub fn Display.requiresBlitToBackbuffer(d:Display) -> bool { false }
+pub fn Display.requiresSrgbBlitToBackbuffer(d:Display) -> bool { false }
+pub fn Display.RelativeMouseAt(inputMouseCoordinates:Vector3) -> Vector3 { Vector3 { x:inputMouseCoordinates.x,y:inputMouseCoordinates.y,z:0.0 } }
+
+@derive(Copy) pub struct RefreshRate { numerator:u32=0u32,denominator:u32=0u32 }
+pub fn RefreshRate.value(r:RefreshRate) -> f64 { r.numerator.to_f64()/r.denominator.to_f64() }
+// Rates compare by value. Unity puts 0/0 above every rate and equal to itself.
+fn rateOrder(r:RefreshRate) -> f64 { if r.denominator==0u32 { 1.0f64/0.0f64 } else { r.value() } }
+pub fn RefreshRate.CompareTo(r:RefreshRate,other:RefreshRate) -> i32 {
+    let a=rateOrder(r)
+    let b=rateOrder(other)
+    if a<b { -1 } else if a>b { 1 } else { 0 }
+}
+pub fn RefreshRate.Equals(r:RefreshRate,other:RefreshRate) -> bool { r.CompareTo(other)==0 }
+pub fn RefreshRate.op_Equality(lhs:RefreshRate,rhs:RefreshRate) -> bool { lhs.Equals(rhs) }
+pub fn RefreshRate.op_Inequality(lhs:RefreshRate,rhs:RefreshRate) -> bool { !lhs.Equals(rhs) }
+
+@derive(Copy) pub struct Resolution { width:i32=0,height:i32=0,refreshRateRatio:RefreshRate=RefreshRate {} }
+pub fn Resolution.Equals(r:Resolution,other:Resolution) -> bool {
+    r.width==other.width && r.height==other.height && r.refreshRateRatio.Equals(other.refreshRateRatio)
+}
+pub fn Resolution.op_Equality(lhs:Resolution,rhs:Resolution) -> bool { lhs.Equals(rhs) }
+pub fn Resolution.op_Inequality(lhs:Resolution,rhs:Resolution) -> bool { !lhs.Equals(rhs) }
+
+pub struct DisplayInfo {
+    width:i32=0
+    height:i32=0
+    refreshRate:RefreshRate=RefreshRate {}
+    workArea:RectInt=RectInt {}
+    name:str=""
+    physicalDpi:f32=0.0
+    resolutions:Vec<Resolution> = []
+}
+pub fn DisplayInfo.Equals(d:DisplayInfo,other:DisplayInfo) -> bool {
+    d.width==other.width && d.height==other.height && d.refreshRate.Equals(other.refreshRate) && d.name==other.name &&
+        d.physicalDpi==other.physicalDpi && d.workArea.x==other.workArea.x && d.workArea.y==other.workArea.y &&
+        d.workArea.width==other.workArea.width && d.workArea.height==other.workArea.height
+}

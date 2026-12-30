@@ -1,5 +1,0 @@
-// Only the dependencies of the unchanged tutorial that belong to later lanes.
-namespace UnityEngine
-pub struct Input {}
-pub fn Input.GetAxis(axisName:str) -> f32 { 0.0 }
-pub fn Input.GetButtonDown(buttonName:str) -> bool { false }

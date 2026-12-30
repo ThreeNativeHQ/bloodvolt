@@ -1,0 +1,2 @@
+// The linker takes the C library of the platform calls from the manifest of this package.
+namespace platformlib

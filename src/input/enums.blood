@@ -1,0 +1,594 @@
+namespace UnityEngine
+// Generated from api/unity/api.json: the names and the numbers that Unity reports.
+
+pub struct ApplicationInstallMode {}
+pub const ApplicationInstallMode.Adhoc:i32=3
+pub const ApplicationInstallMode.DeveloperBuild:i32=2
+pub const ApplicationInstallMode.Editor:i32=5
+pub const ApplicationInstallMode.Enterprise:i32=4
+pub const ApplicationInstallMode.Store:i32=1
+pub const ApplicationInstallMode.Unknown:i32=0
+
+pub struct ApplicationMemoryUsage {}
+pub const ApplicationMemoryUsage.Critical:i32=4
+pub const ApplicationMemoryUsage.High:i32=3
+pub const ApplicationMemoryUsage.Low:i32=1
+pub const ApplicationMemoryUsage.Medium:i32=2
+pub const ApplicationMemoryUsage.Unknown:i32=0
+
+pub struct ApplicationSandboxType {}
+pub const ApplicationSandboxType.NotSandboxed:i32=1
+pub const ApplicationSandboxType.SandboxBroken:i32=3
+pub const ApplicationSandboxType.Sandboxed:i32=2
+pub const ApplicationSandboxType.Unknown:i32=0
+
+pub struct BatteryStatus {}
+pub const BatteryStatus.Charging:i32=1
+pub const BatteryStatus.Discharging:i32=2
+pub const BatteryStatus.Full:i32=4
+pub const BatteryStatus.NotCharging:i32=3
+pub const BatteryStatus.Unknown:i32=0
+
+pub struct CursorLockMode {}
+pub const CursorLockMode.Confined:i32=2
+pub const CursorLockMode.Locked:i32=1
+pub const CursorLockMode.None:i32=0
+
+pub struct CursorMode {}
+pub const CursorMode.Auto:i32=0
+pub const CursorMode.ForceSoftware:i32=1
+
+pub struct DeviceOrientation {}
+pub const DeviceOrientation.FaceDown:i32=6
+pub const DeviceOrientation.FaceUp:i32=5
+pub const DeviceOrientation.LandscapeLeft:i32=3
+pub const DeviceOrientation.LandscapeRight:i32=4
+pub const DeviceOrientation.Portrait:i32=1
+pub const DeviceOrientation.PortraitUpsideDown:i32=2
+pub const DeviceOrientation.Unknown:i32=0
+
+pub struct DeviceType {}
+pub const DeviceType.Console:i32=2
+pub const DeviceType.Desktop:i32=3
+pub const DeviceType.Handheld:i32=1
+pub const DeviceType.Unknown:i32=0
+
+pub struct EventModifiers {}
+pub const EventModifiers.Alt:i32=4
+pub const EventModifiers.CapsLock:i32=32
+pub const EventModifiers.Command:i32=8
+pub const EventModifiers.Control:i32=2
+pub const EventModifiers.FunctionKey:i32=64
+pub const EventModifiers.None:i32=0
+pub const EventModifiers.Numeric:i32=16
+pub const EventModifiers.Shift:i32=1
+
+pub struct FullScreenMode {}
+pub const FullScreenMode.ExclusiveFullScreen:i32=0
+pub const FullScreenMode.FullScreenWindow:i32=1
+pub const FullScreenMode.MaximizedWindow:i32=2
+pub const FullScreenMode.Windowed:i32=3
+
+pub struct IMECompositionMode {}
+pub const IMECompositionMode.Auto:i32=0
+pub const IMECompositionMode.Off:i32=2
+pub const IMECompositionMode.On:i32=1
+
+pub struct KeyCode {}
+pub const KeyCode.A:i32=97
+pub const KeyCode.Alpha0:i32=48
+pub const KeyCode.Alpha1:i32=49
+pub const KeyCode.Alpha2:i32=50
+pub const KeyCode.Alpha3:i32=51
+pub const KeyCode.Alpha4:i32=52
+pub const KeyCode.Alpha5:i32=53
+pub const KeyCode.Alpha6:i32=54
+pub const KeyCode.Alpha7:i32=55
+pub const KeyCode.Alpha8:i32=56
+pub const KeyCode.Alpha9:i32=57
+pub const KeyCode.AltGr:i32=313
+pub const KeyCode.Ampersand:i32=38
+pub const KeyCode.Asterisk:i32=42
+pub const KeyCode.At:i32=64
+pub const KeyCode.B:i32=98
+pub const KeyCode.BackQuote:i32=96
+pub const KeyCode.Backslash:i32=92
+pub const KeyCode.Backspace:i32=8
+pub const KeyCode.Break:i32=318
+pub const KeyCode.C:i32=99
+pub const KeyCode.CapsLock:i32=301
+pub const KeyCode.Caret:i32=94
+pub const KeyCode.Clear:i32=12
+pub const KeyCode.Colon:i32=58
+pub const KeyCode.Comma:i32=44
+pub const KeyCode.D:i32=100
+pub const KeyCode.Delete:i32=127
+pub const KeyCode.Dollar:i32=36
+pub const KeyCode.DoubleQuote:i32=34
+pub const KeyCode.DownArrow:i32=274
+pub const KeyCode.E:i32=101
+pub const KeyCode.End:i32=279
+pub const KeyCode.Equals:i32=61
+pub const KeyCode.Escape:i32=27
+pub const KeyCode.Exclaim:i32=33
+pub const KeyCode.F:i32=102
+pub const KeyCode.F1:i32=282
+pub const KeyCode.F10:i32=291
+pub const KeyCode.F11:i32=292
+pub const KeyCode.F12:i32=293
+pub const KeyCode.F13:i32=294
+pub const KeyCode.F14:i32=295
+pub const KeyCode.F15:i32=296
+pub const KeyCode.F16:i32=670
+pub const KeyCode.F17:i32=671
+pub const KeyCode.F18:i32=672
+pub const KeyCode.F19:i32=673
+pub const KeyCode.F2:i32=283
+pub const KeyCode.F20:i32=674
+pub const KeyCode.F21:i32=675
+pub const KeyCode.F22:i32=676
+pub const KeyCode.F23:i32=677
+pub const KeyCode.F24:i32=678
+pub const KeyCode.F3:i32=284
+pub const KeyCode.F4:i32=285
+pub const KeyCode.F5:i32=286
+pub const KeyCode.F6:i32=287
+pub const KeyCode.F7:i32=288
+pub const KeyCode.F8:i32=289
+pub const KeyCode.F9:i32=290
+pub const KeyCode.G:i32=103
+pub const KeyCode.Greater:i32=62
+pub const KeyCode.H:i32=104
+pub const KeyCode.Hash:i32=35
+pub const KeyCode.Help:i32=315
+pub const KeyCode.Home:i32=278
+pub const KeyCode.I:i32=105
+pub const KeyCode.Insert:i32=277
+pub const KeyCode.J:i32=106
+pub const KeyCode.Joystick1Button0:i32=350
+pub const KeyCode.Joystick1Button1:i32=351
+pub const KeyCode.Joystick1Button10:i32=360
+pub const KeyCode.Joystick1Button11:i32=361
+pub const KeyCode.Joystick1Button12:i32=362
+pub const KeyCode.Joystick1Button13:i32=363
+pub const KeyCode.Joystick1Button14:i32=364
+pub const KeyCode.Joystick1Button15:i32=365
+pub const KeyCode.Joystick1Button16:i32=366
+pub const KeyCode.Joystick1Button17:i32=367
+pub const KeyCode.Joystick1Button18:i32=368
+pub const KeyCode.Joystick1Button19:i32=369
+pub const KeyCode.Joystick1Button2:i32=352
+pub const KeyCode.Joystick1Button3:i32=353
+pub const KeyCode.Joystick1Button4:i32=354
+pub const KeyCode.Joystick1Button5:i32=355
+pub const KeyCode.Joystick1Button6:i32=356
+pub const KeyCode.Joystick1Button7:i32=357
+pub const KeyCode.Joystick1Button8:i32=358
+pub const KeyCode.Joystick1Button9:i32=359
+pub const KeyCode.Joystick2Button0:i32=370
+pub const KeyCode.Joystick2Button1:i32=371
+pub const KeyCode.Joystick2Button10:i32=380
+pub const KeyCode.Joystick2Button11:i32=381
+pub const KeyCode.Joystick2Button12:i32=382
+pub const KeyCode.Joystick2Button13:i32=383
+pub const KeyCode.Joystick2Button14:i32=384
+pub const KeyCode.Joystick2Button15:i32=385
+pub const KeyCode.Joystick2Button16:i32=386
+pub const KeyCode.Joystick2Button17:i32=387
+pub const KeyCode.Joystick2Button18:i32=388
+pub const KeyCode.Joystick2Button19:i32=389
+pub const KeyCode.Joystick2Button2:i32=372
+pub const KeyCode.Joystick2Button3:i32=373
+pub const KeyCode.Joystick2Button4:i32=374
+pub const KeyCode.Joystick2Button5:i32=375
+pub const KeyCode.Joystick2Button6:i32=376
+pub const KeyCode.Joystick2Button7:i32=377
+pub const KeyCode.Joystick2Button8:i32=378
+pub const KeyCode.Joystick2Button9:i32=379
+pub const KeyCode.Joystick3Button0:i32=390
+pub const KeyCode.Joystick3Button1:i32=391
+pub const KeyCode.Joystick3Button10:i32=400
+pub const KeyCode.Joystick3Button11:i32=401
+pub const KeyCode.Joystick3Button12:i32=402
+pub const KeyCode.Joystick3Button13:i32=403
+pub const KeyCode.Joystick3Button14:i32=404
+pub const KeyCode.Joystick3Button15:i32=405
+pub const KeyCode.Joystick3Button16:i32=406
+pub const KeyCode.Joystick3Button17:i32=407
+pub const KeyCode.Joystick3Button18:i32=408
+pub const KeyCode.Joystick3Button19:i32=409
+pub const KeyCode.Joystick3Button2:i32=392
+pub const KeyCode.Joystick3Button3:i32=393
+pub const KeyCode.Joystick3Button4:i32=394
+pub const KeyCode.Joystick3Button5:i32=395
+pub const KeyCode.Joystick3Button6:i32=396
+pub const KeyCode.Joystick3Button7:i32=397
+pub const KeyCode.Joystick3Button8:i32=398
+pub const KeyCode.Joystick3Button9:i32=399
+pub const KeyCode.Joystick4Button0:i32=410
+pub const KeyCode.Joystick4Button1:i32=411
+pub const KeyCode.Joystick4Button10:i32=420
+pub const KeyCode.Joystick4Button11:i32=421
+pub const KeyCode.Joystick4Button12:i32=422
+pub const KeyCode.Joystick4Button13:i32=423
+pub const KeyCode.Joystick4Button14:i32=424
+pub const KeyCode.Joystick4Button15:i32=425
+pub const KeyCode.Joystick4Button16:i32=426
+pub const KeyCode.Joystick4Button17:i32=427
+pub const KeyCode.Joystick4Button18:i32=428
+pub const KeyCode.Joystick4Button19:i32=429
+pub const KeyCode.Joystick4Button2:i32=412
+pub const KeyCode.Joystick4Button3:i32=413
+pub const KeyCode.Joystick4Button4:i32=414
+pub const KeyCode.Joystick4Button5:i32=415
+pub const KeyCode.Joystick4Button6:i32=416
+pub const KeyCode.Joystick4Button7:i32=417
+pub const KeyCode.Joystick4Button8:i32=418
+pub const KeyCode.Joystick4Button9:i32=419
+pub const KeyCode.Joystick5Button0:i32=430
+pub const KeyCode.Joystick5Button1:i32=431
+pub const KeyCode.Joystick5Button10:i32=440
+pub const KeyCode.Joystick5Button11:i32=441
+pub const KeyCode.Joystick5Button12:i32=442
+pub const KeyCode.Joystick5Button13:i32=443
+pub const KeyCode.Joystick5Button14:i32=444
+pub const KeyCode.Joystick5Button15:i32=445
+pub const KeyCode.Joystick5Button16:i32=446
+pub const KeyCode.Joystick5Button17:i32=447
+pub const KeyCode.Joystick5Button18:i32=448
+pub const KeyCode.Joystick5Button19:i32=449
+pub const KeyCode.Joystick5Button2:i32=432
+pub const KeyCode.Joystick5Button3:i32=433
+pub const KeyCode.Joystick5Button4:i32=434
+pub const KeyCode.Joystick5Button5:i32=435
+pub const KeyCode.Joystick5Button6:i32=436
+pub const KeyCode.Joystick5Button7:i32=437
+pub const KeyCode.Joystick5Button8:i32=438
+pub const KeyCode.Joystick5Button9:i32=439
+pub const KeyCode.Joystick6Button0:i32=450
+pub const KeyCode.Joystick6Button1:i32=451
+pub const KeyCode.Joystick6Button10:i32=460
+pub const KeyCode.Joystick6Button11:i32=461
+pub const KeyCode.Joystick6Button12:i32=462
+pub const KeyCode.Joystick6Button13:i32=463
+pub const KeyCode.Joystick6Button14:i32=464
+pub const KeyCode.Joystick6Button15:i32=465
+pub const KeyCode.Joystick6Button16:i32=466
+pub const KeyCode.Joystick6Button17:i32=467
+pub const KeyCode.Joystick6Button18:i32=468
+pub const KeyCode.Joystick6Button19:i32=469
+pub const KeyCode.Joystick6Button2:i32=452
+pub const KeyCode.Joystick6Button3:i32=453
+pub const KeyCode.Joystick6Button4:i32=454
+pub const KeyCode.Joystick6Button5:i32=455
+pub const KeyCode.Joystick6Button6:i32=456
+pub const KeyCode.Joystick6Button7:i32=457
+pub const KeyCode.Joystick6Button8:i32=458
+pub const KeyCode.Joystick6Button9:i32=459
+pub const KeyCode.Joystick7Button0:i32=470
+pub const KeyCode.Joystick7Button1:i32=471
+pub const KeyCode.Joystick7Button10:i32=480
+pub const KeyCode.Joystick7Button11:i32=481
+pub const KeyCode.Joystick7Button12:i32=482
+pub const KeyCode.Joystick7Button13:i32=483
+pub const KeyCode.Joystick7Button14:i32=484
+pub const KeyCode.Joystick7Button15:i32=485
+pub const KeyCode.Joystick7Button16:i32=486
+pub const KeyCode.Joystick7Button17:i32=487
+pub const KeyCode.Joystick7Button18:i32=488
+pub const KeyCode.Joystick7Button19:i32=489
+pub const KeyCode.Joystick7Button2:i32=472
+pub const KeyCode.Joystick7Button3:i32=473
+pub const KeyCode.Joystick7Button4:i32=474
+pub const KeyCode.Joystick7Button5:i32=475
+pub const KeyCode.Joystick7Button6:i32=476
+pub const KeyCode.Joystick7Button7:i32=477
+pub const KeyCode.Joystick7Button8:i32=478
+pub const KeyCode.Joystick7Button9:i32=479
+pub const KeyCode.Joystick8Button0:i32=490
+pub const KeyCode.Joystick8Button1:i32=491
+pub const KeyCode.Joystick8Button10:i32=500
+pub const KeyCode.Joystick8Button11:i32=501
+pub const KeyCode.Joystick8Button12:i32=502
+pub const KeyCode.Joystick8Button13:i32=503
+pub const KeyCode.Joystick8Button14:i32=504
+pub const KeyCode.Joystick8Button15:i32=505
+pub const KeyCode.Joystick8Button16:i32=506
+pub const KeyCode.Joystick8Button17:i32=507
+pub const KeyCode.Joystick8Button18:i32=508
+pub const KeyCode.Joystick8Button19:i32=509
+pub const KeyCode.Joystick8Button2:i32=492
+pub const KeyCode.Joystick8Button3:i32=493
+pub const KeyCode.Joystick8Button4:i32=494
+pub const KeyCode.Joystick8Button5:i32=495
+pub const KeyCode.Joystick8Button6:i32=496
+pub const KeyCode.Joystick8Button7:i32=497
+pub const KeyCode.Joystick8Button8:i32=498
+pub const KeyCode.Joystick8Button9:i32=499
+pub const KeyCode.JoystickButton0:i32=330
+pub const KeyCode.JoystickButton1:i32=331
+pub const KeyCode.JoystickButton10:i32=340
+pub const KeyCode.JoystickButton11:i32=341
+pub const KeyCode.JoystickButton12:i32=342
+pub const KeyCode.JoystickButton13:i32=343
+pub const KeyCode.JoystickButton14:i32=344
+pub const KeyCode.JoystickButton15:i32=345
+pub const KeyCode.JoystickButton16:i32=346
+pub const KeyCode.JoystickButton17:i32=347
+pub const KeyCode.JoystickButton18:i32=348
+pub const KeyCode.JoystickButton19:i32=349
+pub const KeyCode.JoystickButton2:i32=332
+pub const KeyCode.JoystickButton3:i32=333
+pub const KeyCode.JoystickButton4:i32=334
+pub const KeyCode.JoystickButton5:i32=335
+pub const KeyCode.JoystickButton6:i32=336
+pub const KeyCode.JoystickButton7:i32=337
+pub const KeyCode.JoystickButton8:i32=338
+pub const KeyCode.JoystickButton9:i32=339
+pub const KeyCode.K:i32=107
+pub const KeyCode.Keypad0:i32=256
+pub const KeyCode.Keypad1:i32=257
+pub const KeyCode.Keypad2:i32=258
+pub const KeyCode.Keypad3:i32=259
+pub const KeyCode.Keypad4:i32=260
+pub const KeyCode.Keypad5:i32=261
+pub const KeyCode.Keypad6:i32=262
+pub const KeyCode.Keypad7:i32=263
+pub const KeyCode.Keypad8:i32=264
+pub const KeyCode.Keypad9:i32=265
+pub const KeyCode.KeypadDivide:i32=267
+pub const KeyCode.KeypadEnter:i32=271
+pub const KeyCode.KeypadEquals:i32=272
+pub const KeyCode.KeypadMinus:i32=269
+pub const KeyCode.KeypadMultiply:i32=268
+pub const KeyCode.KeypadPeriod:i32=266
+pub const KeyCode.KeypadPlus:i32=270
+pub const KeyCode.L:i32=108
+pub const KeyCode.LeftAlt:i32=308
+pub const KeyCode.LeftApple:i32=310
+pub const KeyCode.LeftArrow:i32=276
+pub const KeyCode.LeftBracket:i32=91
+pub const KeyCode.LeftCommand:i32=310
+pub const KeyCode.LeftControl:i32=306
+pub const KeyCode.LeftCurlyBracket:i32=123
+pub const KeyCode.LeftMeta:i32=310
+pub const KeyCode.LeftParen:i32=40
+pub const KeyCode.LeftShift:i32=304
+pub const KeyCode.LeftWindows:i32=311
+pub const KeyCode.Less:i32=60
+pub const KeyCode.M:i32=109
+pub const KeyCode.Menu:i32=319
+pub const KeyCode.Minus:i32=45
+pub const KeyCode.Mouse0:i32=323
+pub const KeyCode.Mouse1:i32=324
+pub const KeyCode.Mouse2:i32=325
+pub const KeyCode.Mouse3:i32=326
+pub const KeyCode.Mouse4:i32=327
+pub const KeyCode.Mouse5:i32=328
+pub const KeyCode.Mouse6:i32=329
+pub const KeyCode.N:i32=110
+pub const KeyCode.None:i32=0
+pub const KeyCode.Numlock:i32=300
+pub const KeyCode.O:i32=111
+pub const KeyCode.P:i32=112
+pub const KeyCode.PageDown:i32=281
+pub const KeyCode.PageUp:i32=280
+pub const KeyCode.Pause:i32=19
+pub const KeyCode.Percent:i32=37
+pub const KeyCode.Period:i32=46
+pub const KeyCode.Pipe:i32=124
+pub const KeyCode.Plus:i32=43
+pub const KeyCode.Print:i32=316
+pub const KeyCode.Q:i32=113
+pub const KeyCode.Question:i32=63
+pub const KeyCode.Quote:i32=39
+pub const KeyCode.R:i32=114
+pub const KeyCode.Return:i32=13
+pub const KeyCode.RightAlt:i32=307
+pub const KeyCode.RightApple:i32=309
+pub const KeyCode.RightArrow:i32=275
+pub const KeyCode.RightBracket:i32=93
+pub const KeyCode.RightCommand:i32=309
+pub const KeyCode.RightControl:i32=305
+pub const KeyCode.RightCurlyBracket:i32=125
+pub const KeyCode.RightMeta:i32=309
+pub const KeyCode.RightParen:i32=41
+pub const KeyCode.RightShift:i32=303
+pub const KeyCode.RightWindows:i32=312
+pub const KeyCode.S:i32=115
+pub const KeyCode.ScrollLock:i32=302
+pub const KeyCode.Semicolon:i32=59
+pub const KeyCode.Slash:i32=47
+pub const KeyCode.Space:i32=32
+pub const KeyCode.SysReq:i32=317
+pub const KeyCode.T:i32=116
+pub const KeyCode.Tab:i32=9
+pub const KeyCode.Tilde:i32=126
+pub const KeyCode.U:i32=117
+pub const KeyCode.Underscore:i32=95
+pub const KeyCode.UpArrow:i32=273
+pub const KeyCode.V:i32=118
+pub const KeyCode.W:i32=119
+pub const KeyCode.WheelDown:i32=322
+pub const KeyCode.WheelUp:i32=321
+pub const KeyCode.X:i32=120
+pub const KeyCode.Y:i32=121
+pub const KeyCode.Z:i32=122
+
+pub struct LocationServiceStatus {}
+pub const LocationServiceStatus.Failed:i32=3
+pub const LocationServiceStatus.Initializing:i32=1
+pub const LocationServiceStatus.Running:i32=2
+pub const LocationServiceStatus.Stopped:i32=0
+
+pub struct NetworkReachability {}
+pub const NetworkReachability.NotReachable:i32=0
+pub const NetworkReachability.ReachableViaCarrierDataNetwork:i32=1
+pub const NetworkReachability.ReachableViaLocalAreaNetwork:i32=2
+
+pub struct OperatingSystemFamily {}
+pub const OperatingSystemFamily.Linux:i32=3
+pub const OperatingSystemFamily.MacOSX:i32=1
+pub const OperatingSystemFamily.Other:i32=0
+pub const OperatingSystemFamily.Windows:i32=2
+
+pub struct PenEventType {}
+pub const PenEventType.NoContact:i32=0
+pub const PenEventType.PenDown:i32=1
+pub const PenEventType.PenUp:i32=2
+
+pub struct PenStatus {}
+pub const PenStatus.Barrel:i32=2
+pub const PenStatus.Contact:i32=1
+pub const PenStatus.Eraser:i32=8
+pub const PenStatus.Inverted:i32=4
+pub const PenStatus.None:i32=0
+
+pub struct RuntimePlatform {}
+pub const RuntimePlatform.Android:i32=11
+pub const RuntimePlatform.EmbeddedLinuxArm64:i32=39
+pub const RuntimePlatform.EmbeddedLinuxX64:i32=41
+pub const RuntimePlatform.GameCoreXboxOne:i32=37
+pub const RuntimePlatform.GameCoreXboxSeries:i32=36
+pub const RuntimePlatform.IPhonePlayer:i32=8
+pub const RuntimePlatform.LinuxEditor:i32=16
+pub const RuntimePlatform.LinuxHeadlessSimulation:i32=35
+pub const RuntimePlatform.LinuxPlayer:i32=13
+pub const RuntimePlatform.LinuxServer:i32=43
+pub const RuntimePlatform.OSXEditor:i32=0
+pub const RuntimePlatform.OSXPlayer:i32=1
+pub const RuntimePlatform.OSXServer:i32=45
+pub const RuntimePlatform.PS4:i32=25
+pub const RuntimePlatform.PS5:i32=38
+pub const RuntimePlatform.QNXArm64:i32=47
+pub const RuntimePlatform.QNXX64:i32=48
+pub const RuntimePlatform.Switch:i32=32
+pub const RuntimePlatform.Switch2:i32=51
+pub const RuntimePlatform.VisionOS:i32=50
+pub const RuntimePlatform.WSAPlayerARM:i32=20
+pub const RuntimePlatform.WSAPlayerX64:i32=19
+pub const RuntimePlatform.WSAPlayerX86:i32=18
+pub const RuntimePlatform.WebGLPlayer:i32=17
+pub const RuntimePlatform.WindowsEditor:i32=7
+pub const RuntimePlatform.WindowsPlayer:i32=2
+pub const RuntimePlatform.WindowsServer:i32=44
+pub const RuntimePlatform.XboxOne:i32=27
+pub const RuntimePlatform.tvOS:i32=31
+
+pub struct ScreenOrientation {}
+pub const ScreenOrientation.AutoRotation:i32=5
+pub const ScreenOrientation.LandscapeLeft:i32=3
+pub const ScreenOrientation.LandscapeRight:i32=4
+pub const ScreenOrientation.Portrait:i32=1
+pub const ScreenOrientation.PortraitUpsideDown:i32=2
+
+pub struct SystemLanguage {}
+pub const SystemLanguage.Afrikaans:i32=0
+pub const SystemLanguage.Arabic:i32=1
+pub const SystemLanguage.Basque:i32=2
+pub const SystemLanguage.Belarusian:i32=3
+pub const SystemLanguage.Bulgarian:i32=4
+pub const SystemLanguage.Catalan:i32=5
+pub const SystemLanguage.Chinese:i32=6
+pub const SystemLanguage.ChineseSimplified:i32=40
+pub const SystemLanguage.ChineseTraditional:i32=41
+pub const SystemLanguage.Czech:i32=7
+pub const SystemLanguage.Danish:i32=8
+pub const SystemLanguage.Dutch:i32=9
+pub const SystemLanguage.English:i32=10
+pub const SystemLanguage.Estonian:i32=11
+pub const SystemLanguage.Faroese:i32=12
+pub const SystemLanguage.Finnish:i32=13
+pub const SystemLanguage.French:i32=14
+pub const SystemLanguage.German:i32=15
+pub const SystemLanguage.Greek:i32=16
+pub const SystemLanguage.Hebrew:i32=17
+pub const SystemLanguage.Hindi:i32=42
+pub const SystemLanguage.Hungarian:i32=18
+pub const SystemLanguage.Icelandic:i32=19
+pub const SystemLanguage.Indonesian:i32=20
+pub const SystemLanguage.Italian:i32=21
+pub const SystemLanguage.Japanese:i32=22
+pub const SystemLanguage.Korean:i32=23
+pub const SystemLanguage.Latvian:i32=24
+pub const SystemLanguage.Lithuanian:i32=25
+pub const SystemLanguage.Norwegian:i32=26
+pub const SystemLanguage.Polish:i32=27
+pub const SystemLanguage.Portuguese:i32=28
+pub const SystemLanguage.Romanian:i32=29
+pub const SystemLanguage.Russian:i32=30
+pub const SystemLanguage.SerboCroatian:i32=31
+pub const SystemLanguage.Slovak:i32=32
+pub const SystemLanguage.Slovenian:i32=33
+pub const SystemLanguage.Spanish:i32=34
+pub const SystemLanguage.Swedish:i32=35
+pub const SystemLanguage.Thai:i32=36
+pub const SystemLanguage.Turkish:i32=37
+pub const SystemLanguage.Ukrainian:i32=38
+pub const SystemLanguage.Unknown:i32=43
+pub const SystemLanguage.Vietnamese:i32=39
+
+pub struct ThreadPriority {}
+pub const ThreadPriority.BelowNormal:i32=1
+pub const ThreadPriority.High:i32=4
+pub const ThreadPriority.Low:i32=0
+pub const ThreadPriority.Normal:i32=2
+
+pub struct TouchPhase {}
+pub const TouchPhase.Began:i32=0
+pub const TouchPhase.Canceled:i32=4
+pub const TouchPhase.Ended:i32=3
+pub const TouchPhase.Moved:i32=1
+pub const TouchPhase.Stationary:i32=2
+
+pub struct TouchType {}
+pub const TouchType.Direct:i32=0
+pub const TouchType.Indirect:i32=1
+pub const TouchType.Stylus:i32=2
+
+pub struct UserAuthorization {}
+pub const UserAuthorization.Microphone:i32=2
+pub const UserAuthorization.WebCam:i32=1
+
+pub struct HDRDisplaySupportFlags {}
+pub const HDRDisplaySupportFlags.AutomaticTonemapping:i32=4
+pub const HDRDisplaySupportFlags.None:i32=0
+pub const HDRDisplaySupportFlags.RuntimeSwitchable:i32=2
+pub const HDRDisplaySupportFlags.Supported:i32=1
+
+namespace UnityEngine.Rendering
+
+pub struct RenderingThreadingMode {}
+pub const RenderingThreadingMode.Direct:i32=0
+pub const RenderingThreadingMode.LegacyJobified:i32=3
+pub const RenderingThreadingMode.MultiThreaded:i32=2
+pub const RenderingThreadingMode.NativeGraphicsJobs:i32=4
+pub const RenderingThreadingMode.NativeGraphicsJobsSplitThreading:i32=6
+pub const RenderingThreadingMode.NativeGraphicsJobsWithoutRenderThread:i32=5
+pub const RenderingThreadingMode.SingleThreaded:i32=1
+
+namespace UnityEngine.Experimental.Rendering
+
+pub struct DefaultFormat {}
+pub const DefaultFormat.DepthStencil:i32=2
+pub const DefaultFormat.HDR:i32=1
+pub const DefaultFormat.LDR:i32=0
+pub const DefaultFormat.Shadow:i32=3
+pub const DefaultFormat.Video:i32=4
+
+pub struct GraphicsFormatUsage {}
+pub const GraphicsFormatUsage.Blend:i32=32
+pub const GraphicsFormatUsage.GetPixels:i32=64
+pub const GraphicsFormatUsage.Linear:i32=2
+pub const GraphicsFormatUsage.LoadStore:i32=1024
+pub const GraphicsFormatUsage.MSAA2x:i32=2048
+pub const GraphicsFormatUsage.MSAA4x:i32=4096
+pub const GraphicsFormatUsage.MSAA8x:i32=8192
+pub const GraphicsFormatUsage.None:i32=0
+pub const GraphicsFormatUsage.ReadPixels:i32=512
+pub const GraphicsFormatUsage.Render:i32=16
+pub const GraphicsFormatUsage.Sample:i32=1
+pub const GraphicsFormatUsage.SetPixels:i32=128
+pub const GraphicsFormatUsage.SetPixels32:i32=256
+pub const GraphicsFormatUsage.Sparse:i32=4
+pub const GraphicsFormatUsage.StencilSampling:i32=65536

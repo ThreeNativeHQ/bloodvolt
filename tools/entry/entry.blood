@@ -9,6 +9,7 @@ pub fn start(width: f64, height: f64, time: f64, scale: f64) -> u64 {
     let pixels = if scale > 0.0 { scale } else { 1.0 }
     three.controlsSetElement(width / pixels, height / pixels)
     let player = UnityEngine.Player.new(width, height)
+    UnityEngine.setApplicationName("GAME")
     GAME.RuntimeInitializeOnLoadMethod()
     std.web.Ref.id(std.web.Ref.new(move player))
 }

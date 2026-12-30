@@ -1,0 +1,129 @@
+# PRD-012: input, screen, cursor and application. tools/oracle/run and test/input/player/run wrote the values.
+test/input.mjs: Application.CanStreamedLevelBeLoaded Application.GetStackTraceLogType Application.HasProLicense Application.HasUserAuthorization Application.IsPlaying Application.Quit Application.SetStackTraceLogType Application.absoluteURL Application.backButtonLeavesApp Application.backgroundLoadingPriority Application.cloudProjectId Application.companyName Application.dataPath Application.genuine Application.genuineCheckAvailable Application.identifier Application.installMode Application.installerName Application.internetReachability Application.isBatchMode Application.isConsolePlatform Application.isEditor Application.isFocused Application.isMobilePlatform Application.isPlaying Application.logMessageReceived Application.logMessageReceivedThreaded Application.onBeforeRender Application.persistentDataPath Application.platform Application.productName Application.quitting Application.runInBackground Application.sandboxType Application.streamingAssetsPath Application.systemLanguage Application.temporaryCachePath Application.unityVersion Application.version Application.wantsToQuit
+test/input.mjs: ApplicationInstallMode.values ApplicationMemoryUsage.values ApplicationSandboxType.values BatteryStatus.values CursorLockMode.values CursorMode.values DeviceType.values EventModifiers.values FullScreenMode.values KeyCode.values NetworkReachability.values OperatingSystemFamily.values RuntimePlatform.values ScreenOrientation.values SystemLanguage.values ThreadPriority.values UserAuthorization.values DeviceOrientation.values IMECompositionMode.values LocationServiceStatus.values PenEventType.values PenStatus.values TouchPhase.values TouchType.values
+test/input.mjs: ApplicationMemoryUsageChange.memoryUsage ApplicationMemoryUsageChange.new
+test/input.mjs: Display.RelativeMouseAt Display.active Display.displays Display.main Display.renderingHeight Display.renderingWidth Display.requiresBlitToBackbuffer Display.requiresSrgbBlitToBackbuffer
+test/input.mjs: DisplayInfo.Equals DisplayInfo.height DisplayInfo.name DisplayInfo.physicalDpi DisplayInfo.refreshRate DisplayInfo.width DisplayInfo.workArea
+test/input.mjs: RefreshRate.CompareTo RefreshRate.Equals RefreshRate.denominator RefreshRate.numerator RefreshRate.op_Equality RefreshRate.op_Inequality RefreshRate.value
+test/input.mjs: Resolution.Equals Resolution.height Resolution.op_Equality Resolution.op_Inequality Resolution.refreshRateRatio Resolution.width
+test/input.mjs: Screen.autorotateToLandscapeLeft Screen.autorotateToLandscapeRight Screen.autorotateToPortrait Screen.autorotateToPortraitUpsideDown Screen.brightness Screen.currentBackbufferMSAASamples Screen.cutouts Screen.dpi Screen.height Screen.msaaSamples Screen.orientation Screen.safeArea Screen.sleepTimeout Screen.width
+test/input.mjs: SleepTimeout.NeverSleep SleepTimeout.SystemSetting
+test/input.mjs: SystemInfo.deviceModel SystemInfo.deviceName SystemInfo.deviceType SystemInfo.deviceUniqueIdentifier SystemInfo.graphicsUVStartsAtTop SystemInfo.npotSupport SystemInfo.operatingSystem SystemInfo.operatingSystemFamily SystemInfo.processorCount SystemInfo.processorManufacturer SystemInfo.processorModel SystemInfo.processorType SystemInfo.supports2DArrayTextures SystemInfo.supports3DTextures SystemInfo.supportsAccelerometer SystemInfo.supportsAudio SystemInfo.supportsComputeShaders SystemInfo.supportsGyroscope SystemInfo.supportsInstancing SystemInfo.supportsLocationService SystemInfo.supportsShadows SystemInfo.supportsVibration SystemInfo.systemMemorySize SystemInfo.unsupportedIdentifier
+test/input.mjs: AccelerationEvent.acceleration AccelerationEvent.deltaTime
+test/input.mjs: Compass.enabled Compass.headingAccuracy Compass.magneticHeading Compass.new Compass.rawVector Compass.timestamp Compass.trueHeading
+test/input.mjs: Gyroscope.attitude Gyroscope.enabled Gyroscope.gravity Gyroscope.rotationRate Gyroscope.rotationRateUnbiased Gyroscope.updateInterval Gyroscope.userAcceleration
+test/input.mjs: Input.ClearLastPenContactEvent Input.GetAccelerationEvent Input.GetAxis Input.GetAxisRaw Input.GetButton Input.GetButtonDown Input.GetButtonUp Input.GetKey Input.GetKeyDown Input.GetKeyUp Input.GetLastPenContactEvent Input.GetMouseButton Input.GetMouseButtonDown Input.GetMouseButtonUp Input.GetPenEvent Input.GetTouch Input.IsJoystickPreconfigured Input.ResetInputAxes Input.ResetPenEvents Input.acceleration Input.accelerationEventCount Input.accelerationEvents Input.anyKey Input.anyKeyDown Input.compass Input.compensateSensors Input.compositionCursorPos Input.compositionString Input.deviceOrientation Input.gyro Input.imeCompositionMode Input.imeIsSelected Input.inputString Input.location Input.mousePosition Input.mousePositionDelta Input.mousePresent Input.mouseScrollDelta Input.multiTouchEnabled Input.penEventCount Input.simulateMouseWithTouches Input.stylusTouchSupported Input.touchCount Input.touchPressureSupported Input.touchSupported Input.touches
+test/input.mjs: LocationInfo.altitude LocationInfo.horizontalAccuracy LocationInfo.latitude LocationInfo.longitude LocationInfo.timestamp LocationInfo.verticalAccuracy
+test/input.mjs: LocationService.Start LocationService.Stop LocationService.isEnabledByUser LocationService.lastData LocationService.new LocationService.status
+test/input.mjs: PenData.contactType PenData.deltaPos PenData.penStatus PenData.position PenData.pressure PenData.tilt PenData.twist
+test/input.mjs: Touch.altitudeAngle Touch.azimuthAngle Touch.deltaPosition Touch.deltaTime Touch.fingerId Touch.maximumPossiblePressure Touch.phase Touch.position Touch.pressure Touch.radius Touch.radiusVariance Touch.rawPosition Touch.tapCount Touch.type
+
+differs Application.productName: the name of the Blood package of the game
+differs Application.dataPath: the folder of the app, where the Linux player of Unity has <name>_Data
+differs Application.persistentDataPath: empty in a browser build, which has no folders
+differs Application.absoluteURL: empty in a browser build too, because no host gives the page address
+differs Application.backgroundLoadingPriority: the default is BelowNormal, and the Unity player gives BelowNormal or Normal at its start
+differs Application.runInBackground: the value reads back, and the hosts run in the background
+differs Application.quitting: an event takes its listener, so Application.quitting += f is Application.quitting(f)
+differs Application.wantsToQuit: an event takes its listener, as Application.quitting(f)
+differs Application.onBeforeRender: an event takes its listener, as Application.quitting(f)
+differs Application.logMessageReceived: an event takes its listener, and the stack trace is empty
+differs Application.logMessageReceivedThreaded: as logMessageReceived, because scripts run on one thread
+
+skip Application.RequestAdvertisingIdentifierAsync: an advertising identifier is a phone and store feature
+skip Application.RequestUserAuthorization: the engine has no camera or microphone capture, so there is nothing to ask for
+skip Application.Unload: only Unity embedded as a library unloads
+skip Application.buildGUID: the id of a Unity Editor build
+skip Application.consoleLogPath: the engine writes its log to stderr and keeps no log file
+skip Application.deepLinkActivated: only a link of a phone or a macOS app opens an app with it
+skip Application.exitCancellationToken: a .NET CancellationToken, and Blood has no .NET
+skip Application.lowMemory: only phones send it
+skip Application.memoryUsageChanged: only phones send it
+skip Application.new: a class with static members only, which C# code does not construct
+skip Application.unloading: only Unity embedded as a library unloads
+skip Cursor.new: a class with static members only, which C# code does not construct
+skip Display.SetParams: only the Windows player moves the window of a display
+skip Display.SetRenderingResolution: it sizes a second display, and there is one
+skip Display.activeEditorGameViewTarget: only the Unity Editor has a Game view
+skip Display.onDisplaysUpdated: there is one display, so no display is ever added or removed
+skip Screen.currentSwapChainPreTransform: only phone screens turn before they show a picture
+skip Screen.new: a class with static members only, which C# code does not construct
+skip SleepTimeout.new: a class with static members only, which C# code does not construct
+skip SystemInfo.GetTiledRenderTargetStorageSize: the tile storage that a format takes on Apple GPUs, which neither host targets
+skip SystemInfo.foveatedRenderingCaps: foveated rendering is for VR headsets, which neither host targets
+skip SystemInfo.maxTiledPixelStorageSize: the tile storage of Apple GPUs, which neither host targets
+skip SystemInfo.new: a class with static members only, which C# code does not construct
+skip SystemInfo.supportsBackbufferDepthMemoryless: a screen depth buffer in the tile memory of a phone GPU
+skip SystemInfo.supportsGpuRecorder: the GPU recorder of the Unity Profiler, which this engine does not have
+skip SystemInfo.supportsMachineLearning: the machine learning operators of Metal and DirectX 12, which neither host uses
+skip SystemInfo.supportsMemorylessTextures: textures in the tile memory of a phone GPU, which WebGPU does not have and the Linux host does not target
+skip SystemInfo.supportsMultiview: draws both eyes of a VR headset in one pass, and neither host targets a headset
+skip SystemInfo.supportsSwapChainPreTransform: the screen rotation of Android, which neither host targets
+skip AndroidInput.GetSecondaryTouch: only Android phones have it
+skip AndroidInput.secondaryTouchEnabled: only Android phones have it
+skip AndroidInput.secondaryTouchHeight: only Android phones have it
+skip AndroidInput.secondaryTouchWidth: only Android phones have it
+skip AndroidInput.touchCountSecondary: only Android phones have it
+skip Input.new: a class with static members only, which C# code does not construct
+test/input.mjs: SystemInfo.maxTextureSize SystemInfo.maxCubemapSize SystemInfo.maxTexture3DSize SystemInfo.maxTextureArraySlices SystemInfo.maxAnisotropyLevel SystemInfo.maxConstantBufferSize SystemInfo.constantBufferOffsetAlignment SystemInfo.maxGraphicsBufferSize SystemInfo.maxComputeWorkGroupSize SystemInfo.maxComputeWorkGroupSizeX SystemInfo.maxComputeWorkGroupSizeY SystemInfo.maxComputeWorkGroupSizeZ SystemInfo.maxComputeBufferInputsCompute SystemInfo.maxComputeBufferInputsFragment SystemInfo.maxComputeBufferInputsVertex SystemInfo.maxComputeBufferInputsGeometry SystemInfo.maxComputeBufferInputsHull SystemInfo.maxComputeBufferInputsDomain SystemInfo.supportedRenderTargetCount SystemInfo.supportedRandomWriteTargetCount SystemInfo.maxDrawIndirectCount SystemInfo.supportsMultisampledTextures SystemInfo.supportsTextureWrapMirrorOnce SystemInfo.batteryLevel SystemInfo.batteryStatus SystemInfo.copyTextureSupport SystemInfo.renderingThreadingMode SystemInfo.hdrDisplaySupportFlags SystemInfo.supports32bitsIndexBuffer SystemInfo.supportsAnisotropicFilter SystemInfo.supportsRendering SystemInfo.supportsMultisampleAutoResolve SystemInfo.hasDynamicUniformArrayIndexingInFragmentShaders SystemInfo.hasMipMaxLevel SystemInfo.usesLoadStoreActions SystemInfo.graphicsMultiThreaded SystemInfo.usesReversedZBuffer SystemInfo.supports3DRenderTextures SystemInfo.supportsAsyncCompute SystemInfo.supportsAsyncGPUReadback SystemInfo.supportsBackbufferInMultipleRenderTargets SystemInfo.supportsCompressed3DTextures SystemInfo.supportsConservativeRaster SystemInfo.supportsCubemapArrayTextures SystemInfo.supportsDepthAttachmentAsInputAttachment SystemInfo.supportsDepthFetchInRenderPass SystemInfo.supportsDynamicResolution SystemInfo.supportsGeometryShaders SystemInfo.supportsGraphicsFence SystemInfo.supportsHardwareQuadTopology SystemInfo.supportsIndirectArgumentsBuffer SystemInfo.supportsIndirectDispatchRays SystemInfo.supportsInlineRayTracing SystemInfo.supportsMipStreaming SystemInfo.supportsMotionVectors SystemInfo.supportsMultiDrawIndirect SystemInfo.supportsMultiDrawIndirectCountBuffer SystemInfo.supportsMultisampleResolveDepth SystemInfo.supportsMultisampleResolveStencil SystemInfo.supportsMultisampled2DArrayTextures SystemInfo.supportsMultisampledBackBuffer SystemInfo.supportsMultisampledShaderResolve SystemInfo.supportsParallelPSOCreation SystemInfo.supportsRawShadowDepthSampling SystemInfo.supportsRayTracing SystemInfo.supportsRayTracingShaders SystemInfo.supportsRenderTargetArrayIndexFromVertexShader SystemInfo.supportsSeparatedRenderTargetsBlend SystemInfo.supportsSetConstantBuffer SystemInfo.supportsSparseTextures SystemInfo.supportsStoreAndResolveAction SystemInfo.supportsTessellationShaders SystemInfo.supportsVariableRateShading SystemInfo.SupportsTextureFormat SystemInfo.SupportsRenderTextureFormat SystemInfo.SupportsBlendingOnRenderTextureFormat SystemInfo.SupportsRandomWriteOnRenderTextureFormat SystemInfo.IsFormatSupported SystemInfo.GetCompatibleFormat SystemInfo.GetGraphicsFormat SystemInfo.GetRenderTextureSupportedMSAASampleCount SystemInfo.SupportsTypedUAVShaderLoadStoreOnGraphicsFormat SystemInfo.SupportsVertexAttributeFormat
+differs SystemInfo.maxTextureSize: the WebGPU default limit, because the hosts ask for no other
+differs SystemInfo.maxCubemapSize: the WebGPU default limit, because the hosts ask for no other
+differs SystemInfo.maxTexture3DSize: the WebGPU default limit, because the hosts ask for no other
+differs SystemInfo.maxTextureArraySlices: the WebGPU default limit, because the hosts ask for no other
+differs SystemInfo.constantBufferOffsetAlignment: the WebGPU default limit, because the hosts ask for no other
+differs SystemInfo.maxGraphicsBufferSize: the WebGPU default limit, because the hosts ask for no other
+differs SystemInfo.maxComputeWorkGroupSize: the WebGPU default limit, because the hosts ask for no other
+differs SystemInfo.maxComputeWorkGroupSizeX: the WebGPU default limit, because the hosts ask for no other
+differs SystemInfo.maxComputeWorkGroupSizeY: the WebGPU default limit, because the hosts ask for no other
+differs SystemInfo.maxComputeBufferInputsCompute: the WebGPU default limit, because the hosts ask for no other
+differs SystemInfo.maxComputeBufferInputsFragment: the WebGPU default limit, because the hosts ask for no other
+differs SystemInfo.maxComputeBufferInputsVertex: the WebGPU default limit, because the hosts ask for no other
+differs SystemInfo.maxComputeBufferInputsGeometry: 0, because WebGPU has no such shader stage
+differs SystemInfo.maxComputeBufferInputsHull: 0, because WebGPU has no such shader stage
+differs SystemInfo.maxComputeBufferInputsDomain: 0, because WebGPU has no such shader stage
+differs SystemInfo.supportedRenderTargetCount: the engine draws into one color target
+differs SystemInfo.supportedRandomWriteTargetCount: the engine has no random write targets
+differs SystemInfo.maxDrawIndirectCount: the engine has no such call of Unity
+differs SystemInfo.supportsMultisampledTextures: the engine does not do this
+differs SystemInfo.supportsTextureWrapMirrorOnce: the engine does not do this
+differs SystemInfo.batteryStatus: always Unknown, as Unity says when it knows no battery. The card of the golden says Full, with a level of -1
+differs SystemInfo.copyTextureSupport: the engine has no such call of Unity
+differs SystemInfo.renderingThreadingMode: the hosts submit from one thread
+differs SystemInfo.graphicsMultiThreaded: the hosts submit from one thread
+differs SystemInfo.usesReversedZBuffer: the depth of this engine grows with the distance
+differs SystemInfo.supports3DRenderTextures: the engine creates them, but puts none on the graphics card
+differs SystemInfo.supportsAsyncGPUReadback: the engine has no such call of Unity
+differs SystemInfo.supportsBackbufferInMultipleRenderTargets: the engine draws into one color target
+differs SystemInfo.supportsCompressed3DTextures: the engine creates them, but puts none on the graphics card
+differs SystemInfo.supportsConservativeRaster: the engine does not do this
+differs SystemInfo.supportsCubemapArrayTextures: the engine creates them, but puts none on the graphics card
+differs SystemInfo.supportsDepthAttachmentAsInputAttachment: the engine does not do this
+differs SystemInfo.supportsDepthFetchInRenderPass: the engine does not do this
+differs SystemInfo.supportsDynamicResolution: the engine does not do this
+differs SystemInfo.supportsGeometryShaders: 0, because WebGPU has no such shader stage
+differs SystemInfo.supportsGraphicsFence: the engine has no such call of Unity
+differs SystemInfo.supportsIndirectArgumentsBuffer: the engine has no such call of Unity
+differs SystemInfo.supportsMipStreaming: the engine does not do this
+differs SystemInfo.supportsMotionVectors: the engine does not do this
+differs SystemInfo.supportsMultisampleResolveDepth: the engine does not do this
+differs SystemInfo.supportsMultisampleResolveStencil: the engine does not do this
+differs SystemInfo.supportsMultisampled2DArrayTextures: the engine creates them, but puts none on the graphics card
+differs SystemInfo.supportsParallelPSOCreation: the engine does not do this
+differs SystemInfo.supportsRawShadowDepthSampling: the engine does not do this
+differs SystemInfo.supportsRenderTargetArrayIndexFromVertexShader: the engine does not do this
+differs SystemInfo.supportsSeparatedRenderTargetsBlend: the engine draws into one color target
+differs SystemInfo.supportsSetConstantBuffer: the engine has no such call of Unity
+differs SystemInfo.supportsSparseTextures: the engine does not do this
+differs SystemInfo.supportsStoreAndResolveAction: the engine does not do this
+differs SystemInfo.supportsTessellationShaders: 0, because WebGPU has no such shader stage
+differs SystemInfo.supportsVariableRateShading: the engine does not do this
+differs SystemInfo.SupportsTextureFormat: false for the formats that Texture2D of this engine refuses
+differs SystemInfo.SupportsRandomWriteOnRenderTextureFormat: the engine has no random write targets
+differs SystemInfo.SupportsBlendingOnRenderTextureFormat: false for 32-bit floats, which WebGPU blends only with a feature of the card
+differs SystemInfo.SupportsRenderTextureFormat: false for Depth and Shadowmap, because a shader cannot read the depth of a target
+differs SystemInfo.GetCompatibleFormat: the format itself when supported, else R8G8B8A8_UNorm or None
+differs SystemInfo.IsFormatSupported: the usages of the engine: 1 or 4 samples, no load and store, and no filter or blend of 32-bit floats
+differs SystemInfo.SupportsTypedUAVShaderLoadStoreOnGraphicsFormat: the engine has no random write targets
+differs SystemInfo.GetGraphicsFormat: Video is R8G8B8A8_SRGB, because the engine has no video format
+differs SystemInfo.GetRenderTextureSupportedMSAASampleCount: 1 or 4, the sample counts of WebGPU
+differs SystemInfo.batteryLevel: always -1, as Unity says when it knows no battery

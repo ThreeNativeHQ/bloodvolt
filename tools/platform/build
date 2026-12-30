@@ -1,0 +1,15 @@
+#!/bin/sh
+# tools/platform/build <work dir> [<blood args>]   Adds the platform calls of Application and SystemInfo to std of a
+# build, with tools/link-c.
+set -eu
+cd "$(dirname "$0")"
+target=linux
+flags=-fPIC
+case "$*" in *wasm32*) target=wasm; flags="--target=wasm32-unknown-unknown -ffreestanding" ;; esac
+mkdir -p "$1/platformlib/lib"
+# One object in a quarter of a second, so it has no cache.
+clang -O2 $flags -c bridge.c -o "$1/platformlib/lib/platform.o"
+llvm-ar rcs "$1/platformlib/lib/libplatform.a" "$1/platformlib/lib/platform.o"
+cp main.blood "$1/platformlib/"
+sed 's/LIBS/"platform"/' package.blood > "$1/platformlib/package.blood"
+../link-c "$1" platform.blood

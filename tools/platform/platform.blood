@@ -1,0 +1,14 @@
+// The calls of tools/platform/bridge.c. The build puts this file into its own copy of std, because only std may give
+// the authority for C calls to plain functions. So Application and SystemInfo keep the signatures of Unity.
+namespace std.platform
+
+pub extern service Platform {
+    fn number(kind:i32) -> i64 = "platform_number";
+    fn text(kind:i32,mut out:[u8]) -> u64 = "platform_text";
+    fn log(text:[u8]) = "platform_log";
+    fn quit(code:i32) = "platform_quit";
+}
+pub fn number(kind:i32) -> i64 { provide { std.Unsafe } { provide { Platform } { Platform.number(kind) } } }
+pub fn text(kind:i32,mut out:[u8]) -> u64 { provide { std.Unsafe } { provide { Platform } { Platform.text(kind,mut out) } } }
+pub fn log(text:str) { let bytes:[u8]=text; provide { std.Unsafe } { provide { Platform } { Platform.log(bytes) } } }
+pub fn quit(code:i32) { provide { std.Unsafe } { provide { Platform } { Platform.quit(code) } } }
