@@ -56,6 +56,8 @@ pub fn Renderer.setRenderingLayerMask(r:Renderer,value:u32) {
     let data=r.binding()
     data.renderingLayerMask=value
     std.web.store<RenderBinding>(componentData(Component { id:r.id }),data)
+    let id=Component { id:r.id }.gameObject().id
+    world().edit { w => recheckObject(mut w,id) }
 }
 pub fn Renderer.forceMeshLod(r:Renderer) -> i16 { r.binding().forceMeshLod }
 pub fn Renderer.setForceMeshLod(r:Renderer,value:i16) {

@@ -92,8 +92,8 @@ fn renderLODVisible(r:Renderer,visible:bool) {
     let g=Component { id:r.id }.gameObject()
     let show=visible && !r.forceRenderingOff() && r.enabled() && g.activeInHierarchy()
     world().edit { w =>
-        if w.poses[poseIndex(w,g.id)].instance is .Some(entry) { entry.batch.setVisibleAt(entry.index,show) }
-        if w.poses[poseIndex(w,g.id)].mesh is .Some(node) { node.setVisible(show) }
+        if w.poses[poseIndex(w,g.id)].instance is .Some(entry) { if entry.group==0 { entry.batch.setVisibleAt(entry.index,show) } }
+        if w.poses[poseIndex(w,g.id)].mesh is .Some(node) { if node.visible()!=show { node.setVisible(show); recheckObject(mut w,g.id) } }
     }
 }
 fn renderLODs(c:Camera) {

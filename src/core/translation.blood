@@ -160,6 +160,7 @@ fn attachNode(mut w:World,id:u64,node:three.Object3D) {
     std.web.store<u32>(at,std.web.load<u32>(at)|DRAW|QUEUED)
     w.dirty.push(tid)
     if w.renderScene is .Some(scene) { let _=scene.add(node) }
+    recheck(mut w,tid)
 }
 fn mark(id:u64) {
     let base=translations()

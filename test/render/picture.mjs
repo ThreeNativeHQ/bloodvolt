@@ -19,24 +19,32 @@ try {
   await browser(join(root, 'dist'), async page => {
     // SCENES=59,60 draws only those, for work on one part.
     const only=process.env.SCENES?.split(',').map(Number)
-    for(let i=0;i<=77;i++){
+    for(let i=0;i<=78;i++){
       if(only && !only.includes(i)) continue
       {
         await page.evaluate(i=>sessionStorage.scene=i,i)
         await page.reload()
       }
       const readback=i===45||i===52||i===53
+      // The changes of scene 78 are in frames 3 and 4.
+      const late=i===78
       const run = spawnSync(join(root, 'linux/threeblood-host'), [join(root, 'linux/app.so')], { encoding: 'utf8', timeout: 60000,
-        env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: String(i), STRESS_FRAMES: readback?'16':'3', STRESS_OUT: png } })
+        env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: String(i), STRESS_FRAMES: readback?'16':late?'6':'3', STRESS_OUT: png } })
       assert.equal(run.status, 0, run.stderr)
       await ready(page)
-      for(const time of (readback?Array.from({length:16},(_,j)=>16*j):[0,16,32])) {
+      for(const time of (readback?Array.from({length:16},(_,j)=>16*j):late?[0,16,32,48,64,80]:[0,16,32])) {
         await page.evaluate(async time=>{
           await window.tick(time)
           if(window.reads?.length) await Promise.all(window.reads.splice(0))
         },time)
       }
       assert.equal(await page.locator('p').textContent(),'')
+      if(i===78) {
+        // ThreeBlood also merges equal draws, so this count holds without instancing too. The gain of instancing is CPU time.
+        const draws=await page.evaluate(async()=>{ window.draws=0; await window.tick(96); return window.draws })
+        console.log(i,'draws',draws)
+        assert.ok(draws>0 && draws<=20,'draws '+draws)
+      }
       if((i>=54 && i<=58) || i===74) {
         const targets=await page.evaluate(()=>window.targets)
         // The three Unity shadows can look identical even with the wrong tile size.
@@ -46,7 +54,7 @@ try {
       const web = (await page.locator('canvas').screenshot()).toString('base64')
       // SHOTS=folder keeps the pictures of the native player, to look at a difference.
       if(process.env.SHOTS) copyFileSync(png,join(process.env.SHOTS,'scene'+i+'.png'))
-      const reference=readFileSync('test/golden/render/'+(i===77?'qualityDraw/scene77':i>=59?'draw/scene'+i:i>=54?'batching/scene'+i:i===20?'chart':i===28?'viewport/scene28':i===53?'cubemap/scene53':i===52?'compute/scene52':i===47?'cubemap/scene47':i===46?'blit/scene46':i===45?'compute/scene45':i>=36?'immediate/scene'+i:i>=32?'commands/'+['both','one','early','empty'][i-32]:i===31?'submit/scene31':i>=29?'drawing/scene'+i:'scene'+i)+'.png').toString('base64')
+      const reference=readFileSync('test/golden/render/'+(i===78?'instancing/scene78':i===77?'qualityDraw/scene77':i>=59?'draw/scene'+i:i>=54?'batching/scene'+i:i===20?'chart':i===28?'viewport/scene28':i===53?'cubemap/scene53':i===52?'compute/scene52':i===47?'cubemap/scene47':i===46?'blit/scene46':i===45?'compute/scene45':i>=36?'immediate/scene'+i:i>=32?'commands/'+['both','one','early','empty'][i-32]:i===31?'submit/scene31':i>=29?'drawing/scene'+i:'scene'+i)+'.png').toString('base64')
       for(const [name,image] of [['browser',web],['Linux',readFileSync(png).toString('base64')]]){
         const match=await page.evaluate(async ([a,b,w,h,msaa])=>{
           async function pixels(s){
@@ -92,6 +100,20 @@ try {
           if(args[0]===GPUMapMode.READ) window.reads.push(ready)
           return ready
         }
+      }
+      if(i===78) {
+        window.draws=0
+        // A retained bundle draws its commands each time a pass executes it.
+        const count=(type,name,each)=>{
+          const real=type.prototype[name]
+          type.prototype[name]=function(...args){ const result=real.apply(this,args); each(this,args,result); return result }
+        }
+        for(const name of ['draw','drawIndexed','drawIndirect','drawIndexedIndirect']) {
+          count(GPURenderPassEncoder,name,()=>window.draws++)
+          count(GPURenderBundleEncoder,name,encoder=>encoder.draws=(encoder.draws??0)+1)
+        }
+        count(GPURenderBundleEncoder,'finish',(encoder,args,bundle)=>bundle.draws=encoder.draws??0)
+        count(GPURenderPassEncoder,'executeBundles',(pass,[bundles])=>{ for(const bundle of bundles) window.draws+=bundle.draws??0 })
       }
       const instantiate=WebAssembly.instantiate
       WebAssembly.instantiate=async (...args)=>{

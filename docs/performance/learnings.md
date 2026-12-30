@@ -103,6 +103,22 @@ The drawn cases, open:
 - Characters: `drawRig` (ThreeBlood) 49%, `Frame.collect` 7%. Inside `drawRig`: the palette and world stores, `product32` and the quaternion normalize. `acos`/`sin` of the slerp are rarely taken on this clip (under 2%).
 
 The Wasm build gets the same gain. `bench_step` in Node, p50 of 2000 steps, three pairs: transforms1 0.174, 0.177, 0.178 ms to 0.140, 0.140, 0.148 ms. transforms8 0.284, 0.286, 0.290 ms to 0.211, 0.214, 0.209 ms.
+
+## Characters: rig sample, 2026-12-29
+
+ThreeBlood `drawRig`: try the key at the evenly spaced place before the binary search, and leave the zero row out of the parent times local product. Characters went from 1688.6 to 1622.8 M instructions per 500 frames (three runs each), 3.9% of the frame. This is far from 2x: the rest is the palette and world stores, the second matrix product and the quaternion normalize, for 7,800 joints a frame on one thread.
+
+## Automatic GPU instancing, 2026-12-30 (CPU lane)
+
+Lever kept: renderers of one `enableInstancing` material and one mesh share one `InstancedMesh`. Their nodes leave
+the scene. Instruction counts, 500 frames, 10,000 moving cubes: 13,826 M without the groups, 3,728 M with them
+(-73%, 3 equal runs each). transforms1 does not change (957 M). Unmeasured: wall time and Wasm.
+
+- The GPU draw count does not change. ThreeBlood already merges equal draws. The gain is CPU time only.
+- Found on the way: `AddComponent<MeshRenderer>` started with shadow casting and receiving off. Unity starts with
+  both on.
+- A hard shadow edge needs a 1280 x 720 reference and a 4,096 shadow map to reach 0.99 against Unity.
+
 ## First quiet rounds, 2026-12-29
 
 ThreeBlood 1.1.1, before the thread levers below. p50 ms, three runs each, load 3 to 8. Factor: the faster rival over this engine.
@@ -190,3 +206,5 @@ One thread on each core, so one worker (all three engines limited the same way):
 Same work: boxes end at 9.53 m (Unity 9.53, Godot 9.41). Agents moving of 300: this engine 299, Unity 297 to 300, Godot 300.
 The second worker gives `boxes` 20% and `agents` 35% on this machine.
 
+- Open, found by scene 78: a light `cullingMask` darkens an excluded renderer as Unity does, but the renderer
+  still casts a shadow from that light. Unity casts none. The path is the same with and without instancing.

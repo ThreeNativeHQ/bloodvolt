@@ -39,6 +39,7 @@ pub fn Material.setEnableInstancing(m:Material,value:bool) {
     let row=m.row()
     row.instancing=value
     m.save(row)
+    recheckRenderers()
 }
 pub fn Material.shaderKeywords(m:Material) -> Vec<str> {
     renderState().edit { s => s.keywords[m.id-1].clone() }

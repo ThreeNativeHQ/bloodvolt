@@ -1,0 +1,155 @@
+namespace UnityEngine
+
+// GPU instancing as in Unity: MeshRenderers with a material that has enableInstancing, and with the same mesh,
+// material, layer, shadow flags, sorting order and rendering layer mask, are drawn as one three.InstancedMesh.
+// The node of a member leaves the scene but keeps the state of the renderer. Each change of a renderer puts it in
+// `recheck`, and instancingFrame takes it out of its group and lets it join again if it still can. Only the matrix
+// of a member lives in the batch, and goes back to the node when it leaves.
+@derive(Copy) struct InstanceKey { geometry:u32, material:three.Material, order:f64, layers:u32, rendering:u32, cast:bool, receive:bool }
+struct InstanceGroup { key:InstanceKey, batch:three.Object3D, capacity:u64, members:Vec<u64> = [] }
+
+fn recheck(mut w:World,tid:u64) {
+    let r=w.slots[idx(tid)].row
+    if w.poses[r].mesh is .None || w.poses[r].queued { return }
+    w.poses[r].queued=true
+    w.recheck.push(tid)
+}
+// For a caller outside world().edit, with the id of the GameObject.
+fn recheckObject(mut w:World,id:u64) { let tid=w.slots[idx(id)].parts[0]; recheck(mut w,tid) }
+// A renderer setter of the game or of the engine can follow each use of the node.
+fn recheckRenderers() {
+    for i:u64 in 0..componentCount(72) {
+        let id=componentAt(72,i).gameObject().id
+        world().edit { w => recheckObject(mut w,id) }
+    }
+}
+fn batchOfGroup(key:InstanceKey,geometry:three.BufferGeometry,capacity:u64) -> three.Object3D {
+    let batch=three.InstancedMesh.new(geometry,key.material,capacity.to_u32())
+    batch.setCount(0u32)
+    batch.setCastShadow(key.cast)
+    batch.setReceiveShadow(key.receive)
+    batch.setRenderOrder(key.order)
+    batch.layers().setMask(key.layers)
+    // r188 keeps the first bounding sphere of the instances, and they move.
+    batch.setFrustumCulled(false)
+    batch.setMatrixAutoUpdate(false)
+    batch.setMatrixWorldAutoUpdate(false)
+    batch
+}
+// Takes a member out of its group. The last member takes its place, so a batch has no holes.
+fn leaveGroup(mut w:World,tid:u64) {
+    let r=w.slots[idx(tid)].row
+    if w.poses[r].instance is .Some(entry) {
+        if entry.group==0 { return }
+        let g=entry.group.to_u64()-1
+        let last=w.groups[g].members.len()-1
+        let batch=w.groups[g].batch
+        let at=entry.index.to_u64()
+        let matrix=three.Matrix4.new()
+        if w.poses[r].mesh is .Some(mesh) {
+            let _=batch.getMatrixAt(entry.index,mut matrix)
+            mesh.setMatrixWorld(matrix)
+        }
+        if at!=last {
+            let moved=w.groups[g].members[last]
+            let _=batch.getMatrixAt(last.to_u32(),mut matrix)
+            let _=batch.setMatrixAt(entry.index,matrix)
+            batch.instanceMatrix().setNeedsUpdate(true)
+            w.groups[g].members[at]=moved
+            w.poses[w.slots[idx(moved)].row].instance=.Some(Instance { batch,index:entry.index,group:entry.group })
+        }
+        w.groups[g].members.truncate(last)
+        batch.setCount(last.to_u32())
+        if last==0 { batch.removeFromParent() }
+        w.poses[r].instance=.None
+        if w.poses[r].mesh is .Some(mesh) { if w.renderScene is .Some(scene) { let _=scene.add(mesh) } }
+    }
+}
+fn joinGroup(mut w:World,tid:u64,key:InstanceKey,mesh:three.Object3D) {
+    let g:u64=0
+    let free=w.groups.len()
+    while g<w.groups.len() {
+        // An empty group of another key can give its place away.
+        if w.groups[g].members.len()==0 { free=g }
+        if w.groups[g].key.geometry==key.geometry && w.groups[g].key.material==key.material && w.groups[g].key.order==key.order &&
+            w.groups[g].key.layers==key.layers && w.groups[g].key.rendering==key.rendering && w.groups[g].key.cast==key.cast && w.groups[g].key.receive==key.receive { break }
+        g+=1
+    }
+    if g==w.groups.len() {
+        let group=InstanceGroup { key,batch:batchOfGroup(key,mesh.geometry(),16),capacity:16 }
+        g=free
+        if g==w.groups.len() { w.groups.push(move group) } else { w.groups[g]=move group }
+    }
+    let count=w.groups[g].members.len()
+    if count==w.groups[g].capacity {
+        let old=w.groups[g].batch
+        let batch=batchOfGroup(key,mesh.geometry(),count*2)
+        let matrix=three.Matrix4.new()
+        for i:u64 in 0..count {
+            let _=old.getMatrixAt(i.to_u32(),mut matrix)
+            let _=batch.setMatrixAt(i.to_u32(),matrix)
+            let member=w.groups[g].members[i]
+            w.poses[w.slots[idx(member)].row].instance=.Some(Instance { batch,index:i.to_u32(),group:g.to_u32()+1 })
+        }
+        old.removeFromParent()
+        old.dispose()
+        if w.renderScene is .Some(scene) { let _=scene.add(batch) }
+        w.groups[g].batch=batch
+        w.groups[g].capacity=count*2
+    }
+    let batch=w.groups[g].batch
+    let _=batch.setMatrixAt(count.to_u32(),mesh.matrixWorld().get())
+    batch.instanceMatrix().setNeedsUpdate(true)
+    w.groups[g].members.push(tid)
+    batch.setCount(count.to_u32()+1)
+    if count==0 { if w.renderScene is .Some(scene) { let _=scene.add(batch) } }
+    mesh.removeFromParent()
+    w.poses[w.slots[idx(tid)].row].instance=.Some(Instance { batch,index:count.to_u32(),group:g.to_u32()+1 })
+}
+// Once a frame, after the transforms and the lights, and before the cameras draw.
+fn instancingFrame() {
+    let count=world().edit { w => w.recheck.len() }
+    if count==0 { return }
+    for n:u64 in 0..count {
+        // The id of the GameObject, or 0 when the object is gone.
+        let tid=world().edit { w => w.recheck[n] }
+        let id=world().edit { w => if valid(w,tid) { w.slots[idx(tid)].owner } else { 0u64 } }
+        if id==0 { continue }
+        let renderer=GameObject { id }.GetComponent(72)
+        let shared=Material {}
+        let blocked=true
+        let rendering:u32=0
+        if renderer.id!=0 {
+            let binding=Renderer { id:renderer.id }.binding()
+            shared=binding.shared
+            blocked=!binding.block.isEmpty() || binding.slots!=0
+            rendering=binding.renderingLayerMask
+        }
+        let row:Option<RenderMaterial>=if shared.id==0 { .None } else { .Some(shared.row()) }
+        world().edit { w =>
+            leaveGroup(mut w,tid)
+            let r=w.slots[idx(tid)].row
+            w.poses[r].queued=false
+            w.poses[r].waiting=false
+            // Static batches, handed out nodes and everything without instancing keep their own node.
+            if w.poses[r].instance is .None && !w.poses[r].own && !blocked {
+                if row is .Some(material) && material.instancing {
+                    if w.poses[r].mesh is .Some(mesh) {
+                        if mesh.isMesh() && !mesh.isSkinnedMesh() && !mesh.isInstancedMesh() && mesh.children().length()==0 &&
+                            mesh.material()==material.node && !material.node.transparent() {
+                            // Hidden or mirrored for now: the transform pass asks again.
+                            if !active(w,id) || !w.poses[r].rendererEnabled || !mesh.visible() || mesh.matrixWorld().get().determinant()<0.0 {
+                                w.poses[r].waiting=true
+                            } else {
+                                let key=InstanceKey { geometry:mesh.geometry().id,material:material.node,order:mesh.renderOrder(),
+                                    layers:mesh.layers().mask(),rendering,cast:mesh.castShadow(),receive:mesh.receiveShadow() }
+                                joinGroup(mut w,tid,key,mesh)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    world().edit { w => w.recheck.clear() }
+}

@@ -28,11 +28,12 @@ pub fn setPrimitiveColor(g:GameObject,color:u32) {
 }
 
 pub struct StaticBatchingUtility {}
-@derive(Copy) struct Instance { batch:three.Object3D,index:u32 }
+// group: 0 for a static batch, else the instancing group plus one.
+@derive(Copy) struct Instance { batch:three.Object3D,index:u32,group:u32=0 }
 pub fn inStaticBatch(g:GameObject) -> bool {
     world().edit { w =>
         let i=checked(w,g.id)
-        if w.poses[poseIndex(w,g.id)].instance is .Some(entry) { true } else { false }
+        if w.poses[poseIndex(w,g.id)].instance is .Some(entry) { entry.group==0 } else { false }
     }
 }
 pub fn StaticBatchingUtility.Combine__List_GameObject(gos:Vec<GameObject>,staticBatchRoot:GameObject) {
@@ -56,6 +57,8 @@ fn combine(parts:Vec<Component>) {
     let groups:Vec<StaticGroup> = []
     world().edit { w =>
         for part in parts {
+            // A static batch takes the renderer out of its instancing group.
+            leaveGroup(mut w,part.id)
             let r=w.slots[idx(part.id)].row
             if w.poses[r].instance is .Some(entry) { continue }
             let renderer=part.gameObject().GetComponent(72)

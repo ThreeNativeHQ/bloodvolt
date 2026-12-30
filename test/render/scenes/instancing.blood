@@ -1,0 +1,76 @@
+namespace scenes
+// The scene of test/render/instancing/unity/Instancing.cs.
+pub struct InstancingDraw { component: Component, frame: i32 = 0, cubes: Vec<GameObject> = Vec.new(), red: Material = null }
+
+fn InstancingDraw.Update(mut this: InstancingDraw) {
+    this.frame += 1
+    if this.frame == 3 {
+        this.cubes[0].GetComponent<MeshRenderer>().enabled = false
+        this.cubes[1].SetActive(false)
+        Object.DestroyImmediate(this.cubes[2])
+        this.cubes[3].GetComponent<MeshRenderer>().sharedMaterial = this.red
+        let block = MaterialPropertyBlock.new()
+        block.SetColor("_Color", Color.new(0.2, 0.85, 0.3))
+        this.cubes[4].GetComponent<MeshRenderer>().SetPropertyBlock(block)
+        this.cubes[5].transform.localScale = Vector3.new(-0.45, 0.45, 0.45)
+        this.cubes[6].layer = 8
+        this.cubes[11].layer = 9
+        // Its shadow is off: a light culling mask does not yet remove the shadow of an excluded renderer.
+        this.cubes[11].GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off
+        this.cubes[7].transform.position += Vector3.new(0.0, 0.3, 0.0)
+        this.cubes[8].GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off
+        this.cubes[9].GetComponent<MeshRenderer>().enabled = false
+        this.cubes[10].GetComponent<MeshRenderer>().material.color = Color.new(0.9, 0.8, 0.2)
+    }
+    if this.frame == 4 { this.cubes[9].GetComponent<MeshRenderer>().enabled = true }
+}
+
+fn instancing(c: UnityEngine.Camera) {
+    c.clearFlags = CameraClearFlags.SolidColor
+    c.backgroundColor = Color.new(49.0f32 / 255.0f32, 77.0f32 / 255.0f32, 121.0f32 / 255.0f32)
+    c.orthographic = true
+    c.orthographicSize = 3.0
+    c.cullingMask = ~(1 << 8)
+    UnityEngine.QualitySettings.setShadowDistance(20.0)
+    UnityEngine.QualitySettings.setShadowCascades(0)
+    UnityEngine.RenderSettings.setReflectionIntensity(0.0)
+    UnityEngine.RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Flat)
+    UnityEngine.RenderSettings.setAmbientLight(Color.new(0.2, 0.2, 0.2))
+    let l = GameObject.new().AddComponent<Light>()
+    l.type = UnityEngine.LightType.Directional
+    l.transform.position = Vector3.forward * 4.0f32
+    l.transform.rotation = Quaternion.Euler(30.0, 30.0, 0.0)
+    l.setIntensity(0.7)
+    l.setShadows(UnityEngine.LightShadows.Hard)
+    l.cullingMask = ~(1 << 9)
+    l.setShadowCustomResolution(4096)
+    let wall = GameObject.CreatePrimitive(PrimitiveType.Quad)
+    wall.transform.position = Vector3.forward * 6.0f32
+    wall.transform.localScale = Vector3.one * 12.0f32
+    let pale = Material.new(Shader.Find("Standard"))
+    pale.color = Color.new(0.8, 0.6, 0.4)
+    pale.SetFloat("_Glossiness", 0.0)
+    wall.GetComponent<MeshRenderer>().sharedMaterial = pale
+    let template = GameObject.CreatePrimitive(PrimitiveType.Cube)
+    let mesh = template.GetComponent<MeshFilter>().sharedMesh
+    Object.DestroyImmediate(template)
+    let blue = Material.new(Shader.Find("Standard"))
+    blue.color = Color.new(0.3, 0.65, 0.85)
+    blue.enableInstancing = true
+    blue.SetFloat("_Glossiness", 0.0)
+    let red = Material.new(Shader.Find("Standard"))
+    red.color = Color.new(0.85, 0.2, 0.2)
+    red.enableInstancing = true
+    red.SetFloat("_Glossiness", 0.0)
+    let driver = GameObject.new().AddComponent<InstancingDraw>()
+    driver.red = red
+    for i: i32 in 0..40 {
+        let g = GameObject.new()
+        g.AddComponent<MeshFilter>().sharedMesh = mesh
+        g.AddComponent<MeshRenderer>().sharedMaterial = blue
+        g.transform.position = Vector3.new((i % 8).to_f32() * 0.9f32 - 3.15f32, (i / 8).to_f32() * 0.9f32 - 1.8f32, 4.0)
+        g.transform.localScale = Vector3.one * 0.45f32
+        g.transform.rotation = Quaternion.Euler(20.0, 25.0, 0.0)
+        driver.cubes.push(g)
+    }
+}

@@ -68,6 +68,9 @@ pub fn Material.setColor(m:Material,value:Color) {
 fn Renderer.node(r:Renderer) -> three.Object3D {
     let g=Component { id:r.id }.gameObject()
     world().edit { w =>
+        // The caller reads or writes the node: it gets its matrix back now.
+        leaveGroup(mut w,w.slots[idx(g.id)].parts[0])
+        recheckObject(mut w,g.id)
         if w.poses[poseIndex(w,g.id)].mesh is .Some(node) { node } else { std.web.stale(); three.Object3D.new() }
     }
 }

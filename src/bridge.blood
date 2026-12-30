@@ -61,7 +61,8 @@ pub fn Renderer.object3D(r: Renderer) -> three.Object3D {
     if r.binding().shared.id != 0 {
         if part.isType(69) || part.isType(101) { return ribbonNode(part.id) }
         meshShow(g)
-        if (world().edit { w => w.poses[poseIndex(w, g.id)].mesh }) is .Some(node) { return node }
+        // The game holds the node from here on, so it stays out of every instancing group.
+        if (world().edit { w => let r=poseIndex(w, g.id); w.poses[r].own=true; leaveGroup(mut w,w.slots[idx(g.id)].parts[0]); w.poses[r].mesh }) is .Some(node) { return node }
     }
     Debug.LogError("Renderer.object3D: give the renderer a material first. The object that returns is not drawn.")
     three.Object3D.new()

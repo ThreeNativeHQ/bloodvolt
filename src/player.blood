@@ -29,6 +29,7 @@ pub fn Player.frame(mut player: Player, time: f64) {
     textureSpriteFrame(player.scene)
     renderQueues()
     lightFrame(mut player)
+    instancingFrame()
     if componentCount(36)==0 { player.renderer.edit { r => r.render(player.scene,player.camera) } }
     player.cameras.clear()
     for i:u64 in 0..componentCount(36) {
@@ -77,7 +78,10 @@ fn renderCamera(mut player:Player,c:Camera,automatic:bool) {
     let style=if automatic { renderStyleNow() } else { c.settings().style }
     renderStyle(style,true)
     // The callbacks see the target of this camera: a pipeline of the game draws into it too.
-    if !bridgeBefore(c) { player.renderer.edit { renderer => renderer.render(player.scene,node) } }
+    let skip=bridgeBefore(c)
+    // A callback can change a renderer of a group for this camera.
+    instancingFrame()
+    if !skip { player.renderer.edit { renderer => renderer.render(player.scene,node) } }
     bridgeAfter(c)
     renderStyle(style,false)
     player.renderer.edit { renderer => c.executeEvents(mut renderer,false) }

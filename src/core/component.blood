@@ -42,6 +42,8 @@ struct World {
     subScenes:Vec<u64> = []
     poses:Vec<TransformRow> = []
     dirty:Vec<u64> = []
+    groups:Vec<InstanceGroup> = []
+    recheck:Vec<u64> = []
     slots:Vec<Slot> = []
     free:Vec<u64> = []
     columns:Vec<Column> = []
@@ -177,7 +179,8 @@ pub fn GameObject.AddComponent(g:GameObject,componentType:u64) -> Component {
         let i=checked(w,g.id)
         Component { id:allocate(mut w,componentType,g.id) }
     }
-    if componentType==87 { std.web.store<RenderBinding>(componentData(part),RenderBinding { shared:Material {} }) }
+    // A renderer starts with the defaults of Unity: it casts and receives shadows.
+    if componentType==72 || componentType==87 { std.web.store<RenderBinding>(componentData(part),RenderBinding { shared:Material {} }) }
     physicsAttach(part,componentType)
     if componentType==74 { let _=g.AddComponent(76) }
     if componentType==106 || componentType==107 { AI.navAttach(part,componentType) }
@@ -288,6 +291,7 @@ pub fn GameObject.setLayer(g:GameObject,value:i32) {
         let i=checked(w,g.id)
         w.slots[i].layer=value
         if w.poses[poseIndex(w,g.id)].mesh is .Some(node) { node.layers().setMask(1u32<<value.to_u32()) }
+        recheckObject(mut w,g.id)
     }
 }
 fn erase(mut list:Vec<u64>,id:u64) {
@@ -396,8 +400,11 @@ fn destroy(mut w:World,id:u64,withOwner:bool=false) {
             for c in w.slots[p].parts { if w.slots[idx(c)].kind==k { std.web.store<u64>(entry,c); break } }
         }
     }
+    // Without its MeshRenderer the object keeps its node, as before.
+    if k==72 { recheckObject(mut w,w.slots[i].owner) }
     let row=w.slots[i].row
     if k==1 {
+        leaveGroup(mut w,id)
         if w.poses[row].instance is .Some(entry) { entry.batch.deleteInstance(entry.index) }
         reparent(id,0)
         if w.poses[row].mesh is .Some(mesh) { mesh.removeFromParent() }

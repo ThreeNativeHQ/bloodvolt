@@ -7,6 +7,10 @@ namespace UnityEngine
     instance:Option<Instance> = .None
     rendererEnabled:bool=true
     capacity:i32=1
+    // Instancing: in `recheck`, hidden but able to join, and node in the hands of the game.
+    queued:bool=false
+    waiting:bool=false
+    own:bool=false
 }
 fn vec(x:f32,y:f32,z:f32) -> Vector3 { Vector3 { x,y,z } }
 fn product(a:Quaternion,b:Quaternion) -> Quaternion {
@@ -73,13 +77,21 @@ pub fn updateTransforms() {
                     anchor.setVisible(active(w,id))
                 }
                 if w.poses[r].instance is .Some(entry) {
-                    entry.batch.setMatrixAt(entry.index,matrix)
-                    entry.batch.setVisibleAt(entry.index,w.poses[r].rendererEnabled && active(w,id))
+                    let _=entry.batch.setMatrixAt(entry.index,matrix)
+                    let show=w.poses[r].rendererEnabled && active(w,id)
+                    if entry.group==0 { entry.batch.setVisibleAt(entry.index,show) }
+                    else {
+                        entry.batch.instanceMatrix().setNeedsUpdate(true)
+                        // The node leaves the group as it is: hide it for the pass that puts it back into the scene.
+                        if !show { if w.poses[r].mesh is .Some(mesh) { mesh.setVisible(false) } }
+                        if !show || matrix.determinant()<0.0 { recheck(mut w,tid) }
+                    }
                 } else if w.poses[r].mesh is .Some(mesh) {
                     mesh.setMatrixWorld(matrix)
                     mesh.setVisible(w.poses[r].rendererEnabled && active(w,id))
                     // A sprite has a group for its node.
                     if mesh.isGroup() { textureSpritesChanged() }
+                    if w.poses[r].waiting && w.poses[r].rendererEnabled && active(w,id) { recheck(mut w,tid) }
                 }
             }
         }
