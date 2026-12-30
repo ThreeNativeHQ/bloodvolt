@@ -66,6 +66,8 @@ pub fn updateTransforms() {
     skinFrame()
     world().edit { w =>
         let base=translations()
+        // The group whose instance matrices are already marked for upload. One mark covers all its members.
+        let marked:u32=0
         for j:u64 in 0..w.dirty.len() {
             let tid=w.dirty[j]
             if valid(w,tid) {
@@ -81,7 +83,7 @@ pub fn updateTransforms() {
                     let show=w.poses[r].rendererEnabled && active(w,id)
                     if entry.group==0 { entry.batch.setVisibleAt(entry.index,show) }
                     else {
-                        entry.batch.instanceMatrix().setNeedsUpdate(true)
+                        if entry.group!=marked { entry.batch.instanceMatrix().setNeedsUpdate(true); marked=entry.group }
                         // The node leaves the group as it is: hide it for the pass that puts it back into the scene.
                         if !show { if w.poses[r].mesh is .Some(mesh) { mesh.setVisible(false) } }
                         if !show || matrix.determinant()<0.0 { recheck(mut w,tid) }

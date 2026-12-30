@@ -208,3 +208,31 @@ The second worker gives `boxes` 20% and `agents` 35% on this machine.
 
 - Open, found by scene 78: a light `cullingMask` darkens an excluded renderer as Unity does, but the renderer
   still casts a shadow from that light. Unity casts none. The path is the same with and without instancing.
+
+## Paired transform rounds on the small laptop, 2026-12-30 (CPU lane, commit 8178ed4)
+
+CachyOS laptop (i5-7300U, 4 threads), headless players, Unity, Godot and this engine in turn, 3 runs each, load
+under 1.5. Script step p50 in ms (median of 3 runs).
+
+| Case | Unity | Godot | This engine | Factor |
+|---|---:|---:|---:|---:|
+| transforms1 | 0.816 | 3.787 | 0.174 | 4.7× |
+| transforms8 | 0.798 | 5.143 | 0.278 | 2.9× |
+
+These numbers are for this machine only. The desktop round is still open.
+- Lever kept: `updateTransforms` marks an instance batch for upload once, not once for each member. 10,000 moving
+  cubes: 3,804 M to 3,464 M instructions (-9%), 1,221 M to 1,110 M cycles (3 runs each).
+
+## Agents and cubes, what is left, 2026-12-30 (CPU lane)
+
+- `agents`, main thread (30% of all instructions, the rest runs on the crowd threads): Detour 68% of it (its own
+  share of the parallel loops first), this engine 20%. No engine change can halve this. Not tried: more workers
+  than one for each core.
+- `cubes`: 25% is `std.f64.sin`, which the case calls through `Mathf.Sin`. It already is a short libm kernel.
+  A faster `f32` sine gives other last bits than Unity, so it stays.
+
+## Cubes wall time, 2026-12-30 (CPU lane)
+
+Small laptop (i5-7300U), 10,000 moving cubes, no drawing, main thread p50 ms, three pairs in turn, load under 1.6.
+Without the instance groups 5.21, 6.76, 4.56. With them 2.72, 2.64, 1.93 (median -49%). The levels move between
+rounds, and each pair gains. No Unity or Godot number: the drawn case needs a window.
