@@ -43,7 +43,7 @@ public class Bench : MonoBehaviour {
         Application.runInBackground = true;
         seconds = double.Parse(Arg("-seconds", "10"), CultureInfo.InvariantCulture);
         var name = Arg("-case");
-        try { run = name == "stress" ? Stress.Build() : Cases.Build(name); }
+        try { run = name == "stress" ? Stress.Build() : name == "game" ? new Case() : Cases.Build(name); }
         catch (Exception e) { UnityEngine.Debug.LogException(e); Application.Quit(3); return; }
         clock.Start();
         if (Arg("-picture") != null) StartCoroutine(Picture(Arg("-picture")));

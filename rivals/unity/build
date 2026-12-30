@@ -1,5 +1,5 @@
 #!/bin/sh
-# rivals/unity/build <out folder> [-speedServer]   Makes the Unity project and builds its Linux release player.
+# rivals/unity/build <out folder> [-speedServer|-speedGame]   Makes the Unity project and builds its Linux release player.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 unity=${UNITY:-"$HOME/Unity/Hub/Editor/6000.7.0f1/Editor"}/Unity
@@ -19,6 +19,17 @@ cp "$assets/meshes.glb" "$project/Assets/Resources/"
 fbx=$project/Assets/Resources/mannequin.fbx
 if [ ! -f "$fbx" ] || [ "$root/rivals/unity/fbx.py" -nt "$fbx" ] || [ "$assets/mannequin.glb" -nt "$fbx" ]; then
     "${BLENDER:-blender}" -b --python-exit-code 1 --python "$root/rivals/unity/fbx.py" -- "$assets/mannequin.glb" "$fbx" > "$out/blender.log"
+fi
+# The sample game builds itself at startup, so its scripts go only into its own player.
+rm -rf "$project/Assets/Game" "$project/Assets/Game.meta"
+if [ "${1:-}" = -speedGame ]; then
+    mkdir -p "$project/Assets/Game"
+    cp "$root"/examples/game/unity/*.cs "$project/Assets/Game/"
+    # Only this player has the audio module. It makes no sound, as the player of this engine in the gate.
+    sed -i 's|"dependencies": {|&\n    "com.unity.modules.audio": "1.0.0",|' "$project/Packages/manifest.json"
+    echo 'static class Quiet { [UnityEngine.RuntimeInitializeOnLoadMethod] static void Set() { UnityEngine.AudioListener.volume = 0; } }' > "$project/Assets/Game/Quiet.cs"
+    "${BLENDER:-blender}" -b --python-exit-code 1 --python "$root/test/game/fbx.py" -- \
+        "$root/examples/game/assets/Resources/models/warden.glb" "$project/Assets/Game/warden.fbx" > "$out/blender.log"
 fi
 log=$out/build.log
 # Unity's clang for IL2CPP asks for libncurses.so.6, and its linker for libxml2.so.2. A distribution with newer

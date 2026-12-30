@@ -42,6 +42,9 @@ assert all(abs(a - b) <= 2 for a, b in zip(pixel, (255, 128, 0))), ('Unity blend
 assert 'TRANSPARENCY_ALPHA' not in open(gate.ROOT + '/rivals/godot/cases.gd').read(), 'Godot blends its particles'
 assert gate.factor('particles') == (3.0, True, ''), gate.factor('particles')
 assert set(gate.CASES) == set(gate.NUMBERS)
+# The sample game has no Godot twin: a slower or missing Godot row changes nothing.
+assert gate.factor('game') == (4.0, True, '')
+assert gate.players('godot', 'game') == () and gate.players('blood', 'game') == ('player',)
 
 nobody = {key: value for key, value in gate.BUILT.items() if key != 'crowd'}
 gate.same_work('godot', 'boxes', {'bodies': 1000, 'top': 9.41})
@@ -70,6 +73,9 @@ assert ran == [(1, engine, 'player', 'particles') for engine in gate.ENGINES], r
 ran.clear()
 assert gate.rounds('web:cubes', 1, True, True) == 0
 assert ran == [(1, 'unity', 'player', 'cubes'), (1, 'godot', 'player', 'cubes'), (1, 'blood', 'web', 'cubes')], ran
+ran.clear()
+assert gate.rounds('game', 1, True, True) == 0
+assert ran == [(1, 'unity', 'player', 'game'), (1, 'blood', 'player', 'game')], ran
 print('speed-gate: the factor, the check of the work and the order of a round are right')
 `, gate], { stdio: 'inherit' })
 

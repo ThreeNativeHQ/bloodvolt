@@ -1,4 +1,4 @@
-// Builds the release players: -executeMethod Build.Player -out <folder> [-speedServer]
+// Builds the release players: -executeMethod Build.Player -out <folder> [-speedServer|-speedGame]
 // The settings are the ones a Unity developer would ship with on Linux.
 using System.IO;
 using System.Linq;
@@ -13,6 +13,7 @@ public static class Build {
     public static void Player() {
         var server = System.Environment.GetCommandLineArgs().Contains("-speedServer");
         Assets();
+        if (System.Environment.GetCommandLineArgs().Contains("-speedGame")) Game();
         var target = NamedBuildTarget.Standalone;
         // IL2CPP when its player is installed. The server player can have it when the desktop player does not.
         var variations = EditorApplication.applicationContentsPath + "/PlaybackEngines/LinuxStandaloneSupport/Variations/";
@@ -63,6 +64,34 @@ public static class Build {
             QualitySettings.shadowProjection = ShadowProjection.StableFit;
             QualitySettings.pixelLightCount = 4;
         }
+    }
+
+    // The rig of the sample game, where the game loads it: Resources/models/warden, with a state for each clip.
+    static void Game() {
+        const string model = "Assets/Game/warden.fbx";
+        var importer = (ModelImporter)AssetImporter.GetAtPath(model);
+        importer.animationType = ModelImporterAnimationType.Generic;
+        importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+        var clips = importer.defaultClipAnimations;
+        foreach (var clip in clips) {
+            clip.name = clip.name.Substring(clip.name.IndexOf('|') + 1);
+            clip.loopTime = true;
+        }
+        importer.clipAnimations = clips;
+        importer.SaveAndReimport();
+        Directory.CreateDirectory("Assets/Game/Resources/models");
+        var controller = AnimatorController.CreateAnimatorControllerAtPath("Assets/Game/warden.controller");
+        var states = controller.layers[0].stateMachine;
+        foreach (var clip in AssetDatabase.LoadAllAssetsAtPath(model).OfType<AnimationClip>().Where(c => !c.name.StartsWith("__"))) {
+            var state = states.AddState(clip.name);
+            state.motion = clip;
+            if (state.name == "Idle") states.defaultState = state;
+        }
+        var body = (GameObject)Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(model));
+        body.GetComponent<Animator>().runtimeAnimatorController = controller;
+        PrefabUtility.SaveAsPrefabAsset(body, "Assets/Game/Resources/models/warden.prefab");
+        Object.DestroyImmediate(body);
+        AssetDatabase.SaveAssets();
     }
 
     // The materials and the walking character. They are in Resources, so their shader variants are in the build.
