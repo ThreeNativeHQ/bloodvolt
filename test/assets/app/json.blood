@@ -1,0 +1,131 @@
+// The 15 types of test/assets/unity/Json.cs, with the same values.
+namespace assetcase
+
+pub struct Numbers { a:i32=7, b:i32= -3, c:i64=9007199254740993, d:u32=4000000000, e:u8=200, f:i16= -12000, g:bool=true, h:bool=false }
+// A field default of Blood takes a call, not a division.
+fn nan() -> f32 { 0.0/0.0 }
+fn infinity() -> f32 { 1.0/0.0 }
+pub struct Floats { a:f32=1.0, b:f32=0.1, c:f32= -2.5, d:f32=1e20, e:f32=1.5e-7, f:f32=100000000.0, g:f32=0.0, h:f64=0.1, i:f64=1e300, j:f32=3.14159274, k:f32=nan(), l:f32=infinity(), m:f32= -0.0 }
+pub struct Text { a:str="plain", b:str="", c:str="", d:str="" }
+pub struct Vectors { v2:Vector2=Vector2 { x:1.0,y:2.5 }, v3:Vector3=Vector3 { x: -1.0,y:0.0,z:0.1 }, v4:Vector4=Vector4 { x:1.0,y:2.0,z:3.0,w:4.0 }, q:Quaternion=Quaternion { x:0.0,y:0.70710677,z:0.0,w:0.70710677 }, color:Color=Color { r:0.25,g:0.5,b:1.0,a:0.75 }, i2:Vector2Int=Vector2Int { x:3,y: -4 }, i3:Vector3Int=Vector3Int { x:5,y:6,z:7 } }
+pub struct Boxes { rect:Rect=Rect { x:1.0,y:2.0,width:3.0,height:4.0 }, bounds:Bounds=Bounds { center:Vector3 { x:1.0,y:2.0,z:3.0 },extents:Vector3 { x:2.0,y:2.5,z:3.0 } }, color32:Color32=Color32 { r:1,g:2,b:3,a:4 } }
+@derive(Copy) pub enum Kind { Idle, Run, Walk, Climb, Swim, Jump }
+pub struct Enums { a:Kind=Kind.Jump, b:Kind=Kind.Idle }
+pub struct Item { name:str="sword", count:i32=2 }
+pub struct Bag { item:Item=Item {}, gold:i32=10 }
+pub struct Arrays { ints:Vec<i32> = [1,2,3], empty:Vec<f32> = [], words:Vec<str> = ["a","b"], flags:Vec<bool> = [true,false] }
+pub struct Lists { items:Vec<Item> = [Item {},Item { name:"bow",count:1 }], points:Vec<Vector3> = [Vector3 { x:0.0,y:1.0,z:0.0 }], none:Vec<i32> = [] }
+pub struct Point { x:i32, y:i32 }
+pub struct Structs { origin:Point=Point { x:0,y:0 }, path:Vec<Point> = [Point { x:1,y:2 }] }
+pub struct Deep { bag:Bag=Bag {}, bags:Vec<Bag> = [Bag {}] }
+// A priv field is the private field of C#.
+pub struct Hidden { shown:i32=1, priv hidden:i32=2 }
+pub struct Empty {}
+
+pub struct Player { component:Component, health:i32=100, speed:f32=5.5, title:str="hero", spawn:Vector3=Vector3 { x:0.0,y:1.0,z:0.0 }, scores:Vec<i32> = [4,5], held:Item=Item {} }
+
+fn both<T:UnityEngine.assetsJsonType>(mut out:Vec<str>,key:str,value:T) {
+    put(mut out,key,[q(JsonUtility.ToJson(value))])
+    put(mut out,"$key.pretty",[q(JsonUtility.ToJson(value,true))])
+}
+// Written, read back into a new value and written again.
+fn all(mut out:Vec<str>,key:str,text:str,pretty:str,again:str) {
+    put(mut out,key,[q(text)])
+    put(mut out,"$key.pretty",[q(pretty)])
+    put(mut out,"$key.back",[q(again)])
+}
+fn escapes() -> Text {
+    let v=Text {}
+    v.b="quote \" back \\ slash / line\nnext\ttab\r"
+    v.b.push_byte(8)
+    v.b.push_byte(12)
+    v.c="é 漢 "
+    v.c.push_byte(1)
+    v.c.push_byte(32)
+    v.c.push_byte(31)
+    v
+}
+
+fn json(mut out:Vec<str>) {
+    let t0=Numbers {}
+    all(mut out,"t0",JsonUtility.ToJson(t0),JsonUtility.ToJson(t0,true),JsonUtility.ToJson(JsonUtility.FromJson<Numbers>(JsonUtility.ToJson(t0))))
+    let t1=Floats {}
+    all(mut out,"t1",JsonUtility.ToJson(t1),JsonUtility.ToJson(t1,true),JsonUtility.ToJson(JsonUtility.FromJson<Floats>(JsonUtility.ToJson(t1))))
+    let t2=escapes()
+    all(mut out,"t2",JsonUtility.ToJson(t2),JsonUtility.ToJson(t2,true),JsonUtility.ToJson(JsonUtility.FromJson<Text>(JsonUtility.ToJson(t2))))
+    let t3=Vectors {}
+    all(mut out,"t3",JsonUtility.ToJson(t3),JsonUtility.ToJson(t3,true),JsonUtility.ToJson(JsonUtility.FromJson<Vectors>(JsonUtility.ToJson(t3))))
+    let t4=Boxes {}
+    all(mut out,"t4",JsonUtility.ToJson(t4),JsonUtility.ToJson(t4,true),JsonUtility.ToJson(JsonUtility.FromJson<Boxes>(JsonUtility.ToJson(t4))))
+    let t5=Enums {}
+    all(mut out,"t5",JsonUtility.ToJson(t5),JsonUtility.ToJson(t5,true),JsonUtility.ToJson(JsonUtility.FromJson<Enums>(JsonUtility.ToJson(t5))))
+    let t6=Item {}
+    all(mut out,"t6",JsonUtility.ToJson(t6),JsonUtility.ToJson(t6,true),JsonUtility.ToJson(JsonUtility.FromJson<Item>(JsonUtility.ToJson(t6))))
+    let t7=Bag {}
+    all(mut out,"t7",JsonUtility.ToJson(t7),JsonUtility.ToJson(t7,true),JsonUtility.ToJson(JsonUtility.FromJson<Bag>(JsonUtility.ToJson(t7))))
+    let t8=Arrays {}
+    all(mut out,"t8",JsonUtility.ToJson(t8),JsonUtility.ToJson(t8,true),JsonUtility.ToJson(JsonUtility.FromJson<Arrays>(JsonUtility.ToJson(t8))))
+    let t9=Lists {}
+    all(mut out,"t9",JsonUtility.ToJson(t9),JsonUtility.ToJson(t9,true),JsonUtility.ToJson(JsonUtility.FromJson<Lists>(JsonUtility.ToJson(t9))))
+    let t10=Point { x:3,y:4 }
+    all(mut out,"t10",JsonUtility.ToJson(t10),JsonUtility.ToJson(t10,true),JsonUtility.ToJson(JsonUtility.FromJson<Point>(JsonUtility.ToJson(t10))))
+    let t11=Structs {}
+    all(mut out,"t11",JsonUtility.ToJson(t11),JsonUtility.ToJson(t11,true),JsonUtility.ToJson(JsonUtility.FromJson<Structs>(JsonUtility.ToJson(t11))))
+    let t12=Deep {}
+    all(mut out,"t12",JsonUtility.ToJson(t12),JsonUtility.ToJson(t12,true),JsonUtility.ToJson(JsonUtility.FromJson<Deep>(JsonUtility.ToJson(t12))))
+    let t13=Hidden {}
+    all(mut out,"t13",JsonUtility.ToJson(t13),JsonUtility.ToJson(t13,true),JsonUtility.ToJson(JsonUtility.FromJson<Hidden>(JsonUtility.ToJson(t13))))
+    let t14=Empty {}
+    all(mut out,"t14",JsonUtility.ToJson(t14),JsonUtility.ToJson(t14,true),JsonUtility.ToJson(JsonUtility.FromJson<Empty>(JsonUtility.ToJson(t14))))
+}
+
+fn back<T:UnityEngine.assetsJsonType>(mut out:Vec<str>,key:str,value:T) { put(mut out,key,[q(JsonUtility.ToJson(value))]) }
+
+fn from(mut out:Vec<str>) {
+    back(mut out,"from.missing",JsonUtility.FromJson<Bag>("{\"gold\":3}"))
+    back(mut out,"from.unknown",JsonUtility.FromJson<Bag>("{\"gold\":3,\"other\":{\"a\":[1,2]},\"item\":{\"count\":9}}"))
+    back(mut out,"from.empty",JsonUtility.FromJson<Bag>("{}"))
+    back(mut out,"from.space",JsonUtility.FromJson<Bag>(" {\n \"gold\" : 4 , \"item\" : { \"name\" : \"x\\u0041\\n\" } } "))
+    back(mut out,"from.null",JsonUtility.FromJson<Bag>("{\"item\":null,\"gold\":null}"))
+    back(mut out,"from.wrong",JsonUtility.FromJson<Bag>("{\"gold\":\"12\",\"item\":5}"))
+    back(mut out,"from.numbers",JsonUtility.FromJson<Numbers>("{\"a\":2.9,\"b\":-2.9,\"e\":300,\"g\":0,\"h\":1,\"d\":-1,\"f\":1e3}"))
+    back(mut out,"from.floats",JsonUtility.FromJson<Floats>("{\"a\":2,\"b\":\"NaN\",\"c\":1E+2,\"d\":-Infinity,\"e\":NaN}"))
+    back(mut out,"from.enums",JsonUtility.FromJson<Enums>("{\"a\":1,\"b\":77}"))
+    back(mut out,"from.arrays",JsonUtility.FromJson<Arrays>("{\"ints\":[9],\"words\":null,\"flags\":[]}"))
+    back(mut out,"from.duplicate",JsonUtility.FromJson<Bag>("{\"gold\":1,\"gold\":2}"))
+    back(mut out,"from.case",JsonUtility.FromJson<Bag>("{\"GOLD\":1}"))
+    back(mut out,"from.trailing",JsonUtility.FromJson<Bag>("{\"gold\":1}x"))
+    back(mut out,"from.broken",JsonUtility.FromJson<Bag>("{\"gold\":1"))
+    back(mut out,"from.array",JsonUtility.FromJson<Bag>("[1,2]"))
+    back(mut out,"from.text",JsonUtility.FromJson<Bag>("nonsense"))
+    back(mut out,"from.blank",JsonUtility.FromJson<Bag>(""))
+    back(mut out,"from.nullString",JsonUtility.FromJson<Item>("{\"name\":null,\"count\":\"x7\"}"))
+    back(mut out,"from.numberString",JsonUtility.FromJson<Item>("{\"name\":5,\"count\":true}"))
+    back(mut out,"from.fraction",JsonUtility.FromJson<Item>("{\"name\":true,\"count\":\"3.9\"}"))
+    back(mut out,"from.boolString",JsonUtility.FromJson<Numbers>("{\"g\":\"false\",\"h\":\"true\",\"a\":\" 12abc\",\"b\":\"-4\"}"))
+    back(mut out,"from.nullStruct",JsonUtility.FromJson<Vectors>("{\"v3\":null,\"v2\":{\"y\":9},\"color\":5}"))
+    back(mut out,"from.elements",JsonUtility.FromJson<Lists>("{\"items\":[{\"count\":7},null,5],\"points\":[null,{\"x\":2}],\"none\":[null,\"3\",2.5]}"))
+    back(mut out,"from.points",JsonUtility.FromJson<Structs>("{\"path\":[{\"y\":1},{}],\"origin\":{\"x\":5}}"))
+    back(mut out,"from.notArray",JsonUtility.FromJson<Arrays>("{\"ints\":5,\"words\":{},\"flags\":\"x\"}"))
+    back(mut out,"from.nested",JsonUtility.FromJson<Bag>("{\"gold\":[1],\"item\":[1]}"))
+    back(mut out,"from.bigint",JsonUtility.FromJson<Floats>("{\"a\":123456789012345678901234567890,\"b\":-0,\"c\":.5}"))
+    back(mut out,"from.comma",JsonUtility.FromJson<Bag>("{\"gold\":1,}"))
+    back(mut out,"from.comment",JsonUtility.FromJson<Bag>("{/*x*/\"gold\":1}"))
+    let bag=Bag { gold:99 }
+    JsonUtility.FromJsonOverwrite("{\"item\":{\"count\":8}}",bag)
+    back(mut out,"overwrite.bag",bag)
+}
+
+// The build registers the script types at the start of this function.
+pub fn RuntimeInitializeOnLoadMethod() {}
+@export("json") pub fn values() -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    let out:Vec<str> = []
+    json(mut out)
+    from(mut out)
+    let player=GameObject.new("p").AddComponent<Player>()
+    both(mut out,"script",player)
+    JsonUtility.FromJsonOverwrite("{\"health\":40,\"scores\":[7,8,9],\"held\":{\"name\":\"axe\"},\"spawn\":{\"y\":6}}",player)
+    back(mut out,"overwrite.script",player)
+    object(out)
+}

@@ -44,8 +44,11 @@ fn remap(pairs:[Pair],id:u64) -> u64 {
 }
 pub fn Object.Instantiate(original:Object) -> Object {
     let id=world().edit { w => ownerOf(w,original.id) }
+    // A rig of Resources imports again (src/assets/prefab.blood). copyTree would share its skeleton.
+    let rig=if id==original.id { assetsRigClone(id) } else { 0u64 }
+    if rig!=0 { return Object { id:rig } }
     let pairs:Vec<Pair> = []
-    copyTree(GameObject { id },Transform {},mut pairs)
+    let copy=copyTree(GameObject { id },Transform {},mut pairs)
     world().edit { w =>
         for pair in pairs {
             let i=idx(pair.source)
@@ -74,6 +77,8 @@ pub fn Object.Instantiate(original:Object) -> Object {
             }
         }
     }
+    // A clone of a prefab of Resources is active (src/assets/prefab.blood).
+    assetsCloned(id,copy.id)
     Object { id:remap(pairs.view_of(),original.id) }
 }
 pub fn Object.Instantiate__Vector3_Quaternion(original:Object,position:Vector3,rotation:Quaternion,parent:Transform=Transform {}) -> Object {

@@ -74,6 +74,8 @@ fn checked(w:World,id:u64) -> u64 {
     idx(id)
 }
 @inline pub fn alive(id:u64) -> bool {
+    // An asset of Resources is not a component: bit 62 marks its id (src/assets/resources.blood).
+    if id>=4611686018427387904u64 { return true }
     if id==0 || stateRoot(3)==0 { return false }
     let base=translations()
     base!=0 && idx(id)<std.web.load<u64>(base) && std.web.load<u64>(location(base,id))==id
@@ -131,7 +133,8 @@ fn allocate(mut w:World,kind:u64,owner:u64) -> u64 {
     }
     id
 }
-pub fn componentCount(typeId:u64) -> u64 { world().edit { w => w.columns[typeId].ids.len() } }
+// A game has a column for each type that it names. A type above the last column has no components.
+pub fn componentCount(typeId:u64) -> u64 { world().edit { w => if typeId<w.columns.len() { w.columns[typeId].ids.len() } else { 0u64 } } }
 pub fn componentAt(typeId:u64,index:u64) -> Component { world().edit { w => Component { id:w.columns[typeId].ids[index] } } }
 @inline(always) pub fn componentData(component:Component) -> u64 {
     let at=checkedLink(component.id,translations())

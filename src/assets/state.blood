@@ -1,0 +1,24 @@
+// The state of PRD-015 on root 15: preferences, text assets and the files of assets/Resources.
+namespace UnityEngine
+
+struct AssetState {
+    prefs:Map<str,Pref> = Map.new()
+    prefsLoaded:bool = false
+    dirty:bool = false
+    product:str = "app"
+    // Sequence, address and length of the saved bytes, for the browser host.
+    block:u64 = 0
+    texts:Vec<TextRow> = []
+    files:Vec<ResFile> = []
+    textureNames:Map<u64,str> = Map.new()
+    prefabs:Vec<u64> = []
+    rigs:Vec<assetsRigAsset> = []
+    // Files on the way, the url of the file that arrives now, and whether the game has started.
+    pending:u64 = 0
+    current:str = ""
+    started:bool = false
+}
+fn assetState() -> std.web.Ref<AssetState> {
+    if stateRoot(15)==0 { setStateRoot(15,std.web.Ref.new(AssetState {}).id()) }
+    std.web.Ref.from_id<AssetState>(stateRoot(15))
+}

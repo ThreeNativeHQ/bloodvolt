@@ -7,6 +7,8 @@ pub extern service Codec {
     fn jpegRead(data:[u8],mut pixels:[u8]) -> i32 = "jpeg_read";
     fn jpegWrite(pixels:[u8],width:i32,height:i32,channels:i32,quality:i32,mut out:[u8]) -> u64 = "jpeg_write";
     fn blockWrite(rgba:[u8],width:i32,height:i32,kind:i32,high:i32,mut out:[u8]) = "bc_write";
+    fn audioOpen(data:[u8],mut out:[u32]) -> i32 = "audio_open";
+    fn audioTake(mut samples:[f32]) = "audio_take";
 }
 // 1 and the width and height, or 0 for a file that is not a JPEG of at most 16384 by 16384 pixels.
 pub fn jpegSize(data:[u8],mut out:[u32]) -> i32 { provide { std.Unsafe } { provide { Codec } { Codec.jpegSize(data,mut out) } } }
@@ -20,3 +22,7 @@ pub fn jpegWrite(pixels:[u8],width:i32,height:i32,channels:i32,quality:i32,mut o
 pub fn blockWrite(rgba:[u8],width:i32,height:i32,kind:i32,high:i32,mut out:[u8]) {
     provide { std.Unsafe } { provide { Codec } { Codec.blockWrite(rgba,width,height,kind,high,mut out) } }
 }
+// 1 and the channels, the sample rate and the samples of one channel of an OGG, WAV, AIFF, MP3 or FLAC file.
+pub fn audioOpen(data:[u8],mut out:[u32]) -> i32 { provide { std.Unsafe } { provide { Codec } { Codec.audioOpen(data,mut out) } } }
+// The interleaved samples of the file that audioOpen read.
+pub fn audioTake(mut samples:[f32]) { provide { std.Unsafe } { provide { Codec } { Codec.audioTake(mut samples) } } }

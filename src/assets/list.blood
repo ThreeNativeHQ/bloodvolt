@@ -1,0 +1,4 @@
+// tools/resources replaces this file in each build of a game.
+namespace UnityEngine
+
+fn assetsResourceList() -> str { "" }

@@ -1,0 +1,118 @@
+// PlayerPrefs: one map in memory. Linux reads and writes a file (tools/prefs.c). The browser host gives the saved bytes
+// to assetsPrefsLoad and writes the block of assetsPrefsBlock to localStorage (tools/web/prefs.js).
+namespace UnityEngine
+
+pub struct PlayerPrefs {}
+pub fn PlayerPrefs.new() -> PlayerPrefs { PlayerPrefs {} }
+
+// kind: 1 int, 2 float, 3 string. A getter of another kind gives its default, as Unity.
+struct Pref { kind:u8 = 0, bits:u32 = 0, text:str = "" }
+
+pub fn assetsProduct(name:str) { assetState().edit { s => s.product=name.clone() } }
+
+fn assetsPrefsPut(mut out:Vec<u8>,v:u32) { for i:u32 in 0..4 { out.push(((v>>(i*8))&255).to_u8()) } }
+fn assetsPrefsText(mut out:Vec<u8>,text:str) {
+    assetsPrefsPut(mut out,text.len.to_u32())
+    for i:u64 in 0..text.len { out.push(text.byte(i)) }
+}
+fn assetsPrefsEncode(prefs:Map<str,Pref>) -> Vec<u8> {
+    let out:Vec<u8> = []
+    for key in prefs.keys_view() {
+        let p=prefs.get_cloned(key) ?? continue
+        out.push(p.kind)
+        assetsPrefsText(mut out,key)
+        if p.kind==3 { assetsPrefsText(mut out,p.text) } else { assetsPrefsPut(mut out,p.bits) }
+    }
+    out
+}
+fn assetsPrefsWord(data:[u8],at:u64) -> u32 {
+    let v:u32=0
+    for i:u64 in 0..4 { v|=data[at+i].to_u32()<<(i.to_u32()*8) }
+    v
+}
+// The saved bytes come from outside, so every length is checked. A bad tail is dropped.
+pub fn assetsPrefsLoad(data:[u8]) {
+    let prefs:Map<str,Pref> = Map.new()
+    let at:u64=0
+    while at+5<=data.len() {
+        let kind=data[at]
+        let n=assetsPrefsWord(data,at+1).to_u64()
+        at+=5
+        if n>data.len()-at || data.len()-at-n<4 { break }
+        let key=std.text.from_utf8_lossy(data[at..at+n])
+        at+=n
+        let bits=assetsPrefsWord(data,at)
+        at+=4
+        let text=""
+        if kind==3 {
+            let size=bits.to_u64()
+            if size>data.len()-at { break }
+            text=std.text.from_utf8_lossy(data[at..at+size])
+            at+=size
+        }
+        prefs.insert(move key,Pref { kind,bits:if kind==3 { 0u32 } else { bits },text })
+    }
+    assetState().edit { s => s.prefs=prefs.clone(); s.prefsLoaded=true }
+}
+// The Linux file, read at the first use. It is empty in the browser.
+fn assetsPrefs() -> std.web.Ref<AssetState> {
+    let state=assetState()
+    if !(state.edit { s => s.prefsLoaded }) {
+        let product=state.edit { s => s.product.clone() }
+        let name:Vec<u8> = []
+        for i:u64 in 0..product.len { name.push(product.byte(i)) }
+        let none:[u8;1]=[0]
+        let size=std.prefs.read(name.view_of(),mut none)
+        let data:Vec<u8> = []
+        for i:u64 in 0..size { data.push(0) }
+        if size>0 && std.prefs.read(name.view_of(),mut data)==size { assetsPrefsLoad(data.view_of()) }
+        state.edit { s => s.prefsLoaded=true }
+    }
+    state
+}
+fn assetsPrefsGet(key:str,kind:u8) -> Option<Pref> {
+    assetsPrefs().edit { s =>
+        let p=s.prefs.get_cloned(key) ?? return .None
+        if p.kind==kind { .Some(move p) } else { .None }
+    }
+}
+fn assetsPrefsSet(key:str,move value:Pref) { assetsPrefs().edit { s => s.prefs.insert(key.clone(),value.clone()); s.dirty=true } }
+
+pub fn PlayerPrefs.SetInt(key:str,value:i32) { assetsPrefsSet(key,Pref { kind:1,bits:value.to_u32() }) }
+pub fn PlayerPrefs.SetFloat(key:str,value:f32) { assetsPrefsSet(key,Pref { kind:2,bits:value.to_bits() }) }
+pub fn PlayerPrefs.SetString(key:str,value:str) { assetsPrefsSet(key,Pref { kind:3,text:value.clone() }) }
+pub fn PlayerPrefs.GetInt(key:str,defaultValue:i32=0) -> i32 { if assetsPrefsGet(key,1) is .Some(p) { p.bits.to_i32() } else { defaultValue } }
+pub fn PlayerPrefs.GetFloat(key:str,defaultValue:f32=0.0) -> f32 { if assetsPrefsGet(key,2) is .Some(p) { f32.from_bits(p.bits) } else { defaultValue } }
+pub fn PlayerPrefs.GetString(key:str,defaultValue:str="") -> str { if assetsPrefsGet(key,3) is .Some(p) { p.text.clone() } else { defaultValue.clone() } }
+pub fn PlayerPrefs.HasKey(key:str) -> bool { assetsPrefs().edit { s => s.prefs.contains(key) } }
+pub fn PlayerPrefs.DeleteKey(key:str) { assetsPrefs().edit { s => if s.prefs.remove(key) is .Some(_) { s.dirty=true } } }
+pub fn PlayerPrefs.DeleteAll() { assetsPrefs().edit { s => s.prefs.clear(); s.dirty=true } }
+// Unity also saves when the player quits: the entry calls this from dispose. A game without preferences writes no file.
+pub fn assetsQuit() { if (assetState().edit { s => s.dirty }) { PlayerPrefs.Save() } }
+pub fn PlayerPrefs.Save() {
+    let state=assetsPrefs()
+    let data=state.edit { s => s.dirty=false; assetsPrefsEncode(s.prefs) }
+    let block=assetsPrefsBlock()
+    let n=data.len()
+    let at=std.web.cells<u8>(n+1)
+    for i:u64 in 0..n { std.web.store<u8>(at+i,data[i]) }
+    let old=std.web.load<u64>(block+8)
+    std.web.store<u64>(block+8,at)
+    std.web.store<u64>(block+16,n)
+    std.web.store<u64>(block,std.web.load<u64>(block)+1)
+    if old!=0 { std.web.drop(old) }
+    let product=state.edit { s => s.product.clone() }
+    let name:Vec<u8> = []
+    for i:u64 in 0..product.len { name.push(product.byte(i)) }
+    std.prefs.write(name.view_of(),data.view_of())
+}
+// Three words that stay at one address: a count of saves, the address of the bytes and their length.
+pub fn assetsPrefsBlock() -> u64 {
+    assetState().edit { s =>
+        if s.block==0 {
+            s.block=std.web.cells<u64>(3)
+            for i:u64 in 0..3 { std.web.store<u64>(s.block+i*8,0) }
+        }
+        s.block
+    }
+}

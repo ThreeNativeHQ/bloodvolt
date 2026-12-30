@@ -74,7 +74,7 @@ graph LR
 | 3 | [011 Animation](docs/PRDs/PRD-011-animation.md) | 004, 008 | Astra medium | `src/animation/` |
 | 3 | [012 Input and screen](docs/PRDs/PRD-012-input.md) | 004 | Sonnet high | `src/input/` |
 | 3 | [013 Audio](docs/PRDs/PRD-013-audio.md) | 004 | Sonnet high | `src/audio/` |
-| 3 | [015 Assets and data](docs/PRDs/PRD-015-assets.md) | 004 | Sonnet high | `src/assets/` |
+| 3 | [015 Assets and data](docs/PRDs/done/PRD-015-assets.md) | 004 | Sonnet high | `src/assets/` |
 | 4 | [014 Particles](docs/PRDs/PRD-014-particles.md) | 006 | Astra medium | `src/particles/` |
 | After v1 | [016 Canvas and text](docs/PRDs/PRD-016-canvas.md) | 009 | Sonnet high | `src/canvas/` |
 | 4 | [017 Navigation](docs/PRDs/PRD-017-navigation.md) | 010, 023 | Astra medium | `src/ai/` |
@@ -92,6 +92,7 @@ Finished open-source libraries, linked and not rewritten. Each one is pinned to 
 | [Wuffs](https://github.com/google/wuffs), or stb_image | Apache-2.0 or MIT (Wuffs) | Read JPG in `LoadImage` | [PRD-009](docs/PRDs/done/PRD-009-textures.md) | Done |
 | stb_image_write | MIT or public domain | `EncodeToJPG` | PRD-009 | Done |
 | stb_dxt | MIT or public domain | `Texture2D.Compress` | PRD-009 | Done |
+| [stb_vorbis](https://github.com/nothings/stb), [dr_libs](https://github.com/mackron/dr_libs) | MIT-0 or public domain | Read OGG, WAV, AIFF, MP3 and FLAC in `Resources` | [PRD-015](docs/PRDs/done/PRD-015-assets.md) | Done |
 | [meshoptimizer](https://github.com/zeux/meshoptimizer) | MIT | `Mesh.Optimize`, `OptimizeIndexBuffers`, `OptimizeReorderVertexBuffer` | [PRD-008](docs/PRDs/PRD-008-mesh.md) | In work |
 | [ACL](https://github.com/nfrechette/acl) | MIT | Compressed animation clips | [PRD-011](docs/PRDs/PRD-011-animation.md) | Planned, stays only if it wins its test |
 | [Yoga](https://github.com/facebook/yoga) | MIT | UI Toolkit layout | After v1 | – |

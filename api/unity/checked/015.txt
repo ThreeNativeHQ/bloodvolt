@@ -1,0 +1,17 @@
+test/assets.mjs: JsonUtility.FromJson JsonUtility.FromJsonOverwrite JsonUtility.ToJson
+test/assets.mjs: PlayerPrefs.DeleteAll PlayerPrefs.DeleteKey PlayerPrefs.GetFloat PlayerPrefs.GetInt PlayerPrefs.GetString PlayerPrefs.HasKey PlayerPrefs.Save PlayerPrefs.SetFloat PlayerPrefs.SetInt PlayerPrefs.SetString PlayerPrefs.new
+test/assets.mjs: TextAsset.GetData TextAsset.bytes TextAsset.dataSize TextAsset.new TextAsset.text
+test/assets.mjs: ResourceRequest.asset ResourceRequest.new Resources.EntityIdIsValid Resources.EntityIdToObject Resources.EntityIdsToObjectList Resources.EntityIdsToValidArray Resources.FindObjectsOfTypeAll Resources.GetBuiltinResource Resources.Load Resources.LoadAll Resources.LoadAsync Resources.UnloadAsset Resources.UnloadUnusedAssets Resources.new
+differs JsonUtility.FromJson: invalid text logs an error and gives default values, as Blood has no exceptions. An empty text gives the default object, not null.
+skip JsonUtility.FromJson(json:String, type:Type): Blood has no Type values. Use FromJson<T>(json).
+differs JsonUtility.FromJsonOverwrite(json:String, objectToOverwrite:Object): the object is a struct or a script of the game. Invalid text logs an error and keeps the values.
+skip ResourcesAPI.overrideAPI: Blood has no classes, so a game cannot derive a ResourcesAPI.
+skip Resources.FindObjectsOfTypeAll(type:Type): Blood has no Type values. Use FindObjectsOfTypeAll<T>().
+skip Resources.GetBuiltinResource(type:Type, path:String): Blood has no Type values. Use GetBuiltinResource<T>(path).
+differs Resources.GetBuiltinResource: T is Mesh, for the six primitive meshes. This engine has no Font.
+skip Resources.Load(path:String, systemTypeInstance:Type): Blood has no Type values. Use Load<T>(path).
+skip Resources.LoadAll(path:String, systemTypeInstance:Type): Blood has no Type values. Use LoadAll<T>(path).
+skip Resources.LoadAsync(path:String, type:Type): Blood has no Type values. Use LoadAsync<T>(path).
+differs ResourceRequest.asset: the asset of a request that no call made is null, as Blood has no exceptions.
+differs Resources.UnloadUnusedAssets(): releases nothing, as this engine does not track references.
+differs Resources.UnloadAsset: keeps the data of the asset. As in Unity, the next Load gives the same object.

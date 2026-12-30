@@ -230,6 +230,16 @@ fn Work.typed(mut w: Work, t: blood.Surface, receiver: Out, member: str, types: 
     let one = member == "FindAnyObjectByType"
     let every = member == "FindObjectsByType"
     let create = member == "CreateInstance"
+    // Resources also finds the inactive objects. For an asset type it has its own function.
+    let loaded = member == "FindObjectsOfTypeAll" && receiver.ty == "UnityEngine.Resources" && types.len() == 1
+    if loaded {
+        let of = w.table.typeOf(t,types[0],w.ns)
+        if of == "UnityEngine.GameObject" { return .Some(Out { pieces: [text("UnityEngine.assetsGameObjects()")], ty: "Vec<$of>" }) }
+        if !w.table.componentIds.contains(of) && of != "UnityEngine.Component" {
+            return .Some(Out { pieces: [text("UnityEngine.Resources.FindObjectsOfTypeAll<$of>()")], ty: "Vec<$of>" })
+        }
+        every = true
+    }
     if !isComponentCall(member) && !one && !every && !create { return .None }
     let out: Out = Out { pieces: Vec.new() }
     let values: Vec<Out> = Vec.new()
@@ -258,7 +268,8 @@ fn Work.typed(mut w: Work, t: blood.Surface, receiver: Out, member: str, types: 
     }
     let call: Vec<Piece> = Vec.new()
     if one || every {
-        call.push(text("UnityEngine.Object.$member($code"))
+        let name = if loaded { "FindObjectsByType($code, UnityEngine.FindObjectsInactive.Include" } else { "$member($code" }
+        call.push(text("UnityEngine.Object.$name"))
     } else {
         if receiver.ty != "UnityEngine.GameObject" && !w.table.derives(receiver.ty,"UnityEngine.Component") {
             w.fail(at, "${receiver.ty}.$member needs a GameObject or Component")

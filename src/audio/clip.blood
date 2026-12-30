@@ -48,11 +48,12 @@ pub fn AudioClip.setName(c:AudioClip,value:str) { let i=audioClipRow(c); audioSt
 pub fn AudioClip.samples(c:AudioClip) -> i32 { let i=audioClipRow(c); audioState().edit { s => s.clips[i].samples.to_i32() } }
 pub fn AudioClip.channels(c:AudioClip) -> i32 { let i=audioClipRow(c); audioState().edit { s => s.clips[i].channels.to_i32() } }
 pub fn AudioClip.frequency(c:AudioClip) -> i32 { let i=audioClipRow(c); audioState().edit { s => s.clips[i].frequency } }
-// Unity measures the length in whole milliseconds.
+// Unity measures the length of a clip from code in whole milliseconds, and of an imported file in samples.
 pub fn AudioClip.length(c:AudioClip) -> f32 {
     let i=audioClipRow(c)
-    let ms=audioState().edit { s => s.clips[i].samples*1000/s.clips[i].frequency.to_u64() }
-    ms.to_f32()/1000.0f32
+    let (samples,rate,imported)=audioState().edit { s => (s.clips[i].samples,s.clips[i].frequency.to_u64(),s.clips[i].imported) }
+    if imported { return samples.to_f32()/rate.to_f32() }
+    (samples*1000/rate).to_f32()/1000.0f32
 }
 pub fn AudioClip.ambisonic(c:AudioClip) -> bool { let _=audioClipRow(c); false }
 pub fn AudioClip.loadInBackground(c:AudioClip) -> bool { let _=audioClipRow(c); false }

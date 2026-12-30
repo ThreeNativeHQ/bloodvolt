@@ -1,0 +1,62 @@
+// The cases of test/assets/unity/Data.cs.
+namespace assetcase
+
+fn get(mut out:Vec<str>,key:str,name:str) {
+    put(mut out,key,[b(PlayerPrefs.HasKey(name)),n(PlayerPrefs.GetInt(name)),f(PlayerPrefs.GetFloat(name)),q(PlayerPrefs.GetString(name)),
+        n(PlayerPrefs.GetInt(name,-5)),f(PlayerPrefs.GetFloat(name,-1.5f32)),q(PlayerPrefs.GetString(name,"d"))])
+}
+@export("prefs") pub fn prefs() -> u64 {
+    let out:Vec<str> = []
+    PlayerPrefs.DeleteAll()
+    get(mut out,"none","k")
+    PlayerPrefs.SetInt("i",42)
+    PlayerPrefs.SetFloat("f",2.75)
+    PlayerPrefs.SetString("s","héllo\nworld")
+    PlayerPrefs.SetString("e","")
+    get(mut out,"int","i")
+    get(mut out,"float","f")
+    get(mut out,"string","s")
+    get(mut out,"emptyString","e")
+    PlayerPrefs.SetString("i","now a string")
+    get(mut out,"retyped","i")
+    PlayerPrefs.SetInt("",3)
+    get(mut out,"emptyKey","")
+    PlayerPrefs.SetInt("Case",1)
+    put(mut out,"case",[b(PlayerPrefs.HasKey("case")),b(PlayerPrefs.HasKey("Case"))])
+    PlayerPrefs.Save()
+    PlayerPrefs.DeleteKey("f")
+    get(mut out,"deleted","f")
+    PlayerPrefs.DeleteKey("missing")
+    put(mut out,"kept",[b(PlayerPrefs.HasKey("s")),b(PlayerPrefs.HasKey("i"))])
+    PlayerPrefs.DeleteAll()
+    put(mut out,"cleared",[b(PlayerPrefs.HasKey("s")),b(PlayerPrefs.HasKey("i")),b(PlayerPrefs.HasKey("Case"))])
+    let _=PlayerPrefs.new()
+    put(mut out,"new",[q("PlayerPrefs")])
+    object(out)
+}
+fn text(mut out:Vec<str>,key:str,t:TextAsset) {
+    let bytes:Vec<str> = []
+    let data=t.bytes
+    for i:u64 in 0..data.len() { bytes.push(n(data[i].to_i32())) }
+    put(mut out,"text.$key",[q(t.text),list(bytes.view_of()),"${t.dataSize}",b(t.ToString()==t.text)])
+}
+@export("text") pub fn texts() -> u64 {
+    let out:Vec<str> = []
+    text(mut out,"new",TextAsset.new())
+    text(mut out,"string",TextAsset.new("héllo\nworld"))
+    text(mut out,"empty",TextAsset.new(""))
+    let raw:Vec<u8> = [239,187,191,65,66,0,67,255]
+    text(mut out,"bytes",TextAsset.new(raw))
+    put(mut out,"name",[q(TextAsset.new("x").name)])
+    let eight:Vec<u8> = [1,0,0,0,2,0,0,0]
+    let data=TextAsset.new(eight).GetData<i32>()
+    put(mut out,"data",[n(data.Length),n(data[0]),n(data[1])])
+    object(out)
+}
+@export("saved") pub fn saved() -> u64 { UnityEngine.assetsPrefsBlock() }
+@export("cells") pub fn cells(count:u64) -> u64 { std.web.cells<u8>(count+1) }
+@export("load") pub fn load(at:u64,count:u64) {
+    let data:Vec<u8> = []
+    for i:u64 in 0..count { data.push(std.web.load<u8>(at+i)) }
+    UnityEngine.assetsPrefsLoad(data.view_of())
+}

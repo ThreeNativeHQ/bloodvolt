@@ -1,0 +1,221 @@
+// JsonUtility. The build step (tools/lower/json.blood) makes assetsWrite and assetsRead for each struct of a game.
+// This file has the text format of Unity, the reader and the same two functions for the math structs.
+namespace UnityEngine
+
+pub struct JsonUtility {}
+
+pub struct assetsJsonWriter { out:std.bytes.Bytes, pretty:bool=false, depth:u64=0, first:bool=true }
+pub fn assetsJsonStart(pretty:bool) -> assetsJsonWriter { assetsJsonWriter { out:std.bytes.Bytes.new(), pretty } }
+pub fn assetsJsonText(w:assetsJsonWriter) -> str { std.text.from_utf8_lossy(w.out.view_of()) }
+fn assetsJsonLine(mut w:assetsJsonWriter) {
+    if !w.pretty { return }
+    w.out.push_byte(10)
+    for i:u64 in 0..w.depth*4 { w.out.push_byte(32) }
+}
+pub fn assetsJsonOpen(mut w:assetsJsonWriter,bracket:str) {
+    w.out.push_str(bracket)
+    w.depth+=1
+    w.first=true
+}
+pub fn assetsJsonClose(mut w:assetsJsonWriter,bracket:str) {
+    w.depth-=1
+    if !w.first { assetsJsonLine(mut w) }
+    w.out.push_str(bracket)
+    w.first=false
+}
+// Before each element of an array and each member of an object.
+pub fn assetsJsonNext(mut w:assetsJsonWriter) {
+    if !w.first { w.out.push_byte(44) }
+    assetsJsonLine(mut w)
+    w.first=false
+}
+pub fn assetsJsonKey(mut w:assetsJsonWriter,name:str) {
+    assetsJsonNext(mut w)
+    assetsJsonString(mut w,name)
+    w.out.push_byte(58)
+    if w.pretty { w.out.push_byte(32) }
+}
+pub fn assetsJsonString(mut w:assetsJsonWriter,value:str) {
+    let hex="0123456789ABCDEF"
+    w.out.push_byte(34)
+    for i:u64 in 0..value.len {
+        let c=value.byte(i)
+        if c==34 || c==92 { w.out.push_byte(92); w.out.push_byte(c) }
+        else if c==10 { w.out.push_str("\\n") }
+        else if c==9 { w.out.push_str("\\t") }
+        else if c==13 { w.out.push_str("\\r") }
+        else if c==8 { w.out.push_str("\\b") }
+        else if c==12 { w.out.push_str("\\f") }
+        else if c<32 { w.out.push_str("\\u00"); w.out.push_byte(hex.byte((c>>4).to_u64())); w.out.push_byte(hex.byte((c&15).to_u64())) }
+        else { w.out.push_byte(c) }
+    }
+    w.out.push_byte(34)
+}
+pub fn assetsJsonBool(mut w:assetsJsonWriter,value:bool) { w.out.push_str(if value { "true" } else { "false" }) }
+pub fn assetsJsonInt(mut w:assetsJsonWriter,value:i64) { w.out.push_str("$value") }
+pub fn assetsJsonUint(mut w:assetsJsonWriter,value:u64) { w.out.push_str("$value") }
+// Unity writes a float as the double with the same value, in the layout of RapidJSON: a decimal point for each value
+// below 1e21, and an exponent without a plus sign.
+pub fn assetsJsonNumber(mut w:assetsJsonWriter,value:f64) {
+    if value!=value { w.out.push_str("NaN"); return }
+    if value==0.0 { w.out.push_str("0.0"); return }
+    if value<0.0 { w.out.push_byte(45) }
+    let size=if value<0.0 { -value } else { value }
+    if size>1.7976931348623157e308 { w.out.push_str("Infinity"); return }
+    // The shortest digits and the place of the point, from whatever layout Blood gives.
+    let text="$size"
+    let digits:Vec<u8> = []
+    let point:i64=0
+    let seen=false
+    let power:i64=0
+    let below=false
+    let exponent=false
+    for i:u64 in 0..text.len {
+        let c=text.byte(i)
+        if c>=48 && c<=57 {
+            if exponent { power=power*10+(c-48).to_i64() }
+            else {
+                digits.push(c)
+                if !seen { point+=1 }
+            }
+        }
+        else if c==46 { seen=true }
+        else if c==101 || c==69 { exponent=true }
+        else if c==45 && exponent { below=true }
+    }
+    point+=if below { -power } else { power }
+    let from:u64=0
+    while from+1<digits.len() && digits[from]==48 { from+=1; point-=1 }
+    let to=digits.len()
+    while to>from+1 && digits[to-1]==48 { to-=1 }
+    let length=(to-from).to_i64()
+    if point>=length && point<=21 {
+        for i:u64 in from..to { w.out.push_byte(digits[i]) }
+        for i:i64 in length..point { w.out.push_byte(48) }
+        w.out.push_str(".0")
+    } else if point>0 && point<=21 {
+        for i:u64 in from..to { if (i-from).to_i64()==point { w.out.push_byte(46) }; w.out.push_byte(digits[i]) }
+    } else if point> -6 && point<=0 {
+        w.out.push_str("0.")
+        for i:i64 in point..0 { w.out.push_byte(48) }
+        for i:u64 in from..to { w.out.push_byte(digits[i]) }
+    } else {
+        w.out.push_byte(digits[from])
+        if length>1 { w.out.push_byte(46); for i:u64 in from+1..to { w.out.push_byte(digits[i]) } }
+        let e=point-1
+        w.out.push_byte(101)
+        w.out.push_str("$e")
+    }
+}
+
+// Each type that JsonUtility reads and writes. The build step implements it for the structs and enums of a game.
+pub trait assetsJsonType {
+    fn assetsNew() -> Self
+    fn assetsWrite(x:Self, mut w:assetsJsonWriter)
+    fn assetsRead(mut x:Self, doc:assetsJsonDoc, at:u64)
+}
+pub fn JsonUtility.ToJson<T:assetsJsonType>(obj:T,prettyPrint:bool=false) -> str {
+    let w=assetsJsonStart(prettyPrint)
+    assetsJsonType.assetsWrite(obj,mut w)
+    assetsJsonText(w)
+}
+pub fn JsonUtility.FromJsonOverwrite<T:assetsJsonType>(json:str,mut objectToOverwrite:T) {
+    let doc=assetsJsonParse(json)
+    let at=assetsJsonRoot(doc)
+    if at!=0 { assetsJsonType.assetsRead(mut objectToOverwrite,doc,at) }
+}
+// Unity gives null for an empty text: this engine gives the object with its default values.
+pub fn JsonUtility.FromJson<T:assetsJsonType>(json:str) -> T {
+    let value:T=assetsJsonType.assetsNew()
+    JsonUtility.FromJsonOverwrite(json,mut value)
+    value
+}
+
+impl assetsJsonType for bool {
+    fn assetsNew() -> bool { false }
+    fn assetsWrite(x:bool,mut w:assetsJsonWriter) { assetsJsonBool(mut w,x) }
+    fn assetsRead(mut x:bool,doc:assetsJsonDoc,at:u64) { x=assetsJsonFlag(doc,at) }
+}
+impl assetsJsonType for str {
+    fn assetsNew() -> str { "" }
+    fn assetsWrite(x:str,mut w:assetsJsonWriter) { assetsJsonString(mut w,x) }
+    fn assetsRead(mut x:str,doc:assetsJsonDoc,at:u64) { x=assetsJsonStr(doc,at) }
+}
+impl assetsJsonType for i8 {
+    fn assetsNew() -> i8 { 0 }
+    fn assetsWrite(x:i8,mut w:assetsJsonWriter) { assetsJsonInt(mut w,x.to_i64()) }
+    fn assetsRead(mut x:i8,doc:assetsJsonDoc,at:u64) { x=assetsJsonI64(doc,at).to_i8() }
+}
+impl assetsJsonType for i16 {
+    fn assetsNew() -> i16 { 0 }
+    fn assetsWrite(x:i16,mut w:assetsJsonWriter) { assetsJsonInt(mut w,x.to_i64()) }
+    fn assetsRead(mut x:i16,doc:assetsJsonDoc,at:u64) { x=assetsJsonI64(doc,at).to_i16() }
+}
+impl assetsJsonType for i32 {
+    fn assetsNew() -> i32 { 0 }
+    fn assetsWrite(x:i32,mut w:assetsJsonWriter) { assetsJsonInt(mut w,x.to_i64()) }
+    fn assetsRead(mut x:i32,doc:assetsJsonDoc,at:u64) { x=assetsJsonI64(doc,at).to_i32() }
+}
+impl assetsJsonType for i64 {
+    fn assetsNew() -> i64 { 0 }
+    fn assetsWrite(x:i64,mut w:assetsJsonWriter) { assetsJsonInt(mut w,x) }
+    fn assetsRead(mut x:i64,doc:assetsJsonDoc,at:u64) { x=assetsJsonI64(doc,at) }
+}
+impl assetsJsonType for u8 {
+    fn assetsNew() -> u8 { 0 }
+    fn assetsWrite(x:u8,mut w:assetsJsonWriter) { assetsJsonUint(mut w,x.to_u64()) }
+    fn assetsRead(mut x:u8,doc:assetsJsonDoc,at:u64) { x=assetsJsonI64(doc,at).to_u8() }
+}
+impl assetsJsonType for u16 {
+    fn assetsNew() -> u16 { 0 }
+    fn assetsWrite(x:u16,mut w:assetsJsonWriter) { assetsJsonUint(mut w,x.to_u64()) }
+    fn assetsRead(mut x:u16,doc:assetsJsonDoc,at:u64) { x=assetsJsonI64(doc,at).to_u16() }
+}
+impl assetsJsonType for u32 {
+    fn assetsNew() -> u32 { 0 }
+    fn assetsWrite(x:u32,mut w:assetsJsonWriter) { assetsJsonUint(mut w,x.to_u64()) }
+    fn assetsRead(mut x:u32,doc:assetsJsonDoc,at:u64) { x=assetsJsonI64(doc,at).to_u32() }
+}
+impl assetsJsonType for u64 {
+    fn assetsNew() -> u64 { 0 }
+    fn assetsWrite(x:u64,mut w:assetsJsonWriter) { assetsJsonUint(mut w,x) }
+    fn assetsRead(mut x:u64,doc:assetsJsonDoc,at:u64) { x=assetsJsonI64(doc,at).to_u64() }
+}
+impl assetsJsonType for f32 {
+    fn assetsNew() -> f32 { 0.0 }
+    fn assetsWrite(x:f32,mut w:assetsJsonWriter) { assetsJsonNumber(mut w,x.to_f64()) }
+    fn assetsRead(mut x:f32,doc:assetsJsonDoc,at:u64) { x=assetsJsonF64(doc,at).to_f32() }
+}
+impl assetsJsonType for f64 {
+    fn assetsNew() -> f64 { 0.0 }
+    fn assetsWrite(x:f64,mut w:assetsJsonWriter) { assetsJsonNumber(mut w,x) }
+    fn assetsRead(mut x:f64,doc:assetsJsonDoc,at:u64) { x=assetsJsonF64(doc,at) }
+}
+// An array or a List: any value that is no array empties it.
+impl<T:assetsJsonType> assetsJsonType for Vec<T> {
+    fn assetsNew() -> Vec<T> { [] }
+    fn assetsWrite(x:Vec<T>,mut w:assetsJsonWriter) {
+        assetsJsonOpen(mut w,"[")
+        for i:u64 in 0..x.len() { assetsJsonNext(mut w); assetsJsonType.assetsWrite(x[i],mut w) }
+        assetsJsonClose(mut w,"]")
+    }
+    fn assetsRead(mut x:Vec<T>,doc:assetsJsonDoc,at:u64) {
+        x.clear()
+        let item=if assetsJsonKind(doc,at)==4 { assetsJsonFirst(doc,at) } else { 0 }
+        while item!=0 {
+            let value:T=assetsJsonType.assetsNew()
+            if assetsJsonKind(doc,item)!=0 { assetsJsonType.assetsRead(mut value,doc,item) }
+            x.push(move value)
+            item=assetsJsonAfter(doc,item)
+        }
+    }
+}
+// A member of a game struct. A key that is not there leaves the field.
+pub fn assetsJsonField<T:assetsJsonType>(mut w:assetsJsonWriter,name:str,x:T) {
+    assetsJsonKey(mut w,name)
+    assetsJsonType.assetsWrite(x,mut w)
+}
+pub fn assetsJsonLoad<T:assetsJsonType>(doc:assetsJsonDoc,at:u64,name:str,mut x:T) {
+    let found=assetsJsonMember(doc,at,name)
+    if found!=0 { assetsJsonType.assetsRead(mut x,doc,found) }
+}

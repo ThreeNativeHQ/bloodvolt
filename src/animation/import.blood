@@ -33,7 +33,8 @@ pub fn GameObject.ImportRig(model:three.GLTF) -> GameObject {
             d.dirty=false
             d.body=.Some(body)
         }
-        let m=Material.new(Shader.Find("Unlit/Color"))
+        // Standard, so that the material of glTF takes the lights of the scene, as in Unity.
+        let m=Material.new(Shader.Find("Standard"))
         let row=m.row()
         row.node=body.material()
         m.save(row)

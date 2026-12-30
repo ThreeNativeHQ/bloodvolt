@@ -475,6 +475,9 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
                 if path=="yieldReturn" && args.len()==1 {
                     let value=w.emit(t,args[0].value,"",false)
                     if value.ty=="UnityEngine.YieldInstruction" { return value }
+                    if value.ty=="UnityEngine.ResourceRequest" {
+                        return Out { pieces:joined([text("UnityEngine.assetsWait(")],joined(value.pieces,[text(")")])),ty:"UnityEngine.YieldInstruction" }
+                    }
                     if value.ty=="UnityEngine.Coroutine" {
                         let pieces=joined([text("UnityEngine.waitChild(")],value.pieces)
                         pieces.push(text(")"))
@@ -487,6 +490,10 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             }
             if type_args.len() == 1 {
                 let ty = w.table.typeOf(t,type_args[0],w.ns)
+                if path=="asType" && args.len()==1 && (ty=="UnityEngine.Texture2D" || ty=="UnityEngine.Texture" || ty=="UnityEngine.TextAsset" || ty=="UnityEngine.GameObject" || ty=="UnityEngine.AudioClip") {
+                    let v = w.value(t,args[0].value,"UnityEngine.Object")
+                    return Out { pieces:joined([text("UnityEngine.assetsAs<$ty>(")],joined(v.pieces,[text(")")])),ty }
+                }
                 if (path == "isType" || path == "asType") && args.len() == 1 {
                     let code = w.table.componentIds.get_cloned(ty) ?? ""
                     if code == "" { w.fail(from,"$path<$ty> needs a component"); return verbatim(t,id,"") }
@@ -1118,6 +1125,21 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
         }
         if unity=="UnityEngine.Pool.GenericPool" || unity=="UnityEngine.Pool.UnsafeGenericPool" {
             return Out { pieces:[text("$unity.Get<$ty>({ => $ty {} })")],ty }
+        }
+    }
+    // The type argument of these calls picks the impl of the type: the build step writes it into the call.
+    if types.len()==1 && args.len()==1 {
+        let result=if unity=="UnityEngine.JsonUtility" && member=="FromJson" { "T" }
+            else if unity=="UnityEngine.Resources" && member=="Load" { "T" }
+            else if unity=="UnityEngine.Resources" && member=="LoadAll" { "Vec<T>" }
+            else if unity=="UnityEngine.Resources" && member=="LoadAsync" { "UnityEngine.ResourceRequest" }
+            else if unity=="UnityEngine.Resources" && member=="GetBuiltinResource" { "T" }
+            else { "" }
+        if result!="" {
+            let ty=w.table.typeOf(t,types[0],w.ns)
+            let value=w.value(t,args[0].value,"str")
+            let made=if result=="T" { ty.clone() } else if result=="Vec<T>" { "Vec<$ty>" } else { result }
+            return Out { pieces:joined([text("$unity.$member<$ty>(")],joined(value.pieces,[text(")")])),ty:made }
         }
     }
     if unity != "" && !member.contains("__") {

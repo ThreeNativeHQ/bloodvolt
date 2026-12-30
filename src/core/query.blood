@@ -7,7 +7,7 @@ fn ownerOf(w:World,id:u64) -> u64 {
     let owner=w.slots[checked(w,id)].owner
     if owner==0 { id } else { owner }
 }
-pub fn Object.name(o:Object) -> str { world().edit { w => w.slots[idx(ownerOf(w,o.id))].name.clone() } }
+pub fn Object.name(o:Object) -> str { if o.id>=4611686018427387904u64 { return assetsObjectName(o.id) }; world().edit { w => w.slots[idx(ownerOf(w,o.id))].name.clone() } }
 pub fn Object.setName(o:Object,value:str) { world().edit { w => let i=idx(ownerOf(w,o.id)); w.slots[i].name=value.clone() } }
 pub fn Object.hideFlags(o:Object) -> i32 { world().edit { w => w.slots[checked(w,o.id)].flags } }
 pub fn Object.setHideFlags(o:Object,value:i32) { world().edit { w => let i=checked(w,o.id); w.slots[i].flags=value } }

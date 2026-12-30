@@ -1,0 +1,163 @@
+// A glTF model of Resources as a prefab: an inactive tree of GameObjects whose clones share its meshes and materials.
+// The mirror is that of glTF import in Unity: x changes its sign. uv keeps the glTF direction, because the textures of
+// the model keep their rows.
+// A model with skins or clips is a rig: GameObject.ImportRig of PRD-011 makes its Animator and SkinnedMeshRenderers.
+namespace UnityEngine
+
+struct assetsRigAsset { id:u64=0, model:three.GLTF }
+struct assetsShared { geometries:Vec<three.BufferGeometry> = [], meshes:Vec<Mesh> = [], sources:Vec<three.Material> = [], materials:Vec<Material> = [] }
+
+fn assetsMesh(geometry:three.BufferGeometry,name:str,mut shared:assetsShared) -> Mesh {
+    for i:u64 in 0..shared.geometries.len() { if shared.geometries[i]==geometry { return shared.meshes[i] } }
+    let mesh=Mesh.new()
+    mesh.setName(name)
+    shared.geometries.push(geometry)
+    shared.meshes.push(mesh)
+    let position=geometry.getAttribute("position") ?? return mesh
+    let count=position.count().to_u64()
+    if count>65535 { mesh.setIndexFormat(Rendering.IndexFormat.UInt32) }
+    let vertices:Vec<Vector3> = []
+    for i:u64 in 0..count {
+        let at=i.to_f64()
+        vertices.push(Vector3.new(-position.getX(at).to_f32(),position.getY(at).to_f32(),position.getZ(at).to_f32()))
+    }
+    mesh.setVertices(vertices.view_of())
+    let triangles:Vec<i32> = []
+    if geometry.getIndex() is .Some(index) {
+        for i:u64 in 0..index.count().to_u64() { triangles.push(index.getX(i.to_f64()).to_i32()) }
+    } else {
+        for i:u64 in 0..count { triangles.push(i.to_i32()) }
+    }
+    // The mirror turns each triangle over, so two of its corners change places.
+    for i:u64 in 0..triangles.len()/3 {
+        let second=triangles[i*3+1]
+        triangles[i*3+1]=triangles[i*3+2]
+        triangles[i*3+2]=second
+    }
+    mesh.setTriangles(triangles.view_of())
+    if geometry.getAttribute("uv") is .Some(uv) {
+        let values:Vec<Vector2> = []
+        for i:u64 in 0..count { values.push(Vector2.new(uv.getX(i.to_f64()).to_f32(),uv.getY(i.to_f64()).to_f32())) }
+        mesh.setUv(values.view_of())
+    }
+    if geometry.getAttribute("normal") is .Some(normal) {
+        let values:Vec<Vector3> = []
+        for i:u64 in 0..count {
+            let at=i.to_f64()
+            values.push(Vector3.new(-normal.getX(at).to_f32(),normal.getY(at).to_f32(),normal.getZ(at).to_f32()))
+        }
+        mesh.setNormals(values.view_of())
+    } else { mesh.RecalculateNormals() }
+    mesh.RecalculateBounds()
+    mesh
+}
+// The material draws with the glTF material, so its textures arrive when the loader has them.
+fn assetsMaterial(source:three.Material,mut shared:assetsShared) -> Material {
+    for i:u64 in 0..shared.sources.len() { if shared.sources[i]==source { return shared.materials[i] } }
+    let made=Material.new(Shader.Find("Standard"))
+    let row=made.row()
+    row.node=source
+    let color=source.color()
+    row.color=Color.new(color.r().to_f32(),color.g().to_f32(),color.b().to_f32(),source.opacity().to_f32()).gamma()
+    made.save(row)
+    shared.sources.push(source)
+    shared.materials.push(made)
+    made
+}
+fn assetsNode(node:three.Object3D,parent:Transform,name:str,mut shared:assetsShared) -> GameObject {
+    let g=GameObject.new(name)
+    let t=g.transform()
+    if parent.id!=0 { t.SetParent(parent,false) }
+    let p=node.position().get()
+    let q=node.quaternion().get()
+    let s=node.scale().get()
+    t.setLocalPosition(Vector3.new(-p.x.to_f32(),p.y.to_f32(),p.z.to_f32()))
+    t.setLocalRotation(Quaternion.new(q.x.to_f32(),-q.y.to_f32(),-q.z.to_f32(),q.w.to_f32()))
+    t.setLocalScale(Vector3.new(s.x.to_f32(),s.y.to_f32(),s.z.to_f32()))
+    if node.isMesh() {
+        MeshRenderer.attach(g,assetsMesh(node.geometry(),node.name(),mut shared),assetsMaterial(node.material(),mut shared))
+    }
+    for child in node.children() { let _=assetsNode(child,t,child.name(),mut shared) }
+    g
+}
+fn assetsSkinned(node:three.Object3D) -> bool {
+    if node.isSkinnedMesh() { return true }
+    for child in node.children() { if assetsSkinned(child) { return true } }
+    false
+}
+// ImportRig turns its root half a turn around y. Here that turn is a node of the model (assetsRigPrefab), so the
+// rotation of the root is free for the game, as in Unity. ponytail: the Transforms of SkinnedMeshRenderer.bones do
+// not see that node, so a script reads them half a turn away. src/animation has to read the nodes above a skeleton.
+fn assetsRig(model:three.GLTF,name:str) -> GameObject {
+    let g=GameObject.ImportRig(model)
+    g.transform().setLocalRotation(Quaternion.identity())
+    Object { id:g.id }.setName(name)
+    g
+}
+fn assetsRigPrefab(model:three.GLTF,name:str) -> u64 {
+    let turn=three.Group.new()
+    turn.rotateY(3.141592653589793)
+    let parts:Vec<three.Object3D> = []
+    for child in model.scene.children() { parts.push(child) }
+    for part in parts { turn.add(part) }
+    model.scene.add(turn)
+    let g=assetsRig(model,name)
+    g.SetActive(false)
+    // An asset stays when a scene is unloaded.
+    Object.DontDestroyOnLoad(Object { id:g.id })
+    assetState().edit { s => s.rigs.push(assetsRigAsset { id:g.id,model:model.clone() }) }
+    g.id
+}
+// Object.Instantiate copies no skeleton. A clone of a rig prefab imports again, for a skeleton and a clock of its own.
+pub fn assetsRigClone(source:u64) -> u64 {
+    if (assetState().edit { s => s.rigs.len()==0 }) { return 0 }
+    let found=assetState().edit { s =>
+        let model:Option<three.GLTF> = .None
+        for rig in s.rigs { if rig.id==source { model=.Some(rig.model) } }
+        model
+    }
+    let model=found ?? return 0
+    let from=(GameObject { id:source }).transform()
+    let name=Object { id:source }.name()
+    let g=assetsRig(model,"$name(Clone)")
+    let t=g.transform()
+    t.SetLocalPositionAndRotation(from.localPosition(),from.localRotation())
+    t.setLocalScale(from.localScale())
+    // As in Unity, the clone shares the meshes and materials of its prefab. Component 1 of a child is its
+    // SkinnedMeshRenderer. It still draws the buffers of the loader: the Mesh is what a script reads.
+    for i:i32 in 0..t.childCount() {
+        let original=SkinnedMeshRenderer { id:from.GetChild(i).gameObject().GetComponentAtIndex(1).id }
+        let copy=SkinnedMeshRenderer { id:t.GetChild(i).gameObject().GetComponentAtIndex(1).id }
+        let mesh=original.sharedMesh()
+        copy.record().edit { d => d.sharedMesh=mesh }
+        (Renderer { id:copy.id }).setSharedMaterial((Renderer { id:original.id }).sharedMaterial())
+    }
+    g.id
+}
+// The GameObject of the prefab, 0 when the file is not a model that the loader reads.
+fn assetsPrefab(data:[u8],name:str) -> u64 {
+    let made=try three.GLTFLoader.parseAsync(three.GLTFLoader.new(),data,"Resources/")
+    if made is .Ok(gltf) {
+        if gltf.animations.len()>0 || assetsSkinned(gltf.scene) { return assetsRigPrefab(gltf,name) }
+        let shared=assetsShared {}
+        let root=assetsNode(gltf.scene,Transform {},name,mut shared)
+        root.SetActive(false)
+        // An asset stays when a scene is unloaded.
+        Object.DontDestroyOnLoad(Object { id:root.id })
+        assetState().edit { s => s.prefabs.push(root.id) }
+        root.id
+    } else {
+        Debug.LogError("Resources: $name is not a glTF model that the loader reads")
+        0
+    }
+}
+// Object.Instantiate calls this. The prefab is inactive so that it is not drawn, and its clone is active.
+pub fn assetsCloned(source:u64,copy:u64) {
+    if (assetState().edit { s => s.prefabs.len()==0 }) { return }
+    let prefab=assetState().edit { s =>
+        let found=false
+        for id in s.prefabs { if id==source { found=true } }
+        found
+    }
+    if prefab { (GameObject { id:copy }).SetActive(true) }
+}

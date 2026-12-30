@@ -8,9 +8,11 @@ pub fn start(width: f64, height: f64, time: f64, scale: f64) -> u64 {
     // The native canvas has `scale` pixels for each logical pixel. The browser gives no scale, which arrives as NaN.
     let pixels = if scale > 0.0 { scale } else { 1.0 }
     three.controlsSetElement(width / pixels, height / pixels)
+    UnityEngine.assetsProduct("GAME")
     let player = UnityEngine.Player.new(width, height)
     UnityEngine.setApplicationName("GAME")
-    GAME.RuntimeInitializeOnLoadMethod()
+    UnityEngine.assetsPreload()
+    if UnityEngine.assetsStart() { GAME.RuntimeInitializeOnLoadMethod() }
     std.web.Ref.id(std.web.Ref.new(move player))
 }
 
@@ -19,6 +21,7 @@ pub fn frame(app: u64, time: f64, mut output: [u32]) -> u32 {
     three.setTime(time)
     three.gpu.receive(mut output)
     three.processAssets()
+    if UnityEngine.assetsStart() { GAME.RuntimeInitializeOnLoadMethod() }
     three.controlsDispatch()
     provide { std.Unsafe } {
         std.web.Ref.from_id<UnityEngine.Player>(app).edit { player =>
@@ -33,8 +36,16 @@ pub fn resize(app: u64, width: f64, height: f64) {
     provide { std.Unsafe } { std.web.Ref.from_id<UnityEngine.Player>(app).edit { player => player.resize(width, height) } }
 }
 
+// The browser host keeps PlayerPrefs in localStorage.
+@export("prefs_load")
+pub fn prefs_load(data: [u8]) { UnityEngine.assetsPrefsLoad(data) }
+
+@export("prefs_block")
+pub fn prefs_block() -> u64 { UnityEngine.assetsPrefsBlock() }
+
 @export("dispose")
 pub fn dispose(app: u64) {
+    UnityEngine.assetsQuit()
     provide { std.Unsafe } { std.web.Ref.free(std.web.Ref.from_id<UnityEngine.Player>(app)) }
 }
 

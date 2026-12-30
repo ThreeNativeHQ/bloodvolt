@@ -1,0 +1,94 @@
+// The JSON of the math structs, with the field names that Unity serializes.
+namespace UnityEngine
+
+impl assetsJsonType for Vector2 {
+    fn assetsNew() -> Vector2 { Vector2 {} }
+    fn assetsWrite(x:Vector2,mut w:assetsJsonWriter) {
+        assetsJsonOpen(mut w,"{"); assetsJsonField(mut w,"x",x.x); assetsJsonField(mut w,"y",x.y); assetsJsonClose(mut w,"}")
+    }
+    fn assetsRead(mut x:Vector2,doc:assetsJsonDoc,at:u64) {
+        assetsJsonLoad(doc,at,"x",mut x.x); assetsJsonLoad(doc,at,"y",mut x.y)
+    }
+}
+impl assetsJsonType for Vector3 {
+    fn assetsNew() -> Vector3 { Vector3 {} }
+    fn assetsWrite(x:Vector3,mut w:assetsJsonWriter) {
+        assetsJsonOpen(mut w,"{"); assetsJsonField(mut w,"x",x.x); assetsJsonField(mut w,"y",x.y); assetsJsonField(mut w,"z",x.z); assetsJsonClose(mut w,"}")
+    }
+    fn assetsRead(mut x:Vector3,doc:assetsJsonDoc,at:u64) {
+        assetsJsonLoad(doc,at,"x",mut x.x); assetsJsonLoad(doc,at,"y",mut x.y); assetsJsonLoad(doc,at,"z",mut x.z)
+    }
+}
+impl assetsJsonType for Vector4 {
+    fn assetsNew() -> Vector4 { Vector4 {} }
+    fn assetsWrite(x:Vector4,mut w:assetsJsonWriter) {
+        assetsJsonOpen(mut w,"{"); assetsJsonField(mut w,"x",x.x); assetsJsonField(mut w,"y",x.y); assetsJsonField(mut w,"z",x.z); assetsJsonField(mut w,"w",x.w); assetsJsonClose(mut w,"}")
+    }
+    fn assetsRead(mut x:Vector4,doc:assetsJsonDoc,at:u64) {
+        assetsJsonLoad(doc,at,"x",mut x.x); assetsJsonLoad(doc,at,"y",mut x.y); assetsJsonLoad(doc,at,"z",mut x.z); assetsJsonLoad(doc,at,"w",mut x.w)
+    }
+}
+impl assetsJsonType for Quaternion {
+    fn assetsNew() -> Quaternion { Quaternion {} }
+    fn assetsWrite(x:Quaternion,mut w:assetsJsonWriter) {
+        assetsJsonOpen(mut w,"{"); assetsJsonField(mut w,"x",x.x); assetsJsonField(mut w,"y",x.y); assetsJsonField(mut w,"z",x.z); assetsJsonField(mut w,"w",x.w); assetsJsonClose(mut w,"}")
+    }
+    fn assetsRead(mut x:Quaternion,doc:assetsJsonDoc,at:u64) {
+        assetsJsonLoad(doc,at,"x",mut x.x); assetsJsonLoad(doc,at,"y",mut x.y); assetsJsonLoad(doc,at,"z",mut x.z); assetsJsonLoad(doc,at,"w",mut x.w)
+    }
+}
+impl assetsJsonType for Color {
+    fn assetsNew() -> Color { Color {} }
+    fn assetsWrite(x:Color,mut w:assetsJsonWriter) {
+        assetsJsonOpen(mut w,"{"); assetsJsonField(mut w,"r",x.r); assetsJsonField(mut w,"g",x.g); assetsJsonField(mut w,"b",x.b); assetsJsonField(mut w,"a",x.a); assetsJsonClose(mut w,"}")
+    }
+    fn assetsRead(mut x:Color,doc:assetsJsonDoc,at:u64) {
+        assetsJsonLoad(doc,at,"r",mut x.r); assetsJsonLoad(doc,at,"g",mut x.g); assetsJsonLoad(doc,at,"b",mut x.b); assetsJsonLoad(doc,at,"a",mut x.a)
+    }
+}
+impl assetsJsonType for Color32 {
+    fn assetsNew() -> Color32 { Color32 {} }
+    fn assetsWrite(x:Color32,mut w:assetsJsonWriter) {
+        assetsJsonOpen(mut w,"{"); assetsJsonField(mut w,"r",x.r); assetsJsonField(mut w,"g",x.g); assetsJsonField(mut w,"b",x.b); assetsJsonField(mut w,"a",x.a); assetsJsonClose(mut w,"}")
+    }
+    fn assetsRead(mut x:Color32,doc:assetsJsonDoc,at:u64) {
+        assetsJsonLoad(doc,at,"r",mut x.r); assetsJsonLoad(doc,at,"g",mut x.g); assetsJsonLoad(doc,at,"b",mut x.b); assetsJsonLoad(doc,at,"a",mut x.a)
+    }
+}
+impl assetsJsonType for Vector2Int {
+    fn assetsNew() -> Vector2Int { Vector2Int {} }
+    fn assetsWrite(x:Vector2Int,mut w:assetsJsonWriter) {
+        assetsJsonOpen(mut w,"{"); assetsJsonField(mut w,"x",x.x); assetsJsonField(mut w,"y",x.y); assetsJsonClose(mut w,"}")
+    }
+    fn assetsRead(mut x:Vector2Int,doc:assetsJsonDoc,at:u64) {
+        assetsJsonLoad(doc,at,"x",mut x.x); assetsJsonLoad(doc,at,"y",mut x.y)
+    }
+}
+impl assetsJsonType for Vector3Int {
+    fn assetsNew() -> Vector3Int { Vector3Int {} }
+    fn assetsWrite(x:Vector3Int,mut w:assetsJsonWriter) {
+        assetsJsonOpen(mut w,"{"); assetsJsonField(mut w,"x",x.x); assetsJsonField(mut w,"y",x.y); assetsJsonField(mut w,"z",x.z); assetsJsonClose(mut w,"}")
+    }
+    fn assetsRead(mut x:Vector3Int,doc:assetsJsonDoc,at:u64) {
+        assetsJsonLoad(doc,at,"x",mut x.x); assetsJsonLoad(doc,at,"y",mut x.y); assetsJsonLoad(doc,at,"z",mut x.z)
+    }
+}
+impl assetsJsonType for Rect {
+    fn assetsNew() -> Rect { Rect {} }
+    fn assetsWrite(x:Rect,mut w:assetsJsonWriter) {
+        assetsJsonOpen(mut w,"{"); assetsJsonField(mut w,"serializedVersion","2"); assetsJsonField(mut w,"x",x.x); assetsJsonField(mut w,"y",x.y)
+        assetsJsonField(mut w,"width",x.width); assetsJsonField(mut w,"height",x.height); assetsJsonClose(mut w,"}")
+    }
+    fn assetsRead(mut x:Rect,doc:assetsJsonDoc,at:u64) {
+        assetsJsonLoad(doc,at,"x",mut x.x); assetsJsonLoad(doc,at,"y",mut x.y); assetsJsonLoad(doc,at,"width",mut x.width); assetsJsonLoad(doc,at,"height",mut x.height)
+    }
+}
+impl assetsJsonType for Bounds {
+    fn assetsNew() -> Bounds { Bounds {} }
+    fn assetsWrite(x:Bounds,mut w:assetsJsonWriter) {
+        assetsJsonOpen(mut w,"{"); assetsJsonField(mut w,"m_Center",x.center); assetsJsonField(mut w,"m_Extent",x.extents); assetsJsonClose(mut w,"}")
+    }
+    fn assetsRead(mut x:Bounds,doc:assetsJsonDoc,at:u64) {
+        assetsJsonLoad(doc,at,"m_Center",mut x.center); assetsJsonLoad(doc,at,"m_Extent",mut x.extents)
+    }
+}

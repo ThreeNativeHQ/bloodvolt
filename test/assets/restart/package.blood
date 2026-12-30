@@ -1,0 +1,7 @@
+Package {
+    name: "restart"
+    src: "."
+    entry: "restart.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+}

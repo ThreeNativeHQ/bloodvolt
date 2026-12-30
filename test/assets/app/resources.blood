@@ -1,0 +1,133 @@
+// The calls of test/assets/unity/Resources.cs on the same files.
+namespace assetcase
+
+fn of(a:Object) -> str { if a==null { "null" } else { a.name } }
+fn names(all:Vec<TextAsset>) -> Vec<str> {
+    let out:Vec<str> = []
+    for a in all { out.push(a.name) }
+    out
+}
+fn each(mut out:Vec<str>,key:str,values:[str]) {
+    let quoted:Vec<str> = []
+    for i:u64 in 0..values.len() { quoted.push(q(values[i])) }
+    put(mut out,key,quoted.view_of())
+}
+// The bytes of a list of ids, so that GetData gives a NativeArray.
+fn native(ids:[u64]) -> NativeArray<u64> {
+    let bytes:Vec<u8> = []
+    for i:u64 in 0..ids.len() { for b:u64 in 0..8 { bytes.push(((ids[i]>>(b*8).to_u32())&255).to_u8()) } }
+    TextAsset.new(bytes).GetData<u64>()
+}
+
+fn zeros() -> NativeArray<bool> {
+    let bytes:Vec<u8> = [0,0,0]
+    TextAsset.new(bytes).GetData<bool>()
+}
+
+@export("preload") pub fn preload() { UnityEngine.assetsPreload() }
+fn read(at:u64,count:u64) -> Vec<u8> {
+    let bytes:Vec<u8> = []
+    for i:u64 in 0..count { bytes.push(std.web.load<u8>(at+i)) }
+    bytes
+}
+@export("give") pub fn give(url:u64,urlCount:u64,data:u64,count:u64) {
+    let name=read(url,urlCount)
+    UnityEngine.assetsArrive(std.text.from_utf8_lossy(name.view_of()),read(data,count))
+}
+@export("resources") pub fn resources() -> u64 {
+    let out:Vec<str> = []
+    each(mut out,"load",[of(Resources.Load("hello")),of(Resources.Load("data")),of(Resources.Load("raw")),of(Resources.Load("sub/a")),of(Resources.Load("sub/deep/c"))])
+    each(mut out,"load.none",[of(Resources.Load("missing")),of(Resources.Load("hello.txt")),of(Resources.Load("sub")),of(Resources.Load("")),of(Resources.Load("/hello")),of(Resources.Load("Resources/hello")),of(Resources.Load("sub\\a"))])
+    each(mut out,"load.case",[of(Resources.Load("HELLO")),of(Resources.Load("sub/mixed")),of(Resources.Load("SUB/Mixed"))])
+    let hello=Resources.Load<TextAsset>("hello")
+    put(mut out,"text",[q(hello.name),q(hello.text),"${hello.dataSize}"])
+    let raw=Resources.Load<TextAsset>("raw").bytes
+    let codes:Vec<str> = []
+    for i:u64 in 0..raw.len() { codes.push(n(raw[i].to_i32())) }
+    put(mut out,"bytes",codes.view_of())
+    let dot=Resources.Load<Texture2D>("dot")
+    put(mut out,"texture",[q(dot.name),n(dot.width),n(dot.height)])
+    each(mut out,"same",[Resources.Load<TextAsset>("same").name,Resources.Load<Texture2D>("same").name,Resources.Load<Texture>("same").name,
+        if Resources.Load<TextAsset>("dot")==null { "null" } else { "found" },if Resources.Load<Texture2D>("hello")==null { "null" } else { "found" }])
+    put(mut out,"instance",[b(asType<TextAsset>(Resources.Load("hello"))==hello),b(asType<Texture2D>(Resources.Load("dot"))==dot)])
+    each(mut out,"all.sub",names(Resources.LoadAll<TextAsset>("sub")).view_of())
+    each(mut out,"all.upper",names(Resources.LoadAll<TextAsset>("SUB")).view_of())
+    each(mut out,"all.slash",names(Resources.LoadAll<TextAsset>("sub/")).view_of())
+    each(mut out,"all.file",names(Resources.LoadAll<TextAsset>("hello")).view_of())
+    put(mut out,"all.none",[n(Resources.LoadAll("missing").len().to_i32()),n(Resources.LoadAll<Texture2D>("sub").len().to_i32())])
+    let pictures:Vec<str> = []
+    for t in Resources.LoadAll<Texture2D>("") { pictures.push(q(t.name)) }
+    put(mut out,"all.textures",pictures.view_of())
+    let request=Resources.LoadAsync<TextAsset>("hello")
+    put(mut out,"async.now",[b(request.isDone)])
+    let missing=Resources.LoadAsync("missing")
+    UnityEngine.scriptFrame(0.016f32)
+    put(mut out,"async.after",[b(request.isDone),f(request.progress),q(of(request.asset)),q(asType<TextAsset>(request.asset).text)])
+    put(mut out,"async.missing",[b(missing.isDone),q(of(missing.asset))])
+    let empty=ResourceRequest.new()
+    put(mut out,"request.new",[q(of(empty.asset))])
+    let made=Resources.new()
+    put(mut out,"made",[q("Resources")])
+    let spare=Resources.Load<TextAsset>("sub/b")
+    Resources.UnloadAsset(spare)
+    let again=Resources.Load<TextAsset>("sub/b")
+    put(mut out,"unload",[b(spare==null),b(again==null),b(again==spare),q(again.text)])
+    let unused=Resources.UnloadUnusedAssets()
+    put(mut out,"unused",[b(unused.isDone),f(unused.progress)])
+    let go=GameObject.new("seen")
+    let hidden=GameObject.new("hidden")
+    hidden.SetActive(false)
+    let seen:i32=0
+    for g in Resources.FindObjectsOfTypeAll<GameObject>() { if g.name=="seen" || g.name=="hidden" { seen+=1 } }
+    let kept=false
+    for t in Resources.FindObjectsOfTypeAll<TextAsset>() { if t==hello { kept=true } }
+    let picture=false
+    for t in Resources.FindObjectsOfTypeAll<Texture2D>() { if t==dot { picture=true } }
+    put(mut out,"find",[n(seen),b(kept),b(picture)])
+    let id=go.GetEntityId()
+    put(mut out,"entity",[b(Resources.EntityIdIsValid(id)),b(Resources.EntityIdIsValid(0)),q(of(Resources.EntityIdToObject(id))),q(of(Resources.EntityIdToObject(0))),b(Resources.EntityIdIsValid(hello.GetEntityId())),q(of(Resources.EntityIdToObject(hello.GetEntityId())))])
+    let gone=GameObject.new("gone").GetEntityId()
+    Object.DestroyImmediate(Resources.EntityIdToObject(gone))
+    let ids=native([id,gone,hello.GetEntityId()])
+    let found:Vec<Object> = []
+    for i:u64 in 0..4 { found.push(Resources.EntityIdToObject(id)) }
+    Resources.EntityIdsToObjectList(ids,found)
+    let listed:Vec<str> = []
+    for a in found { listed.push(q(of(a))) }
+    put(mut out,"entity.list",listed.view_of())
+    let valid=zeros()
+    Resources.EntityIdsToValidArray(ids,valid)
+    put(mut out,"entity.valid",[b(valid[0]),b(valid[1]),b(valid[2])])
+    let spans:Vec<u64> = [gone,id,0]
+    let flags:[bool;3]=[false,false,false]
+    Resources.EntityIdsToValidArray(spans.view_of(),mut flags)
+    put(mut out,"entity.span",[b(flags[0]),b(flags[1]),b(flags[2])])
+    for name in ["Cube.fbx","New-Sphere.fbx","New-Capsule.fbx","New-Cylinder.fbx","New-Plane.fbx","Quad.fbx"] {
+        let mesh=Resources.GetBuiltinResource<Mesh>(name)
+        put(mut out,"builtin.$name",[q(mesh.name),n(mesh.vertexCount),n(mesh.triangles.len().to_i32()),list([f(mesh.bounds.size.x),f(mesh.bounds.size.y),f(mesh.bounds.size.z)])])
+    }
+    object(out)
+}
+// The calls of the #audio part of Resources.cs.
+@export("audio") pub fn audio() -> u64 {
+    let out:Vec<str> = []
+    for name in ["pcm16","pcm8","float","aiff","flac","vorbis","mpeg"] {
+        let clip=Resources.Load<AudioClip>("audio/$name")
+        let data:Vec<f32> = Vec.filled((clip.samples*clip.channels).to_u64(),0.0f32)
+        clip.GetData(mut data.slice_mut(0,data.len()),0)
+        put(mut out,"audio.$name",[q(clip.name),n(clip.samples),n(clip.channels),n(clip.frequency),f(clip.length)])
+        let probe:Vec<str> = []
+        for i:u64 in 0..64 { probe.push(f(data[(data.len()-1)*i/63])) }
+        put(mut out,"audio.$name.data",probe.view_of())
+    }
+    let tone=Resources.Load<AudioClip>("audio/pcm16")
+    put(mut out,"audio.object",[q(of(Resources.Load("audio/pcm16"))),b(Resources.Load<AudioClip>("AUDIO/PCM16")==tone),b(Resources.Load<AudioClip>("hello")==null),
+        b(asType<AudioClip>(Resources.Load("audio/pcm16"))==tone),b(Resources.EntityIdIsValid(tone.GetEntityId())),q(of(Resources.EntityIdToObject(tone.GetEntityId())))])
+    let all:Vec<str> = []
+    for a in Resources.LoadAll<AudioClip>("audio") { all.push(q(a.name)) }
+    put(mut out,"audio.all",all.view_of())
+    let found=false
+    for a in Resources.FindObjectsOfTypeAll<AudioClip>() { if a==tone { found=true } }
+    put(mut out,"audio.found",[b(found)])
+    object(out)
+}

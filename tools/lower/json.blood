@@ -1,0 +1,72 @@
+// JsonUtility needs code for each struct of a game, as Blood has no reflection. A game that names JsonUtility gets an
+// impl of UnityEngine.assetsJsonType for each struct and each enum without values.
+namespace lower
+
+const JSON_MATH: str = " Vector2 Vector3 Vector4 Quaternion Color Color32 Vector2Int Vector3Int Rect Bounds "
+
+// Unity skips a field of a type that it cannot serialize.
+fn Table.jsonHas(d: Table, ty: str) -> bool {
+    if isNumber(ty) || ty == "bool" || ty == "str" { return true }
+    let e = element(ty)
+    if e != "" { return d.jsonHas(e) }
+    if ty.starts_with("UnityEngine.") { return JSON_MATH.contains(" ${ty[12..ty.len]} ") }
+    d.jsonTypes.contains(ty)
+}
+
+fn jsonImpl(ty: str, make: str, write: str, read: str) -> str {
+    "impl UnityEngine.assetsJsonType for $ty {\n    fn assetsNew() -> $ty { $make }\n    fn assetsWrite(x:$ty, mut w:UnityEngine.assetsJsonWriter) { $write }\n    fn assetsRead(mut x:$ty, doc:UnityEngine.assetsJsonDoc, at:u64) { $read }\n}\n"
+}
+
+// Public fields in the order of their declaration, as Unity writes them. A script is a handle, so it uses accessors.
+fn Table.jsonSource(d: Table, t: blood.Surface, item: blood.SurfaceItem, ns: str) -> str {
+    let ty = "$ns.${item.name}"
+    if !d.jsonTypes.contains(ty) { return "" }
+    let name = item.name.clone()
+    match item.kind {
+        .Enum { variants } => {
+            // Unity writes an enum as its number.
+            let write = "match x { "
+            let read = "let n=UnityEngine.assetsJsonI64(doc,at); "
+            let i: u64 = 0
+            for v in variants {
+                write.push(".${v.name} => UnityEngine.assetsJsonInt(mut w,$i), ")
+                read.push("if n==$i { x=$name.${v.name} }; ")
+                i += 1
+            }
+            write.push("}")
+            "\nnamespace $ns\n${jsonImpl(name, "$name.${variants[0].name}", write, read)}"
+        }
+        .Struct { fields } => {
+            let script = d.isScript(ty)
+            let make = "$name { "
+            let makes = !script
+            let write = "UnityEngine.assetsJsonOpen(mut w,\"{\"); "
+            let read = ""
+            for f in fields {
+                let ft = d.typeOf(t, f.ty, ns)
+                let key = f.name.clone()
+                if f.default is .None {
+                    if d.jsonHas(ft) { make.push("$key: UnityEngine.assetsJsonType.assetsNew(), ") } else { makes = false }
+                }
+                if f.private || (script && key == "component") || !d.jsonHas(ft) { continue }
+                let list = element(ft) != ""
+                if script {
+                    let value = if list { "x.$key().toVec()" } else { "x.$key()" }
+                    write.push("UnityEngine.assetsJsonField(mut w,\"$key\",$value); ")
+                    let store = if list { "x.$key().fill(v_$key)" } else { "x.set${capital(key)}(v_$key)" }
+                    read.push("let v_$key=$value; UnityEngine.assetsJsonLoad(doc,at,\"$key\",mut v_$key); $store; ")
+                } else {
+                    write.push("UnityEngine.assetsJsonField(mut w,\"$key\",x.$key); ")
+                    read.push("UnityEngine.assetsJsonLoad(doc,at,\"$key\",mut x.$key); ")
+                }
+            }
+            write.push("UnityEngine.assetsJsonClose(mut w,\"}\")")
+            make.push("}")
+            // Unity cannot make a component from a text. This engine also cannot make a struct with a field that has no
+            // default and that JSON cannot hold. The call after the assert only gives the function its type.
+            if !makes { make = "assert false; UnityEngine.assetsJsonType.assetsNew()" }
+            "\nnamespace $ns\n${jsonImpl(name, make, write, "if UnityEngine.assetsJsonKind(doc,at)!=5 { return }; $read")}"
+        }
+        _ => ""
+    }
+}

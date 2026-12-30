@@ -1,0 +1,277 @@
+// Resources. The build step writes the names of assets/Resources into assetsResourceList (tools/resources), and the
+// player reads each file before the game starts, so that Load gives its asset at once as in Unity.
+namespace UnityEngine
+
+pub struct Resources {}
+pub fn Resources.new() -> Resources { Resources {} }
+
+// kind: 1 texture, 2 text, 3 model, 4 audio. `key` is the path below Resources without its extension, in lower case.
+struct ResFile { url:str="", key:str="", name:str="", kind:u8=0, data:Vec<u8>=[], id:u64=0 }
+
+// An Object of an asset has this bit and the number of its file. No component has an id this large.
+const assetsTag:u64 = 4611686018427387904u64
+
+// The key of a path. As in Unity, the case of the letters does not count and `\` is `/`. The names are ASCII
+// (tools/resources).
+fn assetsLower(text:str) -> str {
+    let out=""
+    for i:u64 in 0..text.len { let c=text.byte(i); out.push_byte(if c>=65 && c<=90 { c+32 } else if c==92 { 47u8 } else { c }) }
+    out
+}
+fn assetsKindOf(extension:str) -> u8 {
+    if extension=="png" || extension=="jpg" || extension=="jpeg" { return 1 }
+    for text in ["txt","json","bytes","xml","csv","html","htm","yaml"] { if extension==text { return 2 } }
+    if extension=="glb" || extension=="gltf" { return 3 }
+    for audio in ["wav","ogg","mp3","flac","aif","aiff"] { if extension==audio { return 4 } }
+    0
+}
+fn assetsAdd(path:str) -> str {
+    let dot=path.len
+    let slash:u64=0
+    for i:u64 in 0..path.len {
+        if path.byte(i)==46 { dot=i }
+        if path.byte(i)==47 { slash=i+1; dot=path.len }
+    }
+    let extension=if dot<path.len { assetsLower(path[dot+1..path.len]) } else { "" }
+    let url="Resources/$path"
+    let file=ResFile { url:url.clone(), key:assetsLower(path[0..dot]), name:path[slash..dot].clone(), kind:assetsKindOf(extension) }
+    assetState().edit { s => s.files.push(file.clone()) }
+    url
+}
+fn assetsArrivedName(url:str,loaded:u64,total:u64) { assetState().edit { s => s.current=url.clone() } }
+fn assetsArrived(data:Vec<u8>) {
+    assetState().edit { s =>
+        for i:u64 in 0..s.files.len() { if s.files[i].url==s.current { s.files[i].data=data.clone() } }
+        if s.pending>0 { s.pending-=1 }
+    }
+}
+fn assetsFailed(url:str) {
+    Debug.LogError("Resources: $url did not load")
+    assetState().edit { s => if s.pending>0 { s.pending-=1 } }
+}
+// The hosts call this before the game.
+pub fn assetsPreload() {
+    let list=assetsResourceList()
+    if list.len==0 { return }
+    let loader=three.FileLoader.new()
+    for path in list.split("|") {
+        let url=assetsAdd(path.clone())
+        assetState().edit { s => s.pending+=1 }
+        three.FileLoader.load(loader,url,.Some(assetsArrived),.Some(assetsArrivedName),.Some(assetsFailed))
+    }
+}
+pub fn assetsPending() -> bool { assetState().edit { s => s.pending>0 } }
+// True one time: when each file has arrived and the game can start.
+pub fn assetsStart() -> bool {
+    assetState().edit { s => if s.started || s.pending>0 { false } else { s.started=true; true } }
+}
+
+pub trait assetsResource {
+    // The value of a file: `row` is its Object id and `id` the handle of its own type. Both are 0 for null.
+    fn assetsHandle(row:u64,id:u64) -> Self
+    // The kind of file that gives this type, 0 for each kind.
+    fn assetsKind(x:Self) -> u8
+    fn assetsRow(x:Self) -> u64
+}
+fn assetsRowOf(kind:u8,id:u64) -> u64 {
+    if id==0 { return 0 }
+    assetState().edit { s =>
+        for i:u64 in 0..s.files.len() { if s.files[i].kind==kind && s.files[i].id==id { return assetsTag+i+1 } }
+        0u64
+    }
+}
+impl assetsResource for Object {
+    fn assetsHandle(row:u64,id:u64) -> Object { Object { id:row } }
+    fn assetsKind(x:Object) -> u8 { 0 }
+    fn assetsRow(x:Object) -> u64 { x.id }
+}
+impl assetsResource for Texture2D {
+    fn assetsHandle(row:u64,id:u64) -> Texture2D { Texture2D { id } }
+    fn assetsKind(x:Texture2D) -> u8 { 1 }
+    fn assetsRow(x:Texture2D) -> u64 { assetsRowOf(1,x.id) }
+}
+impl assetsResource for Texture {
+    fn assetsHandle(row:u64,id:u64) -> Texture { Texture { id } }
+    fn assetsKind(x:Texture) -> u8 { 1 }
+    fn assetsRow(x:Texture) -> u64 { assetsRowOf(1,x.id) }
+}
+impl assetsResource for TextAsset {
+    fn assetsHandle(row:u64,id:u64) -> TextAsset { TextAsset { id } }
+    fn assetsKind(x:TextAsset) -> u8 { 2 }
+    fn assetsRow(x:TextAsset) -> u64 { assetsRowOf(2,x.id) }
+}
+impl assetsResource for AudioClip {
+    fn assetsHandle(row:u64,id:u64) -> AudioClip { AudioClip { id } }
+    fn assetsKind(x:AudioClip) -> u8 { 4 }
+    fn assetsRow(x:AudioClip) -> u64 { assetsRowOf(4,x.id) }
+}
+impl assetsResource for GameObject {
+    fn assetsHandle(row:u64,id:u64) -> GameObject { GameObject { id } }
+    fn assetsKind(x:GameObject) -> u8 { 3 }
+    fn assetsRow(x:GameObject) -> u64 { assetsRowOf(3,x.id) }
+}
+
+// The clip of an audio file, with all its samples.
+fn assetsClip(data:[u8],name:str) -> u64 {
+    let info:Vec<u32> = [0,0,0]
+    if std.codecs.audioOpen(data,mut info.slice_mut(0,3))==0 { return 0 }
+    let samples:Vec<f32> = Vec.filled((info[0]*info[2]).to_u64(),0.0f32)
+    std.codecs.audioTake(mut samples.slice_mut(0,samples.len()))
+    let clip=AudioClip.Create(name,info[2].to_i32(),info[0].to_i32(),info[1].to_i32(),false)
+    let _=clip.SetData(samples.view_of(),0)
+    let at=audioClipRow(clip)
+    audioState().edit { s => s.clips[at].imported=true }
+    clip.id
+}
+// The handle of a file in its own type, made at its first use and kept until it is unloaded.
+fn assetsMake(at:u64) -> u64 {
+    let file=assetState().edit { s => s.files[at].clone() }
+    if file.id!=0 { return file.id }
+    let id:u64=0
+    if file.kind==1 {
+        let texture=Texture2D.new(2,2)
+        if texture.LoadImage(file.data.view_of()) {
+            id=texture.id
+            assetState().edit { s => s.textureNames.insert(id,file.name.clone()) }
+        }
+    } else if file.kind==2 {
+        let text=assetsText(file.data.view_of(),file.name)
+        id=text.id
+    } else if file.kind==3 { id=assetsPrefab(file.data.view_of(),file.name) }
+    else if file.kind==4 { id=assetsClip(file.data.view_of(),file.name) }
+    assetState().edit { s => s.files[at].id=id }
+    id
+}
+fn assetsAll<T:assetsResource>(path:str,below:bool) -> Vec<T> {
+    let none:T=assetsResource.assetsHandle(0,0)
+    let kind=assetsResource.assetsKind(none)
+    let key=assetsLower(path)
+    // LoadAll takes "sub/" as "sub".
+    if below && key.len>0 && key.byte(key.len-1)==47 { key=key[0..key.len-1].clone() }
+    let count=assetState().edit { s => s.files.len() }
+    let out:Vec<T> = []
+    for i:u64 in 0..count {
+        let file=assetState().edit { s => s.files[i].clone() }
+        if file.kind==0 || (kind!=0 && kind!=file.kind) { continue }
+        if file.key!=key && !(below && (key.len==0 || file.key.starts_with("$key/"))) { continue }
+        let id=assetsMake(i)
+        if id==0 { continue }
+        out.push(assetsResource.assetsHandle(assetsTag+i+1,id))
+        if !below { break }
+    }
+    out
+}
+// The build step takes the first of two forms with one name, so each form without a type comes first.
+pub fn Resources.Load__String(path:str) -> Object { Resources.Load<Object>(path) }
+pub fn Resources.Load<T:assetsResource>(path:str) -> T {
+    let found:Vec<T> = assetsAll(path,false)
+    found.try_remove(0) ?? assetsResource.assetsHandle(0,0)
+}
+pub fn Resources.LoadAll__String(path:str) -> Vec<Object> { assetsAll(path,true) }
+pub fn Resources.LoadAll<T:assetsResource>(path:str) -> Vec<T> { assetsAll(path,true) }
+
+// The files are in memory, so the asset is there at once. As in Unity, the request is done from the next frame.
+@derive(Copy) pub struct ResourceRequest { asset:Object=Object {}, priv frame:i32=0 }
+pub fn ResourceRequest.new() -> ResourceRequest { ResourceRequest {} }
+pub fn ResourceRequest.isDone(r:ResourceRequest) -> bool { Time.frameCount()>r.frame }
+pub fn ResourceRequest.progress(r:ResourceRequest) -> f32 { if r.isDone() { 1.0 } else { 0.0 } }
+pub fn Resources.LoadAsync__String(path:str) -> ResourceRequest { Resources.LoadAsync<Object>(path) }
+pub fn Resources.LoadAsync<T:assetsResource>(path:str) -> ResourceRequest {
+    let found:T=Resources.Load<T>(path)
+    ResourceRequest { asset:Object { id:assetsResource.assetsRow(found) }, frame:Time.frameCount() }
+}
+// `yield return request` waits one frame.
+pub fn assetsWait(r:ResourceRequest) -> YieldInstruction { YieldInstruction {} }
+
+// `asType<Texture2D>(asset)`, the C# `asset as Texture2D`.
+pub fn assetsAs<T:assetsResource>(asset:Object) -> T {
+    let none:T=assetsResource.assetsHandle(0,0)
+    if asset.id<assetsTag { return none }
+    let at=asset.id-assetsTag-1
+    let file=assetState().edit { s => s.files[at].clone() }
+    let kind=assetsResource.assetsKind(none)
+    if kind!=0 && kind!=file.kind { return assetsResource.assetsHandle(0,0) }
+    assetsResource.assetsHandle(asset.id,file.id)
+}
+
+// As Unity measures it, the next Load gives the same object again. This engine keeps the data of the asset too.
+pub fn Resources.UnloadAsset<T:assetsResource>(assetToUnload:T) {
+    let row=assetsResource.assetsRow(assetToUnload)
+    if row<assetsTag { return }
+    if (assetState().edit { s => s.files[row-assetsTag-1].kind==3 }) {
+        Debug.LogError("UnloadAsset may only be used on individual assets and can not be used on GameObject/Components or AssetBundles.")
+    }
+}
+// ponytail: this engine does not track references, so UnloadUnusedAssets and UnloadAsset
+// release nothing.
+pub fn Resources.UnloadUnusedAssets() -> AsyncOperation { observeUnload(SceneManagement.UnloadOperation { scene:SceneManagement.Scene {} }) }
+
+// The assets that are loaded now.
+pub fn Resources.FindObjectsOfTypeAll<T:assetsResource>() -> Vec<T> {
+    let none:T=assetsResource.assetsHandle(0,0)
+    let kind=assetsResource.assetsKind(none)
+    let count=assetState().edit { s => s.files.len() }
+    let out:Vec<T> = []
+    for i:u64 in 0..count {
+        let file=assetState().edit { s => s.files[i].clone() }
+        if file.id!=0 && (kind==0 || kind==file.kind) { out.push(assetsResource.assetsHandle(assetsTag+i+1,file.id)) }
+    }
+    out
+}
+
+pub fn Resources.EntityIdIsValid(entityId:u64) -> bool {
+    if entityId>=assetsTag { return entityId-assetsTag-1<assetState().edit { s => s.files.len() } }
+    alive(entityId)
+}
+pub fn Resources.EntityIdToObject(entityId:u64) -> Object { Object { id:if Resources.EntityIdIsValid(entityId) { entityId } else { 0u64 } } }
+pub fn Resources.EntityIdsToObjectList(entityIds:NativeArray<u64>,mut objects:Vec<Object>) {
+    objects.clear()
+    for i:i32 in 0..entityIds.Length() { objects.push(Resources.EntityIdToObject(entityIds.at(i))) }
+}
+pub fn Resources.EntityIdsToValidArray(entityIDs:NativeArray<u64>,mut validArray:NativeArray<bool>) {
+    for i:i32 in 0..entityIDs.Length() { validArray.setAt(i,Resources.EntityIdIsValid(entityIDs.at(i))) }
+}
+pub fn Resources.EntityIdsToValidArray__ReadOnlySpan_Span(entityIds:[u64],mut validArray:[bool]) {
+    for i:u64 in 0..entityIds.len() { validArray[i]=Resources.EntityIdIsValid(entityIds[i]) }
+}
+
+// The meshes of the primitives, by the names that Unity gives its built-in files.
+pub fn Resources.GetBuiltinResource<T:assetsBuiltin>(path:str) -> T { assetsBuiltin.assetsFind(path) }
+pub trait assetsBuiltin { fn assetsFind(path:str) -> Self }
+impl assetsBuiltin for Mesh {
+    fn assetsFind(path:str) -> Mesh {
+        if path=="Cube.fbx" { return primitiveMesh(.Cube) }
+        if path=="New-Sphere.fbx" { return primitiveMesh(.Sphere) }
+        if path=="New-Capsule.fbx" { return primitiveMesh(.Capsule) }
+        if path=="New-Cylinder.fbx" { return primitiveMesh(.Cylinder) }
+        if path=="New-Plane.fbx" { return primitiveMesh(.Plane) }
+        if path=="Quad.fbx" { return primitiveMesh(.Quad) }
+        Debug.LogError("The resource $path could not be loaded from the resource file!")
+        Mesh.none()
+    }
+}
+
+fn assetsTextureName(t:u64) -> str { assetState().edit { s => s.textureNames.get_cloned(t) ?? "" } }
+pub fn Texture2D.name(t:Texture2D) -> str { assetsTextureName(t.id) }
+pub fn Texture2D.setName(t:Texture2D,value:str) { assetState().edit { s => s.textureNames.insert(t.id,value.clone()) } }
+pub fn Texture.name(t:Texture) -> str { assetsTextureName(t.id) }
+pub fn Texture.setName(t:Texture,value:str) { assetState().edit { s => s.textureNames.insert(t.id,value.clone()) } }
+fn assetsObjectName(row:u64) -> str { assetState().edit { s => s.files[row-assetsTag-1].name.clone() } }
+pub fn TextAsset.op_Equality(x:TextAsset,y:TextAsset) -> bool { x.id==y.id }
+pub fn TextAsset.op_Inequality(x:TextAsset,y:TextAsset) -> bool { x.id!=y.id }
+pub fn TextAsset.GetEntityId(x:TextAsset) -> u64 { assetsRowOf(2,x.id) }
+pub fn Texture2D.GetEntityId(x:Texture2D) -> u64 { assetsRowOf(1,x.id) }
+pub fn Texture.GetEntityId(x:Texture) -> u64 { assetsRowOf(1,x.id) }
+pub fn AudioClip.GetEntityId(x:AudioClip) -> u64 { assetsRowOf(4,x.id) }
+
+// Resources.FindObjectsOfTypeAll<GameObject>() also gives the GameObjects of the scene, inactive ones too.
+pub fn assetsGameObjects() -> Vec<GameObject> {
+    let out:Vec<GameObject> = []
+    for t in Object.FindObjectsByType(1,FindObjectsInactive.Include) { out.push((Component { id:t.id }).gameObject()) }
+    out
+}
+// A host that reads no files, as a test in Node, gives each one itself.
+pub fn assetsArrive(url:str,data:Vec<u8>) {
+    assetsArrivedName(url,0,0)
+    assetsArrived(data)
+}

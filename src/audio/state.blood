@@ -25,6 +25,8 @@ struct ClipRow {
     channels:u64 = 1
     frequency:i32 = 48000
     stream:bool = false
+    // A clip of a file (PRD-015). Its length is not cut to whole milliseconds.
+    imported:bool = false
     reader:Option<fn(mut [f32])> = .None
     setPosition:Option<fn(i32)> = .None
     filled:bool = false

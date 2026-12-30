@@ -10,7 +10,8 @@ mkdir -p dist/assets
 "$root/tools/workspace" "$work" "$1"
 "$root/tools/lower/build" "$work" game web.root --release --emit cdylib --target wasm32-unknown-unknown -o app.wasm
 host=$root/.tools/threeblood/host/web
-cp "$work/app.wasm" "$host"/gpu/*.* "$host/input.js" dist/
+cp "$work/app.wasm" "$host"/gpu/*.* "$host/input.js" "$root/tools/web/prefs.js" dist/
+node "$root/tools/web/hook.mjs" dist/app.js
 # Composite untouched pixels outside camera viewports over black, as on the native player.
 sed -i 's/canvas { display: block;/canvas { background: black; display: block;/' dist/index.html
 cp "$root/tools/web/keys.js" dist/ && sed -i 's|<script type="module"|<script src="./keys.js"></script>&|' dist/index.html

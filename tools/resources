@@ -1,0 +1,11 @@
+#!/bin/sh
+# tools/resources <app dir> <work dir>   Writes the files of assets/Resources into the engine of a build.
+set -eu
+[ -d "$1/assets/Resources" ] || exit 0
+list=$(cd "$1/assets/Resources" && find . -type f ! -name '*.meta' | sed 's|^\./||' | LC_ALL=C sort -f)
+# The ThreeBlood loader takes these characters only.
+if printf '%s\n' "$list" | LC_ALL=C grep -v '^[A-Za-z0-9._/-]*$' >&2; then
+    echo "assets/Resources: rename these files. A name takes letters, digits, '.', '_' and '-' only." >&2
+    exit 1
+fi
+printf 'namespace UnityEngine\n\nfn assetsResourceList() -> str { "%s" }\n' "$(printf '%s' "$list" | tr '\n' '|')" > "$2/src/assets/list.blood"

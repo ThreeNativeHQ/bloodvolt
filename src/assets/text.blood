@@ -1,0 +1,42 @@
+// TextAsset: the bytes of a text file. They stay at one address, so GetData gives a view without a copy.
+namespace UnityEngine
+
+@derive(Copy) pub struct TextAsset { id:u64=0 }
+struct TextRow { at:u64=0, len:u64=0, name:str="" }
+
+fn assetsText(data:[u8],name:str) -> TextAsset {
+    let n=data.len()
+    let at=std.web.cells<u8>(n+1)
+    for i:u64 in 0..n { std.web.store<u8>(at+i,data[i]) }
+    assetState().edit { s => s.texts.push(TextRow { at,len:n,name:name.clone() }); TextAsset { id:s.texts.len() } }
+}
+fn assetsTextRow(t:TextAsset) -> TextRow {
+    assetState().edit { s => if t.id==0 || t.id>s.texts.len() { std.web.stale() }; s.texts[t.id-1].clone() }
+}
+pub fn TextAsset.new(text:str="") -> TextAsset {
+    let data:Vec<u8> = []
+    for i:u64 in 0..text.len { data.push(text.byte(i)) }
+    assetsText(data.view_of(),"")
+}
+pub fn TextAsset.new__ReadOnlySpan(bytes:[u8]) -> TextAsset { assetsText(bytes,"") }
+pub fn TextAsset.bytes(t:TextAsset) -> Vec<u8> {
+    let row=assetsTextRow(t)
+    let data:Vec<u8> = []
+    for i:u64 in 0..row.len { data.push(std.web.load<u8>(row.at+i)) }
+    data
+}
+// The bytes as UTF-8. Unity keeps a byte order mark as the first character.
+pub fn TextAsset.text(t:TextAsset) -> str {
+    let data=t.bytes()
+    std.text.from_utf8_lossy(data.view_of())
+}
+pub fn TextAsset.ToString(t:TextAsset) -> str { t.text() }
+pub fn TextAsset.dataSize(t:TextAsset) -> i64 { assetsTextRow(t).len.to_i64() }
+pub fn TextAsset.GetData<T>(t:TextAsset) -> NativeArray<T> {
+    let row=assetsTextRow(t)
+    // Unity throws an ArgumentException for a size that is not a multiple of the type size.
+    assert row.len%std.mem.size_of<T>()==0
+    NativeArray { ptr:row.at, len:row.len/std.mem.size_of<T>() }
+}
+pub fn TextAsset.name(t:TextAsset) -> str { assetsTextRow(t).name.clone() }
+pub fn TextAsset.setName(t:TextAsset,value:str) { let _=assetsTextRow(t); assetState().edit { s => s.texts[t.id-1].name=value.clone() } }

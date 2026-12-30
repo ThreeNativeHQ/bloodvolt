@@ -1,0 +1,90 @@
+// A glTF character of Resources as a prefab (AC-3).
+namespace assetcase
+
+fn part(g:GameObject,name:str) -> Transform { g.transform.Find(name) }
+fn triple(v:Vector3) -> str { list([f(v.x),f(v.y),f(v.z)]) }
+
+@export("prefab") pub fn prefab() -> u64 {
+    let out:Vec<str> = []
+    let hero=Resources.Load<GameObject>("models/hero")
+    put(mut out,"loaded",[b(hero!=null),q(hero.name),b(hero.activeSelf),b(Resources.Load<GameObject>("models/hero")==hero)])
+    let clones:Vec<GameObject> = []
+    for i:u64 in 0..100 { clones.push(Object.Instantiate(hero)) }
+    let meshes:Vec<Mesh> = []
+    let materials:Vec<Material> = []
+    let renderers:i32=0
+    let active=true
+    for clone in clones {
+        active=active && clone.activeSelf && clone.activeInHierarchy
+        for filter in clone.GetComponentsInChildren<MeshFilter>() {
+            let seen=false
+            for mesh in meshes { if mesh==filter.sharedMesh { seen=true } }
+            if !seen { meshes.push(filter.sharedMesh) }
+        }
+        for renderer in clone.GetComponentsInChildren<MeshRenderer>() {
+            renderers+=1
+            let seen=false
+            for material in materials { if material==renderer.sharedMaterial { seen=true } }
+            if !seen { materials.push(renderer.sharedMaterial) }
+        }
+    }
+    put(mut out,"shared",[n(renderers),n(meshes.len().to_i32()),n(materials.len().to_i32()),b(active),q(clones[99].name),b(hero.activeSelf)])
+    let clone=clones[0]
+    let body=part(clone,"Body")
+    put(mut out,"body",[triple(body.localPosition),n(body.childCount)])
+    put(mut out,"arms",[triple(part(clone,"Body/ArmL").localPosition),triple(part(clone,"Body/ArmR").localPosition),triple(part(clone,"Body/ArmL").localScale)])
+    let head=part(clone,"Body/Head")
+    put(mut out,"head",[triple(head.localPosition),triple(head.localRotation.eulerAngles),triple(head.position)])
+    let mesh=head.GetComponent<MeshFilter>().sharedMesh
+    put(mut out,"mesh",[n(mesh.vertexCount),n(mesh.triangles.len().to_i32()),triple(mesh.bounds.size)])
+    // The corners of a front face turn clockwise as seen against its normal, as in Unity.
+    let corners=mesh.triangles
+    let vertices=mesh.vertices
+    let normals=mesh.normals
+    let outward=true
+    for i:i32 in 0..12 {
+        let c=(i*3).to_u64()
+        let a=vertices[corners[c].to_u64()]
+        let normal=Vector3.Cross(vertices[corners[c+1].to_u64()]-a,vertices[corners[c+2].to_u64()]-a)
+        outward=outward && Vector3.Dot(normal,normals[corners[c].to_u64()])>0.0
+    }
+    put(mut out,"winding",[b(outward)])
+    // A rigged model of glTF: ImportRig makes its Animator and SkinnedMeshRenderers.
+    let rig=Resources.Load<GameObject>("models/mannequin")
+    let a=Object.Instantiate(rig,Vector3.new(1.0,0.0,0.0),Quaternion.identity)
+    let c=Object.Instantiate(rig)
+    let skins=a.GetComponentsInChildren<SkinnedMeshRenderer>()
+    let others=c.GetComponentsInChildren<SkinnedMeshRenderer>()
+    // 100 clones have the meshes and the materials of the prefab.
+    let original=rig.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+    let same=original.len()==skins.len()
+    for i:u64 in 0..100 {
+        let parts=Object.Instantiate(rig).GetComponentsInChildren<SkinnedMeshRenderer>()
+        same=same && parts.len()==original.len()
+        for k:u64 in 0..parts.len() { same=same && parts[k].sharedMesh==original[k].sharedMesh && parts[k].sharedMaterial==original[k].sharedMaterial }
+    }
+    put(mut out,"rig",[b(rig.activeSelf),b(a.activeInHierarchy),q(a.name),b(a.GetComponent<Animator>()!=null),b(skins.len()>0),b(same)])
+    put(mut out,"rig.place",[triple(a.transform.position),triple(a.transform.eulerAngles),triple(c.transform.eulerAngles)])
+    // Each clone has a skeleton and a clock of its own.
+    let bones=skins[0].bones
+    let still=others[0].bones
+    a.GetComponent<Animator>().Play("Walk_Loop",0,0.0)
+    c.GetComponent<Animator>().Play("Walk_Loop",0,0.5)
+    UnityEngine.scriptFrame(0.016f32)
+    let moved=false
+    for i:u64 in 0..bones.len() { moved=moved || Quaternion.Angle(bones[i].localRotation,still[i].localRotation)>5.0 }
+    put(mut out,"rig.pose",[b(bones.len()==still.len()),b(bones[0]!=still[0]),b(moved)])
+    object(out)
+}
+
+// Two frames of a player with a rig clone beside a texture of Resources. Node has no card: flush only writes commands.
+@export("drawn") pub fn drawn() -> u32 {
+    let player=UnityEngine.Player.new(640.0,360.0)
+    Object.Instantiate(Resources.Load<GameObject>("models/mannequin"))
+    let _=Resources.Load<Texture2D>("dot")
+    player.frame(16.0)
+    player.frame(32.0)
+    let commands:Vec<u32> = []
+    for i:u64 in 0..16 { commands.push(0) }
+    player.flush(mut commands.view_of_mut())
+}

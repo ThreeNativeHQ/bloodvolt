@@ -1,0 +1,10 @@
+// The PlayerPrefs file of Linux. As tools/codecs/codecs.blood, this goes into the build's copy of std, so that
+// PlayerPrefs keeps the signatures of Unity.
+namespace std.prefs
+
+pub extern service File {
+    fn read(product:[u8],mut out:[u8]) -> u64 = "prefs_read";
+    fn write(product:[u8],data:[u8]) = "prefs_write";
+}
+pub fn read(product:[u8],mut out:[u8]) -> u64 { provide { std.Unsafe } { provide { File } { File.read(product,mut out) } } }
+pub fn write(product:[u8],data:[u8]) { provide { std.Unsafe } { provide { File } { File.write(product,data) } } }

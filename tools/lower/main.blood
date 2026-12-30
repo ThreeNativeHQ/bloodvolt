@@ -38,6 +38,7 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
             if row[2] != "1" { next += 1 }
         }
     }
+    for (_, src) in files { if src.contains("JsonUtility") { table.json = true } }
     for t in trees { table.learnNames(t) }
     for i: u64 in 0..trees.len() { table.learn(trees[i], i < first) }
     for script in table.scripts {
@@ -151,6 +152,7 @@ priv fn lowerFile(mut w: Work, t: blood.Surface, end: u64) -> Vec<Piece> {
     std.slice.sort_by(mut parts, { (a: Splice, b: Splice) -> Ordering => if a.lo < b.lo { Ordering.Less } else if a.lo > b.lo { Ordering.Greater } else { Ordering.Equal } })
     let out = build(0, end, parts)
     append(mut out,local)
+    for item in t.items { out.push(text(w.table.jsonSource(t,item,itemNs(t,item)))) }
     for item in t.items {
         let ns = itemNs(t, item)
         if item.kind is .Struct { .. } {

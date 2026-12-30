@@ -1,0 +1,206 @@
+// The reader of JsonUtility. It takes the same texts as Unity: NaN and Infinity are numbers, the first of two equal
+// keys wins, and a value converts to the type of its field.
+namespace UnityEngine
+
+// kind: 0 null, 1 bool, 2 number, 3 string, 4 array, 5 object. Node 0 is "not there".
+struct assetsJsonNode { kind:u8=0, key:str="", text:str="", first:u64=0, next:u64=0 }
+pub struct assetsJsonDoc { priv nodes:Vec<assetsJsonNode> = [], priv at:u64=0, priv bad:bool=false }
+
+fn assetsJsonSpace(text:str,mut doc:assetsJsonDoc) {
+    while doc.at<text.len {
+        let c=text.byte(doc.at)
+        if c!=32 && c!=9 && c!=10 && c!=13 { break }
+        doc.at+=1
+    }
+}
+fn assetsJsonTake(text:str,mut doc:assetsJsonDoc,c:u8) -> bool {
+    assetsJsonSpace(text,mut doc)
+    if doc.at<text.len && text.byte(doc.at)==c { doc.at+=1; return true }
+    false
+}
+fn assetsJsonHex(text:str,mut doc:assetsJsonDoc) -> u32 {
+    let v:u32=0
+    for i:u64 in 0..4 {
+        if doc.at>=text.len { doc.bad=true; return 0 }
+        let c=text.byte(doc.at)
+        doc.at+=1
+        v=v*16+if c>=48 && c<=57 { (c-48).to_u32() } else if c>=65 && c<=70 { (c-55).to_u32() } else if c>=97 && c<=102 { (c-87).to_u32() } else { doc.bad=true; 0u32 }
+    }
+    v
+}
+// The text of a string, after its first quote.
+fn assetsJsonQuoted(text:str,mut doc:assetsJsonDoc) -> str {
+    let out=std.bytes.Bytes.new()
+    while doc.at<text.len {
+        let c=text.byte(doc.at)
+        doc.at+=1
+        if c==34 { return std.text.from_utf8_lossy(out.view_of()) }
+        if c<32 { break }
+        if c!=92 { out.push_byte(c); continue }
+        if doc.at>=text.len { break }
+        let e=text.byte(doc.at)
+        doc.at+=1
+        if e==34 || e==92 || e==47 { out.push_byte(e) }
+        else if e==110 { out.push_byte(10) }
+        else if e==116 { out.push_byte(9) }
+        else if e==114 { out.push_byte(13) }
+        else if e==98 { out.push_byte(8) }
+        else if e==102 { out.push_byte(12) }
+        else if e==117 {
+            let v=assetsJsonHex(text,mut doc)
+            if v>=0xd800 && v<0xdc00 {
+                if !(assetsJsonTake(text,mut doc,92) && assetsJsonTake(text,mut doc,117)) { break }
+                let low=assetsJsonHex(text,mut doc)
+                if low<0xdc00 || low>0xdfff { break }
+                out.push_str(std.text.from_scalar(0x10000+(v-0xd800)*1024+(low-0xdc00)))
+            } else if v>=0xdc00 && v<0xe000 { break }
+            else { out.push_str(std.text.from_scalar(v)) }
+        } else { break }
+    }
+    doc.bad=true
+    ""
+}
+fn assetsJsonWord(text:str,mut doc:assetsJsonDoc,word:str) -> bool {
+    if doc.at+word.len>text.len { return false }
+    for i:u64 in 0..word.len { if text.byte(doc.at+i)!=word.byte(i) { return false } }
+    doc.at+=word.len
+    true
+}
+fn assetsJsonDigits(text:str,mut doc:assetsJsonDoc) -> u64 {
+    let n:u64=0
+    while doc.at<text.len && text.byte(doc.at)>=48 && text.byte(doc.at)<=57 { doc.at+=1; n+=1 }
+    n
+}
+// A number as RapidJSON reads it, with NaN and Infinity.
+fn assetsJsonNumeral(text:str,mut doc:assetsJsonDoc) {
+    let _=assetsJsonWord(text,mut doc,"-")
+    if assetsJsonWord(text,mut doc,"NaN") || assetsJsonWord(text,mut doc,"Infinity") || assetsJsonWord(text,mut doc,"Inf") { return }
+    let start=doc.at
+    let n=assetsJsonDigits(text,mut doc)
+    if n==0 || (n>1 && text.byte(start)==48) { doc.bad=true; return }
+    if assetsJsonWord(text,mut doc,".") && assetsJsonDigits(text,mut doc)==0 { doc.bad=true; return }
+    if assetsJsonWord(text,mut doc,"e") || assetsJsonWord(text,mut doc,"E") {
+        let _=assetsJsonWord(text,mut doc,"+") || assetsJsonWord(text,mut doc,"-")
+        if assetsJsonDigits(text,mut doc)==0 { doc.bad=true }
+    }
+}
+fn assetsJsonValue(text:str,mut doc:assetsJsonDoc,key:str,depth:u64) -> u64 {
+    assetsJsonSpace(text,mut doc)
+    let id=doc.nodes.len()
+    doc.nodes.push(assetsJsonNode { key:key.clone() })
+    // A text from outside must not use up the stack.
+    if doc.at>=text.len || depth>256 { doc.bad=true; return id }
+    let c=text.byte(doc.at)
+    if c==123 || c==91 {
+        doc.at+=1
+        let object=c==123
+        let close:u8=if object { 125 } else { 93 }
+        doc.nodes[id].kind=if object { 5u8 } else { 4u8 }
+        if assetsJsonTake(text,mut doc,close) { return id }
+        let last:u64=0
+        while !doc.bad {
+            let name=""
+            if object {
+                if !assetsJsonTake(text,mut doc,34) { doc.bad=true; break }
+                name=assetsJsonQuoted(text,mut doc)
+                if !assetsJsonTake(text,mut doc,58) { doc.bad=true; break }
+            }
+            let child=assetsJsonValue(text,mut doc,name,depth+1)
+            if last==0 { doc.nodes[id].first=child } else { doc.nodes[last].next=child }
+            last=child
+            if assetsJsonTake(text,mut doc,close) { break }
+            if !assetsJsonTake(text,mut doc,44) { doc.bad=true }
+        }
+        return id
+    }
+    if c==34 {
+        doc.at+=1
+        let value=assetsJsonQuoted(text,mut doc)
+        doc.nodes[id].kind=3
+        doc.nodes[id].text=value.clone()
+        return id
+    }
+    if assetsJsonWord(text,mut doc,"null") { return id }
+    let start=doc.at
+    if assetsJsonWord(text,mut doc,"true") || assetsJsonWord(text,mut doc,"false") { doc.nodes[id].kind=1 }
+    else { assetsJsonNumeral(text,mut doc); doc.nodes[id].kind=2 }
+    let raw=text[start..doc.at].clone()
+    doc.nodes[id].text=raw.clone()
+    id
+}
+// Node 1 is the root object. Unity throws an ArgumentException for any other text: this engine logs it, and the
+// object keeps its values.
+pub fn assetsJsonParse(text:str) -> assetsJsonDoc {
+    let doc=assetsJsonDoc {}
+    doc.nodes.push(assetsJsonNode {})
+    assetsJsonSpace(text,mut doc)
+    if doc.at==text.len { return assetsJsonDoc {} }
+    let root=assetsJsonValue(text,mut doc,"",0)
+    assetsJsonSpace(text,mut doc)
+    if doc.bad || doc.at!=text.len || doc.nodes[root].kind!=5 {
+        Debug.LogError("ArgumentException: JSON parse error.")
+        return assetsJsonDoc {}
+    }
+    doc
+}
+pub fn assetsJsonRoot(doc:assetsJsonDoc) -> u64 { if doc.nodes.len()>1 { 1 } else { 0 } }
+pub fn assetsJsonKind(doc:assetsJsonDoc,at:u64) -> u8 { doc.nodes[at].kind }
+pub fn assetsJsonMember(doc:assetsJsonDoc,at:u64,name:str) -> u64 {
+    let c=doc.nodes[at].first
+    while c!=0 {
+        if doc.nodes[c].key==name { return c }
+        c=doc.nodes[c].next
+    }
+    0
+}
+pub fn assetsJsonFirst(doc:assetsJsonDoc,at:u64) -> u64 { doc.nodes[at].first }
+pub fn assetsJsonAfter(doc:assetsJsonDoc,at:u64) -> u64 { doc.nodes[at].next }
+// The number at the start of a string, as C reads it.
+fn assetsJsonLeading(value:str) -> str {
+    let doc=assetsJsonDoc {}
+    assetsJsonSpace(value,mut doc)
+    let start=doc.at
+    let _=assetsJsonWord(value,mut doc,"-") || assetsJsonWord(value,mut doc,"+")
+    if assetsJsonDigits(value,mut doc)==0 { return "0" }
+    value[start..doc.at].clone()
+}
+fn assetsJsonDouble(raw:str) -> f64 {
+    if raw=="NaN" || raw=="-NaN" { return 0.0/0.0 }
+    if raw.starts_with("Inf") { return 1.0/0.0 }
+    if raw.starts_with("-Inf") { return -1.0/0.0 }
+    std.num.parse_f64(raw) ?? 0.0
+}
+// A whole number keeps all its digits. A value out of the range of the field wraps, as in Unity.
+pub fn assetsJsonI64(doc:assetsJsonDoc,at:u64) -> i64 {
+    let kind=doc.nodes[at].kind
+    // Unity gives 0 for true.
+    if kind!=2 && kind!=3 { return 0 }
+    let raw=if kind==3 { assetsJsonLeading(doc.nodes[at].text) } else { doc.nodes[at].text.clone() }
+    let negative=raw.starts_with("-")
+    let v:u64=0
+    for i:u64 in 0..raw.len {
+        let c=raw.byte(i)
+        if i==0 && (negative || c==43) { continue }
+        if c<48 || c>57 || v>1844674407370955160 { return assetsJsonDouble(raw).to_i64() }
+        v=v*10+(c-48).to_u64()
+    }
+    // A u64 field takes the upper half through the wrap of the conversion.
+    if negative { 0u64.wrapping_sub(v).to_i64() } else { v.to_i64() }
+}
+pub fn assetsJsonF64(doc:assetsJsonDoc,at:u64) -> f64 {
+    let kind=doc.nodes[at].kind
+    if kind==2 { return assetsJsonDouble(doc.nodes[at].text) }
+    if kind==3 { return assetsJsonDouble(assetsJsonLeading(doc.nodes[at].text)) }
+    0.0
+}
+pub fn assetsJsonFlag(doc:assetsJsonDoc,at:u64) -> bool {
+    let kind=doc.nodes[at].kind
+    if kind==1 || kind==3 { return doc.nodes[at].text=="true" }
+    if kind==2 { return assetsJsonF64(doc,at)!=0.0 }
+    false
+}
+pub fn assetsJsonStr(doc:assetsJsonDoc,at:u64) -> str {
+    let kind=doc.nodes[at].kind
+    if kind==0 || kind>3 { return "" }
+    doc.nodes[at].text.clone()
+}

@@ -1,0 +1,47 @@
+// Writes the values as JSON with the keys of the golden file that Unity wrote.
+namespace assetcase
+
+pub fn root() {}
+
+// The address of a text for Node: the length and the bytes.
+fn packed(text:str) -> u64 {
+    let base=std.web.cells<u8>(text.len+4)
+    std.web.store<u32>(base,text.len.to_u32())
+    for i:u64 in 0..text.len { std.web.store<u8>(base+4+i,text.byte(i)) }
+    base
+}
+fn object(out:Vec<str>) -> u64 {
+    let text="{"
+    for i:u64 in 0..out.len() { let part=out[i].clone(); text="$text${if i==0 { "" } else { "," }}$part" }
+    text="$text}"
+    packed(text)
+}
+fn list(values:[str]) -> str {
+    let text="["
+    for i:u64 in 0..values.len() { let v=values[i].clone(); text="$text${if i==0 { "" } else { "," }}$v" }
+    "$text]"
+}
+// A single value stays bare, as Oracle.Write does.
+fn put(mut out:Vec<str>,key:str,values:[str]) {
+    let value=if values.len()==1 { values[0].clone() } else { list(values) }
+    out.push("\"$key\":$value")
+}
+// A text as the Oracle writes it.
+fn q(v:str) -> str {
+    let hex="0123456789abcdef"
+    let bytes=std.bytes.Bytes.new()
+    bytes.push_byte(34)
+    for i:u64 in 0..v.len {
+        let c=v.byte(i)
+        if c<32 || c==34 || c==92 {
+            bytes.push_str("\\u00")
+            bytes.push_byte(hex.byte((c>>4).to_u64()))
+            bytes.push_byte(hex.byte((c&15).to_u64()))
+        } else { bytes.push_byte(c) }
+    }
+    bytes.push_byte(34)
+    bytes.to_str() ?? ""
+}
+fn n(v:i32) -> str { "$v" }
+fn f(v:f32) -> str { "$v" }
+fn b(v:bool) -> str { if v { "true" } else { "false" } }

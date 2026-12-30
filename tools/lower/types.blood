@@ -20,6 +20,8 @@ struct Table {
     values: Map<str, str> = Map.new()
     items: Map<str, str> = Map.new()
     listeners: Map<str, bool> = Map.new()
+    json: bool = false
+    jsonTypes: Map<str, bool> = Map.new()
 }
 const LISTENER: str = "fn(three.Event)->()"
 
@@ -160,6 +162,7 @@ fn Table.learn(mut d: Table, t: blood.Surface, engine: bool) {
         if engine && item.private_item { continue }
         let ns = itemNs(t, item)
         let full = fullName(d, ns, item.name)
+        if d.json && !engine && jsonCandidate(item) { d.jsonTypes.insert(full.clone(), true) }
         match item.kind {
             .Struct { fields } => {
                 let shape = Shape { fields: Vec.new() }
@@ -196,6 +199,19 @@ fn Table.learn(mut d: Table, t: blood.Surface, engine: bool) {
             }
             _ => {}
         }
+    }
+}
+// A struct or an enum without type parameters. A variant with values has no number.
+fn jsonCandidate(item: blood.SurfaceItem) -> bool {
+    if item.generics.len() != 0 { return false }
+    match item.kind {
+        .Struct { .. } => true
+        .Enum { variants } => {
+            if variants.len() == 0 { return false }
+            for v in variants { if v.fields.len() != 0 { return false } }
+            true
+        }
+        _ => false
     }
 }
 fn Table.signature(d: Table, t: blood.Surface, item: blood.SurfaceItem, ns: str) -> Fun {
