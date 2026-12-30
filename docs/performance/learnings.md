@@ -247,3 +247,39 @@ on the threads of the crowd (`nav_rigs`). The browser build has one thread and t
 - Small laptop (2 cores, 4 threads): no gain. Script and frame p50 stayed at 0.74 to 0.80 ms in the quiet runs,
   and that machine gave two levels (0.76 and 1.5 ms) for both builds.
 - Unmeasured: the wall time on the desktop, which decides this case.
+
+## Sample game CPU profile, 2026-12-30 (ua026d)
+
+The unofficial 0.345 ms vs 0.522 ms p50 in the brief misses 2× (1.51×). NIGHT rules out a new Unity round. These are CPU counters only. The native player uses `game_app` at 1920×1080, 4× MSAA, default sky, muted audio and no input. VeryHigh selects 4096 for the atlas. `lightUpdate` halves the side for four directional cascades, so each is 2048². No quality change.
+
+Ryzen 9 5900X, RTX 2080 Vulkan, Blood 304e45c1 release with symbols, ThreeBlood 902587f. Same debug-column workaround as above. The desktop queue held the card gate and ran at idle priority on 6–11,18–23. At load 5.69/5.15/3.71, `perf record -D 3100 -e cycles:u -c 480000` gave 33,605 samples. The largest named Blood functions were `write_uniforms` (1.74%) and `ownBinding` (1.21%). The driver has no usable function names.
+
+For the split, a local forwarding library enabled perf via its control FIFO at frame 500 and disabled it at 4500. Load 5.51/5.66/4.16, `perf record --user-callchains --call-graph dwarf,4096 -e cycles:u -c 800000`, 5,809 samples. Count each sample once by subsystem on its visible stack, falling back to its instruction pointer. Truncated stacks leave some work in general draw, driver and library rows. Percentages measure CPU cycles, excluding blocked time and GPU work.
+
+| Rank | Work | % |
+|---:|---|---:|
+| 1 | NVIDIA driver, unresolved | 27.96 |
+| 2 | Blood draw preparation and encoding | 22.38 |
+| 3 | Host command encoding and remaining wgpu work | 15.01 |
+| 4 | Navigation | 7.39 |
+| 5 | Other native host | 5.35 |
+| 6 | Unattributed libc | 5.30 |
+| 7 | Shadows including cascade setup | 4.08 |
+| 8 | Physics | 3.55 |
+| 9 | Scripts and loop | 1.76 |
+| 10 | Animation | 1.36 |
+
+Transforms 1.14%, buffer and texture writes 0.72%, input and host records 0.65%, submit 0.46%, acquire and present 0.45%, sky 0.41%, audio 0.38%, particles and trails 0.02% (one sample). Other app and unknown 1.63%. Shared shader and driver work cannot be divided by draw from these samples. Only 19 leaf samples named Box3D, with no clear worker wait hotspot. The three wardens fit in Detour's serial block of eight. Leave scheduling alone.
+
+**Kept for the windowed game** on [ThreeBlood frame-game](https://github.com/ThreeNativeHQ/threeblood/commit/bef4bbf96591afe91e191e44a106bc9ee37e2557), pending integration. Within a uniform value only mat3 needs padding. Compute its column offset with a constant divisor and copy other values in order. Four variable divides in the compiled writer became zero. No change to array stride. This checkout still uses the released dependency.
+
+After updating to 0e868ee, rebuilt both players and alternated them with seed 42. Each row covers 4,000 frames of the uncapped window with the same FIFO boundaries as the profile. `perf stat -e instructions:u,cycles:u` includes the host and workers. Both window medians fell, instructions by 2.54% and cycles by 0.72%. The cycle difference is small on a shared desktop.
+
+| Build | Load | Instructions M | Cycles M |
+|---|---|---:|---:|
+| Original | 6.23/5.35/4.61 | 6236.21 | 4586.20 |
+| Packed | 5.66/5.26/4.59 | 6077.84 | 4558.56 |
+| Original | 5.37/5.21/4.57 | 6232.77 | 4580.98 |
+| Packed | 4.85/5.10/4.54 | 6074.72 | 4542.34 |
+
+The window reports an initial 1280×720 attachment vs 1920×1080 resolve mismatch on both builds before counting. Both settle at 1920×1080 with zero losses. One earlier original player crashed before frame 500. Exclude that incomplete round. For offscreen checks a local start wrapper supplied 1920×1080 directly. PNG bytes matched at frames 5, 90 and 240 at 60 Hz and 4501 at 1 ms per step. Capture alone showed no consistent gain (three runs each at load5 5.35–5.47, median instructions 11284.04 → 11291.71 M, cycles 8207.90 → 8228.01 M). Keep the claim limited to the window. No Unity comparison or GPU speed claim.

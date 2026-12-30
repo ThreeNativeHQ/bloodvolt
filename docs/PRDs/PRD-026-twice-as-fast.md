@@ -45,11 +45,13 @@ The stress numbers of ThreeBlood and Godot come from its [official round](https:
 - [ ] AC-4 [local] Drawn cases on Linux (cubes, characters, particles): at most half the main thread time of the faster rival, and not more GPU time. — proof: `tools/speed-gate --round drawn` — Evidence: open. First quiet round, p50 main thread: `cubes` 0.45× (valid: Unity 2.57 ms, Godot 0.65 ms, this engine 1.43 ms), `characters` 1.20× (not valid: Unity 5.0% and Godot 6.2% apart). `particles` stopped on a Unity count of 99,999 before the gate allowed 10 short. All three draw with 4x MSAA now, and the particle materials are opaque in all three engines.
 - [ ] AC-5 [local] The stress scene through the Unity API has at least twice the frames per second of the faster rival at 1280×720, with a lower p95 frame time. — proof: `tools/speed-gate --round stress` — Evidence: open, no round yet: the load was too high, then NIGHT. 4x MSAA and four 2048² cascades with the splits of Unity are checked in Chromium.
 - [ ] AC-6 [local] The browser build is at least as fast as the native build of the faster rival in every case. — proof: `tools/speed-gate --round web` — Evidence: open, no round yet (NIGHT). `tools/speed-gate --round web:<case>` runs one case per desk job.
-- [ ] AC-7 [local] The sample game of PRD-019 has at least twice the frames per second of its Unity twin. — proof: `tools/speed-gate --round game` — Evidence: open, waits for PRD-019.
+- [ ] AC-7 [local] The sample game of PRD-019 has at least twice the frames per second of its Unity twin. — proof: `tools/speed-gate --round game` — Evidence: open. The unofficial 1.51× misses 2×. NIGHT blocks a valid Unity round and PRD-019 AC-3. After 0e868ee the windowed game used 6234.49 → 6076.28 M instructions and 4583.59 → 4550.45 M cycles per 4,000 frames with the pending ThreeBlood change. Four 1080p captures matched byte for byte. [Profile and limits](../performance/learnings.md#sample-game-cpu-profile-2026-12-30-ua026d).
 
 A case that misses the factor after the campaign stays open with its numbers, its profile and the reason. No text of this project says "faster than Unity" or "faster than Godot" for a case without a valid run.
 
 ## Decisions
+
+- 2026-12-30, ua026d. Keep uniform packing on ThreeBlood `frame-game` (bef4bbf) for coordinator review. The window counters fell in both pairs. Capture counters were inconclusive. Keep the pin, scene, quality settings and speed gate unchanged.
 
 - 2026-12-29, ua026b. Use live counts from the player loop. Prewarm with five seconds of Simulate, then simulate each delta once and refill expired slots before drawing. Keep the 100000 limit exact. Use Unlit/Color until the particle shader is available. Report the alpha gap in the gate.
 - 2026-12-29, ua026b. Reuse the case RNG seeded at 4242 for the crowd. Collect 101 box colliders, sample both endpoints and reassign goals below one metre. The existing moving-agent tolerance stays unchanged.
