@@ -1,12 +1,12 @@
 # PRD-006 — Cameras, renderers, materials and drawing
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Priority:** P0 — Nothing is visible without it.
 **Complexity:** 9 (HIGH)
 **Owner:** João
 **Depends on:** PRD-003, PRD-005
-**Lane:** Astra 6.3 medium. Follow the [lane rules](../../ROADMAP.md#lane-rules).
-**Work list:** [every member, with its Unity parameters](../api/PRD-006.md)
+**Lane:** Astra 6.3 medium. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
+**Work list:** [every member, with its Unity parameters](../../api/PRD-006.md)
 
 ## Context
 
@@ -26,12 +26,24 @@ ThreeBlood has a fast renderer with retained draw records, instancing and node m
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 006`. Round 7 exits 1 with eight open budget and streaming members, no missing forms. See the decisions below.
+- [x] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 006`. Round 8 exited 0. Seven new comparisons and one measured GI exclusion closed the eight remaining members.
 - [x] AC-2 [local] Spheres with 5 × 5 metallic and smoothness values under one directional light match Unity on 99% of the pixels within 8 levels, browser and Linux. — proof: `node test/render.mjs`. Round 7 matched 99.55512% on both hosts. Round 6 at 0e868ee integration matched 99.55512% on both hosts. Round 4 repeated the chart at 99.55512% on each host. The 1280 × 720 chart matched 99.55512% of pixels on both hosts after integrating 24bc513.
 - [x] AC-3 [local] 20 scenes with cameras, viewports, layers, transparency order, property blocks and render modes match Unity on 99% of the pixels within 8 levels. — proof: `node test/render.mjs`. Round 7 passed 107 scenes on both hosts, minimum 99.0625% at scene 74 (Debian load 6.48/7.83/7.18). Round 6 passed 104 scenes on both hosts, minimum 99.07031% at scene 74 (Debian load 6.70/4.78/4.61). Round 4 repeated 25 scenes (0–20, 59, 63, 67, 77) on Debian at load 5.24/5.17/5.30. All 50 comparisons passed, minimum 99.31011%, scene 77 at 100%. All 59 scenes passed in Chromium and native Linux on Debian Intel graphics at load 13.07/11.42/10.68. The lowest score was 99.55512% across 118 comparisons.
-- [x] AC-4 [local] 10,000 cubes with one material, all moving, take at most half the CPU frame time of the Unity release player. — proof: `node test/render-speed.mjs`. — Evidence: Passes. 2026-12-30, desktop: `node test/render-speed.mjs` exits 0, with Unity at 2.867 ms median and 3.140 ms p95. In the round of three engines, three valid runs each, the main thread took 0.603 ms here and 2.385 ms in Unity ([table](../performance/README.md)).
+- [x] AC-4 [local] 10,000 cubes with one material, all moving, take at most half the CPU frame time of the Unity release player. — proof: `node test/render-speed.mjs`. — Evidence: Passes. 2026-12-30, desktop: `node test/render-speed.mjs` exits 0, with Unity at 2.867 ms median and 3.140 ms p95. In the round of three engines, three valid runs each, the main thread took 0.603 ms here and 2.385 ms in Unity ([table](../../performance/README.md)).
 
 ## Decisions
+
+### 006h quality budgets
+
+- The updated `node test/render/residency.mjs` passed on CachyOS, including the Resources import, exact memory deltas and uploaded image widths. On Debian, `SCENES=90,91,92,116,117 node test/render/picture.mjs` passed all ten comparisons at 100% within eight levels (load 6.99/5.77/4.03). The new pair shows the same checks resolved at full detail and averaged at level 4. The picture app uses an equivalent procedural chain and a zero budget to exhaust available space independently of the host’s other textures.
+
+- The first build of `node test/render/residency.mjs` rejected both texture memory getters. The Unity 6000.7 Vulkan play-mode oracle ran with a 1024² uncompressed RGBA image, a unit quad, a 1280 × 720 camera and discard enabled. At 1, 2, 3, 4, 8, 16 and 64 metres the desired and loaded levels were 0, 1, 1, 2, 3, 4 and 4. The measured streaming contribution to desired memory ranged from 5,592,384 to 21,824 bytes. Compare the difference from non-streaming memory because the Editor has its own assets.
+- Use the importer’s `streamingMipmaps: 1` in the Resources image sidecar. Keep the CPU chain and replace the ThreeBlood image and mip list only on a residency change. Approximate UV density with bounds, texture scale and projected size. Aggregate the finest request across cameras and renderers. Reduce the largest levels first under memory pressure. The 1 MiB probe kept desired level 0 while the loaded level changed from 4 to 2 with the reduction limit. Disabling streaming restored level 0.
+- Unity clamps zero renderers and zero file requests to one. The two-renderer test checks a scan split across frames and one promotion per frame. Resources preloads the source bytes, so this quota controls reads from memory into texture uploads. Disk concurrency and Unity’s asynchronous completion frames are unverified. The scan covers shared mesh materials and automatic cameras. Custom UV layouts, explicit streaming controllers, manual requests and absolute process memory remain unverified.
+- The Unity world collision probe counted 0, 4, 4, 8, 8 and 8 bounces for budgets 0, 1, 4, 5, 8 and 64. Charge approximate sweeps in groups of four across the frame. High quality and cached planes bypass the counter. `node test/particles/more.mjs dense` passed 216 values.
+- Skip `realtimeGICPUUsage` in the player without baked realtime GI. After the environment update and 20 frames, Unity reported zero lightmaps and convergence at both 25 and 100. Both Standard quad images had SHA-256 `5f17185d52bd4a16c05cccd652a5554ff5712483b5e3966963de2f35ba14af77`. This test says nothing about convergence time with baked data.
+
+### Earlier decisions
 
 - 2026-12-30 (ua006e). Restore cube 11 to normal shadow casting in the Unity and Blood apps. Unity produced identical pictures with the workaround removed and with a layer-zero-only light in scene 81. The shadow camera now uses the intersection of the camera and light masks. ThreeBlood inherits the camera mask for zero or one, so include a spare nonzero layer gathered during the existing renderer scan. If every nonzero layer has meshes, the pinned dependency needs an explicit mask override for that case.
 - The extra check at the projected shadow centre failed before the fix (red 38 versus Unity 129, Debian load 7.01/6.16/6.58). The whole-frame threshold alone can miss one small shadow. Both scenes then passed the lit and shadowed wall samples and matched 99.50445% on Chromium and native Linux (load 9.28/7.02/6.72). Scene 78 used eight draws.
@@ -71,24 +83,24 @@ ThreeBlood has a fast renderer with retained draw records, instancing and node m
 
 #### Phase 1: Camera, renderer, unlit
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** `Camera`, `MeshRenderer`, `Material`, unlit shaders and automatic instances.
 
-- [x] Camera and unlit pictures equal Unity within AC-3 tolerance on both hosts. AC-4 timing remains open.
+- [x] Camera and unlit pictures equal Unity within AC-3 tolerance on both hosts. See AC-4 for the completed timing comparison.
 
 #### Phase 2: Standard shader
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** The lit look with maps and modes.
 
 - [x] The sphere chart equals Unity — covers AC-2. The chart passed on both hosts.
 
 #### Phase 3: Graphics, GL, compute, quality
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** The rest of the work list.
 
-- [ ] The work list is complete — covers AC-1. Round 4 checked skinWeights and ClearWithSkybox. Round 5 checked realtimeReflectionProbes. Round 6 added 19 checks. Round 7 checked the two visible effects and recorded three scoped skips. Six streaming settings and the GI and particle raycast budgets remain open under the round 6 decision.
+- [x] The work list is complete — covers AC-1. Round 4 checked skinWeights and ClearWithSkybox. Round 5 checked realtimeReflectionProbes. Round 6 added 19 checks. Round 7 checked the two visible effects and recorded three scoped skips. Round 8 closed the six streaming settings and both budgets as recorded in 006h.
 
 ### Round 2 handoff
 

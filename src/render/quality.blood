@@ -128,13 +128,13 @@ pub fn QualitySettings.setStreamingMipmapsActive(value:bool) { renderState().edi
 pub fn QualitySettings.streamingMipmapsAddAllCameras() -> bool { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsAddAllCameras } }
 pub fn QualitySettings.setStreamingMipmapsAddAllCameras(value:bool) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsAddAllCameras=value } }
 pub fn QualitySettings.streamingMipmapsMaxFileIORequests() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsMaxFileIORequests } }
-pub fn QualitySettings.setStreamingMipmapsMaxFileIORequests(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsMaxFileIORequests=value } }
+pub fn QualitySettings.setStreamingMipmapsMaxFileIORequests(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsMaxFileIORequests=std.num.max(1i32,value) } }
 pub fn QualitySettings.streamingMipmapsMaxLevelReduction() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsMaxLevelReduction } }
 pub fn QualitySettings.setStreamingMipmapsMaxLevelReduction(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsMaxLevelReduction=value } }
 pub fn QualitySettings.streamingMipmapsMemoryBudget() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsMemoryBudget } }
 pub fn QualitySettings.setStreamingMipmapsMemoryBudget(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsMemoryBudget=value } }
 pub fn QualitySettings.streamingMipmapsRenderersPerFrame() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsRenderersPerFrame } }
-pub fn QualitySettings.setStreamingMipmapsRenderersPerFrame(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsRenderersPerFrame=value } }
+pub fn QualitySettings.setStreamingMipmapsRenderersPerFrame(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsRenderersPerFrame=std.num.max(1i32,value) } }
 pub fn QualitySettings.terrainBasemapDistance() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainBasemapDistance } }
 pub fn QualitySettings.setTerrainBasemapDistance(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainBasemapDistance=value } }
 pub fn QualitySettings.terrainBillboardStart() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainBillboardStart } }

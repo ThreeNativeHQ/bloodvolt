@@ -68,6 +68,15 @@ fn particleSweep(mut d:ParticleData,from:Vector3,radius:f32,step:Vector3,mut hit
             }
         }
     }
+    // Unity starts approximate sweeps in groups of four. Cached planes cost no query.
+    if settings.quality!=ParticleSystemCollisionQuality.High {
+        let allowed=renderState().edit { s =>
+            if (s.particleRays/4)*4>=s.quality[s.qualityLevel.to_u64()].particleRaycastBudget { return false }
+            s.particleRays+=1
+            true
+        }
+        if !allowed { return false }
+    }
     if !Physics.SphereCast__RaycastHit(from,radius,step,mut hit,length,d.config.collisionMask.value,QueryTriggerInteraction.Ignore) { return false }
     if cache && hit.distance>0.0f32 && hit.collider.attachedRigidbody().id==0 { d.surface=.Some(ParticleSurface { cell,hit }) }
     true

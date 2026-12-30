@@ -1,0 +1,98 @@
+namespace residency
+pub fn root() {}
+
+@export("hits") pub fn hits(budget:i32) -> i32 {
+    let floor=GameObject.new().AddComponent<UnityEngine.BoxCollider>()
+    floor.size=Vector3.new(40.0,1.0,1.0)
+    floor.transform.position=Vector3.new(0.0,-0.5,5.0)
+    UnityEngine.Physics.SyncTransforms()
+    QualitySettings.particleRaycastBudget=budget
+    let ps=GameObject.new().AddComponent<ParticleSystem>()
+    ps.Stop(true,UnityEngine.ParticleSystemStopBehavior.StopEmittingAndClear)
+    let em=ps.emission
+    em.enabled=false
+    let main=ps.main
+    main.cullingMode=UnityEngine.ParticleSystemCullingMode.AlwaysSimulate
+    let c=ps.collision
+    c.enabled=true
+    c.type=UnityEngine.ParticleSystemCollisionType.World
+    c.quality=UnityEngine.ParticleSystemCollisionQuality.Medium
+    c.bounce=1.0f32
+    ps.Play()
+    for i:u64 in 0..8 {
+        let e=UnityEngine.ParticleSystem_EmitParams.new()
+        e.position=Vector3.new(i.to_f32()*2.0f32,0.2,5.0)
+        e.velocity=Vector3.down*18.0f32
+        e.startSize=0.1
+        e.startLifetime=1.0
+        ps.Emit(e,1)
+    }
+    UnityEngine.particleFrame(1.0f32/60.0f32)
+    let a=[UnityEngine.ParticleSystem_Particle {};8]
+    assert ps.GetParticles(mut a)==8
+    let up=0i32
+    for p in a { if p.velocity.y>0.0f32 { up+=1 } }
+    up
+}
+
+@export("cells") pub fn cells(count:u64) -> u64 { std.web.cells<u8>(count) }
+@export("mips") pub fn mips(data:u64,count:u64) -> u64 {
+    UnityEngine.assetsPreload()
+    let bytes:Vec<u8> = []
+    for i:u64 in 0..count { bytes.push(std.web.load<u8>(data+i)) }
+    UnityEngine.assetsArrive("Resources/mips.png",bytes)
+    let cam=GameObject.new().AddComponent<Camera>()
+    cam.targetTexture=RenderTexture.new(1280,720,24)
+    let quad=GameObject.CreatePrimitive(PrimitiveType.Quad)
+    let mat=Material.new(Shader.Find("Standard"))
+    let r=quad.GetComponent<Renderer>()
+    r.sharedMaterial=mat
+    QualitySettings.streamingMipmapsActive=true
+    Texture.streamingTextureDiscardUnusedMips=true
+    QualitySettings.streamingMipmapsMaxLevelReduction=4
+    let t=Resources.Load<Texture2D>("mips")
+    mat.mainTexture=t
+    let out=std.web.cells<i32>(14*8)
+    let at=out
+    for d in [1i32,2,3,4,8,16,64,0,-3,-4,-5,-1,-6,-2] {
+        if d>0 { quad.transform.position=Vector3.forward*d.to_f32() }
+        if d==0 { quad.transform.position=Vector3.forward; QualitySettings.streamingMipmapsAddAllCameras=false }
+        if d== -3 { QualitySettings.streamingMipmapsRenderersPerFrame=0; QualitySettings.streamingMipmapsAddAllCameras=true }
+        if d== -4 { QualitySettings.streamingMipmapsMaxFileIORequests=0; QualitySettings.streamingMipmapsRenderersPerFrame=1 }
+        if d== -5 { QualitySettings.streamingMipmapsMaxFileIORequests=1 }
+        if d== -1 { QualitySettings.streamingMipmapsMemoryBudget=1.0 }
+        if d== -6 { QualitySettings.streamingMipmapsMaxLevelReduction=2 }
+        if d== -2 { QualitySettings.streamingMipmapsActive=false }
+        UnityEngine.updateTransforms()
+        UnityEngine.renderStreamFrame()
+        let image=mat.mainTexture.texture().image()
+        for v in [(if t.streamingMipmaps { 1i32 } else { 0i32 }),t.calculatedMipmapLevel,t.desiredMipmapLevel,t.loadedMipmapLevel,
+            (Texture.desiredTextureMemory-Texture.nonStreamingTextureMemory).to_i32(),QualitySettings.streamingMipmapsRenderersPerFrame,
+            QualitySettings.streamingMipmapsMaxFileIORequests,image.width().to_i32()] {
+            std.web.store<i32>(at,v)
+            at+=4
+        }
+    }
+    // Two renderers and two cold textures separate the scan quota from the transfer quota.
+    let other=Texture2D.new(128,128)
+    UnityEngine.renderStreamTexture(other)
+    let second=GameObject.CreatePrimitive(PrimitiveType.Quad)
+    second.transform.position=Vector3.forward
+    let m=Material.new(Shader.Find("Unlit/Texture"))
+    m.mainTexture=other
+    second.GetComponent<MeshRenderer>().sharedMaterial=m
+    QualitySettings.streamingMipmapsActive=true
+    QualitySettings.streamingMipmapsMemoryBudget=512.0
+    QualitySettings.streamingMipmapsAddAllCameras=false
+    UnityEngine.updateTransforms()
+    UnityEngine.renderStreamFrame()
+    assert t.loadedMipmapLevel==2 && other.loadedMipmapLevel==2
+    QualitySettings.streamingMipmapsAddAllCameras=true
+    UnityEngine.renderStreamFrame()
+    assert t.loadedMipmapLevel==2 && other.loadedMipmapLevel==2
+    UnityEngine.renderStreamFrame()
+    assert t.loadedMipmapLevel+other.loadedMipmapLevel==2
+    UnityEngine.renderStreamFrame()
+    assert t.loadedMipmapLevel==0 && other.loadedMipmapLevel==0
+    out
+}

@@ -68,6 +68,9 @@ pub fn Texture2D.Reinitialize__TextureFormat_Boolean(t:Texture2D,width:i32,heigh
         s.rows[i].height=height.to_u64()
         s.rows[i].format=format
         s.rows[i].mips=if hasMipMap { textureFullChain(std.num.max(width,height).to_u64()) } else { 1u64 }
+        s.rows[i].resident=std.num.min(s.rows[i].resident,s.rows[i].mips-1)
+        s.rows[i].targetMip=s.rows[i].resident
+        s.rows[i].wanted= -1
         s.rows[i].pixels=Vec.filled(textureTotal(s.rows[i]),205u8)
         textureSync(mut s.rows[i],s.anisotropic)
     }
@@ -90,15 +93,15 @@ pub fn Texture2D.setRequestedMipmapLevel(t:Texture2D,value:i32) {}
 pub fn Texture2D.ClearMinimumMipmapLevel(t:Texture2D) {}
 pub fn Texture2D.ClearRequestedMipmapLevel(t:Texture2D) {}
 pub fn Texture2D.IsRequestedMipmapLevelLoaded(t:Texture2D) -> bool { true }
-pub fn Texture2D.streamingMipmaps(t:Texture2D) -> bool { false }
+pub fn Texture2D.streamingMipmaps(t:Texture2D) -> bool { textureState().edit { s => s.rows[t.id-1].stream } }
 pub fn Texture2D.streamingMipmapsPriority(t:Texture2D) -> i32 { 0 }
 pub fn Texture2D.ignoreMipmapLimit(t:Texture2D) -> bool { textureState().edit { s => s.rows[t.id-1].ignoreLimit } }
 pub fn Texture2D.setIgnoreMipmapLimit(t:Texture2D,value:bool) { textureState().edit { s => s.rows[t.id-1].ignoreLimit=value }; renderRefreshMips() }
 pub fn Texture2D.activeMipmapLimit(t:Texture2D) -> i32 { textureState().edit { s => s.rows[t.id-1].activeLimit.to_i32() } }
-pub fn Texture2D.desiredMipmapLevel(t:Texture2D) -> i32 { -1 }
-pub fn Texture2D.loadingMipmapLevel(t:Texture2D) -> i32 { 0 }
-pub fn Texture2D.loadedMipmapLevel(t:Texture2D) -> i32 { 0 }
-pub fn Texture2D.calculatedMipmapLevel(t:Texture2D) -> i32 { -1 }
+pub fn Texture2D.desiredMipmapLevel(t:Texture2D) -> i32 { textureState().edit { s => s.rows[t.id-1].wanted } }
+pub fn Texture2D.loadingMipmapLevel(t:Texture2D) -> i32 { textureState().edit { s => s.rows[t.id-1].targetMip.to_i32() } }
+pub fn Texture2D.loadedMipmapLevel(t:Texture2D) -> i32 { textureState().edit { s => s.rows[t.id-1].resident.to_i32() } }
+pub fn Texture2D.calculatedMipmapLevel(t:Texture2D) -> i32 { textureState().edit { s => s.rows[t.id-1].wanted } }
 pub fn Texture2D.vtOnly(t:Texture2D) -> bool { false }
 pub fn Texture2D.mipmapLimitGroup(t:Texture2D) -> str { textureState().edit { s => s.rows[t.id-1].mipGroup.clone() } }
 pub fn Texture2D.alphaIsTransparency(t:Texture2D) -> bool { let i=textureRow(t.id); textureState().edit { s => s.rows[i].alphaIsTransparency } }

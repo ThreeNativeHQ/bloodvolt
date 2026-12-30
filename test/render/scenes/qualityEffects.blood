@@ -110,3 +110,28 @@ fn FilterLifetime.Update(mut this:FilterLifetime) {
     if this.frame==2 { assert UnityEngine.renderTrackedFilters()==1 }
     this.frame+=1
 }
+
+// Same 4-pixel checks as the imported oracle image. Keep the shared scene clock synchronous.
+fn streamPicture(c:Camera,tight:bool) {
+    c.clearFlags=CameraClearFlags.SolidColor
+    c.backgroundColor=Color.black
+    QualitySettings.streamingMipmapsActive=true
+    QualitySettings.streamingMipmapsMaxLevelReduction=4
+    Texture.streamingTextureDiscardUnusedMips=true
+    if tight { QualitySettings.streamingMipmapsMemoryBudget=0.0 }
+    let t=Texture2D.new(1024,1024)
+    let pixels:Vec<UnityEngine.Color32> = []
+    for i:u64 in 0..1048576 {
+        let v=if ((i/4+i/4096)%2)==0 { 128u8 } else { 176u8 }
+        pixels.push(Color32.new(v,v,v,230))
+    }
+    t.SetPixels32(pixels.view_of())
+    t.Apply()
+    t.filterMode=FilterMode.Point
+    UnityEngine.renderStreamTexture(t)
+    let q=GameObject.CreatePrimitive(PrimitiveType.Quad)
+    q.transform.position=Vector3.forward
+    let m=Material.new(Shader.Find("Unlit/Texture"))
+    m.mainTexture=t
+    q.GetComponent<MeshRenderer>().sharedMaterial=m
+}

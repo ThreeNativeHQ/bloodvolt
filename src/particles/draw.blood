@@ -23,6 +23,7 @@ pub fn ParticleSystemRenderer.setMesh(r:ParticleSystemRenderer,value:Mesh) {
 }
 pub fn particleFrame(dt:f32) {
     if stateRoot(14)==0 { return }
+    renderState().edit { s => s.particleRays=0 }
     let finished:Vec<ParticleSystem> = []
     for i:u64 in 0..componentCount(74) {
         let part=componentAt(74,i)

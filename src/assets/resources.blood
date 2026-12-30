@@ -132,6 +132,7 @@ fn assetsMake(at:u64) -> u64 {
         let texture=Texture2D.new(2,2)
         if texture.LoadImage(file.data.view_of()) {
             id=texture.id
+            if assetsStreamed(file.url) { renderStreamTexture(texture) }
             assetState().edit { s => s.textureNames.insert(id,file.name.clone()) }
         }
     } else if file.kind==2 {

@@ -15,6 +15,11 @@ struct TextureRow {
     slices:Vec<RenderTexture> = []
     ignoreLimit:bool=true
     activeLimit:u64=0
+    stream:bool=false
+    wanted:i32= -1
+    scan:i32=31
+    resident:u64=0
+    targetMip:u64=0
     mipGroup:str=""
     dimension:i32=2
     width:u64=0
@@ -45,6 +50,8 @@ struct TextureState {
     statics:[u64;6] = [0;6]
     anisotropic:i32=2
     allowThreaded:bool=true
+    streams:Vec<u64> = []
+    streamCursor:u64=0
     discardMips:bool=false
     forceAll:bool=false
     legacyGamma:bool=false

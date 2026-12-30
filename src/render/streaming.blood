@@ -1,0 +1,128 @@
+namespace UnityEngine
+
+fn renderStreamTexture(t:Texture2D) {
+    let q=renderQuality()
+    textureState().edit { s =>
+        let i=t.id-1
+        if s.rows[i].mips<=1 || s.rows[i].stream { return }
+        s.rows[i].stream=true
+        if q.streamingMipmapsActive && !s.forceAll {
+            let coarse=std.num.min(s.rows[i].mips-1,std.num.max(0i32,q.streamingMipmapsMaxLevelReduction).to_u64())
+            s.rows[i].resident=coarse
+            s.rows[i].targetMip=coarse
+        }
+        s.streams.push(i)
+    }
+}
+
+// Unity reports the mip chain in whole 64-byte blocks.
+fn renderMipBytes(row:TextureRow,level:u64) -> u64 {
+    let total=if row.target is .Some(_) { textureTotal(row) } else { row.pixels.len() }
+    (total-textureLevelAt(row,level))/64*64
+}
+fn renderFixedMemory(s:TextureState) -> u64 {
+    let bytes:u64=0
+    for row in s.rows { if !row.stream { bytes+=renderMipBytes(row,row.activeLimit) } }
+    bytes
+}
+pub fn Texture.nonStreamingTextureMemory() -> u64 { textureState().edit { s => renderFixedMemory(s) } }
+pub fn Texture.desiredTextureMemory() -> u64 {
+    textureState().edit { s =>
+        let bytes=renderFixedMemory(s)
+        for i in s.streams { bytes+=renderMipBytes(s.rows[i],std.num.max(0i32,s.rows[i].wanted).to_u64()) }
+        bytes
+    }
+}
+
+fn renderStreamScan(r:Renderer) {
+    let material=r.sharedMaterial()
+    if material.id==0 || !r.enabled() || r.forceRenderingOff() { return }
+    let m=material.row()
+    let g=Component { id:r.id }.gameObject()
+    if !g.activeInHierarchy() { return }
+    let bounds=r.bounds()
+    // Approximate the projected UV footprint by the world-space bounds diagonal.
+    let span=bounds.extents.magnitude()
+    if span<=0.0f32 { return }
+    for j:u64 in 0..componentCount(36) {
+        let c=Camera { id:componentAt(36,j).id }
+        if !(Behaviour { id:c.id }).isActiveAndEnabled() || (c.cullingMask() & (1i32<<g.layer()))==0 { continue }
+        let planes=[Plane {};6]
+        GeometryUtility.CalculateFrustumPlanes__Camera_PlaneArray(c,mut planes)
+        if !GeometryUtility.TestPlanesAABB(planes,bounds) { continue }
+        let distance=if c.orthographic() { 1.0f32 } else { Mathf.Sqrt(bounds.SqrDistance(c.transform().position())) }
+        let pixels=span*Mathf.Abs(c.projectionMatrix().m11)*c.pixelHeight().to_f32()
+        if pixels<=0.0f32 { continue }
+        for t in [m.main,m.normal,m.occlusion,m.emissive] {
+            if t.id==0 { continue }
+            textureState().edit { s =>
+                let i=t.id-1
+                if !s.rows[i].stream { return }
+                let texels=Mathf.Max(s.rows[i].width.to_f32()*Mathf.Abs(m.mainScale.x),s.rows[i].height.to_f32()*Mathf.Abs(m.mainScale.y))
+                let level=Mathf.FloorToInt(Mathf.Log(Mathf.Max(1.0f32,texels*distance/pixels),2.0f32))
+                s.rows[i].scan=std.num.min(s.rows[i].scan,level)
+            }
+        }
+    }
+}
+
+fn renderStreamFrame() {
+    if stateRoot(9)==0 || (textureState().edit { s => s.streams.len()==0 }) { return }
+    let q=renderQuality()
+    let active=q.streamingMipmapsActive && !Texture.streamingTextureForceLoadAll()
+    let count=if active && q.streamingMipmapsAddAllCameras { componentCount(72) } else { 0u64 }
+    let start=textureState().edit { s => if s.streamCursor<count { s.streamCursor } else { 0u64 } }
+    let end=std.num.min(count,start+q.streamingMipmapsRenderersPerFrame.to_u64())
+    for j:u64 in start..end { renderStreamScan(Renderer { id:componentAt(72,j).id }) }
+    textureState().edit { s =>
+        s.streamCursor=if end<count { end } else { 0u64 }
+        if end==count {
+            let budget=(q.streamingMipmapsMemoryBudget*1048576.0f32).to_u64()
+            let bytes=if active { renderFixedMemory(s) } else { 0u64 }
+            for i in s.streams {
+                let limit=std.num.min(std.num.max(0i32,q.streamingMipmapsMaxLevelReduction),s.rows[i].mips.to_i32()-1)
+                let wanted=if active { std.num.min(limit,s.rows[i].scan) } else { 0i32 }
+                s.rows[i].wanted=if active { wanted } else { -1i32 }
+                s.rows[i].scan=31
+                s.rows[i].targetMip=wanted.to_u64()
+                bytes+=renderMipBytes(s.rows[i],wanted.to_u64())
+            }
+            // Keep extra detail only while the previous resident levels also fit.
+            if active && !s.discardMips && bytes<budget {
+                for i in s.streams {
+                    let old=s.rows[i].resident
+                    let level=s.rows[i].targetMip
+                    if old>=level { continue }
+                    let extra=renderMipBytes(s.rows[i],old)-renderMipBytes(s.rows[i],level)
+                    if extra<=budget-bytes { s.rows[i].targetMip=old; bytes+=extra }
+                }
+            }
+            // Remove the largest remaining level first, stopping at the quality floor.
+            while active && bytes>budget {
+                let best:u64=0
+                let saving:u64=0
+                for i in s.streams {
+                    let level=s.rows[i].targetMip
+                    if level+1>=s.rows[i].mips || level.to_i32()>=q.streamingMipmapsMaxLevelReduction { continue }
+                    let delta=renderMipBytes(s.rows[i],level)-renderMipBytes(s.rows[i],level+1)
+                    if delta>saving { saving=delta; best=i }
+                }
+                if saving==0 { break }
+                s.rows[best].targetMip+=1
+                bytes-=saving
+            }
+        }
+        // Resources already holds the source bytes. Limit transfers into GPU residency.
+        let requests=q.streamingMipmapsMaxFileIORequests
+        for i in s.streams {
+            let level=s.rows[i].targetMip
+            if level==s.rows[i].resident { continue }
+            if level<s.rows[i].resident && active {
+                if requests==0 { continue }
+                requests-=1
+            }
+            s.rows[i].resident=level
+            textureSync(mut s.rows[i],s.anisotropic)
+        }
+    }
+}

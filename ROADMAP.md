@@ -61,7 +61,7 @@ graph LR
 | 2 | [020 Object core speed](docs/PRDs/done/PRD-020-object-speed.md) | 003 | Astra medium | `src/core/` |
 | 2 | [004 Scripts and time](docs/PRDs/done/PRD-004-scripts.md) | 002, 003 | Astra medium | `src/scripting/` |
 | 2 | [021 Script speed](docs/PRDs/done/PRD-021-script-speed.md) | 004, 020 | Astra medium | `tools/lower/`, `src/scripting/` |
-| 2 | [006 Cameras, materials, drawing](docs/PRDs/PRD-006-render.md) | 003, 005 | Astra medium | `src/render/` |
+| 2 | [006 Cameras, materials, drawing](docs/PRDs/done/PRD-006-render.md) | 003, 005 | Astra medium | `src/render/` |
 | 2 | [008 Meshes and lines](docs/PRDs/done/PRD-008-mesh.md) | 003, 005 | Sonnet high | `src/mesh/` |
 | 2 | [010 Physics](docs/PRDs/done/PRD-010-physics.md) | 003, 005 | Astra medium | `src/physics/` |
 | 3 | [022 Physics speed](docs/PRDs/done/PRD-022-physics-speed.md) | 010 | Astra medium | `src/physics/` |

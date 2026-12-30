@@ -16,6 +16,7 @@ struct RenderState {
     // True while Camera.Render runs the callbacks of a manual draw.
     manualCall:bool=false
     skinFrames:Vec<RenderSkinFrames> = []
+    particleRays:i32=0
     qualityLevel:i32=5
     quality:Vec<RenderQuality> = [renderProfile(0),renderProfile(1),renderProfile(2),renderProfile(3),renderProfile(4),renderProfile(5)]
     screenSamples:i32=0

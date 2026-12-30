@@ -9,3 +9,15 @@ if printf '%s\n' "$list" | LC_ALL=C grep -v '^[A-Za-z0-9._/-]*$' >&2; then
     exit 1
 fi
 printf 'namespace UnityEngine\n\nfn assetsResourceList() -> str { "%s" }\n' "$(printf '%s' "$list" | tr '\n' '|')" > "$2/src/assets/list.blood"
+# The Resources loader preloads image bytes. Preserve the importer opt-in for GPU mip streaming.
+{
+    echo 'fn assetsStreamed(url:str) -> bool {'
+    for path in $list; do
+        meta="$1/assets/Resources/$path.meta"
+        if [ -f "$meta" ] && grep -Eq '^[[:space:]]*streamingMipmaps:[[:space:]]*1[[:space:]]*$' "$meta"; then
+            printf '    if url=="Resources/%s" { return true }\n' "$path"
+        fi
+    done
+    echo '    false'
+    echo '}'
+} >> "$2/src/assets/list.blood"

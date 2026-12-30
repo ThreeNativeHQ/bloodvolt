@@ -1,0 +1,2 @@
+test/render/residency.mjs: QualitySettings.particleRaycastBudget QualitySettings.streamingMipmapsActive QualitySettings.streamingMipmapsAddAllCameras QualitySettings.streamingMipmapsMaxFileIORequests QualitySettings.streamingMipmapsMaxLevelReduction QualitySettings.streamingMipmapsMemoryBudget QualitySettings.streamingMipmapsRenderersPerFrame
+skip QualitySettings.realtimeGICPUUsage: Unity Vulkan with zero lightmaps converged at 25 and 100 and produced byte-identical gi25 and gi100 pictures in test/golden/render/residency. The player has no baked realtime GI work to schedule.

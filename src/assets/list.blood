@@ -2,3 +2,4 @@
 namespace UnityEngine
 
 fn assetsResourceList() -> str { "" }
+fn assetsStreamed(url:str) -> bool { false }
