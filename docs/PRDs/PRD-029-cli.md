@@ -71,7 +71,7 @@ Other measured facts of the same day, on the desktop:
 
 - [x] AC-1 [local] In a clean Debian container without Clang, lld, Node, Rust and C development packages, the install script, `new`, `build web` and `build linux` exit 0. — proof: `node test/cli.mjs clean` — Evidence: exit 0 on `c46c848`, merged with `main`, 2026-12-30, on the Debian laptop. A normal user in `debian:12-slim` with only curl, xz-utils and ca-certificates. A changed byte in the archive stops the installation and leaves no file.
 - [x] AC-2 [local] Both builds of AC-1 draw the ring: the page in Chromium and the Linux player on the desktop. — proof: `node test/cli.mjs clean` — Evidence: the same run. The page drew in Chromium and the Linux player drew a picture with more than one color, on the Intel graphics of the laptop. Before the merge it also passed on the desktop.
-- [ ] AC-3 [local] The sample game built with the package passes its play-through in the browser and on Linux. — proof: `node test/cli.mjs game`
+- [x] AC-3 [local] The sample game built with the package passes its play-through in the browser and on Linux. — proof: `node test/cli.mjs game` — Evidence: `game` exits 0 on `b77de62` (`main` with ThreeBlood 1.2.3), 2026-12-30, on the desktop: the play-through wins, starts again and loses without an error in the browser and on Linux. `node`, `cargo` and `llvm-ar` were blocked during the builds.
 - [x] AC-4 [local] `run` opens a window and `run web` serves a page with cross-origin isolation, from a game folder with a space in its name. — proof: `node test/cli.mjs run` — Evidence: exit 0 on `c46c848`, merged with `main`, 2026-12-30, on the Debian laptop: the page is isolated and draws, and the Linux player draws.
 - [x] AC-5 [local] An error in a game file shows the file, line and column of the user's source, and the command exits with a code other than 0. — proof: `node test/cli.mjs errors` — Evidence: exit 0 on `c46c848`, merged with `main`, 2026-12-30, on the Debian laptop: the bad build names `main.blood:43:13` and the last good build stays.
 - [x] AC-6 [local] The archive is at most 250 MB and holds the license of each shipped part. — proof: `node test/cli.mjs package` — Evidence: exit 0 on `c46c848`, merged with `main`, 2026-12-30: 127,673,032 bytes, owner 0/0, a license text for each part and each crate of the host.
@@ -79,7 +79,6 @@ Other measured facts of the same day, on the desktop:
 
 ## Blocked on
 
-- AC-3 on Linux: the play-through needs the graphics card and the virtual screen of the desktop. It passed before the merge with `main`, and the browser part passed after it — unblocked when the desktop is free for tests.
 - The final name of the command. The working title is not allowed in a command — unblocked by João.
 - The public release of the archive, and then the new Quick start in `README.md` — unblocked by João's approval to publish.
 
@@ -124,7 +123,7 @@ Other measured facts of the same day, on the desktop:
 
 #### Phase 3: Install and prove a real game
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** The install script takes the archive from a local address in the test. After João approves the name and the release, change the Quick start and `test/release.mjs`.
 
-- [ ] The install script and the sample game pass. — proof: `node test/cli.mjs clean`, `node test/cli.mjs game` — covers AC-1, AC-3.
+- [x] The install script and the sample game pass. — proof: `node test/cli.mjs clean`, `node test/cli.mjs game` — covers AC-1, AC-3. — Evidence: `game` exits 0 on `b77de62` (`main` with ThreeBlood 1.2.3), 2026-12-30, on the desktop: the play-through wins, starts again and loses without an error in the browser and on Linux. `clean` exits 0 on `c46c848` (ThreeBlood 1.2.2) on the Debian laptop.
