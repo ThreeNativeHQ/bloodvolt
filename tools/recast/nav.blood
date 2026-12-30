@@ -3,11 +3,18 @@ pub extern service Engine {
     fn triangles(id:u64,vertices:u64,areas:u64) -> i32 = "nav_triangles";
     fn link(id:u64,key:i32,input:u64,area:i32,both:i32) -> i32 = "nav_link";
     fn free(id:u64) = "nav_free";
+    fn rigs(jobs:u64,count:u64,stride:u64,run:std.ffi.CFn<fn(u64)>) = "nav_rigs";
+    @c_symbol("nav_rig_job") fn rigJob() -> std.ffi.CFn<fn(u64)>;
     fn build(bounds:u64,vertices:u64,count:i32,indices:u64,n:i32,areas:u64,volumes:u64,numVolumes:i32) -> u64 = "nav_build";
     fn query(id:u64,kind:i32,mask:i32,input:u64,output:u64) -> i32 = "nav_query";
     fn obstacle(id:u64,old:i32,shape:i32,input:u64) -> i32 = "nav_obstacle";
     fn agent(id:u64,slot:i32,command:i32,data:u64) -> i32 = "nav_agent";
     fn step(id:u64,dt:f32,prediction:f32,iterations:i32) = "nav_step";
+}
+// The skeletons of a frame, on the threads of the crowd (bridge.cpp).
+@c_fn("nav_rig_job") fn rigJob(at:u64) { three.rigRunJob(at) }
+pub fn rigs(jobs:u64,count:u64,stride:u64) {
+    provide { std.Unsafe } { provide { Engine } { Engine.rigs(jobs,count,stride,Engine.rigJob()) } }
 }
 pub fn free(id:u64) {
     provide { std.Unsafe } { provide { Engine } { Engine.free(id) } }

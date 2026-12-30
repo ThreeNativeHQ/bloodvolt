@@ -236,3 +236,14 @@ These numbers are for this machine only. The desktop round is still open.
 Small laptop (i5-7300U), 10,000 moving cubes, no drawing, main thread p50 ms, three pairs in turn, load under 1.6.
 Without the instance groups 5.21, 6.76, 4.56. With them 2.72, 2.64, 1.93 (median -49%). The levels move between
 rounds, and each pair gains. No Unity or Godot number: the drawn case needs a window.
+
+## Characters: rigs on the crowd threads, 2026-12-30 (CPU lane, ThreeBlood 1.1.5)
+
+ThreeBlood poses the skeletons that the last frame drew as one list of jobs (`setRigRunner`). The engine runs them
+on the threads of the crowd (`nav_rigs`). The browser build has one thread and the same result.
+
+- Main thread, 500 frames, 120 characters, 6 workers: 1,623 M to 932 M instructions (-43%), 703 M to 428 M
+  cycles (-39%). All threads: the same instructions, 17% more cycles (the main thread reads what a worker wrote).
+- Small laptop (2 cores, 4 threads): no gain. Script and frame p50 stayed at 0.74 to 0.80 ms in the quiet runs,
+  and that machine gave two levels (0.76 and 1.5 ms) for both builds.
+- Unmeasured: the wall time on the desktop, which decides this case.
