@@ -72,8 +72,8 @@ Other measured facts of the same day, on the desktop:
 - [x] AC-1 [local] In a clean Debian container without Clang, lld, Node, Rust and C development packages, the install script, `new`, `build web` and `build linux` exit 0. — proof: `node test/cli.mjs clean` — Evidence: exit 0 on `c46c848`, merged with `main`, 2026-12-30, on the Debian laptop. A normal user in `debian:12-slim` with only curl, xz-utils and ca-certificates. A changed byte in the archive stops the installation and leaves no file.
 - [x] AC-2 [local] Both builds of AC-1 draw the ring: the page in Chromium and the Linux player on the desktop. — proof: `node test/cli.mjs clean` — Evidence: the same run. The page drew in Chromium and the Linux player drew a picture with more than one color, on the Intel graphics of the laptop. Before the merge it also passed on the desktop.
 - [ ] AC-3 [local] The sample game built with the package passes its play-through in the browser and on Linux. — proof: `node test/cli.mjs game`
-- [ ] AC-4 [local] `run` opens a window and `run web` serves a page with cross-origin isolation, from a game folder with a space in its name. — proof: `node test/cli.mjs run`
-- [ ] AC-5 [local] An error in a game file shows the file, line and column of the user's source, and the command exits with a code other than 0. — proof: `node test/cli.mjs errors`
+- [x] AC-4 [local] `run` opens a window and `run web` serves a page with cross-origin isolation, from a game folder with a space in its name. — proof: `node test/cli.mjs run` — Evidence: exit 0 on `c46c848`, merged with `main`, 2026-12-30, on the Debian laptop: the page is isolated and draws, and the Linux player draws.
+- [x] AC-5 [local] An error in a game file shows the file, line and column of the user's source, and the command exits with a code other than 0. — proof: `node test/cli.mjs errors` — Evidence: exit 0 on `c46c848`, merged with `main`, 2026-12-30, on the Debian laptop: the bad build names `main.blood:43:13` and the last good build stays.
 - [x] AC-6 [local] The archive is at most 250 MB and holds the license of each shipped part. — proof: `node test/cli.mjs package` — Evidence: exit 0 on `c46c848`, merged with `main`, 2026-12-30: 127,673,032 bytes, owner 0/0, a license text for each part and each crate of the host.
 - [x] AC-7 [local] In a new game, `api bloom` prints `BloomNode.new` with its signature, `api` prints the groups, and a search without a result says so. `AGENTS.md` has the one line about `api`, and git ignores `build/`. — proof: `node test/cli.mjs api` — Evidence: exit 0 on `c46c848`, merged with `main`, 2026-12-30.
 
@@ -104,6 +104,7 @@ Other measured facts of the same day, on the desktop:
 - 2026-12-30 (Claude): `api` prints signatures without the function body, and `new` refuses names that are Blood keywords or belong to the engine.
 - 2026-12-30 (Claude): One Linux play-through failed with "a ball stuns an enemy" while the desktop was short of memory. A control with three runs each of a clone build and a package build passed six of six, so the load is the likely cause.
 - 2026-12-30 (Claude): `node test/build.mjs` fails on `main` too. It expects a web build without imports, and PRD-027 added imports on purpose. The fix is not part of this PRD.
+- 2026-12-30 (Claude): The build scripts changed, so the clone path ran again: `node test/release.mjs` exits 0 on `c46c848` on the Debian laptop.
 
 ## Execution Phases
 
@@ -116,10 +117,10 @@ Other measured facts of the same day, on the desktop:
 
 #### Phase 2: The command
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** `new`, `run`, `build` and `api`, with a placeholder file name.
 
-- [ ] The four commands work in a folder outside the engine. — proof: `node test/cli.mjs run`, `node test/cli.mjs errors`, `node test/cli.mjs api` — covers AC-4, AC-5, AC-7.
+- [x] The four commands work in a folder outside the engine. — proof: `node test/cli.mjs run`, `node test/cli.mjs errors`, `node test/cli.mjs api` — covers AC-4, AC-5, AC-7. — Evidence: `run`, `errors` and `api` exit 0 on `c46c848`, merged with `main`, 2026-12-30, on the Debian laptop.
 
 #### Phase 3: Install and prove a real game
 
