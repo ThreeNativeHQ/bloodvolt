@@ -638,3 +638,82 @@ Small laptop (4 threads, load below 1), headless Chromium, `bench/cases/web.mjs`
 
 The best gain is 4% in one case and three cases lose. Do not add either.
 The browser build runs on one thread. The rivals in the table are native programs with several threads.
+
+## Native uploads and graph edits (ua026h, 2026-12-30)
+
+The window host counts the longer of app and draw time as main time. The app used to zero and fill a packet slice for each upload. The renderer copied that slice again into wgpu staging memory. A warmed 1 MiB write plus a four-byte read took 262,172 packet words. The regression test now issues two writes separated by a read. It prepares two packets before either executes, overwrites the source and checks every ticket and value across 200 frames. The warm packet holds just the header and commands (34 words). Creation and writes to a new buffer can still share a frame.
+
+### Upload size and cost
+
+RTX 2080, desktop load 4.21/4.81/4.82. Median CPU time in µs for 101 alternating iterations per size. Compare zeroing and copying into a reusable slice followed by queue.write_buffer with copying once into queue.write_buffer_with. Submit and wait after each sample, outside the timer. This isolates the copies and queue calls. It excludes scheduling and the cross-thread lookup.
+
+| Bytes | Two copies | Staging view |
+|---:|---:|---:|
+| 4,096 | 2.080 | 2.060 |
+| 16,384 | 3.490 | 3.030 |
+| 65,536 | 9.150 | 7.050 |
+| 262,144 | 31.390 | 23.820 |
+| 1,048,576 | 123.059 | 89.760 |
+| 7,600,000 | 839.975 | 642.646 |
+
+Initially chose 64 KiB as the first sampled size with over 2 µs saved. The app borrows a handle to an existing COPY_DST buffer and copies into a view. The renderer drops that view at command 16 after submitting preceding passes. New IDs, unavailable views and invalid ranges keep the ordinary path. The other change uses the existing Ref.edit on root 4. The [earlier profile](#where-the-main-thread-goes) attributed 12,213 of 68,912 instruction samples to copies below tsl.edit and ownBinding.
+
+### Moving casters
+
+A command trace of the stress player at 10 s plus eleven 16 ms steps found both full index ranges in all four shadow maps and in color. The two glTF primitives have 17,196 and 24,036 indices. Each map draws 120 instances of each in two calls, or 1,649,280 triangles per map and 6,597,120 across eight moving draws. The far maps use the same geometry. Reducing the cost of the depth paste alone leaves most of the [shadow time](#native-default-and-shadow-costs).
+
+The rig import and draw paths disable frustum culling. In a diagnostic build only, rejecting skinned centers more than five metres outside any shadow clip plane left 37, 120, 120 and 120 instances of each part. The color pass still had 120. That first cascade submitted 83 extra walkers by this test. Five metres is a probe radius for this model. It gives no bound for arbitrary animated meshes. Keep the scene and culling behavior unchanged until posed bounds are available.
+
+### Three alternating pairs per case
+
+Release players from the gate's blood_app and game_app, built on Debian with tools/workspace and tools/lower/build (game web.root --release --emit cdylib). The graph source for the new arm was overlaid in the temporary build workspace only. The four non-particle players use df39fa5, particles use fd29984 in both arms. Compare the default two-thread hosts, v1.2.0 against host-upload. Desktop Ryzen 5900X, RTX 2080, X11, CPUs 0–5 and 12–17. Run via desk.sh with the gate's quiet check, process launcher, uncapped mode and percentile calculation. Settle 3 s, measure 5 s (game 4 s). 1280×720 except game at 1920×1080. Loads include both endpoints. Times in ms are medians across the three runs. These are paired trials. The rivals were not rerun and the 5% spread rule still applies to official rounds.
+
+**Initial 64 KiB threshold, 7a4532a.** All three cube runs slowed down. Although the isolated copy cost fell, the 640,000-byte upload now occupied the app thread while the GPU took only 0.129 ms. Particles wrote 6,400,000 and 1,200,000 bytes. Raising the threshold to 1 MiB keeps both particle writes and leaves the cube upload, 374,352-byte character upload and 374,400-byte stress palette on the renderer.
+
+| Case | Arm | Load1 range | Main p50 | GPU p50 | Frame p50 | Frame p95 | FPS |
+|---|---|---:|---:|---:|---:|---:|---:|
+| particles | base | 2.11–2.64 | 2.8565 | 0.3172 | 2.8450 | 3.9097 | 338.42 |
+| particles | new | 1.72–2.51 | 2.0104 | 0.2744 | 2.0103 | 2.4788 | 483.82 |
+| cubes | base | 2.37–3.06 | 0.4471 | 0.1243 | 0.4485 | 0.4786 | 2211.33 |
+| cubes | new | 2.26–3.27 | 0.4645 | 0.1290 | 0.4664 | 0.4891 | 2130.25 |
+| characters | base | 2.21–3.09 | 0.1988 | 0.2511 | 0.2943 | 0.3512 | 3314.57 |
+| characters | new | 1.96–2.93 | 0.2001 | 0.2514 | 0.2954 | 0.3615 | 3293.19 |
+| stress | base | 2.38–2.86 | 0.8658 | 1.3355 | 1.3838 | 1.6848 | 711.28 |
+| stress | new | 2.39–2.85 | 0.7624 | 1.3418 | 1.3883 | 1.7549 | 708.38 |
+| game | base | 1.32–1.98 | 0.1870 | 0.3133 | 0.3661 | 0.6007 | 2588.68 |
+| game | new | 1.18–1.67 | 0.1922 | 0.3116 | 0.3642 | 0.5937 | 2610.83 |
+
+| Case | Main p50 by pair (base → new), ms | FPS by pair (base → new) |
+|---|---|---|
+| particles | 2.5657 → 1.8542, 2.8565 → 2.0104, 3.0375 → 2.0483 | 375.39 → 527.18, 338.42 → 483.82, 308.69 → 475.96 |
+| cubes | 0.445 → 0.4621, 0.4482 → 0.4645, 0.4471 → 0.4651 | 2233.78 → 2147.63, 2206.5 → 2121.49, 2211.33 → 2130.25 |
+| characters | 0.2088 → 0.2001, 0.1988 → 0.2025, 0.1983 → 0.1962 | 3314.57 → 3293.19, 3319.88 → 3223.52, 3187.63 → 3303.46 |
+| stress | 0.9402 → 0.7554, 0.8597 → 0.7624, 0.8658 → 0.7811 | 715.29 → 710.0, 711.28 → 708.38, 707.53 → 702.39 |
+| game | 0.187 → 0.1922, 0.163 → 0.1661, 0.1951 → 0.1951 | 2628.7 → 2620.83, 2588.68 → 2610.83, 2528.0 → 2292.21 |
+
+**Final 1 MiB threshold, [019266d](https://github.com/ThreeNativeHQ/threeblood/commit/019266d32e3d81b20321b92c30adeac4fb5d97cb).** Same apps, a fresh baseline for every pair.
+
+| Case | Arm | Load1 range | Main p50 | GPU p50 | Frame p50 | Frame p95 | FPS |
+|---|---|---:|---:|---:|---:|---:|---:|
+| particles | base | 3.16–4.54 | 2.8495 | 0.5550 | 2.8493 | 3.9169 | 337.05 |
+| particles | new | 3.43–4.76 | 1.9591 | 0.2704 | 1.9596 | 2.4011 | 498.42 |
+| cubes | base | 5.16–6.82 | 0.4607 | 0.1229 | 0.4623 | 0.5509 | 2091.92 |
+| cubes | new | 4.44–7.32 | 0.4331 | 0.1188 | 0.4346 | 0.5571 | 2220.94 |
+| characters | base | 3.23–4.08 | 0.2038 | 0.2508 | 0.2941 | 0.3995 | 3280.49 |
+| characters | new | 2.82–4.40 | 0.1971 | 0.2519 | 0.2951 | 0.3746 | 3293.58 |
+| stress | base | 2.73–4.16 | 0.8402 | 1.3680 | 1.4184 | 1.7624 | 690.45 |
+| stress | new | 2.24–3.62 | 0.7919 | 1.3681 | 1.4152 | 1.7718 | 690.36 |
+| game | base | 3.08–4.26 | 0.1650 | 0.3220 | 0.3744 | 0.6148 | 2538.75 |
+| game | new | 2.91–4.16 | 0.1990 | 0.3194 | 0.3724 | 0.5938 | 2563.91 |
+
+| Case | Main p50 by pair (base → new), ms | FPS by pair (base → new) |
+|---|---|---|
+| particles | 2.8495 → 1.9591, 3.3544 → 1.9969, 2.8241 → 1.9575 | 337.05 → 498.42, 266.48 → 487.79, 342.46 → 501.52 |
+| cubes | 0.4664 → 0.4642, 0.4607 → 0.4331, 0.4493 → 0.4297 | 2091.92 → 1963.18, 2058.9 → 2220.94, 2187.66 → 2271.51 |
+| characters | 0.2043 → 0.1971, 0.2023 → 0.2005, 0.2038 → 0.1945 | 3280.49 → 3303.12, 3291.58 → 3293.58, 3257.83 → 3283.91 |
+| stress | 0.8377 → 0.7664, 0.8402 → 0.8187, 1.0633 → 0.7919 | 692.05 → 690.36, 690.45 → 685.13, 660.17 → 704.04 |
+| game | 0.1789 → 0.1814, 0.1578 → 0.2017, 0.165 → 0.199 | 2538.75 → 2563.91, 2543.15 → 2577.41, 2493.43 → 2558.64 |
+
+Particle main time fell 31% across medians and met the lane's 2.4 ms target in every pair. The baseline particle spread and the candidate cube spread exceed 5%. Cube load fell during the series. The desktop job hit its 480 s limit after the six character runs, so the remaining three cases ran in a fresh exclusive job. The frame p95 of stress rose slightly and game main time rose in all three pairs. Both cases remain GPU limited. The game gained about 1% FPS, too small to infer a sustained advantage.
+
+Both thresholds produced byte-identical PNGs to v1.2.0 on NVIDIA for all five cases (seed 4242, freeze 10 s, 12 frames, 16 ms step). The final host also matched both app builds on Intel after integrating the worker pool change. No new comparison with Unity was made.
