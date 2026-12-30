@@ -38,7 +38,7 @@ struct RenderState {
     propertyNames:Vec<str> = []
     globals:MaterialPropertyBlock=MaterialPropertyBlock.new()
     tags:Vec<Vec<RenderTag>> = []
-    maxLOD:Vec<i32> = Vec.filled(8,-1)
+    maxLOD:Vec<i32> = Vec.filled(9,-1)
     maxChunks:i32= -1
     pipeline:str=""
     globalKeywords:Vec<str> = []

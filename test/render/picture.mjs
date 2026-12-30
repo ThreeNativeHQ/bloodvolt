@@ -19,15 +19,15 @@ try {
   await browser(join(root, 'dist'), async page => {
     // SCENES=59,60 draws only those, for work on one part.
     const only=process.env.SCENES?.split(',').map(Number)
-    for(let i=0;i<=78;i++){
+    for(let i=0;i<=81;i++){
       if(only && !only.includes(i)) continue
       {
         await page.evaluate(i=>sessionStorage.scene=i,i)
         await page.reload()
       }
       const readback=i===45||i===52||i===53
-      // The changes of scene 78 are in frames 3 and 4.
-      const late=i===78
+      // The changes of scenes 78 and 81 are in frames 3 and 4.
+      const late=i===78 || i===81
       const run = spawnSync(join(root, 'linux/threeblood-host'), [join(root, 'linux/app.so')], { encoding: 'utf8', timeout: 60000,
         env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: String(i), STRESS_FRAMES: readback?'16':late?'6':'3', STRESS_OUT: png } })
       assert.equal(run.status, 0, run.stderr)
@@ -54,9 +54,9 @@ try {
       const web = (await page.locator('canvas').screenshot()).toString('base64')
       // SHOTS=folder keeps the pictures of the native player, to look at a difference.
       if(process.env.SHOTS) copyFileSync(png,join(process.env.SHOTS,'scene'+i+'.png'))
-      const reference=readFileSync('test/golden/render/'+(i===78?'instancing/scene78':i===77?'qualityDraw/scene77':i>=59?'draw/scene'+i:i>=54?'batching/scene'+i:i===20?'chart':i===28?'viewport/scene28':i===53?'cubemap/scene53':i===52?'compute/scene52':i===47?'cubemap/scene47':i===46?'blit/scene46':i===45?'compute/scene45':i>=36?'immediate/scene'+i:i>=32?'commands/'+['both','one','early','empty'][i-32]:i===31?'submit/scene31':i>=29?'drawing/scene'+i:'scene'+i)+'.png').toString('base64')
+      const reference=readFileSync('test/golden/render/'+(late?'instancing/scene'+i:i>=79?'realtime/scene'+i:i===77?'qualityDraw/scene77':i>=59?'draw/scene'+i:i>=54?'batching/scene'+i:i===20?'chart':i===28?'viewport/scene28':i===53?'cubemap/scene53':i===52?'compute/scene52':i===47?'cubemap/scene47':i===46?'blit/scene46':i===45?'compute/scene45':i>=36?'immediate/scene'+i:i>=32?'commands/'+['both','one','early','empty'][i-32]:i===31?'submit/scene31':i>=29?'drawing/scene'+i:'scene'+i)+'.png').toString('base64')
       for(const [name,image] of [['browser',web],['Linux',readFileSync(png).toString('base64')]]){
-        const match=await page.evaluate(async ([a,b,w,h,msaa])=>{
+        const match=await page.evaluate(async ([a,b,w,h,msaa,instancing])=>{
           async function pixels(s){
             const bitmap=await createImageBitmap(await (await fetch('data:image/png;base64,'+s)).blob())
             const ctx=new OffscreenCanvas(w,h).getContext('2d')
@@ -65,6 +65,14 @@ try {
             return ctx.getImageData(0,0,w,h).data
           }
           const x=await pixels(a),y=await pixels(b)
+          if(instancing) {
+            // The missing shadow of cube 11 covers less than 1% of the image.
+            // Check its projected centre and the neighbouring caster separately.
+            for(const xPos of [725,833]) {
+              const p=4*(628*w+xPos)
+              if(Math.abs(x[p]-y[p])>8) throw Error('Wall at '+xPos+' got '+y[p]+', Unity '+x[p])
+            }
+          }
           if(msaa) {
             // At 1280 x 720 the first bar begins at x=82.5. Both images must resolve partial coverage.
             const p=4*(360*w+82)
@@ -73,7 +81,7 @@ try {
           let same=0
           for(let i=0;i<x.length;i+=4)if([0,1,2].every(j=>Math.abs(x[i+j]-y[i+j])<=8))same++
           return same/(w*h)
-        },[reference,image,...((i===20||i===57||i===58||i>=59)?[1280,720]:[640,360]),i===57 || i===58])
+        },[reference,image,...((i===20||i===57||i===58||i>=59)?[1280,720]:[640,360]),i===57 || i===58,late])
         console.log(i,name,match)
         minimum=Math.min(minimum,match)
       }

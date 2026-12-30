@@ -3,7 +3,7 @@
 "force":2,
 "texture":2,
 "autoFalse":[false,false],
-"manualFalse":[false,false,false],
+"manualFalse":[true,false,false],
 "autoTrue":[true,true],
 "manualTrue":[true,true,true]
 }

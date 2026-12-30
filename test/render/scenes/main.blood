@@ -5,7 +5,7 @@ pub fn RuntimeInitializeOnLoadMethod() {
     let g=UnityEngine.GameObject.new()
     let c=g.AddComponent<Camera>()
     c.setFarClipPlane(32.0)
-    if i==78 { instancing(c); return }
+    if i==78 || i==81 { instancing(c,i); return }
     if i>=59 { drawScene(c,i); return }
     if i>=54 { batching(c,i); return }
     if i==47 || i==53 { captureCube(c,i==53); return }
@@ -216,6 +216,8 @@ pub fn RuntimeInitializeOnLoadMethod() {
         c.setOrthographicSize(3.0)
         let light=three.DirectionalLight.new(.Hex { value:0xffffff },1.0)
         let _=light.position().set(0.4330127,0.5,0.75)
+        UnityEngine.RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Flat)
+        UnityEngine.RenderSettings.setAmbientLight(Color.black)
         UnityEngine.renderAttach(light)
         if i>20 {
             let shader=if i==25 { "Legacy Shaders/Diffuse" } else if i==26 { "Sprites/Default" } else { "Standard" }

@@ -65,15 +65,27 @@ pub fn RuntimeInitializeOnLoadMethod() {
     Debug.Log("rest|${v3(cube.transform().position())}|${v3(ball.transform().position())}")
     let camera=GameObject.new().AddComponent<Camera>()
     camera.setAllowHDR(false)
-    camera.setClearFlags(CameraClearFlags.SolidColor)
-    camera.setBackgroundColor(Color.new(49.0f32/255.0f32,77.0f32/255.0f32,121.0f32/255.0f32,1.0f32))
     camera.transform().setPosition(Vector3.new(0.0,1.0,0.0))
     let sun=GameObject.new().AddComponent<Light>()
     sun.type=LightType.Directional
     sun.transform().setRotation(Quaternion.Euler(50.0,-30.0f32,0.0))
-    RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Flat)
-    RenderSettings.setAmbientLight(Color.new(0.2,0.2,0.2))
-    RenderSettings.setReflectionIntensity(0.0)
+    cube.transform().setRotation(Quaternion.Euler(0.0,25.0,0.0))
+    pillar.SetActive(false)
+    ball.SetActive(false)
+    let red=GameObject.CreatePrimitive(PrimitiveType.Cube)
+    red.transform().setPosition(Vector3.new(0.0,-0.5f32,6.0))
+    red.transform().setRotation(cube.transform().rotation())
+    let paint=red.GetComponent<MeshRenderer>().material()
+    paint.setColor(Color.new(0.8,0.25,0.12))
+    for i:i32 in 0..2 {
+        let sphere=GameObject.CreatePrimitive(PrimitiveType.Sphere)
+        sphere.transform().setPosition(Vector3.new(1.4f32+i.to_f32()*1.2f32,-0.5f32,6.0))
+        let metal=sphere.GetComponent<MeshRenderer>().material()
+        metal.SetFloat("_Metallic",1.0)
+        metal.SetFloat("_Glossiness",i.to_f32())
+    }
+    let mode=if RenderSettings.ambientMode()==UnityEngine.Rendering.AmbientMode.Skybox { "Skybox" } else { "wrong" }
+    Debug.Log("sky|${RenderSettings.skybox().name()}|${RenderSettings.skybox().shader().name()}|$mode")
     Debug.LogWarning("a warning")
     Debug.LogError("an error")
 }

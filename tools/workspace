@@ -23,6 +23,12 @@ if [ $# -gt 1 ]; then
     for file in entry package; do
         sed "s/GAME/$name/g" "$root/tools/entry/$file.blood" > "$work/tools/entry/$file.blood"
     done
+    # These picture apps match the oracle's untitled play scene. Only a new scene
+    # (test/first-use) starts with the default sky and its environment lighting.
+    case "$(cd "$2" && pwd -P)" in
+        "$root"/test/*/scenes|"$root"/test/objects/cubes|"$root"/test/animation/pictures|"$root"/test/light-events/app|"$root"/test/probes/app|"$root"/test/bridge/app|"$root"/test/particles/*)
+            sed -i '/let player = UnityEngine.Player.new/a\    UnityEngine.RenderSettings.setSkybox(UnityEngine.Material {})' "$work/tools/entry/entry.blood" ;;
+    esac
     members="$members, \"game\", \"tools/entry\""
     "$root/tools/resources" "$2" "$work"
     # A file <app>/*.entry joins the entry package. That is the root of the build, so its @export functions are in the app.

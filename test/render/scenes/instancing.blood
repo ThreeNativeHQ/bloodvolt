@@ -15,8 +15,6 @@ fn InstancingDraw.Update(mut this: InstancingDraw) {
         this.cubes[5].transform.localScale = Vector3.new(-0.45, 0.45, 0.45)
         this.cubes[6].layer = 8
         this.cubes[11].layer = 9
-        // Its shadow is off: a light culling mask does not yet remove the shadow of an excluded renderer.
-        this.cubes[11].GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off
         this.cubes[7].transform.position += Vector3.new(0.0, 0.3, 0.0)
         this.cubes[8].GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off
         this.cubes[9].GetComponent<MeshRenderer>().enabled = false
@@ -25,7 +23,7 @@ fn InstancingDraw.Update(mut this: InstancingDraw) {
     if this.frame == 4 { this.cubes[9].GetComponent<MeshRenderer>().enabled = true }
 }
 
-fn instancing(c: UnityEngine.Camera) {
+fn instancing(c: UnityEngine.Camera, scene:u64) {
     c.clearFlags = CameraClearFlags.SolidColor
     c.backgroundColor = Color.new(49.0f32 / 255.0f32, 77.0f32 / 255.0f32, 121.0f32 / 255.0f32)
     c.orthographic = true
@@ -42,7 +40,7 @@ fn instancing(c: UnityEngine.Camera) {
     l.transform.rotation = Quaternion.Euler(30.0, 30.0, 0.0)
     l.setIntensity(0.7)
     l.setShadows(UnityEngine.LightShadows.Hard)
-    l.cullingMask = ~(1 << 9)
+    l.cullingMask = if scene==81 { 1i32 } else { ~(1 << 9) }
     l.setShadowCustomResolution(4096)
     let wall = GameObject.CreatePrimitive(PrimitiveType.Quad)
     wall.transform.position = Vector3.forward * 6.0f32

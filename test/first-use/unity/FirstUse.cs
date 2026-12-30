@@ -3,6 +3,8 @@ using UnityEngine.Rendering;
 using System.Collections;
 using System.Linq;
 
+public class NewEmptyScene {}
+
 // What a first scene uses without any setting: the parts of a primitive, its material, and gravity on it.
 public static class FirstUse {
     static string N(float v) => (Mathf.Round(v * 1000) / 1000).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -73,16 +75,27 @@ public static class FirstUse {
         var camera = new GameObject().AddComponent<Camera>();
         camera.enabled = false;
         camera.allowHDR = false;
-        camera.clearFlags = CameraClearFlags.SolidColor;
-        camera.backgroundColor = new Color32(49, 77, 121, 255);
         camera.transform.position = new Vector3(0, 1, 0);
         var sun = new GameObject().AddComponent<Light>();
         sun.type = LightType.Directional;
         sun.transform.rotation = Quaternion.Euler(50, -30, 0);
-        RenderSettings.ambientMode = AmbientMode.Flat;
-        RenderSettings.ambientLight = new Color(.2f, .2f, .2f);
-        RenderSettings.reflectionIntensity = 0;
-        yield return null;
-        o.Picture("scene", camera);
+        cube.transform.rotation = Quaternion.Euler(0, 25, 0);
+        pillar.SetActive(false);
+        ball.SetActive(false);
+        var red = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        red.transform.position = new Vector3(0, -.5f, 6);
+        red.transform.rotation = cube.transform.rotation;
+        red.GetComponent<Renderer>().material.color = new Color(.8f,.25f,.12f);
+        for (int i=0; i<2; i++) {
+            var sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            sphere.transform.position = new Vector3(1.4f+i*1.2f, -.5f, 6);
+            var m = sphere.GetComponent<Renderer>().material;
+            m.SetFloat("_Metallic", 1);
+            m.SetFloat("_Glossiness", i);
+        }
+        DynamicGI.UpdateEnvironment();
+        for (int i=0; i<30; i++) yield return null;
+        o.Write("sky", RenderSettings.skybox.name, RenderSettings.skybox.shader.name, RenderSettings.ambientMode.ToString());
+        o.Picture("scene", camera, 1280, 720);
     }
 }

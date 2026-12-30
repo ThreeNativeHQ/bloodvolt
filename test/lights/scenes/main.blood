@@ -93,7 +93,7 @@ pub fn RuntimeInitializeOnLoadMethod() {
     }
     if i==11 {
         let sky=UnityEngine.GameObject.new().AddComponent<Skybox>()
-        sky.material=UnityEngine.RenderSettings.skybox()
+        sky.material=UnityEngine.Material.new(UnityEngine.Shader.Find("Skybox/Procedural"))
     }
     if i==12 {
         let cube=UnityEngine.Cubemap.new(16,UnityEngine.TextureFormat.RGBA32,false)

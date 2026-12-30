@@ -12,9 +12,10 @@ pub fn Shader.Find(name:str) -> Shader {
     else if name=="Unlit/Texture" { Shader { id:5 } }
     else if name=="Unlit/Transparent" { Shader { id:6 } }
     else if name=="Hidden/Internal-Colored" { Shader { id:7 } }
+    else if name=="Skybox/Procedural" { Shader { id:8 } }
     else { Shader {} }
 }
-const SHADER_NAMES:[str;8]=["","Unlit/Color","Standard","Legacy Shaders/Diffuse","Sprites/Default","Unlit/Texture","Unlit/Transparent","Hidden/Internal-Colored"]
+const SHADER_NAMES:[str;9]=["","Unlit/Color","Standard","Legacy Shaders/Diffuse","Sprites/Default","Unlit/Texture","Unlit/Transparent","Hidden/Internal-Colored","Skybox/Procedural"]
 pub fn Shader.name(s:Shader) -> str { SHADER_NAMES[s.id].clone() }
 // A material has the name of its shader until something gives it another one.
 pub fn Material.name(m:Material) -> str {

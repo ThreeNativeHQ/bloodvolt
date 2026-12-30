@@ -73,6 +73,7 @@ fn lightColor(c:Color) -> tsl.Node { tsl.color(lightRGB(c.linear())) }
 fn lightAmbient(r:RenderSettingsRow,coverage:tsl.Node) -> tsl.Node {
     let sky=lightColor(r.ambientSkyColor)
     if r.ambientMode==Rendering.AmbientMode.Custom { sky=lightHarmonics(r.ambientProbe) }
+    else if r.ambientMode==Rendering.AmbientMode.Skybox && r.skybox.id!=0 { sky=lightHarmonics(r.ambientProbe).mul(r.ambientIntensity.to_f64()) }
     else if r.ambientMode!=Rendering.AmbientMode.Flat {
         let y=tsl.normalWorld.y()
         let middle=lightColor(r.ambientEquatorColor)

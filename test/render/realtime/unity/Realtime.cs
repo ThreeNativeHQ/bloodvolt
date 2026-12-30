@@ -13,6 +13,16 @@ public static class Realtime {
         o.Write("texture",(int)QualitySettings.anisotropicFiltering);
         QualitySettings.anisotropicFiltering = old;
         var saved = QualitySettings.realtimeReflectionProbes;
+        var camera = new GameObject().AddComponent<Camera>();
+        camera.enabled = false;
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = Color.blue;
+        var mirror = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        mirror.transform.position = Vector3.forward * 3;
+        var material = mirror.GetComponent<Renderer>().material;
+        material.SetFloat("_Metallic", 1);
+        material.SetFloat("_Glossiness", 1);
+        RenderSettings.reflectionIntensity = 0;
         foreach (bool active in new[]{false,true}) {
             QualitySettings.realtimeReflectionProbes = active;
             var p = new GameObject().AddComponent<ReflectionProbe>();
@@ -23,6 +33,7 @@ public static class Realtime {
             p.clearFlags = ReflectionProbeClearFlags.SolidColor;
             p.backgroundColor = Color.green;
             p.cullingMask = 0;
+            p.size = Vector3.one * 20;
             ReflectionProbe.UpdateCachedState();
             yield return null;
             yield return null;
@@ -31,6 +42,7 @@ public static class Realtime {
             yield return null;
             yield return null;
             o.Write("manual"+active,job>=0,p.IsFinishedRendering(job),p.texture!=null);
+            o.Picture(active ? "scene80" : "scene79", camera, 1280, 720);
             Object.Destroy(p.gameObject);
         }
         QualitySettings.realtimeReflectionProbes = saved;

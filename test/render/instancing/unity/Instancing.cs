@@ -65,7 +65,6 @@ public static class Instancing {
         cubes[5].transform.localScale=new Vector3(-.45f,.45f,.45f);
         cubes[6].layer=8;
         cubes[11].layer=9;
-        cubes[11].GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
         cubes[7].transform.position+=new Vector3(0,.3f,0);
         cubes[8].GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
         cubes[9].GetComponent<Renderer>().enabled=false;
@@ -74,5 +73,8 @@ public static class Instancing {
         cubes[9].GetComponent<Renderer>().enabled=true;
         yield return null;
         o.Picture("scene78",c,1280,720);
+        l.cullingMask=1;
+        yield return null;
+        o.Picture("scene81",c,1280,720);
     }
 }

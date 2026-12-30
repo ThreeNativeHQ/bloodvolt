@@ -14,6 +14,7 @@ struct LightState {
     nodes:Vec<LightNode> = []
     variants:Vec<LightVariant> = []
     masked:bool=false
+    spareLayer:u32=0
     probeChanged:Option<fn(ReflectionProbe,i32) -> ()> = .None
     skyChanged:Option<fn(Texture) -> ()> = .None
     // BlendCubemap calls of this frame, and the sky that draws the last pair of textures.
@@ -27,7 +28,8 @@ fn lightState() -> std.web.Ref<LightState> {
         registerComponent(88,8)
         let state=LightState {}
         setStateRoot(7,std.web.Ref.new(move state).id())
-        let sky=Material.new(Shader.Find("Unlit/Color"))
+        let sky=Material.new(Shader.Find("Skybox/Procedural"))
+        sky.setName("Default-Skybox")
         RenderSettings.setSkybox(sky)
     }
     std.web.Ref.from_id<LightState>(stateRoot(7))

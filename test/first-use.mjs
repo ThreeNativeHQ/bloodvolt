@@ -19,7 +19,7 @@ function check(lines, where) {
             const want = numbers([parts, ...rest])
             numbers(got[name]).forEach((v, i) => assert.ok(Math.abs(v - want[i]) < 0.02, where + ' rest ' + got[name] + ', Unity ' + want))
         } else if (name === 'names') assert.deepEqual(got[name], [parts, ...rest].slice(0, 8), where + ' names')
-        else if (name === 'bounds' || name === 'bases') assert.deepEqual(got[name], [parts, ...rest], where + ' ' + name)
+        else if (name === 'bounds' || name === 'bases' || name === 'sky') assert.deepEqual(got[name], [parts, ...rest], where + ' ' + name)
         else assert.deepEqual(got[name], [parts.split(' ').find(p => p.endsWith('Collider')) + ' ' + rest[0], ...rest.slice(1)], where + ' ' + name)
     }
 }
@@ -45,13 +45,13 @@ try {
             const same = await page.evaluate(async images => {
                 const [a, b] = await Promise.all(images.map(async s => {
                     const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob())
-                    const ctx = new OffscreenCanvas(640, 360).getContext('2d')
-                    ctx.drawImage(bitmap, 0, 0, 640, 360)
-                    return ctx.getImageData(0, 0, 640, 360).data
+                    const ctx = new OffscreenCanvas(1280, 720).getContext('2d')
+                    ctx.drawImage(bitmap, 0, 0, 1280, 720)
+                    return ctx.getImageData(0, 0, 1280, 720).data
                 }))
                 let same = 0
                 for (let i = 0; i < a.length; i += 4) if ([0, 1, 2].every(j => Math.abs(a[i + j] - b[i + j]) <= 8)) same++
-                return same / 230400
+                return same / 921600
             }, [readFileSync('test/golden/first-use/scene.png').toString('base64'), image])
             console.log(where, 'equals Unity on', same)
             assert.ok(same >= 0.99, where + ' differs from the picture of Unity')

@@ -98,7 +98,7 @@ pub fn ReflectionProbe.texture(h:ReflectionProbe) -> Texture {
 pub fn ReflectionProbe.UpdateCachedState() { lightRebuild() }
 pub fn ReflectionProbe.RenderProbe(h:ReflectionProbe,targetTexture:RenderTexture=RenderTexture {}) -> i32 {
     let r=h.read()
-    if r.mode==Rendering.ReflectionProbeMode.Realtime && !QualitySettings.realtimeReflectionProbes() { return -1 }
+    if r.mode==Rendering.ReflectionProbeMode.Realtime && !QualitySettings.realtimeReflectionProbes() { return 0 }
     r.into=targetTexture.id
     r.requested+=1
     h.save(r)
@@ -205,7 +205,11 @@ fn lightReflection(r:RenderSettingsRow) -> tsl.Node {
         if r.customReflectionTexture.node() is .Some(map) { radiance=tsl.cubeTexture(map,direction,level).xyz() }
     } else if r.skybox.id!=0 && r.reflectionIntensity>0.0 {
         if r.skybox.GetTexture("_MainTex").node() is .Some(map) { radiance=tsl.cubeTexture(map,direction,level).xyz() }
-        else { radiance=lightSky(direction.negate(),lightVector(0.0,0.0,1.0)) }
+        else {
+            radiance=lightAtmosphere(direction,r.skyAxis)
+            let diffuse=lightHarmonics(r.ambientProbe).mul(lightVector(0.83,0.78,0.74))
+            radiance=tsl.mix(radiance.mul(0.92f64),diffuse,p.pow2())
+        }
     }
     radiance=radiance.mul(r.reflectionIntensity.to_f64())
     for i:u64 in 0..componentCount(82) {

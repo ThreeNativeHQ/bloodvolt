@@ -78,11 +78,16 @@ fn renderCamera(mut player:Player,c:Camera,automatic:bool) {
     let style=if automatic { renderStyleNow() } else { c.settings().style }
     renderStyle(style,true)
     // The callbacks see the target of this camera: a pipeline of the game draws into it too.
+    let sky:Option<tsl.Node> = .None
+    if c.clearFlags()!=CameraClearFlags.Skybox { sky=player.scene.backgroundNode() }
+    if sky is .Some(_) { player.scene.setBackgroundNode(.None) }
+    lightShadowLayers(c)
     let skip=bridgeBefore(c)
     // A callback can change a renderer of a group for this camera.
     instancingFrame()
     if !skip { player.renderer.edit { renderer => renderer.render(player.scene,node) } }
     bridgeAfter(c)
+    if sky is .Some(_) { player.scene.setBackgroundNode(sky) }
     renderStyle(style,false)
     player.renderer.edit { renderer => c.executeEvents(mut renderer,false) }
     if automatic { c.endRender() }

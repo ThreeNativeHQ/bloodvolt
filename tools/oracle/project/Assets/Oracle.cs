@@ -99,6 +99,8 @@ public class Oracle : MonoBehaviour {
     public static void Play() {
         // The color space of a new Unity project.
         UnityEditor.PlayerSettings.colorSpace = ColorSpace.Linear;
+        if (typeof(Oracle).Assembly.GetType("NewEmptyScene") != null)
+            UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
         UnityEditor.EditorApplication.EnterPlaymode();
     }
 #endif

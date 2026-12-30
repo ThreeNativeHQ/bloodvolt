@@ -7,5 +7,7 @@
 "Quad":["MeshCollider MeshFilter MeshRenderer Transform","False True","Standard","False","1 1 0"],
 "names":["Default-Material","Default-Material (Instance)","Standard","Unlit/Color","mine","mine","mine (Instance)","Unlit/Color","mine (UnityEngine.Material)"],
 "bounds":["0 0 0","1 1 1","5 0 0","1 2 3"],
-"rest":["-1.5 -0.5 6","0 -0.5 6"]
+"bases":["SphereCollider","Light","LineRenderer","HingeJoint","2","3","2","HingeJoint","1","True"],
+"rest":["-1.5 -0.5 6","0 -0.5 6"],
+"sky":["Default-Skybox","Skybox/Procedural","Skybox"]
 }

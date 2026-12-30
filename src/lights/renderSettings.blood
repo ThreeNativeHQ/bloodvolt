@@ -25,6 +25,7 @@ pub struct RenderSettings {}
     skybox:Material= Material {}
     subtractiveShadowColor:Color= Color.new(0.41999999,0.47799999,0.62699997,1.0)
     sun:Light= Light {}
+    skyAxis:Vector3=Vector3 {}
 }
 pub fn RenderSettings.ambientEquatorColor() -> Color { lightState().edit { s => s.settings.ambientEquatorColor } }
 pub fn RenderSettings.setAmbientEquatorColor(value:Color) { lightState().edit { s => s.settings.ambientEquatorColor=value; s.rebuild=true } }

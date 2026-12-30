@@ -28,7 +28,7 @@ fn lightSky(direction:tsl.Node,sun:tsl.Node) -> tsl.Node {
     sky.div(255f64).add(0.055f64).div(1.055f64).pow(2.4f64)
 }
 fn lightBackground(scene:three.Object3D,r:RenderSettingsRow) {
-    if componentCount(88)==0 { return }
+    if componentCount(88)==0 { lightSkyMaterial(scene,r.skybox,r); return }
     let m=Skybox { id:componentAt(88,0).id }.material()
     if m.id==0 { m=r.skybox }
     lightSkyMaterial(scene,m,r)
@@ -38,7 +38,70 @@ fn lightSkyMaterial(scene:three.Object3D,m:Material,r:RenderSettingsRow) {
     if m.GetTexture("_MainTex").node() is .Some(cube) {
         scene.setBackgroundNode(.Some(tsl.cubeTexture(cube,tsl.normalWorld)))
     } else {
-        let sun=if alive(r.sun.id) { r.sun.transform().forward() } else { Vector3.forward() }
-        scene.setBackgroundNode(.Some(lightSky(tsl.normalWorld,lightVector(-sun.x.to_f64(),-sun.y.to_f64(),sun.z.to_f64()))))
+        scene.setBackgroundNode(.Some(lightAtmosphere(tsl.normalWorld.negate(),r.skyAxis)))
     }
+}
+
+// Choose the brightest active directional light unless the game assigned a sun.
+// The draw list already tracks rotations. Only a lighting change reaches here.
+fn lightSun(s:LightState) -> Vector3 {
+    let best:f32=-1.0
+    let axis=Vector3 {}
+    for d in s.draws {
+        if !d.active || d.kind!=LightType.Directional { continue }
+        if d.id==s.settings.sun.id { axis=d.axis; break }
+        let strength=Light { id:d.id }.intensity()
+        if strength>best { best=strength; axis=d.axis }
+    }
+    axis
+}
+
+// Fit of the linear ambient probe at sunrise, daylight and zenith. Rotate the
+// first and second order bands from the sun's vertical plane into world space.
+fn lightSkyProbe(axis:Vector3) -> Rendering.SphericalHarmonicsL2 {
+    let low:[f32;18]=[0.1273,0.0136,0.0103,0.0016,0.00645,0.0204,
+        0.1341,0.0476,0.0181,0.0034,0.00715,0.0249, 0.1211,0.0775,0.0256,0.007,0.00496,0.0245]
+    let day:[f32;18]=[0.1803,-0.00568,0.0145,0.0114,0.00782,0.01205,
+        0.2257,0.04134,0.02281,0.01822,0.01072,0.01758, 0.30692,0.12748,0.03931,0.03273,0.0124,0.0255]
+    let high:[f32;18]=[0.17277,-0.00549,0.0,0.0,0.00686,0.0,
+        0.21589,0.04247,0.0,0.0,0.00932,0.0, 0.29783,0.13248,0.0,0.0,0.01034,0.0]
+    let h=Vector3.new(-axis.x,0.0,-axis.z).normalized()
+    let y=Mathf.Max(0.0,-axis.y)
+    let sh=Rendering.SphericalHarmonicsL2 {}
+    for c:u64 in 0..3 {
+        let a:[f32;6]=[0.0;6]
+        for k:u64 in 0..6 {
+            let i=c*6+k
+            a[k]=Mathf.Lerp(Mathf.Lerp(low[i],day[i],y*3.0),high[i],(y-0.766)/0.234)
+        }
+        let j=c*9
+        sh.coefficients[j]=a[0]
+        sh.coefficients[j+1]=a[1]
+        sh.coefficients[j+2]=a[2]*h.z
+        sh.coefficients[j+3]=a[2]*h.x
+        sh.coefficients[j+4]=a[3]*h.x
+        sh.coefficients[j+5]=a[3]*h.z
+        sh.coefficients[j+6]=a[4]+a[5]*(h.z*h.z-0.33333333)*0.5
+        sh.coefficients[j+7]=2.0f32*a[5]*h.x*h.z
+        sh.coefficients[j+8]=3.0f32*a[4]+a[5]*h.x*h.x*0.5
+    }
+    sh
+}
+
+// Linear radiance from the elevation profile and Rayleigh angular phase.
+fn lightAtmosphere(ray:tsl.Node,axis:Vector3) -> tsl.Node {
+    if axis.y>=0.0 {
+        let sun=if Vector3.op_Equality(axis,Vector3 {}) { Vector3.forward() } else { axis }
+        return lightSky(ray.negate(),lightVector(-sun.x.to_f64(),-sun.y.to_f64(),sun.z.to_f64()))
+    }
+    let y=ray.y()
+    let up=y.max(0f64)
+    let cosine=ray.dot(lightVector(-axis.x.to_f64(),-axis.y.to_f64(),axis.z.to_f64()))
+    let extinction=lightVector(1.45,1.07,1.05).add(up.mul(lightVector(14.3,8.9,3.87))).add(up.pow2().mul(lightVector(3.3,1.5,1.15)))
+    let phase=cosine.pow2().add(1f64)
+    let sky=phase.div(extinction).add(cosine.saturate().pow(1800f64).mul(8f64))
+    let ground=lightVector(0.137,0.118,0.104).add(lightVector(0.014,0.022,0.039).mul(y.add(0.2f64).div(0.15f64).saturate()))
+    let horizon=lightVector(0.635,0.795,0.81)
+    let lower=tsl.mix(ground,horizon,y.add(0.0525f64).div(0.033f64).saturate())
+    tsl.mix(lower,sky,y.add(0.0195f64).div(0.0195f64).saturate())
 }
