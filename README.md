@@ -27,9 +27,7 @@
 
 ## What you write
 
-<table>
-<tr><th>Unity C#</th><th>Blood</th></tr>
-<tr><td valign="top">
+This is a script in Unity C#:
 
 ```csharp
 public class Spinner : MonoBehaviour {
@@ -39,34 +37,22 @@ public class Spinner : MonoBehaviour {
     void Update() {
         transform.Rotate(Vector3.up * speed * Time.deltaTime);
         var p = transform.position;
-        transform.position = new Vector3(p.x,
-            1 + Mathf.Abs(Mathf.Sin(Time.time * 2 + phase)),
-            p.z);
+        transform.position = new Vector3(p.x, 1 + Mathf.Abs(Mathf.Sin(Time.time * 2 + phase)), p.z);
     }
 }
 ```
 
-</td><td valign="top">
+This is the same script in Blood, from the [ring example](examples/ring/main.blood):
 
 ```rust
-pub struct Spinner {
-    component: Component,
-    speed: f32 = 90.0,
-    phase: f32 = 0.0
-}
+pub struct Spinner { component: Component, speed: f32 = 90.0, phase: f32 = 0.0 }
 
 fn Spinner.Update(mut this: Spinner) {
-    transform.Rotate(
-        Vector3.up * this.speed * Time.deltaTime)
+    transform.Rotate(Vector3.up * this.speed * Time.deltaTime)
     let p = transform.position
-    transform.position = Vector3.new(p.x,
-        1 + Mathf.Abs(Mathf.Sin(
-            Time.time * 2 + this.phase)), p.z)
+    transform.position = Vector3.new(p.x, 1 + Mathf.Abs(Mathf.Sin(Time.time * 2 + this.phase)), p.z)
 }
 ```
-
-</td></tr>
-</table>
 
 [Writing Unity scripts in Blood](docs/language.md) lists each difference. [ThreeBlood](https://github.com/ThreeNativeHQ/threeblood) draws the picture, and a game can use [every part of it](docs/threeblood.md) in the same file.
 
