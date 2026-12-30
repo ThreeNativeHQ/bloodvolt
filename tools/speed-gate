@@ -11,13 +11,13 @@
     tools/speed-gate <engine> stress --picture  draws the stress scene at t = 10 s beside the ThreeBlood picture
     tools/speed-gate --round <case|web:case|cpu|drawn|stress|web|game>  runs Unity, Godot and this engine in turn, 3 times, under
                                               one lock, and prints the factor. It takes --runs, --no-build, --now.
-    tools/speed-gate --table                  writes docs/performance/README.md from the rows
+    tools/speed-gate --table                  writes docs/performance/README.md, the chart and the table of README.md from the rows
     tools/speed-gate check                    tests the Unity rows: 3 quiet runs for each case, at most 5% apart
 
 A row is docs/performance/rows/<engine>-<player>-<case>-<run>.json. GODOT_ARGS adds engine arguments to Godot,
 for example "--render-thread separate".
 """
-import contextlib, fcntl, glob, json, os, platform, re, shutil, subprocess, sys, tempfile, time
+import contextlib, fcntl, glob, json, math, os, platform, re, shutil, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROWS = os.path.join(ROOT, "docs/performance/rows")
@@ -609,7 +609,84 @@ def table():
     os.makedirs(os.path.dirname(ROWS), exist_ok=True)
     with open(os.path.join(os.path.dirname(ROWS), "README.md"), "w") as handle:
         handle.write("\n".join(out + detail) + "\n")
-    print("wrote docs/performance/README.md")
+    with open(os.path.join(os.path.dirname(ROWS), "benchmarks.svg"), "w") as handle:
+        handle.write(chart())
+    page = open(os.path.join(ROOT, "README.md")).read()
+    with open(os.path.join(ROOT, "README.md"), "w") as handle:
+        handle.write(SUMMARY.sub(lambda _: summary(), page))
+    print("wrote docs/performance/README.md, benchmarks.svg and the table of README.md")
+
+
+# What a reader of README.md sees for each case.
+TITLES = {
+    "updates": "10,000 scripts with `Update`", "transforms8": "10,000 moving objects, 8 levels deep", "transforms1": "10,000 moving objects",
+    "characters": "120 animated characters", "particles": "100,000 particles", "boxes": "1,000 falling boxes", "cubes": "10,000 moving cubes, drawn",
+    "agents": "300 agents on a navigation mesh", "stress": "Town and forest, whole frame", "game": "Sample game, whole frame"}
+
+
+def relative(name, engine):
+    """How many times faster than Unity, and if all runs count. None: no run."""
+    player = "server" if "server" in CASES[name][2] else "player"
+    unity, other = arm(name, "unity", player), arm(name, engine, player)
+    if unity is None or other is None:
+        return None
+    times = other["fps"] / unity["fps"] if name in ("stress", "game") else unity["p50"] / other["p50"]
+    return times, not (unity["why"] or other["why"])
+
+
+def chart():
+    """docs/performance/benchmarks.svg: the speed against Unity, on a log scale."""
+    low, high, left, width, top, band = -4, 6, 330, 760, 96, 46
+    x = lambda times: left + (max(low, min(high, math.log2(times))) - low) / (high - low) * width
+    bottom = top + band * len(TITLES)
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 {bottom + 64}" width="1200" height="{bottom + 64}" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15">',
+           '<style>.a{fill:#fbf5e9}.b{fill:#b5aea2}</style>', f'<rect width="1200" height="{bottom + 64}" rx="16"/>',
+           '<text x="28" y="40" class="a" font-size="22" font-weight="700">Speed on Linux, Unity = 1×</text>',
+           '<rect x="28" y="58" width="14" height="14" rx="3" fill="#f5121c"/><text x="50" y="70" class="b">this engine</text>',
+           '<rect x="150" y="58" width="14" height="14" rx="3" fill="#8f897f"/><text x="172" y="70" class="b">Godot</text>',
+           '<rect x="241" y="59" width="12" height="12" rx="3" fill="none" stroke="#b5aea2" stroke-width="1.5"/><text x="262" y="70" class="b">provisional: the runs are more than 5% apart</text>']
+    for power in range(low, high + 1, 2):
+        at = x(2 ** power)
+        text = "Unity" if power == 0 else f"{2 ** power}× faster" if power > 0 else f"{2 ** -power}× slower"
+        out.append(f'<path d="M{at:.0f} {top - 6}V{bottom}" stroke="{"#fbf5e9" if power == 0 else "#33302c"}" stroke-width="{2 if power == 0 else 1}"/>'
+                   f'<text x="{at:.0f}" y="{bottom + 24}" class="b" font-size="13" text-anchor="middle">{text}</text>')
+    for row, (name, title) in enumerate(TITLES.items()):
+        y = top + row * band
+        out.append(f'<text x="{left - 18}" y="{y + 26}" class="a" text-anchor="end">{title.replace("`", "")}</text>')
+        for line, (engine, color) in enumerate((("blood", "#f5121c"), ("godot", "#8f897f"))):
+            found = relative(name, engine) if engine in PLAIN.get(name, ENGINES) else None
+            if found is None:
+                continue
+            times, valid = found
+            a, b, at = *sorted((x(1), x(times))), y + 5 + line * 17
+            look = f'fill="{color}"' if valid else f'fill="none" stroke="{color}" stroke-width="1.5"'
+            end, side = (b + 8, "start") if times >= 1 else (a - 8, "end")
+            out.append(f'<rect x="{a:.1f}" y="{at}" width="{max(b - a, 2):.1f}" height="14" rx="3" {look}/>'
+                       f'<text x="{end:.1f}" y="{at + 12}" class="{"a" if engine == "blood" else "b"}" font-size="13" text-anchor="{side}">{times:.2g}×</text>')
+    out.append(f'<text x="28" y="{bottom + 50}" class="b" font-size="13">Median time of three runs, log scale. Whole frame: frames per second. Source: docs/performance/README.md</text></svg>')
+    return "\n".join(out) + "\n"
+
+
+def summary():
+    """The table of README.md, between its speed marks."""
+    show_times = lambda times: f"{times:.{1 if times >= 0.1 else 2}f}×"
+    out = ["<!-- speed:start (generated by `tools/speed-gate --table`, do not edit) -->",
+           "| Milliseconds, less is better | Unity | Godot | This engine | Factor | In the browser |", "|---|---:|---:|---:|---:|---:|"]
+    for name, title in TITLES.items():
+        player = "server" if "server" in CASES[name][2] else "player"
+        cells = []
+        for engine, where in (("unity", player), ("godot", player), ("blood", player), ("blood", "web")):
+            found = arm(name, engine, where) if engine in PLAIN.get(name, ENGINES) else None
+            cells.append("–" if found is None else f"{found['p50']:.2f}" + ("&nbsp;†" if found["why"] else ""))
+        times, web = factor(name), factor(name, True)
+        cells.insert(3, "–" if times is None else f"**{show_times(times[0])}**" + ("&nbsp;†" if times[2] else ""))
+        if web is not None:
+            cells[4] = f"{cells[4].removesuffix('&nbsp;†')}&nbsp;({show_times(web[0])})" + ("&nbsp;†" if web[2] else "")
+        out.append(f"| {title} | {' | '.join(cells)} |")
+    return "\n".join(out + ["<!-- speed:end -->"])
+
+
+SUMMARY = re.compile(r"<!-- speed:start.*?<!-- speed:end -->", re.S)
 
 
 def check():
@@ -622,6 +699,8 @@ def check():
     readme = os.path.join(os.path.dirname(ROWS), "README.md")
     text = open(readme).read() if os.path.exists(readme) else ""
     bad += [f"{name}: not in the table" for name in CASES if f"| `{name}` |" not in text]
+    if summary() not in open(os.path.join(ROOT, "README.md")).read():
+        bad.append("README.md: old numbers, run tools/speed-gate --table")
     print("\n".join(bad) or f"speed-gate: {len(CASES)} cases, 3 quiet runs each, at most {100 * SPREAD:.0f}% apart")
     return 1 if bad else 0
 

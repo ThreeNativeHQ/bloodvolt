@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15">
+<style>.a{fill:#fbf5e9}.b{fill:#b5aea2}</style>
+<rect width="1200" height="620" rx="16"/>
+<text x="28" y="40" class="a" font-size="22" font-weight="700">Speed on Linux, Unity = 1×</text>
+<rect x="28" y="58" width="14" height="14" rx="3" fill="#f5121c"/><text x="50" y="70" class="b">this engine</text>
+<rect x="150" y="58" width="14" height="14" rx="3" fill="#8f897f"/><text x="172" y="70" class="b">Godot</text>
+<rect x="241" y="59" width="12" height="12" rx="3" fill="none" stroke="#b5aea2" stroke-width="1.5"/><text x="262" y="70" class="b">provisional: the runs are more than 5% apart</text>
+<path d="M330 90V556" stroke="#33302c" stroke-width="1"/><text x="330" y="580" class="b" font-size="13" text-anchor="middle">16× slower</text>
+<path d="M482 90V556" stroke="#33302c" stroke-width="1"/><text x="482" y="580" class="b" font-size="13" text-anchor="middle">4× slower</text>
+<path d="M634 90V556" stroke="#fbf5e9" stroke-width="2"/><text x="634" y="580" class="b" font-size="13" text-anchor="middle">Unity</text>
+<path d="M786 90V556" stroke="#33302c" stroke-width="1"/><text x="786" y="580" class="b" font-size="13" text-anchor="middle">4× faster</text>
+<path d="M938 90V556" stroke="#33302c" stroke-width="1"/><text x="938" y="580" class="b" font-size="13" text-anchor="middle">16× faster</text>
+<path d="M1090 90V556" stroke="#33302c" stroke-width="1"/><text x="1090" y="580" class="b" font-size="13" text-anchor="middle">64× faster</text>
+<text x="312" y="122" class="a" text-anchor="end">10,000 scripts with Update</text>
+<rect x="634.0" y="101" width="230.1" height="14" rx="3" fill="#f5121c"/><text x="872.1" y="113" class="a" font-size="13" text-anchor="start">8.2×</text>
+<rect x="565.0" y="118" width="69.0" height="14" rx="3" fill="#8f897f"/><text x="557.0" y="130" class="b" font-size="13" text-anchor="end">0.53×</text>
+<text x="312" y="168" class="a" text-anchor="end">10,000 moving objects, 8 levels deep</text>
+<rect x="634.0" y="147" width="86.8" height="14" rx="3" fill="#f5121c"/><text x="728.8" y="159" class="a" font-size="13" text-anchor="start">2.2×</text>
+<rect x="446.6" y="164" width="187.4" height="14" rx="3" fill="#8f897f"/><text x="438.6" y="176" class="b" font-size="13" text-anchor="end">0.18×</text>
+<text x="312" y="214" class="a" text-anchor="end">10,000 moving objects</text>
+<rect x="634.0" y="193" width="63.6" height="14" rx="3" fill="#f5121c"/><text x="705.6" y="205" class="a" font-size="13" text-anchor="start">1.8×</text>
+<rect x="396.6" y="210" width="237.4" height="14" rx="3" fill="#8f897f"/><text x="388.6" y="222" class="b" font-size="13" text-anchor="end">0.11×</text>
+<text x="312" y="260" class="a" text-anchor="end">120 animated characters</text>
+<rect x="634.0" y="239" width="107.4" height="14" rx="3" fill="none" stroke="#f5121c" stroke-width="1.5"/><text x="749.4" y="251" class="a" font-size="13" text-anchor="start">2.7×</text>
+<rect x="501.3" y="256" width="132.7" height="14" rx="3" fill="#8f897f"/><text x="493.3" y="268" class="b" font-size="13" text-anchor="end">0.3×</text>
+<text x="312" y="306" class="a" text-anchor="end">100,000 particles</text>
+<rect x="634.0" y="285" width="40.6" height="14" rx="3" fill="none" stroke="#f5121c" stroke-width="1.5"/><text x="682.6" y="297" class="a" font-size="13" text-anchor="start">1.4×</text>
+<rect x="634.0" y="302" width="450.6" height="14" rx="3" fill="none" stroke="#8f897f" stroke-width="1.5"/><text x="1092.6" y="314" class="b" font-size="13" text-anchor="start">61×</text>
+<text x="312" y="352" class="a" text-anchor="end">1,000 falling boxes</text>
+<rect x="634.0" y="331" width="42.8" height="14" rx="3" fill="none" stroke="#f5121c" stroke-width="1.5"/><text x="684.8" y="343" class="a" font-size="13" text-anchor="start">1.5×</text>
+<rect x="555.7" y="348" width="78.3" height="14" rx="3" fill="none" stroke="#8f897f" stroke-width="1.5"/><text x="547.7" y="360" class="b" font-size="13" text-anchor="end">0.49×</text>
+<text x="312" y="398" class="a" text-anchor="end">10,000 moving cubes, drawn</text>
+<rect x="634.0" y="377" width="181.4" height="14" rx="3" fill="#f5121c"/><text x="823.4" y="389" class="a" font-size="13" text-anchor="start">5.2×</text>
+<rect x="634.0" y="394" width="141.6" height="14" rx="3" fill="#8f897f"/><text x="783.6" y="406" class="b" font-size="13" text-anchor="start">3.6×</text>
+<text x="312" y="444" class="a" text-anchor="end">300 agents on a navigation mesh</text>
+<rect x="634.0" y="423" width="69.6" height="14" rx="3" fill="none" stroke="#f5121c" stroke-width="1.5"/><text x="711.6" y="435" class="a" font-size="13" text-anchor="start">1.9×</text>
+<rect x="634.0" y="440" width="72.0" height="14" rx="3" fill="none" stroke="#8f897f" stroke-width="1.5"/><text x="714.0" y="452" class="b" font-size="13" text-anchor="start">1.9×</text>
+<text x="312" y="490" class="a" text-anchor="end">Town and forest, whole frame</text>
+<rect x="634.0" y="469" width="38.0" height="14" rx="3" fill="#f5121c"/><text x="680.0" y="481" class="a" font-size="13" text-anchor="start">1.4×</text>
+<rect x="609.4" y="486" width="24.6" height="14" rx="3" fill="#8f897f"/><text x="601.4" y="498" class="b" font-size="13" text-anchor="end">0.8×</text>
+<text x="312" y="536" class="a" text-anchor="end">Sample game, whole frame</text>
+<rect x="634.0" y="515" width="37.1" height="14" rx="3" fill="#f5121c"/><text x="679.1" y="527" class="a" font-size="13" text-anchor="start">1.4×</text>
+<text x="28" y="606" class="b" font-size="13">Median time of three runs, log scale. Whole frame: frames per second. Source: docs/performance/README.md</text></svg>

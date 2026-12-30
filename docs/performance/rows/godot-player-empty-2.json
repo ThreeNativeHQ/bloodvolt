@@ -1,0 +1,33 @@
+{
+ "backend": "GDScript",
+ "built": {},
+ "case": "empty",
+ "fps": 4380.08524176667,
+ "frame": {
+  "p50": 0.224,
+  "p95": 0.267
+ },
+ "frames": 21901,
+ "godot": "4.7.1-stable (official)",
+ "gpu": {
+  "p50": 0.112000003457069,
+  "p95": 0.115000002086163
+ },
+ "graphics": "NVIDIA GeForce RTX 2080 Vulkan",
+ "main": {
+  "p50": 0.0720000005364418,
+  "p95": 0.0820000001490116
+ },
+ "render": null,
+ "screen": "1280x720",
+ "script": null,
+ "cpus": "0-5,12-17",
+ "player": "player",
+ "run": 2,
+ "date": "2026-12-30 06:15",
+ "load": [
+  6.65,
+  5.94
+ ],
+ "busy": false
+}
