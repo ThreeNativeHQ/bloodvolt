@@ -74,6 +74,7 @@ try {
     steps,
     values: lines.find(line => line.startsWith('VALUES '))?.slice(7),
     code,
+    memory: lines.find(line => line.startsWith('MEMORY '))?.slice(7),
     quit: lines.filter(line => /^EVENT (wantsToQuit|OnApplicationQuit|quitting )/.test(line)).map(line => line.slice(6)),
     host: lines.map(line => line.replace(/^EVENT /, '')).filter(line => /^(WINDOW|PAD|LOOK|GEOMETRY) /.test(line)),
   }))

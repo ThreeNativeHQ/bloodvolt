@@ -116,7 +116,7 @@ pub fn SystemInfo.SupportsVertexAttributeFormat(format:Rendering.VertexAttribute
 
 // The graphics adapter, from input record 30, which comes with the first frame. A browser shows no backend and can hide
 // the rest, so the texts can be empty.
-struct Adapter { name:str="",vendor:str="",backend:str="",driver:str="",device:i32=0,subgroup:i32=0 }
+struct Adapter { name:str="",vendor:str="",backend:str="",driver:str="",device:i32=0,subgroup:i32=0,memory:i32=0 }
 fn adapterInputRecord(mut s:InputState,record:three.gpu.Record) {
     let at=0u64
     let texts:Vec<str> = []
@@ -125,12 +125,24 @@ fn adapterInputRecord(mut s:InputState,record:three.gpu.Record) {
         at+=1+(text.len+3)/4
         texts.push(text)
     }
+    // The limits of two words each and the features lie between. The memory came with ThreeBlood 1.2.2.
+    at+=1+record.word(at).to_u64()*2
+    let features=record.word(at)
+    at+=1
+    for i:u32 in 0..features { at+=1+(record.text(at).len+3)/4 }
     s.adapter=Adapter { name:texts[0].clone(),vendor:texts[1].clone(),backend:texts[2].clone(),driver:texts[3].clone(),
-        device:record.word(record.words-2).to_i32(),subgroup:record.word(record.words-1).to_i32() }
+        device:record.word(at).to_i32(),subgroup:record.word(at+1).to_i32(),
+        memory:if at+2<record.words { record.word(at+2).to_i32() } else { 0 } }
 }
 fn adapter() -> Adapter { inputState().edit { s => s.adapter.clone() } }
 pub fn SystemInfo.graphicsDeviceID() -> i32 { inputState().edit { s => s.adapter.device } }
 pub fn SystemInfo.computeSubGroupSize() -> i32 { inputState().edit { s => s.adapter.subgroup } }
+// MB of the device local memory of the card, as Unity counts it on Linux. A browser names no backend and hides the
+// memory: Unity reports 128 MB with WebGPU.
+pub fn SystemInfo.graphicsMemorySize() -> i32 {
+    let a=adapter()
+    if a.memory==0 && a.backend.len==0 { 128 } else { a.memory }
+}
 pub fn SystemInfo.graphicsDeviceName() -> str { adapter().name }
 // The names and the PCI numbers of the makers, as Unity writes them.
 pub fn SystemInfo.graphicsDeviceVendor() -> str {

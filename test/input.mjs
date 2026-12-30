@@ -432,7 +432,7 @@ try {
   const main = join(linux, 'main.blood')
   writeFileSync(main, readFileSync(main, 'utf8')
     .replace('pub fn RuntimeInitializeOnLoadMethod() {\n', 'pub fn RuntimeInitializeOnLoadMethod() {\n    Debug.Log("VALUES ${valuesJson()}")\n')
-    .replace('fn Recorder.Update(mut this:Recorder) {\n', 'fn Recorder.Update(mut this:Recorder) {\n    Debug.Log("FRAME")\n    if Input.GetKeyDown(KeyCode.F10) { Application.Quit(3) }\n')
+    .replace('fn Recorder.Update(mut this:Recorder) {\n', 'fn Recorder.Update(mut this:Recorder) {\n    Debug.Log("FRAME")\n    if Input.GetKeyDown(KeyCode.F10) { Debug.Log("MEMORY \${SystemInfo.graphicsMemorySize} \${SystemInfo.graphicsDeviceName}"); Application.Quit(3) }\n')
     .replace('Recorder.asked>1 }', 'true }'))
   const site = join(work, 'site')
   // The names of the golden go into the app.
@@ -460,6 +460,12 @@ try {
     assert.equal(native.code, 3, 'Application.Quit ends the Linux app with its exit code')
     assert.deepEqual(native.quit, golden.events.slice(-3))
     compareValues(JSON.parse(native.values))
+    // The device local heaps of the card: Unity wrote the number of the card of the golden.
+    const [memory, ...card] = native.memory.split(' ')
+    const unity = JSON.parse(readFileSync('test/golden/input/host.json')).adapter
+    if (card.join(' ') === unity.graphicsDeviceName) assert.equal(Number(memory), unity.graphicsMemorySize)
+    else assert.ok(Number(memory) > 0, 'graphics memory ' + memory)
+    console.log('graphics memory', memory, 'MB on', card.join(' '))
     if (want('linux')) linuxHost(dir)
     if (want('browser')) {
       const web = await browser(site)

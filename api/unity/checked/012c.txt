@@ -1,0 +1,3 @@
+# PRD-012, the last member (lane ua017c). The Linux host sums the device local Vulkan heaps, a browser hides them:
+# 128, as Unity reports it with WebGPU. Needs ThreeBlood with the graphics memory in record 30 (branch host-members).
+test/input.mjs: SystemInfo.graphicsMemorySize

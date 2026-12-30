@@ -28,10 +28,10 @@ export async function host(start, fake, width, height) {
 // The adapter as wgpu reports the card of the golden: its name, a maker from the PCI number and the backend.
 async function adapter({app, frame, value}, textWords) {
   const card = unity.adapter
-  app.push(30, [...textWords(card.graphicsDeviceName), ...textWords('nvidia'), ...textWords('vulkan'), ...textWords('a driver'), 0, 0, card.graphicsDeviceID, card.computeSubGroupSize])
+  app.push(30, [...textWords(card.graphicsDeviceName), ...textWords('nvidia'), ...textWords('vulkan'), ...textWords('a driver'), 0, 0, card.graphicsDeviceID, card.computeSubGroupSize, card.graphicsMemorySize])
   frame()
   const mine = value(13)
-  for (const name of ['graphicsDeviceName', 'graphicsDeviceVendor', 'graphicsDeviceVendorID', 'graphicsDeviceID', 'computeSubGroupSize', 'graphicsDeviceType', 'hasTiledGPU', 'hasHiddenSurfaceRemovalOnGPU'])
+  for (const name of ['graphicsDeviceName', 'graphicsDeviceVendor', 'graphicsDeviceVendorID', 'graphicsDeviceID', 'graphicsMemorySize', 'computeSubGroupSize', 'graphicsDeviceType', 'hasTiledGPU', 'hasHiddenSurfaceRemovalOnGPU'])
     assert.equal(mine[name], card[name], name)
   // The engine answers for itself in these: WebGPU has no tessellation, and the version text names the driver.
   assert.equal(mine.graphicsDeviceVersion, 'Vulkan [a driver]')
@@ -39,6 +39,11 @@ async function adapter({app, frame, value}, textWords) {
   assert.equal(mine.graphicsShaderLevel, 45)
   // wasm without a system has no processor clock. The Linux part reads it.
   assert.equal(mine.processorFrequency, 0)
+  // A browser names no backend and gives no memory: Unity reports 128 MB with WebGPU
+  // (https://docs.unity3d.com/6000.5/Documentation/ScriptReference/SystemInfo-graphicsMemorySize.html).
+  app.push(30, [...textWords(''), ...textWords(''), ...textWords(''), ...textWords(''), 0, 0, 0, 0])
+  frame()
+  assert.equal(value(13).graphicsMemorySize, 128)
   console.log('adapter values equal Unity')
 }
 

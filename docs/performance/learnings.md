@@ -718,6 +718,66 @@ Particle main time fell 31% across medians and met the lane's 2.4 ms target in e
 
 Both thresholds produced byte-identical PNGs to v1.2.0 on NVIDIA for all five cases (seed 4242, freeze 10 s, 12 frames, 16 ms step). The final host also matched both app builds on Intel after integrating the worker pool change. No new comparison with Unity was made.
 
+
+## Linux shadow and particle work (ua026j, 2026-12-30)
+
+The [earlier moving caster trace](#moving-casters) and [pass profile](#per-pass-profile) put most of the stress GPU time in the four shadow maps. The sample game spent most of it in color and resolve. Cubes spent more than the target on the app thread alone.
+
+[ThreeBlood gpu-cost, 7faf4bf](https://github.com/ThreeNativeHQ/threeblood/commit/7faf4bf5c40ab33a5d0becbc445de1cc692c56c7) bounds the positions in the packed vertex upload. Every bone maps that box into world space with the actual palette rows. The enclosing box contains all nonnegative normalized blends. The margin covers the accepted weight tolerance and float rounding. An unsupported weight, palette, morph, displaced surface or partial rewrite keeps the draw. The public sphere and color pass stay unchanged. The engine pin still needs a coordinator release.
+
+Native command profile, gate apps built on Debian and traced on the desktop. Start at 10 s and advance eleven 16 ms steps. Both mesh parts kept 17,196 and 24,036 indices. The scene reported 4,000 trees, 6,000 rocks, 120 houses, 600 props, 120 characters and random state 1380539740 in both builds.
+
+| Work per frame | v1.2.1 | Trial |
+|---|---:|---:|
+| Walkers per shadow map | 120, 120, 120, 120 | 10, 119, 120, 120 |
+| Moving shadow triangles | 6,597,120 | 5,071,536 |
+| Walkers in color | 120 | 120 |
+| Cubes, indices × instances | 36 × 10,000 | 36 × 10,000 |
+
+The two-bone strip test in ThreeBlood first drew an outside caster. It now submits zero shadow instances for that strip and one when the upper bone reaches the map from 100 units away. Both poses still submit one color instance. The existing skinned tests retained the public sphere behavior, the ray counts and the posed mesh picture.
+
+Two other trials used temporary build copies. Cubes tested the affine determinant in the group mirror check. The game rotated five precomputed Vogel offsets with one shared sine and cosine in the soft shadow shader. The 1280×720 NVIDIA captures of cubes, game and stress matched their respective original builds byte for byte at frames 12 and 60. The game capture size differs from the 1920×1080 speed window. These comparisons use the engine build as the reference. Unity parity requires separate golden tests.
+
+### Particle motion and uploads
+
+A constant-velocity, unrotated view billboard can evaluate its position in the vertex shader. Supply a position and size, a velocity and elapsed travel, and the existing color. The shader also faces the camera and applies the perspective or orthographic size limit. Births, lifetime, compaction, curves and colors remain CPU work. The first trial copied two ordinary attributes through TSL. The second writes the packed storage arrays directly to avoid the temporary vectors in TSL's refreshCopies.
+
+| Native frame 12 | Live count | Indices × instances | Large buffer writes, bytes |
+|---|---:|---:|---|
+| CPU | 100,000 | 6 × 100,000 | 6,400,000 + 1,200,000 |
+| Attribute copy | 100,000 | 6 × 100,000 | 1,600,000 + 1,600,000 + 1,200,000 |
+| Direct storage | 100,000 | 6 × 100,000 | 1,600,000 + 1,600,000 + 1,200,000 |
+
+The direct path removes 3.2 MB of the 7.6 MB per frame. On NVIDIA, 6 of 921,600 pixels at frame 12 and 4 at frame 60 differed by more than 8 levels from the CPU build. The shader multiplies velocity by accumulated travel. A synchronous read instead replays the original f32 additions in order. The per-system ring holds up to 4,096 steps. A long-lived particle reaching that limit forces a replay. GetParticles and SetParticles keep subsequent motion on the CPU. Callback collisions, sub emitters, trails, spin, changing forces and systems needing CPU visibility checks retain CPU motion.
+
+The final Intel run had 7 pixels outside 8 at both frames. Against the Unity goldens, Linux and Chromium each matched 100% on the three moving quads and both sorting scenes, and 99.953125% on the trail. The browser test also verified two distinct 37 × 16 byte GPU buffers.
+
+### Measured pairs (coordinator, 2026-12-30)
+
+Three alternating pairs for each case on the desktop, load 2.9 to 5.0, ThreeBlood v1.2.1 against gpu-cost. p50 in ms.
+
+| Case | Time | Before | After | Change |
+|---|---|---:|---:|---:|
+| stress | frame | 1.439 | 1.323 | −8.1% |
+| stress | GPU | 1.389 | 1.275 | −8.2% |
+| stress | main | 0.765 | 0.837 | +9.4% |
+| game | frame | 0.3665 | 0.3655 | none |
+| particles, motion in the shader | frame | 1.974 | 2.888 | **+46%** |
+| particles, motion in the shader | GPU | 0.283 | 0.569 | **+101%** |
+
+Keep the shadow culling: it shipped in ThreeBlood v1.2.2. **Reject the particle motion in the shader.** It writes 42% fewer bytes, but each of the three writes is above 1 MiB and the shader reads storage buffers. Only a complete simulation on the GPU, with births and lifetimes, can come near Godot. The code is in commit 9abdfcb.
+
+### Timing gate
+
+Three attempts to start paired timings through desk.sh found load1 at or above 5 after admission. The last wait ended at 6.25 / 7.78 / 10.66. No new speed result counts. The [previous pairs](#native-uploads-and-graph-edits-ua026h-2026-12-30) and the official rounds remain the reference. Keep both temporary trials out of the branches pending a measured gain.
+
+| Open gate | Previous reference | Needed | Remaining cost |
+|---|---|---|---|
+| AC-4 cubes | 0.4415 ms main in ua026f | 0.325 ms | Moving 10,000 transforms and uploading 640,000 bytes |
+| AC-4 particles | 1.9591 ms main in ua026h | 0.0445 ms | CPU lifetime and appearance work and 4.4 MB of writes |
+| AC-5 stress | 690.36 FPS in ua026h | about 938 FPS and lower p95 | Three nearly full shadow maps and color |
+| AC-7 game | 2563.91 FPS in ua026h | about 3496 FPS | Color and resolve at 1920×1080 |
+
 ## Linux CPU profiles and alternating pairs (ua026i, 2026-12-30)
 
 Base ecdcc3b, ThreeBlood v1.2.1. Debian built the release server app with
@@ -899,3 +959,4 @@ The workload and all handle checks stayed unchanged.
 Reject the extra check. The first set of depth-one pairs showed a small
 win. The second set lost its first pair and depth eight regressed in four
 of six pairs. Keep the original setter and the benchmark unchanged.
+
