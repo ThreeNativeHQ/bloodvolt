@@ -13,20 +13,38 @@ pub fn ParticleSystem_CollisionModule.RemovePlane__Transform(m:ParticleSystem_Co
         }
     }
 }
-fn particleCollision(d:ParticleData,mut q:ParticleSystem_Particle,previous:Vector3,t:f32,r:f32) -> bool {
+fn particleCollision(mut d:ParticleData,mut q:ParticleSystem_Particle,previous:Vector3,t:f32,r:f32) -> bool {
     let c=d.config
     let emitter=Component { id:d.owner }.transform()
+    let world=c.mainSimulationSpace==ParticleSystemSimulationSpace.World
+    if c.mainSimulationSpace==ParticleSystemSimulationSpace.Custom && alive(c.mainCustomSimulationSpace.id) { emitter=c.mainCustomSimulationSpace }
     let radius=particleSize(q,c)*c.collisionRadiusScale*0.5f32
-    let pos=emitter.TransformPoint(q.position)
-    let v=emitter.TransformVector(q.totalVelocity())
+    let pos=if world { q.position } else { emitter.TransformPoint(q.position) }
+    let v=if world { q.totalVelocity() } else { emitter.TransformVector(q.totalVelocity()) }
     let normal=Vector3 {}
+    let after=0.0f32
     if c.collisionType==ParticleSystemCollisionType.World {
-        let from=emitter.TransformPoint(previous)
+        let from=if world { previous } else { emitter.TransformPoint(previous) }
         let step=Vector3.op_Subtraction(pos,from)
         let hit=RaycastHit {}
-        if !Physics.SphereCast__RaycastHit(from,radius,step,mut hit,step.magnitude()) { return false }
+        // A sweep of incidence angles against a box gives a contact height of
+        // radius * (0.849 + 0.151 * cos(angle)). Advance the smaller sphere along the ray.
+        let skin=radius*0.151f32
+        let length=step.magnitude()
+        if !Physics.SphereCast__RaycastHit(from,radius-skin,step,mut hit,length+skin,c.collisionMask.value,QueryTriggerInteraction.Ignore) { return false }
         normal=hit.normal
-        pos=Vector3.op_Addition(hit.point,Vector3.op_Multiply(normal,radius))
+        // An overlapping sweep returns the reverse travel direction, even for a glancing hit.
+        if hit.distance<=0.0f32 {
+            hit.point=hit.collider.ClosestPoint(from)
+            normal=Vector3.op_Subtraction(from,hit.point).normalized()
+        }
+        if Vector3.Dot(v,normal)>=0.0f32 { return false }
+        let distance=Mathf.Max(0.0,hit.distance-skin)
+        pos=Vector3.op_Addition(from,Vector3.op_Multiply(step.normalized(),distance))
+        if v.sqrMagnitude()>0.0f32 { after=Mathf.Max(0.0,length-distance)/v.magnitude() }
+        if c.collisionMessages {
+            d.hits.push(ParticleCollisionEvent { colliderComponent:Component { id:hit.collider.id },intersection:pos,normal,velocity:v })
+        }
     } else {
         for tr in d.planes {
             if !alive(tr.id) { continue }
@@ -40,11 +58,57 @@ fn particleCollision(d:ParticleData,mut q:ParticleSystem_Particle,previous:Vecto
         }
         if normal.Equals(Vector3 {}) { return false }
     }
+    let incoming=v.magnitude()
+    if incoming<c.minKillSpeed || incoming>c.maxKillSpeed { q.remainingLifetime=0.0; return true }
     let speed=Vector3.Dot(v,normal)
     let tangent=Vector3.op_Subtraction(v,Vector3.op_Multiply(normal,speed))
-    let result=Vector3.op_Subtraction(Vector3.op_Multiply(tangent,1.0f32-c.collisionDampen.Evaluate(t,r)),Vector3.op_Multiply(normal,speed*c.collisionBounce.Evaluate(t,r)))
-    q.position=emitter.InverseTransformPoint(pos)
-    q.velocity=Vector3.op_Subtraction(emitter.InverseTransformVector(result),q.animatedVelocity)
+    let reflected=Vector3.op_Subtraction(tangent,Vector3.op_Multiply(normal,speed*c.collisionBounce.Evaluate(t,r)))
+    let result=Vector3.op_Multiply(reflected,1.0f32-c.collisionDampen.Evaluate(t,r))
+    if after>0.0f32 { pos=Vector3.op_Addition(pos,Vector3.op_Multiply(result,after)) }
+    q.position=if world { pos } else { emitter.InverseTransformPoint(pos) }
+    q.velocity=Vector3.op_Subtraction(if world { result } else { emitter.InverseTransformVector(result) },q.animatedVelocity)
     q.remainingLifetime-=q.startLifetime*c.collisionLifetimeLoss.Evaluate(t,r)
     true
+}
+
+@derive(Copy) pub struct ParticleCollisionEvent {
+    colliderComponent:Component
+    intersection:Vector3
+    normal:Vector3
+    velocity:Vector3
+}
+pub fn ParticleSystem_CollisionModule.collidesWith(m:ParticleSystem_CollisionModule) -> LayerMask { m.ps.data().edit { d => d.config.collisionMask } }
+pub fn ParticleSystem_CollisionModule.setCollidesWith(m:ParticleSystem_CollisionModule,value:LayerMask) { m.ps.data().edit { d => d.config.collisionMask=value } }
+pub fn ParticleSystem_CollisionModule.sendCollisionMessages(m:ParticleSystem_CollisionModule) -> bool { m.ps.data().edit { d => d.config.collisionMessages } }
+pub fn ParticleSystem_CollisionModule.setSendCollisionMessages(m:ParticleSystem_CollisionModule,value:bool) { m.ps.data().edit { d => d.config.collisionMessages=value } }
+pub fn ParticlePhysicsExtensions.GetCollisionEvents(ps:ParticleSystem,go:GameObject,mut collisionEvents:Vec<ParticleCollisionEvent>) -> i32 {
+    collisionEvents.clear()
+    ps.data().edit { d =>
+        for event in d.hits {
+            if alive(event.colliderComponent.id) && event.colliderComponent.gameObject().id==go.id { collisionEvents.push(event) }
+        }
+    }
+    collisionEvents.len().to_i32()
+}
+pub fn ParticlePhysicsExtensions.GetSafeCollisionEventSize(ps:ParticleSystem) -> i32 {
+    ps.data().edit { d => d.hits.len().to_i32() }
+}
+// Dispatch outside the component edit. A receiver can query the same particle system.
+fn particleMessages(ps:ParticleSystem) {
+    let targets:Vec<GameObject> = []
+    ps.data().edit { d =>
+        for event in d.hits {
+            if !alive(event.colliderComponent.id) { continue }
+            let go=event.colliderComponent.gameObject()
+            let seen=false
+            for old in targets { if old.id==go.id { seen=true; break } }
+            if !seen { targets.push(go) }
+        }
+    }
+    if targets.len()==0 { return }
+    let source=Component { id:ps.id }.gameObject()
+    for go in targets {
+        if alive(source.id) && alive(go.id) { source.SendMessage("OnParticleCollision",go.id,SendMessageOptions.DontRequireReceiver) }
+        if alive(source.id) && alive(go.id) { go.SendMessage("OnParticleCollision",source.id,SendMessageOptions.DontRequireReceiver) }
+    }
 }

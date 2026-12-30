@@ -59,7 +59,11 @@ pub fn ParticleSystem.TriggerSubEmitter__Int32_List(p:ParticleSystem,subEmitterI
     p.data().edit { d => for q in particles { particleTrigger(mut d,subEmitterIndex.to_u64(),q) } }
 }
 pub fn ParticleSystem_SubEmittersModule.GetSubEmitterSystem(m:ParticleSystem_SubEmittersModule,index:i32) -> ParticleSystem { m.ps.data().edit { d => d.subs[index.to_u64()].system } }
-pub fn ParticleSystem_SubEmittersModule.SetSubEmitterSystem(m:ParticleSystem_SubEmittersModule,index:i32,subEmitter:ParticleSystem) { m.ps.data().edit { d => d.subs[index.to_u64()].system=subEmitter } }
+pub fn ParticleSystem_SubEmittersModule.SetSubEmitterSystem(m:ParticleSystem_SubEmittersModule,index:i32,subEmitter:ParticleSystem) {
+    if subEmitter.id==m.ps.id { return }
+    subEmitter.data().edit { d => d.isSub=true }
+    m.ps.data().edit { d => d.subs[index.to_u64()].system=subEmitter }
+}
 pub fn ParticleSystem_SubEmittersModule.GetSubEmitterType(m:ParticleSystem_SubEmittersModule,index:i32) -> ParticleSystemSubEmitterType { m.ps.data().edit { d => d.subs[index.to_u64()].kind } }
 pub fn ParticleSystem_SubEmittersModule.SetSubEmitterType(m:ParticleSystem_SubEmittersModule,index:i32,type:ParticleSystemSubEmitterType) { m.ps.data().edit { d => d.subs[index.to_u64()].kind=type } }
 pub fn ParticleSystem_SubEmittersModule.GetSubEmitterProperties(m:ParticleSystem_SubEmittersModule,index:i32) -> ParticleSystemSubEmitterProperties { m.ps.data().edit { d => d.subs[index.to_u64()].properties } }

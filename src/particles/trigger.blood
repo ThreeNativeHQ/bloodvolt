@@ -34,22 +34,62 @@ pub fn ParticlePhysicsExtensions.SetTriggerParticles(ps:ParticleSystem,type:Part
         }
     }
 }
+pub fn ParticleSystem_TriggerModule.colliderQueryMode(m:ParticleSystem_TriggerModule) -> ParticleSystemColliderQueryMode { m.ps.data().edit { d => d.config.triggerQuery } }
+pub fn ParticleSystem_TriggerModule.setColliderQueryMode(m:ParticleSystem_TriggerModule,value:ParticleSystemColliderQueryMode) { m.ps.data().edit { d => d.config.triggerQuery=value } }
+
+pub struct ParticleSystem_ColliderData {
+    priv offsets:Vec<u64> = []
+    priv contacts:Vec<Component> = []
+}
+pub fn ParticleSystem_ColliderData.new() -> ParticleSystem_ColliderData { ParticleSystem_ColliderData {} }
+pub fn ParticleSystem_ColliderData.GetColliderCount(data:ParticleSystem_ColliderData,particleIndex:i32) -> i32 {
+    let i=particleIndex.to_u64()
+    (data.offsets[i+1]-data.offsets[i]).to_i32()
+}
+pub fn ParticleSystem_ColliderData.GetCollider(data:ParticleSystem_ColliderData,particleIndex:i32,colliderIndex:i32) -> Component {
+    data.contacts[data.offsets[particleIndex.to_u64()]+colliderIndex.to_u64()]
+}
+pub fn ParticlePhysicsExtensions.GetTriggerParticles__ParticleSystem_ParticleSystemTriggerEventType_List_ColliderData(ps:ParticleSystem,type:ParticleSystemTriggerEventType,mut particles:Vec<ParticleSystem_Particle>,mut colliderData:ParticleSystem_ColliderData) -> i32 {
+    particles.clear()
+    colliderData.offsets.clear()
+    colliderData.contacts.clear()
+    colliderData.offsets.push(0)
+    ps.data().edit { d =>
+        let contact=0u64
+        for i in d.events[type.value().to_u64()] {
+            if i>=d.live.len() { continue }
+            particles.push(d.live[i])
+            while contact<d.overlaps.len() && d.overlaps[contact].index<=i {
+                if d.overlaps[contact].index==i { colliderData.contacts.push(d.overlaps[contact].part) }
+                contact+=1
+            }
+            colliderData.offsets.push(colliderData.contacts.len())
+        }
+    }
+    particles.len().to_i32()
+}
+@derive(Copy) struct ParticleOverlap { index:u64, part:Component }
 fn particleInside(mut d:ParticleData,mut q:ParticleSystem_Particle,dst:u64) -> bool {
     let c=d.config
     let pos=q.position
     if c.mainSimulationSpace==ParticleSystemSimulationSpace.Local { pos=Component { id:d.owner }.transform().TransformPoint(pos) }
     let radius=particleSize(q,c)*0.5f32*c.triggerRadiusScale
+    let begin=d.overlaps.len()
     let overlap=false
     for part in d.colliders {
         if !alive(part.id) { continue }
         let collider=Collider { id:part.id }
-        if Vector3.Distance(pos,collider.ClosestPoint(pos))<=radius { overlap=true; break }
+        if Vector3.Distance(pos,collider.ClosestPoint(pos))<=radius {
+            overlap=true
+            if c.triggerQuery!=ParticleSystemColliderQueryMode.Disabled { d.overlaps.push(ParticleOverlap { index:dst,part }) }
+            if c.triggerQuery!=ParticleSystemColliderQueryMode.All { break }
+        }
     }
     let stay=if overlap { 0u64 } else { 1u64 }
     let edge=stay+2
     let changed=q.inside!=overlap
     q.inside=overlap
-    if c.actions[stay]==ParticleSystemOverlapAction.Kill || (changed && c.actions[edge]==ParticleSystemOverlapAction.Kill) { return true }
+    if c.actions[stay]==ParticleSystemOverlapAction.Kill || (changed && c.actions[edge]==ParticleSystemOverlapAction.Kill) { d.overlaps.truncate(begin); return true }
     if c.actions[stay]==ParticleSystemOverlapAction.Callback { d.events[stay].push(dst); d.notify=true }
     if changed && c.actions[edge]==ParticleSystemOverlapAction.Callback { d.events[edge].push(dst); d.notify=true }
     false
@@ -66,3 +106,14 @@ pub fn ParticleSystem_TriggerModule.enter(m:ParticleSystem_TriggerModule) -> Par
 pub fn ParticleSystem_TriggerModule.setEnter(m:ParticleSystem_TriggerModule,value:ParticleSystemOverlapAction) { m.ps.data().edit { d => d.config.actions[2]=value } }
 pub fn ParticleSystem_TriggerModule.exit(m:ParticleSystem_TriggerModule) -> ParticleSystemOverlapAction { m.ps.data().edit { d => d.config.actions[3] } }
 pub fn ParticleSystem_TriggerModule.setExit(m:ParticleSystem_TriggerModule,value:ParticleSystemOverlapAction) { m.ps.data().edit { d => d.config.actions[3]=value } }
+
+fn particleNotify(p:ParticleSystem) {
+    Component { id:p.id }.gameObject().SendMessage("OnParticleTrigger",0,SendMessageOptions.DontRequireReceiver)
+    if alive(p.id) {
+        p.data().edit { d =>
+            for i:u64 in 0..4 { d.events[i].clear() }
+            d.overlaps.clear()
+            d.notify=false
+        }
+    }
+}

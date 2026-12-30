@@ -10,9 +10,11 @@ fn particleBasis(mode:ParticleSystemRenderMode,eye:Quaternion) -> Quaternion {
 fn particlePose(d:ParticleData,q:ParticleSystem_Particle,basis:Quaternion,matrix:Matrix4x4) -> ParticlePose {
     let pos=matrix.MultiplyPoint3x4(q.position)
     let size=particleSize3D(q,d.config)
+    if d.config.noise.enabled { size=Vector3.op_Multiply(size,1.0f32+q.noiseSize) }
     // Axis-locked billboards use size as the diagonal in the Unity bake.
     if d.mode==ParticleSystemRenderMode.HorizontalBillboard || d.mode==ParticleSystemRenderMode.VerticalBillboard { size=Vector3.op_Multiply(size,0.70710678f32) }
     let rot=Quaternion.op_Multiply(basis,Quaternion.Euler(q.tilt.x,q.tilt.y,-q.rotation))
+    if d.mode==ParticleSystemRenderMode.Mesh && q.axisOfRotation.sqrMagnitude()>0.0f32 { rot=Quaternion.AngleAxis(q.rotation,q.axisOfRotation) }
     if d.mode==ParticleSystemRenderMode.Stretch {
         let v=matrix.MultiplyVector(q.totalVelocity())
         size.y=size.y*d.lengthScale+v.magnitude()*d.velocityScale
@@ -35,6 +37,7 @@ pub fn ParticleSystemRenderer.BakeMesh(r:ParticleSystemRenderer,mesh:Mesh,option
 }
 pub fn ParticleSystemRenderer.BakeMesh__Mesh_Camera_ParticleSystemBakeMeshOptions(r:ParticleSystemRenderer,mesh:Mesh,camera:Camera,options:ParticleSystemBakeMeshOptions=ParticleSystemBakeMeshOptions.Default) {
     let eye=if camera.id!=0 { Component { id:camera.id }.transform().rotation() } else { Quaternion.identity() }
+    let cameraPosition=if camera.id!=0 { Component { id:camera.id }.transform().position() } else { Vector3 {} }
     let tr=Component { id:r.id }.transform()
     let matrix=Matrix4x4.identity()
     if options==ParticleSystemBakeMeshOptions.BakePosition { matrix=Matrix4x4.TRS(tr.position(),Quaternion.identity(),Vector3.one()) }
@@ -50,35 +53,74 @@ pub fn ParticleSystemRenderer.BakeMesh__Mesh_Camera_ParticleSystemBakeMeshOption
         let vertices:Vec<Vector3> = []
         let faces:Vec<i32> = []
         let tex:Vec<Vector2> = []
-        if d.mode==ParticleSystemRenderMode.Mesh && d.mesh is .Some(source) {
-            vertices=source.vertices()
-            faces=source.triangles()
-            tex=source.uv()
-        } else {
+        let selected= -1i32
+        let useMeshes=d.mode==ParticleSystemRenderMode.Mesh && d.meshes.len()>0
+        if !useMeshes {
             for i:i32 in 0..4 {
-                let x=(i%2).to_f32()
-                let y=(i/2).to_f32()
+                let x=if i==1 || i==2 { 1.0f32 } else { 0.0f32 }
+                let y=1.0f32-(i/2).to_f32()
                 vertices.push(Vector3.new(x-0.5f32,y-0.5f32,0.0))
                 tex.push(Vector2.new(x,y))
             }
-            for index in [0i32,2,1,1,2,3] { faces.push(index) }
+            for index in [0i32,1,2,0,2,3] { faces.push(index) }
         }
-        for q in d.live {
+        particleOrder(mut d,matrix,eye,cameraPosition,camera.id!=0 && camera.orthographic())
+        for i:u64 in 0..d.live.len() {
+            let q=d.live[particleIndex(d,i)]
+            if useMeshes && q.meshIndex!=selected {
+                let source=d.meshes[q.meshIndex.to_u64()%d.meshes.len()]
+                vertices=source.vertices()
+                faces=source.triangles()
+                tex=source.uv()
+                selected=q.meshIndex
+            }
             let pose=particlePose(d,q,basis,matrix)
             let base=points.len().to_i32()
             let color=particleColor(q,d.config)
+            let tile=particleTile(d.config.textureSheetAnimation,d.sprites.view_of(),q)
             for j:u64 in 0..vertices.len() {
                 let v=Vector3.Scale(vertices[j],pose.size)
                 points.push(Vector3.op_Addition(pose.position,Quaternion.op_Multiply__Vector3(pose.rotation,v)))
-                if j<tex.len() { uv.push(tex[j]) }
+                if j<tex.len() { uv.push(Vector2.new(tex[j].x*tile.x+tile.z,tex[j].y*tile.y+tile.w)) }
                 colors.push(color)
             }
             for index in faces { indices.push(base+index) }
         }
         mesh.setVertices(points.view_of())
         mesh.setTriangles(indices.view_of())
-        mesh.setColors32(colors.view_of())
-        if uv.len()==points.len() { mesh.setUv(uv.view_of()) }
+        if particleHas(d.vertexStreams.view_of(),ParticleSystemVertexStream.Color) { mesh.setColors32(colors.view_of()) }
+        if particleHas(d.vertexStreams.view_of(),ParticleSystemVertexStream.Normal) { mesh.RecalculateNormals() }
+        if particleHas(d.vertexStreams.view_of(),ParticleSystemVertexStream.UV) && uv.len()==points.len() { mesh.setUv(uv.view_of()) }
         mesh.RecalculateBounds()
     }
 }
+
+pub fn ParticleSystemRenderer.sortMode(r:ParticleSystemRenderer) -> ParticleSystemSortMode { r.system().data().edit { d => d.sortMode } }
+pub fn ParticleSystemRenderer.setSortMode(r:ParticleSystemRenderer,value:ParticleSystemSortMode) { r.system().data().edit { d => d.sortMode=value; d.dirty=true } }
+@derive(Copy) struct ParticleKey { distance:f32,index:u64 }
+// Only reorder draw indices. GetParticles and custom streams retain simulation order.
+fn particleOrder(mut d:ParticleData,matrix:Matrix4x4,eye:Quaternion,camera:Vector3,orthographic:bool) {
+    let mode=d.sortMode
+    if mode==ParticleSystemSortMode.None { return }
+    let forward=Quaternion.op_Multiply__Vector3(eye,Vector3.forward())
+    d.order.clear()
+    for i:u64 in 0..d.live.len() {
+        let q=d.live[i]
+        let delta=Vector3.op_Subtraction(matrix.MultiplyPoint3x4(q.position),camera)
+        let range=if orthographic { Vector3.Dot(forward,delta) } else { delta.sqrMagnitude() }
+        let distance=match mode {
+            .Distance => range
+            .DistanceReverse => -range
+            .Depth => Vector3.Dot(forward,delta)
+            .DepthReverse => -Vector3.Dot(forward,delta)
+            .OldestInFront => -particleAge(q)
+            .YoungestInFront => particleAge(q)
+            .None => 0.0f32
+        }
+        d.order.push(ParticleKey { distance,index:i })
+    }
+    std.slice.sort_by(mut d.order,{ (a:ParticleKey,b:ParticleKey) -> Ordering =>
+        if a.distance>b.distance { Ordering.Less } else if a.distance<b.distance { Ordering.Greater } else { a.index.cmp(b.index) }
+    })
+}
+fn particleIndex(d:ParticleData,i:u64) -> u64 { if d.sortMode==ParticleSystemSortMode.None { i } else { d.order[i].index } }

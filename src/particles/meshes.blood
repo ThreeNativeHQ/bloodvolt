@@ -1,0 +1,58 @@
+namespace UnityEngine
+
+pub fn ParticleSystemRenderer.meshCount(r:ParticleSystemRenderer) -> i32 {
+    r.system().data().edit { d => d.meshes.len().to_i32() }
+}
+pub fn ParticleSystemRenderer.SetMeshes(r:ParticleSystemRenderer,meshes:[Mesh],size:i32= -1) {
+    r.system().data().edit { d =>
+        d.meshes.clear()
+        d.weights.clear()
+        for i:u64 in 0..meshes.len() {
+            if size>=0 && i>=size.to_u64() { break }
+            d.meshes.push(meshes[i])
+            d.weights.push(1.0)
+        }
+        d.capacity=0
+        d.dirty=true
+    }
+}
+pub fn ParticleSystemRenderer.GetMeshes(r:ParticleSystemRenderer,mut meshes:[Mesh]) -> i32 {
+    r.system().data().edit { d =>
+        let n=std.num.min(meshes.len(),d.meshes.len())
+        for i:u64 in 0..n { meshes[i]=d.meshes[i] }
+        n.to_i32()
+    }
+}
+pub fn ParticleSystemRenderer.meshDistribution(r:ParticleSystemRenderer) -> ParticleSystemMeshDistribution {
+    r.system().data().edit { d => d.distribution }
+}
+pub fn ParticleSystemRenderer.setMeshDistribution(r:ParticleSystemRenderer,value:ParticleSystemMeshDistribution) {
+    r.system().data().edit { d => d.distribution=value }
+}
+pub fn ParticleSystemRenderer.SetMeshWeightings(r:ParticleSystemRenderer,weightings:[f32],size:i32= -1) {
+    r.system().data().edit { d =>
+        for i:u64 in 0..std.num.min(weightings.len(),d.weights.len()) {
+            if size>=0 && i>=size.to_u64() { break }
+            d.weights[i]=Mathf.Max(0.0f32,weightings[i])
+        }
+    }
+}
+pub fn ParticleSystemRenderer.GetMeshWeightings(r:ParticleSystemRenderer,mut weightings:[f32]) -> i32 {
+    r.system().data().edit { d =>
+        let n=std.num.min(weightings.len(),d.weights.len())
+        for i:u64 in 0..n { weightings[i]=d.weights[i] }
+        n.to_i32()
+    }
+}
+fn particleMeshIndex(d:ParticleData,seed:f32) -> i32 {
+    if d.distribution==ParticleSystemMeshDistribution.NonUniformRandom {
+        let total=0.0f32
+        for w in d.weights { total+=w }
+        let target=total*seed
+        for i:u64 in 0..d.weights.len() {
+            target-=d.weights[i]
+            if target<0.0f32 { return i.to_i32() }
+        }
+    }
+    std.num.min(d.meshes.len().to_i32()-1,(seed*d.meshes.len().to_f32()).to_i32())
+}

@@ -1,0 +1,89 @@
+namespace UnityEngine
+
+@derive(Copy) struct ParticleSolid {
+    mesh:Option<Mesh> = .None
+    meshShapeType:ParticleSystemMeshShapeType=ParticleSystemMeshShapeType.Vertex
+    meshSpawnMode:ParticleSystemShapeMultiModeValue=ParticleSystemShapeMultiModeValue.Random
+    normalOffset:f32=0.0
+    useMeshColors:bool=true
+    arc:f32=360.0
+    arcSpread:f32=0.0
+    radiusSpread:f32=0.0
+    arcMode:ParticleSystemShapeMultiModeValue=ParticleSystemShapeMultiModeValue.Random
+    radiusMode:ParticleSystemShapeMultiModeValue=ParticleSystemShapeMultiModeValue.Random
+    rotation:Vector3=Vector3 {}
+    boxThickness:Vector3=Vector3 {}
+    length:f32=5.0
+    donutRadius:f32=0.2
+    randomDirectionAmount:f32=0.0
+    randomPositionAmount:f32=0.0
+    sphericalDirectionAmount:f32=0.0
+    arcSpeed:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
+    radiusSpeed:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
+}
+pub fn ParticleSystem_ShapeModule.arc(m:ParticleSystem_ShapeModule) -> f32 { m.ps.data().edit { d => d.config.solid.arc } }
+pub fn ParticleSystem_ShapeModule.setArc(m:ParticleSystem_ShapeModule,value:f32) { m.ps.data().edit { d => d.config.solid.arc=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.arcSpread(m:ParticleSystem_ShapeModule) -> f32 { m.ps.data().edit { d => d.config.solid.arcSpread } }
+pub fn ParticleSystem_ShapeModule.setArcSpread(m:ParticleSystem_ShapeModule,value:f32) { m.ps.data().edit { d => d.config.solid.arcSpread=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.radiusSpread(m:ParticleSystem_ShapeModule) -> f32 { m.ps.data().edit { d => d.config.solid.radiusSpread } }
+pub fn ParticleSystem_ShapeModule.setRadiusSpread(m:ParticleSystem_ShapeModule,value:f32) { m.ps.data().edit { d => d.config.solid.radiusSpread=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.arcMode(m:ParticleSystem_ShapeModule) -> ParticleSystemShapeMultiModeValue { m.ps.data().edit { d => d.config.solid.arcMode } }
+pub fn ParticleSystem_ShapeModule.setArcMode(m:ParticleSystem_ShapeModule,value:ParticleSystemShapeMultiModeValue) { m.ps.data().edit { d => d.config.solid.arcMode=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.radiusMode(m:ParticleSystem_ShapeModule) -> ParticleSystemShapeMultiModeValue { m.ps.data().edit { d => d.config.solid.radiusMode } }
+pub fn ParticleSystem_ShapeModule.setRadiusMode(m:ParticleSystem_ShapeModule,value:ParticleSystemShapeMultiModeValue) { m.ps.data().edit { d => d.config.solid.radiusMode=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.rotation(m:ParticleSystem_ShapeModule) -> Vector3 { m.ps.data().edit { d => d.config.solid.rotation } }
+pub fn ParticleSystem_ShapeModule.setRotation(m:ParticleSystem_ShapeModule,value:Vector3) { m.ps.data().edit { d => d.config.solid.rotation=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.boxThickness(m:ParticleSystem_ShapeModule) -> Vector3 { m.ps.data().edit { d => d.config.solid.boxThickness } }
+pub fn ParticleSystem_ShapeModule.setBoxThickness(m:ParticleSystem_ShapeModule,value:Vector3) { m.ps.data().edit { d => d.config.solid.boxThickness=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.length(m:ParticleSystem_ShapeModule) -> f32 { m.ps.data().edit { d => d.config.solid.length } }
+pub fn ParticleSystem_ShapeModule.setLength(m:ParticleSystem_ShapeModule,value:f32) { m.ps.data().edit { d => d.config.solid.length=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.donutRadius(m:ParticleSystem_ShapeModule) -> f32 { m.ps.data().edit { d => d.config.solid.donutRadius } }
+pub fn ParticleSystem_ShapeModule.setDonutRadius(m:ParticleSystem_ShapeModule,value:f32) { m.ps.data().edit { d => d.config.solid.donutRadius=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.randomDirectionAmount(m:ParticleSystem_ShapeModule) -> f32 { m.ps.data().edit { d => d.config.solid.randomDirectionAmount } }
+pub fn ParticleSystem_ShapeModule.setRandomDirectionAmount(m:ParticleSystem_ShapeModule,value:f32) { m.ps.data().edit { d => d.config.solid.randomDirectionAmount=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.randomPositionAmount(m:ParticleSystem_ShapeModule) -> f32 { m.ps.data().edit { d => d.config.solid.randomPositionAmount } }
+pub fn ParticleSystem_ShapeModule.setRandomPositionAmount(m:ParticleSystem_ShapeModule,value:f32) { m.ps.data().edit { d => d.config.solid.randomPositionAmount=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.sphericalDirectionAmount(m:ParticleSystem_ShapeModule) -> f32 { m.ps.data().edit { d => d.config.solid.sphericalDirectionAmount } }
+pub fn ParticleSystem_ShapeModule.setSphericalDirectionAmount(m:ParticleSystem_ShapeModule,value:f32) { m.ps.data().edit { d => d.config.solid.sphericalDirectionAmount=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.arcSpeed(m:ParticleSystem_ShapeModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.solid.arcSpeed } }
+pub fn ParticleSystem_ShapeModule.setArcSpeed<T:ParticleCurveValue>(m:ParticleSystem_ShapeModule,value:T) { m.ps.data().edit { d => d.config.solid.arcSpeed=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.arcSpeedMultiplier(m:ParticleSystem_ShapeModule) -> f32 { particleMultiplier(m.arcSpeed()) }
+pub fn ParticleSystem_ShapeModule.setArcSpeedMultiplier(m:ParticleSystem_ShapeModule,value:f32) { m.setArcSpeed(particleScaleCurve(m.arcSpeed(),value)) }
+pub fn ParticleSystem_ShapeModule.radiusSpeed(m:ParticleSystem_ShapeModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.solid.radiusSpeed } }
+pub fn ParticleSystem_ShapeModule.setRadiusSpeed<T:ParticleCurveValue>(m:ParticleSystem_ShapeModule,value:T) { m.ps.data().edit { d => d.config.solid.radiusSpeed=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.radiusSpeedMultiplier(m:ParticleSystem_ShapeModule) -> f32 { particleMultiplier(m.radiusSpeed()) }
+pub fn ParticleSystem_ShapeModule.setRadiusSpeedMultiplier(m:ParticleSystem_ShapeModule,value:f32) { m.setRadiusSpeed(particleScaleCurve(m.radiusSpeed(),value)) }
+
+fn particleShapePhase(mode:ParticleSystemShapeMultiModeValue,a:f32,i:i32,count:i32,phaseTime:f32,spread:f32) -> f32 {
+    let phase=match mode {
+        .Random => a
+        .BurstSpread => i.to_f32()/count.to_f32()
+        .Loop => Mathf.Repeat(phaseTime,1.0)
+        .PingPong => Mathf.PingPong(phaseTime,1.0)
+    }
+    if spread>0.0f32 { Mathf.Floor(phase/spread)*spread } else { phase }
+}
+fn particleBoxFace(mut position:Vector3,mut state:u32,axis:i32,thickness:Vector3) {
+    let side=if position.get_Item(axis)<0.0f32 { -0.5f32 } else { 0.5f32 }
+    position.set_Item(axis,side*(1.0f32-particleRandom(mut state)*thickness.get_Item(axis)))
+}
+fn particleSphere(mut state:u32) -> Vector3 {
+    let a=particleRandom(mut state)*6.2831853f32
+    let h=particleRandom(mut state)*2.0f32-1.0f32
+    let w=Mathf.Sqrt(1.0f32-h*h)
+    Vector3.new(w*Mathf.Cos(a),w*Mathf.Sin(a),h)
+}
+pub fn ParticleSystem_ShapeModule.meshShapeType(m:ParticleSystem_ShapeModule) -> ParticleSystemMeshShapeType { m.ps.data().edit { d => d.config.solid.meshShapeType } }
+pub fn ParticleSystem_ShapeModule.setMeshShapeType(m:ParticleSystem_ShapeModule,value:ParticleSystemMeshShapeType) { m.ps.data().edit { d => d.config.solid.meshShapeType=value } }
+pub fn ParticleSystem_ShapeModule.meshSpawnMode(m:ParticleSystem_ShapeModule) -> ParticleSystemShapeMultiModeValue { m.ps.data().edit { d => d.config.solid.meshSpawnMode } }
+pub fn ParticleSystem_ShapeModule.setMeshSpawnMode(m:ParticleSystem_ShapeModule,value:ParticleSystemShapeMultiModeValue) { m.ps.data().edit { d => d.config.solid.meshSpawnMode=value } }
+pub fn ParticleSystem_ShapeModule.normalOffset(m:ParticleSystem_ShapeModule) -> f32 { m.ps.data().edit { d => d.config.solid.normalOffset } }
+pub fn ParticleSystem_ShapeModule.setNormalOffset(m:ParticleSystem_ShapeModule,value:f32) { m.ps.data().edit { d => d.config.solid.normalOffset=value } }
+pub fn ParticleSystem_ShapeModule.useMeshColors(m:ParticleSystem_ShapeModule) -> bool { m.ps.data().edit { d => d.config.solid.useMeshColors } }
+pub fn ParticleSystem_ShapeModule.setUseMeshColors(m:ParticleSystem_ShapeModule,value:bool) { m.ps.data().edit { d => d.config.solid.useMeshColors=value } }
+pub fn ParticleSystem_ShapeModule.mesh(m:ParticleSystem_ShapeModule) -> Mesh {
+    m.ps.data().edit { d => if d.config.solid.mesh is .Some(source) { source } else { Mesh.none() } }
+}
+pub fn ParticleSystem_ShapeModule.setMesh(m:ParticleSystem_ShapeModule,value:Mesh) {
+    m.ps.data().edit { d => d.config.solid.mesh=.Some(value) }
+}

@@ -1,0 +1,96 @@
+namespace game
+fn receiveHit(c:UnityEngine.Component,value:u64) {
+    let ptr=UnityEngine.componentData(c)
+    std.web.store<u64>(ptr,std.web.load<u64>(ptr)+1)
+    std.web.store<u64>(ptr+8,value)
+}
+@export("hits") pub fn hits() -> u64 {
+    let start=std.web.cells<f32>(172)
+    let at=start
+    UnityEngine.registerComponent(219,16)
+    UnityEngine.registerMessage(219,"OnParticleCollision",receiveHit)
+    let floor=UnityEngine.GameObject.new()
+    floor.layer=12
+    floor.transform.position=Vector3.new(40.0f32,-0.5f32,0.0f32)
+    let box=floor.AddComponent<BoxCollider>()
+    box.size=Vector3.new(20.0,1.0,20.0)
+    let receiver=floor.AddComponent(219)
+    UnityEngine.Physics.SyncTransforms()
+    let g=UnityEngine.GameObject.new()
+    g.transform.position=Vector3.new(40.0,0.0,0.0)
+    let probe=g.AddComponent(219)
+    let p=g.AddComponent<ParticleSystem>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let m=p.main
+    m.startLifetime=10.0f32
+    m.startSize=0.5f32
+    let s=p.shape
+    s.enabled=false
+    let em=p.emission
+    em.enabled=false
+    let col=p.collision
+    col.enabled=true
+    col.type=ParticleSystemCollisionType.World
+    col.radiusScale=1.0
+    col.dampen=0.25f32
+    col.bounce=0.5f32
+    col.lifetimeLoss=0.1f32
+    col.sendCollisionMessages=true
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    let events:Vec<UnityEngine.ParticleCollisionEvent> = []
+    let info=start+560
+    for mask in [1i32,4096] {
+        p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+        col.collidesWith=UnityEngine.LayerMask { value:mask }
+        let e=UnityEngine.ParticleSystem_EmitParams.new()
+        e.position=Vector3.up()
+        e.velocity=Vector3.new(1.0f32,-2.0f32,0.0f32)
+        p.Emit(e,1)
+        for i:i32 in 0..10 {
+            p.Simulate(0.0625,false,false,false)
+            put(mut at,p.GetParticles(mut a).to_f32())
+            put(mut at,a[0].position.x)
+            put(mut at,a[0].position.y)
+            put(mut at,a[0].velocity.x)
+            put(mut at,a[0].velocity.y)
+            put(mut at,a[0].remainingLifetime)
+            let n=UnityEngine.ParticlePhysicsExtensions.GetCollisionEvents(p,floor,mut events)
+            put(mut at,n.to_f32())
+            if n>0 {
+                assert info==start+560
+                let hit=events[0]
+                flag(mut info,hit.colliderComponent.id==box.id)
+                vector(mut info,hit.intersection)
+                vector(mut info,hit.normal)
+                vector(mut info,hit.velocity)
+                put(mut info,UnityEngine.ParticlePhysicsExtensions.GetSafeCollisionEventSize(p).to_f32())
+            }
+        }
+    }
+    let src=UnityEngine.componentData(probe)
+    let dst=UnityEngine.componentData(receiver)
+    put(mut info,std.web.load<u64>(src).to_f32())
+    put(mut info,std.web.load<u64>(dst).to_f32())
+    flag(mut info,std.web.load<u64>(src+8)==floor.id)
+    flag(mut info,std.web.load<u64>(dst+8)==g.id)
+    col.bounceMultiplier=0.75
+    col.dampenMultiplier=0.5
+    col.lifetimeLossMultiplier=0.25
+    for j:i32 in 0..4 {
+        p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+        col.minKillSpeed=if j==1 { 1.0f32 } else if j==3 { 3.0f32 } else { 0.0f32 }
+        col.maxKillSpeed=if j==2 { 0.5f32 } else { 100.0f32 }
+        let e=UnityEngine.ParticleSystem_EmitParams.new()
+        e.position=Vector3.up()
+        e.velocity=Vector3.new(1.0f32,-2.0f32,0.0f32)
+        p.Emit(e,1)
+        p.Simulate(0.5,false,false,false)
+        put(mut info,p.GetParticles(mut a).to_f32())
+        if p.particleCount()>0 {
+            put(mut info,a[0].velocity.x)
+            put(mut info,a[0].velocity.y)
+            put(mut info,a[0].remainingLifetime)
+        }
+    }
+    start
+}

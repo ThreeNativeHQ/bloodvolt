@@ -102,6 +102,41 @@ pub fn ParticleSystem_LimitVelocityOverLifetimeModule.dampen(m:ParticleSystem_Li
 pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setDampen(m:ParticleSystem_LimitVelocityOverLifetimeModule,value:f32) { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeDampen=value; d.dirty=true } }
 
 @derive(Copy) struct ParticleConfig {
+    mainRingBufferMode:ParticleSystemRingBufferMode=ParticleSystemRingBufferMode.Disabled
+    mainRingBufferLoopRange:Vector2=Vector2.new(0.0,1.0)
+    emissionRateOverDistance:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    trailRatio:f32=1.0
+    trailDieWithParticles:bool=true
+    trailInheritParticleColor:bool=true
+    trailSizeAffectsWidth:bool=true
+    trailSizeAffectsLifetime:bool=false
+    trailColorOverLifetime:ParticleSystem_MinMaxGradient=ParticleSystem_MinMaxGradient.new(Color.white())
+    trailColorOverTrail:ParticleSystem_MinMaxGradient=ParticleSystem_MinMaxGradient.new(Color.white())
+    shapeTexture:Texture2D=Texture2D {}
+    shapeTextureColorAffectsParticles:bool=true
+    shapeTextureAlphaAffectsParticles:bool=true
+    shapeTextureBilinearFiltering:bool=false
+    shapeTextureUVChannel:i32=0
+    shapeTextureClipThreshold:f32=0.0
+    shapeTextureClipChannel:ParticleSystemShapeTextureChannel=ParticleSystemShapeTextureChannel.Alpha
+    mainFlipRotation:f32=0.0
+    limitVelocityOverLifetimeSeparateAxes:bool=false
+    limitVelocityOverLifetimeLimitY:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
+    limitVelocityOverLifetimeLimitZ:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
+    limitVelocityOverLifetimeDrag:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    limitVelocityOverLifetimeMultiplyDragByParticleSize:bool=false
+    limitVelocityOverLifetimeMultiplyDragByParticleVelocity:bool=false
+    sizeBySpeedSeparateAxes:bool=false
+    sizeBySpeedY:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
+    sizeBySpeedZ:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
+    rotationBySpeedSeparateAxes:bool=false
+    rotationBySpeedX:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    rotationBySpeedY:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    solid:ParticleSolid=ParticleSolid {}
+    lights:ParticleLamps=ParticleLamps {}
+    delay:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    noise:ParticleNoise=ParticleNoise {}
+    textureSheetAnimation:ParticleSheet=ParticleSheet {}
     velocityRadial:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
     velocityOrbitalOffsetZ:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
     velocityOrbitalOffsetY:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
@@ -112,6 +147,7 @@ pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setDampen(m:ParticleSystem
     velocitySpace:ParticleSystemSimulationSpace=ParticleSystemSimulationSpace.Local
     forceRandomized:bool=false
     forceSpace:ParticleSystemSimulationSpace=ParticleSystemSimulationSpace.World
+    triggerQuery:ParticleSystemColliderQueryMode=ParticleSystemColliderQueryMode.Disabled
     triggerEnabled:bool=false
     triggerRadiusScale:f32=1.0
     actions:[ParticleSystemOverlapAction;4]=[ParticleSystemOverlapAction.Ignore;4]
@@ -161,6 +197,10 @@ pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setDampen(m:ParticleSystem
     collisionRadiusScale:f32=1.0
     collisionType:ParticleSystemCollisionType=ParticleSystemCollisionType.Planes
     collisionEnabled:bool=false
+    collisionMessages:bool=false
+    minKillSpeed:f32=0.0
+    maxKillSpeed:f32=10000.0
+    collisionMask:LayerMask=LayerMask { value: -1 }
     mainStartSize:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
     mainStartLifetime:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(5.0)
     mainStartSpeed:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(5.0)
@@ -399,3 +439,95 @@ pub fn ParticleSystem_VelocityOverLifetimeModule.radial(m:ParticleSystem_Velocit
 pub fn ParticleSystem_VelocityOverLifetimeModule.setRadial<T:ParticleCurveValue>(m:ParticleSystem_VelocityOverLifetimeModule,value:T) { m.ps.data().edit { d => d.config.velocityRadial=value.particleCurve() } }
 pub fn ParticleSystem_VelocityOverLifetimeModule.radialMultiplier(m:ParticleSystem_VelocityOverLifetimeModule) -> f32 { particleMultiplier(m.radial()) }
 pub fn ParticleSystem_VelocityOverLifetimeModule.setRadialMultiplier(m:ParticleSystem_VelocityOverLifetimeModule,value:f32) { m.setRadial(particleScaleCurve(m.radial(),value)) }
+pub fn ParticleSystem_CollisionModule.minKillSpeed(m:ParticleSystem_CollisionModule) -> f32 { m.ps.data().edit { d => d.config.minKillSpeed } }
+pub fn ParticleSystem_CollisionModule.setMinKillSpeed(m:ParticleSystem_CollisionModule,value:f32) { m.ps.data().edit { d => d.config.minKillSpeed=value } }
+pub fn ParticleSystem_CollisionModule.maxKillSpeed(m:ParticleSystem_CollisionModule) -> f32 { m.ps.data().edit { d => d.config.maxKillSpeed } }
+pub fn ParticleSystem_CollisionModule.setMaxKillSpeed(m:ParticleSystem_CollisionModule,value:f32) { m.ps.data().edit { d => d.config.maxKillSpeed=value } }
+pub fn ParticleSystem_MainModule.flipRotation(m:ParticleSystem_MainModule) -> f32 { m.ps.data().edit { d => d.config.mainFlipRotation } }
+pub fn ParticleSystem_MainModule.setFlipRotation(m:ParticleSystem_MainModule,value:f32) { m.ps.data().edit { d => d.config.mainFlipRotation=value; d.dirty=true } }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.separateAxes(m:ParticleSystem_LimitVelocityOverLifetimeModule) -> bool { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeSeparateAxes } }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setSeparateAxes(m:ParticleSystem_LimitVelocityOverLifetimeModule,value:bool) { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeSeparateAxes=value; d.dirty=true } }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.limitX(m:ParticleSystem_LimitVelocityOverLifetimeModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeLimit } }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setLimitX<T:ParticleCurveValue>(m:ParticleSystem_LimitVelocityOverLifetimeModule,value:T) { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeLimit=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.limitXMultiplier(m:ParticleSystem_LimitVelocityOverLifetimeModule) -> f32 { particleMultiplier(m.limitX()) }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setLimitXMultiplier(m:ParticleSystem_LimitVelocityOverLifetimeModule,value:f32) { m.setLimitX(particleScaleCurve(m.limitX(),value)) }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.limitY(m:ParticleSystem_LimitVelocityOverLifetimeModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeLimitY } }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setLimitY<T:ParticleCurveValue>(m:ParticleSystem_LimitVelocityOverLifetimeModule,value:T) { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeLimitY=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.limitYMultiplier(m:ParticleSystem_LimitVelocityOverLifetimeModule) -> f32 { particleMultiplier(m.limitY()) }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setLimitYMultiplier(m:ParticleSystem_LimitVelocityOverLifetimeModule,value:f32) { m.setLimitY(particleScaleCurve(m.limitY(),value)) }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.limitZ(m:ParticleSystem_LimitVelocityOverLifetimeModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeLimitZ } }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setLimitZ<T:ParticleCurveValue>(m:ParticleSystem_LimitVelocityOverLifetimeModule,value:T) { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeLimitZ=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.limitZMultiplier(m:ParticleSystem_LimitVelocityOverLifetimeModule) -> f32 { particleMultiplier(m.limitZ()) }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setLimitZMultiplier(m:ParticleSystem_LimitVelocityOverLifetimeModule,value:f32) { m.setLimitZ(particleScaleCurve(m.limitZ(),value)) }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.drag(m:ParticleSystem_LimitVelocityOverLifetimeModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeDrag } }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setDrag<T:ParticleCurveValue>(m:ParticleSystem_LimitVelocityOverLifetimeModule,value:T) { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeDrag=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.dragMultiplier(m:ParticleSystem_LimitVelocityOverLifetimeModule) -> f32 { particleMultiplier(m.drag()) }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setDragMultiplier(m:ParticleSystem_LimitVelocityOverLifetimeModule,value:f32) { m.setDrag(particleScaleCurve(m.drag(),value)) }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.multiplyDragByParticleSize(m:ParticleSystem_LimitVelocityOverLifetimeModule) -> bool { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeMultiplyDragByParticleSize } }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setMultiplyDragByParticleSize(m:ParticleSystem_LimitVelocityOverLifetimeModule,value:bool) { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeMultiplyDragByParticleSize=value; d.dirty=true } }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.multiplyDragByParticleVelocity(m:ParticleSystem_LimitVelocityOverLifetimeModule) -> bool { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeMultiplyDragByParticleVelocity } }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setMultiplyDragByParticleVelocity(m:ParticleSystem_LimitVelocityOverLifetimeModule,value:bool) { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeMultiplyDragByParticleVelocity=value; d.dirty=true } }
+pub fn ParticleSystem_SizeBySpeedModule.separateAxes(m:ParticleSystem_SizeBySpeedModule) -> bool { m.ps.data().edit { d => d.config.sizeBySpeedSeparateAxes } }
+pub fn ParticleSystem_SizeBySpeedModule.setSeparateAxes(m:ParticleSystem_SizeBySpeedModule,value:bool) { m.ps.data().edit { d => d.config.sizeBySpeedSeparateAxes=value; d.dirty=true } }
+pub fn ParticleSystem_SizeBySpeedModule.x(m:ParticleSystem_SizeBySpeedModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.sizeBySpeedSize } }
+pub fn ParticleSystem_SizeBySpeedModule.setX<T:ParticleCurveValue>(m:ParticleSystem_SizeBySpeedModule,value:T) { m.ps.data().edit { d => d.config.sizeBySpeedSize=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_SizeBySpeedModule.xMultiplier(m:ParticleSystem_SizeBySpeedModule) -> f32 { particleMultiplier(m.x()) }
+pub fn ParticleSystem_SizeBySpeedModule.setXMultiplier(m:ParticleSystem_SizeBySpeedModule,value:f32) { m.setX(particleScaleCurve(m.x(),value)) }
+pub fn ParticleSystem_SizeBySpeedModule.y(m:ParticleSystem_SizeBySpeedModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.sizeBySpeedY } }
+pub fn ParticleSystem_SizeBySpeedModule.setY<T:ParticleCurveValue>(m:ParticleSystem_SizeBySpeedModule,value:T) { m.ps.data().edit { d => d.config.sizeBySpeedY=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_SizeBySpeedModule.yMultiplier(m:ParticleSystem_SizeBySpeedModule) -> f32 { particleMultiplier(m.y()) }
+pub fn ParticleSystem_SizeBySpeedModule.setYMultiplier(m:ParticleSystem_SizeBySpeedModule,value:f32) { m.setY(particleScaleCurve(m.y(),value)) }
+pub fn ParticleSystem_SizeBySpeedModule.z(m:ParticleSystem_SizeBySpeedModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.sizeBySpeedZ } }
+pub fn ParticleSystem_SizeBySpeedModule.setZ<T:ParticleCurveValue>(m:ParticleSystem_SizeBySpeedModule,value:T) { m.ps.data().edit { d => d.config.sizeBySpeedZ=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_SizeBySpeedModule.zMultiplier(m:ParticleSystem_SizeBySpeedModule) -> f32 { particleMultiplier(m.z()) }
+pub fn ParticleSystem_SizeBySpeedModule.setZMultiplier(m:ParticleSystem_SizeBySpeedModule,value:f32) { m.setZ(particleScaleCurve(m.z(),value)) }
+pub fn ParticleSystem_RotationBySpeedModule.separateAxes(m:ParticleSystem_RotationBySpeedModule) -> bool { m.ps.data().edit { d => d.config.rotationBySpeedSeparateAxes } }
+pub fn ParticleSystem_RotationBySpeedModule.setSeparateAxes(m:ParticleSystem_RotationBySpeedModule,value:bool) { m.ps.data().edit { d => d.config.rotationBySpeedSeparateAxes=value; d.dirty=true } }
+pub fn ParticleSystem_RotationBySpeedModule.x(m:ParticleSystem_RotationBySpeedModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.rotationBySpeedX } }
+pub fn ParticleSystem_RotationBySpeedModule.setX<T:ParticleCurveValue>(m:ParticleSystem_RotationBySpeedModule,value:T) { m.ps.data().edit { d => d.config.rotationBySpeedX=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_RotationBySpeedModule.xMultiplier(m:ParticleSystem_RotationBySpeedModule) -> f32 { particleMultiplier(m.x()) }
+pub fn ParticleSystem_RotationBySpeedModule.setXMultiplier(m:ParticleSystem_RotationBySpeedModule,value:f32) { m.setX(particleScaleCurve(m.x(),value)) }
+pub fn ParticleSystem_RotationBySpeedModule.y(m:ParticleSystem_RotationBySpeedModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.rotationBySpeedY } }
+pub fn ParticleSystem_RotationBySpeedModule.setY<T:ParticleCurveValue>(m:ParticleSystem_RotationBySpeedModule,value:T) { m.ps.data().edit { d => d.config.rotationBySpeedY=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_RotationBySpeedModule.yMultiplier(m:ParticleSystem_RotationBySpeedModule) -> f32 { particleMultiplier(m.y()) }
+pub fn ParticleSystem_RotationBySpeedModule.setYMultiplier(m:ParticleSystem_RotationBySpeedModule,value:f32) { m.setY(particleScaleCurve(m.y(),value)) }
+pub fn ParticleSystem_MainModule.ringBufferMode(m:ParticleSystem_MainModule) -> ParticleSystemRingBufferMode { m.ps.data().edit { d => d.config.mainRingBufferMode } }
+pub fn ParticleSystem_MainModule.setRingBufferMode(m:ParticleSystem_MainModule,value:ParticleSystemRingBufferMode) { m.ps.data().edit { d => d.config.mainRingBufferMode=value; d.dirty=true } }
+pub fn ParticleSystem_MainModule.ringBufferLoopRange(m:ParticleSystem_MainModule) -> Vector2 { m.ps.data().edit { d => d.config.mainRingBufferLoopRange } }
+pub fn ParticleSystem_MainModule.setRingBufferLoopRange(m:ParticleSystem_MainModule,value:Vector2) { m.ps.data().edit { d => d.config.mainRingBufferLoopRange=value; d.dirty=true } }
+pub fn ParticleSystem_EmissionModule.rateOverDistance(m:ParticleSystem_EmissionModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.emissionRateOverDistance } }
+pub fn ParticleSystem_EmissionModule.setRateOverDistance<T:ParticleCurveValue>(m:ParticleSystem_EmissionModule,value:T) { m.ps.data().edit { d => d.config.emissionRateOverDistance=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_TrailModule.ratio(m:ParticleSystem_TrailModule) -> f32 { m.ps.data().edit { d => d.config.trailRatio } }
+pub fn ParticleSystem_TrailModule.setRatio(m:ParticleSystem_TrailModule,value:f32) { m.ps.data().edit { d => d.config.trailRatio=value; d.dirty=true } }
+pub fn ParticleSystem_TrailModule.dieWithParticles(m:ParticleSystem_TrailModule) -> bool { m.ps.data().edit { d => d.config.trailDieWithParticles } }
+pub fn ParticleSystem_TrailModule.setDieWithParticles(m:ParticleSystem_TrailModule,value:bool) { m.ps.data().edit { d => d.config.trailDieWithParticles=value; d.dirty=true } }
+pub fn ParticleSystem_TrailModule.inheritParticleColor(m:ParticleSystem_TrailModule) -> bool { m.ps.data().edit { d => d.config.trailInheritParticleColor } }
+pub fn ParticleSystem_TrailModule.setInheritParticleColor(m:ParticleSystem_TrailModule,value:bool) { m.ps.data().edit { d => d.config.trailInheritParticleColor=value; d.dirty=true } }
+pub fn ParticleSystem_TrailModule.sizeAffectsWidth(m:ParticleSystem_TrailModule) -> bool { m.ps.data().edit { d => d.config.trailSizeAffectsWidth } }
+pub fn ParticleSystem_TrailModule.setSizeAffectsWidth(m:ParticleSystem_TrailModule,value:bool) { m.ps.data().edit { d => d.config.trailSizeAffectsWidth=value; d.dirty=true } }
+pub fn ParticleSystem_TrailModule.sizeAffectsLifetime(m:ParticleSystem_TrailModule) -> bool { m.ps.data().edit { d => d.config.trailSizeAffectsLifetime } }
+pub fn ParticleSystem_TrailModule.setSizeAffectsLifetime(m:ParticleSystem_TrailModule,value:bool) { m.ps.data().edit { d => d.config.trailSizeAffectsLifetime=value; d.dirty=true } }
+pub fn ParticleSystem_TrailModule.colorOverLifetime(m:ParticleSystem_TrailModule) -> ParticleSystem_MinMaxGradient { m.ps.data().edit { d => d.config.trailColorOverLifetime } }
+pub fn ParticleSystem_TrailModule.setColorOverLifetime<T:ParticleColorValue>(m:ParticleSystem_TrailModule,value:T) { m.ps.data().edit { d => d.config.trailColorOverLifetime=value.particleGradient(); d.dirty=true } }
+pub fn ParticleSystem_TrailModule.colorOverTrail(m:ParticleSystem_TrailModule) -> ParticleSystem_MinMaxGradient { m.ps.data().edit { d => d.config.trailColorOverTrail } }
+pub fn ParticleSystem_TrailModule.setColorOverTrail<T:ParticleColorValue>(m:ParticleSystem_TrailModule,value:T) { m.ps.data().edit { d => d.config.trailColorOverTrail=value.particleGradient(); d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.texture(m:ParticleSystem_ShapeModule) -> Texture2D { m.ps.data().edit { d => d.config.shapeTexture } }
+pub fn ParticleSystem_ShapeModule.setTexture(m:ParticleSystem_ShapeModule,value:Texture2D) { m.ps.data().edit { d => d.config.shapeTexture=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.textureColorAffectsParticles(m:ParticleSystem_ShapeModule) -> bool { m.ps.data().edit { d => d.config.shapeTextureColorAffectsParticles } }
+pub fn ParticleSystem_ShapeModule.setTextureColorAffectsParticles(m:ParticleSystem_ShapeModule,value:bool) { m.ps.data().edit { d => d.config.shapeTextureColorAffectsParticles=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.textureAlphaAffectsParticles(m:ParticleSystem_ShapeModule) -> bool { m.ps.data().edit { d => d.config.shapeTextureAlphaAffectsParticles } }
+pub fn ParticleSystem_ShapeModule.setTextureAlphaAffectsParticles(m:ParticleSystem_ShapeModule,value:bool) { m.ps.data().edit { d => d.config.shapeTextureAlphaAffectsParticles=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.textureBilinearFiltering(m:ParticleSystem_ShapeModule) -> bool { m.ps.data().edit { d => d.config.shapeTextureBilinearFiltering } }
+pub fn ParticleSystem_ShapeModule.setTextureBilinearFiltering(m:ParticleSystem_ShapeModule,value:bool) { m.ps.data().edit { d => d.config.shapeTextureBilinearFiltering=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.textureUVChannel(m:ParticleSystem_ShapeModule) -> i32 { m.ps.data().edit { d => d.config.shapeTextureUVChannel } }
+pub fn ParticleSystem_ShapeModule.setTextureUVChannel(m:ParticleSystem_ShapeModule,value:i32) { m.ps.data().edit { d => d.config.shapeTextureUVChannel=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.textureClipThreshold(m:ParticleSystem_ShapeModule) -> f32 { m.ps.data().edit { d => d.config.shapeTextureClipThreshold } }
+pub fn ParticleSystem_ShapeModule.setTextureClipThreshold(m:ParticleSystem_ShapeModule,value:f32) { m.ps.data().edit { d => d.config.shapeTextureClipThreshold=value; d.dirty=true } }
+pub fn ParticleSystem_ShapeModule.textureClipChannel(m:ParticleSystem_ShapeModule) -> ParticleSystemShapeTextureChannel { m.ps.data().edit { d => d.config.shapeTextureClipChannel } }
+pub fn ParticleSystem_ShapeModule.setTextureClipChannel(m:ParticleSystem_ShapeModule,value:ParticleSystemShapeTextureChannel) { m.ps.data().edit { d => d.config.shapeTextureClipChannel=value; d.dirty=true } }
+pub fn ParticleSystem_EmissionModule.rateOverDistanceMultiplier(m:ParticleSystem_EmissionModule) -> f32 { particleMultiplier(m.rateOverDistance()) }
+pub fn ParticleSystem_EmissionModule.setRateOverDistanceMultiplier(m:ParticleSystem_EmissionModule,value:f32) { m.setRateOverDistance(particleScaleCurve(m.rateOverDistance(),value)) }
+pub fn ParticleSystem_TrailModule.lifetimeMultiplier(m:ParticleSystem_TrailModule) -> f32 { particleMultiplier(m.lifetime()) }
+pub fn ParticleSystem_TrailModule.setLifetimeMultiplier(m:ParticleSystem_TrailModule,value:f32) { m.setLifetime(particleScaleCurve(m.lifetime(),value)) }
+pub fn ParticleSystem_TrailModule.widthOverTrailMultiplier(m:ParticleSystem_TrailModule) -> f32 { particleMultiplier(m.widthOverTrail()) }
+pub fn ParticleSystem_TrailModule.setWidthOverTrailMultiplier(m:ParticleSystem_TrailModule,value:f32) { m.setWidthOverTrail(particleScaleCurve(m.widthOverTrail(),value)) }

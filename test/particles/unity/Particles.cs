@@ -182,6 +182,25 @@ public static class Particles {
             events.Add(sub.GetSubEmitterSystem(0)==child?1:0);
             p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
         }
+        var alternate=new GameObject("Alternate").AddComponent<ParticleSystem>();
+        alternate.transform.SetParent(p.transform);
+        alternate.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+        var alternateEmission=alternate.emission;
+        alternateEmission.rateOverTime=0;
+        alternateEmission.SetBursts(new[]{new ParticleSystem.Burst(0,(short)3)});
+        sub.SetSubEmitterSystem(0,alternate);
+        sub.SetSubEmitterType(0,ParticleSystemSubEmitterType.Birth);
+        sub.SetSubEmitterProperties(0,ParticleSystemSubEmitterProperties.InheritSize);
+        foreach(float probability in new[]{0f,1f}){
+            sub.SetSubEmitterEmitProbability(0,probability);
+            p.Play(false);
+            p.Emit(new ParticleSystem.EmitParams{startSize=3},1);
+            p.Simulate(.01f,true,false,false);
+            events.Add(child.particleCount);
+            int emitted=alternate.GetParticles(a);
+            events.Add(emitted);events.Add(emitted>0?Mathf.RoundToInt(a[0].startSize):0);
+            p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
         sub.RemoveSubEmitter(0);
         events.Add(sub.subEmittersCount);
         o.Write("subEvents",events);
@@ -212,6 +231,15 @@ public static class Particles {
         var mesh=new Mesh();
         tr.BakeTrailsMesh(mesh,cam,ParticleSystemBakeMeshOptions.Default);
         o.Write("trailMesh",mesh.vertexCount,mesh.bounds);
+        Texture2D strip=null,faces=null;
+        int stripCount=tr.BakeTrailsTexture(ref strip,ref faces,cam,ParticleSystemBakeTextureOptions.PerVertex);
+        var pixels=new System.Collections.Generic.List<float>{stripCount};
+        foreach(var tex in new[]{strip,faces}){
+            if(tex==null){pixels.Add(-1);continue;}
+            pixels.AddRange(new[]{(float)tex.width,tex.height,(float)tex.format});
+            for(int i=0;i<24;i++)pixels.Add(tex.GetPixel(i%tex.width,i/tex.width).r);
+        }
+        o.Write("stripPixels",pixels.ToArray());
         var playback=tracer.GetPlaybackState();
         var snapshot=tracer.GetTrails();
         int saved=tracer.GetParticles(a);
@@ -418,6 +446,10 @@ public static class Particles {
         moving.Simulate(.25f,false,false,false);
         moving.GetParticles(a);
         o.Write("world",a[0].position,a[0].velocity,a[0].startSize,a[0].startLifetime,a[0].rotation);
+        moving.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear);
+        inherited.curveMultiplier=.75f;life.curveMultiplier=.5f;moving.Emit(1);
+        moving.Simulate(.25f,false,false,false);moving.GetParticles(a);
+        o.Write("inheritScale",a[0].velocity,a[0].startLifetime);
         var field=new GameObject("Wind").AddComponent<ParticleSystemForceField>();
         field.shape=ParticleSystemForceFieldShape.Sphere;
         field.endRange=50;
@@ -447,6 +479,23 @@ public static class Particles {
         o.Write("influences",ext.influenceCount,ext.IsAffectedBy(field)?1:0,ext.GetInfluence(0)==field?1:0,ParticleSystemForceField.FindAll().Length);
         ext.RemoveInfluence(field);
         o.Write("removed",ext.influenceCount);
+        var second=new GameObject("Second").AddComponent<ParticleSystemForceField>();
+        second.gameObject.layer=11;second.gravity=0;second.directionY=4;second.endRange=50;
+        ext.AddInfluence(field);
+        ext.SetInfluence(0,second);
+        ext.multiplierCurve=2;
+        var influencePath=new System.Collections.Generic.List<float>();
+        for(int i=0;i<4;i++){
+            if(i==1)ext.RemoveAllInfluences();
+            if(i==2){ext.influenceFilter=ParticleSystemGameObjectFilter.LayerMask;ext.influenceMask=1<<11;}
+            if(i==3)ext.influenceMask=0;
+            wind.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear);
+            wind.Emit(1);
+            wind.Simulate(.015625f,false,false,false);
+            wind.GetParticles(a);
+            influencePath.Add(a[0].velocity.y);
+        }
+        o.Write("influencePath",influencePath.ToArray());
         var obstacle=new GameObject("Gate").AddComponent<BoxCollider>();
         Physics.SyncTransforms();
         var gate=wind.trigger;
@@ -794,6 +843,12 @@ public static class Particles {
             (int)ParticleSystemVertexStream.Velocity,
             (int)ParticleSystemVertexStream.VertexID
         });
+        Effects.Sample(o,cam);
+        ParticleHitProbe.Check(o);
+        Extra.Sample(o,cam);
+        Motion.Sample(o,cam);
+        MeshChoice.Sample(o,cam);
+        Details.Sample(o,cam);
         yield break;
     }
 }

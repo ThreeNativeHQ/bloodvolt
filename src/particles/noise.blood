@@ -1,0 +1,125 @@
+namespace UnityEngine
+@derive(Copy) pub struct ParticleSystem_NoiseModule { priv ps:ParticleSystem }
+pub fn ParticleSystem.noise(p:ParticleSystem) -> ParticleSystem_NoiseModule { ParticleSystem_NoiseModule { ps:p } }
+@derive(Copy) struct ParticleNoise {
+    enabled:bool=false
+    damping:bool=true
+    remapEnabled:bool=false
+    separateAxes:bool=false
+    frequency:f32=0.5
+    octaveCount:i32=1
+    octaveScale:f32=2.0
+    octaveMultiplier:f32=0.5
+    quality:ParticleSystemNoiseQuality=ParticleSystemNoiseQuality.High
+    strengthX:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
+    strengthY:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
+    strengthZ:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
+    remapX:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    remapY:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    remapZ:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    positionAmount:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
+    rotationAmount:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    sizeAmount:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    scrollSpeed:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+}
+pub fn ParticleSystem_NoiseModule.enabled(m:ParticleSystem_NoiseModule) -> bool { m.ps.data().edit { d => d.config.noise.enabled } }
+pub fn ParticleSystem_NoiseModule.setEnabled(m:ParticleSystem_NoiseModule,value:bool) { m.ps.data().edit { d => d.config.noise.enabled=value; d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.damping(m:ParticleSystem_NoiseModule) -> bool { m.ps.data().edit { d => d.config.noise.damping } }
+pub fn ParticleSystem_NoiseModule.setDamping(m:ParticleSystem_NoiseModule,value:bool) { m.ps.data().edit { d => d.config.noise.damping=value; d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.remapEnabled(m:ParticleSystem_NoiseModule) -> bool { m.ps.data().edit { d => d.config.noise.remapEnabled } }
+pub fn ParticleSystem_NoiseModule.setRemapEnabled(m:ParticleSystem_NoiseModule,value:bool) { m.ps.data().edit { d => d.config.noise.remapEnabled=value; d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.separateAxes(m:ParticleSystem_NoiseModule) -> bool { m.ps.data().edit { d => d.config.noise.separateAxes } }
+pub fn ParticleSystem_NoiseModule.setSeparateAxes(m:ParticleSystem_NoiseModule,value:bool) { m.ps.data().edit { d => d.config.noise.separateAxes=value; d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.frequency(m:ParticleSystem_NoiseModule) -> f32 { m.ps.data().edit { d => d.config.noise.frequency } }
+pub fn ParticleSystem_NoiseModule.setFrequency(m:ParticleSystem_NoiseModule,value:f32) { m.ps.data().edit { d => d.config.noise.frequency=value; d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.octaveCount(m:ParticleSystem_NoiseModule) -> i32 { m.ps.data().edit { d => d.config.noise.octaveCount } }
+pub fn ParticleSystem_NoiseModule.setOctaveCount(m:ParticleSystem_NoiseModule,value:i32) { m.ps.data().edit { d => d.config.noise.octaveCount=std.num.min(4i32,std.num.max(1i32,value)); d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.octaveScale(m:ParticleSystem_NoiseModule) -> f32 { m.ps.data().edit { d => d.config.noise.octaveScale } }
+pub fn ParticleSystem_NoiseModule.setOctaveScale(m:ParticleSystem_NoiseModule,value:f32) { m.ps.data().edit { d => d.config.noise.octaveScale=value; d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.octaveMultiplier(m:ParticleSystem_NoiseModule) -> f32 { m.ps.data().edit { d => d.config.noise.octaveMultiplier } }
+pub fn ParticleSystem_NoiseModule.setOctaveMultiplier(m:ParticleSystem_NoiseModule,value:f32) { m.ps.data().edit { d => d.config.noise.octaveMultiplier=value; d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.quality(m:ParticleSystem_NoiseModule) -> ParticleSystemNoiseQuality { m.ps.data().edit { d => d.config.noise.quality } }
+pub fn ParticleSystem_NoiseModule.setQuality(m:ParticleSystem_NoiseModule,value:ParticleSystemNoiseQuality) { m.ps.data().edit { d => d.config.noise.quality=value; d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.strengthX(m:ParticleSystem_NoiseModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.noise.strengthX } }
+pub fn ParticleSystem_NoiseModule.setStrengthX<T:ParticleCurveValue>(m:ParticleSystem_NoiseModule,value:T) { m.ps.data().edit { d => d.config.noise.strengthX=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.strengthXMultiplier(m:ParticleSystem_NoiseModule) -> f32 { particleMultiplier(m.strengthX()) }
+pub fn ParticleSystem_NoiseModule.setStrengthXMultiplier(m:ParticleSystem_NoiseModule,value:f32) { m.setStrengthX(particleScaleCurve(m.strengthX(),value)) }
+pub fn ParticleSystem_NoiseModule.strengthY(m:ParticleSystem_NoiseModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.noise.strengthY } }
+pub fn ParticleSystem_NoiseModule.setStrengthY<T:ParticleCurveValue>(m:ParticleSystem_NoiseModule,value:T) { m.ps.data().edit { d => d.config.noise.strengthY=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.strengthYMultiplier(m:ParticleSystem_NoiseModule) -> f32 { particleMultiplier(m.strengthY()) }
+pub fn ParticleSystem_NoiseModule.setStrengthYMultiplier(m:ParticleSystem_NoiseModule,value:f32) { m.setStrengthY(particleScaleCurve(m.strengthY(),value)) }
+pub fn ParticleSystem_NoiseModule.strengthZ(m:ParticleSystem_NoiseModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.noise.strengthZ } }
+pub fn ParticleSystem_NoiseModule.setStrengthZ<T:ParticleCurveValue>(m:ParticleSystem_NoiseModule,value:T) { m.ps.data().edit { d => d.config.noise.strengthZ=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.strengthZMultiplier(m:ParticleSystem_NoiseModule) -> f32 { particleMultiplier(m.strengthZ()) }
+pub fn ParticleSystem_NoiseModule.setStrengthZMultiplier(m:ParticleSystem_NoiseModule,value:f32) { m.setStrengthZ(particleScaleCurve(m.strengthZ(),value)) }
+pub fn ParticleSystem_NoiseModule.remapX(m:ParticleSystem_NoiseModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.noise.remapX } }
+pub fn ParticleSystem_NoiseModule.setRemapX<T:ParticleCurveValue>(m:ParticleSystem_NoiseModule,value:T) { m.ps.data().edit { d => d.config.noise.remapX=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.remapXMultiplier(m:ParticleSystem_NoiseModule) -> f32 { particleMultiplier(m.remapX()) }
+pub fn ParticleSystem_NoiseModule.setRemapXMultiplier(m:ParticleSystem_NoiseModule,value:f32) { m.setRemapX(particleScaleCurve(m.remapX(),value)) }
+pub fn ParticleSystem_NoiseModule.remapY(m:ParticleSystem_NoiseModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.noise.remapY } }
+pub fn ParticleSystem_NoiseModule.setRemapY<T:ParticleCurveValue>(m:ParticleSystem_NoiseModule,value:T) { m.ps.data().edit { d => d.config.noise.remapY=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.remapYMultiplier(m:ParticleSystem_NoiseModule) -> f32 { particleMultiplier(m.remapY()) }
+pub fn ParticleSystem_NoiseModule.setRemapYMultiplier(m:ParticleSystem_NoiseModule,value:f32) { m.setRemapY(particleScaleCurve(m.remapY(),value)) }
+pub fn ParticleSystem_NoiseModule.remapZ(m:ParticleSystem_NoiseModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.noise.remapZ } }
+pub fn ParticleSystem_NoiseModule.setRemapZ<T:ParticleCurveValue>(m:ParticleSystem_NoiseModule,value:T) { m.ps.data().edit { d => d.config.noise.remapZ=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.remapZMultiplier(m:ParticleSystem_NoiseModule) -> f32 { particleMultiplier(m.remapZ()) }
+pub fn ParticleSystem_NoiseModule.setRemapZMultiplier(m:ParticleSystem_NoiseModule,value:f32) { m.setRemapZ(particleScaleCurve(m.remapZ(),value)) }
+pub fn ParticleSystem_NoiseModule.positionAmount(m:ParticleSystem_NoiseModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.noise.positionAmount } }
+pub fn ParticleSystem_NoiseModule.setPositionAmount<T:ParticleCurveValue>(m:ParticleSystem_NoiseModule,value:T) { m.ps.data().edit { d => d.config.noise.positionAmount=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.rotationAmount(m:ParticleSystem_NoiseModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.noise.rotationAmount } }
+pub fn ParticleSystem_NoiseModule.setRotationAmount<T:ParticleCurveValue>(m:ParticleSystem_NoiseModule,value:T) { m.ps.data().edit { d => d.config.noise.rotationAmount=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.sizeAmount(m:ParticleSystem_NoiseModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.noise.sizeAmount } }
+pub fn ParticleSystem_NoiseModule.setSizeAmount<T:ParticleCurveValue>(m:ParticleSystem_NoiseModule,value:T) { m.ps.data().edit { d => d.config.noise.sizeAmount=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.scrollSpeed(m:ParticleSystem_NoiseModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.noise.scrollSpeed } }
+pub fn ParticleSystem_NoiseModule.setScrollSpeed<T:ParticleCurveValue>(m:ParticleSystem_NoiseModule,value:T) { m.ps.data().edit { d => d.config.noise.scrollSpeed=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.scrollSpeedMultiplier(m:ParticleSystem_NoiseModule) -> f32 { particleMultiplier(m.scrollSpeed()) }
+pub fn ParticleSystem_NoiseModule.setScrollSpeedMultiplier(m:ParticleSystem_NoiseModule,value:f32) { m.setScrollSpeed(particleScaleCurve(m.scrollSpeed(),value)) }
+pub fn ParticleSystem_NoiseModule.strength(m:ParticleSystem_NoiseModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.noise.strengthX } }
+pub fn ParticleSystem_NoiseModule.setStrength<T:ParticleCurveValue>(m:ParticleSystem_NoiseModule,value:T) { m.ps.data().edit { d => d.config.noise.strengthX=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.strengthMultiplier(m:ParticleSystem_NoiseModule) -> f32 { particleMultiplier(m.strength()) }
+pub fn ParticleSystem_NoiseModule.setStrengthMultiplier(m:ParticleSystem_NoiseModule,value:f32) { m.setStrength(particleScaleCurve(m.strength(),value)) }
+pub fn ParticleSystem_NoiseModule.remap(m:ParticleSystem_NoiseModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.noise.remapX } }
+pub fn ParticleSystem_NoiseModule.setRemap<T:ParticleCurveValue>(m:ParticleSystem_NoiseModule,value:T) { m.ps.data().edit { d => d.config.noise.remapX=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_NoiseModule.remapMultiplier(m:ParticleSystem_NoiseModule) -> f32 { particleMultiplier(m.remap()) }
+pub fn ParticleSystem_NoiseModule.setRemapMultiplier(m:ParticleSystem_NoiseModule,value:f32) { m.setRemap(particleScaleCurve(m.remap(),value)) }
+
+// Curl of three planar scalar potentials. Lower qualities reuse potential samples.
+fn particleGradient(x:f32,y:f32) -> Vector2 {
+    let h=0.01f32
+    Vector2.new((Mathf.PerlinNoise(x+h,y)-Mathf.PerlinNoise(x-h,y))/(2.0f32*h),(Mathf.PerlinNoise(x,y+h)-Mathf.PerlinNoise(x,y-h))/(2.0f32*h))
+}
+fn particleCurl(n:ParticleNoise,pos:Vector3,scroll:f32) -> Vector3 {
+    let sum=Vector3 {}
+    let frequency=n.frequency
+    let amplitude=1.0f32
+    for i:i32 in 0..n.octaveCount {
+        let x=pos.x*frequency+scroll+11.0f32
+        let y=pos.y*frequency+scroll+37.0f32
+        let z=pos.z*frequency+scroll+73.0f32
+        let a=particleGradient(y,z)
+        let b=if n.quality==ParticleSystemNoiseQuality.Low { a } else { particleGradient(z,x) }
+        let c=if n.quality==ParticleSystemNoiseQuality.High { particleGradient(x,y) } else { a }
+        let curl=Vector3.new(c.y-b.x,a.y-c.x,b.y-a.x)
+        sum=Vector3.op_Addition(sum,Vector3.op_Multiply(curl,amplitude))
+        amplitude*=n.octaveMultiplier
+        frequency*=n.octaveScale
+    }
+    sum
+}
+fn particleTurbulence(n:ParticleNoise,mut q:ParticleSystem_Particle,t:f32,r:f32,scroll:f32,dt:f32) {
+    let v=particleCurl(n,q.position,scroll)
+    if n.remapEnabled {
+        let y=if n.separateAxes { n.remapY } else { n.remapX }
+        let z=if n.separateAxes { n.remapZ } else { n.remapX }
+        v=Vector3.new(n.remapX.Evaluate(v.x,r),y.Evaluate(v.y,r),z.Evaluate(v.z,r))
+    }
+    let sx=n.strengthX.Evaluate(t,r)
+    let sy=if n.separateAxes { n.strengthY.Evaluate(t,r) } else { sx }
+    let sz=if n.separateAxes { n.strengthZ.Evaluate(t,r) } else { sx }
+    v=Vector3.Scale(v,Vector3.new(sx,sy,sz))
+    // With damping the amplitude is independent of spatial frequency.
+    v=Vector3.op_Multiply(v,if n.damping { 2.0f32 } else { 2.0f32*n.frequency })
+    q.animatedVelocity=Vector3.op_Addition(q.animatedVelocity,Vector3.op_Multiply(v,n.positionAmount.Evaluate(t,r)))
+    q.rotation+=v.z*n.positionAmount.Evaluate(t,r)*n.rotationAmount.Evaluate(t,r)*dt
+    q.noiseSize=v.y*n.sizeAmount.Evaluate(t,r)
+}

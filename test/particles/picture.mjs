@@ -13,7 +13,8 @@ try {
   console.log({load:loadavg()})
   const failures=[]
   await browser(join(root, 'dist'), async page => {
-    for (const [i,scene] of ['quads','trail'].entries()) {
+    for (const [i,scene] of ['quads','trail','sheet','Stretch','HorizontalBillboard','VerticalBillboard','Mesh','twoMaterials','lamps','meshChoice','lampScale'].entries()) {
+      if(process.argv.length>2 && !process.argv.slice(2).includes(scene)) continue
       if (i) {
         await page.evaluate(i=>sessionStorage.scene=i,i)
         await page.reload()
@@ -28,11 +29,11 @@ try {
         await window.tick(time)
         return window.stats.draws
       },time))
-      if(frames.at(-1)!==1) failures.push({scene,draws:frames})
+      if(frames.at(-1)!==((scene==='twoMaterials'||scene==='meshChoice')?2:1)) failures.push({scene,draws:frames})
       const web = (await page.locator('canvas').screenshot()).toString('base64')
       const reference=readFileSync('test/golden/particles/'+scene+'.png').toString('base64')
       for(const [name,image] of [['browser',web],['Linux',readFileSync(png).toString('base64')]]){
-        const match=await page.evaluate(async ([a,b,w,h])=>{
+        const [match,green,samples]=await page.evaluate(async ([a,b,w,h])=>{
           async function pixels(s){
             const bitmap=await createImageBitmap(await (await fetch('data:image/png;base64,'+s)).blob())
             const ctx=new OffscreenCanvas(w,h).getContext('2d')
@@ -41,12 +42,28 @@ try {
             return ctx.getImageData(0,0,w,h).data
           }
           const x=await pixels(a),y=await pixels(b)
-          let same=0
+          let same=0,green=0
           for(let i=0;i<x.length;i+=4)if([0,1,2].every(j=>Math.abs(x[i+j]-y[i+j])<=8))same++
-          return same/(w*h)
+          for(let i=0;i<y.length;i+=4) if(y[i+1]>240 && y[i]<12 && y[i+2]<12) green++
+          return [same/(w*h),green,[x,y].map(data=>[380,640,820].map(col=>Array.from(data.slice((360*w+col)*4,(360*w+col)*4+3))))]
         },[reference,image,1280,720])
         console.log(scene,name,match)
+        if(scene==='lamps'||scene==='lampScale') {
+          // scenes/main.blood sets lights.enabled with ratio 1. Three particles share
+          // one point light template, capped at two by maxLights. The wall measures
+          // range with sizeAffectsRange, intensity with alphaAffectsIntensity,
+          // and the orange tint from useParticleColor.
+          const [unity,actual]=samples
+          // lampScale halves ratio with useRandomDistribution disabled and changes
+          // rangeMultiplier and intensityMultiplier. Four particles light two points.
+          if(scene==='lamps') assert.ok(unity[2][0]>240 && unity[2][1]>120 && unity[2][2]===0)
+          else assert.ok(unity[2][0]>10 && unity[2][0]<240 && unity[2][2]===0)
+          for (const [i,rgb] of actual.entries()) {
+            assert.ok(rgb.every((v,j)=>Math.abs(v-unity[i][j])<=8),name+' particle light falloff and tint')
+          }
+        }
         if(match<.99) failures.push({scene,name,match})
+        if(scene==='twoMaterials') assert.ok(green>20000,name+' ParticleSystemRenderer.trailMaterial must produce a green trail')
       }
     }
   },async page=>{

@@ -1,0 +1,226 @@
+namespace game
+@export("extra") pub fn extra() -> u64 {
+    let start=std.web.cells<f32>(60)
+    let at=start
+    let g=GameObject.new()
+    let p=g.AddComponent<ParticleSystem>()
+    let r=g.GetComponent<ParticleSystemRenderer>()
+    let cam=GameObject.new().AddComponent<Camera>()
+    cam.orthographic=true
+    cam.transform.position=Vector3.new(0.0f32,0.0f32,-5.0f32)
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let m=p.main
+    m.startLifetime=10.0f32
+    m.startSpeed=0.0f32
+    let s=p.shape
+    s.enabled=false
+    let em=p.emission
+    em.enabled=false
+    p.Emit(2)
+    p.Simulate(0.1,false,false,false)
+    let streams:Vec<UnityEngine.ParticleSystemVertexStream> = [ParticleSystemVertexStream.Position,ParticleSystemVertexStream.Color,ParticleSystemVertexStream.UV]
+    r.SetActiveVertexStreams(streams.view_of())
+    streams.clear()
+    r.GetActiveVertexStreams(mut streams)
+    put(mut at,r.activeVertexStreamsCount().to_f32())
+    for key in streams { put(mut at,key.value().to_f32()) }
+    let mesh=UnityEngine.Mesh.new()
+    r.BakeMesh(mesh,cam,ParticleSystemBakeMeshOptions.Default)
+    put(mut at,mesh.colors32().len().to_f32())
+    put(mut at,mesh.uv().len().to_f32())
+    put(mut at,mesh.normals().len().to_f32())
+    r.SetActiveTrailVertexStreams(streams.view_of())
+    streams.clear()
+    r.GetActiveTrailVertexStreams(mut streams)
+    put(mut at,r.activeTrailVertexStreamsCount().to_f32())
+    for key in streams { put(mut at,key.value().to_f32()) }
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    m.startRotation=0.5f32
+    r.renderMode=ParticleSystemRenderMode.Mesh
+    r.mesh=mesh
+    p.AllocateAxisOfRotationAttribute()
+    p.AllocateMeshIndexAttribute()
+    p.AllocateCustomDataAttribute(ParticleSystemCustomData.Custom1)
+    let ep=UnityEngine.ParticleSystem_EmitParams.new()
+    ep.axisOfRotation=Vector3.right()
+    ep.meshIndex=0
+    p.Emit(ep,1)
+    let _=p.GetParticles(mut a)
+    vector(mut at,a[0].axisOfRotation)
+    put(mut at,a[0].GetMeshIndex(p).to_f32())
+    put(mut at,a[0].rotation)
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    r.renderMode=ParticleSystemRenderMode.Billboard
+    m.startRotation3D=true
+    m.startSize3D=true
+    m.startRotationXMultiplier=0.1
+    m.startRotationYMultiplier=0.2
+    m.startRotationZMultiplier=0.3
+    m.startSizeXMultiplier=2.0
+    m.startSizeYMultiplier=3.0
+    m.startSizeZMultiplier=4.0
+    p.Emit(1)
+    p.Simulate(0.01,false,false,false)
+    let _=p.GetParticles(mut a)
+    vector(mut at,a[0].rotation3D())
+    vector(mut at,a[0].startSize3D())
+    flag(mut at,p.has3DParticleRotations())
+    flag(mut at,p.hasNonUniformParticleSizes())
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let delayed=GameObject.new().AddComponent<ParticleSystem>()
+    delayed.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let timing=delayed.main
+    timing.startLifetime=10.0f32
+    let rate=delayed.emission
+    timing.loop=false
+    timing.duration=1.0
+    timing.startDelay=0.5f32
+    timing.startDelayMultiplier=0.25
+    rate.enabled=true
+    rate.rateOverTimeMultiplier=8.0
+    for j:i32 in 0..12 {
+        delayed.Simulate(0.125,false,j==0,false)
+        put(mut at,delayed.particleCount().to_f32())
+        put(mut at,delayed.time())
+        put(mut at,delayed.totalTime())
+    }
+    start
+}
+
+@export("lamps") pub fn lamps() -> u64 {
+    let start=std.web.cells<f32>(9)
+    let at=start
+    let g=GameObject.new()
+    let p=g.AddComponent<ParticleSystem>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let light=GameObject.new().AddComponent<Light>()
+    light.range=4.0
+    light.intensity=2.0
+    let m=p.main
+    m.startLifetime=10.0f32
+    m.startSpeed=0.0f32
+    m.startSize=2.0f32
+    m.startColor=UnityEngine.Color.new(1.0,0.5,0.0,0.5)
+    let em=p.emission
+    em.enabled=false
+    let s=p.shape
+    s.enabled=false
+    let l=p.lights
+    l.enabled=true
+    l.light=light
+    l.ratio=1.0
+    l.maxLights=2
+    l.range=0.75f32
+    l.intensity=1.5f32
+    l.sizeAffectsRange=true
+    l.alphaAffectsIntensity=true
+    l.useParticleColor=true
+    let e=UnityEngine.ParticleSystem_EmitParams.new()
+    e.position=Vector3.right()
+    p.Emit(e,3)
+    p.Simulate(0.1,false,false,false)
+    let count=UnityEngine.componentCount(67)
+    put(mut at,count.to_f32()-1.0f32)
+    for i:u64 in 1..count {
+        let h=UnityEngine.Light { id:UnityEngine.componentAt(67,i).id }
+        put(mut at,h.transform().position().x)
+        put(mut at,h.range())
+        put(mut at,h.intensity())
+        put(mut at,h.color().g)
+    }
+    start
+}
+
+@export("solids") pub fn solids() -> u64 {
+    let start=std.web.cells<f32>(48)
+    let at=start
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    p.randomSeed=42u32
+    let m=p.main
+    m.startSpeed=2.0f32
+    m.maxParticles=10000
+    let s=p.shape
+    s.enabled=true
+    s.shapeType=ParticleSystemShapeType.Circle
+    s.radius=1.0
+    s.radiusThickness=0.0
+    s.arc=180.0
+    s.arcMode=ParticleSystemShapeMultiModeValue.BurstSpread
+    s.rotation=Vector3.new(0.0,90.0,0.0)
+    let e=UnityEngine.ParticleSystem_EmitParams.new()
+    e.position=Vector3.right()
+    e.applyShapeToPosition=true
+    p.Emit(e,4)
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    for i:i32 in 0..4 {
+        assert p.GetParticles(mut a,1,i)==1
+        vector(mut at,a[0].position)
+        vector(mut at,a[0].velocity)
+    }
+    s.rotation=Vector3.zero()
+    s.arc=360.0
+    s.arcMode=ParticleSystemShapeMultiModeValue.Random
+    s.radiusThickness=1.0
+    s.boxThickness=Vector3.zero()
+    s.length=2.0
+    s.donutRadius=0.25
+    for kind in [ParticleSystemShapeType.BoxShell,ParticleSystemShapeType.BoxEdge,ParticleSystemShapeType.Rectangle,ParticleSystemShapeType.SingleSidedEdge,ParticleSystemShapeType.Donut,ParticleSystemShapeType.ConeVolume] {
+        p.Clear()
+        s.shapeType=kind
+        p.Emit(10000)
+        let rad=0.0
+        let z=0.0
+        let forward=0.0
+        for i:i32 in 0..10000 {
+            assert p.GetParticles(mut a,1,i)==1
+            rad+=a[0].position.sqrMagnitude().to_f64()
+            z+=UnityEngine.Mathf.Abs(a[0].position.z).to_f64()
+            forward+=UnityEngine.Mathf.Abs(a[0].velocity.z).to_f64()
+        }
+        put(mut at,p.particleCount().to_f32())
+        put(mut at,(rad/10000.0).to_f32())
+        put(mut at,(z/10000.0).to_f32())
+        put(mut at,(forward/10000.0).to_f32())
+    }
+    start
+}
+
+@export("textures") pub fn textures(population:i32) -> u64 {
+    let start=std.web.cells<f32>(95)
+    let at=start
+    let g=GameObject.new()
+    let p=g.AddComponent<ParticleSystem>()
+    let r=g.GetComponent<ParticleSystemRenderer>()
+    let cam=GameObject.new().AddComponent<Camera>()
+    cam.orthographic=true
+    cam.transform.position=Vector3.new(0.0f32,0.0f32,-5.0f32)
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let m=p.main
+    m.startLifetime=10.0f32
+    m.startSpeed=0.0f32
+    let s=p.shape
+    s.enabled=false
+    let em=p.emission
+    em.enabled=false
+    p.Emit(population)
+    p.Simulate(0.1,false,false,false)
+    r.SetActiveVertexStreams([ParticleSystemVertexStream.Position,ParticleSystemVertexStream.Color,ParticleSystemVertexStream.UV])
+    let vertices=UnityEngine.Texture2D {}
+    let indices=UnityEngine.Texture2D {}
+    let count=r.BakeTexture(mut vertices,mut indices,cam,ParticleSystemBakeTextureOptions.PerVertex)
+    put(mut at,count.to_f32())
+    for tex in [vertices,indices] {
+        let t=UnityEngine.Texture { id:tex.id }
+        put(mut at,t.width().to_f32())
+        put(mut at,t.height().to_f32())
+        put(mut at,tex.format().to_f32())
+        for i:i32 in 0..8 { rgba(mut at,tex.GetPixel(i%t.width(),i/t.width())) }
+    }
+    for i:i32 in 0..24 {
+        let t=UnityEngine.Texture { id:vertices.id }
+        put(mut at,vertices.GetPixel(i%t.width(),i/t.width()).r)
+    }
+    start
+}

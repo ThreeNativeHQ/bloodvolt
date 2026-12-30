@@ -16,6 +16,7 @@ pub fn ParticleSystemRenderer.trailMaterial(r:ParticleSystemRenderer) -> Materia
 pub fn ParticleSystemRenderer.setTrailMaterial(r:ParticleSystemRenderer,value:Material) { r.system().data().edit { d => d.trailMaterial=value; d.dirty=true } }
 
 @derive(Copy) struct ParticleSegment {
+    trailID:u64
     start:Vector3
     end:Vector3
     width:f32
@@ -27,21 +28,30 @@ fn particleExpire(mut d:ParticleData,dt:f32) {
     let dst=0u64
     for i:u64 in 0..d.segments.len() {
         let s=d.segments[i]
+        if s.age>s.life { continue }
         s.age+=dt
-        if s.age<s.life { d.segments[dst]=s; dst+=1 }
+        d.segments[dst]=s; dst+=1
     }
     d.segments.truncate(dst)
     d.dirty=true
 }
 fn particleTrace(mut d:ParticleData,mut q:ParticleSystem_Particle,t:f32,r:f32) {
+    if d.config.trailRatio<=0.0f32 || (d.config.trailRatio<1.0f32 && r>=d.config.trailRatio) { return }
     if Vector3.Distance(q.anchor,q.position)<d.config.minDistance { return }
     let life=q.startLifetime*d.config.trailLife.Evaluate(t,r)
-    let width=particleSize(q,d.config)
-    let color=particleColor(q,d.config)
-    d.segments.push(ParticleSegment { start:q.anchor,end:q.position,life,width,color })
+    let size=particleSize(q,d.config)
+    if d.config.trailSizeAffectsLifetime { life*=size }
+    let width=if d.config.trailSizeAffectsWidth { size } else { 1.0f32 }
+    let shade=d.config.trailColorOverLifetime.Evaluate(t,r)
+    if d.config.trailInheritParticleColor { shade=Color.op_Multiply(shade,Color32.op_Implicit__Color32(particleColor(q,d.config))) }
+    let color=Color32.op_Implicit(shade)
+    d.segments.push(ParticleSegment { trailID:q.trailID,start:q.anchor,end:q.position,life,width,color })
     q.anchor=q.position
 }
-fn particleStrip(d:ParticleData,node:three.Object3D,matrix:Matrix4x4,eye:Quaternion) {
+fn particleTrailColor(s:ParticleSegment,c:ParticleConfig) -> Color {
+    Color.op_Multiply(Color32.op_Implicit__Color32(s.color),c.trailColorOverTrail.Evaluate(s.age/s.life))
+}
+fn particleStrip(d:ParticleData,node:three.Object3D,matrix:Matrix4x4,eye:Quaternion,base:u64) {
     let mat=three.Matrix4.new()
     for j:u64 in 0..d.segments.len() {
         let s=d.segments[j]
@@ -53,9 +63,9 @@ fn particleStrip(d:ParticleData,node:three.Object3D,matrix:Matrix4x4,eye:Quatern
         let local=Quaternion.op_Multiply__Vector3(Quaternion.Inverse(eye),v)
         let rot=Quaternion.op_Multiply(eye,Quaternion.FromToRotation(Vector3.right(),local))
         let _=mat.compose(three.Vector3.new(pos.x.to_f64(),pos.y.to_f64(),-pos.z.to_f64()),three.Quaternion.new(-rot.x.to_f64(),-rot.y.to_f64(),rot.z.to_f64(),rot.w.to_f64()),three.Vector3.new(v.magnitude().to_f64(),width.to_f64(),1.0))
-        let index=(d.live.len()+j).to_u32()
+        let index=(base+j).to_u32()
         let _=node.setMatrixAt(index,mat)
-        let col=Color32.op_Implicit__Color32(s.color).linear()
+        let col=particleTrailColor(s,d.config).linear()
         let _=node.setColorAt(index,three.Color.new(col.r.to_f64(),col.g.to_f64(),col.b.to_f64()))
     }
 }
@@ -81,20 +91,83 @@ pub fn ParticleSystem.SetParticlesAndTrails(p:ParticleSystem,particles:[Particle
     }
 }
 @derive(Copy) pub struct ParticleSystem_PlaybackState {
+    priv shapePhase:f32
+    priv distanceCarry:f32
+    priv distanceOrigin:Option<Vector3>
+    priv elapsed:f32
+    priv scroll:f32
     priv time:f32
-    priv carry:f32
+    priv carry:f64
     priv rng:u32
     priv lastPosition:Option<Vector3>
 }
 pub fn ParticleSystem.GetPlaybackState(p:ParticleSystem) -> ParticleSystem_PlaybackState {
-    p.data().edit { d => ParticleSystem_PlaybackState { time:d.time,carry:d.carry,rng:d.rng,lastPosition:d.lastPosition } }
+    p.data().edit { d => ParticleSystem_PlaybackState { distanceCarry:d.distanceCarry,distanceOrigin:d.distanceOrigin,shapePhase:d.shapePhase,elapsed:d.elapsed,scroll:d.scroll,time:d.time,carry:d.carry,rng:d.rng,lastPosition:d.lastPosition } }
 }
 pub fn ParticleSystem.SetPlaybackState(p:ParticleSystem,playbackState:ParticleSystem_PlaybackState) {
     p.data().edit { d =>
+        d.distanceCarry=playbackState.distanceCarry
+        d.distanceOrigin=playbackState.distanceOrigin
+        d.shapePhase=playbackState.shapePhase
+        d.elapsed=playbackState.elapsed
+        d.scroll=playbackState.scroll
         d.time=playbackState.time
         d.carry=playbackState.carry
         d.rng=playbackState.rng
         d.lastPosition=playbackState.lastPosition
         d.dirty=true
+    }
+}
+
+pub fn ParticleSystemRenderer.BakeTrailsMesh(r:ParticleSystemRenderer,mesh:Mesh,options:ParticleSystemBakeMeshOptions=ParticleSystemBakeMeshOptions.Default) {
+    r.BakeTrailsMesh__Mesh_Camera_ParticleSystemBakeMeshOptions(mesh,Camera.main(),options)
+}
+pub fn ParticleSystemRenderer.BakeTrailsMesh__Mesh_Camera_ParticleSystemBakeMeshOptions(r:ParticleSystemRenderer,mesh:Mesh,camera:Camera,options:ParticleSystemBakeMeshOptions=ParticleSystemBakeMeshOptions.Default) {
+    let eye=if camera.id==0 { Vector3.forward() } else { Component { id:camera.id }.transform().forward() }
+    let tr=Component { id:r.id }.transform()
+    let matrix=Matrix4x4.identity()
+    if options==ParticleSystemBakeMeshOptions.BakePosition { matrix=Matrix4x4.TRS(tr.position(),Quaternion.identity(),Vector3.one()) }
+    if options==ParticleSystemBakeMeshOptions.BakeRotationAndScale { matrix=Matrix4x4.TRS(Vector3.zero(),tr.rotation(),tr.lossyScale()) }
+    mesh.Clear()
+    r.system().data().edit { d =>
+        let points:Vec<Vector3> = []
+        let indices:Vec<i32> = []
+        let uv:Vec<Vector2> = []
+        let colors:Vec<Color32> = []
+        // Segments are appended in simulation order. Group by particle for a continuous strip.
+        let segments=d.segments.clone()
+        std.slice.sort_by(mut segments,{ (a:ParticleSegment,b:ParticleSegment) -> Ordering =>
+            if a.trailID!=b.trailID { a.trailID.cmp(b.trailID) }
+            else if a.age>b.age { Ordering.Less } else if a.age<b.age { Ordering.Greater } else { Ordering.Equal }
+        })
+        let begin=0u64
+        while begin<segments.len() {
+            let end=begin+1
+            while end<segments.len() && segments[end].trailID==segments[begin].trailID { end+=1 }
+            for j:u64 in begin..end+1 {
+                let s=segments[end-1-(if j==begin { 0u64 } else { j-begin-1 })]
+                let v=Vector3.op_Subtraction(s.end,s.start)
+                let width=s.width*d.config.trailWidth.Evaluate(s.age/s.life)
+                let side=Vector3.op_Multiply(Vector3.Cross(eye,matrix.MultiplyVector(v)).normalized(),width*0.5f32)
+                let pos=matrix.MultiplyPoint3x4(s.end)
+                let k=points.len().to_i32()
+                points.push(Vector3.op_Subtraction(pos,side))
+                points.push(Vector3.op_Addition(pos,side))
+                let u=if j==begin { 0.0f32 } else { (j-begin-1).to_f32()/std.num.max(1u64,end-begin-1).to_f32() }
+                uv.push(Vector2.new(u,1.0))
+                uv.push(Vector2.new(u,0.0))
+                let tint=Color32.op_Implicit(particleTrailColor(s,d.config))
+                colors.push(tint)
+                colors.push(tint)
+                if j>begin { for i in [k-2,k,k-1,k-1,k,k+1] { indices.push(i) } }
+            }
+            begin=end
+        }
+        mesh.setVertices(points.view_of())
+        mesh.setTriangles(indices.view_of())
+        if particleHas(d.trailStreams.view_of(),ParticleSystemVertexStream.UV) { mesh.setUv(uv.view_of()) }
+        if particleHas(d.trailStreams.view_of(),ParticleSystemVertexStream.Color) { mesh.setColors32(colors.view_of()) }
+        if particleHas(d.trailStreams.view_of(),ParticleSystemVertexStream.Normal) { mesh.RecalculateNormals() }
+        mesh.RecalculateBounds()
     }
 }

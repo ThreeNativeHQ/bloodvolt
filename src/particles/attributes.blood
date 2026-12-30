@@ -1,0 +1,59 @@
+namespace UnityEngine
+
+// Axis and mesh index live directly in Particle. Reserving the particle buffer
+// preallocates both attributes without a second, separately indexed copy.
+pub fn ParticleSystem.AllocateAxisOfRotationAttribute(p:ParticleSystem) {
+    p.data().edit { d => d.live.reserve(d.config.mainMaxParticles.to_u64()) }
+}
+pub fn ParticleSystem.AllocateMeshIndexAttribute(p:ParticleSystem) {
+    p.data().edit { d => d.live.reserve(d.config.mainMaxParticles.to_u64()) }
+}
+pub fn ParticleSystem.AllocateCustomDataAttribute(p:ParticleSystem,stream:ParticleSystemCustomData) {
+    p.data().edit { d => d.custom[stream.value().to_u64()].reserve(d.config.mainMaxParticles.to_u64()) }
+}
+pub fn ParticleSystem_Particle.GetMeshIndex(q:ParticleSystem_Particle,system:ParticleSystem) -> i32 { q.meshIndex }
+pub fn ParticleSystem_Particle.SetMeshIndex(mut q:ParticleSystem_Particle,index:i32) { q.meshIndex=index }
+pub fn ParticleSystem_EmitParams.ResetMeshIndex(mut e:ParticleSystem_EmitParams) { e.meshIndex= -1 }
+pub fn ParticleSystem_EmitParams.ResetAxisOfRotation(mut e:ParticleSystem_EmitParams) { e.axisOfRotation=Vector3 {} }
+pub fn ParticleSystem.has3DParticleRotations(p:ParticleSystem) -> bool {
+    p.data().edit { d =>
+        if d.config.mainStartRotation3D || (d.config.rotationOverLifetimeEnabled && d.config.rotationOverLifetimeSeparateAxes) { return true }
+        for q in d.live { if q.tilt.x!=0.0f32 || q.tilt.y!=0.0f32 { return true } }
+        false
+    }
+}
+pub fn ParticleSystem.hasNonUniformParticleSizes(p:ParticleSystem) -> bool {
+    p.data().edit { d =>
+        if d.config.mainStartSize3D || (d.config.sizeOverLifetimeEnabled && d.config.sizeOverLifetimeSeparateAxes) { return true }
+        for q in d.live { if q.dimensions is .Some(_) { return true } }
+        false
+    }
+}
+pub fn ParticleSystem_MainModule.startDelay(m:ParticleSystem_MainModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.delay } }
+pub fn ParticleSystem_MainModule.setStartDelay<T:ParticleCurveValue>(m:ParticleSystem_MainModule,value:T) { m.ps.data().edit { d => d.config.delay=value.particleCurve() } }
+pub fn ParticleSystem_MainModule.startDelayMultiplier(m:ParticleSystem_MainModule) -> f32 { particleMultiplier(m.startDelay()) }
+pub fn ParticleSystem_MainModule.setStartDelayMultiplier(m:ParticleSystem_MainModule,value:f32) { m.setStartDelay(particleScaleCurve(m.startDelay(),value)) }
+pub fn ParticleSystem.totalTime(p:ParticleSystem) -> f32 { p.data().edit { d => d.elapsed } }
+
+fn copyStreams(mut target:Vec<ParticleSystemVertexStream>,streams:[ParticleSystemVertexStream]) {
+    target.clear()
+    for stream in streams { target.push(stream) }
+}
+pub fn ParticleSystemRenderer.SetActiveVertexStreams(r:ParticleSystemRenderer,streams:[ParticleSystemVertexStream]) {
+    r.system().data().edit { d => copyStreams(mut d.vertexStreams,streams); d.dirty=true }
+}
+pub fn ParticleSystemRenderer.GetActiveVertexStreams(r:ParticleSystemRenderer,mut streams:Vec<ParticleSystemVertexStream>) {
+    r.system().data().edit { d => copyStreams(mut streams,d.vertexStreams.view_of()) }
+}
+pub fn ParticleSystemRenderer.activeVertexStreamsCount(r:ParticleSystemRenderer) -> i32 { r.system().data().edit { d => d.vertexStreams.len().to_i32() } }
+pub fn ParticleSystemRenderer.SetActiveTrailVertexStreams(r:ParticleSystemRenderer,streams:[ParticleSystemVertexStream]) {
+    r.system().data().edit { d => copyStreams(mut d.trailStreams,streams); d.dirty=true }
+}
+pub fn ParticleSystemRenderer.GetActiveTrailVertexStreams(r:ParticleSystemRenderer,mut streams:Vec<ParticleSystemVertexStream>) {
+    r.system().data().edit { d => copyStreams(mut streams,d.trailStreams.view_of()) }
+}
+pub fn ParticleSystemRenderer.activeTrailVertexStreamsCount(r:ParticleSystemRenderer) -> i32 { r.system().data().edit { d => d.trailStreams.len().to_i32() } }
+fn particleHas(streams:[ParticleSystemVertexStream],key:ParticleSystemVertexStream) -> bool {
+    for stream in streams { if stream==key { return true } }
+    false
+}

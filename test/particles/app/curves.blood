@@ -118,7 +118,7 @@ fn bursts(mut at:u64) {
     start
 }
 @export("subEvents") pub fn subEvents() -> u64 {
-    let start=std.web.cells<f32>(11)
+    let start=std.web.cells<f32>(17)
     let at=start
     let p=GameObject.new().AddComponent<ParticleSystem>()
     let em=p.emission
@@ -148,6 +148,29 @@ fn bursts(mut at:u64) {
         put(mut at,sub.GetSubEmitterType(0).value().to_f32())
         put(mut at,sub.GetSubEmitterProperties(0).value().to_f32())
         flag(mut at,sub.GetSubEmitterSystem(0).id==child.id)
+        p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+    }
+    let alternate=GameObject.new().AddComponent<ParticleSystem>()
+    alternate.transform.SetParent(p.transform)
+    alternate.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let ae=alternate.emission
+    ae.rateOverTime=0.0f32
+    ae.SetBursts([UnityEngine.ParticleSystem_Burst.new(0.0,3)])
+    sub.SetSubEmitterSystem(0,alternate)
+    sub.SetSubEmitterType(0,ParticleSystemSubEmitterType.Birth)
+    sub.SetSubEmitterProperties(0,ParticleSystemSubEmitterProperties.InheritSize)
+    for probability in [0.0f32,1.0] {
+        sub.SetSubEmitterEmitProbability(0,probability)
+        p.Play(false)
+        let e=UnityEngine.ParticleSystem_EmitParams.new()
+        e.startSize=3.0
+        p.Emit(e,1)
+        p.Simulate(0.01,true,false,false)
+        put(mut at,child.particleCount().to_f32())
+        let a=[UnityEngine.ParticleSystem_Particle {};4]
+        let count=alternate.GetParticles(mut a)
+        put(mut at,count.to_f32())
+        put(mut at,if count>0 { a[0].startSize } else { 0.0f32 })
         p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
     }
     sub.RemoveSubEmitter(0)

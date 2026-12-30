@@ -1,0 +1,135 @@
+namespace game
+fn trailSample(mut at:u64,r:ParticleSystemRenderer,mesh:Mesh,cam:Camera) {
+    r.BakeTrailsMesh(mesh,cam,ParticleSystemBakeMeshOptions.Default)
+    put(mut at,mesh.vertexCount().to_f32())
+    put(mut at,mesh.bounds().size().y)
+    if mesh.vertexCount()==0 { return }
+    let c=mesh.colors32()[0]
+    for b in [c.r,c.g,c.b,c.a] { put(mut at,b.to_f32()) }
+}
+fn ringSample(mut at:u64,p:ParticleSystem) {
+    let a=[UnityEngine.ParticleSystem_Particle {};16]
+    let n=p.GetParticles(mut a)
+    put(mut at,n.to_f32())
+    for i:u64 in 0..n.to_u64() {
+        put(mut at,a[i].position.x)
+        put(mut at,a[i].remainingLifetime)
+    }
+}
+@export("details") pub fn details() -> u64 {
+    let start=std.web.cells<f32>(512)
+    let at=start
+    let g=GameObject.new()
+    let p=g.AddComponent<ParticleSystem>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let m=p.main
+    m.startSpeed=0.0f32
+    m.startLifetime=2.0f32
+    m.startSize=0.5f32
+    m.startColor=UnityEngine.Color.new(1.0,1.0,0.0,1.0)
+    let shape=p.shape
+    shape.enabled=false
+    let em=p.emission
+    em.enabled=false
+    let r=g.GetComponent<ParticleSystemRenderer>()
+    let tr=p.trails
+    tr.enabled=true
+    tr.minVertexDistance=0.001
+    tr.lifetime=0.5f32
+    tr.widthOverTrail=1.0f32
+    let mesh=UnityEngine.Mesh.new()
+    let cam=GameObject.new().AddComponent<Camera>()
+    for i:i32 in 0..6 {
+        p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+        tr.ratio=if i==0 { 0.0f32 } else { 1.0f32 }
+        tr.dieWithParticles=i!=5
+        tr.inheritParticleColor=i!=2
+        tr.sizeAffectsWidth=i!=2
+        tr.sizeAffectsLifetime=i==3
+        tr.widthOverTrailMultiplier=if i==1 { 0.5f32 } else { 1.0f32 }
+        tr.lifetimeMultiplier=0.125
+        tr.colorOverLifetime=if i==2 { UnityEngine.Color.cyan() } else { UnityEngine.Color.white() }
+        tr.colorOverTrail=if i==2 { UnityEngine.Color.magenta() } else { UnityEngine.Color.white() }
+        let ep=UnityEngine.ParticleSystem_EmitParams.new()
+        ep.velocity=Vector3.right()
+        p.Emit(ep,1)
+        for k:i32 in 0..24 { p.Simulate(0.015625,false,false,false) }
+        trailSample(mut at,r,mesh,cam)
+        if i>=4 {
+            for k:i32 in 0..105 { p.Simulate(0.015625,false,false,false) }
+            trailSample(mut at,r,mesh,cam)
+        }
+    }
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    tr.enabled=false
+    at=start+256
+    m.startSize=1.0f32
+    m.startColor=UnityEngine.Color.white()
+    m.maxParticles=3
+    m.startLifetime=0.25f32
+    for mode in [ParticleSystemRingBufferMode.PauseUntilReplaced,ParticleSystemRingBufferMode.LoopUntilReplaced] {
+        p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+        m.ringBufferMode=mode
+        m.ringBufferLoopRange=Vector2.new(0.25f32,0.75f32)
+        for i:i32 in 1..6 {
+            let ep=UnityEngine.ParticleSystem_EmitParams.new()
+            ep.position=Vector3.new(i.to_f32(),0.0,0.0)
+            ep.velocity=Vector3.right()
+            p.Emit(ep,1)
+            p.Simulate(0.125,false,false,false)
+            ringSample(mut at,p)
+        }
+    }
+    at=start+768
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    m.ringBufferMode=ParticleSystemRingBufferMode.Disabled
+    m.maxParticles=100
+    m.startLifetime=2.0f32
+    em.enabled=true
+    em.rateOverTime=0.0f32
+    em.rateOverDistance=2.0f32
+    p.Simulate(0.01,false,true,false)
+    for i:i32 in 1..5 {
+        if i==3 { em.rateOverDistanceMultiplier=4.0 }
+        g.transform.position=Vector3.new(i.to_f32(),0.0,0.0)
+        p.Simulate(0.01,false,false,false)
+        ringSample(mut at,p)
+    }
+    at=start+1408
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    em.enabled=false
+    let tex=UnityEngine.Texture2D.new(2,1,UnityEngine.TextureFormat.RGBA32,false,true)
+    tex.SetPixels32([UnityEngine.Color32.new(255,0,0,64),UnityEngine.Color32.new(0,255,0,255)])
+    tex.Apply()
+    shape.enabled=true
+    shape.shapeType=ParticleSystemShapeType.Mesh
+    let src=UnityEngine.Mesh.new()
+    src.setVertices([Vector3.left(),Vector3.up(),Vector3.right()])
+    src.setNormals([Vector3.forward(),Vector3.forward(),Vector3.forward()])
+    src.setUv([Vector2.new(0.25f32,0.5f32),Vector2.new(0.5f32,0.5f32),Vector2.new(0.75f32,0.5f32)])
+    src.setUv2([Vector2.new(0.75f32,0.5f32),Vector2.new(0.25f32,0.5f32),Vector2.new(0.75f32,0.5f32)])
+    src.setTriangles([0i32,1,2])
+    shape.mesh=src
+    shape.meshShapeType=ParticleSystemMeshShapeType.Vertex
+    shape.meshSpawnMode=ParticleSystemShapeMultiModeValue.BurstSpread
+    shape.texture=tex
+    for i:i32 in 0..5 {
+        p.Clear()
+        shape.textureColorAffectsParticles=i!=1
+        shape.textureAlphaAffectsParticles=i!=2
+        shape.textureBilinearFiltering=i==3
+        shape.textureUVChannel=if i==2 { 1i32 } else { 0i32 }
+        shape.textureClipThreshold=if i==4 { 0.5f32 } else { 0.0f32 }
+        shape.textureClipChannel=ParticleSystemShapeTextureChannel.Green
+        p.Emit(3)
+        let a=[UnityEngine.ParticleSystem_Particle {};3]
+        let n=p.GetParticles(mut a)
+        put(mut at,n.to_f32())
+        for j:u64 in 0..n.to_u64() {
+            put(mut at,a[j].position.x)
+            let c=a[j].startColor
+            for b in [c.r,c.g,c.b,c.a] { put(mut at,b.to_f32()) }
+        }
+    }
+    start
+}

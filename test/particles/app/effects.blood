@@ -1,0 +1,209 @@
+namespace game
+fn tile(mut at:u64,r:ParticleSystemRenderer,c:Camera,mesh:Mesh) {
+    r.BakeMesh(mesh,c,ParticleSystemBakeMeshOptions.Default)
+    let low=Vector2.one()
+    let high=Vector2.zero()
+    for v in mesh.uv() {
+        low=UnityEngine.Vector2.Min(low,v)
+        high=UnityEngine.Vector2.Max(high,v)
+    }
+    put(mut at,low.x)
+    put(mut at,low.y)
+    put(mut at,high.x)
+    put(mut at,high.y)
+}
+@export("effects") pub fn effects() -> u64 {
+    let start=std.web.cells<f32>(120)
+    let at=start
+    let c=GameObject.new().AddComponent<Camera>()
+    c.orthographic=true
+    c.orthographicSize=2.0
+    c.transform.position=Vector3.new(0.0f32,0.0f32,-5.0f32)
+    let g=GameObject.new()
+    let p=g.AddComponent<ParticleSystem>()
+    let r=g.GetComponent<ParticleSystemRenderer>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let m=p.main
+    m.startSpeed=0.0f32
+    m.startLifetime=10.0f32
+    let shape=p.shape
+    shape.enabled=false
+    let em=p.emission
+    em.enabled=false
+    let mesh=UnityEngine.Mesh.new()
+    let s=p.textureSheetAnimation
+    s.enabled=true
+    s.mode=ParticleSystemAnimationMode.Grid
+    s.numTilesX=2
+    s.numTilesY=2
+    s.frameOverTime=UnityEngine.ParticleSystem_MinMaxCurve.new__Single_AnimationCurve(1.0,UnityEngine.AnimationCurve.Linear(0.0,0.0,1.0,1.0))
+    s.startFrame=0.25f32
+    s.cycleCount=2
+    p.Emit(1)
+    for i:i32 in 0..8 { p.Simulate(0.75,false,false,false); tile(mut at,r,c,mesh) }
+    s.animation=ParticleSystemAnimationType.SingleRow
+    s.rowMode=ParticleSystemAnimationRowMode.Custom
+    s.rowIndex=1
+    s.frameOverTimeMultiplier=0.5
+    s.startFrameMultiplier=0.0
+    for i:i32 in 0..4 { p.Simulate(0.5,false,false,false); tile(mut at,r,c,mesh) }
+    s.animation=ParticleSystemAnimationType.WholeSheet
+    s.timeMode=ParticleSystemAnimationTimeMode.FPS
+    s.fps=3.0
+    for i:i32 in 0..4 { p.Simulate(0.25,false,false,false); tile(mut at,r,c,mesh) }
+    s.timeMode=ParticleSystemAnimationTimeMode.Speed
+    s.speedRange=Vector2.new(1.0,5.0)
+    s.cycleCount=1
+    s.frameOverTimeMultiplier=1.0
+    for speed in [0.5f32,1.5,2.5,3.5,4.5,6.0] {
+        p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+        let e=UnityEngine.ParticleSystem_EmitParams.new()
+        e.velocity=Vector3.new(speed,0.0,0.0)
+        p.Emit(e,1)
+        p.Simulate(0.01,false,false,false)
+        tile(mut at,r,c,mesh)
+    }
+    s.uvChannelMask=UnityEngine.Rendering.UVChannelFlags.UV1
+    tile(mut at,r,c,mesh)
+    s.enabled=false
+    let source=UnityEngine.Mesh.new()
+    source.setVertices([Vector3.left(),Vector3.up(),Vector3.right()])
+    source.setTriangles([0i32,1,2])
+    for mode in [ParticleSystemRenderMode.Stretch,ParticleSystemRenderMode.HorizontalBillboard,ParticleSystemRenderMode.VerticalBillboard,ParticleSystemRenderMode.Mesh] {
+        p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+        r.renderMode=mode
+        if mode==ParticleSystemRenderMode.Mesh { r.mesh=source }
+        r.lengthScale=1.5
+        r.velocityScale=0.25
+        let e=UnityEngine.ParticleSystem_EmitParams.new()
+        e.velocity=Vector3.new(2.0,0.0,0.0)
+        p.Emit(e,1)
+        p.Simulate(0.5,false,false,false)
+        c.transform.rotation=UnityEngine.Quaternion.Euler(if mode==ParticleSystemRenderMode.HorizontalBillboard { 90.0f32 } else { 0.0f32 },0.0,0.0)
+        r.BakeMesh(mesh,c,ParticleSystemBakeMeshOptions.Default)
+        put(mut at,mesh.vertexCount().to_f32())
+        vector(mut at,mesh.bounds().center)
+        vector(mut at,mesh.bounds().size())
+    }
+    start
+}
+
+@export("sorted") pub fn sorted() -> u64 {
+    let start=std.web.cells<f32>(28)
+    let at=start
+    let c=GameObject.new().AddComponent<Camera>()
+    c.orthographic=true
+    c.transform.position=Vector3.new(0.0f32,0.0f32,-5.0f32)
+    let mesh=UnityEngine.Mesh.new()
+    let g=GameObject.new()
+    let p=g.AddComponent<ParticleSystem>()
+    let r=g.GetComponent<ParticleSystemRenderer>()
+    let m=p.main
+    m.startSpeed=0.0f32
+    m.startSize=0.4f32
+    m.startLifetime=10.0f32
+    let shape=p.shape
+    shape.enabled=false
+    let em=p.emission
+    em.enabled=false
+    for mode in [ParticleSystemSortMode.None,ParticleSystemSortMode.Distance,ParticleSystemSortMode.OldestInFront,ParticleSystemSortMode.YoungestInFront,ParticleSystemSortMode.Depth,ParticleSystemSortMode.DistanceReverse,ParticleSystemSortMode.DepthReverse] {
+        r.sortMode=mode
+        p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+        for v in [Vector3.new(-4.0f32,0.0f32,0.0f32),Vector3.forward(),Vector3.new(1.0f32,0.0f32,-1.0f32)] {
+            let e=UnityEngine.ParticleSystem_EmitParams.new()
+            e.position=v
+            p.Emit(e,1)
+            p.Simulate(0.1,false,false,false)
+        }
+        r.BakeMesh(mesh,c,ParticleSystemBakeMeshOptions.Default)
+        put(mut at,mode.value().to_f32())
+        let vertices=mesh.vertices()
+        for j:u64 in 0..3 { put(mut at,UnityEngine.Mathf.Round(vertices[j*4].x)) }
+    }
+    start
+}
+
+@export("noiseCase") pub fn noiseCase() -> u64 {
+    let start=std.web.cells<f32>(4504)
+    let at=start
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let replay=p.shape
+    replay.enabled=true
+    replay.shapeType=ParticleSystemShapeType.Box
+    let first=Vector3 {}
+    for j:i32 in 0..3 {
+        let seed=if j<2 { 123u32 } else { 456u32 }
+        p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+        p.randomSeed=seed
+        p.Emit(1)
+        let sample=[UnityEngine.ParticleSystem_Particle {}]
+        let _=p.GetParticles(mut sample)
+        if j==0 { first=sample[0].position }
+        else { flag(mut at,first.Equals(sample[0].position)==(seed==123)) }
+    }
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    p.randomSeed=123u32
+    put(mut at,p.randomSeed().to_f32())
+    flag(mut at,p.useAutoRandomSeed())
+    let m=p.main
+    m.startSpeed=0.0f32
+    m.startSize=1.0f32
+    m.startLifetime=10.0f32
+    let shape=p.shape
+    shape.enabled=false
+    let em=p.emission
+    em.enabled=false
+    let n=p.noise
+    n.enabled=true
+    n.frequency=0.5
+    n.strength=1.0f32
+    n.damping=false
+    n.separateAxes=true
+    n.strengthX=1.0f32
+    n.strengthY=2.0f32
+    n.strengthZ=3.0f32
+    n.remapEnabled=true
+    n.remapX=0.25f32
+    n.remapY=0.5f32
+    n.remapZ=0.75f32
+    n.positionAmount=0.5f32
+    n.rotationAmount=0.25f32
+    n.sizeAmount=0.5f32
+    p.Emit(1)
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    for i:i32 in 0..300 {
+        if i==150 {
+            n.strengthXMultiplier=2.0
+            n.strengthYMultiplier=3.0
+            n.strengthZMultiplier=4.0
+            n.remapXMultiplier=0.5
+            n.remapYMultiplier=0.25
+            n.remapZMultiplier=0.5
+        }
+        p.Simulate(1.0f32/60.0f32,false,false,false)
+        put(mut at,p.GetParticles(mut a).to_f32())
+        vector(mut at,a[0].position)
+        put(mut at,a[0].rotation)
+        put(mut at,a[0].GetCurrentSize(p))
+        vector(mut at,a[0].animatedVelocity)
+    }
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    n.separateAxes=false
+    n.strength=2.0f32
+    n.remap=0.25f32
+    n.frequency=0.5
+    n.damping=true
+    p.Emit(1)
+    for i:i32 in 0..300 {
+        if i==60 { n.remapMultiplier=0.75 }
+        if i==120 { n.frequency=2.0 }
+        if i==180 { n.strengthMultiplier=0.5 }
+        if i==240 { n.damping=false }
+        p.Simulate(0.015625,false,false,false)
+        assert p.GetParticles(mut a)==1
+        vector(mut at,a[0].position)
+        vector(mut at,a[0].animatedVelocity)
+    }
+    start
+}

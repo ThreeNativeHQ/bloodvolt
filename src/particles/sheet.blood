@@ -1,0 +1,99 @@
+namespace UnityEngine
+@derive(Copy) pub struct ParticleSystem_TextureSheetAnimationModule { priv ps:ParticleSystem }
+pub fn ParticleSystem.textureSheetAnimation(p:ParticleSystem) -> ParticleSystem_TextureSheetAnimationModule { ParticleSystem_TextureSheetAnimationModule { ps:p } }
+@derive(Copy) struct ParticleSheet {
+    enabled:bool=false
+    numTilesX:i32=1
+    numTilesY:i32=1
+    cycleCount:i32=1
+    rowIndex:i32=0
+    fps:f32=30.0
+    speedRange:Vector2=Vector2.new(0.0,1.0)
+    frameOverTime:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    startFrame:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    uvChannelMask:UnityEngine.Rendering.UVChannelFlags=UnityEngine.Rendering.UVChannelFlags.UV0
+    mode:ParticleSystemAnimationMode=ParticleSystemAnimationMode.Grid
+    rowMode:ParticleSystemAnimationRowMode=ParticleSystemAnimationRowMode.Random
+    timeMode:ParticleSystemAnimationTimeMode=ParticleSystemAnimationTimeMode.Lifetime
+    animation:ParticleSystemAnimationType=ParticleSystemAnimationType.WholeSheet
+}
+pub fn ParticleSystem_TextureSheetAnimationModule.enabled(m:ParticleSystem_TextureSheetAnimationModule) -> bool { m.ps.data().edit { d => d.config.textureSheetAnimation.enabled } }
+pub fn ParticleSystem_TextureSheetAnimationModule.setEnabled(m:ParticleSystem_TextureSheetAnimationModule,value:bool) { m.ps.data().edit { d => d.config.textureSheetAnimation.enabled=value; d.dirty=true } }
+pub fn ParticleSystem_TextureSheetAnimationModule.numTilesX(m:ParticleSystem_TextureSheetAnimationModule) -> i32 { m.ps.data().edit { d => d.config.textureSheetAnimation.numTilesX } }
+pub fn ParticleSystem_TextureSheetAnimationModule.setNumTilesX(m:ParticleSystem_TextureSheetAnimationModule,value:i32) { m.ps.data().edit { d => d.config.textureSheetAnimation.numTilesX=std.num.max(1i32,value); d.dirty=true } }
+pub fn ParticleSystem_TextureSheetAnimationModule.numTilesY(m:ParticleSystem_TextureSheetAnimationModule) -> i32 { m.ps.data().edit { d => d.config.textureSheetAnimation.numTilesY } }
+pub fn ParticleSystem_TextureSheetAnimationModule.setNumTilesY(m:ParticleSystem_TextureSheetAnimationModule,value:i32) { m.ps.data().edit { d => d.config.textureSheetAnimation.numTilesY=std.num.max(1i32,value); d.dirty=true } }
+pub fn ParticleSystem_TextureSheetAnimationModule.cycleCount(m:ParticleSystem_TextureSheetAnimationModule) -> i32 { m.ps.data().edit { d => d.config.textureSheetAnimation.cycleCount } }
+pub fn ParticleSystem_TextureSheetAnimationModule.setCycleCount(m:ParticleSystem_TextureSheetAnimationModule,value:i32) { m.ps.data().edit { d => d.config.textureSheetAnimation.cycleCount=value; d.dirty=true } }
+pub fn ParticleSystem_TextureSheetAnimationModule.rowIndex(m:ParticleSystem_TextureSheetAnimationModule) -> i32 { m.ps.data().edit { d => d.config.textureSheetAnimation.rowIndex } }
+pub fn ParticleSystem_TextureSheetAnimationModule.setRowIndex(m:ParticleSystem_TextureSheetAnimationModule,value:i32) { m.ps.data().edit { d => d.config.textureSheetAnimation.rowIndex=value; d.dirty=true } }
+pub fn ParticleSystem_TextureSheetAnimationModule.fps(m:ParticleSystem_TextureSheetAnimationModule) -> f32 { m.ps.data().edit { d => d.config.textureSheetAnimation.fps } }
+pub fn ParticleSystem_TextureSheetAnimationModule.setFps(m:ParticleSystem_TextureSheetAnimationModule,value:f32) { m.ps.data().edit { d => d.config.textureSheetAnimation.fps=value; d.dirty=true } }
+pub fn ParticleSystem_TextureSheetAnimationModule.speedRange(m:ParticleSystem_TextureSheetAnimationModule) -> Vector2 { m.ps.data().edit { d => d.config.textureSheetAnimation.speedRange } }
+pub fn ParticleSystem_TextureSheetAnimationModule.setSpeedRange(m:ParticleSystem_TextureSheetAnimationModule,value:Vector2) { m.ps.data().edit { d => d.config.textureSheetAnimation.speedRange=value; d.dirty=true } }
+pub fn ParticleSystem_TextureSheetAnimationModule.frameOverTime(m:ParticleSystem_TextureSheetAnimationModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.textureSheetAnimation.frameOverTime } }
+pub fn ParticleSystem_TextureSheetAnimationModule.setFrameOverTime<T:ParticleCurveValue>(m:ParticleSystem_TextureSheetAnimationModule,value:T) { m.ps.data().edit { d => d.config.textureSheetAnimation.frameOverTime=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_TextureSheetAnimationModule.frameOverTimeMultiplier(m:ParticleSystem_TextureSheetAnimationModule) -> f32 { particleMultiplier(m.frameOverTime()) }
+pub fn ParticleSystem_TextureSheetAnimationModule.setFrameOverTimeMultiplier(m:ParticleSystem_TextureSheetAnimationModule,value:f32) { m.setFrameOverTime(particleScaleCurve(m.frameOverTime(),value)) }
+pub fn ParticleSystem_TextureSheetAnimationModule.startFrame(m:ParticleSystem_TextureSheetAnimationModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.textureSheetAnimation.startFrame } }
+pub fn ParticleSystem_TextureSheetAnimationModule.setStartFrame<T:ParticleCurveValue>(m:ParticleSystem_TextureSheetAnimationModule,value:T) { m.ps.data().edit { d => d.config.textureSheetAnimation.startFrame=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_TextureSheetAnimationModule.startFrameMultiplier(m:ParticleSystem_TextureSheetAnimationModule) -> f32 { particleMultiplier(m.startFrame()) }
+pub fn ParticleSystem_TextureSheetAnimationModule.setStartFrameMultiplier(m:ParticleSystem_TextureSheetAnimationModule,value:f32) { m.setStartFrame(particleScaleCurve(m.startFrame(),value)) }
+pub fn ParticleSystem_TextureSheetAnimationModule.uvChannelMask(m:ParticleSystem_TextureSheetAnimationModule) -> UnityEngine.Rendering.UVChannelFlags { m.ps.data().edit { d => d.config.textureSheetAnimation.uvChannelMask } }
+pub fn ParticleSystem_TextureSheetAnimationModule.setUvChannelMask(m:ParticleSystem_TextureSheetAnimationModule,value:UnityEngine.Rendering.UVChannelFlags) { m.ps.data().edit { d => d.config.textureSheetAnimation.uvChannelMask=value; d.dirty=true } }
+pub fn ParticleSystem_TextureSheetAnimationModule.mode(m:ParticleSystem_TextureSheetAnimationModule) -> ParticleSystemAnimationMode { m.ps.data().edit { d => d.config.textureSheetAnimation.mode } }
+pub fn ParticleSystem_TextureSheetAnimationModule.setMode(m:ParticleSystem_TextureSheetAnimationModule,value:ParticleSystemAnimationMode) { m.ps.data().edit { d => d.config.textureSheetAnimation.mode=value; d.dirty=true } }
+pub fn ParticleSystem_TextureSheetAnimationModule.rowMode(m:ParticleSystem_TextureSheetAnimationModule) -> ParticleSystemAnimationRowMode { m.ps.data().edit { d => d.config.textureSheetAnimation.rowMode } }
+pub fn ParticleSystem_TextureSheetAnimationModule.setRowMode(m:ParticleSystem_TextureSheetAnimationModule,value:ParticleSystemAnimationRowMode) { m.ps.data().edit { d => d.config.textureSheetAnimation.rowMode=value; d.dirty=true } }
+pub fn ParticleSystem_TextureSheetAnimationModule.timeMode(m:ParticleSystem_TextureSheetAnimationModule) -> ParticleSystemAnimationTimeMode { m.ps.data().edit { d => d.config.textureSheetAnimation.timeMode } }
+pub fn ParticleSystem_TextureSheetAnimationModule.setTimeMode(m:ParticleSystem_TextureSheetAnimationModule,value:ParticleSystemAnimationTimeMode) { m.ps.data().edit { d => d.config.textureSheetAnimation.timeMode=value; d.dirty=true } }
+pub fn ParticleSystem_TextureSheetAnimationModule.animation(m:ParticleSystem_TextureSheetAnimationModule) -> ParticleSystemAnimationType { m.ps.data().edit { d => d.config.textureSheetAnimation.animation } }
+pub fn ParticleSystem_TextureSheetAnimationModule.setAnimation(m:ParticleSystem_TextureSheetAnimationModule,value:ParticleSystemAnimationType) { m.ps.data().edit { d => d.config.textureSheetAnimation.animation=value; d.dirty=true } }
+
+pub fn ParticleSystem_TextureSheetAnimationModule.AddSprite(m:ParticleSystem_TextureSheetAnimationModule,sprite:Sprite) {
+    m.ps.data().edit { d => d.sprites.push(sprite); d.dirty=true }
+}
+pub fn ParticleSystem_TextureSheetAnimationModule.SetSprite(m:ParticleSystem_TextureSheetAnimationModule,index:i32,sprite:Sprite) {
+    m.ps.data().edit { d => d.sprites[index.to_u64()]=sprite; d.dirty=true }
+}
+pub fn ParticleSystem_TextureSheetAnimationModule.GetSprite(m:ParticleSystem_TextureSheetAnimationModule,index:i32) -> Sprite {
+    m.ps.data().edit { d => d.sprites[index.to_u64()] }
+}
+pub fn ParticleSystem_TextureSheetAnimationModule.RemoveSprite(m:ParticleSystem_TextureSheetAnimationModule,index:i32) {
+    m.ps.data().edit { d => let _=d.sprites.remove(index.to_u64()) ?? return; d.dirty=true }
+}
+pub fn ParticleSystem_TextureSheetAnimationModule.spriteCount(m:ParticleSystem_TextureSheetAnimationModule) -> i32 {
+    m.ps.data().edit { d => d.sprites.len().to_i32() }
+}
+
+// xy is the tile extent, zw is the lower left UV. Rows count down from the top.
+fn particleTile(s:ParticleSheet,sprites:[Sprite],q:ParticleSystem_Particle) -> Vector4 {
+    if !s.enabled || s.uvChannelMask!=UnityEngine.Rendering.UVChannelFlags.UV0 { return Vector4.new(1.0,1.0,0.0,0.0) }
+    let single=s.animation==ParticleSystemAnimationType.SingleRow
+    let atlas=s.mode==ParticleSystemAnimationMode.Sprites
+    if atlas && sprites.len()==0 { return Vector4.new(1.0,1.0,0.0,0.0) }
+    let total=if atlas { sprites.len().to_i32() } else if single { s.numTilesX } else { s.numTilesX*s.numTilesY }
+    let seed=q.randomSeed.to_f32()/4294967296.0f32
+    let t=if s.timeMode==ParticleSystemAnimationTimeMode.Speed { particleSpeed(q,s.speedRange) } else { particleAge(q) }
+    let cycle=if s.timeMode==ParticleSystemAnimationTimeMode.Speed { t } else { Mathf.Repeat(t*s.cycleCount.to_f32(),1.0) }
+    let phase=s.frameOverTime.Evaluate(cycle,seed)
+    if s.timeMode==ParticleSystemAnimationTimeMode.FPS { phase=(q.startLifetime-q.remainingLifetime)*s.fps/total.to_f32() }
+    let offset=s.startFrame.Evaluate(t,seed)
+    let u=if s.timeMode==ParticleSystemAnimationTimeMode.Speed { Mathf.Clamp01(phase+offset) } else { Mathf.Repeat(phase+offset,1.0) }
+    let frame=std.num.min(total-1,Mathf.FloorToInt(u*total.to_f32()))
+    if atlas {
+        let sprite=sprites[frame.to_u64()]
+        let rect=sprite.textureRect()
+        let texture=Texture { id:sprite.texture().id }
+        let width=texture.width().to_f32()
+        let height=texture.height().to_f32()
+        return Vector4.new(rect.width/width,rect.height/height,rect.x/width,rect.y/height)
+    }
+    let row=frame/s.numTilesX
+    if single {
+        row=if s.rowMode==ParticleSystemAnimationRowMode.Random { (seed*s.numTilesY.to_f32()).to_i32() } else { s.rowIndex }
+    }
+    let w=1.0f32/s.numTilesX.to_f32()
+    let h=1.0f32/s.numTilesY.to_f32()
+    Vector4.new(w,h,w*(frame%s.numTilesX).to_f32(),1.0f32-h*(row+1).to_f32())
+}

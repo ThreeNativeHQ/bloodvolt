@@ -26,7 +26,118 @@ pub fn RuntimeInitializeOnLoadMethod() {
     let material=UnityEngine.Material.new(UnityEngine.Shader.Find("Unlit/Color"))
     material.color=UnityEngine.Color.red()
     r.sharedMaterial=material
-    if three.time()>=1000.0 {
+    let scene=(three.time()/1000.0).to_i32()
+    if scene==9 {
+        r.renderMode=ParticleSystemRenderMode.Mesh
+        let one=UnityEngine.Mesh.new()
+        let two=UnityEngine.Mesh.new()
+        one.setVertices([Vector3.left(),Vector3.up(),Vector3.right()])
+        two.setVertices([Vector3.left(),Vector3.right(),Vector3.down()])
+        one.setTriangles([0i32,1,2])
+        two.setTriangles([0i32,1,2])
+        r.SetMeshes([one,two])
+        r.meshDistribution=ParticleSystemMeshDistribution.NonUniformRandom
+        r.SetMeshWeightings([1.0f32,0.0f32])
+        p.AllocateMeshIndexAttribute()
+        let ep=UnityEngine.ParticleSystem_EmitParams.new()
+        ep.meshIndex=1
+        ep.position=Vector3.right()
+        p.Emit(ep,1)
+        ep.ResetMeshIndex()
+        ep.position=Vector3.left()
+        p.Emit(ep,1)
+        p.Simulate(0.01,false,false,false)
+        return
+    }
+    if scene==8 || scene==10 {
+        UnityEngine.RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Flat)
+        UnityEngine.RenderSettings.setAmbientLight(UnityEngine.Color.black())
+        UnityEngine.RenderSettings.setReflectionIntensity(0.0)
+        r.renderMode=ParticleSystemRenderMode.None
+        let light=GameObject.new().AddComponent<Light>()
+        light.range=4.0
+        light.intensity=2.0
+        light.type=UnityEngine.LightType.Point
+        light.transform.position=Vector3.new(0.0f32,-15.0f32,0.0f32)
+        m.startLifetime=10.0f32
+        m.startSpeed=0.0f32
+        m.startSize=2.0f32
+        m.startColor=UnityEngine.Color.new(1.0,0.5,0.0,0.5)
+        size.enabled=false
+        let l=p.lights
+        l.enabled=true
+        l.light=light
+        l.ratio=1.0
+        l.maxLights=2
+        l.range=0.75f32
+        l.intensity=1.5f32
+        l.sizeAffectsRange=true
+        l.alphaAffectsIntensity=true
+        l.useParticleColor=true
+        let e=UnityEngine.ParticleSystem_EmitParams.new()
+        e.position=Vector3.right()
+        if scene==10 {
+            l.useRandomDistribution=false
+            l.ratio=0.5
+            l.maxLights=4
+            l.rangeMultiplier=0.5
+            l.intensityMultiplier=0.75
+        }
+        p.Emit(e,if scene==10 { 4i32 } else { 3i32 })
+        p.Simulate(0.1,false,false,false)
+        let wall=GameObject.CreatePrimitive(UnityEngine.PrimitiveType.Quad)
+        wall.transform.position=Vector3.new(0.0,0.0,2.0)
+        wall.transform.localScale=Vector3.new(3.0,3.0,3.0)
+        let paint=UnityEngine.Material.new(UnityEngine.Shader.Find("Standard"))
+        paint.color=UnityEngine.Color.white()
+        paint.SetFloat("_Glossiness",0.0)
+        let surface=wall.GetComponent<MeshRenderer>()
+        surface.sharedMaterial=paint
+        return
+    }
+    if scene==2 {
+        let t=UnityEngine.Texture2D.new(2,2,UnityEngine.TextureFormat.RGBA32,false)
+        t.SetPixels32([UnityEngine.Color32.new(0,0,255,255),UnityEngine.Color32.new(255,255,0,255),UnityEngine.Color32.new(255,0,0,255),UnityEngine.Color32.new(0,255,0,255)])
+        t.Apply()
+        t.filterMode=UnityEngine.FilterMode.Point
+        let sheet=UnityEngine.Material.new(UnityEngine.Shader.Find("Unlit/Texture"))
+        sheet.mainTexture=t
+        r.sharedMaterial=sheet
+        let s=p.textureSheetAnimation
+        s.enabled=true
+        s.numTilesX=2
+        s.numTilesY=2
+        s.frameOverTime=UnityEngine.ParticleSystem_MinMaxCurve.new__Single_AnimationCurve(1.0,UnityEngine.AnimationCurve.Linear(0.0,0.0,1.0,1.0))
+        s.startFrame=0.25f32
+        s.cycleCount=2
+        p.Emit(1)
+        for j:i32 in 0..8 { p.Simulate(0.75,false,false,false) }
+        return
+    }
+    if scene>=3 && scene<=6 {
+        if scene==3 { r.renderMode=ParticleSystemRenderMode.Stretch }
+        if scene==4 {
+            r.renderMode=ParticleSystemRenderMode.HorizontalBillboard
+            c.transform.rotation=UnityEngine.Quaternion.Euler(90.0,0.0,0.0)
+            c.transform.position=Vector3.new(0.0,5.0,0.0)
+        }
+        if scene==5 { r.renderMode=ParticleSystemRenderMode.VerticalBillboard }
+        if scene==6 {
+            r.renderMode=ParticleSystemRenderMode.Mesh
+            let source=UnityEngine.Mesh.new()
+            source.setVertices([Vector3.left(),Vector3.up(),Vector3.right()])
+            source.setTriangles([0i32,1,2])
+            r.mesh=source
+        }
+        r.lengthScale=1.5
+        r.velocityScale=0.25
+        let e=UnityEngine.ParticleSystem_EmitParams.new()
+        e.velocity=Vector3.new(2.0,0.0,0.0)
+        p.Emit(e,1)
+        p.Simulate(0.5,false,false,false)
+        return
+    }
+    if scene==1 || scene==7 {
         m.startLifetime=3.0f32
         m.startSize=0.4f32
         size.enabled=false
@@ -36,6 +147,11 @@ pub fn RuntimeInitializeOnLoadMethod() {
         trails.minVertexDistance=0.01
         trails.widthOverTrail=1.0f32
         r.trailMaterial=material
+        if scene==7 {
+            let ribbon=UnityEngine.Material.new(UnityEngine.Shader.Find("Unlit/Color"))
+            ribbon.color=UnityEngine.Color.green()
+            r.trailMaterial=ribbon
+        }
         let e=UnityEngine.ParticleSystem_EmitParams.new()
         e.setPosition(Vector3.left())
         e.setVelocity(Vector3.new(2.0,0.0,0.0))

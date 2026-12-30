@@ -1,0 +1,83 @@
+namespace UnityEngine
+@derive(Copy) pub struct ParticleSystem_LightsModule { priv ps:ParticleSystem }
+pub fn ParticleSystem.lights(p:ParticleSystem) -> ParticleSystem_LightsModule { ParticleSystem_LightsModule { ps:p } }
+@derive(Copy) struct ParticleLamps {
+    enabled:bool=false
+    light:Light=Light {}
+    ratio:f32=1.0
+    maxLights:i32=20
+    sizeAffectsRange:bool=true
+    alphaAffectsIntensity:bool=true
+    useParticleColor:bool=true
+    useRandomDistribution:bool=true
+    intensity:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
+    range:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
+}
+pub fn ParticleSystem_LightsModule.enabled(m:ParticleSystem_LightsModule) -> bool { m.ps.data().edit { d => d.config.lights.enabled } }
+pub fn ParticleSystem_LightsModule.setEnabled(m:ParticleSystem_LightsModule,value:bool) { m.ps.data().edit { d => d.config.lights.enabled=value; d.dirty=true } }
+pub fn ParticleSystem_LightsModule.light(m:ParticleSystem_LightsModule) -> Light { m.ps.data().edit { d => d.config.lights.light } }
+pub fn ParticleSystem_LightsModule.setLight(m:ParticleSystem_LightsModule,value:Light) { m.ps.data().edit { d => d.config.lights.light=value; d.dirty=true } }
+pub fn ParticleSystem_LightsModule.ratio(m:ParticleSystem_LightsModule) -> f32 { m.ps.data().edit { d => d.config.lights.ratio } }
+pub fn ParticleSystem_LightsModule.setRatio(m:ParticleSystem_LightsModule,value:f32) { m.ps.data().edit { d => d.config.lights.ratio=Mathf.Clamp01(value); d.dirty=true } }
+pub fn ParticleSystem_LightsModule.maxLights(m:ParticleSystem_LightsModule) -> i32 { m.ps.data().edit { d => d.config.lights.maxLights } }
+pub fn ParticleSystem_LightsModule.setMaxLights(m:ParticleSystem_LightsModule,value:i32) { m.ps.data().edit { d => d.config.lights.maxLights=std.num.max(0i32,value); d.dirty=true } }
+pub fn ParticleSystem_LightsModule.sizeAffectsRange(m:ParticleSystem_LightsModule) -> bool { m.ps.data().edit { d => d.config.lights.sizeAffectsRange } }
+pub fn ParticleSystem_LightsModule.setSizeAffectsRange(m:ParticleSystem_LightsModule,value:bool) { m.ps.data().edit { d => d.config.lights.sizeAffectsRange=value; d.dirty=true } }
+pub fn ParticleSystem_LightsModule.alphaAffectsIntensity(m:ParticleSystem_LightsModule) -> bool { m.ps.data().edit { d => d.config.lights.alphaAffectsIntensity } }
+pub fn ParticleSystem_LightsModule.setAlphaAffectsIntensity(m:ParticleSystem_LightsModule,value:bool) { m.ps.data().edit { d => d.config.lights.alphaAffectsIntensity=value; d.dirty=true } }
+pub fn ParticleSystem_LightsModule.useParticleColor(m:ParticleSystem_LightsModule) -> bool { m.ps.data().edit { d => d.config.lights.useParticleColor } }
+pub fn ParticleSystem_LightsModule.setUseParticleColor(m:ParticleSystem_LightsModule,value:bool) { m.ps.data().edit { d => d.config.lights.useParticleColor=value; d.dirty=true } }
+pub fn ParticleSystem_LightsModule.useRandomDistribution(m:ParticleSystem_LightsModule) -> bool { m.ps.data().edit { d => d.config.lights.useRandomDistribution } }
+pub fn ParticleSystem_LightsModule.setUseRandomDistribution(m:ParticleSystem_LightsModule,value:bool) { m.ps.data().edit { d => d.config.lights.useRandomDistribution=value; d.dirty=true } }
+pub fn ParticleSystem_LightsModule.intensity(m:ParticleSystem_LightsModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.lights.intensity } }
+pub fn ParticleSystem_LightsModule.setIntensity<T:ParticleCurveValue>(m:ParticleSystem_LightsModule,value:T) { m.ps.data().edit { d => d.config.lights.intensity=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_LightsModule.intensityMultiplier(m:ParticleSystem_LightsModule) -> f32 { particleMultiplier(m.intensity()) }
+pub fn ParticleSystem_LightsModule.setIntensityMultiplier(m:ParticleSystem_LightsModule,value:f32) { m.setIntensity(particleScaleCurve(m.intensity(),value)) }
+pub fn ParticleSystem_LightsModule.range(m:ParticleSystem_LightsModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.lights.range } }
+pub fn ParticleSystem_LightsModule.setRange<T:ParticleCurveValue>(m:ParticleSystem_LightsModule,value:T) { m.ps.data().edit { d => d.config.lights.range=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_LightsModule.rangeMultiplier(m:ParticleSystem_LightsModule) -> f32 { particleMultiplier(m.range()) }
+pub fn ParticleSystem_LightsModule.setRangeMultiplier(m:ParticleSystem_LightsModule,value:f32) { m.setRange(particleScaleCurve(m.range(),value)) }
+
+// Reuse a bounded set of child lights. Parenting also handles activation and owner teardown.
+fn particleLamps(mut d:ParticleData) {
+    let c=d.config.lights
+    let used=0u64
+    if c.enabled && c.ratio>0.0f32 && alive(c.light.id) {
+        let base=c.light.read()
+        let emitter=Component { id:d.owner }.transform()
+        let space=if d.config.mainSimulationSpace==ParticleSystemSimulationSpace.Custom { d.config.mainCustomSimulationSpace } else { emitter }
+        for i:u64 in 0..d.live.len() {
+            if used>=c.maxLights.to_u64() { break }
+            let q=d.live[i]
+            let seed=q.randomSeed.to_f32()/4294967296.0f32
+            if c.useRandomDistribution {
+                if seed>=c.ratio && c.ratio<1.0f32 { continue }
+            } else if Mathf.CeilToInt((i+1).to_f32()*c.ratio)==Mathf.CeilToInt(i.to_f32()*c.ratio) { continue }
+            if used==d.lamps.len() { d.lamps.push(Light {}) }
+            if !alive(d.lamps[used].id) {
+                let go=GameObject.new("Particle Light")
+                go.transform().SetParent(emitter,false)
+                d.lamps[used]=Light { id:go.AddComponent(67).id }
+            }
+            let h=d.lamps[used]
+            let behaviour=Behaviour { id:h.id }
+            if !behaviour.enabled() { behaviour.setEnabled(true) }
+            let pos=q.position
+            if d.config.mainSimulationSpace!=ParticleSystemSimulationSpace.World && alive(space.id) { pos=space.TransformPoint(pos) }
+            if !h.transform().position().Equals(pos) { h.transform().setPosition(pos) }
+            let row=base
+            let tint=Color32.op_Implicit__Color32(particleColor(q,d.config))
+            let t=particleAge(q)
+            row.intensity*=c.intensity.Evaluate(t,seed)
+            row.range*=c.range.Evaluate(t,seed)
+            if c.useParticleColor { row.color=Color.op_Multiply(base.color,tint) }
+            if c.alphaAffectsIntensity { row.intensity*=tint.a }
+            if c.sizeAffectsRange { row.range*=particleSize(q,d.config) }
+            h.save(row)
+            used+=1
+        }
+    }
+    for j:u64 in used..d.lamps.len() {
+        if alive(d.lamps[j].id) { Behaviour { id:d.lamps[j].id }.setEnabled(false) }
+    }
+}

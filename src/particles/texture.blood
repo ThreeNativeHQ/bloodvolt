@@ -1,0 +1,78 @@
+namespace UnityEngine
+
+fn particleWriteTexture(mut texture:Texture2D,values:[f32],stride:i32,block:i32) {
+    let n=values.len().to_i32()
+    // Unity reserves complete stream blocks and an extra row on exact division.
+    let capacity=((n+block-1)/block)*block
+    let width=(Mathf.FloorToInt(Mathf.Sqrt(capacity.to_f32())/stride.to_f32())+1)*stride
+    let height=capacity/width+1
+    if texture.id==0 { texture=Texture2D.new(width,height,TextureFormat.RFloat,false,true) }
+    else { let _=texture.Reinitialize__TextureFormat_Boolean(width,height,TextureFormat.RFloat,false) }
+    for i:i32 in 0..n { texture.SetPixel(i%width,i/width,Color.new(values[i.to_u64()],1.0,1.0,1.0)) }
+    texture.Apply(false)
+}
+fn particleBake(r:ParticleSystemRenderer,mut verticesTexture:Texture2D,mut indicesTexture:Texture2D,camera:Camera,options:ParticleSystemBakeTextureOptions,trails:bool,indexed:bool) -> i32 {
+    let ps=r.system()
+    let mesh=ps.data().edit { d =>
+        if d.bakeMesh is .Some(m) { m } else { let m=Mesh.new(); d.bakeMesh=.Some(m); m }
+    }
+    let flags=ParticleSystemBakeMeshOptions.Default
+    if options==ParticleSystemBakeTextureOptions.BakePosition { flags=ParticleSystemBakeMeshOptions.BakePosition }
+    if options==ParticleSystemBakeTextureOptions.BakeRotationAndScale { flags=ParticleSystemBakeMeshOptions.BakeRotationAndScale }
+    if trails { r.BakeTrailsMesh__Mesh_Camera_ParticleSystemBakeMeshOptions(mesh,camera,flags) }
+    else { r.BakeMesh__Mesh_Camera_ParticleSystemBakeMeshOptions(mesh,camera,flags) }
+    let points=mesh.vertices()
+    let normals=mesh.normals()
+    let colors=mesh.colors32()
+    let uv=mesh.uv()
+    let indices=mesh.triangles()
+    let data:Vec<f32> = []
+    let perParticle=options==ParticleSystemBakeTextureOptions.PerParticle && !trails && r.renderMode()!=ParticleSystemRenderMode.Mesh
+    for i:u64 in 0..points.len() {
+        if perParticle && i%4!=0 { continue }
+        let v=points[i]
+        data.push(v.x)
+        data.push(v.y)
+        data.push(v.z)
+        if i<normals.len() {
+            data.push(normals[i].x)
+            data.push(normals[i].y)
+            data.push(normals[i].z)
+        }
+        if i<colors.len() {
+            let c=colors[i]
+            let rgba=c.r.to_u32()|(c.g.to_u32()<<8)|(c.b.to_u32()<<16)|(c.a.to_u32()<<24)
+            data.push(std.f32.from_bits(rgba))
+        }
+        if i<uv.len() { data.push(uv[i].x); data.push(uv[i].y) }
+        if options==ParticleSystemBakeTextureOptions.IncludeParticleIndices { data.push((i/4).to_f32()) }
+    }
+    let count=if perParticle { points.len()/4 } else { points.len() }
+    let stride=if count==0 { 1i32 } else { (data.len()/count).to_i32() }
+    particleWriteTexture(mut verticesTexture,data.view_of(),stride,64*stride)
+    if indexed {
+        data.clear()
+        for index in indices { data.push(index.to_f32()) }
+        particleWriteTexture(mut indicesTexture,data.view_of(),1,if trails { 256 } else { 128 })
+    }
+    indices.len().to_i32()
+}
+pub fn ParticleSystemRenderer.BakeTexture(r:ParticleSystemRenderer,mut verticesTexture:Texture2D,options:ParticleSystemBakeTextureOptions=ParticleSystemBakeTextureOptions.Default) -> i32 {
+    r.BakeTexture__Texture2D_Camera_ParticleSystemBakeTextureOptions(mut verticesTexture,Camera.main(),options)
+}
+pub fn ParticleSystemRenderer.BakeTexture__Texture2D_Camera_ParticleSystemBakeTextureOptions(r:ParticleSystemRenderer,mut verticesTexture:Texture2D,camera:Camera,options:ParticleSystemBakeTextureOptions=ParticleSystemBakeTextureOptions.Default) -> i32 {
+    let indices=Texture2D {}
+    particleBake(r,mut verticesTexture,mut indices,camera,options,false,false)
+}
+pub fn ParticleSystemRenderer.BakeTexture__Texture2D_Texture2D_ParticleSystemBakeTextureOptions(r:ParticleSystemRenderer,mut verticesTexture:Texture2D,mut indicesTexture:Texture2D,options:ParticleSystemBakeTextureOptions=ParticleSystemBakeTextureOptions.Default) -> i32 {
+    particleBake(r,mut verticesTexture,mut indicesTexture,Camera.main(),options,false,true)
+}
+pub fn ParticleSystemRenderer.BakeTexture__Texture2D_Texture2D_Camera_ParticleSystemBakeTextureOptions(r:ParticleSystemRenderer,mut verticesTexture:Texture2D,mut indicesTexture:Texture2D,camera:Camera,options:ParticleSystemBakeTextureOptions=ParticleSystemBakeTextureOptions.Default) -> i32 {
+    particleBake(r,mut verticesTexture,mut indicesTexture,camera,options,false,true)
+}
+pub fn ParticleSystemRenderer.BakeTrailsTexture(r:ParticleSystemRenderer,mut verticesTexture:Texture2D,mut indicesTexture:Texture2D,options:ParticleSystemBakeTextureOptions=ParticleSystemBakeTextureOptions.Default) -> i32 {
+    particleBake(r,mut verticesTexture,mut indicesTexture,Camera.main(),options,true,true)
+}
+pub fn ParticleSystemRenderer.BakeTrailsTexture__Texture2D_Texture2D_Camera_ParticleSystemBakeTextureOptions(r:ParticleSystemRenderer,mut verticesTexture:Texture2D,mut indicesTexture:Texture2D,camera:Camera,options:ParticleSystemBakeTextureOptions=ParticleSystemBakeTextureOptions.Default) -> i32 {
+    particleBake(r,mut verticesTexture,mut indicesTexture,camera,options,true,true)
+}
