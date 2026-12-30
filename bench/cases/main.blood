@@ -66,13 +66,14 @@ fn Bench.Step(mut this: Bench) {
     if kind == TRANSFORMS1 || kind == TRANSFORMS8 {
         let depth: u64 = if kind == TRANSFORMS1 { 1 } else { 8 }
         let y = (this.frame % 60).to_f32() * 0.01f32
-        for i: u64 in 0..this.items.len() {
+        let items = this.items
+        for i: u64 in 0..items.len() {
             let x: f32 = if i % depth == 0 { (i % 100).to_f32() } else { 0.1f32 }
-            this.items[i].localPosition = Vector3.new(x, y, 0.01f32 * (i % 97).to_f32())
+            items[i].localPosition = Vector3.new(x, y, 0.01f32 * (i % 97).to_f32())
         }
         let sum: Vector3 = this.sum
-        for i: u64 in 0..this.items.len() {
-            let t = this.items[i]
+        for i: u64 in 0..items.len() {
+            let t = items[i]
             sum += t.position
         }
         this.sum = sum

@@ -717,3 +717,70 @@ Release players from the gate's blood_app and game_app, built on Debian with too
 Particle main time fell 31% across medians and met the lane's 2.4 ms target in every pair. The baseline particle spread and the candidate cube spread exceed 5%. Cube load fell during the series. The desktop job hit its 480 s limit after the six character runs, so the remaining three cases ran in a fresh exclusive job. The frame p95 of stress rose slightly and game main time rose in all three pairs. Both cases remain GPU limited. The game gained about 1% FPS, too small to infer a sustained advantage.
 
 Both thresholds produced byte-identical PNGs to v1.2.0 on NVIDIA for all five cases (seed 4242, freeze 10 s, 12 frames, 16 ms step). The final host also matched both app builds on Intel after integrating the worker pool change. No new comparison with Unity was made.
+
+## Linux CPU profiles and alternating pairs (ua026i, 2026-12-30)
+
+Base ecdcc3b, ThreeBlood v1.2.1. Debian built the release server app with
+`--symbols`. As in the first profile, the compiler wrapper zeroed oversized
+debug columns. On the desktop, `desk.sh` ran `perf record -e cycles:u -c 150000`
+on CPUs 0–5 and 12–17. Enable the counter through a FIFO after 100 warmup
+frames of `drive.py`, advance the frame clock at 60 Hz and count 500 frames.
+Boxes start stepping only after warmup. Aggregate self samples by symbol across
+workers. Load 9.89/17.38/22.62 rules out timing claims.
+
+| Case | Largest costs | End state from same_work |
+|---|---|---|
+| agents | processSample 30.43%, queryItems 6.47%, sampleVelocityAdaptive 5.83% | 300 of 300 moving |
+| boxes | solve 10.51%, prepare 8.99%, push 8.50%, all ConvexW8 | 1,000 awake, top 9.545475 m |
+| transforms1 | Bench.Step 88.62%, including the inlined list and transform reads | 10,000 roots, nonzero sum |
+
+The first trial skipped Detour candidates whose two velocity penalties already
+matched or exceeded the best score. It also split Box3D contact blocks from
+four wide constraints to two and held the transform list handle across the two
+loops. The second trial started again from base. It included the minimum impact
+penalty in the rejection test, tried eight wide constraints per block and removed
+overflow branches from address calculations inside allocated rows. Neither trial
+changed the solver iterations, sample pattern, generation checks or role checks.
+
+On CachyOS (i5-7300U), run base, first, second three times in that order
+through `laptop.sh --small` and `tools/gpu-lock`. Same fixed frames, no perf.
+Load 1.97–2.26, 77 °C at admission check. Each cell lists three p50s in ms.
+Use main for agents and script for the other cases. All 36 content checks passed.
+
+| Case | Base | First | Second |
+|---|---|---|---|
+| agents | 1.1428, 1.1364, 1.1415 | 1.0869, 1.0716, 1.0840 | 1.0908, 1.0604, 1.0099 |
+| boxes | 2.0422, 2.0646, 2.0783 | 2.0737, 2.0535, 2.0415 | 2.0622, 2.0568, 2.0515 |
+| transforms1 | .1755, .1744, .1775 | .1675, .1646, .1640 | .1597, .1529, .1584 |
+| transforms8 | .2685, .2730, .2675 | .2604, .2610, .2582 | .2562, .2629, .2584 |
+
+Keep the simpler velocity bound. The impact bound adds a division and did
+not beat it in every pair. Keep the list alias. Although removing overflow
+branches won on the laptop, desktop cycles rose in every depth-one pair
+(229/235/230 → 252/249/243 million). The alias reduced desktop instructions
+from 938 to 893 million at depth one and 1,343 to 1,298 million at depth eight.
+Keep four wide constraints per block. Both alternatives lost a laptop pair.
+Two increased desktop instructions in all three pairs (11,979 → 12,068 million
+median) and eight increased cycles in two pairs. Desktop load exceeded five
+during both counter runs. No desktop speed claim follows from these counts.
+
+### Final alternating pairs
+
+Same laptop and procedure, 71 °C at status, load 1.28–1.36 during sampling.
+All 24 content checks passed. The list handle stays live while no script
+changes the list. Each access still checks bounds and the transform generation.
+
+| Case | Base p50 ms | Final p50 ms | Median change |
+|---|---|---|---|
+| agents | 1.1857, 1.1578, 1.1248 | 1.0719, 1.0969, 1.0933 | −5.6% |
+| boxes | 2.0662, 2.0740, 2.0570 | 2.0351, 2.0795, 2.0631 | mixed, unchanged solver |
+| transforms1 | .1792, .1770, .1789 | .1660, .1669, .1593 | −7.2% |
+| transforms8 | .2697, .2689, .2696 | .2573, .2600, .2557 | −4.6% |
+
+Desktop final pairs with `perf stat -e instructions:u,cycles:u` on the same
+frames ended at load 7.51/10.63/16.54. Agent instructions fell from 4,860
+to 4,705 million each time. Depth-one instructions fell from 938 to 893
+million each time, but cycles rose in two pairs. No desktop timing result.
+The existing depth-one server rows give 0.095939 ms against Unity IL2CPP
+0.1714 ms (1.79×, loads 1.39–2.73). Several archived box and agent rows
+exceed load five. No new three-engine round qualified. Leave AC-3 open.

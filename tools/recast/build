@@ -39,8 +39,11 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
         ' "$src/DetourCrowd/Source/DetourCrowd.cpp" > "$dir/DetourCrowd.cpp"
     # The per-agent loops of the crowd run on worker threads (parallel.h).
     patch -s -d "$dir" -p1 < crowd.patch
+    # The side and impact penalties are nonnegative. Skip candidates that already lose.
+    sed '/float minPen = minPenalty/i\    if (!debug && vpen + vcpen >= minPenalty) return minPenalty;' \
+        "$src/DetourCrowd/Source/DetourObstacleAvoidance.cpp" > "$dir/DetourObstacleAvoidance.cpp"
     printf '%s\n' "$src"/{Recast,Detour,DetourCrowd,DetourTileCache}/Source/*.cpp |
-        sed "s|^.*Source/DetourCrowd.cpp$|$dir/DetourCrowd.cpp|" |
+        sed -E "s#^.*/Source/(DetourCrowd|DetourObstacleAvoidance)\.cpp\$#$dir/\1.cpp#" |
         xargs -P4 -I% bash -c 'clang++ "$@" -c % -o "$0/$(basename %).o"' "$dir" "${flags[@]}"
     echo "$key" > "$dir/key"
 fi
