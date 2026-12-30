@@ -19,7 +19,8 @@ try {
   await browser(join(root, 'dist'), async page => {
     // SCENES=59,60 draws only those, for work on one part.
     const only=process.env.SCENES?.split(',').map(Number)
-    for(let i=0;i<=81;i++){
+    for(let i=0;i<=109;i++){
+      if((i>=101 && i<=105) || i===108) continue // Unity-only shadow, particle and atomic buffer probes.
       if(only && !only.includes(i)) continue
       {
         await page.evaluate(i=>sessionStorage.scene=i,i)
@@ -54,7 +55,7 @@ try {
       const web = (await page.locator('canvas').screenshot()).toString('base64')
       // SHOTS=folder keeps the pictures of the native player, to look at a difference.
       if(process.env.SHOTS) copyFileSync(png,join(process.env.SHOTS,'scene'+i+'.png'))
-      const reference=readFileSync('test/golden/render/'+(late?'instancing/scene'+i:i>=79?'realtime/scene'+i:i===77?'qualityDraw/scene77':i>=59?'draw/scene'+i:i>=54?'batching/scene'+i:i===20?'chart':i===28?'viewport/scene28':i===53?'cubemap/scene53':i===52?'compute/scene52':i===47?'cubemap/scene47':i===46?'blit/scene46':i===45?'compute/scene45':i>=36?'immediate/scene'+i:i>=32?'commands/'+['both','one','early','empty'][i-32]:i===31?'submit/scene31':i>=29?'drawing/scene'+i:'scene'+i)+'.png').toString('base64')
+      const reference=readFileSync('test/golden/render/'+(i===109?'randomWrite/scene109':i===107?'attachments/scene107':i===106?'slices/scene106':i>=90?'qualityEffects/scene'+i:i>=82?'primitives/scene'+i:late?'instancing/scene'+i:i>=79?'realtime/scene'+i:i===77?'qualityDraw/scene77':i>=59?'draw/scene'+i:i>=54?'batching/scene'+i:i===20?'chart':i===28?'viewport/scene28':i===53?'cubemap/scene53':i===52?'compute/scene52':i===47?'cubemap/scene47':i===46?'blit/scene46':i===45?'compute/scene45':i>=36?'immediate/scene'+i:i>=32?'commands/'+['both','one','early','empty'][i-32]:i===31?'submit/scene31':i>=29?'drawing/scene'+i:'scene'+i)+'.png').toString('base64')
       for(const [name,image] of [['browser',web],['Linux',readFileSync(png).toString('base64')]]){
         const match=await page.evaluate(async ([a,b,w,h,msaa,instancing])=>{
           async function pixels(s){
@@ -83,6 +84,8 @@ try {
           return same/(w*h)
         },[reference,image,...((i===20||i===57||i===58||i>=59)?[1280,720]:[640,360]),i===57 || i===58,late])
         console.log(i,name,match)
+        // The two Unity stripe pictures differ on less than 1% of the frame.
+        if(i===93 || i===94) assert.ok(match>=.998, "Grazing-angle filtering "+i+" "+name)
         minimum=Math.min(minimum,match)
       }
     }

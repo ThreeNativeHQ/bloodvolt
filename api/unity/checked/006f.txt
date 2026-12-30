@@ -1,0 +1,5 @@
+test/render.mjs: Graphics.DrawProceduralNow Graphics.DrawProceduralIndirectNow Graphics.DrawProcedural Graphics.DrawProceduralIndirect Graphics.RenderPrimitives Graphics.RenderPrimitivesIndexed Graphics.RenderPrimitivesIndirect Graphics.RenderPrimitivesIndexedIndirect
+test/render.mjs: Graphics.Blit Graphics.BlitMultiTap QualitySettings.GetTextureMipmapLimitSettings QualitySettings.SetTextureMipmapLimitSettings QualitySettings.globalTextureMipmapLimit QualitySettings.anisotropicFiltering QualitySettings.pixelLightCount
+test/render.mjs: QualitySettings.enableLODCrossFade QualitySettings.meshLodThreshold
+test/render.mjs: ComputeShader.SetTexture
+test/render.mjs: Graphics.ClearRandomWriteTargets

@@ -1,0 +1,29 @@
+namespace UnityEngine
+
+@derive(Copy) struct RenderWriteSlot {
+    target:RenderTexture=RenderTexture {}
+    image:Option<three.Texture> = .None
+}
+pub fn Graphics.SetRandomWriteTarget(index:i32,uav:RenderTexture) {
+    assert index>=0 && index<8 && uav.enableRandomWrite()
+    let image=textureState().edit { s =>
+        let i=uav.id-1
+        if s.rows[i].storage is .None {
+            let store=three.StorageTexture.new(s.rows[i].width.to_u32(),s.rows[i].height.to_u32())
+            store.setGenerateMipmaps(false)
+            store.setMinFilter(three.LinearFilter)
+            s.rows[i].storage=.Some(store)
+        }
+        s.rows[i].storage
+    }
+    renderState().edit { s => s.writeSlots[index.to_u64()]=RenderWriteSlot { target:uav,image } }
+}
+pub fn Graphics.RandomWriteTexture(index:i32) -> Option<three.Texture> {
+    renderState().edit { s => s.writeSlots[index.to_u64()].image }
+}
+pub fn Graphics.ClearRandomWriteTargets() {
+    for i:u64 in 0..8 {
+        let slot=renderState().edit { s => let old=s.writeSlots[i]; s.writeSlots[i]=RenderWriteSlot {}; old }
+        if slot.image is .Some(image) { renderPut(image,slot.target) }
+    }
+}

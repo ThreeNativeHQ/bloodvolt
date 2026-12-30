@@ -574,6 +574,7 @@ pub fn Mesh.MarkModified(mesh: Mesh) { mesh.change { s => CHANGED_ALL } }
 
 pub fn Mesh.lodCount(mesh: Mesh) -> i32 { mesh.read { s => s.lodCount } }
 pub fn Mesh.setLodCount(mesh: Mesh, value: i32) {
+    if value>1 { renderTrackLevels(mesh) }
     meshState(mesh.id).edit { s =>
         let count = std.num.max(value, 1)
         if count < s.lodCount {

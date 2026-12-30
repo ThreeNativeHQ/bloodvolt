@@ -11,6 +11,11 @@ namespace UnityEngine
 
 // The kinds are the values of TextureDimension.
 struct TextureRow {
+    storage:Option<three.Texture> = .None
+    slices:Vec<RenderTexture> = []
+    ignoreLimit:bool=true
+    activeLimit:u64=0
+    mipGroup:str=""
     dimension:i32=2
     width:u64=0
     height:u64=0

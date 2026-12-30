@@ -27,12 +27,17 @@ fn renderDirect(n:tsl.Node,v:tsl.Node,l:tsl.Node,base:tsl.Node,metal:tsl.Node,p:
 }
 // The point lookup starts half a texel into a 1024-entry squared-distance ramp.
 // The built-in spot cookie has a shallow shoulder before its linear edge.
-fn lightTerm(d:LightDraw,n:tsl.Node,v:tsl.Node,coverage:tsl.Node,legacy:bool) -> tsl.Node {
+fn lightTerm(d:LightDraw,n:tsl.Node,v:tsl.Node,coverage:tsl.Node,legacy:bool,vertex:bool=false) -> tsl.Node {
     let l=tsl.positionView
     let flux=d.flux
     if d.kind!=LightType.Directional {
         let delta=tsl.lightViewPosition(d.node).sub(tsl.positionView)
         let r=delta.lengthSq().mul(d.scale)
+        if vertex && d.kind==LightType.Point {
+            // Forward vertex lights use smooth distance attenuation without the pixel range cutoff.
+            let diffuse=tsl.normalViewGeometry().dot(delta.normalize()).saturate().div(r.mul(25f64).add(1f64))
+            return tsl.materialColor().xyz().mul(tsl.varying(diffuse.mul(flux)))
+        }
         let fade=r.oneMinus().div(0.36f64).saturate()
         flux=flux.mul(fade.div(r.sub(0.00048828125f64).max(0f64).mul(25f64).add(1f64)))
         l=delta.normalize()
@@ -100,7 +105,14 @@ fn renderStandard(s:LightState,mode:i32,layer:u32=0xffffffff) -> tsl.Node {
     let coverage=if mode==3 { alpha } else { tsl.float(1f64) }
     let rgb=lightAmbient(s.settings,coverage)
     for d in s.attached { rgb=rgb.add(lightTerm(d,n,v,coverage,mode==4)) }
-    for d in s.draws { if d.mask & layer!=0 { rgb=rgb.add(lightTerm(d,n,v,coverage,mode==4)) } }
+    let budget=QualitySettings.pixelLightCount()
+    for d in s.draws {
+        if d.mask & layer==0 { continue }
+        let modeHint=if d.id==0 { LightRenderMode.Auto } else { Light { id:d.id }.renderMode() }
+        let vertex=modeHint==LightRenderMode.ForceVertex || (modeHint==LightRenderMode.Auto && budget<=0)
+        if !vertex { budget-=1 }
+        rgb=rgb.add(lightTerm(d,n,v,coverage,mode==4,vertex))
+    }
     let outAlpha=if mode<2 || mode==4 { tsl.float(1f64) } else if mode==3 { metal.oneMinus().mul(0.96f64).mul(alpha.oneMinus()).oneMinus() } else { alpha }
     let rgba=tsl.vec4(lightFog(s.settings,rgb.add(tsl.materialEmissive())),outAlpha)
     if mode==1 {

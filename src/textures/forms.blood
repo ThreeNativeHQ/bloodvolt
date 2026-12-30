@@ -1,5 +1,5 @@
 // The constructor forms that take a graphics format, creation flags or createUninitialized. Every rule is measured,
-// see test/texture-forms. This engine has no mipmap limit of the quality settings, so a MipmapLimitDescriptor does nothing.
+// see test/texture-forms.
 namespace UnityEngine
 
 pub struct MipmapLimitDescriptor { useMipmapLimit:bool=false, groupName:str="" }
@@ -28,17 +28,17 @@ pub fn Texture2D.new__Int32_Int32_DefaultFormat_TextureCreationFlags(width:i32,h
     Texture2D { id:textureFromFormat(2,width,height,1,textureDefaultFormat(format),flags,0) }
 }
 pub fn Texture2D.new__Int32_Int32_DefaultFormat_Int32_TextureCreationFlags(width:i32,height:i32,format:Experimental.Rendering.DefaultFormat,mipCount:i32,flags:Experimental.Rendering.TextureCreationFlags,mipmapLimitDescriptor:MipmapLimitDescriptor=MipmapLimitDescriptor {}) -> Texture2D {
-    Texture2D { id:textureFromFormat(2,width,height,1,textureDefaultFormat(format),flags,mipCount) }
+    renderLimitedTexture(Texture2D { id:textureFromFormat(2,width,height,1,textureDefaultFormat(format),flags,mipCount) },mipmapLimitDescriptor)
 }
 pub fn Texture2D.new__Int32_Int32_GraphicsFormat_TextureCreationFlags(width:i32,height:i32,format:Experimental.Rendering.GraphicsFormat,flags:Experimental.Rendering.TextureCreationFlags) -> Texture2D {
     Texture2D { id:textureFromFormat(2,width,height,1,format,flags,0) }
 }
 pub fn Texture2D.new__Int32_Int32_GraphicsFormat_Int32_TextureCreationFlags(width:i32,height:i32,format:Experimental.Rendering.GraphicsFormat,mipCount:i32,flags:Experimental.Rendering.TextureCreationFlags,mipmapLimitDescriptor:MipmapLimitDescriptor=MipmapLimitDescriptor {}) -> Texture2D {
-    Texture2D { id:textureFromFormat(2,width,height,1,format,flags,mipCount) }
+    renderLimitedTexture(Texture2D { id:textureFromFormat(2,width,height,1,format,flags,mipCount) },mipmapLimitDescriptor)
 }
 // Unity leaves the pixels of an uninitialized texture undefined. This engine fills them as for any new texture.
 pub fn Texture2D.new__Int32_Int32_TextureFormat_Int32_Boolean_Boolean(width:i32,height:i32,textureFormat:i32,mipCount:i32,linear:bool,createUninitialized:bool,mipmapLimitDescriptor:MipmapLimitDescriptor=MipmapLimitDescriptor {}) -> Texture2D {
-    Texture2D.new__Int32_Int32_TextureFormat_Int32_Boolean(width,height,textureFormat,mipCount,linear)
+    renderLimitedTexture(Texture2D.new__Int32_Int32_TextureFormat_Int32_Boolean(width,height,textureFormat,mipCount,linear),mipmapLimitDescriptor)
 }
 pub fn Texture2D.new__Int32_Int32_TextureFormat_Boolean_Boolean_Boolean(width:i32,height:i32,textureFormat:i32,mipChain:bool,linear:bool,createUninitialized:bool) -> Texture2D {
     Texture2D.new(width,height,textureFormat,mipChain,linear)

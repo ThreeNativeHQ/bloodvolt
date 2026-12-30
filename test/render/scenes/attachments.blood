@@ -1,0 +1,32 @@
+namespace scenes
+
+fn attachments(c:Camera) {
+    c.clearFlags=CameraClearFlags.SolidColor
+    c.backgroundColor=Color.black
+    c.orthographic=true
+    c.orthographicSize=1.0
+    let src=RenderTexture.new(8,8,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear)
+    let _=src.Create()
+    Graphics.SetRenderTarget(src)
+    GL.Clear(true,true,Color.red,0.75f32)
+    let shader=UnityEngine.ComputeShader.FromWGSL__Textures("ReadPlane",
+        "@group(0) @binding(0) var plane: texture_2d<f32>;
+         @group(0) @binding(1) var result: texture_storage_2d<rgba8unorm, write>;
+         @compute @workgroup_size(8,8,1) fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+             let x=textureLoad(plane,vec2<i32>(id.xy),0).r;
+             textureStore(result,vec2<i32>(id.xy),vec4<f32>(x,1.0-x,0.0,1.0));
+         }",8u32,8u32,1u32,[],[],["plane"],["result"])
+    for i:i32 in 0..2 {
+        let target=drawImageTarget()
+        if i==0 { shader.SetTexture(0,"plane",src,0,RenderTextureSubElement.Color) }
+        else { shader.SetTexture(0,Shader.PropertyToID("plane"),src,0,RenderTextureSubElement.Depth) }
+        shader.SetTexture(0,"result",target)
+        shader.Dispatch(0,1,1,1)
+        let q=GameObject.CreatePrimitive(PrimitiveType.Quad)
+        q.transform.position=Vector3.new((i.to_f32()-0.5f32)*1.2f32,0.0f32,4.0f32)
+        let m=Material.new(Shader.Find("Unlit/Texture"))
+        m.mainTexture=target
+        q.GetComponent<Renderer>().sharedMaterial=m
+    }
+    Graphics.SetRenderTarget(UnityEngine.RenderTexture {})
+}

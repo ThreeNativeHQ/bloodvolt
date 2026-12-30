@@ -35,7 +35,7 @@ struct RenderKernel {
 @derive(Copy) struct RenderConstant { buffer:GraphicsBuffer=GraphicsBuffer {}, offset:u32=0, size:u32=0 }
 // global is the property ID of a global texture, or 0. A render texture is read through a flipped copy.
 // named: the texture is the global of the name of the slot, because the game set none.
-@derive(Copy) struct RenderInput { texture:Texture=Texture {}, global:i32=0, flipped:RenderTexture=RenderTexture {}, named:bool=false }
+@derive(Copy) struct RenderInput { depth:bool=false, resolve:Material=Material {}, texture:Texture=Texture {}, global:i32=0, flipped:RenderTexture=RenderTexture {}, named:bool=false }
 @derive(Copy) struct RenderImage { target:RenderTexture=RenderTexture {}, store:Option<three.Texture> = .None }
 fn ComputeShader.kernel(c:ComputeShader) -> std.web.Ref<RenderKernel> {
     std.web.Ref.from_id<RenderKernel>(c.id)
@@ -228,10 +228,23 @@ fn ComputeShader.textures(c:ComputeShader) {
             if input.flipped.id==0 {
                 let d=RenderTexture { id:input.texture.id }.descriptor()
                 d.depthStencilFormat=Experimental.Rendering.GraphicsFormat {}
+                if input.depth {
+                    d.colorFormat=RenderTextureFormat.RFloat
+                    let gpu=textureState().edit { state => textureGpu(mut state.rows[input.texture.id-1]) }
+                    let depth=gpu.depthTexture() ?? { std.web.stale(); return }
+                    let node=three.MeshBasicMaterial.new()
+                    node.setSide(three.DoubleSide)
+                    node.setDepthTest(false)
+                    node.setDepthWrite(false)
+                    // Unity Vulkan uses reversed Z. Read through a float plane for texture_2d<f32>.
+                    let z=tsl.texture(depth).x().oneMinus()
+                    node.setFragmentNode(.Some(tsl.vec4(z,z,z,tsl.float(1f64))))
+                    input.resolve=Material.fromNode(node)
+                }
                 input.flipped=RenderTexture.new__RenderTextureDescriptor(d)
             }
             let previous=RenderTexture.active()
-            Graphics.Blit__Vector2_Vector2(input.texture,input.flipped,Vector2 { x:1.0,y: -1.0 },Vector2 { x:0.0,y:1.0 })
+            renderBlit(input.texture,input.flipped,input.resolve,Vector2 { x:1.0,y: -1.0 },Vector2 { x:0.0,y:1.0 })
             Graphics.SetRenderTarget(previous)
         }
         kernel.edit { s => s.textures[i]=input }
@@ -320,11 +333,21 @@ fn renderPut(texture:three.Texture,dest:RenderTexture) {
     Graphics.SetRenderTarget(previous)
 }
 pub fn ComputeShader.SetTexture__Int32_Int32(c:ComputeShader,kernelIndex:i32,nameID:i32,texture:Texture,mipLevel:i32=0) {
+    c.bindPlane(kernelIndex,nameID,texture,mipLevel,false)
+}
+pub fn ComputeShader.SetTexture__Int32_Int32_RenderTexture_Int32_RenderTextureSubElement(c:ComputeShader,kernelIndex:i32,nameID:i32,texture:RenderTexture,mipLevel:i32,element:i32) {
+    assert element!=RenderTextureSubElement.Stencil
+    c.bindPlane(kernelIndex,nameID,Texture { id:texture.id },mipLevel,element==RenderTextureSubElement.Depth)
+}
+pub fn ComputeShader.SetTexture__Int32_String_RenderTexture_Int32_RenderTextureSubElement(c:ComputeShader,kernelIndex:i32,name:str,texture:RenderTexture,mipLevel:i32,element:i32) {
+    c.SetTexture__Int32_Int32_RenderTexture_Int32_RenderTextureSubElement(kernelIndex,Shader.PropertyToID(name),texture,mipLevel,element)
+}
+fn ComputeShader.bindPlane(c:ComputeShader,kernelIndex:i32,nameID:i32,texture:Texture,mipLevel:i32,depth:bool) {
     assert kernelIndex==0 && mipLevel==0 && texture.id!=0
     c.kernel().edit { s =>
         for i:u64 in 0..s.textureIds.len() {
             if s.textureIds[i]!=nameID { continue }
-            if s.textures[i].texture.id!=texture.id || s.textures[i].named { s.textures[i]=RenderInput { texture } }
+            if s.textures[i].texture.id!=texture.id || s.textures[i].named || s.textures[i].depth!=depth { s.textures[i]=RenderInput { texture,depth } }
             s.textures[i].global=0
         }
         for i:u64 in 0..s.imageIds.len() {

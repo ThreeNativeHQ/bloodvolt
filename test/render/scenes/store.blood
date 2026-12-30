@@ -1,0 +1,37 @@
+namespace scenes
+
+fn storeDraw() {
+    let material=drawFlat(Color.white)
+    let node=material.node()
+    node.setSide(three.DoubleSide)
+    node.setDepthTest(false)
+    node.setDepthWrite(false)
+    let id=tsl.vertexIndex.toFloat()
+    node.setVertexNode(.Some(tsl.vec4(id.mod(2f64).mul(4f64).sub(1f64),id.div(2f64).floor().mul(4f64).sub(1f64),tsl.float(0.5f64),tsl.float(1f64))))
+    let target=UnityEngine.Graphics.RandomWriteTexture(1) ?? { assert false; return }
+    node.setFragmentNode(.Some(tsl.Fn({ _ =>
+        let blue=tsl.vec4(0f64,tsl.float(0f64),tsl.float(1f64),tsl.float(1f64))
+        let _=tsl.textureStore(target,tsl.uvec2(tsl.screenCoordinate().xy()),blue).toWriteOnly()
+        tsl.vec4(0f64,tsl.float(1f64),tsl.float(0f64),tsl.float(1f64))
+    }).call()))
+    assert material.SetPass(0)
+    Graphics.DrawProceduralNow(MeshTopology.Triangles,3)
+    Graphics.ClearRandomWriteTargets()
+    assert UnityEngine.Graphics.RandomWriteTexture(1) is .None
+}
+fn storeImage(c:Camera) {
+    let target=drawImageTarget()
+    Graphics.SetRenderTarget(RenderTexture.new(8,8,0))
+    Graphics.SetRandomWriteTarget(1,target)
+    storeDraw()
+    Graphics.SetRenderTarget(UnityEngine.RenderTexture {})
+    c.clearFlags=CameraClearFlags.SolidColor
+    c.backgroundColor=Color.black
+    c.orthographic=true
+    c.orthographicSize=1.0
+    let q=GameObject.CreatePrimitive(PrimitiveType.Quad)
+    q.transform.position=Vector3.forward*4.0f32
+    let m=Material.new(Shader.Find("Unlit/Texture"))
+    m.mainTexture=target
+    q.GetComponent<Renderer>().sharedMaterial=m
+}

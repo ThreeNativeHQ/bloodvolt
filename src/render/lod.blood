@@ -97,6 +97,7 @@ fn renderLODVisible(r:Renderer,visible:bool) {
     }
 }
 fn renderLODs(c:Camera) {
+    renderMeshLevels(c)
     if componentCount(66)==0 { return }
     let bias=QualitySettings.lodBias()
     let maximum=QualitySettings.maximumLODLevel()
@@ -106,6 +107,7 @@ fn renderLODs(c:Camera) {
         let t=part.transform()
         group.rows().edit { s =>
             let selected=s.forced
+            let fading= -1i32
             if selected<0 && s.enabled {
                 let scale=t.lossyScale()
                 let size=s.size*Mathf.Max(Mathf.Abs(scale.x),Mathf.Max(Mathf.Abs(scale.y),Mathf.Abs(scale.z)))
@@ -113,11 +115,19 @@ fn renderLODs(c:Camera) {
                     Vector3.Distance(c.transform().position(),t.TransformPoint(s.localReferencePoint))*Mathf.Tan(c.fieldOfView()*0.00872664626)
                 }
                 for i:u64 in 0..s.levels.len() {
-                    if i.to_i32()>=maximum && size*bias>=2.0*half*s.levels[i].screenRelativeTransitionHeight { selected=i.to_i32(); break }
+                    let threshold=s.levels[i].screenRelativeTransitionHeight
+                    if i.to_i32()<maximum || size*bias<2.0*half*threshold { continue }
+                    selected=i.to_i32()
+                    if s.fadeMode==LODFadeMode.CrossFade && !s.animateCrossFading && QualitySettings.enableLODCrossFade() {
+                        let upper=if i==0 { 1.0f32 } else { s.levels[i-1].screenRelativeTransitionHeight }
+                        let width=(upper-threshold)*s.levels[i].fadeTransitionWidth
+                        if size*bias<2.0*half*(threshold+width) { fading=selected+1 }
+                    }
+                    break
                 }
             }
             for i:u64 in 0..s.levels.len() {
-                for r in s.levels[i].renderers { renderLODVisible(r,!s.enabled || selected==i.to_i32()) }
+                for r in s.levels[i].renderers { renderLODVisible(r,!s.enabled || selected==i.to_i32() || fading==i.to_i32()) }
             }
         }
     }
@@ -145,3 +155,67 @@ pub fn Renderer.lodGroupMask(r:Renderer) -> u32 {
     if g.id==0 { 0 } else { g.mask(r) }
 }
 pub fn Renderer.isLOD0(r:Renderer) -> bool { let mask=r.lodGroupMask(); mask==0 || (mask & 1u32)!=0 }
+
+// Only meshes with an explicit level chain need a camera-dependent draw range.
+// Each filter owns its range because a shared mesh can occur at two distances.
+struct RenderMeshLevel {
+    filter:MeshFilter
+    source:u64=0
+    geometry:Option<three.BufferGeometry> = .None
+}
+fn renderTrackFilter(f:MeshFilter) {
+    renderState().edit { s =>
+        for level in s.meshLevels { if level.filter.id==f.id { return } }
+        s.meshLevels.push(RenderMeshLevel { filter:f })
+    }
+}
+fn renderTrackLevels(mesh:Mesh) {
+    for i:u64 in 0..componentCount(71) {
+        let f=MeshFilter { id:componentAt(71,i).id }
+        if f.data().mesh.id==mesh.id { renderTrackFilter(f) }
+    }
+}
+fn renderMeshLevels(c:Camera) {
+    let count=renderState().edit { s => s.meshLevels.len() }
+    for i:u64 in 0..count {
+        let f=renderState().edit { s => s.meshLevels[i].filter }
+        if !alive(f.id) { continue }
+        let mesh=f.data().mesh
+        if mesh.id==0 || mesh.subMeshCount()!=1 { continue }
+        let g=Component { id:f.id }.gameObject()
+        let r=Renderer { id:g.GetComponent(72).id }
+        if r.id==0 || r.sharedMaterial().id==0 { continue }
+        let levels=mesh.lodCount()
+        let curve=mesh.lodSelectionCurve()
+        let level=r.forceMeshLod().to_i32()
+        if level<0 && levels>1 && curve.IsValid() {
+            let bounds=r.bounds()
+            let half=if c.orthographic() { c.orthographicSize() } else {
+                Vector3.Distance(c.transform().position(),bounds.center)*Mathf.Tan(c.fieldOfView()*0.00872664626)
+            }
+            let pixels=bounds.extents.magnitude()*c.pixelHeight().to_f32()/Mathf.Max(half,0.00001)
+            let ratio=Mathf.Max(QualitySettings.meshLodThreshold(),0.00001)/Mathf.Max(pixels,0.00001)
+            level=Mathf.FloorToInt(curve.lodBias+curve.lodSlope*Mathf.Log(ratio,2.0)+r.meshLodSelectionBias())
+        }
+        let node=world().edit { w => w.poses[poseIndex(w,g.id)].mesh } ?? continue
+        let next=mesh.geometry
+        if levels>1 {
+            let range=mesh.GetLod(0,std.num.clamp(level,0i32,levels-1))
+            next=renderState().edit { s =>
+                if s.meshLevels[i].source!=mesh.id {
+                    let copy=three.BufferGeometry.new()
+                    let _=copy.copyFrom(mesh.geometry)
+                    if s.meshLevels[i].geometry is .Some(old) { old.dispose() }
+                    s.meshLevels[i].geometry=.Some(copy)
+                    s.meshLevels[i].source=mesh.id
+                }
+                s.meshLevels[i].geometry ?? mesh.geometry
+            }
+            let old=next.drawRange()
+            if old.start!=range.indexStart.to_f64() || old.count!=range.indexCount.to_f64() {
+                next.setDrawRange(range.indexStart.to_f64(),range.indexCount.to_f64())
+            }
+        }
+        if node.geometry().id!=next.id { r.node().setGeometry(next) }
+    }
+}

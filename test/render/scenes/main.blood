@@ -5,6 +5,11 @@ pub fn RuntimeInitializeOnLoadMethod() {
     let g=UnityEngine.GameObject.new()
     let c=g.AddComponent<Camera>()
     c.setFarClipPlane(32.0)
+    if i==109 { storeImage(c); return }
+    if i==107 { attachments(c); return }
+    if i==106 { slices(c); return }
+    if i>=90 { qualityEffects(c,i); return }
+    if i>=82 { corners(c,i); return }
     if i==78 || i==81 { instancing(c,i); return }
     if i>=59 { drawScene(c,i); return }
     if i>=54 { batching(c,i); return }

@@ -99,6 +99,45 @@ fn renderBlit(source:Texture,dest:RenderTexture,material:Material,scale:Vector2,
     Graphics.SetRenderTarget(dest)
     renderBlitActive(source,material,scale,offset)
 }
+// ThreeBlood samples a 2D target. Give each additional array layer its own
+// retained target, created only on first use. Layer zero uses the original.
+fn renderSlice(t:RenderTexture,layer:i32) -> RenderTexture {
+    if layer<=0 || t.id==0 { return t }
+    let d=t.descriptor()
+    assert layer<d.volumeDepth
+    let i=t.id-1
+    let j=layer.to_u64()-1
+    let cached=textureState().edit { s =>
+        while s.rows[i].slices.len()<=j { s.rows[i].slices.push(RenderTexture {}) }
+        s.rows[i].slices[j]
+    }
+    if cached.id!=0 { return cached }
+    d.dimension=2
+    d.volumeDepth=1
+    let slot=RenderTexture.new__RenderTextureDescriptor(d)
+    Texture.setFilterMode(Texture { id:slot.id },Texture { id:t.id }.filterMode())
+    textureState().edit { s => s.rows[i].slices[j]=slot }
+    slot
+}
+pub fn Graphics.Blit__Int32_Int32(source:Texture,dest:RenderTexture,sourceDepthSlice:i32,destDepthSlice:i32) {
+    Graphics.Blit__Vector2_Vector2_Int32_Int32(source,dest,Vector2.one(),Vector2 {},sourceDepthSlice,destDepthSlice)
+}
+pub fn Graphics.Blit__Vector2_Vector2_Int32_Int32(source:Texture,dest:RenderTexture,scale:Vector2,offset:Vector2,sourceDepthSlice:i32,destDepthSlice:i32) {
+    let src=renderSlice(RenderTexture { id:source.id },sourceDepthSlice)
+    Graphics.Blit__Vector2_Vector2(Texture { id:src.id },renderSlice(dest,destDepthSlice),scale,offset)
+    RenderTexture.setActive(dest)
+}
+pub fn Graphics.Blit__Material_Int32_Int32(source:Texture,dest:RenderTexture,mat:Material,pass:i32,destDepthSlice:i32) {
+    Graphics.Blit__Material(source,renderSlice(dest,destDepthSlice),mat,pass)
+    RenderTexture.setActive(dest)
+}
+pub fn Graphics.Blit__Texture_Material_Int32_Int32(source:Texture,mat:Material,pass:i32,destDepthSlice:i32) {
+    Graphics.Blit__Material_Int32_Int32(source,RenderTexture.active(),mat,pass,destDepthSlice)
+}
+pub fn Graphics.BlitMultiTap__Int32_Vector2Array(source:Texture,dest:RenderTexture,mat:Material,destDepthSlice:i32,offsets:[Vector2]) {
+    Graphics.BlitMultiTap(source,renderSlice(dest,destDepthSlice),mat,offsets)
+    RenderTexture.setActive(dest)
+}
 // A pass of -1 means every pass. The built-in materials of this engine draw one pass.
 pub fn Graphics.Blit(source:Texture,dest:RenderTexture) { renderBlit(source,dest,Material {},Vector2.one(),Vector2 {}) }
 pub fn Graphics.Blit__Vector2_Vector2(source:Texture,dest:RenderTexture,scale:Vector2,offset:Vector2) { renderBlit(source,dest,Material {},scale,offset) }
@@ -171,6 +210,11 @@ fn renderIsTarget(id:u64) -> bool {
 fn renderCopy(src:Texture,srcElement:i32,srcMip:i32,srcX:i32,srcY:i32,srcWidth:i32,srcHeight:i32,dst:Texture,dstElement:i32,dstMip:i32,dstX:i32,dstY:i32) {
     assert src.id!=0 && dst.id!=0
     let fromTarget=renderIsTarget(src.id)
+    if fromTarget && srcElement>0 && (RenderTexture { id:src.id }).dimension()==5 {
+        let layer=renderSlice(RenderTexture { id:src.id },srcElement)
+        renderCopy(Texture { id:layer.id },0,srcMip,srcX,srcY,srcWidth,srcHeight,dst,dstElement,dstMip,dstX,dstY)
+        return
+    }
     if !renderIsTarget(dst.id) {
         // ponytail: a render texture has no CPU pixels here. This copy needs a readback, which takes a later frame.
         assert !fromTarget

@@ -1,0 +1,83 @@
+namespace scenes
+
+fn qualityEffects(c:Camera,i:u64) {
+    c.clearFlags=CameraClearFlags.SolidColor
+    c.backgroundColor=Color.black
+    c.orthographic=true
+    c.orthographicSize=1.0
+    let q=GameObject.CreatePrimitive(PrimitiveType.Quad)
+    q.transform.position=Vector3.forward*5.0f32
+    let r=q.GetComponent<Renderer>()
+    if i>=99 {
+        c.orthographicSize=2.0
+        RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat
+        RenderSettings.ambientLight=Color.black
+        RenderSettings.reflectionIntensity=0.0
+        q.transform.localScale=Vector3.one*3.0f32
+        r.sharedMaterial=Material.new(Shader.Find("Legacy Shaders/Diffuse"))
+        let lamp=GameObject.new().AddComponent<Light>()
+        lamp.type=LightType.Point
+        lamp.transform.position=Vector3.forward*4.0f32
+        lamp.range=2.0
+        QualitySettings.pixelLightCount=if i==99 { 0i32 } else { 4i32 }
+        return
+    }
+    if i<=94 {
+        let m=Material.new(Shader.Find("Unlit/Texture"))
+        r.sharedMaterial=m
+        if i<=92 {
+            TextureMipmapLimitGroups.CreateGroup("Detail")
+            let t=Texture2D.new(64,64,TextureFormat.RGBA32,-1,false,false,MipmapLimitDescriptor.new(true,"Detail"))
+            t.filterMode=FilterMode.Point
+            for j:u64 in 0..7 {
+                let color=if j==0 { Color.red } else if j==1 { Color.green } else { Color.blue }
+                let pixels=Vec.filled(4096u64>>(j*2),color)
+                t.SetPixels(pixels.view_of(),j.to_i32())
+            }
+            t.Apply(false)
+            m.mainTexture=t
+            if i>=91 { QualitySettings.globalTextureMipmapLimit=1 }
+            if i==92 {
+                let settings=QualitySettings.GetTextureMipmapLimitSettings("Detail")
+                settings.limitBias=1
+                settings.limitBiasMode=TextureMipmapLimitBiasMode.OffsetGlobalLimit
+                QualitySettings.SetTextureMipmapLimitSettings("Detail",settings)
+            }
+            assert t.activeMipmapLimit==i.to_i32()-90
+            assert QualitySettings.GetTextureMipmapLimitSettings("Detail").limitBias==(if i==92 { 1i32 } else { 0i32 })
+        } else {
+            let t=Texture2D.new(256,256,TextureFormat.RGBA32,true)
+            t.filterMode=FilterMode.Trilinear
+            t.anisoLevel=8
+            for y:i32 in 0..256 {
+                for x:i32 in 0..256 { t.SetPixel(x,y,if (x/4)%2==0 { Color.white } else { Color.black }) }
+            }
+            t.Apply()
+            m.mainTexture=t
+            q.transform.rotation=Quaternion.Euler(80.0f32,0.0f32,0.0f32)
+            QualitySettings.anisotropicFiltering=if i==94 { AnisotropicFiltering.Enable } else { AnisotropicFiltering.Disable }
+        }
+        return
+    }
+    r.sharedMaterial=drawFlat(Color.red)
+    let mesh=q.GetComponent<MeshFilter>().mesh
+    mesh.lodCount=2
+    mesh.lodSelectionCurve=Mesh_LodSelectionCurve.new(1.0f32,1.0f32)
+    mesh.SetLods([MeshLodRange.new(0u32,6u32),MeshLodRange.new(0u32,3u32)],0)
+    if i<=96 {
+        QualitySettings.meshLodThreshold=if i==95 { 0.01f32 } else { 1000.0f32 }
+        return
+    }
+    let group=GameObject.new().AddComponent<LODGroup>()
+    let other=GameObject.CreatePrimitive(PrimitiveType.Quad)
+    other.transform.position=q.transform.position
+    let low=other.GetComponent<Renderer>()
+    low.sharedMaterial=drawFlat(Color.green)
+    let high=LOD.new(0.4f32,[r])
+    high.fadeTransitionWidth=0.5f32
+    group.SetLODs([high,LOD.new(0.1f32,[low])])
+    group.RecalculateBounds()
+    group.fadeMode=LODFadeMode.CrossFade
+    QualitySettings.lodBias=1.0
+    QualitySettings.enableLODCrossFade=i==98
+}

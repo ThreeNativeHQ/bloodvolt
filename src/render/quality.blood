@@ -79,7 +79,7 @@ pub fn QualitySettings.setDisableSwapChainPreTransform(value:bool) { renderState
 pub fn QualitySettings.enableLODCrossFade() -> bool { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].enableLODCrossFade } }
 pub fn QualitySettings.setEnableLODCrossFade(value:bool) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].enableLODCrossFade=value } }
 pub fn QualitySettings.globalTextureMipmapLimit() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].globalTextureMipmapLimit } }
-pub fn QualitySettings.setGlobalTextureMipmapLimit(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].globalTextureMipmapLimit=std.num.max(value,0i32) } }
+pub fn QualitySettings.setGlobalTextureMipmapLimit(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].globalTextureMipmapLimit=std.num.max(value,0i32) }; renderRefreshMips() }
 pub fn QualitySettings.lodBias() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].lodBias } }
 pub fn QualitySettings.setLodBias(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].lodBias=Mathf.Max(value,0.01) } }
 pub fn QualitySettings.maxQueuedFrames() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].maxQueuedFrames } }
@@ -91,7 +91,12 @@ pub fn QualitySettings.setMeshLodThreshold(value:f32) { renderState().edit { s =
 pub fn QualitySettings.particleRaycastBudget() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].particleRaycastBudget } }
 pub fn QualitySettings.setParticleRaycastBudget(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].particleRaycastBudget=value } }
 pub fn QualitySettings.pixelLightCount() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].pixelLightCount } }
-pub fn QualitySettings.setPixelLightCount(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].pixelLightCount=std.num.max(value,0i32) } }
+pub fn QualitySettings.setPixelLightCount(value:i32) {
+    let count=std.num.max(value,0i32)
+    if QualitySettings.pixelLightCount()==count { return }
+    renderState().edit { s => s.quality[s.qualityLevel.to_u64()].pixelLightCount=count }
+    if stateRoot(7)!=0 { lightRebuild() }
+}
 pub fn QualitySettings.realtimeGICPUUsage() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].realtimeGICPUUsage } }
 pub fn QualitySettings.setRealtimeGICPUUsage(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].realtimeGICPUUsage=value } }
 pub fn QualitySettings.realtimeReflectionProbes() -> bool { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].realtimeReflectionProbes } }
@@ -196,6 +201,7 @@ fn renderSetLevel(level:i32) {
     let sync=QualitySettings.vSyncCount()
     renderState().edit { s => s.qualityLevel=level; s.screenSamples=s.quality[level.to_u64()].antiAliasing }
     screenSync(sync)
+    renderRefreshMips()
     let filtering=QualitySettings.anisotropicFiltering()
     if Texture.anisotropicFiltering()!=filtering { Texture.setAnisotropicFiltering(filtering) }
     renderShadowQualityChanged()

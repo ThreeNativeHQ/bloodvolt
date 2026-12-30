@@ -1,0 +1,74 @@
+namespace UnityEngine
+
+pub struct TextureMipmapLimitBiasMode {}
+pub const TextureMipmapLimitBiasMode.OffsetGlobalLimit:i32=0
+pub const TextureMipmapLimitBiasMode.OverrideGlobalLimit:i32=1
+@derive(Copy) pub struct TextureMipmapLimitSettings { limitBias:i32=0, limitBiasMode:i32=0 }
+pub struct TextureMipmapLimitGroups {}
+struct RenderMipGroup {
+    name:str
+    levels:[TextureMipmapLimitSettings;6]=[TextureMipmapLimitSettings {};6]
+}
+pub fn TextureMipmapLimitGroups.CreateGroup(groupName:str) {
+    assert groupName!="" && !TextureMipmapLimitGroups.HasGroup(groupName)
+    renderState().edit { s => s.mipGroups.push(RenderMipGroup { name:groupName.clone() }) }
+}
+pub fn TextureMipmapLimitGroups.HasGroup(groupName:str) -> bool {
+    renderState().edit { s =>
+        for group in s.mipGroups { if group.name==groupName { return true } }
+        false
+    }
+}
+pub fn TextureMipmapLimitGroups.RemoveGroup(groupName:str) {
+    renderState().edit { s =>
+        for i:u64 in 0..s.mipGroups.len() {
+            if s.mipGroups[i].name==groupName { let _=s.mipGroups.remove(i); break }
+        }
+    }
+    renderRefreshMips()
+}
+pub fn QualitySettings.GetTextureMipmapLimitSettings(groupName:str) -> TextureMipmapLimitSettings {
+    renderState().edit { s =>
+        for group in s.mipGroups {
+            if group.name==groupName { return group.levels[s.qualityLevel.to_u64()] }
+        }
+        TextureMipmapLimitSettings {}
+    }
+}
+pub fn QualitySettings.SetTextureMipmapLimitSettings(groupName:str,textureMipmapLimitSettings:TextureMipmapLimitSettings) {
+    assert TextureMipmapLimitGroups.HasGroup(groupName)
+    renderState().edit { s =>
+        for i:u64 in 0..s.mipGroups.len() {
+            if s.mipGroups[i].name==groupName { s.mipGroups[i].levels[s.qualityLevel.to_u64()]=textureMipmapLimitSettings; break }
+        }
+    }
+    renderRefreshMips()
+}
+fn renderMipLimit(row:TextureRow) -> u64 {
+    if row.ignoreLimit || row.mips<=1 { return 0 }
+    let settings=QualitySettings.GetTextureMipmapLimitSettings(row.mipGroup)
+    let base=if settings.limitBiasMode==TextureMipmapLimitBiasMode.OverrideGlobalLimit { 0i32 } else { QualitySettings.globalTextureMipmapLimit() }
+    std.num.clamp(base+settings.limitBias,0i32,row.mips.to_i32()-1).to_u64()
+}
+fn renderRefreshMips() {
+    if stateRoot(9)==0 { return }
+    textureState().edit { s =>
+        for i:u64 in 0..s.rows.len() {
+            let limit=renderMipLimit(s.rows[i])
+            if limit==s.rows[i].activeLimit { continue }
+            s.rows[i].activeLimit=limit
+            textureSync(mut s.rows[i],s.anisotropic)
+        }
+    }
+}
+fn renderLimitedTexture(t:Texture2D,d:MipmapLimitDescriptor) -> Texture2D {
+    if t.id!=0 && d.useMipmapLimit {
+        textureState().edit { s =>
+            let i=t.id-1
+            s.rows[i].ignoreLimit=false
+            s.rows[i].mipGroup=d.groupName.clone()
+            s.rows[i].activeLimit=renderMipLimit(s.rows[i])
+        }
+    }
+    t
+}

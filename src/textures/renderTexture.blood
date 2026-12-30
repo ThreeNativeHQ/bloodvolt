@@ -109,6 +109,14 @@ fn textureGpu(mut row:TextureRow) -> three.RenderTarget {
         generateMipmaps:row.mips>1 && d.autoGenerateMips(),type:.Some(kind),format:.Some(if one { 1028u32 } else { 1023u32 }),colorSpace:.Some(if d.sRGB() { "srgb" } else { "" }),
     }
     let gpu=if d.dimension==4 { three.CubeRenderTarget.new(row.width.to_u32(),options) } else { three.RenderTarget.new(row.width.to_u32(),row.height.to_u32(),options) }
+    if options.depthBuffer && d.dimension==2 && d.msaaSamples<=1 {
+        let w=row.width.to_u32()
+        let h=row.height.to_u32()
+        let depth=if options.stencilBuffer {
+            three.DepthTexture.new(w,h,three.UnsignedInt248Type,three.UVMapping,three.ClampToEdgeWrapping,three.ClampToEdgeWrapping,three.NearestFilter,three.NearestFilter,1u32,three.DepthStencilFormat)
+        } else { three.DepthTexture.new(w,h) }
+        gpu.setDepthTexture(.Some(depth))
+    }
     target.gpu=.Some(gpu)
     target.created=true
     row.target=.Some(target)
@@ -121,6 +129,9 @@ fn textureGpu(mut row:TextureRow) -> three.RenderTarget {
     gpu
 }
 fn textureDrop(mut row:TextureRow) {
+    if row.storage is .Some(image) { image.dispose(); row.storage=.None }
+    for slice in row.slices { slice.Release() }
+    row.slices.clear()
     let target=row.target ?? return
     if target.gpu is .Some(gpu) { gpu.dispose() }
     target.gpu=.None

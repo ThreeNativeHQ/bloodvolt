@@ -1,0 +1,30 @@
+namespace scenes
+
+fn slices(c:Camera) {
+    c.clearFlags=CameraClearFlags.SolidColor
+    c.backgroundColor=Color.black
+    c.orthographic=true
+    c.orthographicSize=1.0
+    let src=drawFour()
+    let mat=Material.new(Shader.Find("Unlit/Texture"))
+    let array=RenderTexture.new(32,32,0)
+    array.dimension=UnityEngine.Rendering.TextureDimension.Tex2DArray
+    array.volumeDepth=3
+    array.filterMode=FilterMode.Point
+    let _=array.Create()
+    Graphics.Blit(src,array,mat,0,1)
+    Graphics.BlitMultiTap(src,array,mat,2,[Vector2.right])
+    for i:i32 in 0..3 {
+        let target=RenderTexture.new(32,32,0)
+        target.filterMode=FilterMode.Point
+        let _=target.Create()
+        if i==0 { Graphics.Blit(array,target,1,0) }
+        if i==1 { Graphics.Blit(array,target,Vector2.new(-1.0f32,1.0f32),Vector2.right,1,0) }
+        if i==2 { Graphics.CopyTexture(array,2,target,0) }
+        let q=GameObject.CreatePrimitive(PrimitiveType.Quad)
+        q.transform.position=Vector3.new((i-1).to_f32()*1.1f32,0.0f32,4.0f32)
+        let m=Material.new(Shader.Find("Unlit/Texture"))
+        m.mainTexture=target
+        q.GetComponent<Renderer>().sharedMaterial=m
+    }
+}

@@ -1,0 +1,124 @@
+namespace UnityEngine
+
+// The ThreeBlood vertex node supplies positions from vertexIndex. Retain the dummy
+// vertex stream and the selected index range across frames, like the submission slots.
+@derive(Copy) struct RenderPrimitive {
+    mesh:Mesh
+    buffer:u64
+    revision:u64
+    start:i32
+    count:i32
+    base:i32
+    topology:MeshTopology
+}
+fn graphicsPrimitive(topology:MeshTopology,indices:GraphicsBuffer,count:i32,start:i32,base:i32) -> Mesh {
+    assert start>=0 && count>0
+    let revision=if indices.id==0 { 0u64 } else { indices.storage().edit { b =>
+        assert (b.target & GraphicsBuffer_Target.Index)!=0 && b.mapped==0 && (b.stride==2 || b.stride==4)
+        b.revision
+    } }
+    let slot=renderState().edit { s => s.primitiveCount+=1; s.primitiveCount-1 }
+    let old:Option<RenderPrimitive> = renderState().edit { s => if slot<s.procedural.len() { .Some(s.procedural[slot]) } else { .None } }
+    if old is .Some(p) {
+        if p.buffer==indices.id && p.revision==revision && p.start==start && p.count==count && p.base==base && p.topology==topology { return p.mesh }
+    }
+    let mesh=if old is .Some(p) { p.mesh } else { Mesh.new() }
+    let n=count.to_u64()
+    let order=Vec.filled(n,0i32)
+    if indices.id==0 {
+        for i:u64 in 0..n { order[i]=start+i.to_i32() }
+    } else if indices.stride()==2 {
+        let short=Vec.filled(n,0u16)
+        indices.GetData<u16>(mut short,0,start,count)
+        for i:u64 in 0..n { order[i]=short[i].to_i32() }
+    } else { indices.GetData<i32>(mut order,0,start,count) }
+    let vertices=0u64
+    for i:u64 in 0..n {
+        order[i]+=base
+        assert order[i]>=0
+        if order[i].to_u64()>=vertices { vertices=order[i].to_u64()+1 }
+    }
+    if vertices>65535 { mesh.setIndexFormat(Rendering.IndexFormat.UInt32) }
+    let positions=Vec.filled(vertices,Vector3 {})
+    mesh.SetVertices(positions.view_of())
+    mesh.setSubMeshCount(1)
+    mesh.SetIndices(order.view_of(),topology,0,false)
+    let entry=RenderPrimitive { mesh,buffer:indices.id,revision,start,count,base,topology }
+    renderState().edit { s =>
+        if slot==s.procedural.len() { s.procedural.push(entry) } else { s.procedural[slot]=entry }
+    }
+    mesh
+}
+fn graphicsPrimitives(p:RenderParams,now:bool,topology:MeshTopology,indices:GraphicsBuffer,count:i32,instances:i32,start:i32=0,base:i32=0) {
+    assert count>=0 && instances>=0
+    if count==0 || instances==0 { return }
+    let mesh=graphicsPrimitive(topology,indices,count,start,base)
+    if now {
+        for i:u64 in 0..instances.to_u64() { Graphics.DrawMeshNow(mesh,Matrix4x4.identity()) }
+    } else { graphicsSubmit(p,mesh,0,[],0,instances.to_u64()) }
+}
+fn graphicsCommands(p:RenderParams,now:bool,topology:MeshTopology,indices:GraphicsBuffer,args:GraphicsBuffer,offset:i32,count:i32) {
+    assert offset>=0 && offset%4==0 && count>=0
+    let size=if indices.id==0 { 16u64 } else { 20u64 }
+    for i:u64 in 0..count.to_u64() {
+        let at=offset.to_u64()+i*size
+        let cmd=args.storage().edit { b =>
+            assert (b.target & GraphicsBuffer_Target.IndirectArguments)!=0 && b.mapped==0 && at+size<=b.bytes.len()
+            let ptr=std.web.address(b.bytes.view_of())+at
+            if indices.id!=0 { std.web.load<GraphicsBuffer_IndirectDrawIndexedArgs>(ptr) }
+            else {
+                let a=std.web.load<GraphicsBuffer_IndirectDrawArgs>(ptr)
+                GraphicsBuffer_IndirectDrawIndexedArgs { indexCountPerInstance:a.vertexCountPerInstance,instanceCount:a.instanceCount,startIndex:a.startVertex,startInstance:a.startInstance }
+            }
+        }
+        graphicsPrimitives(p,now,topology,indices,cmd.indexCountPerInstance.to_i32(),cmd.instanceCount.to_i32(),cmd.startIndex.to_i32(),cmd.baseVertexIndex.to_i32())
+    }
+}
+pub fn Graphics.RenderPrimitives(rparams:RenderParams,topology:MeshTopology,vertexCount:i32,instanceCount:i32=1) {
+    graphicsPrimitives(rparams,false,topology,GraphicsBuffer {},vertexCount,instanceCount)
+}
+pub fn Graphics.RenderPrimitivesIndexed(rparams:RenderParams,topology:MeshTopology,indexBuffer:GraphicsBuffer,indexCount:i32,startIndex:i32=0,instanceCount:i32=1) {
+    graphicsPrimitives(rparams,false,topology,indexBuffer,indexCount,instanceCount,startIndex)
+}
+pub fn Graphics.RenderPrimitivesIndirect(rparams:RenderParams,topology:MeshTopology,argsBuffer:GraphicsBuffer,commandCount:i32=1,startCommand:i32=0) {
+    graphicsCommands(rparams,false,topology,GraphicsBuffer {},argsBuffer,startCommand*16,commandCount)
+}
+pub fn Graphics.RenderPrimitivesIndexedIndirect(rparams:RenderParams,topology:MeshTopology,indexBuffer:GraphicsBuffer,commandBuffer:GraphicsBuffer,commandCount:i32=1,startCommand:i32=0) {
+    graphicsCommands(rparams,false,topology,indexBuffer,commandBuffer,startCommand*20,commandCount)
+}
+pub fn Graphics.DrawProceduralNow(topology:MeshTopology,vertexCount:i32,instanceCount:i32=1) {
+    graphicsPrimitives(RenderParams { material:Material {} },true,topology,GraphicsBuffer {},vertexCount,instanceCount)
+}
+pub fn Graphics.DrawProceduralNow__GraphicsBuffer(topology:MeshTopology,indexBuffer:GraphicsBuffer,indexCount:i32,instanceCount:i32=1) {
+    graphicsPrimitives(RenderParams { material:Material {} },true,topology,indexBuffer,indexCount,instanceCount)
+}
+pub fn Graphics.DrawProceduralIndirectNow(topology:MeshTopology,bufferWithArgs:ComputeBuffer,argsOffset:i32=0) {
+    graphicsCommands(RenderParams { material:Material {} },true,topology,GraphicsBuffer {},bufferWithArgs.buffer,argsOffset,1)
+}
+pub fn Graphics.DrawProceduralIndirectNow__GraphicsBuffer(topology:MeshTopology,bufferWithArgs:GraphicsBuffer,argsOffset:i32=0) {
+    graphicsCommands(RenderParams { material:Material {} },true,topology,GraphicsBuffer {},bufferWithArgs,argsOffset,1)
+}
+pub fn Graphics.DrawProceduralIndirectNow__GraphicsBuffer_ComputeBuffer(topology:MeshTopology,indexBuffer:GraphicsBuffer,bufferWithArgs:ComputeBuffer,argsOffset:i32=0) {
+    graphicsCommands(RenderParams { material:Material {} },true,topology,indexBuffer,bufferWithArgs.buffer,argsOffset,1)
+}
+pub fn Graphics.DrawProceduralIndirectNow__GraphicsBuffer_GraphicsBuffer(topology:MeshTopology,indexBuffer:GraphicsBuffer,bufferWithArgs:GraphicsBuffer,argsOffset:i32=0) {
+    graphicsCommands(RenderParams { material:Material {} },true,topology,indexBuffer,bufferWithArgs,argsOffset,1)
+}
+pub fn Graphics.DrawProcedural(material:Material,bounds:Bounds,topology:MeshTopology,vertexCount:i32,instanceCount:i32=1,camera:Camera=Camera {},properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true,layer:i32=0) {
+    graphicsPrimitives(RenderParams { material,worldBounds:bounds,camera,matProps:properties,shadowCastingMode:castShadows,receiveShadows,layer },false,topology,GraphicsBuffer {},vertexCount,instanceCount)
+}
+pub fn Graphics.DrawProcedural__GraphicsBuffer(material:Material,bounds:Bounds,topology:MeshTopology,indexBuffer:GraphicsBuffer,indexCount:i32,instanceCount:i32=1,camera:Camera=Camera {},properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true,layer:i32=0) {
+    graphicsPrimitives(RenderParams { material,worldBounds:bounds,camera,matProps:properties,shadowCastingMode:castShadows,receiveShadows,layer },false,topology,indexBuffer,indexCount,instanceCount)
+}
+pub fn Graphics.DrawProceduralIndirect(material:Material,bounds:Bounds,topology:MeshTopology,bufferWithArgs:ComputeBuffer,argsOffset:i32=0,camera:Camera=Camera {},properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true,layer:i32=0) {
+    graphicsCommands(RenderParams { material,worldBounds:bounds,camera,matProps:properties,shadowCastingMode:castShadows,receiveShadows,layer },false,topology,GraphicsBuffer {},bufferWithArgs.buffer,argsOffset,1)
+}
+pub fn Graphics.DrawProceduralIndirect__GraphicsBuffer(material:Material,bounds:Bounds,topology:MeshTopology,bufferWithArgs:GraphicsBuffer,argsOffset:i32=0,camera:Camera=Camera {},properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true,layer:i32=0) {
+    graphicsCommands(RenderParams { material,worldBounds:bounds,camera,matProps:properties,shadowCastingMode:castShadows,receiveShadows,layer },false,topology,GraphicsBuffer {},bufferWithArgs,argsOffset,1)
+}
+pub fn Graphics.DrawProceduralIndirect__GraphicsBuffer_ComputeBuffer(material:Material,bounds:Bounds,topology:MeshTopology,indexBuffer:GraphicsBuffer,bufferWithArgs:ComputeBuffer,argsOffset:i32=0,camera:Camera=Camera {},properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true,layer:i32=0) {
+    graphicsCommands(RenderParams { material,worldBounds:bounds,camera,matProps:properties,shadowCastingMode:castShadows,receiveShadows,layer },false,topology,indexBuffer,bufferWithArgs.buffer,argsOffset,1)
+}
+pub fn Graphics.DrawProceduralIndirect__GraphicsBuffer_GraphicsBuffer(material:Material,bounds:Bounds,topology:MeshTopology,indexBuffer:GraphicsBuffer,bufferWithArgs:GraphicsBuffer,argsOffset:i32=0,camera:Camera=Camera {},properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true,layer:i32=0) {
+    graphicsCommands(RenderParams { material,worldBounds:bounds,camera,matProps:properties,shadowCastingMode:castShadows,receiveShadows,layer },false,topology,indexBuffer,bufferWithArgs,argsOffset,1)
+}

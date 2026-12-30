@@ -1,0 +1,8 @@
+#pragma kernel ReadPlane
+Texture2D<float4> plane;
+RWTexture2D<float4> result;
+[numthreads(8,8,1)]
+void ReadPlane(uint3 id : SV_DispatchThreadID) {
+    float x=plane.Load(int3(id.xy,0)).r;
+    result[id.xy]=float4(x,1-x,0,1);
+}

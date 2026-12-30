@@ -53,6 +53,7 @@ pub fn GraphicsBufferHandle.op_Inequality(a:GraphicsBufferHandle,b:GraphicsBuffe
 @derive(Copy) pub struct ComputeBuffer { priv buffer:GraphicsBuffer=GraphicsBuffer {} }
 
 struct RenderBufferData {
+    revision:u64=0
     name:str=""
     gpu:three.gpu.Buffer=three.gpu.Buffer {}
     dirty:bool=false
@@ -118,7 +119,7 @@ fn GraphicsBuffer.transfer(b:GraphicsBuffer,ptr:u64,length:u64,unit:u64,start:i3
             }
         } else {
             renderTransfer(std.web.address(s.bytes.view_of()),s.bytes.len(),a,unit,offset.to_u64(),n,write)
-            if write { s.dirty=true }
+            if write { s.dirty=true; s.revision+=1 }
         }
     }
 }
@@ -200,7 +201,7 @@ pub fn GraphicsBuffer.UnlockBufferAfterWrite<T>(b:GraphicsBuffer,countWritten:i3
     b.storage().edit { s =>
         assert s.mapped>0 && countWritten>=0 && countWritten<=s.mapped && std.mem.size_of<T>()==s.unit
         s.mapped=0
-        if countWritten>0 { s.dirty=true }
+        if countWritten>0 { s.dirty=true; s.revision+=1 }
     }
 }
 pub fn ComputeBuffer.BeginWrite<T>(b:ComputeBuffer,computeBufferStartIndex:i32,count:i32) -> NativeArray<T> {

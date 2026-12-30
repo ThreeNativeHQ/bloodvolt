@@ -42,7 +42,7 @@ fn graphicsCamera(camera:Camera) {
     }
 }
 fn graphicsEndFrame() {
-    renderState().edit { s => s.submitted=0; s.staged=0 }
+    renderState().edit { s => s.submitted=0; s.staged=0; s.primitiveCount=0 }
     renderImmediateEnd()
 }
 
