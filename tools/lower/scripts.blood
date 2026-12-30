@@ -235,7 +235,7 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
         }
         src.push("}\npub fn ${name}__phase(group:u64,event:u64) { ")
         n=0
-        for event in ["FixedUpdate","Update","LateUpdate"] {
+        for event in ["FixedUpdate","Update","LateUpdate","OnApplicationQuit"] {
             if d.has(ty,event) {
                 if guarded && event=="Update" {
                     src.push("if event==$n { let count=UnityEngine.scriptCount(group); if count==0 { return }; ")

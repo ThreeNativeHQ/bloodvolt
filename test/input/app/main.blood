@@ -144,6 +144,7 @@ fn onThreaded(condition:str,stackTrace:str,kind:LogType) {
 }
 fn kindName(kind:LogType) -> str { match kind { .Error => "Error", .Assert => "Assert", .Warning => "Warning", .Log => "Log", .Exception => "Exception" } }
 fn onWantsToQuit() -> bool { mark("wantsToQuit"); Recorder.asked>1 }
+fn Recorder.OnApplicationQuit(mut this:Recorder) { mark("OnApplicationQuit") }
 fn onQuitting() { mark("quitting playing=${if Application.isPlaying { "True" } else { "False" }}") }
 fn onBeforeRender() { if Recorder.asked>0 { mark("onBeforeRender") } }
 

@@ -382,3 +382,97 @@ Wasm in Node, small laptop, three pairs: `transforms8` 0.3654/0.3605/0.3623 to 0
 (-1.5%), `transforms1` none. Native: `transforms8` 1,369.8 to 1,349.8 M instructions. The browser `transforms8`
 against Unity stays near 0.93×: the same Wasm takes 0.33 ms in a loop and 0.86 ms in the page, which draws between the
 steps on the same two cores. No engine lever found for that part.
+
+## Native draw profiles and trials (ua026f, 2026-12-30)
+
+The [official rounds](README.md) at e8436ae supersede the provisional figures. Ryzen 5900X, RTX 2080 Vulkan, X11, CPUs 0–5 and 12–17. The targets from the rounded p50s are 0.325 ms main for cubes and 0.2755 ms per frame for the game. Stress needs twice the measured Unity FPS and a lower p95. Half the Unity frame p50 is 1.0405 ms. Keep the scenes, 4× MSAA and the four 2048² cascades unchanged.
+
+### Where the main thread goes
+
+The coordinator's 500-frame stress sample counted 6,653 M instructions, 86% on the main thread. To trace libc callers, build the gate's server and window players with release symbols (profile on 5c765cc, ThreeBlood 1.1.7, same column workaround as above). Use `perf record --no-inherit --user-callchains --call-graph dwarf,4096` on the main thread. The server runs `drive.py` case 6 for three seconds, instructions:u every 500,000 after 3.2 seconds. The window uses the single-thread host with three seconds settling and five sampled, cycles:u every 600,000 after four seconds. Stack attribution includes inlined functions.
+
+| Stress samples | Server instructions, load 4.90/5.70/4.66 | Window cycles, load 5.43/5.83/4.69 |
+|---|---:|---:|
+| Total | 68,912 | 31,976 |
+| Frame.signOf | 4,158 | 1,234 |
+| GpuCache.ownBinding | 4,656 | 1,223 |
+| Frame.mesh | 2,161 | 510 |
+| GpuCache.choose | 2,003 | 487 |
+| Frame.collect | 1,681 | 411 |
+| Frame.pass (includes culling and grouping) | 1,485 | 364 |
+| poseJoints | 1,678 | 852 |
+| libc below tsl.edit and ownBinding | 12,213 | 3,058 |
+
+The last row is inclusive. The others are self samples after folding inline frames. Of 13,484 server libc samples, 8,000 came through std.web.load and 4,312 through std.web.store in `tsl.edit`. That function copies the Graph struct out of root 4 and back for each edit. Another 1,041 came through Vec.append_copy in writePosedRows. These are copies. The libc leaf symbols were unresolved, so no exact libc routine is claimed. The window stack export contained 23,813 nonempty stacks. The remaining samples have no caller attribution.
+
+### Per-pass profile
+
+Temporary host instrumentation on the same desktop. GPU timestamps from the start of encoding to the end of each successive render pass, including clears and stores. CPU intervals from the start of the command stream to the first pass (uploads), between pass starts, and through the last pass. Submit includes encoder finish and wgpu validation. Separate medians in µs, two seconds settling and three sampled. Stress uses only ordinary five-pass frames for the pass split (2,155 frames, six more refreshed a static map).
+
+| Case and load 1/5/15 | App and input | Uploads | Encode shadows | Encode color | Submit | GPU cascades | GPU color and resolve |
+|---|---:|---:|---:|---:|---:|---|---:|
+| Stress 6.31/6.01/4.72 | 889 | 72 | 3+1+1+1 | 96 | 405 | 178, 213, 207, 203 | 502 |
+| Game 6.06/5.96/4.72 | 109 | 11 | 4+1+1+1 | 3 | 118 | 12, 4, 4, 5 | 299 |
+| Cubes 5.73/5.89/4.71 | 446 | 93 | — | 3 | 57 | — | 128 |
+
+Stress typically issued five buffer writes, 633 bind group commands, 1,833 vertex buffer commands and 616 index buffer commands. The renderer already caches static casters. Even with the app and submit overlapped, the four GPU shadow passes and color pass together exceed the frame budget. The sample game's color pass alone exceeds its budget. Cubes spend more than their main-thread budget inside the app before the host draws.
+
+### Two trials
+
+Both arms were rebuilt after 06:30 on ThreeBlood 1.1.9. The earlier profiles above describe 1.1.7 only. The ordinary release host ran under desk.sh with the quiet check before each start. Settle for 3 s, sample for 5 s (game 4 s), same thread affinity as the official gate. Each cell gives the three alternating pairs in order, times in ms. These comparisons isolate changes to this engine. The official rival table stays at e8436ae.
+
+**First comparison of one and two threads on stress and cubes.** `STRESS_THREADS=2` copies the frame packet and overlaps the next app frame with host work. The host reports the longer of packet preparation and drawing as CPU time. The single-thread mode adds those intervals. Both wall time and the gated metric improved in every pair. Stress GPU time rose slightly and the frame p95 rose in two pairs. Keep the FPS gain without claiming a tail improvement. These trials did not rerun the rivals.
+
+| Metric | Direct | Two threads |
+|---|---|---|
+| Stress starting load1 | 7.95, 5.46, 3.93 | 6.47, 4.39, 3.20 |
+| Stress main | 1.4217, 1.4225, 1.4176 | 0.8854, 0.9029, 0.8815 |
+| Stress GPU | 1.3107, 1.3152, 1.3275 | 1.3299, 1.3324, 1.3455 |
+| Stress frame | 1.4984, 1.4995, 1.4961 | 1.3783, 1.3800, 1.3933 |
+| Stress frame p95 | 1.6491, 1.6566, 1.8832 | 1.6579, 1.7040, 1.6989 |
+| Stress FPS | 656.76, 655.71, 639.41 | 714.78, 711.60, 707.94 |
+| Cubes starting load1 | 2.64, 1.87, 1.64 | 2.12, 1.74, 1.87 |
+| Cubes main | 0.5507, 0.5547, 0.5525 | 0.4416, 0.4415, 0.4388 |
+| Cubes GPU | 0.1638, 0.1641, 0.1645 | 0.1224, 0.1231, 0.1229 |
+| Cubes frame | 0.6244, 0.6299, 0.6275 | 0.4432, 0.4431, 0.4393 |
+
+**Keep the shader trial on [ThreeBlood frame-stress](https://github.com/ThreeNativeHQ/threeblood/commit/8505fdfc4a451d0695b50d609b9f1de60931633a) for review.** The shader evaluates four split ranges independently, keeping the last match at a shared boundary. Other counts use the original loop. The earlier 1.1.7 trial lost game FPS in all three pairs, as noted in the commit message. After rebasing on 1.1.9 and rebuilding both arms, GPU p50 fell in all six pairs. The game gained FPS in all three. The stress gain is small, with one FPS tie at the precision shown. The game p95 rose in the last pair from 0.5408 to 0.5743 ms. Keep the pin at 1.1.9 pending review. Compare two threads against two for stress and one against one for the game.
+
+| Metric | Original | Four independent reads |
+|---|---|---|
+| Stress starting load1 | 7.89, 5.15, 4.37 | 6.45, 4.23, 3.69 |
+| Stress GPU | 1.3269, 1.3394, 1.3455 | 1.3263, 1.3353, 1.3435 |
+| Stress frame | 1.3756, 1.3875, 1.3941 | 1.3746, 1.3841, 1.3933 |
+| Stress FPS | 716.35, 708.94, 707.18 | 716.35, 711.70, 708.76 |
+| Game starting load1 | 2.95, 2.22, 1.71 | 2.36, 1.94, 1.99 |
+| Game GPU | 0.3278, 0.3277, 0.3256 | 0.3222, 0.3215, 0.3197 |
+| Game frame | 0.3845, 0.3824, 0.3847 | 0.3775, 0.3760, 0.3752 |
+| Game FPS | 2471.90, 2482.42, 2492.19 | 2509.41, 2543.00, 2539.42 |
+
+On Intel and NVIDIA, all six pairs of thread captures matched byte for byte per adapter (stress and cubes, frozen at 10, 17 and 24 s). The shader captures also matched on both adapters at stress frames 12, 60 and 120 and game frames 5, 90 and 240. Game capture started at 1920×1080 with a 60 Hz step. These checks measure changes relative to the original pictures. They do not establish Unity picture parity.
+
+### Native default and shadow costs
+
+[ThreeBlood b85f731](https://github.com/ThreeNativeHQ/threeblood/commit/b85f7311b416764892152da5b99f8b11f748d3b4) defaults to two threads for windows, measurement and capture. All ten cases inherit the normal host settings. Use `STRESS_THREADS=1` to debug. The app and renderer exchange ownership of two reusable packets. Each packet still takes a snapshot of the streams and upload bytes that the app can overwrite on its next frame. Swapping the 16-word header alone would leave those pointers unsafe. Reuse the relocation list and bound the recycling queue. For captures, collect readbacks before requesting the next frame with its exact clock value. This fixes the old threaded path ignoring the capture step.
+
+With the four independent reads in both arms, the sample game gained FPS in each alternating pair. Same 1920×1080 player and measurement settings as above. The first pair had a higher p95. The GPU alone remains above 0.2755 ms.
+
+| Game | One thread | Default |
+|---|---|---|
+| Starting load1 | 2.82, 2.75, 2.29 | 2.98, 2.43, 2.22 |
+| Main ms | 0.2419, 0.2588, 0.2491 | 0.1710, 0.1723, 0.1686 |
+| GPU ms | 0.3184, 0.3175, 0.3215 | 0.3106, 0.3133, 0.3131 |
+| Frame ms | 0.3755, 0.3748, 0.38035 | 0.3624, 0.3630, 0.3651 |
+| Frame p95 ms | 0.5553, 0.5796, 0.6325 | 0.5804, 0.5734, 0.5795 |
+| FPS | 2526.82, 2506.49, 2380.31 | 2628.31, 2636.70, 2614.23 |
+
+**Input costs one extra frame.** A native app under Xvfb cleared red on keyboard input. Count presentations from delivery of each X11 key press to the host through presentation of its marked packet. With one thread all ten keys reached the next present. With two all ten reached the second present. This measures the host queue, excluding compositor and physical scanout.
+
+**Keep the full 2048² depth restore.** Timestamp each render pass after its first draw and at pass end. On the RTX 2080 at load 2.71/3.71/5.57, 3,547 ordinary five-pass stress frames had one paste and two moving draws per cascade (120 instances each), then 608 color draws. Exclude 11 frames with extra passes. Settle 2 s and profile 4 s. The first interval includes setup and clear, the second includes store. Even including setup, the paste was the smaller interval in every cascade. Scissoring previous caster footprints would also need to account for motion of the shadow window.
+
+| Cascade | Paste µs p50 | Moving casters and store µs p50 |
+|---|---:|---:|
+| 1 | 57.34 | 121.57 |
+| 2 | 47.10 | 169.98 |
+| 3 | 54.59 | 153.66 |
+| 4 | 55.30 | 150.62 |

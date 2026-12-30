@@ -179,6 +179,7 @@ pub fn applicationEndFrame() {
     let asks=inputState().edit { s => s.app.wantsToQuit.clone() }
     for call in asks { if !call() { allowed=false } }
     if !allowed { return }
+    phase(3) // OnApplicationQuit precedes the quitting event.
     let listeners=inputState().edit { s => s.app.quitting.clone() }
     for call in listeners { call() }
     inputState().edit { s => s.app.stopped=true }

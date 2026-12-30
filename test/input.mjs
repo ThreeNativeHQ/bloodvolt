@@ -141,7 +141,7 @@ async function node(bytes) {
   })
   console.log('AC-2 touches', touches.rows.length, 'frames equal Unity')
 
-  // Application: the log callback and the order of quitting. OnApplicationQuit is a script message of another PRD.
+  // Application: the log callback and the order of quitting.
   const quit = await drive(bytes, script.width, script.height)
   const next = () => quit.frame(time += 1000 / 60)
   next()
@@ -151,7 +151,7 @@ async function node(bytes) {
   next()
   quit.wasm.op(5, 0)
   next()
-  assert.deepEqual(quit.text('marks').trim().split('\n'), golden.events.filter(e => e !== 'OnApplicationQuit'), 'quit order')
+  assert.deepEqual(quit.text('marks').trim().split('\n'), golden.events, 'quit order')
   const stopped = quit.rows().length
   next()
   assert.equal(quit.rows().length, stopped, 'no script runs after quitting')
@@ -458,6 +458,7 @@ try {
     const out = execFileSync('tools/gpu-lock', ['-s', 'node', 'test/input/native.mjs', dir, list], {maxBuffer: 1 << 24, stdio: ['ignore', 'pipe', 'inherit'], timeout: 600000})
     const native = JSON.parse(out.toString().trim().split('\n').at(-1))
     assert.equal(native.code, 3, 'Application.Quit ends the Linux app with its exit code')
+    assert.deepEqual(native.quit, golden.events.slice(-3))
     compareValues(JSON.parse(native.values))
     if (want('linux')) linuxHost(dir)
     if (want('browser')) {
