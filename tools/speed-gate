@@ -9,7 +9,7 @@
         --no-build    use the players that are built
         --now         do not wait for a quiet machine: each row is marked busy and does not count
     tools/speed-gate <engine> stress --picture  draws the stress scene at t = 10 s beside the ThreeBlood picture
-    tools/speed-gate --round <case|cpu|drawn|stress|web>  runs Unity, Godot and this engine in turn, 3 times, under
+    tools/speed-gate --round <case|web:case|cpu|drawn|stress|web>  runs Unity, Godot and this engine in turn, 3 times, under
                                               one lock, and prints the factor. It takes --runs, --no-build, --now.
     tools/speed-gate --table                  writes docs/performance/README.md from the rows
     tools/speed-gate check                    tests the Unity rows: 3 quiet runs for each case, at most 5% apart
@@ -39,13 +39,8 @@ CASES = {
 GOLDEN = os.path.join(ROOT, ".tools/threeblood/test/stress/golden")
 BUILT = {"trees": 4000, "rocks": 6000, "houses": 120, "props": 600, "crowd": 120, "randomState": 1380539740}
 ENGINES = ("unity", "godot", "blood")
-# The cases that are not in bench/cases yet, and why.
-MISSING = {"particles": "waits for the particle system (PRD-014)", "agents": "waits for navigation (PRD-017)"}
-# Where this engine does not draw the same as the rivals yet: its factor does not count.
-GAPS = {"cubes": "no 4x MSAA (PRD-006)", "characters": "no 4x MSAA (PRD-006)",
-        "stress": "no 4x MSAA (PRD-006), not the cascade splits of Unity (no shadowCascade4Split)"}
 # The numbers of HOST_CASE in bench/cases/main.blood.
-NUMBERS = {name: i for i, name in enumerate(("empty", "transforms1", "transforms8", "updates", "boxes", "cubes", "stress", "characters"))}
+NUMBERS = {name: i for i, name in enumerate(("empty", "transforms1", "transforms8", "updates", "boxes", "cubes", "stress", "characters", "particles", "agents"))}
 # The same work: counts, sizes and end state. The order of the keys is the order of Bench.Value in main.blood.
 EXPECT = {
     "empty": {}, "transforms1": {"transforms": 10000, "depth": 1, "sum": 1}, "transforms8": {"transforms": 10000, "depth": 8, "sum": 1},
@@ -109,7 +104,7 @@ def players(engine, name):
     """The players that run a case. This engine runs each of its cases in the browser too."""
     if engine != "blood":
         return CASES[name][2]
-    return () if name in MISSING else (*CASES[name][2], "web")
+    return (*CASES[name][2], "web")
 
 
 def run_build(args, **options):
@@ -413,18 +408,23 @@ def factor(name, web=False):
     fast, in the browser at least as fast. None: an engine has no run."""
     player = "server" if "server" in CASES[name][2] else "player"
     rivals = [arm(name, engine, player) for engine in ("unity", "godot")]
-    ours = None if name in MISSING else arm(name, "blood", "web" if web else player)
+    ours = arm(name, "blood", "web" if web else player)
     if ours is None or None in rivals:
         return None
     need = 1 if web else 2
+    why = []
     if name == "stress":
         times = ours["fps"] / max(r["fps"] for r in rivals)
         passes = times >= need and (web or ours["p95"] < min(r["p95"] for r in rivals))
     else:
         faster = min(rivals, key=lambda r: r["p50"])
         times = faster["p50"] / ours["p50"]
-        passes = times >= need and (web or ours["gpu"] is None or faster["gpu"] is None or ours["gpu"] <= faster["gpu"])
-    why = [GAPS[name]] if name in GAPS else []
+        passes = times >= need
+        if not web and name in GROUPS["drawn"]:
+            if ours["gpu"] is None or faster["gpu"] is None:
+                why.append("missing GPU time")
+            elif ours["gpu"] > faster["gpu"]:
+                passes = False
     why += [f"{engine}: {r['why']}" for engine, r in zip(ENGINES, [*rivals, ours]) if r["why"]]
     return times, passes and not why, "; ".join(why)
 
@@ -433,7 +433,7 @@ def show(name, web=False):
     """One line for the factor of a case. True when the case passes."""
     result = factor(name, web)
     if result is None:
-        print(f"{name}: no factor, {MISSING.get(name) or 'an engine has no run'}")
+        print(f"{name}: no factor, an engine has no run")
         return False
     times, passes, why = result
     print(f"{name}: {times:.2f}x the faster rival{' in the browser' if web else ''}, need {1 if web else 2}x: "
@@ -448,15 +448,15 @@ GROUPS = {"cpu": ["transforms1", "transforms8", "updates", "boxes", "agents"], "
 def rounds(what, runs, now, build_first):
     """Unity, Godot and this engine in turn (A B C A B C A B C) under one exclusive lock."""
     global gpu_lock
-    names = GROUPS.get(what) or ([what] if what in CASES else None)
+    # `web:<case>` is the web round of one case.
+    web, one = what.split(":")[0] == "web", what.removeprefix("web:")
+    names = GROUPS.get(one) or ([one] if one in CASES else None)
     if names is None:
-        raise SystemExit(f"speed-gate: a round is a case, {', '.join(GROUPS)}; 'game' waits for PRD-019")
-    web = what == "web"
+        raise SystemExit(f"speed-gate: a round is a case, web:<case>, {', '.join(GROUPS)}; 'game' waits for PRD-019")
     arms = {}
     for name in names:
         player = "server" if "server" in CASES[name][2] else "player"
-        ours = [] if name in MISSING else [("blood", "web" if web else player)]
-        arms[name] = [("unity", player), ("godot", player), *ours]
+        arms[name] = [("unity", player), ("godot", player), ("blood", "web" if web else player)]
     if build_first:
         for engine in ENGINES:
             build(engine, [(player, 1, name) for name, list_ in arms.items() for e, player in list_ if e == engine])
@@ -509,9 +509,6 @@ def three_engines():
         for web in (False, True):
             result = factor(name, web)
             factors.append("–" if result is None else f"{result[0]:.1f}×" + (f" (**not valid**: {result[2]})" if result[2] else ""))
-        if name in MISSING:
-            cells[2] = cells[3] = "–"
-            factors = [MISSING[name], MISSING[name]]
         out.append(f"| `{name}` | {key} | {' | '.join(cells)} | {' | '.join(factors)} |")
     return out
 
@@ -611,9 +608,6 @@ def main(argv):
     unknown = [n for n in names if n not in CASES]
     if not names or unknown:
         raise SystemExit(f"speed-gate: cases are {', '.join(CASES)}; unknown: {unknown}")
-    if engine == "blood":
-        for name in [n for n in names if n in MISSING]:
-            print(f"speed-gate: {name} is not in bench/cases, it {MISSING[name]}")
     todo = plan(engine, names, runs)
     print(f"speed-gate: {len(todo)} runs to measure", flush=True)
     if todo and "--no-build" not in argv:

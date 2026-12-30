@@ -51,7 +51,8 @@ struct World {
     generation:u64 = 0
 }
 fn world() -> std.web.Ref<World> {
-    if stateRoot(3)==0 {
+    let header=stateRoot(3)
+    if header==0 {
         let w = World {}
         w.scenes.push("DontDestroyOnLoad")
         w.scenes.push("Untitled")
@@ -59,16 +60,15 @@ fn world() -> std.web.Ref<World> {
         w.columns.push(Column {})
         w.columns.push(Column { stride:1 })
         let ref = std.web.Ref.new(move w)
-        let header=std.web.cells<u64>(2)
+        header=std.web.cells<u64>(1)
         std.web.store<u64>(header,ref.id())
-        std.web.store<u64>(header+8,0)
         setStateRoot(3,header)
         physicsRegister()
         AI.navRegister()
     }
-    std.web.Ref.from_id<World>(std.web.load<u64>(stateRoot(3)))
+    std.web.Ref.from_id<World>(std.web.load<u64>(header))
 }
-@inline fn idx(id:u64) -> u64 { id & 0xffffffff }
+@inline(always) fn idx(id:u64) -> u64 { id & 0xffffffff }
 fn valid(w:World,id:u64) -> bool { id!=0 && idx(id)<w.slots.len() && w.slots[idx(id)].id==id }
 fn checked(w:World,id:u64) -> u64 {
     if !valid(w,id) { std.web.stale() }

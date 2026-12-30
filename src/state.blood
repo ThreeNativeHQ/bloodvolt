@@ -6,7 +6,7 @@ namespace UnityEngine
 priv const STATE_WORD: u64 = 44
 priv const STATE_SLOTS: u64 = 32
 
-pub fn stateRoot(slot: u64) -> u64 {
+@inline(always) pub fn stateRoot(slot: u64) -> u64 {
     let table = std.web.spareWord(STATE_WORD)
     if table == 0 { 0 } else { std.web.load<u64>(table + slot * 8) }
 }

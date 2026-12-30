@@ -1,0 +1,105 @@
+# PRD-026 campaign, 2026-12-29
+
+These are CPU profiles on the shared Ryzen 9 5900X. No wall time or rival factor qualifies. The headless app builds the frame and discards GPU commands. Counts include the driver. They cannot establish GPU parity.
+
+## Repeating the profile
+
+Use the server build of `bench/cases` from `tools/speed-gate`, with Blood 304e45c1, release and `--symbols`. Clang rejected column 115402 on a generated mesh line. The local BLOOD_CC wrapper set oversized LLVM DILocation columns to zero for both arms. It changed no instructions in the IR.
+
+In a temporary copy of `drive.py`, keep setup and the mannequin load. Run 600 iterations of bench_step and frame with time in ms equal to frame index × 1000 / 60. Count the last 500. For boxes start immediately and stop at step 500. Use `perf record -e cycles:u -c 200000` for self samples and three separate `perf stat -e instructions:u,cycles:u` runs. Use `-D -1 --control=fifo:ctl,ack` and acknowledge enable and disable around that interval. Starting disabled with prctl alone produced zero samples. Check bench_value through the gate's same_work after each run.
+
+## Where cycles went
+
+First pass at load 17.85/15.25/12.65. Each row gives millions of retired instructions across the counted interval, rounded to one decimal. The particle case still failed at this point and has no row in this pass.
+
+| Case | Three counts (M) | Self samples | End state |
+|---|---|---|---|
+| Cubes | 21309.6, 21339.5, 21339.6 | Frame.mesh 9.47%, GpuCache.choose 7.91%, updateTransforms 7.29% | 10000 |
+| Characters | 2542.6, 2542.8, 2542.6 | drawRig 34.95%, Frame.collect 5.96%, copyWords 5.65% | 120 |
+| Transforms 1 | 2381.6, 2381.5, 2381.5 | list access 33.56%, Step 27.38%, setLocalPosition 10.66%, stateRoot 9.16% | 10000, depth 1, nonzero sum |
+| Transforms 8 | 2980.3, 2980.3, 2980.3 | Step 22.52%, list access 21.75%, resolvePosition 14.23% | 10000, depth 8, nonzero sum |
+| Boxes | 14656.4, 14652.2, 14656.4 | Box3D convex solve 7.74%, prepare 7.16%, push 6.21%, warm start 4.23% | 1000, top 9.52769 m |
+| Agents | 5303.0, 5303.4, 5303.0 | Detour processSample 28.02%, proximity grid 6.85% | 300, moving 297 |
+
+The coordinator assigned the ThreeBlood work to ub026. Keep Box3D's step, solver and contact work intact. No individual cost in our physics bindings led the box profile (physics_step 1.84%). The navigation owner controls Detour. No changes to either dependency.
+
+## Transform changes
+
+After fixing particle setup, remeasure the baseline and force inlining of stateRoot and Transform.setLocalPosition. This keeps generation and type checks. Loads were 19.79/18.08/14.39 for baseline and 21.42/18.32/14.43 for inlining. Every content check passed.
+
+| Case | Baseline (M) | Inline (M) | Median instruction change |
+|---|---|---|---|
+| Cubes | 21339.6, 21309.6, 21309.6 | 20788.3, 20818.3, 20798.3 | −2.4% |
+| Transforms 1 | 2381.6, 2381.6, 2381.6 | 2035.4, 2035.4, 2035.4 | −14.5% |
+| Transforms 8 | 2980.4, 2980.4, 2980.4 | 2628.5, 2628.5, 2628.5 | −11.8% |
+
+The cube median rose from 6.19 to 6.50 billion cycles under load. Retain the change on the repeated instruction decrease alone. The remaining list accessor accounted for 41.74% and 31.64% of transform samples. No handles were cached across structural changes.
+
+The next cube profile put 8.01% in the updateTransforms loop. Read the translation page once for the dirty list and clear QUEUED on the checked row while obtaining its draw matrix. No structural changes occur in the loop. At load 16.94/16.44/14.22, cubes retired 20303.4, 20303.4 and 20293.4 M instructions, a further 2.4% decrease. Cycles were 6.08, 6.10 and 6.39 billion. All three runs returned 10000 cubes. The loop still took 6.94% of samples. The same build returned 120 characters on each run (2511.5, 2512.0, 2512.2 M instructions).
+
+## Particles and navigation
+
+The initial round test failed because the gate omitted both arms. The first particle build returned zero. A debugger stopped at the unsupported Particles/Standard Unlit shader lookup before simulation. Use Unlit/Color like the PRD-014 scenes. The renderer writes instance RGB only. This is no parity gap: see below.
+
+One five-second prewarm via Simulate produced 99601 particles. The engine emits before removing expired particles. At capacity that rejects births before making room. Run the normal emission and simulation once per update, then emit the shortfall before drawing. This adds work, preserves the lifetime, rate, velocity, box, color and size curves, and yielded 100000 live particles on each of four successive native frames. Leave out any speed comparison until the rendering gaps close.
+
+The crowd uses the existing seeded case generator. The rival random generators differ. Check the 101 collider sources at build, sample the mesh for every endpoint and keep the existing tolerance on moving agents. No tolerance applies to population.
+
+At load 15.98/16.59/15.23 the particle profile used 15 warm frames and 30 counted frames because of its cost. Counts were 5984.106, 5984.106 and 5984.106 M. All finished at 100000. Self samples put particleDraw at 13.85%, pow_pos64_norm at 13.74%, particleStep at 10.89% and copyWords at 7.16%. The PRD-014 lane owns the draw and simulation code.
+
+After navigation round 2 (cc1b368), 300 of 300 were moving in the 500-frame profile. Counts were 5861.2, 5861.4 and 5860.9 M at load 10.26/14.59/14.62. Detour processSample accounted for 31.71%, queryItems 6.15% and sampleVelocityAdaptive 5.18%. Keep avoidance enabled.
+
+## Particle parity
+
+The Unity case gives its particles `new Material(Shader.Find("Particles/Standard Unlit"))` and sets no mode. The oracle case `test/speed/unity` measures that material: `_Mode` 0 (Opaque), queue 2000, and a particle with alpha 0.25 on black draws the full colour. So the gradient alpha has no effect in Unity. The Godot case blended (`TRANSPARENCY_ALPHA`), which is other work. It is opaque now, and the gate has no particle gap. `node test/speed.mjs round` was red on the Godot material, then green.
+
+## MSAA and shadow maps, 2026-12-29
+
+Chromium on the desktop NVIDIA card, `GPUDevice.createTexture`, cases 5, 6, 7, 8 and 9: each has a 1280×720 target with 4 samples. The stress scene has 2048² cascade maps. It also has a 2560² map: ThreeBlood keeps the static casters of a cascade with a border of an eighth on each side (`src/lights/csm.blood`), so the visible cascade stays 2048².
+
+## Physics
+
+The initial profile put physicsSync at 0.96% and physicsAbs at 0.80%. Two probes targeted the box extent calculation. The solver, tolerances and simulation step stayed fixed. Each run returned 1000 bodies and top height 9.5276899338 m.
+
+1. Replacing Mathf.Abs with std.f32.abs directly gave 14444.6, 14440.6, 14450.6 M against 14449.6, 14440.6, 14450.6 M. The ranges overlap almost completely. Reject. Loads 16.63/17.34/15.11 and 17.17/17.50/15.11.
+2. Inline physicsAbs, physicsRot and PhysicsShape.radiusOn together. On cc1b368 with the transform changes, baseline 14463.6, 14473.6, 14469.4 M at 10.26/14.59/14.62. Probe 14424.3, 14414.3, 14417.1 M at 18.41/17.09/15.35. Keep the 0.36% median instruction reduction. Convex solve alone still accounted for 8.99% in that baseline.
+
+## Script churn
+
+Build `bench/scripts` as a native cdylib using the runtime build layout and the same symbol flags. The original build failed on Motion.Idle and Motion.Running because the lowerer resolved UnityEngine.Motion. Name the local enum BenchMotion in both profile arms. Call setup(3), warm 200 ticks and count the next 400. Check all 10000 positions after tick 600. Each replacement starts at zero and moves up 0.016 m per tick, so the expected Y is (119 − slot % 120) × 0.016 within 1e-5, with X and Z zero. All profiles passed.
+
+Before the navigation merge the counts were 1802.7, 1801.6, 1802.2 M at load 20.73/17.86/14.16. The generated script callback took 21.85% of self samples, compact 16.52%, compactChildren 10.01% and groupOf 4.53%. Rebuild the reference on the merged tree for the comparison.
+
+| Design after cc1b368 | Load | Three counts (M) | Outcome |
+|---|---|---|---|
+| Original accessors | 10.86/13.67/14.29 | 1810.3, 1810.1, 1810.0 | Reference |
+| Transform changes alone | 16.54/16.73/15.26 | 1826.9, 1827.2, 1827.1 | Regression of 0.94%, groupOf at 6.29% |
+| Also reuse the first stateRoot read inside world() and scripts() | 11.29/13.66/14.28 | 1761.6, 1762.2, 1762.4 | Keep, 2.65% below the reference |
+
+The local variables live only for the accessor call. Keep creation, destruction, ordered compaction and lifetime checks in the measured workload.
+
+## Component access, 2026-12-29 (CPU lane)
+
+500 counted frames, `perf stat -e instructions:u,cycles:u`, three runs a build. Instructions repeat to 0.1 M. Step times are the p50 of `drive.py` on threads 0-5,12-17 with load 3 to 7, so they are not valid round numbers. Build the server app with `--release --symbols` and count with `perf stat -D -1 --control=fifo:...` around frames 100 to 600.
+
+Levers, each on top of the one above. Millions of instructions (and cycles):
+
+| Lever | transforms1 | transforms8 | cubes | characters |
+|---|---|---|---|---|
+| Start (d4e56a2) | 1954 (494) | 2610 (671) | 14327 (3950) | 1710 (690) |
+| `@inline(always)` on `std.web.spareWord` (ThreeBlood) | 1483 | 2135 | | |
+| Inline `at`, `len`, `setAt` and `after_` of a List field | 1158 (380) | 1818 (505) | | |
+| Read a `Vector3` position one axis at a time | 1158 (305) | 1774 (475) | 14106 | 1690 |
+| Transform page in its own word of the thread block | 957 (243) | 1570 (422) | 13860 (3688) | 1685 |
+| `markBranch` loops the last child; resolved parent read without a call | | 1382 (420) | | |
+
+Step p50: transforms1 0.207 ms to 0.098 ms, transforms8 0.273 ms to 0.155 ms.
+
+The 12-byte `Vector3` copy was the largest single cost after inlining: Blood writes it as 8 and 4 bytes and reads y and z back as one 8-byte load at another offset. The processor cannot forward that, and 23% of the samples sat on the next instruction. The count of instructions does not change, only the cycles: 374, 352, 359, 354, 362, 369 M against 319, 311, 298, 296, 301, 303 M.
+
+The drawn cases, open:
+
+- Cubes: `Frame.mesh` 16%, `GpuCache.choose` 14%, `f64.sin` (the case's own `Mathf.Sin`) 9%, `Frame.pass` 6%, `syncRows` 5%, `updateTransforms` and `dequeueMatrix` 10%. The work is one draw for each renderer. Only GPU instancing removes it, and this engine draws `enableInstancing` materials one by one.
+- Characters: `drawRig` (ThreeBlood) 49%, `Frame.collect` 7%. Inside `drawRig`: the palette and world stores, `product32` and the quaternion normalize. `acos`/`sin` of the slerp are rarely taken on this clip (under 2%).
+
+The Wasm build gets the same gain. `bench_step` in Node, p50 of 2000 steps, three pairs: transforms1 0.174, 0.177, 0.178 ms to 0.140, 0.140, 0.148 ms. transforms8 0.284, 0.286, 0.290 ms to 0.211, 0.214, 0.209 ms.

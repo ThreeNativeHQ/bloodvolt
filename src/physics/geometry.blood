@@ -14,15 +14,15 @@ fn physicsAdd(a:Vector3,b:Vector3) -> Vector3 { Vector3.op_Addition(a,b) }
 fn physicsSub(a:Vector3,b:Vector3) -> Vector3 { Vector3.op_Subtraction(a,b) }
 fn physicsMul(a:Vector3,k:f32) -> Vector3 { Vector3.op_Multiply(a,k) }
 fn physicsNeg(a:Vector3) -> Vector3 { Vector3.op_UnaryNegation(a) }
-fn physicsAbs(a:Vector3) -> Vector3 { Vector3.new(Mathf.Abs(a.x),Mathf.Abs(a.y),Mathf.Abs(a.z)) }
-fn physicsRot(q:Quaternion,v:Vector3) -> Vector3 { Quaternion.op_Multiply__Vector3(q,v) }
+@inline(always) fn physicsAbs(a:Vector3) -> Vector3 { Vector3.new(Mathf.Abs(a.x),Mathf.Abs(a.y),Mathf.Abs(a.z)) }
+@inline(always) fn physicsRot(q:Quaternion,v:Vector3) -> Vector3 { Quaternion.op_Multiply__Vector3(q,v) }
 fn physicsAxis(i:i32) -> Vector3 {
     if i==0 { Vector3.right() } else if i==1 { Vector3.up() } else { Vector3.forward() }
 }
 fn physicsCapsule(a:Vector3,b:Vector3,r:f32) -> PhysicsShape {
     PhysicsShape { c:physicsMul(physicsAdd(a,b),0.5f32), arm:physicsMul(physicsSub(a,b),0.5f32), r }
 }
-fn PhysicsShape.radiusOn(s:PhysicsShape,n:Vector3) -> f32 {
+@inline(always) fn PhysicsShape.radiusOn(s:PhysicsShape,n:Vector3) -> f32 {
     if s.box { Vector3.Dot(s.h,physicsAbs(physicsRot(Quaternion.Inverse(s.q),n))) }
     else { s.r+Mathf.Abs(Vector3.Dot(s.arm,n)) }
 }

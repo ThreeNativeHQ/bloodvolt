@@ -33,8 +33,9 @@ struct Scripts {
     calls:Vec<Invocation> = []
 }
 fn scripts() -> std.web.Ref<Scripts> {
-    if stateRoot(4)==0 { setStateRoot(4,std.web.Ref.new(Scripts {}).id()) }
-    std.web.Ref.from_id<Scripts>(stateRoot(4))
+    let id=stateRoot(4)
+    if id==0 { id=std.web.Ref.new(Scripts {}).id(); setStateRoot(4,id) }
+    std.web.Ref.from_id<Scripts>(id)
 }
 pub fn registerScript(kind:u64,flags:u64,phase:fn(u64,u64) -> (),notify:fn(Component,u64) -> (),dispatch:fn(Component,str) -> ()) {
     scripts().edit { s => s.groups.push(Group { kind,flags,phase,notify,dispatch }) }

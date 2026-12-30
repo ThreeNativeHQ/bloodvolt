@@ -221,7 +221,7 @@ static func particles(root: Node) -> Dictionary:
 	process.scale_curve = sizes
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	# Opaque as the material of the Unity case: a new Particles/Standard Unlit does not blend (test/speed/unity).
 	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	material.vertex_color_use_as_albedo = true
 	var quad := QuadMesh.new()

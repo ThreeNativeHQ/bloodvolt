@@ -1,6 +1,5 @@
 // The cases of rivals/unity/Assets/Runtime/Cases.cs and Stress.cs through the Unity API: the same counts, sizes
 // and work. tools/speed-gate builds it, and writes meshes.blood (the meshes of the stress scene) beside it.
-// Particles and agents are not here yet: see PRD-026.
 // Only the model load and the harness at the end of the file use names outside the Unity API.
 namespace game
 pub fn root() {}
@@ -17,6 +16,8 @@ const BOXES: i32 = 4
 const CUBES: i32 = 5
 const STRESS: i32 = 6
 const CHARACTERS: i32 = 7
+const PARTICLES: i32 = 8
+const AGENTS: i32 = 9
 
 pub fn RuntimeInitializeOnLoadMethod() {
     if HOST_CASE >= 0 { build(HOST_CASE, true) }
@@ -34,6 +35,8 @@ pub struct Bench {
     frame: i32 = 0
     items: Vec<Transform> = Vec.new()
     bodies: Vec<Rigidbody> = Vec.new()
+    emitter: ParticleSystem = null
+    agents: Vec<UnityEngine.AI.NavMeshAgent> = Vec.new()
     sum: Vector3 = Vector3.zero
     camera: Transform = null
     began: f64 = 0.0
@@ -48,6 +51,13 @@ pub struct Bench {
 
 fn Bench.Update(mut this: Bench) {
     if this.auto { this.Step() }
+    if this.kind == PARTICLES {
+        // Births run before expiry at the cap. Refill expired slots before drawing.
+        let p = this.emitter
+        p.Simulate(Time.deltaTime, false, false, false)
+        let missing = 100000 - p.particleCount()
+        if missing > 0 { p.Emit(missing) }
+    }
 }
 
 fn Bench.Step(mut this: Bench) {
@@ -69,6 +79,14 @@ fn Bench.Step(mut this: Bench) {
     if kind == BOXES { Physics.Simulate(0.02f32) }
     if kind == CUBES { moveCubes(this, this.frame.to_f32() / 60.0f32) }
     if kind == STRESS { pose(this, (Time.timeAsDouble - this.began).to_f32()) }
+    if kind == AGENTS {
+        for i: u64 in 0..this.agents.len() {
+            let agent = this.agents[i]
+            if !agent.pathPending && agent.remainingDistance < 1.0f32 {
+                let _ = agent.SetDestination(this.Point())
+            }
+        }
+    }
     this.frame += 1
 }
 
@@ -88,6 +106,15 @@ fn Bench.Value(this: Bench, index: u32) -> f64 {
         let top: f32 = 0.0
         for i: u64 in 0..this.bodies.len() { top = Mathf.Max(top, this.bodies[i].position.y) }
         return top.to_f64()
+    }
+    if kind == PARTICLES { return this.emitter.particleCount().to_f64() }
+    if kind == AGENTS {
+        if index == 0 { return this.agents.len().to_f64() }
+        let moving: i32 = 0
+        for agent in this.agents {
+            if agent.isOnNavMesh && agent.velocity.sqrMagnitude > 0.01f32 { moving += 1 }
+        }
+        return moving.to_f64()
     }
     if kind == CUBES || kind == CHARACTERS { return this.items.len().to_f64() }
     if kind == STRESS {
@@ -143,10 +170,103 @@ fn solid(name: str, mesh: Mesh, material: Material, cast: bool) -> GameObject {
     item
 }
 
+fn particles() -> ParticleSystem {
+    let _ = camera(Vector3.new(0, 10, -40), Vector3.new(0, 5, 0))
+    let p = GameObject.new("particles").AddComponent<ParticleSystem>()
+    p.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear)
+    p.randomSeed = 4242u32
+    let main = p.main
+    main.maxParticles = 100000
+    main.duration = 5.0f32
+    main.loop = true
+    main.startLifetime = 5.0f32
+    main.startSpeed = 1.0f32
+    main.startSize = 0.1f32
+    let emission = p.emission
+    emission.rateOverTime = 20000.0f32
+    let shape = p.shape
+    shape.enabled = true
+    shape.shapeType = ParticleSystemShapeType.Box
+    shape.scale = Vector3.new(20, 1, 20)
+    let velocity = p.velocityOverLifetime
+    velocity.enabled = true
+    velocity.x = 0.0f32
+    velocity.y = 2.0f32
+    velocity.z = 0.0f32
+    let color = p.colorOverLifetime
+    color.enabled = true
+    let gradient = UnityEngine.Gradient.new()
+    gradient.SetKeys([GradientColorKey.new(UnityEngine.Color.yellow(), 0.0), GradientColorKey.new(UnityEngine.Color.red(), 1.0)],
+        [GradientAlphaKey.new(1.0, 0.0), GradientAlphaKey.new(0.0, 1.0)])
+    color.color = gradient
+    let size = p.sizeOverLifetime
+    size.enabled = true
+    size.size = UnityEngine.ParticleSystem_MinMaxCurve.new__Single_AnimationCurve(1.0, UnityEngine.AnimationCurve.Linear(0.0, 1.0, 1.0, 0.0))
+    // The Unity case has a new Particles/Standard Unlit, which does not blend (test/speed/unity). This draws the same.
+    p.GetComponent<ParticleSystemRenderer>().sharedMaterial = Material.new(Shader.Find("Unlit/Color"))
+    // Prewarm one loop until MainModule.prewarm is available.
+    p.Simulate(5.0, false, true, true)
+    assert p.particleCount() > 0
+    p
+}
+
+fn Bench.Point(mut this: Bench) -> Vector3 {
+    let x = this.Next() * 96.0f32 - 48.0f32
+    let z = this.Next() * 96.0f32 - 48.0f32
+    let hit = UnityEngine.AI.NavMeshHit {}
+    assert UnityEngine.AI.NavMesh.SamplePosition(Vector3.new(x, 0, z), mut hit, 10.0f32, UnityEngine.AI.NavMesh.AllAreas)
+    hit.position
+}
+
+fn Bench.Agents(mut this: Bench) {
+    let _ = camera(Vector3.new(0, 80, -70), Vector3.zero)
+    let _ = sun(LightShadows.None)
+    let material = standard()
+    let cube = cubeMesh()
+    for i: i32 in 0..101 {
+        let box = solid("box", cube, material, true)
+        if i == 100 {
+            box.transform.position = Vector3.new(0, -0.5f32, 0)
+            box.transform.localScale = Vector3.new(100, 1, 100)
+        } else {
+            let x = ((i % 10).to_f32() - 4.5f32) * 9.0f32 + this.Next() * 4.0f32 - 2.0f32
+            let z = ((i / 10).to_f32() - 4.5f32) * 9.0f32 + this.Next() * 4.0f32 - 2.0f32
+            box.transform.position = Vector3.new(x, 1, z)
+            box.transform.localScale = Vector3.new(3, 2, 3)
+        }
+        let _ = box.AddComponent<BoxCollider>()
+    }
+    let bounds = Bounds.new(Vector3.zero, Vector3.new(100, 20, 100))
+    let sources: Vec<UnityEngine.AI.NavMeshBuildSource> = []
+    let markups: Vec<UnityEngine.AI.NavMeshBuildMarkup> = []
+    UnityEngine.AI.NavMeshBuilder.CollectSources(bounds, -1, UnityEngine.AI.NavMeshCollectGeometry.PhysicsColliders, 0, markups, mut sources)
+    assert sources.len() == 101
+    let data = UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(UnityEngine.AI.NavMesh.GetSettingsByID(0), sources, bounds, Vector3.zero, Quaternion.identity)
+    let instance = UnityEngine.AI.NavMesh.AddNavMeshData(data)
+    assert instance.valid
+    let template = GameObject.CreatePrimitive(PrimitiveType.Capsule)
+    let capsule = template.GetComponent<MeshFilter>().sharedMesh
+    Object.DestroyImmediate(template)
+    for i: i32 in 0..300 {
+        let body = GameObject.new("agent")
+        body.transform.position = this.Point()
+        let shape = solid("shape", capsule, material, true)
+        shape.transform.SetParent(body.transform, false)
+        shape.transform.localPosition = Vector3.new(0, 1, 0)
+        let agent = body.AddComponent<UnityEngine.AI.NavMeshAgent>()
+        assert agent.SetDestination(this.Point())
+        this.agents.push(agent)
+    }
+}
+
 fn build(kind: i32, auto: bool) {
+    QualitySettings.antiAliasing = 4
+    assert UnityEngine.Screen.currentBackbufferMSAASamples() == 4
     let driver = GameObject.new("Bench").AddComponent<Bench>()
     driver.kind = kind
     driver.auto = auto
+    if kind == PARTICLES { driver.emitter = particles() }
+    if kind == AGENTS { driver.Agents() }
     if kind == EMPTY { let _ = camera(Vector3.new(0, 10, -30), Vector3.zero) }
     // 10,000 transforms in chains of 1 or 8: each frame all get a new local position, then all world positions are read.
     if kind == TRANSFORMS1 || kind == TRANSFORMS8 {
@@ -307,9 +427,7 @@ fn stressScene(mut driver: Bench) {
     let ground = solid("ground", stressMesh(0), look(hex(0x5d6b3a), 0.95f32), false)
     ground.transform.localScale = Vector3.new(WORLD * 2.0f32, 1, WORLD * 2.0f32)
 
-    // Stress.cs draws trees and rocks with Graphics.RenderMeshInstanced and static batches the town. This engine
-    // has no RenderMeshInstanced, and its StaticBatchingUtility.Combine draws unlit (PRD-006), so each renderer
-    // draws on its own.
+    // Keep individual renderers until the instanced and static batches pass the stress picture check.
     let nature = GameObject.new("nature")
     let trunkMesh = stressMesh(1)
     let canopyMesh = stressMesh(2)
@@ -389,12 +507,12 @@ fn stressScene(mut driver: Bench) {
     RenderSettings.ambientLight = Color.new(ambient, ambient, ambient)
     QualitySettings.shadowDistance = 160
     QualitySettings.shadowCascades = 4
+    QualitySettings.shadowCascade4Split = Vector3.new(0.1, 0.3, 0.6)
     let light = sun(LightShadows.Soft)
     light.color = hex(0xfff2e0)
     light.intensity = 3.0f32 / Mathf.PI
     light.transform.rotation = Quaternion.LookRotation(-Vector3.new(-0.555f32, 0.742f32, 0.38f32))
-    // Stress.cs sets a 4096 atlas: 2048 for each of the four cascades. This engine gives each cascade the whole
-    // custom size, so the case keeps the default of 2048.
+    light.shadowCustomResolution = 4096
 
     driver.camera = camera(Vector3.zero, Vector3.forward)
     // Harness: the host gives the time of a picture only to the engine below the Unity API.

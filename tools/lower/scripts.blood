@@ -74,7 +74,7 @@ fn Table.listSource(d:Table,name: str, key: str, elem: str, offset: str) -> str 
     let edit = "std.web.Ref.from_id<Vec<$elem>>($addr).edit"
     let src = "@derive(Copy) pub struct $view { component: UnityEngine.Component }\n"
     src.push("pub fn $name.$key(instance: $name) -> $view { $view { component: instance.component } }\n")
-    src.push("pub fn $view.len(list: $view) -> u64 { $edit { v => v.len() } }\n")
+    src.push("@inline(always) pub fn $view.len(list: $view) -> u64 { $edit { v => v.len() } }\n")
     src.push("pub fn $view.Count(list:$view) -> i32 { list.len().to_i32() }\n")
     src.push("pub fn $view.Add(list:$view,item:$elem) { list.push(item) }\n")
     src.push("pub fn $view.Insert(list:$view,index:i32,item:$elem) { $edit { v => v.insert(index.to_u64(),item.clone()) catch { _ => assert false } } }\n")
@@ -90,8 +90,8 @@ fn Table.listSource(d:Table,name: str, key: str, elem: str, offset: str) -> str 
         src.push("pub fn $view.Remove(list:$view,item:$elem) -> bool { let i=list.IndexOf(item); if i<0 { return false }; list.RemoveAt(i); true }\n")
     }
     if (isNumber(elem) && !elem.starts_with("f")) || elem=="str" { src.push("pub fn $view.Sort(list:$view) { $edit { v => v.sort() } }\n") }
-    src.push("pub fn $view.at(list: $view, index: u64) -> $elem { $edit { v => v[index].clone() } }\n")
-    src.push("pub fn $view.setAt(list: $view, index: u64, value: $elem) { $edit { v => v[index] = value.clone() } }\n")
+    src.push("@inline(always) pub fn $view.at(list: $view, index: u64) -> $elem { $edit { v => v[index].clone() } }\n")
+    src.push("@inline(always) pub fn $view.setAt(list: $view, index: u64, value: $elem) { $edit { v => v[index] = value.clone() } }\n")
     src.push("pub fn $view.push(list: $view, value: $elem) { $edit { v => v.push(value.clone()) } }\n")
     // For a call that takes an array: a copy, and the copy back when the call writes to it.
     src.push("pub fn $view.toVec(list: $view) -> Vec<$elem> { $edit { v => v.clone() } }\n")
@@ -147,7 +147,7 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
         else { src.push("pub fn $name.$key(instance: $ty) -> $ft { $get }\n") }
         src.push("pub fn $name.set${capital(key)}(instance: $ty, value: $ft) { $set }\n")
         init.push("std.web.store<$ft>(UnityEngine.componentData(c) + $offset, move defaults.$key); ")
-        src.push("pub fn ${name}__after_$key() -> u64 { $offset + (std.mem.size_of<$ft>() + 7) / 8 * 8 }\n")
+        src.push("@inline(always) pub fn ${name}__after_$key() -> u64 { $offset + (std.mem.size_of<$ft>() + 7) / 8 * 8 }\n")
         offset = "${name}__after_$key()"
     }
     if local { src.push("@derive(Copy) struct ${name}__View { ptr:u64, delta:f32$extra }\n") }

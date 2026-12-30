@@ -25,7 +25,10 @@ priv const DRAW:u32=16
 priv const QUEUED:u32=32
 priv const INHERITED:u32=64
 
-@inline(always) fn translations() -> u64 { std.web.load<u64>(stateRoot(3)+8) }
+// The page has its own word of the thread block: every component access reads it, and the state table is two loads
+// further. ThreeBlood uses the words 55 to 63, src/state.blood the word 44.
+priv const PAGE_WORD:u64=45
+@inline(always) fn translations() -> u64 { std.web.spareWord(PAGE_WORD) }
 @inline(always) fn location(base:u64,id:u64) -> u64 { base+idx(id)*64 }
 @inline(always) fn checkedLink(id:u64,base:u64) -> u64 {
     if id==0 || base==0 || idx(id)>=std.web.load<u64>(base) { std.web.stale() }
@@ -56,7 +59,7 @@ fn newLink(id:u64,kind:u64,owner:u64) {
         for j:u64 in n*8..capacity*8 { std.web.store<u64>(page+j*8,0) }
         for j:u64 in 0..n*14 { std.web.store<u64>(page+capacity*64+j*8,std.web.load<u64>(base+n*64+j*8)) }
         std.web.store<u64>(page,capacity)
-        std.web.store<u64>(stateRoot(3)+8,page)
+        std.web.setSpareWord(PAGE_WORD,page)
         std.web.drop(base)
         base=page
     }
@@ -121,22 +124,28 @@ fn keepChildren(w:World,p:u64,from:u64) {
     }
     world().edit { w => Transform { id:w.slots[idx(w.slots[idx(id)].children[index.to_u64()])].parts[0] } }
 }
-fn markBranch(base:u64,at:u64) {
-    let flags=std.web.load<u32>(at+FLAGS)
-    let parent=link(at+PARENT)
-    flags=flags & (0xffffffffu32-INHERITED)
-    if parent!=0 && (std.web.load<u32>(location(base,parent)+FLAGS) & (BASIS|INHERITED))!=0 { flags=flags|INHERITED }
-    if (flags & (DRAW|QUEUED))==DRAW {
-        let id=std.web.load<u64>(at)
-        world().edit { w => w.dirty.push(id) }
-        flags=flags|QUEUED
-    }
-    std.web.store<u32>(at+FLAGS,flags|MOVED|STALE|CHANGED)
-    let child=link(at+CHILD)
-    while child!=0 {
+// Marks the object and all below it, parents before children. A loop takes the last child, so a chain needs no call.
+fn markBranch(base:u64,from:u64) {
+    let at=from
+    loop {
+        let flags=std.web.load<u32>(at+FLAGS)
+        let parent=link(at+PARENT)
+        flags=flags & (0xffffffffu32-INHERITED)
+        if parent!=0 && (std.web.load<u32>(location(base,parent)+FLAGS) & (BASIS|INHERITED))!=0 { flags=flags|INHERITED }
+        if (flags & (DRAW|QUEUED))==DRAW {
+            let id=std.web.load<u64>(at)
+            world().edit { w => w.dirty.push(id) }
+            flags=flags|QUEUED
+        }
+        std.web.store<u32>(at+FLAGS,flags|MOVED|STALE|CHANGED)
+        let child=link(at+CHILD)
+        if child==0 { return }
         let entry=location(base,child)
-        markBranch(base,entry)
-        child=link(entry+NEXT)
+        while link(entry+NEXT)!=0 {
+            markBranch(base,entry)
+            entry=location(base,link(entry+NEXT))
+        }
+        at=entry
     }
 }
 fn attachMesh(mut w:World,id:u64,mesh:three.Object3D) {
@@ -169,10 +178,11 @@ fn mark(id:u64) {
 }
 // A root with identity rotation and scale needs no basis refresh for drawing.
 // Leave STALE set for a later world matrix query.
-fn drawMatrix(t:Transform) -> three.Matrix4 {
-    let base=translations()
+fn dequeueMatrix(base:u64,t:Transform) -> three.Matrix4 {
     let at=addressOf(t,base)
-    if (std.web.load<u32>(at+FLAGS) & BASIS)==0 && link(at+PARENT)==0 {
+    let flags=std.web.load<u32>(at+FLAGS)
+    std.web.store<u32>(at+FLAGS,flags & (0xffffffffu32-QUEUED))
+    if (flags & BASIS)==0 && link(at+PARENT)==0 {
         let p=resolvePosition(base,at)
         let m=three.Matrix4.new()
         m.elements[12]=p.x.to_f64()
@@ -180,11 +190,7 @@ fn drawMatrix(t:Transform) -> three.Matrix4 {
         m.elements[14]= -p.z.to_f64()
         return m
     }
-    renderMatrix(t.packedWorld())
-}
-fn unqueue(id:u64) {
-    let at=location(translations(),id)+FLAGS
-    std.web.store<u32>(at,std.web.load<u32>(at) & (0xffffffffu32-QUEUED))
+    renderMatrix(std.web.load<PackedMatrix>(refresh(base,at)+48))
 }
 pub fn Transform.hasChanged(t:Transform) -> bool { (std.web.load<u32>(addressOf(t,translations())+FLAGS) & CHANGED)!=0 }
 pub fn Transform.setHasChanged(t:Transform,value:bool) {
@@ -192,8 +198,8 @@ pub fn Transform.setHasChanged(t:Transform,value:bool) {
     let flags=std.web.load<u32>(at)
     std.web.store<u32>(at,if value { flags|CHANGED } else { flags & (0xffffffffu32-CHANGED) })
 }
-@inline pub fn Transform.localPosition(t:Transform) -> Vector3 { std.web.load<Vector3>(addressOf(t,translations())+LOCAL) }
-@inline pub fn Transform.setLocalPosition(t:Transform,value:Vector3) {
+@inline pub fn Transform.localPosition(t:Transform) -> Vector3 { scalars(addressOf(t,translations())+LOCAL) }
+@inline(always) pub fn Transform.setLocalPosition(t:Transform,value:Vector3) {
     let base=translations()
     let at=addressOf(t,base)
     writePosition(base,at,value)
@@ -206,13 +212,15 @@ pub fn Transform.setHasChanged(t:Transform,value:bool) {
 }
 fn resolvePosition(base:u64,at:u64) -> Vector3 {
     let flags=std.web.load<u32>(at+FLAGS)
-    if (flags & MOVED)==0 { return std.web.load<Vector3>(at+GLOBAL) }
-    let p=std.web.load<Vector3>(at+LOCAL)
+    if (flags & MOVED)==0 { return scalars(at+GLOBAL) }
+    let p=scalars(at+LOCAL)
     let parent=link(at+PARENT)
     if parent!=0 {
         let above=location(base,parent)
         if (flags & INHERITED)!=0 { return matrixPosition(at) }
-        p=add(resolvePosition(base,above),p)
+        // The parent is often resolved already: read it without a call.
+        let q=if (std.web.load<u32>(above+FLAGS) & MOVED)==0 { scalars(above+GLOBAL) } else { resolvePosition(base,above) }
+        p=add(q,p)
     }
     std.web.store<Vector3>(at+GLOBAL,p)
     std.web.store<u32>(at+FLAGS,flags & 0xfffffffeu32)
@@ -222,9 +230,13 @@ fn matrixPosition(at:u64) -> Vector3 {
     let m=Transform { id:std.web.load<u64>(at) }.packedWorld()
     vec(m.e[12],m.e[13],m.e[14])
 }
+// One load for each axis. A 12-byte copy is read back as two halves of other widths, which stalls the processor.
+@inline(always) fn scalars(at:u64) -> Vector3 {
+    Vector3 { x:std.web.load<f32>(at),y:std.web.load<f32>(at+4),z:std.web.load<f32>(at+8) }
+}
 @inline(always) pub fn Transform.position(t:Transform) -> Vector3 {
     let base=translations()
     let at=addressOf(t,base)
-    if link(at+PARENT)==0 { return std.web.load<Vector3>(at+LOCAL) }
+    if link(at+PARENT)==0 { return scalars(at+LOCAL) }
     resolvePosition(base,at)
 }

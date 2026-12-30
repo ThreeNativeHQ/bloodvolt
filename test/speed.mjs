@@ -25,19 +25,33 @@ assert gate.factor('transforms1') == (3.0, True, ''), gate.factor('transforms1')
 assert gate.factor('transforms1', web=True) == (1.5, True, '')
 assert gate.factor('stress')[0] == 3.0
 times, passes, why = gate.factor('cubes')
-assert not passes and 'MSAA' in why, 'a case that draws less than the rivals passed'
-assert gate.factor('agents') is None, 'a case that this engine does not have has a factor'
+assert not passes and 'GPU' in why, 'a drawn case passed without GPU measurements'
+gate.rows = lambda name, player, engine: [
+    dict(r, gpu={'p50': 4.0} if engine == 'blood' else r['main']) for r in rows(name, player, engine)]
+assert not gate.factor('cubes')[1], 'a GPU regression passed'
+gate.rows = lambda *args: [dict(r, gpu=r['main']) for r in rows(*args)]
+assert gate.factor('cubes') == (3.0, True, '')
+assert gate.factor('characters', web=True) == (1.5, True, '')
+assert gate.factor('stress') == (3.0, True, '')
+assert gate.factor('agents') == (3.0, True, '')
+# The particle material of Unity does not blend: alpha 0.25 on black draws the full colour (test/speed/unity). So the
+# other two engines must not blend either, and nothing keeps the factor of this case from counting.
+from PIL import Image
+pixel = Image.open(gate.ROOT + '/test/golden/speed/particle.png').convert('RGB').getpixel((160, 90))
+assert all(abs(a - b) <= 2 for a, b in zip(pixel, (255, 128, 0))), ('Unity blends', pixel)
+assert 'TRANSPARENCY_ALPHA' not in open(gate.ROOT + '/rivals/godot/cases.gd').read(), 'Godot blends its particles'
+assert gate.factor('particles') == (3.0, True, ''), gate.factor('particles')
+assert set(gate.CASES) == set(gate.NUMBERS)
 
 nobody = {key: value for key, value in gate.BUILT.items() if key != 'crowd'}
 gate.same_work('godot', 'boxes', {'bodies': 1000, 'top': 9.41})
-for engine, name, built in (('godot', 'cubes', {'cubes': 9999}), ('godot', 'stress', {'trees': 4000}), ('blood', 'stress', nobody)):
+for engine, name, built in (('blood', 'particles', {'particles': 99999}), ('blood', 'agents', {'agents': 300, 'moving': 0}),
+                            ('godot', 'cubes', {'cubes': 9999}), ('godot', 'stress', {'trees': 4000}), ('blood', 'stress', nobody)):
     try:
         gate.same_work(engine, name, built)
     except SystemExit:
         continue
     sys.exit('other work passed: ' + name)
-assert 'characters' not in gate.MISSING and 'characters' in gate.NUMBERS, 'this engine has no characters case'
-# A round runs the three engines in turn, three times. This engine is left out of a case that it does not have.
 ran = []
 gate.build = lambda engine, todo: None
 gate.table = lambda: None
@@ -46,8 +60,14 @@ gate.one_run = lambda engine, player, run, name, now: ran.append((run, engine, p
 assert gate.rounds('transforms1', 3, True, True) == 0
 assert ran == [(run, engine, 'server', 'transforms1') for run in (1, 2, 3) for engine in ('unity', 'godot', 'blood')], ran
 ran.clear()
-assert gate.rounds('agents', 1, True, True) == 1, 'a round without this engine passed'
-assert [engine for _, engine, _, _ in ran] == ['unity', 'godot']
+assert gate.rounds('agents', 1, True, True) == 0
+assert ran == [(1, engine, 'server', 'agents') for engine in gate.ENGINES], ran
+ran.clear()
+assert gate.rounds('particles', 1, True, True) == 0
+assert ran == [(1, engine, 'player', 'particles') for engine in gate.ENGINES], ran
+ran.clear()
+assert gate.rounds('web:cubes', 1, True, True) == 0
+assert ran == [(1, 'unity', 'player', 'cubes'), (1, 'godot', 'player', 'cubes'), (1, 'blood', 'web', 'cubes')], ran
 print('speed-gate: the factor, the check of the work and the order of a round are right')
 `, gate], { stdio: 'inherit' })
 

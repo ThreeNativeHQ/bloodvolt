@@ -1,5 +1,10 @@
+#define _GNU_SOURCE
 #include "box3d/box3d.h"
 #include <math.h>
+#include <stdatomic.h>
+#ifndef __wasm__
+#include <sched.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 
@@ -53,21 +58,23 @@ static unsigned bucket(size_t size) {
         ++i;
     return i;
 }
+static atomic_flag pool = ATOMIC_FLAG_INIT; // the workers of a step allocate too
 static void *take(size_t size, int alignment) {
     unsigned i = bucket(size);
+    void *p = NULL;
     if (i < 16 && alignment == 32) {
-        if (bins[i]) {
-            void *p = bins[i];
-            bins[i] = *(void **)p;
-            return p;
-        }
+        while (atomic_flag_test_and_set_explicit(&pool, memory_order_acquire)) {}
         size_t bytes = 32u << i;
-        if (bytes <= reserved - used) {
+        if (bins[i]) {
+            p = bins[i];
+            bins[i] = *(void **)p;
+        } else if (bytes <= reserved - used) {
+            p = storage + used;
             used += bytes;
-            return storage + used - bytes;
         }
+        atomic_flag_clear_explicit(&pool, memory_order_release);
     }
-    return aligned_alloc(alignment, size);
+    return p ? p : aligned_alloc(alignment, size);
 }
 static void give(void *p, size_t size) {
     if ((uintptr_t)p - (uintptr_t)storage >= reserved) {
@@ -75,8 +82,24 @@ static void give(void *p, size_t size) {
         return;
     }
     unsigned i = bucket(size);
+    while (atomic_flag_test_and_set_explicit(&pool, memory_order_acquire)) {}
     *(void **)p = bins[i];
     bins[i] = p;
+    atomic_flag_clear_explicit(&pool, memory_order_release);
+}
+
+// Unity steps PhysX on its job workers, and Box3D gives the same result with each count. One worker for
+// each core that the process may use, at most 8. The browser build has no threads.
+static int workers(void) {
+#ifdef __wasm__
+    return 1;
+#else
+    cpu_set_t set;
+    if (sched_getaffinity(0, sizeof set, &set))
+        return 1;
+    int cores = CPU_COUNT(&set) / 2;
+    return cores < 1 ? 1 : cores > 8 ? 8 : cores;
+#endif
 }
 
 static b3WorldId world;
@@ -387,7 +410,7 @@ uint64_t physics_step(uint64_t bp, uint64_t n, uint64_t sp, uint64_t m, uint64_t
         ids = realloc(ids, n * sizeof(b3BodyId));
         b3WorldDef d = b3DefaultWorldDef();
         d.gravity = (b3Vec3){0}; // Unity integrates gravity once before the substeps.
-        d.workerCount = 1;
+        d.workerCount = workers();
         d.isotropicInertiaTolerance = 1;
         d.restitutionThreshold = threshold;
         d.restitutionIterations = 1;
