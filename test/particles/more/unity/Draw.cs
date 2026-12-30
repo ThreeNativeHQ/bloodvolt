@@ -79,6 +79,15 @@ public static class Draw {
         r.rotateWithStretchDirection=false; Bake();
         r.freeformStretching=false; r.rotateWithStretchDirection=true;
         o.Write("stretch",data.ToArray()); data.Clear();
+        r.lengthScale=1; r.velocityScale=0;
+        foreach(bool angled in new[]{true,false}) {
+            if(!angled) { cam.transform.position=Vector3.back*5; cam.transform.rotation=Quaternion.identity; }
+            foreach(var velocity in new[]{new Vector3(1,2,.5f),Vector3.right,new Vector3(1,1,0),new Vector3(3,4,0),new Vector3(1,0,1),new Vector3(1,2,3)}) {
+                p.Clear(); p.Emit(new ParticleSystem.EmitParams{position=Vector3.zero,velocity=velocity},1); Bake();
+            }
+        }
+        o.Write("stretchBasis",data.ToArray()); data.Clear();
+        cam.transform.position=new Vector3(1,2,-6); cam.transform.rotation=Quaternion.Euler(10,-15,25);
         r.renderMode=ParticleSystemRenderMode.Billboard;
         var streams=new List<ParticleSystemVertexStream>{ParticleSystemVertexStream.Position,ParticleSystemVertexStream.Normal,ParticleSystemVertexStream.UV};
         r.SetActiveVertexStreams(streams);
@@ -93,6 +102,22 @@ public static class Draw {
         data.Add(r.applyActiveColorSpace?1:0); data.Add(r.enableGPUInstancing?1:0); data.Add(r.supportsMeshInstancing?1:0);
         data.Add(r.sortingFudge); data.Add(r.maxParticleSize); data.Add(r.minParticleSize); data.Add(r.normalDirection); data.Add(r.shadowBias); data.Add((int)r.alignment); data.Add(r.allowRoll?1:0);
         o.Write("rendererValues",data.ToArray()); data.Clear();
+        cam.transform.position=Vector3.back*5; cam.transform.rotation=Quaternion.identity;
+        cam.orthographic=true; cam.orthographicSize=2; cam.clearFlags=CameraClearFlags.SolidColor; cam.backgroundColor=Color.black;
+        r.sharedMaterial=new Material(Shader.Find("Sprites/Default"));
+        r.SetActiveVertexStreams(new List<ParticleSystemVertexStream>{ParticleSystemVertexStream.Position,ParticleSystemVertexStream.Color,ParticleSystemVertexStream.UV});
+        p.Clear(); p.Emit(new ParticleSystem.EmitParams{startColor=new Color32(128,64,192,255)},1);
+        foreach(bool active in new[]{true,false}) {
+            r.applyActiveColorSpace=active; r.BakeMesh(mesh,cam,ParticleSystemBakeMeshOptions.Default);
+            foreach(var color in mesh.colors32){data.Add(color.r);data.Add(color.g);data.Add(color.b);data.Add(color.a);}
+            o.Picture(active?"activeSpace":"rawSpace",cam,1280,720);
+        }
+        o.Write("activeColor",data.ToArray()); data.Clear();
+        p.Clear(); p.Emit(new ParticleSystem.EmitParams{startColor=Color.red},1);
+        foreach(var mask in new[]{SpriteMaskInteraction.VisibleInsideMask,SpriteMaskInteraction.VisibleOutsideMask}) {
+            r.maskInteraction=mask;
+            o.Picture(mask==SpriteMaskInteraction.VisibleInsideMask?"insideMask":"outsideMask",cam,1280,720);
+        }
         Object.Destroy(p.gameObject);
 
         // Trails: how the texture lies on them, and ribbons between particles.
@@ -143,12 +168,45 @@ public static class Draw {
         }
         trail.ribbonCount=1; trail.attachRibbonsToTransform=true; p.transform.position=new Vector3(0,-1,0); p.Simulate(1f/32,false,false,false); Strip();
         o.Write("ribbons",data.ToArray()); data.Clear();
-        // A zigzag: Unity turns the width of a strip at a bend in a way this engine does not.
+        // A zigzag with alternating segment lengths.
         trail.attachRibbonsToTransform=false; p.transform.position=Vector3.zero; p.Clear();
         for(int i=0;i<6;i++) { p.Emit(new ParticleSystem.EmitParams{position=new Vector3(i*.5f-1,(i%2)*.5f+i*.1f,0),velocity=Vector3.zero},1); p.Simulate(1f/32,false,false,false); }
         Strip();
         o.Write("ribbonBend",data.ToArray()); data.Clear();
-        trail.attachRibbonsToTransform=true;
+        foreach(float size in new[]{.25f,.5f,1f}) {
+            main.startSize=size; p.Clear();
+            foreach(var point in new[]{Vector3.zero,Vector3.right,new Vector3(1.5f,.5f,0)}) {
+                p.Emit(new ParticleSystem.EmitParams{position=point},1);
+                p.Simulate(1f/32,false,false,false);
+            }
+            Strip();
+        }
+        o.Write("turns",data.ToArray()); data.Clear();
+        p.Clear(); trail.mode=ParticleSystemTrailMode.PerParticle;
+        main.startSize=.5f;
+        p.Emit(new ParticleSystem.EmitParams{velocity=new Vector3(8,4,0)},1);
+        force.enabled=true; force.y=-64; force.x=0;
+        for(int i=0;i<6;i++) p.Simulate(1f/64,false,false,false);
+        Strip(); force.enabled=false;
+        o.Write("trailBend",data.ToArray()); data.Clear();
+        trail.enabled=false;
+        var vmod=p.velocityOverLifetime; vmod.enabled=true;
+        var particles=new ParticleSystem.Particle[2];
+        foreach(float speed in new[]{.25f,.5f,1f,1.5f,2f,.125f,.375f,.625f,.75f,.875f,1.25f,3f}) {
+            p.Clear(); vmod.orbitalY=speed;
+            p.Emit(new ParticleSystem.EmitParams{position=Vector3.right},1);
+            p.Emit(new ParticleSystem.EmitParams{position=Vector3.up},1);
+            p.Simulate(1f/64,false,false,false); p.GetParticles(particles);
+            V(particles[0].position);V(particles[1].position);
+        }
+        o.Write("turnRates",data.ToArray()); data.Clear();
+        for(int i=0;i<=256;i++){
+            p.Clear(); vmod.orbitalY=i*0.3926990817f;
+            p.Emit(new ParticleSystem.EmitParams{position=Vector3.right},1);
+            p.Simulate(1f/64,false,false,false); p.GetParticles(particles);
+            data.Add(particles[0].position.x);data.Add(-particles[0].position.z);
+        }
+        o.Write("wave",data.ToArray()); data.Clear();
         Object.Destroy(p.gameObject); Object.Destroy(cam.gameObject);
         yield return null;
     }

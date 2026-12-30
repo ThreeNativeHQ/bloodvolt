@@ -1,6 +1,17 @@
 namespace UnityEngine
 
-@derive(Copy) struct ParticlePose { position:Vector3, rotation:Quaternion, size:Vector3 }
+@derive(Copy) struct ParticlePose { position:Vector3, rotation:Quaternion, size:Vector3, stretch:Option<ParticleStretch> = .None }
+@derive(Copy) struct ParticleStretch { x:Vector3, y:Vector3 }
+fn particleCorner(axes:ParticleStretch,v:Vector3) -> Vector3 {
+    Vector3.op_Addition(Vector3.op_Multiply(axes.x,v.x),Vector3.op_Multiply(axes.y,v.y))
+}
+// shortcut: approximate the desktop reciprocal square root with 12 fraction bits, revisit for other CPUs.
+fn particleInverseSpeed(square:f32) -> f32 {
+    let bucket=std.f32.from_bits(std.f32.to_bits(square)&0xfffff800u32)
+    let bits=std.f32.to_bits(1.0f32/std.f32.sqrt(bucket))
+    std.f32.from_bits((bits-1u32)&0xfffff800u32)*(8192.0f32/8191.0f32)
+}
+
 fn particlePose(d:ParticleData,q:ParticleSystem_Particle,eye:ParticleEye,matrix:Matrix4x4) -> ParticlePose {
     let pos=matrix.MultiplyPoint3x4(q.position)
     let size=particleSize3D(q,d.config)
@@ -16,10 +27,33 @@ fn particlePose(d:ParticleData,q:ParticleSystem_Particle,eye:ParticleEye,matrix:
     if d.mode==ParticleSystemRenderMode.Mesh && q.axisOfRotation.sqrMagnitude()>0.0f32 && !q.axisOfRotation.Equals(Vector3.forward()) { rot=Quaternion.AngleAxis(q.rotation,q.axisOfRotation) }
     if d.mode==ParticleSystemRenderMode.Stretch {
         let v=Vector3.op_Subtraction(velocity,Vector3.op_Multiply(eye.velocity,d.look.cameraVelocityScale))
-        size.y=size.y*d.lengthScale+v.magnitude()*d.velocityScale
-        if v.sqrMagnitude()>0.0f32 {
-            rot=Quaternion.FromToRotation(Vector3.up(),v)
-            pos=Vector3.op_Subtraction(pos,Vector3.op_Multiply(v.normalized(),size.y*0.5f32))
+        let forward=Quaternion.op_Multiply__Vector3(eye.rotation,Vector3.forward())
+        let ray=if eye.orthographic { forward } else { Vector3.op_Subtraction(pos,eye.position).normalized() }
+        let across=Vector3.Cross(v,ray).normalized()
+        if across.sqrMagnitude()>0.0f32 {
+            let square=v.sqrMagnitude()
+            let inverse=particleInverseSpeed(square)
+            let x=Vector3.op_Multiply(v,-(size.y*d.lengthScale*inverse+d.velocityScale))
+            let y=Vector3.op_Multiply(Vector3.ProjectOnPlane(across,forward).normalized(),size.x)
+            if d.look.freeformStretching {
+                // Stretch only the component along the projected velocity. The resulting quad can shear.
+                let along=Vector3.Cross(across,ray)
+                let scale=(size.y*(d.lengthScale-1.0f32)+d.velocityScale/inverse)*Vector3.Cross(v,ray).magnitude()/square
+                let major=Vector3.op_Subtraction(Vector3.op_Multiply(along,size.y),Vector3.op_Multiply(v,scale))
+                let minor=Vector3.op_Multiply(across,size.x)
+                let angle= -q.rotation*Mathf.Deg2Rad
+                if !d.look.rotateWithStretchDirection {
+                    let up=Quaternion.op_Multiply__Vector3(eye.rotation,Vector3.up())
+                    let right=Vector3.Cross(up,ray).normalized()
+                    angle+=Mathf.Atan2(Vector3.Dot(right,across),Vector3.Dot(right,along))
+                }
+                let c=Mathf.Cos(angle); let s=Mathf.Sin(angle)
+                x=Vector3.op_Addition(Vector3.op_Multiply(major,c),Vector3.op_Multiply(minor,s))
+                y=Vector3.op_Subtraction(Vector3.op_Multiply(minor,c),Vector3.op_Multiply(major,s))
+            } else { pos=Vector3.op_Addition(pos,Vector3.op_Multiply(x,0.5)) }
+            let axes=ParticleStretch { x,y }
+            pos=Vector3.op_Addition(pos,particleCorner(axes,d.pivot))
+            return ParticlePose { position:pos,rotation:rot,size,stretch:.Some(axes) }
         }
     }
     pos=Vector3.op_Addition(pos,Quaternion.op_Multiply__Vector3(rot,Vector3.Scale(d.pivot,size)))
@@ -76,11 +110,13 @@ pub fn ParticleSystemRenderer.BakeMesh__Mesh_Camera_ParticleSystemBakeMeshOption
             let pose=particlePose(d,q,eye,matrix)
             let base=points.len().to_i32()
             let color=particleColor(q,d.config)
+            if d.look.applyActiveColorSpace { color=Color32.op_Implicit(Color32.op_Implicit__Color32(color).linear()) }
             let tile=particleMirror(d.look,q,particleTile(d.config.textureSheetAnimation,d.sprites.view_of(),q))
             for j:u64 in 0..vertices.len() {
                 if d.mode!=ParticleSystemRenderMode.Mesh { normals.push(particleNormal(pose.rotation,vertices[j].x,vertices[j].y,d.look.normalDirection)) }
-                let v=Vector3.Scale(vertices[j],pose.size)
-                points.push(Vector3.op_Addition(pose.position,Quaternion.op_Multiply__Vector3(pose.rotation,v)))
+                let offset=if pose.stretch is .Some(axes) { particleCorner(axes,vertices[j]) }
+                    else { Quaternion.op_Multiply__Vector3(pose.rotation,Vector3.Scale(vertices[j],pose.size)) }
+                points.push(Vector3.op_Addition(pose.position,offset))
                 if j<tex.len() { uv.push(Vector2.new(tex[j].x*tile.x+tile.z,tex[j].y*tile.y+tile.w)) }
                 colors.push(color)
             }

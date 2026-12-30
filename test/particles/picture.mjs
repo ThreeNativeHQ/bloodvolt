@@ -13,7 +13,7 @@ try {
   console.log({load:loadavg()})
   const failures=[]
   await browser(join(root, 'dist'), async page => {
-    for (const [i,scene] of ['quads','trail','sheet','Stretch','HorizontalBillboard','VerticalBillboard','Mesh','twoMaterials','lamps','meshChoice','lampScale'].entries()) {
+    for (const [i,scene] of ['quads','trail','sheet','Stretch','HorizontalBillboard','VerticalBillboard','Mesh','twoMaterials','lamps','meshChoice','lampScale','more/activeSpace','more/rawSpace','more/insideMask','more/outsideMask'].entries()) {
       if(process.argv.length>2 && !process.argv.slice(2).includes(scene)) continue
       if (i) {
         await page.evaluate(i=>sessionStorage.scene=i,i)
@@ -23,13 +23,24 @@ try {
         env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: String(i), STRESS_FRAMES: '3', STRESS_OUT: png } })
       assert.equal(run.status, 0, run.stderr)
       await ready(page)
+      // Transparent sprites also use a full-screen compositing pass. Count the indexed quads separately.
+      if(i>=11) await page.evaluate(()=>{
+        const draw=GPURenderPassEncoder.prototype.drawIndexed
+        GPURenderPassEncoder.prototype.drawIndexed=function(...args){
+          if(args[0]===6) window.stats.quads++
+          return draw.apply(this,args)
+        }
+      })
       const frames=[]
       for (const time of [0,16,32]) frames.push(await page.evaluate(async time=>{
         window.stats.draws=0
+        window.stats.quads=0
         await window.tick(time)
-        return window.stats.draws
+        return [window.stats.draws,window.stats.quads]
       },time))
-      if(frames.at(-1)!==((scene==='twoMaterials'||scene==='meshChoice')?2:1)) failures.push({scene,draws:frames})
+      // scenes/main.blood sets maskInteraction on the same red quad. With no SpriteMask, only Outside draws it.
+      const draws=scene==='more/insideMask'?0:(scene==='twoMaterials'||scene==='meshChoice')?2:1
+      if(frames.at(-1)[i>=11?1:0]!==draws) failures.push({scene,draws:frames})
       const web = (await page.locator('canvas').screenshot()).toString('base64')
       const reference=readFileSync('test/golden/particles/'+scene+'.png').toString('base64')
       for(const [name,image] of [['browser',web],['Linux',readFileSync(png).toString('base64')]]){

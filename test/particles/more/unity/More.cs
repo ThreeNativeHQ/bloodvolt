@@ -14,6 +14,21 @@ public static class More {
         return p;
     }
     public static IEnumerator Run(Oracle o) {
+        var capabilities=new List<int>();
+        for(int i=0;i<8;i++) {
+            var check=Make("Procedural");
+            var noise=check.noise; noise.enabled=i==1;
+            var collision=check.collision; collision.enabled=i==2;
+            var tracksModule=check.trails; tracksModule.enabled=i==3;
+            var velocityModule=check.velocityOverLifetime; velocityModule.enabled=i==4;
+            var forceModule=check.forceOverLifetime; forceModule.enabled=i==5;
+            var trigger=check.trigger; trigger.enabled=i==6;
+            var external=check.externalForces; external.enabled=i==7;
+            check.Simulate(1f/64,false,false,false);
+            capabilities.Add(check.proceduralSimulationSupported?1:0);
+            Object.Destroy(check.gameObject);
+        }
+        o.Write("procedural",capabilities.ToArray());
         var p=Make("Fields");
         var a=new ParticleSystem.Particle[10000];
         var data=new List<float>();
@@ -52,6 +67,23 @@ public static class More {
         Field(); field.rotationSpeed=2; field.rotationAttraction=1; Path(new Vector3(1,0,0),new Vector3(0,0,0),1);
         Field(); field.rotationSpeed=2; field.rotationAttraction=.5f; Path(new Vector3(1,.5f,.25f),new Vector3(1,2,3),1);
         o.Write("fieldSpin",data.ToArray()); data.Clear();
+        foreach(var randomness in new[]{Vector2.zero,Vector2.right,Vector2.up,Vector2.one,new Vector2(.5f,.25f)}) {
+            Field(); field.rotationSpeed=2; field.rotationAttraction=1; field.rotationRandomness=randomness;
+            double sy=0,sz=0,yy=0,zz=0;
+            for(uint seed=42;seed<82;seed++){
+                p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear); p.randomSeed=seed;
+                p.Emit(new ParticleSystem.EmitParams{position=Vector3.right},10000);
+                p.Simulate(1f/64,false,false,false);
+                int n=p.GetParticles(a);
+                for(int i=0;i<n;i++){
+                    var v=a[i].velocity;sy+=v.y;sz+=v.z;yy+=(double)v.y*v.y;zz+=(double)v.z*v.z;
+                }
+            }
+            data.Add((float)(sy/400000));data.Add((float)(sz/400000));
+            data.Add((float)(yy/400000));data.Add((float)(zz/400000));
+        }
+        o.Write("vortex",data.ToArray()); data.Clear();
+        p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear); p.randomSeed=42;
         var volume=new Texture3D(2,2,2,TextureFormat.RGBAFloat,false);
         volume.wrapMode=TextureWrapMode.Clamp;
         var voxels=new Color[8];
@@ -114,6 +146,7 @@ public static class More {
         whole.remainingLifetime=3; whole.rotation=30; whole.angularVelocity=45; whole.startColor=new Color32(10,20,30,40); whole.randomSeed=99;
         var ep=new ParticleSystem.EmitParams();
         ep.particle=whole;
+        V(ep.particle.position); data.Add(ep.particle.remainingLifetime);
         p.Clear(); p.Emit(ep,2);
         int count=p.GetParticles(a);
         data.Add(count);
@@ -131,6 +164,18 @@ public static class More {
         for(int i=0;i<4;i++) p.Simulate(1f/64,false,false,false);
         var trails=p.GetTrails();
         data.Add(trails.capacity);
+        foreach(int capacity in new[]{1,63,64,65,100,128,129,1000}) {
+            var probe=Make("Reserve"); var settings=probe.main; settings.maxParticles=capacity;
+            var tracks=probe.trails; tracks.enabled=true; tracks.minVertexDistance=0;
+            probe.Emit(capacity);
+            for(int i=0;i<3;i++) {
+                probe.Simulate(1f/64,false,false,false);
+                data.Add(probe.GetTrails().capacity);
+            }
+            Object.Destroy(probe.gameObject);
+        }
+        var reserve=new ParticleSystem.Trails();
+        foreach(int size in new[]{10,100,32}) { reserve.capacity=size; data.Add(reserve.capacity); }
         o.Write("trailCapacity",data.ToArray()); data.Clear();
         trail.enabled=false;
 

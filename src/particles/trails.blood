@@ -163,6 +163,13 @@ fn particleTie(mut d:ParticleData) {
 
 pub struct ParticleSystem_Trails {
     priv segments:Vec<ParticleSegment> = []
+    priv slots:i32=0
+}
+pub fn ParticleSystem_Trails.capacity(t:ParticleSystem_Trails) -> i32 { t.slots }
+pub fn ParticleSystem_Trails.setCapacity(mut t:ParticleSystem_Trails,value:i32) {
+    if value<0 { return }
+    t.segments.reserve((value.to_u64()+3)/4)
+    t.slots=value
 }
 pub fn ParticleSystem_Trails.new() -> ParticleSystem_Trails { ParticleSystem_Trails {} }
 pub fn ParticleSystem.GetTrails(p:ParticleSystem) -> ParticleSystem_Trails {
@@ -172,7 +179,12 @@ pub fn ParticleSystem.GetTrails(p:ParticleSystem) -> ParticleSystem_Trails {
 }
 pub fn ParticleSystem.GetTrails__Trails(p:ParticleSystem,mut trailData:ParticleSystem_Trails) {
     trailData.segments.clear()
-    p.data().edit { d => for s in d.segments { trailData.segments.push(s) } }
+    p.data().edit { d =>
+        // Four slots per particle, in blocks of 32 particles with at least two blocks.
+        let capacity=std.num.max(2u64,(d.peak+31)/32)*128
+        if capacity>trailData.slots.to_u64() { trailData.setCapacity(capacity.to_i32()) }
+        for s in d.segments { trailData.segments.push(s) }
+    }
 }
 pub fn ParticleSystem.SetParticlesAndTrails(p:ParticleSystem,particles:[ParticleSystem_Particle],trailData:ParticleSystem_Trails,size:i32= -1,offset:i32=0) {
     p.SetParticles(particles,size,offset)
@@ -210,6 +222,16 @@ pub fn ParticleSystem.SetPlaybackState(p:ParticleSystem,playbackState:ParticleSy
     }
 }
 
+// Neighboring segments share their directions when they are shorter than two widths.
+// Work in strip order: the next pair starts with the direction left by the last blend.
+fn particleJoin(incoming:Vector3,outgoing:Vector3) -> Vector3 {
+    let dot=Vector3.Dot(incoming,outgoing)
+    if dot<= -0.99999f32 { return incoming }
+    let miter=Vector3.op_Multiply(Vector3.op_Addition(incoming,outgoing),1.0f32/(1.0f32+dot))
+    if dot>0.99f32 { return Vector3.Lerp(incoming,miter,(1.0f32-dot)*100.0f32).normalized() }
+    miter
+}
+
 pub fn ParticleSystemRenderer.BakeTrailsMesh(r:ParticleSystemRenderer,mesh:Mesh,options:ParticleSystemBakeMeshOptions=ParticleSystemBakeMeshOptions.Default) {
     r.BakeTrailsMesh__Mesh_Camera_ParticleSystemBakeMeshOptions(mesh,Camera.main(),options)
 }
@@ -234,14 +256,29 @@ pub fn ParticleSystemRenderer.BakeTrailsMesh__Mesh_Camera_ParticleSystemBakeMesh
             let total=0.0f32
             for j:u64 in begin+1..end { total+=Vector3.Distance(matrix.MultiplyPoint3x4(strips.points[j-1].end),matrix.MultiplyPoint3x4(strips.points[j].end)) }
             let along=0.0f32
+            let carry=Vector3 {}
+            let previous=Vector3 {}
             for j:u64 in begin..end {
                 let s=strips.points[j]
-                let v=Vector3.op_Subtraction(s.end,s.start)
                 let width=s.width*d.config.trailWidth.Evaluate(s.age/s.life)
-                // Unity starts a ribbon on the other side of the path than a trail.
-                let half=if d.config.trail.mode==ParticleSystemTrailMode.Ribbon { -0.5f32 } else { 0.5f32 }
-                let side=Vector3.op_Multiply(Vector3.Cross(eye,matrix.MultiplyVector(v)).normalized(),width*half)
                 let pos=matrix.MultiplyPoint3x4(s.end)
+                if j==begin {
+                    let dir=if style.mode==ParticleSystemTrailMode.Ribbon {
+                        Vector3.op_Subtraction(strips.points[j+1].end,s.end)
+                    } else { Vector3.op_Subtraction(s.start,s.end) }
+                    carry=Vector3.Cross(eye,matrix.MultiplyVector(dir)).normalized()
+                }
+                let normal=carry
+                if j+2<end {
+                    let next=matrix.MultiplyVector(Vector3.op_Subtraction(strips.points[j+2].end,strips.points[j+1].end))
+                    let other=Vector3.Cross(eye,next).normalized()
+                    let blend=if width>0.0f32 { Mathf.Clamp(1.0f32-next.magnitude()/(2.0f32*width),0.0,0.5) } else { 0.0f32 }
+                    normal=Vector3.Lerp(carry,other,blend).normalized()
+                    carry=Vector3.Lerp(other,carry,blend).normalized()
+                }
+                let join=if j==begin || j+1==end { normal } else { particleJoin(previous,normal) }
+                previous=normal
+                let side=Vector3.op_Multiply(join,-0.5f32*width)
                 if j>begin { along+=Vector3.Distance(matrix.MultiplyPoint3x4(strips.points[j-1].end),pos) }
                 let k=points.len().to_i32()
                 points.push(Vector3.op_Subtraction(pos,side))

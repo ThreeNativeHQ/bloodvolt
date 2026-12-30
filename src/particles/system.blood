@@ -1,6 +1,10 @@
 namespace UnityEngine
 @derive(Copy) pub struct ParticleSystem { id:u64=0 }
 @derive(Copy) pub struct ParticleSystemRenderer { id:u64=0 }
+// Unattached components compare equal to null. AddComponent creates the live handle.
+pub fn ParticleSystem.new() -> ParticleSystem { ParticleSystem {} }
+pub fn ParticleSystemRenderer.new() -> ParticleSystemRenderer { ParticleSystemRenderer {} }
+pub fn ParticleSystemForceField.new() -> ParticleSystemForceField { ParticleSystemForceField {} }
 @derive(Copy) pub struct ParticleSystem_Particle {
     axisOfRotation:Vector3=Vector3 {}
     meshIndex:i32=0
@@ -33,6 +37,7 @@ namespace UnityEngine
     priv pos:Option<Vector3> = .None
     priv vel:Option<Vector3> = .None
     priv size:Option<f32> = .None
+    priv remaining:f32=0.0
     priv lifetime:Option<f32> = .None
     priv spin:Option<f32> = .None
     priv omega:Option<f32> = .None
@@ -67,6 +72,8 @@ struct ParticleData {
     custom:[Vec<Vector4>;2]=[[],[]]
     customEnabled:bool=false
     nextTrail:u64=0
+    peak:u64=0
+    procedural:bool=true
     segments:Vec<ParticleSegment> = []
     trailMaterial:Material=Material {}
     config:ParticleConfig=ParticleConfig {}
@@ -204,6 +211,7 @@ pub fn ParticleSystem.SetParticles(p:ParticleSystem,particles:[ParticleSystem_Pa
             if (size>=0 && i>=size.to_u64()) || j>d.live.len() || j.to_i32()>=d.config.mainMaxParticles { break }
             if j==d.live.len() { d.live.push(particles[i]) } else { d.live[j]=particles[i] }
         }
+        d.peak=std.num.max(d.peak,d.live.len())
         d.dirty=true
     }
 }
@@ -422,6 +430,7 @@ fn particleBirth(mut d:ParticleData,e:ParticleSystem_EmitParams,count:i32) {
         if c.subEnabled { particleEvent(mut d,ParticleSystemSubEmitterType.Birth,q) }
         d.dirty=true
     }
+    d.peak=std.num.max(d.peak,d.live.len())
 }
 pub fn ParticleSystem.Emit(p:ParticleSystem,count:i32) { p.Emit__EmitParams_Int32(ParticleSystem_EmitParams {},count) }
 pub fn ParticleSystem.Emit__EmitParams_Int32(p:ParticleSystem,emitParams:ParticleSystem_EmitParams,count:i32) {
@@ -443,13 +452,35 @@ fn particleColor(q:ParticleSystem_Particle,c:ParticleConfig) -> Color32 {
 pub fn ParticleSystem_Particle.GetCurrentSize(q:ParticleSystem_Particle,system:ParticleSystem) -> f32 { system.data().edit { d => particleSize(q,d.config) } }
 pub fn ParticleSystem_Particle.GetCurrentColor(q:ParticleSystem_Particle,system:ParticleSystem) -> Color32 { system.data().edit { d => particleColor(q,d.config) } }
 pub fn ParticleSystem_Particle.totalVelocity(q:ParticleSystem_Particle) -> Vector3 { Vector3.op_Addition(q.velocity,q.animatedVelocity) }
-// The single-step arm angles in the Unity probe fall on a 2^-26 turn grid.
-// Quantize each increment before rotation so that phase rounding accumulates equally.
-fn particleOrbitDegrees(radians:f32) -> f32 {
-    Mathf.Round(radians*(33554432.0f32/Mathf.PI))*(180.0f32/33554432.0f32)
+// Odd polynomial fitted to the oracle's quarter-turn sweep. The grouping matters:
+// one float step in the cosine accumulates over the 300-frame orbit.
+@inline fn particleQuarterSin(turn:f32) -> f32 {
+    let x=turn*turn
+    let low=6.283185f32-x*41.34166f32
+    let high=81.60207f32+x*(-76.57611f32+x*39.706474f32)
+    turn*(low+x*x*high)
 }
+fn particleOrbitPair(x:f32,y:f32,radians:f32) -> Vector2 {
+    let turns=radians*(0.5f32/Mathf.PI)
+    let phase=turns-Mathf.Round(turns)
+    // Form the complement first. Its precision sets the observed 2^-26 turn grid.
+    let complement=0.25f32-Mathf.Abs(phase)
+    let cos=particleQuarterSin(complement)
+    let sin=particleQuarterSin(0.25f32-Mathf.Abs(complement))
+    if phase<0.0f32 { sin= -sin }
+    Vector2.new(x*cos-y*sin,x*sin+y*cos)
+}
+fn particleOrbit(arm:Vector3,omega:Vector3,dt:f32) -> Vector3 {
+    let v=arm
+    if omega.z!=0.0f32 { let xy=particleOrbitPair(v.x,v.y,omega.z*dt); v.x=xy.x; v.y=xy.y }
+    if omega.x!=0.0f32 { let yz=particleOrbitPair(v.y,v.z,omega.x*dt); v.y=yz.x; v.z=yz.y }
+    if omega.y!=0.0f32 { let zx=particleOrbitPair(v.z,v.x,omega.y*dt); v.z=zx.x; v.x=zx.y }
+    v
+}
+pub fn ParticleSystem.proceduralSimulationSupported(p:ParticleSystem) -> bool { p.data().edit { d => d.procedural } }
 fn particleStep(mut d:ParticleData,delta:f32) {
     let c=d.config
+    if c.noise.enabled || c.collisionEnabled || c.trails || c.triggerEnabled || c.externalEnabled { d.procedural=false }
     let stepTime=delta*c.mainSimulationSpeed
     let distanceStart=0u64
     let distanceEnd=0u64
@@ -593,8 +624,7 @@ fn particleStep(mut d:ParticleData,delta:f32) {
             if dt>0.0f32 && (omega.sqrMagnitude()>0.0f32 || radial!=0.0f32) {
                 let origin=Vector3.new(c.velocityOrbitalOffsetX.Evaluate(t,r),c.velocityOrbitalOffsetY.Evaluate(t,r),c.velocityOrbitalOffsetZ.Evaluate(t,r))
                 let arm=Vector3.op_Subtraction(q.position,origin)
-                let rotation=Quaternion.Euler(particleOrbitDegrees(omega.x*dt),particleOrbitDegrees(omega.y*dt),particleOrbitDegrees(omega.z*dt))
-                let rotated=Matrix4x4.Rotate(rotation).MultiplyVector(arm)
+                let rotated=particleOrbit(arm,omega,dt)
                 let angular=Vector3.op_Multiply(Vector3.op_Subtraction(rotated,arm),1.0f32/dt)
                 q.animatedVelocity=Vector3.op_Addition(q.animatedVelocity,Vector3.op_Addition(angular,Vector3.op_Multiply(rotated.normalized(),radial)))
             }
@@ -672,10 +702,19 @@ pub fn ParticleSystem_EmitParams.ResetAngularVelocity(mut e:ParticleSystem_EmitP
 pub fn ParticleSystem_EmitParams.angularVelocity(e:ParticleSystem_EmitParams) -> f32 { if e.omega is .Some(v) { v } else { 0.0f32 } }
 // A whole particle as the override of every value. Unity starts its life again.
 pub fn ParticleSystem_EmitParams.setParticle(mut e:ParticleSystem_EmitParams,value:ParticleSystem_Particle) {
+    e.remaining=value.remainingLifetime
     e.pos=.Some(value.position); e.vel=.Some(value.velocity); e.size=.Some(value.startSize); e.dimensions=value.dimensions
     e.lifetime=.Some(value.startLifetime); e.tint=.Some(value.startColor); e.spin=.Some(value.rotation); e.tilt=.Some(value.tilt)
     e.omega=.Some(value.angularVelocity); e.spinXY=.Some(value.spinXY); e.seed=.Some(value.randomSeed)
     e.axisOfRotation=value.axisOfRotation; e.meshIndex=value.meshIndex
+}
+pub fn ParticleSystem_EmitParams.particle(e:ParticleSystem_EmitParams) -> ParticleSystem_Particle {
+    let q=ParticleSystem_Particle { position:e.position(),velocity:e.velocity(),startSize:e.startSize(),dimensions:e.dimensions,
+        startLifetime:e.startLifetime(),remainingLifetime:e.remaining,startColor:e.startColor(),randomSeed:e.randomSeed(),
+        axisOfRotation:e.axisOfRotation,meshIndex:std.num.max(0i32,e.meshIndex) }
+    q.setRotation3D(e.rotation3D())
+    q.setAngularVelocity3D(e.angularVelocity3D())
+    q
 }
 pub fn ParticleSystem_EmitParams.setRandomSeed(mut e:ParticleSystem_EmitParams,value:u32) { e.seed=.Some(value) }
 pub fn ParticleSystem_EmitParams.ResetRandomSeed(mut e:ParticleSystem_EmitParams) { e.seed=.None }

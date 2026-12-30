@@ -235,3 +235,128 @@ fn fly(g:Rig) {
     drop(g)
     done(o)
 }
+@export("stretch") pub fn stretch() -> u64 {
+    let o=Out.new(128)
+    let g=rig()
+    let r=g.r
+    r.renderMode=ParticleSystemRenderMode.Stretch
+    r.lengthScale=2.0
+    r.velocityScale=0.25
+    single(g.p,1.0,v3(0.5,0.5,0.0))
+    for free in [false,true] {
+        r.freeformStretching=free
+        for rotate in [true,false] {
+            r.rotateWithStretchDirection=rotate
+            bake(mut o,r,g.mesh,g.cam)
+        }
+    }
+    drop(g)
+    done(o)
+}
+@export("turnRates") pub fn turnRates() -> u64 {
+    let o=Out.new(72)
+    let p=quiet("Turn")
+    let v=p.velocityOverLifetime
+    v.enabled=true
+    let a=[UnityEngine.ParticleSystem_Particle {};2]
+    for speed in [0.25f32,0.5,1.0,1.5,2.0,0.125,0.375,0.625,0.75,0.875,1.25,3.0] {
+        p.Clear()
+        v.orbitalY=speed
+        p.Emit(params(Vector3.right,Vector3.zero),1)
+        p.Emit(params(Vector3.up,Vector3.zero),1)
+        p.Simulate(0.015625,false,false,false)
+        let _=p.GetParticles(mut a)
+        vector(mut o,a[0].position)
+        vector(mut o,a[1].position)
+    }
+    UnityEngine.Object.DestroyImmediate(p.gameObject)
+    done(o)
+}
+@export("turns") pub fn turns() -> u64 {
+    let o=Out.new(128)
+    let g=tails()
+    let trail=g.p.trails
+    trail.mode=ParticleSystemTrailMode.Ribbon
+    let main=g.p.main
+    for size in [0.25f32,0.5,1.0] {
+        main.startSize=size
+        g.p.Clear()
+        for point in [Vector3.zero,Vector3.right,v3(1.5,0.5,0.0)] {
+            g.p.Emit(params(point,Vector3.zero),1)
+            g.p.Simulate(0.03125,false,false,false)
+        }
+        strip(mut o,g)
+    }
+    drop(g)
+    done(o)
+}
+@export("trailBend") pub fn trailBend() -> u64 {
+    let o=Out.new(128)
+    let g=tails()
+    g.p.Emit(params(Vector3.zero,v3(8.0,4.0,0.0)),1)
+    let force=g.p.forceOverLifetime
+    force.enabled=true
+    force.space=ParticleSystemSimulationSpace.Local
+    force.y= -64.0f32
+    for i:i32 in 0..6 { g.p.Simulate(0.015625,false,false,false) }
+    strip(mut o,g)
+    drop(g)
+    done(o)
+}
+@export("wave") pub fn wave() -> u64 {
+    let o=Out.new(514)
+    let p=quiet("Sweep")
+    let v=p.velocityOverLifetime
+    v.enabled=true
+    for i:i32 in 0..257 {
+        p.Clear()
+        v.orbitalY=i.to_f32()*0.3926990817f32
+        p.Emit(params(Vector3.right,Vector3.zero),1)
+        p.Simulate(0.015625,false,false,false)
+        let q=one(p)
+        put(mut o,q.position.x)
+        put(mut o,-q.position.z)
+    }
+    UnityEngine.Object.DestroyImmediate(p.gameObject)
+    done(o)
+}
+@export("stretchBasis") pub fn stretchBasis() -> u64 {
+    let o=Out.new(256)
+    let g=rig()
+    let r=g.r
+    r.renderMode=ParticleSystemRenderMode.Stretch
+    r.lengthScale=1.0
+    r.velocityScale=0.0
+    for angled in [true,false] {
+        if !angled {
+            g.cam.transform.position=v3(0.0,0.0,-5.0)
+            g.cam.transform.rotation=Quaternion.identity
+        }
+        for v in [v3(1.0,2.0,0.5),Vector3.right,v3(1.0,1.0,0.0),v3(3.0,4.0,0.0),v3(1.0,0.0,1.0),v3(1.0,2.0,3.0)] {
+            g.p.Clear()
+            g.p.Emit(params(Vector3.zero,v),1)
+            bake(mut o,r,g.mesh,g.cam)
+        }
+    }
+    drop(g)
+    done(o)
+}
+@export("activeColor") pub fn activeColor() -> u64 {
+    let o=Out.new(32)
+    let g=rig()
+    let r=g.r
+    r.SetActiveVertexStreams([UnityEngine.ParticleSystemVertexStream.Position,UnityEngine.ParticleSystemVertexStream.Color,UnityEngine.ParticleSystemVertexStream.UV])
+    let ep=UnityEngine.ParticleSystem_EmitParams.new()
+    ep.startColor=UnityEngine.Color32.new(128,64,192,255)
+    g.p.Emit(ep,1)
+    for active in [true,false] {
+        r.applyActiveColorSpace=active
+        r.BakeMesh(g.mesh,g.cam,ParticleSystemBakeMeshOptions.Default)
+        for c in g.mesh.colors32() {
+            put(mut o,c.r.to_f32()); put(mut o,c.g.to_f32())
+            put(mut o,c.b.to_f32()); put(mut o,c.a.to_f32())
+        }
+    }
+    drop(g)
+    done(o)
+}

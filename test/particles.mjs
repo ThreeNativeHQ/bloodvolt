@@ -114,12 +114,10 @@ try {
     compare("speed axes",motion.slice(0,3600),golden.speedAxes)
     compare("space and shape",motion.slice(3600,3685),golden.spaceAndShape)
     compare("drag",motion.slice(3685,3925),golden.dragSteps)
-    // The changing-axis position gate runs separately in orbit-axes.mjs.
     const axes=motion.slice(3925,4825)
     const increments=path=>path.map((v,i)=>i<3?v:v-path[i-3])
     compare("axis changes per step",increments(axes),increments(golden.orbitAxes))
-    const misses=golden.orbitAxes.filter((v,i)=>Math.abs(v-axes[i])>1e-6+Math.abs(v)*1e-5)
-    console.log("Changing-axis positions outside the gate",misses.length)
+    compare("changing-axis positions",axes,golden.orbitAxes)
     compare("sprite tiles",motion.slice(4825),golden.spriteTiles)
     assert.deepEqual(failures,[])
 } finally { rmSync(dir,{recursive:true,force:true}) }

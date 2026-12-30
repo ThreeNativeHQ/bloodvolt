@@ -27,6 +27,16 @@ pub fn RuntimeInitializeOnLoadMethod() {
     material.color=UnityEngine.Color.red()
     r.sharedMaterial=material
     let scene=(three.time()/1000.0).to_i32()
+    if scene>=11 {
+        r.applyActiveColorSpace=scene==11
+        if scene==13 { r.maskInteraction=UnityEngine.SpriteMaskInteraction.VisibleInsideMask }
+        if scene==14 { r.maskInteraction=UnityEngine.SpriteMaskInteraction.VisibleOutsideMask }
+        r.sharedMaterial=UnityEngine.Material.new(UnityEngine.Shader.Find("Sprites/Default"))
+        let ep=UnityEngine.ParticleSystem_EmitParams.new()
+        ep.startColor=if scene<13 { UnityEngine.Color32.new(128,64,192,255) } else { UnityEngine.Color32.new(255,0,0,255) }
+        p.Emit(ep,1)
+        return
+    }
     if scene==9 {
         r.renderMode=ParticleSystemRenderMode.Mesh
         let one=UnityEngine.Mesh.new()

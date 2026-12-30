@@ -22,10 +22,10 @@ Unity has a CPU particle system with 20 modules.
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 014` — 555/601 checked. The inventory exits 1 with 46 open. The open members and their reasons are under Round 3.
-- [ ] AC-2 [local] With constant values and no random part, positions, sizes, colors and counts equal Unity for 300 frames for each module. — proof: `node test/particles.mjs` — The combined velocity, force, spin, size and color case passes 300 frames. Plane bounce passes 60 steps. The masked world collision matches the position, velocity, lifetime, contact, and messages on both objects. The 300-frame axes, velocity limit, by-speed, force and velocity multipliers, and directional field cases pass. Both original 300-frame orbit runs pass. Changing axes during a third run still drifts. Other module combinations remain open.
+- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 014` — 583/601 checked. The inventory exits 1 with 18 open. The open members and their reasons are under Round 5.
+- [ ] AC-2 [local] With constant values and no random part, positions, sizes, colors and counts equal Unity for 300 frames for each module. — proof: `node test/particles.mjs` — The combined velocity, force, spin, size and color case passes 300 frames. Plane bounce passes 60 steps. The masked world collision matches the position, velocity, lifetime, contact, and messages on both objects. The 300-frame axes, velocity limit, by-speed, force and velocity multipliers, and directional field cases pass. Both original 300-frame orbit runs pass. The third run changes axes at steps 100 and 200. All 900 components pass with a maximum error of 2.09e-7. Other module combinations remain open.
 - [x] AC-3 [local] With random values, count, mean and spread over 10,000 particles are within 2% of Unity. — proof: `node test/particles.mjs` — Passed on CachyOS. Both counts 10,000. Size mean 2.007605 vs 2.000920, SD 0.579280 vs 0.576041. Box X RMS 1.147937 vs 1.149574. Sphere, hemisphere, circle and cone also pass for count, mean radius, RMS radius and mean absolute forward speed on the desktop. Round 3: the six solid shapes compare 100,000 particles (ten seeds of 10,000) on both sides at 2%. The largest deviation is 0.60% (cone volume).
-- [ ] AC-4 [local] 100,000 particles with 5 modules take at most the CPU frame time of the Unity release player. — proof: `node test/particles-speed.mjs` — waits for a quiet PC.
+- [ ] AC-4 [local] 100,000 particles with 5 modules take at most the CPU frame time of the Unity release player. — proof: `node test/particles-speed.mjs` — desktop speed runs disabled by NIGHT (exit 75).
 
 ## Round 2
 
@@ -50,38 +50,46 @@ Unity has a CPU particle system with 20 modules.
 - A two-texel mesh mask checks point and bilinear color, alpha, UV channels and clipping. At the midpoint the bilinear start color is (128, 126, 0, 158). This small probe does not establish filtering for arbitrary texture formats. An explicit primary yellow separates trail tint from Unity's linear conversion of Color.yellow. The baked strip has 38 vertices, 22 with size-scaled lifetime and 34 after the source dies with dieWithParticles disabled.
 - Four overlapping particles with regular light selection at ratio 0.5 and changed range and intensity multipliers matched the Unity wall in both players. The separate scene with three particles and a cap of two also passed.
 
-### Round 3
+### Rounds 3 and 4
 
-`node test/particles/more.mjs` compares the new cases with Unity. They cover the noise field, force field drag, rotation and vector fields, body pushes, limit space, random force, emit overrides, shape sources and directions, the moving place over mesh edges, lifecycle, scaling, renderer view rules, ribbons and trail texture modes. Random cases compare ten seeds on both sides within 2%, with a floor of .01 for means near zero. All other values use the roadmap limit, 1e-6 plus 1e-5 relative. Five comparisons miss it and print `OPEN`.
+`node test/particles/more.mjs` compares the new cases with Unity. They cover the noise field, force field drag, rotation and vector fields, body pushes, limit space, random force, emit overrides, shape sources and directions, the moving place over mesh edges, lifecycle, scaling, renderer view rules, ribbons and trail texture modes. Random cases compare ten seeds on both sides within 2%, with a floor of .01 for means near zero. All other values use the roadmap limit, 1e-6 plus 1e-5 relative. Five comparisons missed it at the end of round 4. All five now pass.
 
-Open members, 46:
+Other known differences from round 3
 
-- `NoiseModule.quality`, `octaveCount`, `octaveMultiplier`, `octaveScale`, `scrollSpeed`, `scrollSpeedMultiplier`, `sizeAmount`: about 7% of the values miss the roadmap limit, the worst by 1.15e-4. The noise coordinate is between 100 and 300, where one float step is 1.5e-5 or more. The curl slope multiplies that step. No float order tried so far gives Unity's last bits.
-- Allocate calls (3), the pre-mapped buffer calls (2), `Trails.capacity`: Unity shows no reserved size or timing.
-- `new` (3) and `proceduralSimulationSupported`: no visible effect to compare.
-- `CollisionModule.mode`, `gravitySource`: both select 2D physics, which this engine does not have.
-- `CollisionModule.maxCollisionShapes`, `quality`, `voxelSize`: they set the cost of Unity's cache. No result differs in a small scene.
-- `EmitParams.particle`: the setter passes its test. Unity documents no getter, and the inventory needs one.
-- Orbit members (11): closed with numbers in round 2. The changing-axis run still has 67 of 900 components outside the gate.
-- `TrailModule.generateLightingData`, `shadowBias`, `splitSubEmitterRibbons`: need lit trails, shadows or sub emitter ribbons.
-- `ForceField.rotationRandomness`: a random axis per particle from an unknown generator.
-- `ParticleSystemRenderer`: `shadowBias`, `maskInteraction`, `sortingFudge` need shadows, sprite masks or cross renderer sorting. `applyActiveColorSpace`, `enableGPUInstancing`, `supportsMeshInstancing` change no pixel here. `freeformStretching`, `rotateWithStretchDirection` are not derived. `cameraVelocityScale` is written but untested, because a headless run gives no camera velocity.
-
-Known differences:
-
-- At a bend of a trail or a ribbon, Unity turns and widens the vertex pair by a rule that is not derived. This engine sets the pair across the segment, with the same width. Straight trails and ribbons match vertex for vertex. The zigzag case `ribbonBend` prints `OPEN`.
 - A culled system restarts when a camera sees it. Unity batch mode renders no camera, so only the stop is compared.
 - A body falls asleep sooner here than in Unity. The push test sets `sleepThreshold` to 0.
 - A static collider behind a body that the particles ignore is missed for that step.
 
+## Round 5
+
+- Noise. At seed 42 the first X offset is 0.0857711. Adding 100 to the seed before adding position changed the sampled cell fraction. On step 2 at X = 0.51503265 the old low-quality Z velocity was −1.15202, Unity gave −1.15191. Add the shift to the sum of position, scroll and seed in f32. Also keep the unshifted X for the first High potential. All 1,044 values pass (77 misses before).
+- Strip baking. Sweeping length and width isolated a blend between adjacent directions. The fraction is 1 minus the next segment length divided by twice the width, clamped to [0, 0.5]. Carry the second blended direction forward. The miter widens the strip, except for shallow turns where the dot product exceeds .99. The original zigzag improved from 24 misses to 0/61, the accelerated trail from 24 to 0/71 and three different widths from 26 to 0/93. The live player still draws separate instanced quads for trail segments.
+- Orbit. A unit arm rotating around Y by .5/64 radians gave a cosine two f32 steps below the rounded mathematical value. A 257-point quarter-turn sweep and 12 speeds calibrate a ninth-degree sine in turns. Forming the complement first also accounts for the phase grid. The position check now runs inside the main test as well as the separate probe. All three 300-frame paths pass, including the changing-axis case (67 misses before).
+- Emission and trails. The Editor accepts reading EmitParams.particle. Its remaining lifetime is 3 before emission and 7 after emission. GetTrails capacity follows the peak population in blocks of 32 with four slots per particle and a minimum of two blocks. The 10,000-particle system still reports 40,064 slots after clearing. Eight fresh systems check proceduralSimulationSupported after simulation.
+- Stretch. The 84-value comparison toggles freeform stretching and rotation at a nonzero particle angle. Both the bake and the player use the two measured axes, which can shear. A second sweep with six velocities and two cameras misses 8/252 components by at most 1.23e-4. Using camera-space speed instead made it 14/252 and 1.82e-4. Kept the first result. The desktop reciprocal square root has limited precision and changes at bucket boundaries.
+
+- Force field rotation. Independent random rotations around local X followed by Z match the means and mean squares of the Y and Z velocities for five settings. With both components set to one the predicted mean squares are .5595 and .3194. Unity gives .5581 and .3209. The first ten seeds gave a Z mean of .01097 for a symmetric distribution, so both populations use 40 seeds of 10,000.
+- Color. With a color vertex stream, RGB (128,64,192) bakes as (55,13,134) in the active linear space and as (128,64,192) when conversion is disabled. All 32 color bytes pass.
+- The detached ParticleSystem, ParticleSystemRenderer and ParticleSystemForceField constructors compare equal to null in Unity. All three return zero handles here.
+- Pictures. All 15 scenes pass on Debian Intel in the browser and Linux. Pixel agreement ranges from 99.671875% to 100%. The four new scenes match 100%. In a scene without any SpriteMask, VisibleInsideMask hides the particle and VisibleOutsideMask draws it. The player still lacks mask volumes. Color conversion off produces RGB (188,137,225) instead of (128,64,192). The four transparent scenes count indexed quads separately from compositing.
+
+### Remaining members
+
+- Storage. After emitting 10,000 particles, Unity Profiler reports growth of 120,192 bytes for axis, 40,064 for mesh index and 160,256 for custom data. Repeating each call adds zero. Blood keeps the first two in the live buffer and uses Vec reserve for custom data. Matching the memory deltas remains unverified. The two static pre-mapped buffer calls control a pool owned by the Unity host. ThreeBlood provides no equivalent pool.
+- Collision. Mode and gravitySource need 2D physics. The small collision scene showed no difference for maxCollisionShapes, quality or voxelSize, and the voxel cache is absent.
+- Trails. generateLightingData and shadowBias need lit trail normals and shadows. splitSubEmitterRibbons needs grouping by parent emission.
+- Renderer. shadowBias needs rendered shadows and sortingFudge needs cross-renderer sorting. enableGPUInstancing and supportsMeshInstancing need comparable mesh draw evidence. The camera in a headless bake gives no velocity to verify cameraVelocityScale.
+
 ## Decisions
+
+- Round 5 retains the roadmap tolerance on all finite component comparisons. The remaining stretch sweep prints OPEN. No calibration uses a per-case answer table.
 
 - The 320×180 Unity reference blurred the borders when enlarged, giving 98.83% agreement for quads. At native 1280×720, `node test/particles/picture.mjs` on Debian Intel graphics passed in Chromium and the Linux player. Both matched 100% for the three quads and 99.953125% for the trail within eight levels. The browser recorded one draw per system.
 - A combined motion probe exposed doubled total velocity. The speed modifier scales distance traveled without changing the reported velocity.
 
 - Unity 6000.7.0f1 produced the numeric and picture fixtures. The CPU test also checks playback and emit overrides, trigger kills, birth and death bursts, custom data, world-space motion, mesh bounds and trail snapshot counts. The field case sets gravity to zero to isolate directional force. The reset case sets Y and Z sizes explicitly.
 - Orbit uses the radial direction after rotating the particle. The displacement and position tests pass at 60 and 64 Hz. Maximum absolute errors were 4.77e-7 and 6.56e-7. Each component must pass 1e-6 absolute plus 1e-5 relative.
-- AC-1 excludes unverified calls even where the signatures compile. Noise without remapping, randomized light distribution, mesh surface sampling, ribbon trails and remaining module settings need further Unity effect tests. The CPU loop uses a dense particle buffer and scalar updates. Eight-wide SIMD is open.
+- AC-1 excludes unverified calls even where the signatures compile. The CPU loop uses a dense particle buffer and scalar updates. Eight-wide SIMD is open.
 
 - Unity does not specify the particle RNG sequence. Test the distribution with seed 42. Use the same timestep for deterministic comparisons.
 - Nested types follow the roadmap. For example, `p.Emit(e,1)` takes `ParticleSystem_EmitParams`, while the inventory names only `EmitParams`. A Blood mutable slice covers both Unity particle buffer types.
@@ -101,11 +109,11 @@ Known differences:
 **Status:** IN PROGRESS
 **Implementation:** Main, emission, shape and the over-lifetime modules.
 
-- [ ] Constant values equal Unity — covers AC-2, AC-4.
+- [ ] Constant values equal Unity — three 300-frame orbit cases pass. Full module coverage and AC-4 remain open.
 
 #### Phase 2: Renderer and the rest
 
 **Status:** IN PROGRESS
 **Implementation:** Trails, sub emitters, collisions, renderer.
 
-- [ ] The work list is complete — covers AC-1, AC-3.
+- [ ] The work list is complete — AC-3 passes. AC-1 still has the gaps listed in Round 5.

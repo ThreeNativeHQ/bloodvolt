@@ -8,6 +8,10 @@ namespace UnityEngine
     flip:Vector3=Vector3 {}
     allowRoll:bool=true
     cameraVelocityScale:f32=0.0
+    maskInteraction:i32=0
+    applyActiveColorSpace:bool=true
+    freeformStretching:bool=false
+    rotateWithStretchDirection:bool=true
     normalDirection:f32=1.0
 }
 pub fn ParticleSystemRenderer.minParticleSize(r:ParticleSystemRenderer) -> f32 { r.system().data().edit { d => d.look.minParticleSize } }
@@ -84,3 +88,11 @@ fn particleMirror(look:ParticleLook,q:ParticleSystem_Particle,tile:Vector4) -> V
     if particleFlips(look.flip.y,q.randomSeed,0x2545f491u32) { t.w+=t.y; t.y= -t.y }
     t
 }
+pub fn ParticleSystemRenderer.freeformStretching(r:ParticleSystemRenderer) -> bool { r.system().data().edit { d => d.look.freeformStretching } }
+pub fn ParticleSystemRenderer.setFreeformStretching(r:ParticleSystemRenderer,value:bool) { r.system().data().edit { d => d.look.freeformStretching=value; d.dirty=true } }
+pub fn ParticleSystemRenderer.rotateWithStretchDirection(r:ParticleSystemRenderer) -> bool { r.system().data().edit { d => d.look.rotateWithStretchDirection } }
+pub fn ParticleSystemRenderer.setRotateWithStretchDirection(r:ParticleSystemRenderer,value:bool) { r.system().data().edit { d => d.look.rotateWithStretchDirection=value; d.dirty=true } }
+pub fn ParticleSystemRenderer.maskInteraction(r:ParticleSystemRenderer) -> i32 { r.system().data().edit { d => d.look.maskInteraction } }
+pub fn ParticleSystemRenderer.setMaskInteraction(r:ParticleSystemRenderer,value:i32) { r.system().data().edit { d => d.look.maskInteraction=value; d.dirty=true } }
+pub fn ParticleSystemRenderer.applyActiveColorSpace(r:ParticleSystemRenderer) -> bool { r.system().data().edit { d => d.look.applyActiveColorSpace } }
+pub fn ParticleSystemRenderer.setApplyActiveColorSpace(r:ParticleSystemRenderer,value:bool) { r.system().data().edit { d => d.look.applyActiveColorSpace=value; d.dirty=true } }

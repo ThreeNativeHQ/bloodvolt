@@ -8,12 +8,12 @@ import {join} from 'node:path'
 
 const golden=JSON.parse(readFileSync('test/golden/particles/more/values.json'))
 // Populations of two different random generators agree only in their statistics.
-const statistics={directions:.02,thickness:.02,randomForce:.02,flip:.02}
+const statistics={vortex:.02,directions:.02,thickness:.02,randomForce:.02,flip:.02}
 // The limit of the roadmap for every other value.
 const exact=v=>1e-6+Math.abs(v)*1e-5
 // Comparisons that miss it, reported and not hidden. The PRD gives the reason for each. One that starts to
 // pass fails the run, so the list stays true.
-const open=['noiseQuality','noiseOctaves','noiseScroll','noiseSize','ribbonBend']
+const open=['stretchBasis']
 
 const dir=mkdtempSync(join(tmpdir(),'ua014-more-')), failures=[]
 try {

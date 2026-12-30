@@ -137,6 +137,8 @@ fn fieldSystem() -> ParticleSystem {
     whole.randomSeed=99u32
     let ep=UnityEngine.ParticleSystem_EmitParams.new()
     ep.particle=whole
+    vector(mut o,ep.particle.position)
+    put(mut o,ep.particle.remainingLifetime)
     p.Emit(ep,2)
     let a=[UnityEngine.ParticleSystem_Particle {};2]
     put(mut o,p.GetParticles(mut a).to_f32())
@@ -261,5 +263,88 @@ fn fieldSystem() -> ParticleSystem {
     over.radialMultiplier=3.0
     path(mut o,p,v3(1.0,2.0,0.0),Vector3.zero,1.0)
     UnityEngine.Object.DestroyImmediate(p.gameObject)
+    done(o)
+}
+@export("trailCapacity") pub fn trailCapacity() -> u64 {
+    let o=Out.new(32)
+    for count in [10000i32,1,63,64,65,100,128,129,1000] {
+        let p=quiet("Reserve")
+        let main=p.main
+        main.maxParticles=count
+        if count==10000 { p.Emit(count); p.Clear() }
+        let tracks=p.trails
+        tracks.enabled=true
+        tracks.minVertexDistance=0.0
+        p.Emit(if count==10000 { 3 } else { count })
+        for i:i32 in 0..3 {
+            p.Simulate(0.015625,false,false,false)
+            if count!=10000 || i==0 { put(mut o,p.GetTrails().capacity.to_f32()) }
+        }
+        UnityEngine.Object.DestroyImmediate(p.gameObject)
+    }
+    let reserve=UnityEngine.ParticleSystem_Trails.new()
+    for size in [10i32,100,32] {
+        reserve.capacity=size
+        put(mut o,reserve.capacity.to_f32())
+    }
+    done(o)
+}
+@export("procedural") pub fn procedural() -> u64 {
+    let o=Out.new(8)
+    for i:i32 in 0..8 {
+        let p=quiet("Procedural")
+        let noise=p.noise
+        noise.enabled=i==1
+        let collision=p.collision
+        collision.enabled=i==2
+        let trails=p.trails
+        trails.enabled=i==3
+        let velocity=p.velocityOverLifetime
+        velocity.enabled=i==4
+        let force=p.forceOverLifetime
+        force.enabled=i==5
+        let trigger=p.trigger
+        trigger.enabled=i==6
+        let external=p.externalForces
+        external.enabled=i==7
+        p.Simulate(0.015625,false,false,false)
+        flag(mut o,p.proceduralSimulationSupported)
+        UnityEngine.Object.DestroyImmediate(p.gameObject)
+    }
+    done(o)
+}
+@export("vortex") pub fn vortex() -> u64 {
+    let o=Out.new(20)
+    let p=fieldSystem()
+    let field=ParticleSystemForceField {}
+    let a=[UnityEngine.ParticleSystem_Particle {} for i:i32 in 0..10000]
+    for randomness in [Vector2.zero,Vector2.right,Vector2.up,Vector2.one,Vector2.new(0.5,0.25)] {
+        let f=newField(mut field)
+        f.rotationRandomness=randomness
+        f.rotationSpeed=2.0f32
+        f.rotationAttraction=1.0f32
+        let sy=0.0f64; let sz=0.0f64; let yy=0.0f64; let zz=0.0f64
+        for seed:u32 in 42u32..82u32 {
+            p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+            p.randomSeed=seed
+            p.Emit(params(Vector3.right,Vector3.zero),10000)
+            p.Simulate(0.015625,false,false,false)
+            let n=p.GetParticles(mut a)
+            for i:u64 in 0..n.to_u64() {
+                let y=a[i].velocity.y.to_f64(); let z=a[i].velocity.z.to_f64()
+                sy+=y; sz+=z; yy+=y*y; zz+=z*z
+            }
+        }
+        for value in [sy,sz,yy,zz] { put(mut o,(value/400000.0).to_f32()) }
+    }
+    UnityEngine.Object.DestroyImmediate(field.gameObject)
+    UnityEngine.Object.DestroyImmediate(p.gameObject)
+    done(o)
+}
+@export("detached") pub fn detached() -> u64 {
+    let o=Out.new(3)
+    flag(mut o,UnityEngine.ParticleSystem.new().id==0)
+    flag(mut o,UnityEngine.ParticleSystemRenderer.new().id==0)
+    flag(mut o,UnityEngine.ParticleSystemForceField.new().id==0)
     done(o)
 }

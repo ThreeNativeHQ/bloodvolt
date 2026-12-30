@@ -71,8 +71,10 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
     let cameraPosition=view.position
     for i:u64 in 0..componentCount(74) {
         let part=componentAt(74,i)
-        let active=part.gameObject().activeInHierarchy()
+        let enabled=part.gameObject().activeInHierarchy()
         ParticleSystem { id:part.id }.data().edit { d =>
+            // As with SpriteRenderer, there are no mask volumes in the scene yet.
+            let active=enabled && d.look.maskInteraction!=SpriteMaskInteraction.VisibleInsideMask
             let matrix=Matrix4x4.identity()
             if d.config.mainSimulationSpace==ParticleSystemSimulationSpace.Local { matrix=particleLocalMatrix(d) }
             if d.config.mainSimulationSpace==ParticleSystemSimulationSpace.Custom && alive(d.config.mainCustomSimulationSpace.id) { matrix=d.config.mainCustomSimulationSpace.localToWorldMatrix() }
@@ -87,7 +89,7 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
             for batch in d.batches { batch.node.setVisible(true) }
             view.scale=particleScale(d)
             // The size limits and the facing alignment change with the camera's place.
-            let placed=d.sortMode!=ParticleSystemSortMode.None || d.look.alignment==ParticleSystemRenderSpace.Facing || d.look.maxParticleSize<1.0f32 || d.look.minParticleSize>0.0f32
+            let placed=d.mode==ParticleSystemRenderMode.Stretch || d.sortMode!=ParticleSystemSortMode.None || d.look.alignment==ParticleSystemRenderSpace.Facing || d.look.maxParticleSize<1.0f32 || d.look.minParticleSize>0.0f32
             if !d.dirty && d.lastEye.Equals(eye) && d.lastWorld.Equals(matrix) && (!placed || d.lastCamera.Equals(cameraPosition)) { return }
             let sheet=d.config.textureSheetAnimation
             let tiled=(sheet.enabled || d.look.flip.x>0.0f32 || d.look.flip.y>0.0f32) && d.material.id!=0 && d.material.mainTexture().id!=0
@@ -114,6 +116,8 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                         tiles=.Some(attr)
                         atlas=.Some(drawMaterial)
                     }
+                    // A flat sprite needs only one pass for both faces.
+                    if d.mode!=ParticleSystemRenderMode.Mesh && drawMaterial.transparent() && drawMaterial.side()==three.DoubleSide { drawMaterial.setForceSinglePass(true) }
                     let node=three.InstancedMesh.new(geo,drawMaterial,d.capacity.to_u32())
                     node.setFrustumCulled(false)
                     let _=scene.add(node)
@@ -139,9 +143,17 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                     let pos=pose.position
                     let rot=pose.rotation
                     let size=pose.size
-                    let _=mat.compose(three.Vector3.new(pos.x.to_f64(),pos.y.to_f64(),-pos.z.to_f64()),three.Quaternion.new(-rot.x.to_f64(),-rot.y.to_f64(),rot.z.to_f64(),rot.w.to_f64()),three.Vector3.new(size.x.to_f64(),size.y.to_f64(),size.z.to_f64()))
+                    if pose.stretch is .Some(axes) {
+                        let x=axes.x; let y=axes.y; let z=Vector3.Cross(x,y).normalized()
+                        let _=mat.set(x.x.to_f64(),y.x.to_f64(),-z.x.to_f64(),pos.x.to_f64(),
+                            x.y.to_f64(),y.y.to_f64(),-z.y.to_f64(),pos.y.to_f64(),
+                            -x.z.to_f64(),-y.z.to_f64(),z.z.to_f64(),-pos.z.to_f64(),0.0,0.0,0.0,1.0)
+                    } else {
+                        let _=mat.compose(three.Vector3.new(pos.x.to_f64(),pos.y.to_f64(),-pos.z.to_f64()),three.Quaternion.new(-rot.x.to_f64(),-rot.y.to_f64(),rot.z.to_f64(),rot.w.to_f64()),three.Vector3.new(size.x.to_f64(),size.y.to_f64(),size.z.to_f64()))
+                    }
                     let _=node.setMatrixAt(slot,mat)
-                    let col=Color32.op_Implicit__Color32(particleColor(q,d.config)).linear()
+                    let col=Color32.op_Implicit__Color32(particleColor(q,d.config))
+                    if d.look.applyActiveColorSpace { col=col.linear() }
                     let _=node.setColorAt(slot,three.Color.new(col.r.to_f64(),col.g.to_f64(),col.b.to_f64()))
                 }
                 if !split && d.segments.len()>0 { particleStrip(d,d.batches[0].node,trailMatrix,eye,d.live.len()) }

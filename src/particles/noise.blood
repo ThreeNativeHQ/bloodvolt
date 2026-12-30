@@ -99,7 +99,7 @@ pub fn ParticleSystem_NoiseModule.setRemapMultiplier(m:ParticleSystem_NoiseModul
         e=e^(e>>19u32)^t^(t>>8u32)
         draws[i]=(e&8388607u32).to_f32()/8388607.0f32*100.0f32
     }
-    Vector3.new(100.0f32+draws[0],draws[1],draws[2])
+    Vector3.new(draws[0],draws[1],draws[2])
 }
 @inline fn particleFade(t:f32) -> f32 { t*t*t*(t*(t*6.0f32-15.0f32)+10.0f32) }
 @inline fn particleFadeSlope(t:f32) -> f32 { 30.0f32*t*t*(t-1.0f32)*(t-1.0f32) }
@@ -170,8 +170,8 @@ fn particleSlope3(x:f32,y:f32,z:f32) -> Vector3 {
     let dz=Mathf.LerpUnclamped(Mathf.LerpUnclamped(d001,d101,s),Mathf.LerpUnclamped(d011,d111,s),t)-Mathf.LerpUnclamped(Mathf.LerpUnclamped(d000,d100,s),Mathf.LerpUnclamped(d010,d110,s),t)
     Vector3.new(blend.x+particleFadeSlope(u)*dx,blend.y+particleFadeSlope(v)*dy,blend.z+particleFadeSlope(w)*dz)
 }
-// High shifts one potential by 100 units of space, so the shift grows with the frequency.
-fn particleCurlAt(quality:ParticleSystemNoiseQuality,c:Vector3,frequency:f32) -> Vector3 {
+// Low and Medium shift X by 100. High also samples the unshifted coordinate.
+fn particleCurlAt(quality:ParticleSystemNoiseQuality,c:Vector3,unshiftedX:f32) -> Vector3 {
     if quality==ParticleSystemNoiseQuality.Low {
         return Vector3.new(particleSlope1(c.y),particleSlope1(c.z),particleSlope1(c.x))
     }
@@ -179,19 +179,21 @@ fn particleCurlAt(quality:ParticleSystemNoiseQuality,c:Vector3,frequency:f32) ->
         let px=particleSlope2(c.z,c.y); let py=particleSlope2(c.x,c.z); let pz=particleSlope2(c.y,c.x)
         return Vector3.new(0.5f32*(pz.x-py.y),0.5f32*(px.x-pz.y),0.5f32*(py.x-px.y))
     }
-    let px=particleSlope3(c.z,c.y,c.x-100.0f32*frequency); let py=particleSlope3(c.x,c.z,c.y); let pz=particleSlope3(c.y,c.x,c.z)
+    let px=particleSlope3(c.z,c.y,unshiftedX); let py=particleSlope3(c.x,c.z,c.y); let pz=particleSlope3(c.y,c.x,c.z)
     Vector3.new(0.5f32*(pz.x-py.y),0.5f32*(px.x-pz.y),0.5f32*(py.x-px.y))
 }
 // Each octave is finer by octaveScale and weighs octaveMultiplier, so its slope grows by both.
 fn particleCurl(n:ParticleNoise,pos:Vector3,offset:Vector3,scroll:f32) -> Vector3 {
     let base=Vector3.op_Addition(pos,Vector3.op_Addition(offset,Vector3.new(scroll,scroll,scroll)))
+    // Add the shift after the particle position. Rounding it into the seed loses low bits.
+    let shifted=Vector3.new(base.x+100.0f32,base.y,base.z)
     let sum=Vector3 {}
     let frequency=n.frequency
     let amplitude=1.0f32
     let rise=1.0f32
     let total=0.0f32
     for i:i32 in 0..n.octaveCount {
-        sum=Vector3.op_Addition(sum,Vector3.op_Multiply(particleCurlAt(n.quality,Vector3.op_Multiply(base,frequency),frequency),amplitude*rise))
+        sum=Vector3.op_Addition(sum,Vector3.op_Multiply(particleCurlAt(n.quality,Vector3.op_Multiply(shifted,frequency),base.x*frequency),amplitude*rise))
         total+=amplitude
         amplitude*=n.octaveMultiplier
         frequency*=n.octaveScale
