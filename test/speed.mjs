@@ -46,6 +46,17 @@ assert set(gate.CASES) == set(gate.NUMBERS)
 assert gate.factor('game') == (4.0, True, '')
 assert gate.players('godot', 'game') == () and gate.players('blood', 'game') == ('player',)
 
+# A failed resolve can leave the right viewport in metadata and zero GPU time.
+with gate.tempfile.TemporaryDirectory() as folder:
+    cpus, gate.CPUS = gate.CPUS, ''
+    try:
+        gate.process('blood game', ['echo', 'WebGPU validation error, object 0: Validation Error'], folder + '/log')
+    except SystemExit as failure:
+        assert 'logged WebGPU validation error' in str(failure)
+    else:
+        sys.exit('a failed render pass counted as a frame')
+    gate.CPUS = cpus
+
 nobody = {key: value for key, value in gate.BUILT.items() if key != 'crowd'}
 gate.same_work('godot', 'boxes', {'bodies': 1000, 'top': 9.41, 'awake': 1000})
 # Unity emits and expires at the limit, and its count can be one short at the moment of the report.

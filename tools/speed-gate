@@ -190,7 +190,7 @@ def process(name, args, log, env=None):
     if done.returncode:
         raise SystemExit(f"speed-gate: {name} failed with exit {done.returncode}\n" + text[-3000:])
     # Unity logs its exceptions, Godot its errors.
-    wrong = r"^(SCRIPT )?ERROR:" if name.startswith("godot") else r"^\w*Exception\b|Exception:"
+    wrong = r"^(SCRIPT )?ERROR:" if name.startswith("godot") else r"^\w*Exception\b|Exception:|^WebGPU validation error"
     errors = [line for line in text.splitlines() if re.search(wrong, line)]
     if errors:
         raise SystemExit(f"speed-gate: {name} logged {errors[0]}")

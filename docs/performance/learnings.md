@@ -283,3 +283,40 @@ After updating to 0e868ee, rebuilt both players and alternated them with seed 42
 | Packed | 4.85/5.10/4.54 | 6074.72 | 4542.34 |
 
 The window reports an initial 1280×720 attachment vs 1920×1080 resolve mismatch on both builds before counting. Both settle at 1920×1080 with zero losses. One earlier original player crashed before frame 500. Exclude that incomplete round. For offscreen checks a local start wrapper supplied 1920×1080 directly. PNG bytes matched at frames 5, 90 and 240 at 60 Hz and 4501 at 1 ms per step. Capture alone showed no consistent gain (three runs each at load5 5.35–5.47, median instructions 11284.04 → 11291.71 M, cycles 8207.90 → 8228.01 M). Keep the claim limited to the window. No Unity comparison or GPU speed claim.
+
+## Sample game startup and GPU timing, 2026-12-30 (ua026e)
+
+Discard the earlier 0.345 ms window baseline and its implied 1.51×. The viewport in the CSV metadata described the surface, even when the game failed to draw. With the original v1.1.5 host and the gate's game, 20 of 20 X11 starts logged a 1280×720 color attachment resolving to a 1920×1080 texture. Of the 23,811 samples in 19 completed runs, 17,224 read 0.0000 ms on the GPU. The measure host resized its surface but sent resize events to the app only in interactive mode. That invalidated the command encoder containing the timestamp writes. Forward the same resize in both modes. The speed gate now rejects a WebGPU validation error even if the player exits successfully.
+
+Start 8 died with SIGSEGV. A second crash in the regression test had the same instruction pointer relative to app.so. Both stopped in Box3D's tree proxy creation. In the first core, body 9 had a null ID. Its capsule used body index −1 and read 0x610 as the tree type. Replaying the warden's quaternion (0, 0.926979184, 0, 0.375115871) gave squared length 1.0000023842 in float32, exactly the excluded upper bound at 20 epsilons. Box3D rejected the body before creating its shape. Normalize rotations outside the unit tolerance at creation and on transform changes. Keep valid rotations untouched. The isolated C replay went from a null ID to a valid body.
+
+With both fixes, `node test/game-start.mjs <player-game>` completed 20 starts at 1920×1080 with 4× MSAA and unchanged VeryHigh shadows. Every measured row had a positive GPU time. The host fix requires the separate ThreeBlood branch. The dependency pin stays unchanged pending coordinator integration.
+
+### GPU profile
+
+RTX 2080 Vulkan, X11, seed 42, uncapped, one second settling and one second sampled through desk.sh during NIGHT. Temporary native timestamp queries bracketed the first draw inside each render pass, the remaining draws and the pass end. This includes transitions and clears in the first interval and store and resolve in the last. The driver can overlap work. Present is outside the command encoder, so the table reports the CPU duration of queue.present separately. There was no extra full-screen copy. The multisampled color resolved straight to the surface.
+
+| Median µs | Original shadow path, load 16.12/9.82/6.53 | Direct redraw, load 10.31/11.32/7.76 |
+|---|---:|---:|
+| Cascades 1, 2, 3, 4 | 75.14, 67.49, 66.43, 67.10 | 16.38, 11.87, 10.62, 10.24 |
+| All shadow passes | 275.94 | 49.31 |
+| Sky and pass start | 69.86 | 66.56 |
+| Main geometry | 186.37 | 184.67 |
+| Store and 4× resolve | 37.54 | 37.50 |
+| Remaining encoder work | 1.06 | 0.93 |
+| Whole GPU interval | 571.39 | 339.71 |
+| Present call on CPU | 78.48 | 54.71 |
+
+The first triangle of each cascade copied cached static depth. The four first-draw intervals cost 69.12, 65.54, 65.12 and 65.54 µs. The following caster draws took 1.66, 0.64, 0.38 and 0.19 µs. Test drawing all casters directly instead. The original profile used the pinned renderer with the host resize fix. The alternating pairs below use the same ThreeBlood main base on both sides.
+
+**Kept** on [ThreeBlood frame-gpu](https://github.com/ThreeNativeHQ/threeblood/commit/7735c5e6af4d7407d0a97a93f6c16f709efbf4cb). For anchored cascades with a shadow array side of at least 2048 and at most 128 scene items, skip caching static depths and use the existing full redraw path. The item count is a heuristic. Dense meshes and instanced draws can cost more than their item count suggests. No claim for those workloads. Four 1920×1080 PNGs matched byte for byte against bef4bbf with the resize fix, at frames 5, 90 and 240 at 60 Hz and 4501 at 1 ms. Graphs, render, shadow, instances and screen passed on Debian.
+
+The ordinary host timer, one second settling and two seconds sampling per start, in alternating order. Load is 1/5/15 minutes. The median GPU time across the three runs fell 40.6%. No timed rival ran.
+
+| Pair | Load before | Load after | GPU p50 ms before → after | Frame p50 ms before → after |
+|---|---|---|---|---|
+| 1 | 6.37/9.39/7.51 | 6.37/9.39/7.51 | 0.5448 → 0.3236 | 0.5964 → 0.3782 |
+| 2 | 5.94/9.25/7.48 | 6.27/9.27/7.49 | 0.5482 → 0.3236 | 0.6004 → 0.3816 |
+| 3 | 6.27/9.27/7.49 | 5.92/9.14/7.46 | 0.5428 → 0.3256 | 0.5955 → 0.3788 |
+
+**Rejected** the second prototype, moving the sky after opaque draws and enabling its depth test globally. An opaque material can disable depth writes. Its pixels would still have clear depth and the sky could overwrite them. A camera can also load existing depth. The prototype built, but these cases invalidate the change. Cancelled its queued comparison during the desktop reservation. No timing or picture claim for it. The remaining main geometry and sky already cost about 0.251 ms together before resolve, leaving 0.010 ms of the provisional frame budget for everything else.

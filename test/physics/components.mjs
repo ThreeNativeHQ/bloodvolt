@@ -15,6 +15,7 @@ export function components(module,golden){
       i++
     }
   }
+  assert.deepEqual([...call('components',[2])[0].slice(0,2)],[1,1],'kinematic capsule after creation and movement')
   compare(call('components',[0])[0],['controller','controllerHit'])
   compare(call('components',[1])[0],['closest','ray','line','penetration','ignore','layers','sweep','point','forces','sleep','wake','scene','wheel','layersConst','queryDefaults'])
   for(let i=0;i<20;i++){

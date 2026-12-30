@@ -60,6 +60,20 @@ pub fn events(i:i32,mut out:[f32]) -> u64 {
 }
 @export("components")
 pub fn components(kind:i32,mut out:[f32]) {
+    if kind==2 {
+        // The third warden reached Box3D's unit quaternion limit while turning.
+        let g=GameObject.new()
+        let _=g.AddComponent<CapsuleCollider>()
+        let b=g.AddComponent<Rigidbody>()
+        b.isKinematic=true
+        for i:u64 in 0..2 {
+            b.position=Vector3.right*(4.0f32*i.to_f32())
+            b.rotation=Quaternion.new(0,0.926979184f32,0,0.375115871f32)
+            Physics.SyncTransforms()
+            out[i]=Physics.OverlapSphere(b.position,0.25f32).len().to_f32()
+        }
+        return
+    }
     let floor=ground()
     if kind==0 {
         let g=GameObject.new()

@@ -102,6 +102,11 @@ static int workers(void) {
 #endif
 }
 
+// Repeated agent turns can drift past Box3D's unit tolerance, which makes b3CreateBody return a null ID.
+static b3Quat rotation(b3Quat q) {
+    return b3IsNormalizedQuat(q) ? q : b3NormalizeQuat(q);
+}
+
 static b3WorldId world;
 static b3BodyId *ids;
 static Body *previous;
@@ -485,7 +490,7 @@ uint64_t physics_step(uint64_t bp, uint64_t n, uint64_t sp, uint64_t m, uint64_t
             b3BodyDef def = b3DefaultBodyDef();
             def.type = b[i].type;
             def.position = b[i].p;
-            def.rotation = b[i].q;
+            def.rotation = rotation(b[i].q);
             def.userData = (void *)(uintptr_t)i;
             def.linearVelocity = b[i].v;
             def.angularVelocity = b[i].w;
@@ -529,7 +534,7 @@ uint64_t physics_step(uint64_t bp, uint64_t n, uint64_t sp, uint64_t m, uint64_t
             if (memcmp(b + i, old, offsetof(Body, type)) == 0)
                 continue;
             if (memcmp(b + i, old, offsetof(Body, v)))
-                b3Body_SetTransform(ids[i], b[i].p, b[i].q);
+                b3Body_SetTransform(ids[i], b[i].p, rotation(b[i].q));
             if (old->asleep != b[i].asleep)
                 b3Body_SetAwake(ids[i], !b[i].asleep);
             if (memcmp(&b[i].v, &old->v, 12))
