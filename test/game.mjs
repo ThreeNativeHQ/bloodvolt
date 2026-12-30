@@ -205,7 +205,7 @@ async function play(player) {
 async function browserPlay(dir) {
   const {browser} = await import('./reference/browser.mjs')
   const {hook, ready} = await import('./reference/gpu.mjs')
-  execFileSync(join(root, 'tools/web/build'), [join(dir, 'app')], {cwd: dir, stdio: ['ignore', 'ignore', 'inherit']})
+  execFileSync(join(process.env.ENGINE_ROOT || root, 'tools/web/build'), [join(dir, 'app')], {cwd: dir, stdio: ['ignore', 'ignore', 'inherit']})
   const main = join(dir, 'dist/main.js')
   writeFileSync(main, readFileSync(main, 'utf8').replace(/catch \(error\) \{/g, 'catch (error) { console.error(error.cause?.stack ?? error.stack);'))
   await browser(join(dir, 'dist'), async page => {
@@ -235,7 +235,7 @@ async function browserPlay(dir) {
 }
 
 async function linuxPlay(dir) {
-  execFileSync(join(root, 'tools/native/build'), [join(dir, 'app'), join(dir, 'native')], {cwd: dir, stdio: ['ignore', 'ignore', 'inherit']})
+  execFileSync(join(process.env.ENGINE_ROOT || root, 'tools/native/build'), [join(dir, 'app'), join(dir, 'native')], {cwd: dir, stdio: ['ignore', 'ignore', 'inherit']})
   const server = spawn('Xvfb', ['-displayfd', '3', '-screen', '0', '1280x720x24', '-nolisten', 'tcp'], {stdio: ['ignore', 'ignore', 'ignore', 'pipe']})
   let host
   try {

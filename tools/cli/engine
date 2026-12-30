@@ -95,17 +95,17 @@ run_web() {
 new_game() {
     folder=$1
     if [ -e "$folder" ]; then
-        if [ ! -d "$folder" ] || [ -n "$(ls -A "$folder")" ]; then
+        if [ ! -d "$folder" ] || [ -n "$(ls -A -- "$folder")" ]; then
             fail "the folder is not empty: $folder"
         fi
     fi
     if [ -d "$folder" ]; then
-        real=$(cd "$folder" && pwd -P)
+        real=$(cd -- "$folder" && pwd -P)
     else
         real=$folder
         while [ "${real%/}" != "$real" ]; do real=${real%/}; done
     fi
-    pkg=$(basename "$real" | sed 's/[^A-Za-z0-9_]/_/g')
+    pkg=$(basename -- "$real" | LC_ALL=C sed 's/[^A-Za-z0-9_]/_/g')
     case "$pkg" in
         [0-9]*) pkg="_$pkg" ;;
     esac
@@ -115,14 +115,14 @@ new_game() {
         _|namespace|priv|fn|struct|enum|const|test|requires|ensures|view|mut|move|let|if|else|match|loop|for|recur|continue|while|return|break|region|self|Self|true|false|assert|fail|try|provide|scope|fork|all|race|quote|race_ok|with_timeout|dyn|buf|simd|String|Substring|is|as|in|where|from|needs|fails|catch|extern|service|layer|bundle|default|trait|impl|type|linear|defer|copy|errdefer|shareable|pub|prop)
             fail "the name $pkg is a Blood keyword" ;;
     esac
-    mkdir -p "$folder"
+    mkdir -p -- "$folder"
     sed -e "s/\"ring\"/\"$pkg\"/" -e "s/ring\.root/$pkg.root/" "$root/examples/ring/package.blood" > "$folder/package.blood"
     sed -e "s/^namespace ring\$/namespace $pkg/" "$root/examples/ring/main.blood" > "$folder/main.blood"
     sed "s/@NAME@/$name/g" "$root/tools/cli/AGENTS.md" > "$folder/AGENTS.md"
     echo '@AGENTS.md' > "$folder/CLAUDE.md"
     echo '/build/' > "$folder/.gitignore"
     quoted=$(printf '%s' "$folder" | sed "s/'/'\\\\''/g")
-    echo "cd '$quoted' && $name run"
+    echo "cd -- '$quoted' && $name run"
 }
 
 api_search() {

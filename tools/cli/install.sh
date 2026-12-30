@@ -56,8 +56,11 @@ main() {
         done
     }
     trap cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 129' HUP
+    trap 'exit 143' TERM
     url=${ENGINE_URL:-@REPOSITORY@/releases/download/v@VERSION@}/$archive
-    curl -fsSL --retry 3 "$url" -o "$tmp/$archive"
+    curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 1 --speed-time 60 "$url" -o "$tmp/$archive"
     echo "$sha256  $tmp/$archive" | sha256sum -c --quiet || fail "the archive has a wrong SHA-256"
     tar -xJf "$tmp/$archive" -C "$tmp"
     [ -d "$tmp/unityengine-$version" ] || fail "the archive has no unityengine-$version folder"
@@ -67,7 +70,10 @@ main() {
     ln -sfn "$target/tools/cli/engine" "$link"
     case ":$PATH:" in
         *":$HOME/.local/bin:"*) ;;
-        *) echo 'export PATH="$HOME/.local/bin:$PATH"' ;;
+        *)
+            echo 'Add this line to your shell profile:'
+            echo 'export PATH="$HOME/.local/bin:$PATH"'
+            ;;
     esac
     echo "engine new my-game"
 }

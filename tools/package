@@ -114,7 +114,7 @@ for target in wasm linux; do
         "$stage/tools/libraries" "$gen/full" --release --emit cdylib
     fi
     mkdir -p "$stage/prebuilt/$target"
-    rsync -a --compare-dest="$gen/ref/" "$gen/full/" "$stage/prebuilt/$target/"
+    rsync -a --checksum --no-times --compare-dest="$gen/ref/" "$gen/full/" "$stage/prebuilt/$target/"
 done
 
 host=$pkg/host/threeblood-host
@@ -177,6 +177,18 @@ done
     echo
     cat "$sysroot/usr/share/doc/gcc-10-base/copyright"
 } > "$stage/licenses/libgcc.txt"
+spdx=3.29.0
+for item in \
+    'MPL-2.0 66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172' \
+    'Unlicense 0bdebfeda07d45dada625ae1317c6f833186e798b171d0db640bcf32e92a8240'; do
+    name=${item%% *}
+    sha=${item#* }
+    file=$pkg/cache/spdx-$spdx-$name.txt
+    if [ ! -f "$file" ]; then
+        curl -fsSL --retry 3 "https://raw.githubusercontent.com/spdx/license-list-data/v$spdx/text/$name.txt" -o "$file"
+    fi
+    echo "$sha  $file" | sha256sum -c --quiet
+done
 CARGO_HOME="$pkg/host-home/.cargo" RUSTUP_HOME="$pkg/host-home/.rustup" \
     "$pkg/host-home/.cargo/bin/cargo" tree \
     --manifest-path "$three/host/native/Cargo.toml" --locked --offline \
@@ -227,9 +239,24 @@ for (const group of groups) {
   if (group.data.length && group.data[group.data.length - 1] !== 10) parts.push("\n")
   parts.push("\n")
 }
+if (missing.length) {
+  parts.push("=== Crates without a license file ===\n")
+  for (const crate of missing)
+    parts.push(crate.name + " " + crate.version + " " + crate.license + " https://crates.io/crates/" + crate.name + "/" + crate.version + "\n")
+  parts.push("\n")
+  for (const [id, file] of [["MPL-2.0", process.argv[4]], ["Unlicense", process.argv[5]]]) {
+    if (!missing.some(crate => crate.license.includes(id))) continue
+    parts.push("=== " + id + " ===\n")
+    const data = fs.readFileSync(file)
+    parts.push(data)
+    if (data.length && data[data.length - 1] !== 10) parts.push("\n")
+    parts.push("\n")
+  }
+}
 fs.writeFileSync(out, Buffer.concat(parts.map(p => Buffer.isBuffer(p) ? p : Buffer.from(p))))
 for (const crate of missing) console.log("no license file: " + crate.name + " " + crate.version + " (" + crate.license + ")")
-' "$pkg/work/crates-tree.txt" "$pkg/host-home/.cargo/registry/src" "$stage/licenses/crates.txt"
+' "$pkg/work/crates-tree.txt" "$pkg/host-home/.cargo/registry/src" "$stage/licenses/crates.txt" \
+    "$pkg/cache/spdx-$spdx-MPL-2.0.txt" "$pkg/cache/spdx-$spdx-Unlicense.txt"
 
 # The prebuilt files are made: a game build calls only clang-23, wasm-ld and ld.lld.
 rm -rf "$stage/toolchain/bin/llvm-ar" "$stage/toolchain/lib"
