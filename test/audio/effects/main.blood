@@ -23,14 +23,14 @@ pub struct Cases { component:Component, next:i32=0, at:f32=0.5f32, done:bool=fal
 // The seconds of each case, as in effects.mjs. The first starts at 0.5 s.
 fn length(k:i32) -> f32 {
     if k==7 || k==8 { 2.4f32 } else if k<7 { 1.4f32 } else if k<21 { 1.6f32 }
-    else if k==21 { 4.2f32 } else if k<31 { 3.8f32 } else if k==31 { 1.6f32 } else { 2.0f32 }
+    else if k==21 { 4.2f32 } else if k<31 { 3.8f32 } else if k>=48 && k<52 { 2.4f32 } else if k<52 { 1.6f32 } else { 2.0f32 }
 }
 fn Cases.Update(mut this:Cases) {
     let at=this.at
     // The tone is the last case. The first call asks the host and the next frames bring its answer.
-    if this.next==33 {
-        if this.done || Time.time<at-length(32)+0.6f32 { return }
-        this.done=Time.time>at-length(32)+1.0f32
+    if this.next==53 {
+        if this.done || Time.time<at-length(52)+0.6f32 { return }
+        this.done=Time.time>at-length(52)+1.0f32
         report(this.done)
         return
     }
@@ -62,13 +62,16 @@ fn Cases.start(mut this:Cases,k:i32) {
         if k==5 { s.gameObject.AddComponent<AudioDistortionFilter>().distortionLevel=0.9f32 }
         s.Play()
     } else if k==6 { this.echo(this.source(clicks(4800,4800)),200,0.8,1,1) }
-    else if k==7 || k==8 {
+    else if k==7 || k==8 || (k>=48 && k<52) {
         let s=this.source(clicks(96000,4800))
         let chorus=s.gameObject.AddComponent<AudioChorusFilter>()
-        chorus.dryMix=1; chorus.wetMix1=if k==7 { 0.5f32 } else { 0.0f32 }; chorus.wetMix2=if k==8 { 0.5f32 } else { 0.0f32 }
-        chorus.wetMix3=0; chorus.delay=20; chorus.rate=2; chorus.depth=0.5f32
+        chorus.dryMix=if k==8 || k==48 { 0.5f32 } else { 1.0f32 }
+        chorus.wetMix1=if k==7 || k>=49 { 0.5f32 } else { 0.0f32 }; chorus.wetMix2=if k==8 { 0.5f32 } else { 0.0f32 }
+        chorus.wetMix3=if k==48 { 0.5f32 } else { 0.0f32 }
+        chorus.delay=if k==49 { 40.0f32 } else if k==50 { 10.0f32 } else if k==51 { 30.0f32 } else { 20.0f32 }
+        chorus.rate=2; chorus.depth=0.5f32
         s.Play()
-    } else if k<21 {
+    } else if k<21 || (k>=32 && k<39) {
         // 9 and 10 are presets, the others change one value of Generic.
         let s=this.source(burst())
         let reverb=s.gameObject.AddComponent<AudioReverbFilter>()
@@ -83,9 +86,15 @@ fn Cases.start(mut this:Cases,k:i32) {
         if k==18 { reverb.reflectionsDelay=0.1f32 }
         if k==19 { reverb.decayTime=0.5f32 }
         if k==20 { reverb.decayTime=3 }
+        if k==32 { reverb.reflectionsLevel=0 }
+        if k==33 || k==38 { reverb.roomLF=-6000 }
+        if k==34 { reverb.diffusion=0 }
+        if k==35 { reverb.density=0 }
+        if k==36 { reverb.hfReference=1000 }
+        if k==37 || k==38 { reverb.lfReference=1000 }
         s.Play()
-    } else if k<32 {
-        // Zones: full, at two distances, at half mix, six changed values, and bypassed.
+    } else if k<52 {
+        // Zones: full, at two distances, at half mix, individual values, and bypassed.
         let s=this.source(burst())
         if k==24 { s.reverbZoneMix=0.5f32 }
         if k==31 { s.bypassReverbZones=true }
@@ -94,13 +103,20 @@ fn Cases.start(mut this:Cases,k:i32) {
         // Weight 0.8 from distances that are not the defaults, then 0.6 with the defaults.
         if k==22 { zone.minDistance=5; zone.maxDistance=10; zone.transform.position=Vector3.new(6,0,0) }
         if k==23 { zone.transform.position=Vector3.new(12,0,0) }
-        if k>=25 && k<31 { zone.reverbPreset=AudioReverbPreset.User }
+        if (k>=25 && k<31) || k>=39 { zone.reverbPreset=AudioReverbPreset.User }
         if k==25 { zone.reverb=-900 }
         if k==26 { zone.decayTime=0.5f32 }
         if k==27 { zone.room=-1600 }
         if k==28 { zone.reverbDelay=0.1f32 }
         if k==29 { zone.reflectionsDelay=0.1f32 }
         if k==30 { zone.decayHFRatio=0.1f32 }
+        if k==39 { zone.reflections=0 }
+        if k==40 || k==45 { zone.roomLF=-6000 }
+        if k==41 { zone.diffusion=0 }
+        if k==42 { zone.density=0 }
+        if k==43 || k==46 { zone.HFReference=1000 }
+        if k==44 || k==45 { zone.LFReference=1000 }
+        if k==46 || k==47 { zone.roomHF=-6000 }
         this.made.push(zone.gameObject)
         s.Play()
     } else {
@@ -164,7 +180,7 @@ fn ramp() -> AudioClip {
 // Ten milliseconds of noise, then silence.
 fn burst() -> AudioClip {
     let data:Vec<f32> = []
-    let x=0u32
+    let x=1u32
     for i:i32 in 0..48000 {
         if i<480 || i>=960 { data.push(0.0f32); continue }
         x=x.wrapping_mul(1664525u32).wrapping_add(1013904223u32)

@@ -1,0 +1,3 @@
+test/audio/effects.mjs: AudioChorusFilter.delay AudioChorusFilter.wetMix2 AudioChorusFilter.wetMix3
+test/audio/effects.mjs: AudioReverbFilter.roomHF AudioReverbFilter.roomLF AudioReverbFilter.diffusion AudioReverbFilter.density AudioReverbFilter.hfReference AudioReverbFilter.lfReference AudioReverbFilter.reflectionsLevel
+test/audio/effects.mjs: AudioReverbZone.roomHF AudioReverbZone.roomLF AudioReverbZone.diffusion AudioReverbZone.density AudioReverbZone.HFReference AudioReverbZone.LFReference AudioReverbZone.reflections AudioReverbZone.reverbDelay

@@ -16,11 +16,13 @@ const cases=['echo.100','echo.150','distortion.0.75','distortion.center','order.
     'reverb.Generic','reverb.Cave','filter.base','filter.dryLevel','filter.room','filter.reverbLevel','filter.roomHF','filter.decayHFRatio',
     'filter.reverbDelay','filter.reflectionsDelay','reverb.decay5','reverb.decay30','zone.inside','zone.at11','zone.at12','zone.halfMix',
     'zoneValue.reverb','zoneValue.decayTime','zoneValue.room','zoneValue.reverbDelay','zoneValue.reflectionsDelay','zoneValue.decayHFRatio',
-    'zone.bypass','tone']
-const length=k=>k===7||k===8?2.4:k<7?1.4:k<21?1.6:k===21?4.2:k<31?3.8:k===31?1.6:2
+    'zone.bypass','filter.reflectionsLevel','filter.roomLF','filter.diffusion','filter.density','filter.hfReference','filter.lfReference','filter.lowShelf',
+    'zoneValue.reflections','zoneValue.roomLF','zoneValue.diffusion','zoneValue.density','zoneValue.HFReference','zoneValue.LFReference','zoneValue.lowShelf',
+    'zoneValue.highShelf','zoneValue.roomHF','chorus.wet3','chorus.40','chorus.10','chorus.30','tone']
+const length=k=>k===7||k===8?2.4:k<7?1.4:k<21?1.6:k===21?4.2:k<31?3.8:k>=48&&k<52?2.4:k<52?1.6:2
 const SECONDS=Math.ceil(0.5+cases.reduce((s,_,k)=>s+length(k),0))
 const db=v=>20*Math.log10(v)
-const root=mkdtempSync(join(tmpdir(),'ua013-effects-'))
+const root=mkdtempSync(join(tmpdir(),'ua013b-effects-'))
 const part=process.env.AUDIO_PART
 try {
     if(part!=='linux') {
@@ -114,17 +116,29 @@ function check(target,parts) {
     }
     // The chorus: the dry click, then what the first tap adds after it. Ten clicks are two turns of the oscillator.
     const taps=a=>Array.from({length:10},(_,n)=>{
-        const w=Array.from(a.subarray(Math.max(0,(n+5)*4800-2),(n+5)*4800+300))
+        const w=Array.from(a.subarray(Math.max(0,(n+5)*4800-2),(n+5)*4800+500))
         const later=w.slice(5), sum=later.reduce((s,v)=>s+v,0)
         return {dry:w[2], wet:sum, delay:Math.abs(sum)>0.05?later.reduce((s,v,i)=>s+v*(i+3),0)/sum:0}
     })
-    const one=taps(sound('chorus.wet1',1.6)), two=taps(sound('chorus.wet2',1.6))
+    const one=taps(sound('chorus.wet1',1.6))
     // Unity: a delay from 1 to 228 samples at these settings, and wet level 0.4.
     report['chorus.wet1']={delay:[Math.min(...one.map(t=>t.delay)),Math.max(...one.map(t=>t.delay))].map(Math.round),level:one.map(t=>+(t.dry+t.wet).toFixed(2))}
     ok(report['chorus.wet1'].delay[0]<=30&&Math.abs(report['chorus.wet1'].delay[1]-228)<=25,`chorus: delays ${report['chorus.wet1'].delay}, Unity 1 to 228`)
     ok(one.every(t=>Math.abs(t.dry+t.wet-1.2)<=0.05),`chorus: levels ${report['chorus.wet1'].level}, Unity 0.8 dry and 0.4 wet`)
     ok(one.slice(0,5).every((t,n)=>Math.abs(t.delay-one[n+5].delay)<=12),`chorus: the delays do not repeat with the rate: ${one.map(t=>Math.round(t.delay))}`)
-    ok(two.every(t=>Math.abs(t.dry-0.8)<=0.02&&Math.abs(t.wet)<=0.01),'chorus: wetMix2 is silent in Unity')
+    for(const n of [2,3]) {
+        const clicks=golden['chorus.'+n]
+        const a=sound('chorus.wet'+n,1.6)
+        const expected=new Float32Array(a.length)
+        for(const [i,v] of clicks) if(i<a.length) expected[i]=v
+        ok(a.every((v,i)=>Math.abs(v-expected[i])<=0.01),'chorus: wetMix'+n+' adds sound')
+    }
+    for(const [delay,index] of [[40,6],[10,7],[30,8]]) {
+        const want=Math.max(...golden['chorus.'+index].filter(([i])=>i>=24000).map(([i])=>i%4800))
+        const got=Math.max(...taps(sound('chorus.'+delay,1.6)).map(t=>t.delay))
+        report['chorus.'+delay]=[Math.round(got),want]
+        ok(Math.abs(got-want)<=25,'chorus '+delay+' ms: '+got+' samples, Unity '+want)
+    }
     // A reverb is compared by its mean level from 100 ms to 500 ms and by its decay time. The difference is written down.
     const windows=a=>Array.from({length:150},(_,i)=>{ const w=a.subarray(i*960,(i+1)*960); return Math.sqrt(w.reduce((s,v)=>s+v*v,0)/960) })
     const level=w=>db(Math.sqrt(w.slice(5,25).reduce((s,v)=>s+v*v,0)/20))
@@ -153,15 +167,39 @@ function check(target,parts) {
         for(const name of names) {
             const got=mine(name), want=golden[name]
             report[name]=+(level(got)-level(want)-plain).toFixed(1)
-            // roomHF is recorded, not held: Unity gives a filter and a zone very different changes for it.
-            // A short decay in a zone is 4 dB quieter than in Unity (PRD-013, differences of the reverb).
-            if(name!=='filter.roomHF') near(name,report[name],name.endsWith('decayHFRatio')?4:name==='zoneValue.decayTime'?5:3)
+            near(name,report[name],name.endsWith('decayHFRatio')?4:name==='zoneValue.decayTime'?5:3)
         }
     }
+    // Compare the same windows on both hosts. Reference frequencies need a non-flat shelf.
+    const early=w=>db(Math.hypot(...w.slice(1,5))/2)
+    const compare=(name,base,measure=level)=>{
+        const delta=f=>measure(f(name))-measure(f(base))
+        const want=delta(k=>golden[k]), got=delta(mine)
+        report[measure===early?name+'.early':name]=[+got.toFixed(2),+want.toFixed(2)]
+        near(name,got-want,1)
+        if(Math.abs(want)>0.1) ok(got*want>0,name+' has no matching change')
+    }
+    for(const [prefix,base] of [['filter.','filter.base'],['zoneValue.','zone.inside']]) {
+        for(const key of ['roomHF','roomLF','density','diffusion']) compare(prefix+key,base)
+        compare(prefix+'lowShelf',prefix+'roomLF')
+        for(const key of ['roomHF','roomLF','density','diffusion','lowShelf']) timed(prefix+key,mine(prefix+key),golden[prefix+key])
+        const gap=w=>db(Math.min(...w.slice(1,10)))<=-65
+        for(const key of [base,prefix+'diffusion']) ok(gap(mine(key))===gap(golden[key]),key+' reflection gaps')
+    }
+    for(const key of ['filter.hfReference','zoneValue.highShelf','zoneValue.reverbDelay','filter.reflectionsLevel','zoneValue.reflections'])
+        timed(key,mine(key),golden[key])
+    compare('filter.lfReference','filter.base')
+    compare('zoneValue.LFReference','zone.inside')
+    compare('zoneValue.HFReference','zone.inside')
+    compare('filter.hfReference','filter.base')
+    compare('zoneValue.highShelf','zoneValue.roomHF')
+    compare('filter.reflectionsLevel','filter.base',early)
+    compare('zoneValue.reflections','zone.inside',early)
+    compare('zoneValue.reverbDelay','zone.inside',early)
+    compare('zoneValue.reverbDelay','zone.inside')
     timed('zoneValue.decayTime',mine('zoneValue.decayTime'),golden['zoneValue.decayTime'])
     // Where the late sound starts after a delay.
-    // zoneValue.reverbDelay is not here: Unity keeps the early reflections of a zone in place, the engine has none.
-    for(const name of ['filter.reverbDelay','filter.reflectionsDelay','zoneValue.reflectionsDelay']) {
+    for(const name of ['filter.reverbDelay','filter.reflectionsDelay','zoneValue.reflectionsDelay','zoneValue.reverbDelay']) {
         const onset=w=>w.findIndex((v,i)=>i>0&&db(v)>-60)
         ok(Math.abs(onset(mine(name))-onset(golden[name]))<=1,`${name}: starts in window ${onset(mine(name))}, Unity ${onset(golden[name])}`)
     }

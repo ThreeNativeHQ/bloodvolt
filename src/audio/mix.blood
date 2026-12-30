@@ -128,7 +128,7 @@ fn audioDoppler(row:AudioSourceRow,place:AudioPlace,listener:Vector3) -> f64 {
     position:f64
     delay:f64=0.0
     priority:i32=128
-    chain:[f32;64]=[0.0;64]
+    chain:[f32;128]=[0.0;128]
 }
 
 fn audioFrame() {

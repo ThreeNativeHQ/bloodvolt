@@ -136,7 +136,7 @@ public static class Effects {
 
         // Each value of a reverb filter alone, from the values of Generic.
         foreach (var name in new[] { "base", "dryLevel", "room", "reverbLevel", "roomHF", "decayHFRatio", "reverbDelay",
-            "reflectionsDelay", "reflectionsLevel", "roomLF", "diffusion", "density", "hfReference", "lfReference" }) {
+            "reflectionsDelay", "reflectionsLevel", "roomLF", "diffusion", "density", "hfReference", "lfReference", "lowShelf" }) {
             var s = Source(Burst());
             var fx = s.gameObject.AddComponent<AudioReverbFilter>();
             fx.reverbPreset = AudioReverbPreset.Generic; fx.reverbPreset = AudioReverbPreset.User;
@@ -148,33 +148,33 @@ public static class Effects {
             if (name == "reverbDelay") fx.reverbDelay = 0.1f;
             if (name == "reflectionsDelay") fx.reflectionsDelay = 0.1f;
             if (name == "reflectionsLevel") fx.reflectionsLevel = 0;
-            if (name == "roomLF") fx.roomLF = -6000;
+            if (name == "roomLF" || name == "lowShelf") fx.roomLF = -6000;
             if (name == "diffusion") fx.diffusion = 0;
             if (name == "density") fx.density = 0;
             if (name == "hfReference") fx.hfReference = 1000;
-            if (name == "lfReference") fx.lfReference = 1000;
+            if (name == "lfReference" || name == "lowShelf") fx.lfReference = 1000;
             yield return Capture(s, 180, got);
             o.Write("filter." + name, Windows(got, 960, 150));
         }
         // The same for a reverb zone, from the values of Cave.
         foreach (var name in new[] { "room", "reverb", "decayTime", "roomHF", "decayHFRatio", "reverbDelay",
-            "reflectionsDelay", "reflections", "roomLF", "diffusion", "density", "HFReference", "LFReference" }) {
+            "reflectionsDelay", "reflections", "roomLF", "diffusion", "density", "HFReference", "LFReference", "lowShelf", "highShelf" }) {
             var s = Source(Burst());
             var zone = new GameObject("zone").AddComponent<AudioReverbZone>();
             zone.reverbPreset = AudioReverbPreset.Cave; zone.reverbPreset = AudioReverbPreset.User;
             if (name == "room") zone.room = -1600;
             if (name == "reverb") zone.reverb = -900;
             if (name == "decayTime") zone.decayTime = 0.5f;
-            if (name == "roomHF") zone.roomHF = -6000;
+            if (name == "roomHF" || name == "highShelf") zone.roomHF = -6000;
             if (name == "decayHFRatio") zone.decayHFRatio = 0.1f;
             if (name == "reverbDelay") zone.reverbDelay = 0.1f;
             if (name == "reflectionsDelay") zone.reflectionsDelay = 0.1f;
             if (name == "reflections") zone.reflections = 0;
-            if (name == "roomLF") zone.roomLF = -6000;
+            if (name == "roomLF" || name == "lowShelf") zone.roomLF = -6000;
             if (name == "diffusion") zone.diffusion = 0;
             if (name == "density") zone.density = 0;
-            if (name == "HFReference") zone.HFReference = 1000;
-            if (name == "LFReference") zone.LFReference = 1000;
+            if (name == "HFReference" || name == "highShelf") zone.HFReference = 1000;
+            if (name == "LFReference" || name == "lowShelf") zone.LFReference = 1000;
             yield return Capture(s, 180, got);
             o.Write("zoneValue." + name, Windows(got, 960, 150));
             Object.DestroyImmediate(zone.gameObject);
@@ -183,7 +183,9 @@ public static class Effects {
         // Chorus: dryMix, wetMix1, wetMix2, wetMix3, delay, rate, depth. One click each 100 ms.
         int n = 0;
         foreach (var set in new[] { new[] { 0.5f, 0.5f, 0.5f, 0.5f, 40f, 0.8f, 0.03f }, new[] { 1f, 0.5f, 0f, 0f, 20f, 2f, 0.5f },
-            new[] { 0.5f, 0f, 0.5f, 0f, 20f, 2f, 0.5f }, new[] { 0.5f, 0f, 0f, 0.5f, 20f, 2f, 0.5f }, new[] { 1f, 1f, 0f, 0f, 10f, 1f, 1f }, new[] { 1f, 0.5f, 0f, 0f, 40f, 0.1f, 0f } }) {
+            new[] { 0.5f, 0f, 0.5f, 0f, 20f, 2f, 0.5f }, new[] { 0.5f, 0f, 0f, 0.5f, 20f, 2f, 0.5f }, new[] { 1f, 1f, 0f, 0f, 10f, 1f, 1f }, new[] { 1f, 0.5f, 0f, 0f, 40f, 0.1f, 0f },
+            new[] { 1f, 0.5f, 0f, 0f, 40f, 2f, 0.5f },
+            new[] { 1f, 0.5f, 0f, 0f, 10f, 2f, 0.5f }, new[] { 1f, 0.5f, 0f, 0f, 30f, 2f, 0.5f }, new[] { 1f, 0.5f, 0f, 0f, 40f, 2f, 1f } }) {
             var s = Source(Clicks(96000, 4800));
             var c = s.gameObject.AddComponent<AudioChorusFilter>();
             c.dryMix = set[0]; c.wetMix1 = set[1]; c.wetMix2 = set[2]; c.wetMix3 = set[3]; c.delay = set[4]; c.rate = set[5]; c.depth = set[6];

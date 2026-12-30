@@ -47,14 +47,14 @@ struct ClipRow {
     matrix:[f32;4] = [0.0;4]
     looping:bool = false
     // The effects that the host has, see audioFx, and their host nodes.
-    chain:[f32;64] = [0.0;64]
+    chain:[f32;128] = [0.0;128]
     // Seconds of reverb after the sound, and the audio time at which a voice that rings goes.
     ring:f64 = 0.0
     until:f64 = 0.0
     nodes:[u32;16] = [0;16]
 }
 @derive(Copy) struct Shot { owner:u64, number:u64, clip:u64, volume:f32, start:f64, base:f64, step:f64, paused:bool }
-@derive(Copy) struct AudioResponse { decay:f32, hfRatio:f32, delay:f32, hf:f32, buffer:u32 }
+@derive(Copy) struct AudioResponse { params:[f32;12], buffer:u32 }
 struct AudioTap { owner:u64, channel:u32, count:u32, idle:u32=0, kind:u32=0, host:u32=0, data:Vec<f32> = [] }
 struct AudioState {
     taps:Vec<AudioTap> = []
