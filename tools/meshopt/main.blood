@@ -1,0 +1,2 @@
+// The linker takes meshoptimizer from the manifest of this package.
+namespace meshoptlib

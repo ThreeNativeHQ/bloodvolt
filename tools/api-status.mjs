@@ -139,7 +139,7 @@ function drift(g, m, has) {
 const PRIMITIVE = { Single: 'f32', Double: 'f64', Int32: 'i32', UInt32: 'u32', Int64: 'i64', UInt64: 'u64', Int16: 'i16', UInt16: 'u16', Byte: 'u8', Boolean: 'bool', String: 'str', Type: 'u64', EntityId: 'u64', LoadableSceneId: 'u64' }
 function canon(type) {
   // api.json has names without a namespace. A null delegate is None in Blood.
-  const t = type.trim().replace(/^UnityEngine\./, '').replace(/^(SceneManagement|Events|Rendering|Assertions|Pool|LowLevel)\./, '').replace(/^Option<(.*)>$/, '$1')
+  const t = type.trim().replace(/^UnityEngine\./, '').replace(/^(SceneManagement|Events|Experimental\.Rendering|Rendering|Assertions|Pool|LowLevel)\./, '').replace(/^Option<(.*)>$/, '$1')
   // Delegates are function types: Func<Boolean> is fn() -> bool, Action<T> is fn(T) -> ().
   const call = t.match(/^(Func|Action|UnityAction)(?:<(.*)>)?$/)
   if (call) { const args = split(call[2] ?? '').map(canon), result = call[1] === 'Func' ? args.pop() : '()'; return `fn(${args})->${result}` }
@@ -177,7 +177,9 @@ function missingForms(g, m, has) {
           // Blood takes the type code of GetComponent<T>() as a first argument of type u64.
           if (names.length && mine[0]?.type === 'u64' && /^(t|type|componentType)$/.test(mine[0].name) && mine[0].name !== wanted[0]?.name) mine = mine.slice(1)
           // An i32 takes an enum of constants. Its default value, when it has one, names the enum.
-          const takes = (want, p) => sameType(want, p.type, all) || p.type === 'i32' && integerEnums.has(want) && (p.enumOf ?? want) === want
+          // api.json names a nested type without its class: MeshDataArray is Mesh_MeshDataArray.
+          const takes = (want, p, type = p.type) => sameType(want, type, all) || type === spelled(g.name) + '_' + want ||
+            type === 'i32' && integerEnums.has(want) && (p.enumOf ?? want) === want || want[0] === '[' && type[0] === '[' && takes(want.slice(1, -1), p, type.slice(1, -1))
           return mine.length >= count && mine.every((p, i) => i < count ? p.name === wanted[i].name && takes(wanted[i].type, p) : p.optional)
         })
       })

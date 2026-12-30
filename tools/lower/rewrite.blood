@@ -6,7 +6,8 @@ struct Piece { lo: u64 = 0, hi: u64 = 0, text: str = "" }
 // place: the expression names memory, so a method can change it. plain: a second evaluation is free.
 struct Out { pieces: Vec<Piece>, ty: str = "", place: bool = false, plain: bool = false }
 struct Var { name: str, ty: str, renderer: str = "" }
-struct Work { table: Table, src: str, ns: str = "", ret: str = "", vars: Vec<Var>, errors: Vec<(u64, str)>, names: u32 = 0 }
+// inScript: the item is a member of a script, so it uses the members that the script inherits without a type name.
+struct Work { table: Table, src: str, ns: str = "", ret: str = "", vars: Vec<Var>, errors: Vec<(u64, str)>, names: u32 = 0, inScript: bool = false }
 
 fn text(s: str) -> Piece { Piece { text: s.clone() } }
 fn piece(lo: u64, hi: u64) -> Piece { Piece { lo, hi } }
@@ -54,7 +55,7 @@ fn Work.path(w: Work, t: blood.Surface, id: blood.SurfaceExprId) -> str {
         .Field { base, name } => {
             if w.staticOwner(t,id) != "" { return "" }
             let above = w.path(t, base)
-            if above == "" { "" } else { "$above.$name" }
+            if above == "" { "" } else { w.table.member(above, name) }
         }
         .Applied { base, .. } => w.path(t, base)
         _ => ""
@@ -463,12 +464,18 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             if op is .Neg && v.ty.starts_with("UnityEngine.") {
                 if w.operator("UnaryNegation",[v.clone()],from) is .Some(result) { return result }
             }
+            // -1.2 is a literal as 1.2 is, so it takes its type from its place in the same way.
+            if op is .Neg && v.ty == "f64" && v.plain && v.pieces.len() == 1 { return Out { pieces: [piece(from, to)], ty: v.ty.clone(), plain: true } }
             w.one(from, to, t, operand, move v)
         }
         .DotCall { recv, member, args, type_args, member_hi } => w.call(t, id, recv, member, member_hi.to_u64(), args, type_args, want, stmt)
         .Call { callee, args, type_args } => {
             let path = w.path(t, callee)
-            if w.script() is .Some(c) && (isComponentCall(path) || path=="FindObjectsByType" || path=="FindAnyObjectByType" || path=="CreateInstance") {
+            // The searches are static, so a function of a script without "this" calls them too.
+            if w.inScript && (findsOne(path) || findsEvery(path)) {
+                if w.typed(t,Out { pieces: Vec.new(), ty: "UnityEngine.MonoBehaviour" },path,type_args,args,from) is .Some(result) { return result }
+            }
+            if w.script() is .Some(c) && (isComponentCall(path) || findsOne(path) || findsEvery(path) || path=="CreateInstance") {
                 if w.typed(t,c,path,type_args,args,from) is .Some(result) { return result }
             }
             if w.table.names.contains("UnityEngine.MonoBehaviour") {
@@ -487,6 +494,11 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
                 if w.script() is .Some(c) && w.table.has("UnityEngine.MonoBehaviour",path) && path!="print" {
                     return w.unityCall(t,handle(move c,"UnityEngine.MonoBehaviour"),path,args,from)
                 }
+            }
+            // Destroy(x), print(x) and CompareTag(tag): a member that a script inherits, without a type name.
+            if w.inScript && path != "" && !path.contains(".") && w.fun(path) is .None && w.find(path) is .None && w.table.owner("UnityEngine.MonoBehaviour",path) != "" {
+                if isStaticMember(path) { return w.unityCall(t,Out { pieces: Vec.new(), ty: "UnityEngine.MonoBehaviour" },path,args,from) }
+                if w.script() is .Some(c) { return w.unityCall(t,handle(move c,"UnityEngine.MonoBehaviour"),path,args,from) }
             }
             if type_args.len() == 1 {
                 let ty = w.table.typeOf(t,type_args[0],w.ns)

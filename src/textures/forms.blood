@@ -1,0 +1,147 @@
+// The constructor forms that take a graphics format, creation flags or createUninitialized. Every rule is measured,
+// see test/texture-forms. This engine has no mipmap limit of the quality settings, so a MipmapLimitDescriptor does nothing.
+namespace UnityEngine
+
+pub struct MipmapLimitDescriptor { useMipmapLimit:bool=false, groupName:str="" }
+pub fn MipmapLimitDescriptor.new(useMipmapLimit:bool,move groupName:str) -> MipmapLimitDescriptor { MipmapLimitDescriptor { useMipmapLimit,groupName } }
+
+// The GraphicsFormat of a DefaultFormat in the Linear color space.
+fn textureDefaultFormat(f:Experimental.Rendering.DefaultFormat) -> Experimental.Rendering.GraphicsFormat {
+    let value:i32=if f.value==1 { 48 } else if f.value==2 { 94 } else if f.value==3 { 90 } else { 4 }
+    Experimental.Rendering.GraphicsFormat { value }
+}
+// A texture of a GraphicsFormat: its TextureFormat, and linear data unless the format has an sRGB form.
+fn textureFromFormat(dimension:i32,width:i32,height:i32,layers:i32,format:Experimental.Rendering.GraphicsFormat,flags:Experimental.Rendering.TextureCreationFlags,mipCount:i32) -> u64 {
+    let mips=if mipCount!=0 { mipCount } else if flags.value&1!=0 { -1 } else { 1 }
+    for row in textureFormats() {
+        if row[1]!=format.value && row[2]!=format.value { continue }
+        let id=textureMake(dimension,width,height,layers,row[0],mips,row[2]==format.value)
+        let i=textureRow(id)
+        textureState().edit { s => s.rows[i].asked=true }
+        return id
+    }
+    Debug.LogError("The graphics format has no texture format in this engine.")
+    0
+}
+
+pub fn Texture2D.new__Int32_Int32_DefaultFormat_TextureCreationFlags(width:i32,height:i32,format:Experimental.Rendering.DefaultFormat,flags:Experimental.Rendering.TextureCreationFlags) -> Texture2D {
+    Texture2D { id:textureFromFormat(2,width,height,1,textureDefaultFormat(format),flags,0) }
+}
+pub fn Texture2D.new__Int32_Int32_DefaultFormat_Int32_TextureCreationFlags(width:i32,height:i32,format:Experimental.Rendering.DefaultFormat,mipCount:i32,flags:Experimental.Rendering.TextureCreationFlags,mipmapLimitDescriptor:MipmapLimitDescriptor=MipmapLimitDescriptor {}) -> Texture2D {
+    Texture2D { id:textureFromFormat(2,width,height,1,textureDefaultFormat(format),flags,mipCount) }
+}
+pub fn Texture2D.new__Int32_Int32_GraphicsFormat_TextureCreationFlags(width:i32,height:i32,format:Experimental.Rendering.GraphicsFormat,flags:Experimental.Rendering.TextureCreationFlags) -> Texture2D {
+    Texture2D { id:textureFromFormat(2,width,height,1,format,flags,0) }
+}
+pub fn Texture2D.new__Int32_Int32_GraphicsFormat_Int32_TextureCreationFlags(width:i32,height:i32,format:Experimental.Rendering.GraphicsFormat,mipCount:i32,flags:Experimental.Rendering.TextureCreationFlags,mipmapLimitDescriptor:MipmapLimitDescriptor=MipmapLimitDescriptor {}) -> Texture2D {
+    Texture2D { id:textureFromFormat(2,width,height,1,format,flags,mipCount) }
+}
+// Unity leaves the pixels of an uninitialized texture undefined. This engine fills them as for any new texture.
+pub fn Texture2D.new__Int32_Int32_TextureFormat_Int32_Boolean_Boolean(width:i32,height:i32,textureFormat:i32,mipCount:i32,linear:bool,createUninitialized:bool,mipmapLimitDescriptor:MipmapLimitDescriptor=MipmapLimitDescriptor {}) -> Texture2D {
+    Texture2D.new__Int32_Int32_TextureFormat_Int32_Boolean(width,height,textureFormat,mipCount,linear)
+}
+pub fn Texture2D.new__Int32_Int32_TextureFormat_Boolean_Boolean_Boolean(width:i32,height:i32,textureFormat:i32,mipChain:bool,linear:bool,createUninitialized:bool) -> Texture2D {
+    Texture2D.new(width,height,textureFormat,mipChain,linear)
+}
+
+pub fn Cubemap.new__Int32_DefaultFormat_TextureCreationFlags(width:i32,format:Experimental.Rendering.DefaultFormat,flags:Experimental.Rendering.TextureCreationFlags,mipCount:i32=0) -> Cubemap {
+    Cubemap { id:textureFromFormat(4,width,width,6,textureDefaultFormat(format),flags,mipCount) }
+}
+pub fn Cubemap.new__Int32_GraphicsFormat_TextureCreationFlags(width:i32,format:Experimental.Rendering.GraphicsFormat,flags:Experimental.Rendering.TextureCreationFlags,mipCount:i32=0) -> Cubemap {
+    Cubemap { id:textureFromFormat(4,width,width,6,format,flags,mipCount) }
+}
+pub fn Cubemap.new__Int32_TextureFormat_Boolean_Boolean(width:i32,textureFormat:i32,mipChain:bool,createUninitialized:bool) -> Cubemap { Cubemap.new(width,textureFormat,mipChain) }
+pub fn Cubemap.new__Int32_TextureFormat_Int32_Boolean(width:i32,format:i32,mipCount:i32,createUninitialized:bool) -> Cubemap { Cubemap.new__Int32_TextureFormat_Int32(width,format,mipCount) }
+
+pub fn CubemapArray.new__Int32_Int32_DefaultFormat_TextureCreationFlags(width:i32,cubemapCount:i32,format:Experimental.Rendering.DefaultFormat,flags:Experimental.Rendering.TextureCreationFlags,mipCount:i32=0) -> CubemapArray {
+    CubemapArray { id:textureFromFormat(6,width,width,cubemapCount*6,textureDefaultFormat(format),flags,mipCount) }
+}
+pub fn CubemapArray.new__Int32_Int32_GraphicsFormat_TextureCreationFlags(width:i32,cubemapCount:i32,format:Experimental.Rendering.GraphicsFormat,flags:Experimental.Rendering.TextureCreationFlags,mipCount:i32=0) -> CubemapArray {
+    CubemapArray { id:textureFromFormat(6,width,width,cubemapCount*6,format,flags,mipCount) }
+}
+pub fn CubemapArray.new__Int32_Int32_TextureFormat_Int32_Boolean_Boolean(width:i32,cubemapCount:i32,textureFormat:i32,mipCount:i32,linear:bool,createUninitialized:bool) -> CubemapArray {
+    CubemapArray.new__Int32_Int32_TextureFormat_Int32_Boolean(width,cubemapCount,textureFormat,mipCount,linear)
+}
+pub fn CubemapArray.new__Int32_Int32_TextureFormat_Boolean_Boolean_Boolean(width:i32,cubemapCount:i32,textureFormat:i32,mipChain:bool,linear:bool,createUninitialized:bool) -> CubemapArray {
+    CubemapArray.new(width,cubemapCount,textureFormat,mipChain,linear)
+}
+
+pub fn Texture3D.new__Int32_Int32_Int32_DefaultFormat_TextureCreationFlags(width:i32,height:i32,depth:i32,format:Experimental.Rendering.DefaultFormat,flags:Experimental.Rendering.TextureCreationFlags,mipCount:i32=0) -> Texture3D {
+    Texture3D { id:textureFromFormat(3,width,height,depth,textureDefaultFormat(format),flags,mipCount) }
+}
+pub fn Texture3D.new__Int32_Int32_Int32_GraphicsFormat_TextureCreationFlags(width:i32,height:i32,depth:i32,format:Experimental.Rendering.GraphicsFormat,flags:Experimental.Rendering.TextureCreationFlags,mipCount:i32=0) -> Texture3D {
+    Texture3D { id:textureFromFormat(3,width,height,depth,format,flags,mipCount) }
+}
+pub fn Texture3D.new__Int32_Int32_Int32_TextureFormat_Boolean_Boolean(width:i32,height:i32,depth:i32,textureFormat:i32,mipChain:bool,createUninitialized:bool) -> Texture3D {
+    Texture3D.new(width,height,depth,textureFormat,mipChain)
+}
+
+pub fn Texture2DArray.new__Int32_Int32_Int32_DefaultFormat_TextureCreationFlags(width:i32,height:i32,depth:i32,format:Experimental.Rendering.DefaultFormat,flags:Experimental.Rendering.TextureCreationFlags,mipCount:i32=0,mipmapLimitDescriptor:MipmapLimitDescriptor=MipmapLimitDescriptor {}) -> Texture2DArray {
+    Texture2DArray { id:textureFromFormat(5,width,height,depth,textureDefaultFormat(format),flags,mipCount) }
+}
+pub fn Texture2DArray.new__Int32_Int32_Int32_GraphicsFormat_TextureCreationFlags(width:i32,height:i32,depth:i32,format:Experimental.Rendering.GraphicsFormat,flags:Experimental.Rendering.TextureCreationFlags,mipCount:i32=0,mipmapLimitDescriptor:MipmapLimitDescriptor=MipmapLimitDescriptor {}) -> Texture2DArray {
+    Texture2DArray { id:textureFromFormat(5,width,height,depth,format,flags,mipCount) }
+}
+pub fn Texture2DArray.new__Int32_Int32_Int32_TextureFormat_Int32_Boolean_Boolean(width:i32,height:i32,depth:i32,textureFormat:i32,mipCount:i32,linear:bool,createUninitialized:bool,mipmapLimitDescriptor:MipmapLimitDescriptor=MipmapLimitDescriptor {}) -> Texture2DArray {
+    Texture2DArray.new__Int32_Int32_Int32_TextureFormat_Int32_Boolean(width,height,depth,textureFormat,mipCount,linear)
+}
+pub fn Texture2DArray.new__Int32_Int32_Int32_TextureFormat_Boolean_Boolean_Boolean(width:i32,height:i32,depth:i32,textureFormat:i32,mipChain:bool,linear:bool,createUninitialized:bool) -> Texture2DArray {
+    Texture2DArray.new(width,height,depth,textureFormat,mipChain,linear)
+}
+
+// A render texture of graphics formats. A depth format as the color makes a depth texture.
+fn textureFormatDescriptor(width:i32,height:i32,color:Experimental.Rendering.GraphicsFormat,depthStencil:Experimental.Rendering.GraphicsFormat,mipCount:i32) -> RenderTextureDescriptor {
+    let d=RenderTextureDescriptor { width,height,mipCount,depthStencilFormat:depthStencil }
+    d.setGraphicsFormat(color)
+    d
+}
+pub fn RenderTextureDescriptor.new__Int32_Int32_GraphicsFormat_Int32(width:i32,height:i32,colorFormat:Experimental.Rendering.GraphicsFormat,depthBufferBits:i32,mipCount:i32= -1) -> RenderTextureDescriptor {
+    textureFormatDescriptor(width,height,colorFormat,textureDepthFormat(depthBufferBits),mipCount)
+}
+pub fn RenderTextureDescriptor.new__Int32_Int32_GraphicsFormat_GraphicsFormat(width:i32,height:i32,colorFormat:Experimental.Rendering.GraphicsFormat,depthStencilFormat:Experimental.Rendering.GraphicsFormat,mipCount:i32= -1) -> RenderTextureDescriptor {
+    textureFormatDescriptor(width,height,colorFormat,depthStencilFormat,mipCount)
+}
+pub fn RenderTexture.new__Int32_Int32_Int32_GraphicsFormat(width:i32,height:i32,depth:i32,format:Experimental.Rendering.GraphicsFormat,mipCount:i32= -1) -> RenderTexture {
+    textureTargetAdd(textureFormatDescriptor(width,height,format,textureDepthFormat(depth),mipCount),1)
+}
+pub fn RenderTexture.new__Int32_Int32_Int32_DefaultFormat(width:i32,height:i32,depth:i32,format:Experimental.Rendering.DefaultFormat) -> RenderTexture {
+    RenderTexture.new__Int32_Int32_Int32_GraphicsFormat(width,height,depth,textureDefaultFormat(format))
+}
+pub fn RenderTexture.new__Int32_Int32_GraphicsFormat_GraphicsFormat(width:i32,height:i32,colorFormat:Experimental.Rendering.GraphicsFormat,depthStencilFormat:Experimental.Rendering.GraphicsFormat,mipCount:i32= -1) -> RenderTexture {
+    textureTargetAdd(textureFormatDescriptor(width,height,colorFormat,depthStencilFormat,mipCount),1)
+}
+pub fn RenderTexture.new__Int32_Int32_Int32_RenderTextureFormat_Int32(width:i32,height:i32,depth:i32,format:i32,mipCount:i32) -> RenderTexture {
+    let d=RenderTextureDescriptor.new(width,height,format,depth,mipCount)
+    d.setSRGB(true)
+    textureTargetAdd(d,1)
+}
+pub fn RenderTexture.GetTemporary__Int32_Int32_Int32_GraphicsFormat(width:i32,height:i32,depthBuffer:i32,format:Experimental.Rendering.GraphicsFormat,antiAliasing:i32=1,memorylessMode:i32=0,vrUsage:i32=0,useDynamicScale:bool=false) -> RenderTexture {
+    let d=textureFormatDescriptor(width,height,format,textureDepthFormat(depthBuffer),-1)
+    d.msaaSamples=antiAliasing
+    d.memoryless=memorylessMode
+    d.vrUsage=vrUsage
+    d.setUseDynamicScale(useDynamicScale)
+    RenderTexture.GetTemporary__RenderTextureDescriptor(d)
+}
+
+pub fn RenderTargetSetup.new__LoadStore(move color:Vec<RenderBuffer>,depth:RenderBuffer,mip:i32,face:i32,move colorLoad:Vec<i32>,move colorStore:Vec<i32>,depthLoad:i32,depthStore:i32) -> RenderTargetSetup {
+    RenderTargetSetup { color:move color,depth,mipLevel:mip,cubemapFace:face,colorLoad:move colorLoad,colorStore:move colorStore,depthLoad,depthStore }
+}
+
+pub fn Sprite.GetPhysicsOutline__Int32(s:Sprite,outlineIndex:i32) -> Vec<Vector2> {
+    let out:Vec<Vector2> = []
+    let _=s.GetPhysicsOutline(outlineIndex,mut out)
+    out
+}
+
+pub fn Texture2D.Reinitialize__GraphicsFormat(t:Texture2D,width:i32,height:i32,format:Experimental.Rendering.GraphicsFormat,hasMipMap:bool) -> bool {
+    for row in textureFormats() {
+        if row[1]!=format.value && row[2]!=format.value { continue }
+        if !t.Reinitialize__TextureFormat_Boolean(width,height,row[0],hasMipMap) { return false }
+        // The data is sRGB or linear as the graphics format says. Measured.
+        let i=textureRow(t.id)
+        textureState().edit { s => s.rows[i].linear=row[2]==format.value }
+        return true
+    }
+    false
+}

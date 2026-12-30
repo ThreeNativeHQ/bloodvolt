@@ -87,9 +87,9 @@ pub fn SystemInfo.SupportsBlendingOnRenderTextureFormat(format:i32) -> bool {
     SystemInfo.SupportsRenderTextureFormat(format) && format!=RenderTextureFormat.ARGBFloat && format!=RenderTextureFormat.RFloat
 }
 pub fn SystemInfo.SupportsRandomWriteOnRenderTextureFormat(format:i32) -> bool { false }
-pub fn SystemInfo.SupportsTypedUAVShaderLoadStoreOnGraphicsFormat(graphicsFormat:i32,isLoad:bool) -> bool { false }
+pub fn SystemInfo.SupportsTypedUAVShaderLoadStoreOnGraphicsFormat(graphicsFormat:Experimental.Rendering.GraphicsFormat,isLoad:bool) -> bool { false }
 // The usages of each graphics format of the engine. 32-bit floats filter and blend only with a feature of the card.
-fn graphicsUsage(format:i32) -> i32 {
+fn graphicsUsage(format:Experimental.Rendering.GraphicsFormat) -> i32 {
     let base=Experimental.Rendering.GraphicsFormatUsage.Sample | Experimental.Rendering.GraphicsFormatUsage.Render | Experimental.Rendering.GraphicsFormatUsage.GetPixels |
         Experimental.Rendering.GraphicsFormatUsage.SetPixels | Experimental.Rendering.GraphicsFormatUsage.ReadPixels
     let filtered=base | Experimental.Rendering.GraphicsFormatUsage.Linear | Experimental.Rendering.GraphicsFormatUsage.Blend | Experimental.Rendering.GraphicsFormatUsage.MSAA4x
@@ -97,22 +97,16 @@ fn graphicsUsage(format:i32) -> i32 {
         filtered | Experimental.Rendering.GraphicsFormatUsage.SetPixels32
     } else if format==Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat { filtered } else if format==Experimental.Rendering.GraphicsFormat.R32_SFloat || format==Experimental.Rendering.GraphicsFormat.R32G32B32A32_SFloat { base } else { 0 }
 }
-pub fn SystemInfo.IsFormatSupported(format:i32,usage:i32) -> bool {
+pub fn SystemInfo.IsFormatSupported(format:Experimental.Rendering.GraphicsFormat,usage:i32) -> bool {
     let has=graphicsUsage(format)
     has!=0 && (has & usage)==usage
 }
-pub fn SystemInfo.GetCompatibleFormat(format:i32,usage:i32) -> i32 {
+pub fn SystemInfo.GetCompatibleFormat(format:Experimental.Rendering.GraphicsFormat,usage:i32) -> Experimental.Rendering.GraphicsFormat {
     if SystemInfo.IsFormatSupported(format,usage) { format }
     else if format!=Experimental.Rendering.GraphicsFormat.None && SystemInfo.IsFormatSupported(Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm,usage) { Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm }
     else { Experimental.Rendering.GraphicsFormat.None }
 }
-// The depth formats are those of textureDepthFormat: 94 has a stencil, 90 has 16 bits.
-pub fn SystemInfo.GetGraphicsFormat(format:i32) -> i32 {
-    if format==Experimental.Rendering.DefaultFormat.HDR { Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat }
-    else if format==Experimental.Rendering.DefaultFormat.DepthStencil { textureDepthFormat(24) }
-    else if format==Experimental.Rendering.DefaultFormat.Shadow { textureDepthFormat(16) }
-    else { Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB }
-}
+pub fn SystemInfo.GetGraphicsFormat(format:Experimental.Rendering.DefaultFormat) -> Experimental.Rendering.GraphicsFormat { textureDefaultFormat(format) }
 // A target has 1 or 4 samples.
 pub fn SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc:RenderTextureDescriptor) -> i32 { if desc.msaaSamples>1 { 4 } else { 1 } }
 // The rule of Mesh.SetVertexBufferParams.

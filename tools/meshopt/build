@@ -1,0 +1,38 @@
+#!/bin/bash
+# tools/meshopt/build <workspace> [<blood build arguments>]
+# Adds the vertex cache and vertex fetch parts of meshoptimizer (MIT) to std of a build. The same pattern as the
+# Box3D link, with tools/link-c.
+set -euo pipefail
+cd "$(dirname "$0")"
+mkdir -p .cache
+exec 9>.cache/lock
+flock 9
+rev=f2b5da2c1fbc763a63f273c0f26fcf7e99e974ce
+target=linux
+flags=(-fPIC)
+libs='"meshopt"'
+if [[ "$*" == *wasm32* ]]; then
+    target=wasm
+    flags=(--target=wasm32-unknown-unknown -mbulk-memory -isystem compat)
+fi
+dir=.cache/$target
+mkdir -p "$dir"
+key=$(cat build shim.cpp compat/*.h | sha256sum)
+if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
+    if [[ ! -d .cache/source ]]; then
+        git init -q .cache/source
+        git -C .cache/source fetch -q --depth=1 https://github.com/zeux/meshoptimizer.git "$rev"
+        git -C .cache/source checkout -q FETCH_HEAD
+    fi
+    [[ $(git -C .cache/source rev-parse HEAD) == "$rev" ]]
+    for source in .cache/source/src/{allocator,vcacheoptimizer,vfetchoptimizer}.cpp shim.cpp; do
+        name=${source##*/}
+        clang++ -O3 -DNDEBUG -DMESHOPTIMIZER_ALLOC_NOCACHE -std=c++14 -fno-exceptions -fno-rtti -fno-threadsafe-statics -I.cache/source/src "${flags[@]}" -c "$source" -o "$dir/${name%.cpp}.o"
+    done
+    echo "$key" > "$dir/key"
+fi
+mkdir -p "$1/meshoptlib/lib"
+llvm-ar rcs "$1/meshoptlib/lib/libmeshopt.a" "$dir"/*.o
+cp main.blood "$1/meshoptlib/"
+sed "s/LIBS/$libs/" package.blood > "$1/meshoptlib/package.blood"
+../link-c "$1" meshopt.blood

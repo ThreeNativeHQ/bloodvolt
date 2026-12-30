@@ -1,0 +1,10 @@
+Package {
+    name: "meshoptlib"
+    src: "."
+    deps: []
+    caps: []
+    ffi: Ffi {
+        symbols: []
+        common: Link { libs: [LIBS], lib_dirs: ["lib"] }
+    }
+}

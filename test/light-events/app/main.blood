@@ -1,0 +1,125 @@
+// The calls of test/light-events/unity/LightEvents.cs. The screen shows each case for six frames, and the test takes a
+// picture of the last one.
+namespace lightevents
+pub fn root() {}
+
+pub struct Run { component: Component, frame: i32 = 0, light: Light = Light {}, buffer: Rendering.CommandBuffer = Rendering.CommandBuffer {}, later: Rendering.CommandBuffer = Rendering.CommandBuffer {} }
+
+// The list results, at the places that the test reads. The test finds the two marks in the memory of the page.
+fn results() -> u64 { std.web.load<u64>(UnityEngine.stateRoot(29)) + 8 }
+fn put(at: u64, value: i32) { std.web.store<f32>(results() + at * 4, value.to_f32()) }
+
+fn count(light: Light) -> i32 {
+    let n = 0i32
+    for e: i32 in 0..6 { n += light.GetCommandBuffers(e).len().to_i64().to_i32() }
+    n
+}
+fn lists(light: Light, buffer: Rendering.CommandBuffer) {
+    let other = Rendering.CommandBuffer.new()
+    other.name = "other"
+    light.AddCommandBuffer(Rendering.LightEvent.AfterShadowMap, other)
+    light.AddCommandBuffer(Rendering.LightEvent.AfterShadowMap, other)
+    light.AddCommandBuffer(Rendering.LightEvent.AfterShadowMap, buffer)
+    light.AddCommandBuffer(Rendering.LightEvent.BeforeShadowMap, other)
+    let after = light.GetCommandBuffers(Rendering.LightEvent.AfterShadowMap)
+    put(30, if after[0].name == "other" { 1 } else { 0 })
+    put(31, if after[2].name == "clear" { 1 } else { 0 })
+    put(32, after.len().to_i64().to_i32())
+    put(33, light.commandBufferCount)
+    light.RemoveCommandBuffer(Rendering.LightEvent.AfterShadowMap, other)
+    put(34, light.GetCommandBuffers(Rendering.LightEvent.AfterShadowMap).len().to_i64().to_i32())
+    put(35, count(light))
+    light.RemoveCommandBuffers(Rendering.LightEvent.AfterShadowMap)
+    put(36, light.GetCommandBuffers(Rendering.LightEvent.AfterShadowMap).len().to_i64().to_i32())
+    put(37, count(light))
+    light.RemoveAllCommandBuffers()
+    put(38, count(light))
+    light.AddCommandBufferAsync(Rendering.LightEvent.AfterShadowMap, other, Rendering.ComputeQueueType.Background)
+    put(39, count(light))
+    light.AddCommandBufferAsync(Rendering.LightEvent.AfterShadowMap, other, Rendering.ShadowMapPass.All, Rendering.ComputeQueueType.Default)
+    put(40, count(light))
+    light.RemoveAllCommandBuffers()
+    light.AddCommandBufferAsync(Rendering.LightEvent.AfterShadowMap, buffer, Rendering.ComputeQueueType.Default)
+    put(41, count(light))
+    light.RemoveAllCommandBuffers()
+}
+// The numbers of the enums, in the order of the Unity case.
+fn values() {
+    let all = [
+        Rendering.LightEvent.BeforeShadowMap, Rendering.LightEvent.AfterShadowMap, Rendering.LightEvent.BeforeScreenspaceMask,
+        Rendering.LightEvent.AfterScreenspaceMask, Rendering.LightEvent.BeforeShadowMapPass, Rendering.LightEvent.AfterShadowMapPass,
+        Rendering.ShadowMapPass.PointlightPositiveX, Rendering.ShadowMapPass.PointlightNegativeX, Rendering.ShadowMapPass.PointlightPositiveY,
+        Rendering.ShadowMapPass.PointlightNegativeY, Rendering.ShadowMapPass.PointlightPositiveZ, Rendering.ShadowMapPass.PointlightNegativeZ,
+        Rendering.ShadowMapPass.Pointlight, Rendering.ShadowMapPass.DirectionalCascade0, Rendering.ShadowMapPass.DirectionalCascade1,
+        Rendering.ShadowMapPass.DirectionalCascade2, Rendering.ShadowMapPass.DirectionalCascade3, Rendering.ShadowMapPass.Directional,
+        Rendering.ShadowMapPass.Spotlight, Rendering.ShadowMapPass.All, Rendering.ShadowMapPass.AreaLight,
+        Rendering.ComputeQueueType.Default, Rendering.ComputeQueueType.Background, Rendering.ComputeQueueType.Urgent]
+    for i: u64 in 0..24 { put(42 + i, all[i]) }
+}
+
+// The state of one case, in the order of the Unity case.
+fn setup(mut run: Run, step: i32) {
+    let light = run.light
+    light.RemoveAllCommandBuffers()
+    if step >= 1 && step <= 6 { light.AddCommandBuffer(step - 1, run.buffer) }
+    if step == 8 { light.AddCommandBuffer(Rendering.LightEvent.AfterShadowMapPass, run.buffer, Rendering.ShadowMapPass.Pointlight) }
+    if step == 9 { light.AddCommandBuffer(Rendering.LightEvent.AfterShadowMapPass, run.buffer, Rendering.ShadowMapPass.Directional) }
+    if step == 10 { light.AddCommandBuffer(Rendering.LightEvent.AfterShadowMap, run.buffer, Rendering.ShadowMapPass.Pointlight) }
+    if step == 11 { light.AddCommandBuffer(Rendering.LightEvent.AfterShadowMap, run.later) }
+    if step == 12 { light.AddCommandBuffer(Rendering.LightEvent.AfterScreenspaceMask, run.later) }
+    if step == 13 {
+        light.AddCommandBuffer(Rendering.LightEvent.AfterShadowMap, run.later)
+        run.later.ClearRenderTarget(true, false, Color.black)
+    }
+    if step == 14 { light.AddCommandBufferAsync(Rendering.LightEvent.AfterShadowMap, run.buffer, Rendering.ComputeQueueType.Default) }
+}
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let root = std.web.cells<u64>(1)
+    let marks = std.web.cells<f32>(68)
+    std.web.store<f32>(marks, -1234567.5)
+    std.web.store<f32>(marks + 4, 7654321.0)
+    std.web.store<u64>(root, marks)
+    UnityEngine.setStateRoot(29, root)
+    RenderSettings.ambientMode = Rendering.AmbientMode.Flat
+    RenderSettings.ambientLight = Color.black
+    RenderSettings.skybox = Material {}
+    RenderSettings.reflectionIntensity = 0
+    QualitySettings.shadowDistance = 40
+    let camera = GameObject.new("Camera").AddComponent<Camera>()
+    camera.transform.position = Vector3.new(0, 10, 0)
+    camera.transform.rotation = Quaternion.Euler(90, 0, 0)
+    camera.orthographic = true
+    camera.orthographicSize = 4
+    camera.clearFlags = CameraClearFlags.SolidColor
+    camera.backgroundColor = Color.black
+    let matte = Material.new(Shader.Find("Standard"))
+    matte.color = Color.new(0.8, 0.8, 0.8, 1)
+    matte.SetFloat("_Glossiness", 0)
+    GameObject.CreatePrimitive(PrimitiveType.Plane).GetComponent<MeshRenderer>().sharedMaterial = matte
+    let box = GameObject.CreatePrimitive(PrimitiveType.Cube)
+    box.GetComponent<MeshRenderer>().sharedMaterial = matte
+    box.transform.position = Vector3.new(0, 1.5, 0)
+    let light = GameObject.new("Light").AddComponent<Light>()
+    light.type = LightType.Directional
+    light.shadows = LightShadows.Hard
+    light.transform.rotation = Quaternion.Euler(45, 90, 0)
+
+    let buffer = Rendering.CommandBuffer.new()
+    buffer.name = "clear"
+    buffer.ClearRenderTarget(true, false, Color.black)
+    let later = Rendering.CommandBuffer.new()
+    later.ClearRenderTarget(false, true, Color.white)
+    let run = GameObject.new("Run").AddComponent<Run>()
+    run.light = light
+    run.buffer = buffer
+    run.later = later
+    lists(light, buffer)
+    values()
+}
+// Six frames for each case.
+fn Run.Update(mut this: Run) {
+    let step = this.frame / 6
+    if step < 15 && this.frame % 6 == 0 { setup(mut this, step) }
+    this.frame += 1
+}

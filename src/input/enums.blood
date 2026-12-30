@@ -569,12 +569,6 @@ pub const RenderingThreadingMode.SingleThreaded:i32=1
 
 namespace UnityEngine.Experimental.Rendering
 
-pub struct DefaultFormat {}
-pub const DefaultFormat.DepthStencil:i32=2
-pub const DefaultFormat.HDR:i32=1
-pub const DefaultFormat.LDR:i32=0
-pub const DefaultFormat.Shadow:i32=3
-pub const DefaultFormat.Video:i32=4
 
 pub struct GraphicsFormatUsage {}
 pub const GraphicsFormatUsage.Blend:i32=32

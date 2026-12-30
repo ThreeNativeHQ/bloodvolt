@@ -10,7 +10,7 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [004](done/PRD-004-scripts.md) | Done · Scripts, lifecycle, coroutines and time | 002, 003 | Astra 6.3 medium |
 | [005](PRD-005-math.md) | Math: vectors, quaternions, matrices, curves, random | 001 | Sonnet 5.6 high |
 | [006](PRD-006-render.md) | Cameras, renderers, materials and drawing | 003, 005 | Astra 6.3 medium |
-| [007](PRD-007-lights.md) | Lights, shadows, ambient light and reflections | 006 | Astra 6.3 medium |
+| [007](done/PRD-007-lights.md) | Lights, shadows, ambient light and reflections | 006 | Astra 6.3 medium |
 | [008](PRD-008-mesh.md) | Meshes, primitives, lines and trails | 003, 005 | Sonnet 5.6 high |
 | [009](done/PRD-009-textures.md) | Done · Textures, render textures and sprites | 006 | Sonnet 5.6 high |
 | [010](PRD-010-physics.md) | Physics: rigid bodies, colliders, joints, queries | 003, 005 | Astra 6.3 medium |

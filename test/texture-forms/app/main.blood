@@ -1,0 +1,132 @@
+// The calls of test/texture-forms/unity/TextureForms.cs, in the same order.
+namespace textureforms
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {}
+
+fn flag(value: bool) -> f32 { if value { 1.0f32 } else { 0.0f32 } }
+fn put2D(mut n: Vec<f32>, t: Texture2D) {
+    n.push(t.width.to_f32()); n.push(t.height.to_f32()); n.push(t.graphicsFormat.value.to_f32()); n.push(t.mipmapCount.to_f32()); n.push(t.dimension.to_f32()); n.push(flag(t.isReadable)); n.push(flag(t.isDataSRGB))
+    n.push(t.format.to_f32())
+}
+fn putCube(mut n: Vec<f32>, t: Cubemap) {
+    n.push(t.width.to_f32()); n.push(t.height.to_f32()); n.push(t.graphicsFormat.value.to_f32()); n.push(t.mipmapCount.to_f32()); n.push(t.dimension.to_f32()); n.push(flag(t.isReadable)); n.push(flag(t.isDataSRGB))
+    n.push(t.format.to_f32())
+}
+fn putCubes(mut n: Vec<f32>, t: CubemapArray) {
+    n.push(t.width.to_f32()); n.push(t.height.to_f32()); n.push(t.graphicsFormat.value.to_f32()); n.push(t.mipmapCount.to_f32()); n.push(t.dimension.to_f32()); n.push(flag(t.isReadable)); n.push(flag(t.isDataSRGB))
+    n.push(t.format.to_f32()); n.push(t.cubemapCount.to_f32())
+}
+fn putLayers(mut n: Vec<f32>, t: Texture2DArray) {
+    n.push(t.width.to_f32()); n.push(t.height.to_f32()); n.push(t.graphicsFormat.value.to_f32()); n.push(t.mipmapCount.to_f32()); n.push(t.dimension.to_f32()); n.push(flag(t.isReadable)); n.push(flag(t.isDataSRGB))
+    n.push(t.format.to_f32()); n.push(t.depth.to_f32())
+}
+fn putVolume(mut n: Vec<f32>, t: Texture3D) {
+    n.push(t.width.to_f32()); n.push(t.height.to_f32()); n.push(t.graphicsFormat.value.to_f32()); n.push(t.mipmapCount.to_f32()); n.push(t.dimension.to_f32()); n.push(flag(t.isReadable)); n.push(flag(t.isDataSRGB))
+    n.push(t.format.to_f32()); n.push(t.depth.to_f32())
+}
+fn putTarget(mut n: Vec<f32>, t: RenderTexture) {
+    n.push(t.width.to_f32()); n.push(t.height.to_f32()); n.push(t.graphicsFormat.value.to_f32()); n.push(t.mipmapCount.to_f32()); n.push(t.dimension.to_f32()); n.push(flag(t.isReadable)); n.push(flag(t.isDataSRGB))
+    n.push(t.format.to_f32()); n.push(t.depth.to_f32()); n.push(t.depthStencilFormat.value.to_f32()); n.push(flag(t.sRGB)); n.push(t.antiAliasing.to_f32()); n.push(t.memorylessMode.to_f32()); n.push(t.vrUsage.to_f32()); n.push(flag(t.useDynamicScale))
+    RenderTexture.ReleaseTemporary(t)
+}
+fn putDescriptor(mut n: Vec<f32>, d: RenderTextureDescriptor) {
+    n.push(d.width.to_f32()); n.push(d.height.to_f32()); n.push(d.colorFormat.to_f32()); n.push(d.graphicsFormat.value.to_f32()); n.push(d.depthStencilFormat.value.to_f32()); n.push(d.depthBufferBits.to_f32()); n.push(d.mipCount.to_f32()); n.push(flag(d.sRGB)); n.push(d.msaaSamples.to_f32()); n.push(d.volumeDepth.to_f32()); n.push(d.dimension.to_f32())
+}
+
+@export("run") pub fn run() -> u64 {
+    let n: Vec<f32> = []
+    for d in [Experimental.Rendering.DefaultFormat.LDR, Experimental.Rendering.DefaultFormat.HDR, Experimental.Rendering.DefaultFormat.DepthStencil, Experimental.Rendering.DefaultFormat.Shadow, Experimental.Rendering.DefaultFormat.Video] { n.push(d.value.to_f32()) }
+    for f in [Experimental.Rendering.TextureCreationFlags.None, Experimental.Rendering.TextureCreationFlags.MipChain, Experimental.Rendering.TextureCreationFlags.DontInitializePixels, Experimental.Rendering.TextureCreationFlags.Crunch, Experimental.Rendering.TextureCreationFlags.DontUploadUponCreate] { n.push(f.value.to_f32()) }
+    n.push((Experimental.Rendering.TextureCreationFlags.MipChain | Experimental.Rendering.TextureCreationFlags.DontInitializePixels).value.to_f32())
+    let none = Experimental.Rendering.TextureCreationFlags.None
+    let chain = Experimental.Rendering.TextureCreationFlags.MipChain
+    let limit = MipmapLimitDescriptor.new(false, "")
+    let linear = Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm
+    let srgb = Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB
+    let half = Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat
+    put2D(mut n, Texture2D.new(8, 4, Experimental.Rendering.DefaultFormat.LDR, none))
+    put2D(mut n, Texture2D.new(8, 4, Experimental.Rendering.DefaultFormat.HDR, chain))
+    put2D(mut n, Texture2D.new(8, 4, Experimental.Rendering.DefaultFormat.LDR, 3, chain))
+    put2D(mut n, Texture2D.new(8, 4, Experimental.Rendering.DefaultFormat.HDR, 2, chain, limit))
+    put2D(mut n, Texture2D.new(8, 4, linear, none))
+    put2D(mut n, Texture2D.new(8, 4, half, chain))
+    put2D(mut n, Texture2D.new(8, 4, srgb, 2, chain))
+    put2D(mut n, Texture2D.new(8, 4, Experimental.Rendering.GraphicsFormat.R32_SFloat, 2, chain, limit))
+    put2D(mut n, Texture2D.new(8, 4, TextureFormat.RGBA32, 3, true, true))
+    put2D(mut n, Texture2D.new(8, 4, TextureFormat.RGBAHalf, 2, false, true, limit))
+    put2D(mut n, Texture2D.new(8, 4, TextureFormat.RGBA32, true, false, true))
+    putCube(mut n, Cubemap.new(8, Experimental.Rendering.DefaultFormat.LDR, none))
+    putCube(mut n, Cubemap.new(8, Experimental.Rendering.DefaultFormat.HDR, chain, 2))
+    putCube(mut n, Cubemap.new(8, linear, chain))
+    putCube(mut n, Cubemap.new(8, half, chain, 3))
+    putCube(mut n, Cubemap.new(8, TextureFormat.RGBA32, true, true))
+    putCube(mut n, Cubemap.new(8, TextureFormat.RGBAHalf, 2, true))
+    putCubes(mut n, CubemapArray.new(8, 2, Experimental.Rendering.DefaultFormat.LDR, none))
+    putCubes(mut n, CubemapArray.new(8, 2, Experimental.Rendering.DefaultFormat.HDR, chain, 2))
+    putCubes(mut n, CubemapArray.new(8, 2, linear, chain))
+    putCubes(mut n, CubemapArray.new(8, 2, half, chain, 3))
+    putCubes(mut n, CubemapArray.new(8, 2, TextureFormat.RGBA32, 2, true, true))
+    putCubes(mut n, CubemapArray.new(8, 2, TextureFormat.RGBAHalf, true, false, true))
+    putLayers(mut n, Texture2DArray.new(8, 4, 3, Experimental.Rendering.DefaultFormat.LDR, none))
+    putLayers(mut n, Texture2DArray.new(8, 4, 3, Experimental.Rendering.DefaultFormat.HDR, chain, 2))
+    putLayers(mut n, Texture2DArray.new(8, 4, 3, Experimental.Rendering.DefaultFormat.LDR, chain, 2, limit))
+    putLayers(mut n, Texture2DArray.new(8, 4, 3, linear, chain))
+    putLayers(mut n, Texture2DArray.new(8, 4, 3, half, chain, 3))
+    putLayers(mut n, Texture2DArray.new(8, 4, 3, srgb, none, 1, limit))
+    putLayers(mut n, Texture2DArray.new(8, 4, 3, TextureFormat.RGBA32, 2, true, true, limit))
+    putLayers(mut n, Texture2DArray.new(8, 4, 3, TextureFormat.RGBAHalf, 3, false, true))
+    putLayers(mut n, Texture2DArray.new(8, 4, 3, TextureFormat.RGBA32, true, false, true))
+    putVolume(mut n, Texture3D.new(8, 4, 2, Experimental.Rendering.DefaultFormat.LDR, none))
+    putVolume(mut n, Texture3D.new(8, 4, 2, Experimental.Rendering.DefaultFormat.HDR, chain, 2))
+    putVolume(mut n, Texture3D.new(8, 4, 2, linear, chain))
+    putVolume(mut n, Texture3D.new(8, 4, 2, half, chain, 3))
+    putVolume(mut n, Texture3D.new(8, 4, 2, TextureFormat.RGBA32, true, true))
+    putTarget(mut n, RenderTexture.new(8, 4, 24, Experimental.Rendering.DefaultFormat.LDR))
+    putTarget(mut n, RenderTexture.new(8, 4, 0, Experimental.Rendering.DefaultFormat.HDR))
+    putTarget(mut n, RenderTexture.new(8, 4, 16, linear))
+    putTarget(mut n, RenderTexture.new(8, 4, 24, half, 2))
+    putTarget(mut n, RenderTexture.new(8, 4, linear, Experimental.Rendering.GraphicsFormat.D16_UNorm, 2))
+    putTarget(mut n, RenderTexture.new(8, 4, srgb, Experimental.Rendering.GraphicsFormat.D32_SFloat_S8_UInt))
+    putTarget(mut n, RenderTexture.new(8, 4, linear, Experimental.Rendering.GraphicsFormat.None))
+    putTarget(mut n, RenderTexture.new(8, 4, 16, RenderTextureFormat.ARGBHalf, 3))
+    putTarget(mut n, RenderTexture.GetTemporary(8, 4, 24, linear, 4, RenderTextureMemoryless.None, VRTextureUsage.None, true))
+    putTarget(mut n, RenderTexture.GetTemporary(8, 4, 16, half, 2, RenderTextureMemoryless.None, VRTextureUsage.None))
+    putTarget(mut n, RenderTexture.GetTemporary(8, 4, 0, srgb, 1, RenderTextureMemoryless.None))
+    putTarget(mut n, RenderTexture.GetTemporary(8, 4, 24, linear, 4))
+    putTarget(mut n, RenderTexture.GetTemporary(8, 4, 16, half))
+    putDescriptor(mut n, RenderTextureDescriptor.new(8, 4, linear, 24))
+    putDescriptor(mut n, RenderTextureDescriptor.new(8, 4, half, 16, 3))
+    putDescriptor(mut n, RenderTextureDescriptor.new(8, 4, srgb, Experimental.Rendering.GraphicsFormat.D32_SFloat_S8_UInt))
+    putDescriptor(mut n, RenderTextureDescriptor.new(8, 4, linear, Experimental.Rendering.GraphicsFormat.D16_UNorm, 2))
+
+    let rt = RenderTexture.new(8, 4, 24)
+    let other = RenderTexture.new(8, 4, 24)
+    let setup = RenderTargetSetup.new([rt.colorBuffer, other.colorBuffer], rt.depthBuffer, 2)
+    n.push(setup.color.len().to_f32()); n.push(setup.mipLevel.to_f32()); n.push(setup.cubemapFace.to_f32()); n.push(setup.depthSlice.to_f32()); n.push(setup.colorLoad.len().to_f32()); n.push(setup.colorLoad[1].to_f32()); n.push(setup.colorStore[1].to_f32()); n.push(setup.depthLoad.to_f32()); n.push(setup.depthStore.to_f32())
+    setup = RenderTargetSetup.new([rt.colorBuffer], rt.depthBuffer, 1, CubemapFace.NegativeX,
+        [Rendering.RenderBufferLoadAction.DontCare], [Rendering.RenderBufferStoreAction.DontCare], Rendering.RenderBufferLoadAction.Clear, Rendering.RenderBufferStoreAction.DontCare)
+    n.push(setup.color.len().to_f32()); n.push(setup.mipLevel.to_f32()); n.push(setup.cubemapFace.to_f32()); n.push(setup.depthSlice.to_f32()); n.push(setup.colorLoad[0].to_f32()); n.push(setup.colorStore[0].to_f32()); n.push(setup.depthLoad.to_f32()); n.push(setup.depthStore.to_f32())
+
+    let texture = Texture2D.new(4, 4)
+    let sprite = Sprite.Create(texture, Rect.new(0, 0, 4, 4), Vector2.new(0.5, 0.5), 100, 0, SpriteMeshType.FullRect, Vector4.zero, true)
+    for i: i32 in 0..sprite.GetPhysicsOutlineCount() {
+        let points = sprite.GetPhysicsOutline(i)
+        n.push(points.len().to_f32())
+        for p in points { n.push(p.x); n.push(p.y) }
+    }
+
+    let reused = Texture2D.new(4, 4)
+    n.push(flag(reused.Reinitialize(16, 8, Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat, true)))
+    put2D(mut n, reused)
+    // The plain constructors, to compare the forms with createUninitialized against.
+    putCube(mut n, Cubemap.new(8, TextureFormat.RGBA32, true))
+    putVolume(mut n, Texture3D.new(8, 4, 2, TextureFormat.RGBA32, true))
+    putCubes(mut n, CubemapArray.new(8, 2, TextureFormat.RGBA32, true))
+    putLayers(mut n, Texture2DArray.new(8, 4, 3, TextureFormat.RGBA32, true))
+
+    let count = n.len()
+    let out = std.web.cells<f64>(count + 1)
+    std.web.store<f64>(out, count.to_f64())
+    for i: u64 in 0..count { std.web.store<f64>(out + (i + 1) * 8, n[i].to_f64()) }
+    out
+}

@@ -334,7 +334,7 @@ fn skyEvent(t:UnityEngine.Texture) {
     at+=4
     let invalid=[UnityEngine.Light.new().id,UnityEngine.ReflectionProbe.new().id,UnityEngine.Skybox.new().id,UnityEngine.Flare.new().id]
     for id in invalid { std.web.store<f32>(at,bit(id==0)); at+=4 }
-    for texture in [l.cookie(),p.customBakedTexture(),p.bakedTexture(),p.texture(),p.realtimeTexture(),UnityEngine.RenderSettings.customReflectionTexture()] {
+    for texture in [l.cookie(),p.customBakedTexture(),p.bakedTexture(),p.texture(),UnityEngine.Texture { id:p.realtimeTexture().id },UnityEngine.RenderSettings.customReflectionTexture()] {
         std.web.store<f32>(at,bit(texture.id==0))
         at+=4
     }

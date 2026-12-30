@@ -1,0 +1,8 @@
+Package {
+    name: "meshforms"
+    src: "."
+    entry: "meshforms.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["run","optimize","text","length"] }
+}

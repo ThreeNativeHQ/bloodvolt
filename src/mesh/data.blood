@@ -47,15 +47,16 @@ fn copyState(mut to: MeshState, from: MeshState) {
     to.indexCount = from.indexCount
     to.wide = from.wide
     to.subs = from.subs.clone()
+    // Writable data keeps the levels of detail. Measured.
+    to.lodCount = from.lodCount
+    to.lods = from.lods.clone()
 }
 // Everything of a mesh, for an instance of it.
 fn cloneState(mut to: MeshState, from: MeshState) {
     copyState(mut to, from)
     to.bounds = from.bounds
     to.metrics = from.metrics
-    to.lodCount = from.lodCount
     to.lodCurve = from.lodCurve
-    to.lods = from.lods.clone()
     to.bindposes = from.bindposes.clone()
     to.perVertex = from.perVertex.clone()
     to.weights = from.weights.clone()
@@ -123,6 +124,11 @@ fn copyOut<T: std.Clone>(values: Vec<T>, mut out: [T]) {
     if values.len() != out.len { Debug.LogError("The output array has the wrong length."); return }
     for i: u64 in 0..out.len { out[i] = values[i].clone() }
 }
+// Unity takes a longer array for indices and keeps the rest of it. Measured.
+fn copyIndices(values: Vec<i32>, mut out: [i32]) {
+    if values.len() > out.len { Debug.LogError("The output array is too small for the indices."); return }
+    for i: u64 in 0..values.len() { out[i] = values[i] }
+}
 pub fn Mesh_MeshData.GetVertices(data: Mesh_MeshData, mut outVertices: [Vector3]) { data.read { s => copyOut(vectors3(s, 0), mut outVertices) } }
 pub fn Mesh_MeshData.GetNormals(data: Mesh_MeshData, mut outNormals: [Vector3]) { data.read { s => copyOut(vectors3(s, 1), mut outNormals) } }
 pub fn Mesh_MeshData.GetTangents(data: Mesh_MeshData, mut outTangents: [Vector4]) { data.read { s => copyOut(vectors4(s, 2), mut outTangents) } }
@@ -141,11 +147,20 @@ pub fn Mesh_MeshData.GetUVs(data: Mesh_MeshData, channel: i32, mut outUVs: [Vect
 pub fn Mesh_MeshData.GetUVs__Vector3Array(data: Mesh_MeshData, channel: i32, mut outUVs: [Vector3]) { data.read { s => copyOut(vectors3(s, 4 + channel.to_u64()), mut outUVs) } }
 pub fn Mesh_MeshData.GetUVs__Vector4Array(data: Mesh_MeshData, channel: i32, mut outUVs: [Vector4]) { data.read { s => copyOut(vectors4(s, 4 + channel.to_u64()), mut outUVs) } }
 pub fn Mesh_MeshData.GetIndices(data: Mesh_MeshData, mut outIndices: [i32], submesh: i32, applyBaseVertex: bool = true) {
-    data.read { s => copyOut(indicesOf(s, submesh, 0, applyBaseVertex, false), mut outIndices) }
+    data.read { s => copyIndices(indicesOf(s, submesh, 0, applyBaseVertex, false), mut outIndices) }
 }
 pub fn Mesh_MeshData.GetIndices__UInt16Array(data: Mesh_MeshData, mut outIndices: [u16], submesh: i32, applyBaseVertex: bool = true) {
     data.read { s =>
         let values = indicesOf(s, submesh, 0, applyBaseVertex, false)
+        for i: u64 in 0..std.num.min(outIndices.len, values.len()) { outIndices[i] = values[i].to_u16() }
+    }
+}
+pub fn Mesh_MeshData.GetIndices__Int32Array_Int32(data: Mesh_MeshData, mut outIndices: [i32], submesh: i32, meshlod: i32, applyBaseVertex: bool = true) {
+    data.read { s => copyIndices(indicesOf(s, submesh, meshlod, applyBaseVertex, false), mut outIndices) }
+}
+pub fn Mesh_MeshData.GetIndices__UInt16Array_Int32(data: Mesh_MeshData, mut outIndices: [u16], submesh: i32, meshlod: i32, applyBaseVertex: bool = true) {
+    data.read { s =>
+        let values = indicesOf(s, submesh, meshlod, applyBaseVertex, false)
         for i: u64 in 0..std.num.min(outIndices.len, values.len()) { outIndices[i] = values[i].to_u16() }
     }
 }

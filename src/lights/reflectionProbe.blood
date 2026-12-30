@@ -10,6 +10,12 @@ pub fn ReflectionProbe.Reset(h:ReflectionProbe) { h.save(ReflectionProbeRow {}) 
     customBakedTexture:Texture=Texture {}
     realtimeTexture:Texture=Texture {}
     camera:Option<three.Object3D> = .None
+    // RenderProbe(targetTexture): the capture goes into this cube once. The camera stays for the next call.
+    into:u64=0
+    intoCamera:Option<three.Object3D> = .None
+    intoCube:u64=0
+    // The target of the last capture. Unity gives it as the texture of the probe. Measured.
+    shown:Texture=Texture {}
     requested:i32=0
     finished:i32=0
     backgroundColor:Color= Color.new(0.19215687,0.3019608,0.47450981,0.0)
@@ -81,23 +87,62 @@ pub fn ReflectionProbe.bakedTexture(h:ReflectionProbe) -> Texture { h.read().bak
 pub fn ReflectionProbe.setBakedTexture(h:ReflectionProbe,value:Texture) { let r=h.read(); r.bakedTexture=value; h.save(r) }
 pub fn ReflectionProbe.customBakedTexture(h:ReflectionProbe) -> Texture { h.read().customBakedTexture }
 pub fn ReflectionProbe.setCustomBakedTexture(h:ReflectionProbe,value:Texture) { let r=h.read(); r.customBakedTexture=value; h.save(r) }
-pub fn ReflectionProbe.realtimeTexture(h:ReflectionProbe) -> Texture { h.read().realtimeTexture }
-pub fn ReflectionProbe.setRealtimeTexture(h:ReflectionProbe,value:Texture) { let r=h.read(); r.realtimeTexture=value; h.save(r) }
+pub fn ReflectionProbe.realtimeTexture(h:ReflectionProbe) -> RenderTexture { RenderTexture { id:h.read().realtimeTexture.id } }
+pub fn ReflectionProbe.setRealtimeTexture(h:ReflectionProbe,value:RenderTexture) { let r=h.read(); r.realtimeTexture=Texture { id:value.id }; r.shown=Texture {}; h.save(r) }
 pub fn ReflectionProbe.texture(h:ReflectionProbe) -> Texture {
     let r=h.read()
-    if r.mode==Rendering.ReflectionProbeMode.Realtime { r.realtimeTexture }
+    if r.mode==Rendering.ReflectionProbeMode.Realtime { if r.shown.id!=0 { r.shown } else { r.realtimeTexture } }
     else if r.mode==Rendering.ReflectionProbeMode.Custom { r.customBakedTexture }
     else { r.bakedTexture }
 }
 pub fn ReflectionProbe.UpdateCachedState() { lightRebuild() }
-pub fn ReflectionProbe.RenderProbe(h:ReflectionProbe) -> i32 {
+pub fn ReflectionProbe.RenderProbe(h:ReflectionProbe,targetTexture:RenderTexture=RenderTexture {}) -> i32 {
     let r=h.read()
+    r.into=targetTexture.id
     r.requested+=1
     h.save(r)
     r.requested
 }
 pub fn ReflectionProbe.IsFinishedRendering(h:ReflectionProbe,renderId:i32) -> bool { renderId>0 && renderId<=h.read().finished }
+// A sky that mixes two cubemaps, for BlendCubemap, and the camera that renders it into the last target.
+@derive(Copy) struct CubeBlend { from:u64, to:u64, amount:f64, target:u64 }
+@derive(Copy) struct CubeBlendSky { from:u64=0, to:u64=0, target:u64=0, amount:tsl.Node, scene:three.Object3D, camera:Option<three.Object3D> = .None }
+pub fn ReflectionProbe.BlendCubemap(src:Texture,dst:Texture,blend:f32,target:RenderTexture) -> bool {
+    if src.node() is .None || dst.node() is .None { return false }
+    // Unity says true for a flat target too, and there is nothing to draw. Measured.
+    if target.dimension()!=Rendering.TextureDimension.Cube { return true }
+    lightState().edit { s => s.blends.push(CubeBlend { from:src.id,to:dst.id,amount:blend.to_f64(),target:target.id }) }
+    true
+}
+fn lightCubeCamera(near:f32,far:f32,target:u64) -> three.Object3D {
+    let gpu=textureState().edit { s => textureGpu(mut s.rows[target-1]) }
+    three.CubeCamera.new(near.to_f64(),far.to_f64(),gpu)
+}
+fn lightBlend(mut player:Player) {
+    let waiting=lightState().edit { s => s.blends.len() }
+    for k:u64 in 0..waiting {
+        let b=lightState().edit { s => s.blends[k] }
+        let from=(Texture { id:b.from }).node()
+        let to=(Texture { id:b.to }).node()
+        if from is .None || to is .None { continue }
+        let sky=lightState().edit { s => s.blendSky }
+        let kept=sky ?? CubeBlendSky { amount:tsl.uniform(0f64),scene:three.Scene.new() }
+        if kept.from!=b.from || kept.to!=b.to {
+            if from is .Some(x) && to is .Some(y) {
+                kept.scene.setBackgroundNode(.Some(tsl.mix(tsl.cubeTexture(x,tsl.normalWorld).xyz(),tsl.cubeTexture(y,tsl.normalWorld).xyz(),kept.amount)))
+            }
+            kept.from=b.from
+            kept.to=b.to
+        }
+        if kept.target!=b.target || kept.camera is .None { kept.camera=.Some(lightCubeCamera(0.1,10.0,b.target)); kept.target=b.target }
+        lightState().edit { s => s.blendSky=.Some(kept) }
+        kept.amount.setValue(b.amount)
+        if kept.camera is .Some(camera) { player.renderer.edit { renderer => camera.updateCube(mut renderer,kept.scene) } }
+    }
+    lightState().edit { s => s.blends.truncate(0) }
+}
 fn lightCapture(mut player:Player) {
+    lightBlend(mut player)
     for i:u64 in 0..componentCount(82) {
         let h=ReflectionProbe { id:componentAt(82,i).id }
         let r=h.read()
@@ -109,11 +154,31 @@ fn lightCapture(mut player:Player) {
             r.realtimeTexture=Texture { id:textureTargetWrap(target,r.resolution) }
             ReflectionProbe.UpdateCachedState()
         }
-        if r.camera is .Some(camera) {
+        // A request with a target renders into it.
+        if r.into!=0 && (r.intoCube!=r.into || r.intoCamera is .None) {
+            r.intoCamera=.Some(lightCubeCamera(r.nearClipPlane,r.farClipPlane,r.into))
+            r.intoCube=r.into
+        }
+        let chosen=if r.into!=0 && r.requested!=r.finished { r.intoCamera } else { r.camera }
+        if chosen is .Some(camera) {
             let p=h.transform().position()
             let _=camera.position().set(p.x.to_f64(),p.y.to_f64(),-p.z.to_f64())
             camera.layers().setMask(r.cullingMask.to_u32())
-            player.renderer.edit { renderer => camera.updateCube(mut renderer,player.scene) }
+            // A probe that clears with its colour draws no sky. Each camera sets its own clear colour again.
+            let solid=r.clearFlags==Rendering.ReflectionProbeClearFlags.SolidColor
+            if solid { player.scene.setBackgroundNode(.None) }
+            player.renderer.edit { renderer =>
+                if solid {
+                    let color=Color32.op_Implicit(r.backgroundColor)
+                    renderer.setClearColor((color.r.to_u32()<<16)|(color.g.to_u32()<<8)|color.b.to_u32(),1.0)
+                    renderer.autoClearColor=true
+                }
+                camera.updateCube(mut renderer,player.scene)
+            }
+            if solid { let settings=lightState().edit { s => s.settings }; lightBackground(player.scene,settings) }
+            let shown=Texture { id:r.into }
+            r.into=0
+            if shown.id!=r.shown.id { r.shown=shown; ReflectionProbe.UpdateCachedState() }
             if r.requested==r.finished { r.requested+=1 }
             r.finished=r.requested
             std.web.store<ReflectionProbeRow>(componentData(Component { id:h.id }),r)

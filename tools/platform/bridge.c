@@ -4,7 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// number: 0 the RuntimePlatform, 1 the processors, 2 the memory in megabytes, 3 the NetworkReachability.
+// number: 0 the RuntimePlatform, 1 the processors, 2 the memory in megabytes, 3 the NetworkReachability,
+// 4 a clock in microseconds that only goes up. A browser build has no clock: 0.
 // text: 0 operating system, 1 host name, 2 processor, 3 its maker, 4 machine id, 5 folder of the app,
 // 6 folder of the settings of the user, 7 temporary folder, 8 locale.
 #ifdef __wasm__
@@ -21,10 +22,16 @@ void platform_quit(int32_t code) {}
 #include <string.h>
 #include <sys/sysinfo.h>
 #include <sys/utsname.h>
+#include <time.h>
 #include <unistd.h>
 
 int64_t platform_number(int32_t kind) {
     if (kind == 0) return 13;
+    if (kind == 4) {
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        return (int64_t)now.tv_sec * 1000000 + now.tv_nsec / 1000;
+    }
     if (kind == 1) return sysconf(_SC_NPROCESSORS_ONLN);
     if (kind == 3) {
         struct ifaddrs *list, *at;

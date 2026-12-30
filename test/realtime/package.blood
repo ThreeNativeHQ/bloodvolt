@@ -1,0 +1,8 @@
+Package {
+    name: "realtime"
+    src: "."
+    entry: "realtime.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["frame", "now"] }
+}

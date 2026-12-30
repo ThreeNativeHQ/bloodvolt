@@ -1,0 +1,92 @@
+// The calls of test/probes/unity/Probes.cs. A pixel reaches the processor some frames after the call, so the reads are
+// spread over frames, and each line comes out in the order of the Unity case.
+namespace probes
+pub fn root() {}
+
+pub struct Run { component: Component, frame: i32 = 0, blended: RenderTexture = RenderTexture {}, into: RenderTexture = RenderTexture {}, quarter: Texture2D = Texture2D {}, whole: Texture2D = Texture2D {}, seen: Texture2D = Texture2D {}, probe: ReflectionProbe = ReflectionProbe {}, job: i32 = 0 }
+
+fn solid(color: Color) -> Cubemap {
+    let cube = Cubemap.new(4, TextureFormat.RGBA32, false)
+    let pixels: Vec<Color> = Vec.filled(16, color)
+    for face: i32 in 0..6 { cube.SetPixels(pixels.view_of(), face) }
+    cube.Apply()
+    cube
+}
+fn target(size: i32) -> RenderTexture {
+    let t = RenderTexture.new(size, size, 16)
+    t.dimension = Rendering.TextureDimension.Cube
+    let _ = t.Create()
+    t
+}
+fn read(cube: RenderTexture, sample: Texture2D) {
+    RenderTexture.active = cube
+    sample.ReadPixels(Rect.new(2, 2, 1, 1), 0, 0)
+    RenderTexture.active = RenderTexture {}
+}
+fn pixel() -> Texture2D { Texture2D.new(1, 1, TextureFormat.RGBA32, false) }
+
+// The 18 numbers of the Unity case, in its order, after two marks. The test finds the marks in the memory of the page.
+fn results() -> u64 { std.web.load<u64>(UnityEngine.stateRoot(29)) + 8 }
+fn put(at: u64, value: bool) { std.web.store<f32>(results() + at * 4, if value { 1.0f32 } else { 0.0f32 }) }
+fn colour(at: u64, sample: Texture2D) {
+    let c = Color32.op_Implicit(sample.GetPixel(0, 0))
+    std.web.store<f32>(results() + at * 4, c.r.to_f32())
+    std.web.store<f32>(results() + at * 4 + 4, c.g.to_f32())
+    std.web.store<f32>(results() + at * 4 + 8, c.b.to_f32())
+}
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let root = std.web.cells<u64>(1)
+    let marks = std.web.cells<f32>(20)
+    std.web.store<f32>(marks, -1234567.5)
+    std.web.store<f32>(marks + 4, 7654321.0)
+    std.web.store<u64>(root, marks)
+    UnityEngine.setStateRoot(29, root)
+    let _ = GameObject.new().AddComponent<Camera>()
+    let p = GameObject.new().AddComponent<ReflectionProbe>()
+    p.mode = Rendering.ReflectionProbeMode.Realtime
+    p.refreshMode = Rendering.ReflectionProbeRefreshMode.ViaScripting
+    p.timeSlicingMode = Rendering.ReflectionProbeTimeSlicingMode.NoTimeSlicing
+    p.clearFlags = Rendering.ReflectionProbeClearFlags.SolidColor
+    p.backgroundColor = Color.new(0.2, 0.4, 0.6, 1)
+    p.hdr = false
+    p.resolution = 16
+    let run = GameObject.new().AddComponent<Run>()
+    run.blended = target(4)
+    run.into = target(16)
+    run.quarter = pixel()
+    run.whole = pixel()
+    run.seen = pixel()
+    run.probe = p
+}
+fn Run.Update(mut this: Run) {
+    this.frame += 1
+    let p = this.probe
+    let red = solid(Color.new(1, 0, 0))
+    let blue = solid(Color.new(0, 0, 1))
+    if this.frame == 1 {
+        put(0, ReflectionProbe.BlendCubemap(red, blue, 0.25, this.blended))
+        read(this.blended, this.quarter)
+    }
+    if this.frame == 2 {
+        put(4, ReflectionProbe.BlendCubemap(red, blue, 1.0, this.blended))
+        read(this.blended, this.whole)
+        put(8, ReflectionProbe.BlendCubemap(red, blue, 0.5, RenderTexture.new(4, 4, 0)))
+        this.job = p.RenderProbe(this.into)
+    }
+    if this.frame == 5 {
+        put(9, this.job >= 0)
+        put(10, p.IsFinishedRendering(this.job))
+        put(11, p.texture.id == this.into.id)
+        put(12, p.realtimeTexture.id == this.into.id)
+        read(this.into, this.seen)
+        p.realtimeTexture = this.into
+        put(16, p.realtimeTexture.id == this.into.id)
+        put(17, p.texture.id == this.into.id)
+    }
+    if this.frame == 40 {
+        colour(1, this.quarter)
+        colour(5, this.whole)
+        colour(13, this.seen)
+    }
+}

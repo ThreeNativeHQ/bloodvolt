@@ -87,6 +87,7 @@ priv fn lowerFile(mut w: Work, t: blood.Surface, end: u64) -> Vec<Piece> {
                 parts.push(Splice { lo: end, hi: end, pieces: [text("__Row")] })
             }
             w.vars.clear()
+            w.inScript = item.name.contains(".") && w.table.isScript("${w.ns}.${item.name.split(".")[0]}")
             if item.kind is .Struct { fields } {
                 for field in fields {
                     let .Some(id) = field.default else { continue }

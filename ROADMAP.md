@@ -69,7 +69,7 @@ graph LR
 | 3 | [025 Call forms](docs/PRDs/PRD-025-call-forms.md) | 003, 004, 005 | Sonnet high | `tools/api-status.mjs`, `test/forms/` |
 | 3 | [026 At least twice as fast as Unity and Godot](docs/PRDs/PRD-026-twice-as-fast.md) | 018 | Sonnet high, then Astra medium | `rivals/godot/`, `bench/cases/`, `tools/speed-gate` |
 | 3 | [023 Physics on Box3D](docs/PRDs/PRD-023-box3d.md) | 010 | Astra medium | `src/physics/`, `tools/box3d/` |
-| 3 | [007 Lights and shadows](docs/PRDs/PRD-007-lights.md) | 006 | Astra medium | `src/lights/` |
+| 3 | [007 Lights and shadows](docs/PRDs/done/PRD-007-lights.md) | 006 | Astra medium | `src/lights/` |
 | 3 | [009 Textures and sprites](docs/PRDs/done/PRD-009-textures.md) | 006 | Sonnet high | `src/textures/` |
 | 3 | [011 Animation](docs/PRDs/PRD-011-animation.md) | 004, 008 | Astra medium | `src/animation/` |
 | 3 | [012 Input and screen](docs/PRDs/PRD-012-input.md) | 004 | Sonnet high | `src/input/` |

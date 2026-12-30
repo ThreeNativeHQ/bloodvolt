@@ -286,13 +286,14 @@ fn systemInfo() -> str {
         out.push(q("SupportsRandomWriteOnRenderTextureFormat($f)=${one(SystemInfo.SupportsRandomWriteOnRenderTextureFormat(f))}"))
     }
     for f in [0i32,4,5,8,48,49,52] {
+        let format=UnityEngine.Experimental.Rendering.GraphicsFormat { value:f }
         for u in [1i32,2,16,32,64,128,256,512,1024,2048,4096,8192] {
-            out.push(q("IsFormatSupported($f,$u)=${one(SystemInfo.IsFormatSupported(f,u))}"))
-            out.push(q("GetCompatibleFormat($f,$u)=${SystemInfo.GetCompatibleFormat(f,u)}"))
+            out.push(q("IsFormatSupported($f,$u)=${one(SystemInfo.IsFormatSupported(format,u))}"))
+            out.push(q("GetCompatibleFormat($f,$u)=${SystemInfo.GetCompatibleFormat(format,u).value}"))
         }
-        out.push(q("SupportsTypedUAVShaderLoadStoreOnGraphicsFormat($f)=${one(SystemInfo.SupportsTypedUAVShaderLoadStoreOnGraphicsFormat(f,true))}"))
+        out.push(q("SupportsTypedUAVShaderLoadStoreOnGraphicsFormat($f)=${one(SystemInfo.SupportsTypedUAVShaderLoadStoreOnGraphicsFormat(format,true))}"))
     }
-    for d in [0i32,1,2,3,4] { out.push(q("GetGraphicsFormat($d)=${SystemInfo.GetGraphicsFormat(d)}")) }
+    for d in [0i32,1,2,3,4] { out.push(q("GetGraphicsFormat($d)=${SystemInfo.GetGraphicsFormat(UnityEngine.Experimental.Rendering.DefaultFormat { value:d }).value}")) }
     for n in [1i32,2,4,8] {
         let desc=RenderTextureDescriptor.new(16,16)
         desc.msaaSamples=n

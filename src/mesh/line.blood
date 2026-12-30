@@ -200,6 +200,7 @@ pub fn LineRenderer.GetPosition(l: LineRenderer, index: i32) -> Vector3 {
 }
 pub fn LineRenderer.GetPositions(l: LineRenderer, mut positions: [Vector3]) -> i32 {
     ribbon(l.id).edit { r =>
+        if positions.len < r.points.len() { Debug.LogError("LineRenderer.GetPositions array is too small!") }
         let n = std.num.min(r.points.len(), positions.len)
         for i: u64 in 0..n { positions[i] = r.points[i] }
         n.to_i32()
@@ -340,6 +341,7 @@ pub fn TrailRenderer.GetPosition(l: TrailRenderer, index: i32) -> Vector3 {
 }
 pub fn TrailRenderer.GetPositions(l: TrailRenderer, mut positions: [Vector3]) -> i32 {
     ribbon(l.id).edit { r =>
+        if positions.len < r.points.len() { Debug.LogError("TrailRenderer.GetPositions array is too small!") }
         let n = std.num.min(r.points.len(), positions.len)
         for i: u64 in 0..n { positions[i] = r.points[i] }
         n.to_i32()

@@ -11,19 +11,22 @@ pub fn Texture.texelSize(t:Texture) -> Vector2 {
     let size=textureSize(t)
     Vector2 { x:1.0f32/size[0].to_f32(),y:1.0f32/size[1].to_f32() }
 }
-// The GraphicsFormat number of each texture format, with sRGB data and with linear data, as Unity reports it.
-pub fn Texture.graphicsFormat(t:Texture) -> i32 {
-    let i=textureRow(t.id)
-    if (textureState().edit { s => s.rows[i].target is .Some(_) }) { return (RenderTexture { id:t.id }).graphicsFormat() }
-    let f=textureState().edit { s => s.rows[i].format }
-    let linear=textureState().edit { s => s.rows[i].linear }
-    let formats:[[i32;3];21]=[
+// Each texture format with its GraphicsFormat number for sRGB data and for linear data.
+fn textureFormats() -> [[i32;3];21] {
+    [
         [TextureFormat.Alpha8,54,54],[TextureFormat.ARGB4444,67,67],[TextureFormat.RGB24,3,7],[TextureFormat.RGBA32,4,8],[TextureFormat.ARGB32,87,88],
         [TextureFormat.RGB565,69,69],[TextureFormat.R16,21,21],[TextureFormat.RGBA4444,66,66],[TextureFormat.BGRA32,57,59],[TextureFormat.RHalf,45,45],
         [TextureFormat.RGHalf,46,46],[TextureFormat.RGBAHalf,48,48],[TextureFormat.RFloat,49,49],[TextureFormat.RGFloat,50,50],[TextureFormat.RGBAFloat,52,52],
         [TextureFormat.R8,1,5],[TextureFormat.RG16,2,6],[TextureFormat.DXT1,96,97],[TextureFormat.DXT5,100,101],[TextureFormat.BC4,102,102],[TextureFormat.BC5,104,104]]
-    for row in formats { if row[0]==f { return if linear { row[2] } else { row[1] } } }
-    0
+}
+// The GraphicsFormat number of each texture format, with sRGB data and with linear data, as Unity reports it.
+pub fn Texture.graphicsFormat(t:Texture) -> Experimental.Rendering.GraphicsFormat {
+    let i=textureRow(t.id)
+    if (textureState().edit { s => s.rows[i].target is .Some(_) }) { return (RenderTexture { id:t.id }).graphicsFormat() }
+    let f=textureState().edit { s => s.rows[i].format }
+    let linear=textureState().edit { s => textureReportsLinear(s.rows[i]) }
+    for row in textureFormats() { if row[0]==f { return Experimental.Rendering.GraphicsFormat { value:if linear { row[2] } else { row[1] } } } }
+    Experimental.Rendering.GraphicsFormat {}
 }
 // Only a render texture can change its dimension.
 pub fn Texture.setDimension(t:Texture,value:i32) { RenderTexture { id:t.id }.setDimension(value) }
@@ -31,7 +34,9 @@ pub fn Texture.dimension(t:Texture) -> i32 { let i=textureRow(t.id); textureStat
 pub fn Texture.mipmapCount(t:Texture) -> i32 { let i=textureRow(t.id); textureState().edit { s => s.rows[i].mips.to_i32() } }
 pub fn Texture.isReadable(t:Texture) -> bool { let i=textureRow(t.id); textureState().edit { s => s.rows[i].readable } }
 // Unity reports false for the volume and cube textures that a script makes.
-pub fn Texture.isDataSRGB(t:Texture) -> bool { let i=textureRow(t.id); textureState().edit { s => !s.rows[i].linear && s.rows[i].dimension!=3 && s.rows[i].dimension!=4 } }
+pub fn Texture.isDataSRGB(t:Texture) -> bool { let i=textureRow(t.id); textureState().edit { s => !textureReportsLinear(s.rows[i]) } }
+// A Cubemap or Texture3D of a TextureFormat reports linear data, one of a graphics format what was asked. Measured.
+fn textureReportsLinear(row:TextureRow) -> bool { row.linear || (!row.asked && (row.dimension==3 || row.dimension==4)) }
 pub fn Texture.filterMode(t:Texture) -> i32 { let i=textureRow(t.id); textureState().edit { s => s.rows[i].filter } }
 pub fn Texture.setFilterMode(t:Texture,value:i32) { let i=textureRow(t.id); textureState().edit { s => s.rows[i].filter=value }; textureResample(t.id) }
 pub fn Texture.wrapMode(t:Texture) -> i32 { let i=textureRow(t.id); textureState().edit { s => s.rows[i].wrapU } }

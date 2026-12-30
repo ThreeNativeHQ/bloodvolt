@@ -77,6 +77,17 @@ pub fn Object.FindAnyObjectByType(type:u64,findObjectsInactive:FindObjectsInacti
     let list=Object.FindObjectsByType(type,findObjectsInactive)
     if list.len()==0 { Object {} } else { list[0] }
 }
+// The older names of the same searches, which Unity still has.
+pub fn Object.FindObjectsOfType(type:u64,includeInactive:bool=false) -> Vec<Object> {
+    Object.FindObjectsByType(type,if includeInactive { FindObjectsInactive.Include } else { FindObjectsInactive.Exclude })
+}
+pub fn Object.FindObjectOfType(type:u64,includeInactive:bool=false) -> Object {
+    let list=Object.FindObjectsOfType(type,includeInactive)
+    if list.len()==0 { Object {} } else { list[0] }
+}
+pub fn Object.FindFirstObjectByType(type:u64,findObjectsInactive:FindObjectsInactive=FindObjectsInactive.Exclude) -> Object {
+    Object.FindAnyObjectByType(type,findObjectsInactive)
+}
 fn gather(w:World,id:u64,kind:u64,up:bool,down:bool,include:bool,mut out:Vec<Component>) {
     let i=idx(id)
     if include || active(w,id) {

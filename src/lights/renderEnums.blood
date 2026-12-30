@@ -60,3 +60,33 @@ pub const LightUnit.Ev100:i32=4
 pub const LightUnit.Lumen:i32=0
 pub const LightUnit.Lux:i32=2
 pub const LightUnit.Nits:i32=3
+
+pub struct LightEvent {}
+pub const LightEvent.AfterScreenspaceMask:i32= 3
+pub const LightEvent.AfterShadowMap:i32= 1
+pub const LightEvent.AfterShadowMapPass:i32= 5
+pub const LightEvent.BeforeScreenspaceMask:i32= 2
+pub const LightEvent.BeforeShadowMap:i32= 0
+pub const LightEvent.BeforeShadowMapPass:i32= 4
+
+pub struct ShadowMapPass {}
+pub const ShadowMapPass.All:i32= 2047
+pub const ShadowMapPass.AreaLight:i32= 2048
+pub const ShadowMapPass.Directional:i32= 960
+pub const ShadowMapPass.DirectionalCascade0:i32= 64
+pub const ShadowMapPass.DirectionalCascade1:i32= 128
+pub const ShadowMapPass.DirectionalCascade2:i32= 256
+pub const ShadowMapPass.DirectionalCascade3:i32= 512
+pub const ShadowMapPass.Pointlight:i32= 63
+pub const ShadowMapPass.PointlightNegativeX:i32= 2
+pub const ShadowMapPass.PointlightNegativeY:i32= 8
+pub const ShadowMapPass.PointlightNegativeZ:i32= 32
+pub const ShadowMapPass.PointlightPositiveX:i32= 1
+pub const ShadowMapPass.PointlightPositiveY:i32= 4
+pub const ShadowMapPass.PointlightPositiveZ:i32= 16
+pub const ShadowMapPass.Spotlight:i32= 1024
+
+pub struct ComputeQueueType {}
+pub const ComputeQueueType.Background:i32= 1
+pub const ComputeQueueType.Default:i32= 0
+pub const ComputeQueueType.Urgent:i32= 2

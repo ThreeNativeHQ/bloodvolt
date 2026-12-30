@@ -4,12 +4,12 @@ namespace texturecase
 fn meta(mut out:Vec<str>,key:str,r:UnityEngine.RenderTexture) {
     put(mut out,key,[n(r.width),n(r.height),n(r.depth),n(r.antiAliasing),n(r.format),b(r.sRGB),b(r.useMipMap),b(r.autoGenerateMips),n(r.dimension),n(r.volumeDepth),
         b(r.useDynamicScale),b(r.useDynamicScaleExplicit),b(r.isPowerOfTwo),n(r.filterMode),n(r.wrapMode),n(r.anisoLevel),n(r.mipmapCount),
-        n(r.graphicsFormat),n(r.depthStencilFormat),n(r.stencilFormat),n(r.memorylessMode),n(r.vrUsage),b(r.bindTextureMS),
+        n(r.graphicsFormat.value),n(r.depthStencilFormat.value),n(r.stencilFormat.value),n(r.memorylessMode),n(r.vrUsage),b(r.bindTextureMS),
         b(r.enableRandomWrite),b(r.enableShadingRate),b(r.isDataSRGB),b(r.isReadable),v2(r.texelSize),b(r.IsCreated())])
 }
 fn desc(mut out:Vec<str>,key:str,d:UnityEngine.RenderTextureDescriptor) {
-    put(mut out,key,[n(d.width),n(d.height),n(d.volumeDepth),n(d.msaaSamples),n(d.mipCount),n(d.colorFormat),n(d.graphicsFormat),n(d.depthStencilFormat),
-        n(d.depthBufferBits),b(d.sRGB),n(d.dimension),n(d.flags),n(d.memoryless),n(d.vrUsage),n(d.shadowSamplingMode),n(d.stencilFormat),
+    put(mut out,key,[n(d.width),n(d.height),n(d.volumeDepth),n(d.msaaSamples),n(d.mipCount),n(d.colorFormat),n(d.graphicsFormat.value),n(d.depthStencilFormat.value),
+        n(d.depthBufferBits),b(d.sRGB),n(d.dimension),n(d.flags),n(d.memoryless),n(d.vrUsage),n(d.shadowSamplingMode),n(d.stencilFormat.value),
         b(d.useMipMap),b(d.autoGenerateMips),b(d.enableRandomWrite),b(d.bindMS),b(d.useDynamicScale),b(d.useDynamicScaleExplicit),b(d.enableShadingRate)])
 }
 fn setup(mut out:Vec<str>,key:str,s:UnityEngine.RenderTargetSetup) {

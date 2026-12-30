@@ -1,0 +1,21 @@
+{
+"none":"0 173",
+"BeforeShadowMap":"0 173",
+"AfterShadowMap":"173 173",
+"BeforeScreenspaceMask":"0 173",
+"AfterScreenspaceMask":"0 173",
+"BeforeShadowMapPass":"0 173",
+"AfterShadowMapPass":"173 173",
+"removed":"0 173",
+"mask.point":"0 173",
+"mask.directional":"173 173",
+"mask.map":"0 173",
+"color.map":"0 173",
+"color.screen":"173 173",
+"changed":"173 173",
+"names":["other","clear"],
+"counts":[3,4,1,2,0,1,0,1,2],
+"async.clear":1,
+"async.look":"173 173",
+"values":[0,1,2,3,4,5,1,2,4,8,16,32,63,64,128,256,512,960,1024,2047,2048,0,1,2]
+}

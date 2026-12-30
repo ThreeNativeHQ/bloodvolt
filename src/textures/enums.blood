@@ -74,10 +74,11 @@ pub const RenderTextureMemoryless.Depth:i32= 2
 pub const RenderTextureMemoryless.MSAA:i32= 4
 pub const RenderTextureMemoryless.None:i32= 0
 
-pub struct RenderTextureReadWrite {}
-pub const RenderTextureReadWrite.Default:i32= 0
-pub const RenderTextureReadWrite.Linear:i32= 1
-pub const RenderTextureReadWrite.sRGB:i32= 2
+// A type of its own, so that it does not take the place of the mipCount of another constructor.
+@derive(Copy,Eq) pub struct RenderTextureReadWrite { pub value:i32=0 }
+pub const RenderTextureReadWrite.Default:RenderTextureReadWrite=RenderTextureReadWrite { value:0 }
+pub const RenderTextureReadWrite.Linear:RenderTextureReadWrite=RenderTextureReadWrite { value:1 }
+pub const RenderTextureReadWrite.sRGB:RenderTextureReadWrite=RenderTextureReadWrite { value:2 }
 
 pub struct SpriteAlignment {}
 pub const SpriteAlignment.BottomCenter:i32= 7
@@ -230,13 +231,28 @@ pub const RenderBufferStoreAction.DontCare:i32= 3
 
 namespace UnityEngine.Experimental.Rendering
 
-pub struct GraphicsFormat {}
-pub const GraphicsFormat.None:i32= 0
-pub const GraphicsFormat.R8G8B8A8_SRGB:i32= 4
-pub const GraphicsFormat.R8_UNorm:i32= 5
-pub const GraphicsFormat.R8G8B8A8_UNorm:i32= 8
-pub const GraphicsFormat.R16G16B16A16_SFloat:i32= 48
-pub const GraphicsFormat.R32_SFloat:i32= 49
-pub const GraphicsFormat.R32G32B32A32_SFloat:i32= 52
-pub const GraphicsFormat.D16_UNorm:i32= 90
-pub const GraphicsFormat.D32_SFloat_S8_UInt:i32= 94
+// A type of its own: a RenderTextureFormat and a GraphicsFormat are both numbers in Unity, and they pick other constructors.
+@derive(Copy,Eq) pub struct GraphicsFormat { pub value:i32=0 }
+pub const GraphicsFormat.None:GraphicsFormat=GraphicsFormat { value:0 }
+pub const GraphicsFormat.R8G8B8A8_SRGB:GraphicsFormat=GraphicsFormat { value:4 }
+pub const GraphicsFormat.R8_UNorm:GraphicsFormat=GraphicsFormat { value:5 }
+pub const GraphicsFormat.R8G8B8A8_UNorm:GraphicsFormat=GraphicsFormat { value:8 }
+pub const GraphicsFormat.R16G16B16A16_SFloat:GraphicsFormat=GraphicsFormat { value:48 }
+pub const GraphicsFormat.R32_SFloat:GraphicsFormat=GraphicsFormat { value:49 }
+pub const GraphicsFormat.R32G32B32A32_SFloat:GraphicsFormat=GraphicsFormat { value:52 }
+pub const GraphicsFormat.D16_UNorm:GraphicsFormat=GraphicsFormat { value:90 }
+pub const GraphicsFormat.D32_SFloat_S8_UInt:GraphicsFormat=GraphicsFormat { value:94 }
+@derive(Copy,Eq) pub struct DefaultFormat { pub value:i32=0 }
+pub const DefaultFormat.LDR:DefaultFormat=DefaultFormat { value:0 }
+pub const DefaultFormat.HDR:DefaultFormat=DefaultFormat { value:1 }
+pub const DefaultFormat.DepthStencil:DefaultFormat=DefaultFormat { value:2 }
+pub const DefaultFormat.Shadow:DefaultFormat=DefaultFormat { value:3 }
+pub const DefaultFormat.Video:DefaultFormat=DefaultFormat { value:4 }
+// Flags that a game joins with |.
+@derive(Copy,Eq) pub struct TextureCreationFlags { pub value:i32=0 }
+pub fn TextureCreationFlags.op_BitwiseOr(a:TextureCreationFlags,b:TextureCreationFlags) -> TextureCreationFlags { TextureCreationFlags { value:a.value|b.value } }
+pub const TextureCreationFlags.None:TextureCreationFlags=TextureCreationFlags { value:0 }
+pub const TextureCreationFlags.MipChain:TextureCreationFlags=TextureCreationFlags { value:1 }
+pub const TextureCreationFlags.DontInitializePixels:TextureCreationFlags=TextureCreationFlags { value:4 }
+pub const TextureCreationFlags.Crunch:TextureCreationFlags=TextureCreationFlags { value:64 }
+pub const TextureCreationFlags.DontUploadUponCreate:TextureCreationFlags=TextureCreationFlags { value:1024 }

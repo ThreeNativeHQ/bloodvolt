@@ -193,6 +193,7 @@ pub fn Mesh.GetColors__Color32List(mesh: Mesh, mut colors: Vec<Color32>) {
 fn setAllTriangles(mut s: MeshState, values: [i32]) -> u64 {
     if !validIndices(s, values, MeshTopology.Triangles, 0) { return 0 }
     s.subs.truncate(0)
+    s.lods.truncate(0)
     s.subs.push(Rendering.SubMeshDescriptor {})
     s.subs[0].indexCount = s.indexCount.to_i32()
     let _ = setSubIndices(mut s, 0, values, MeshTopology.Triangles, true, 0)
@@ -200,30 +201,69 @@ fn setAllTriangles(mut s: MeshState, values: [i32]) -> u64 {
 }
 pub fn Mesh.triangles(mesh: Mesh) -> Vec<i32> { mesh.read { s => if s.readable { meshTriangles(s) } else { Vec.new() } } }
 pub fn Mesh.setTriangles(mesh: Mesh, value: [i32]) { mesh.change { s => setAllTriangles(mut s, value) } }
-pub fn Mesh.SetTriangles(mesh: Mesh, triangles: [i32], submesh: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
-    mesh.change { s => if setSubIndices(mut s, submesh, triangles, MeshTopology.Triangles, calculateBounds, baseVertex) { CHANGED_INDICES } else { 0 } }
-}
-pub fn Mesh.SetTriangles__Int32Range(mesh: Mesh, triangles: [i32], trianglesStart: i32, trianglesLength: i32, submesh: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
-    let at = span(triangles.len, trianglesStart, trianglesLength) ?? return
-    mesh.SetTriangles(triangles[at[0]..at[0] + at[1]], submesh, calculateBounds, baseVertex)
+fn setLevel(mesh: Mesh, indices: [i32], topology: MeshTopology, submesh: i32, meshLod: i32, calculateBounds: bool, baseVertex: i32) {
+    mesh.change { s => if setSubIndices(mut s, submesh, indices, topology, calculateBounds, baseVertex, meshLod) { CHANGED_INDICES } else { 0 } }
 }
 fn widened(values: [u16]) -> Vec<i32> {
     let out: Vec<i32> = Vec.with_capacity(values.len)
     for i: u64 in 0..values.len { out.push(values[i].to_i32()) }
     out
 }
+pub fn Mesh.SetTriangles(mesh: Mesh, triangles: [i32], submesh: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    setLevel(mesh, triangles, MeshTopology.Triangles, submesh, 0, calculateBounds, baseVertex)
+}
+pub fn Mesh.SetTriangles__Int32Range(mesh: Mesh, triangles: [i32], trianglesStart: i32, trianglesLength: i32, submesh: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    let at = span(triangles.len, trianglesStart, trianglesLength) ?? return
+    setLevel(mesh, triangles[at[0]..at[0] + at[1]], MeshTopology.Triangles, submesh, 0, calculateBounds, baseVertex)
+}
+pub fn Mesh.SetTriangles__Int32Array_Int32_Int32(mesh: Mesh, triangles: [i32], submesh: i32, meshLod: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    setLevel(mesh, triangles, MeshTopology.Triangles, submesh, meshLod, calculateBounds, baseVertex)
+}
+pub fn Mesh.SetTriangles__Int32Range_Int32(mesh: Mesh, triangles: [i32], trianglesStart: i32, trianglesLength: i32, submesh: i32, meshLod: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    let at = span(triangles.len, trianglesStart, trianglesLength) ?? return
+    setLevel(mesh, triangles[at[0]..at[0] + at[1]], MeshTopology.Triangles, submesh, meshLod, calculateBounds, baseVertex)
+}
 pub fn Mesh.SetTriangles__UInt16Array(mesh: Mesh, triangles: [u16], submesh: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
-    mesh.SetTriangles(widened(triangles).view_of(), submesh, calculateBounds, baseVertex)
+    setLevel(mesh, widened(triangles).view_of(), MeshTopology.Triangles, submesh, 0, calculateBounds, baseVertex)
+}
+pub fn Mesh.SetTriangles__UInt16Range(mesh: Mesh, triangles: [u16], trianglesStart: i32, trianglesLength: i32, submesh: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    let at = span(triangles.len, trianglesStart, trianglesLength) ?? return
+    setLevel(mesh, widened(triangles[at[0]..at[0] + at[1]]).view_of(), MeshTopology.Triangles, submesh, 0, calculateBounds, baseVertex)
+}
+pub fn Mesh.SetTriangles__UInt16Array_Int32_Int32(mesh: Mesh, triangles: [u16], submesh: i32, meshLod: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    setLevel(mesh, widened(triangles).view_of(), MeshTopology.Triangles, submesh, meshLod, calculateBounds, baseVertex)
+}
+pub fn Mesh.SetTriangles__UInt16Range_Int32(mesh: Mesh, triangles: [u16], trianglesStart: i32, trianglesLength: i32, submesh: i32, meshLod: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    let at = span(triangles.len, trianglesStart, trianglesLength) ?? return
+    setLevel(mesh, widened(triangles[at[0]..at[0] + at[1]]).view_of(), MeshTopology.Triangles, submesh, meshLod, calculateBounds, baseVertex)
 }
 pub fn Mesh.SetIndices(mesh: Mesh, indices: [i32], topology: MeshTopology, submesh: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
-    mesh.change { s => if setSubIndices(mut s, submesh, indices, topology, calculateBounds, baseVertex) { CHANGED_INDICES } else { 0 } }
+    setLevel(mesh, indices, topology, submesh, 0, calculateBounds, baseVertex)
 }
 pub fn Mesh.SetIndices__Int32Range(mesh: Mesh, indices: [i32], indicesStart: i32, indicesLength: i32, topology: MeshTopology, submesh: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
     let at = span(indices.len, indicesStart, indicesLength) ?? return
-    mesh.SetIndices(indices[at[0]..at[0] + at[1]], topology, submesh, calculateBounds, baseVertex)
+    setLevel(mesh, indices[at[0]..at[0] + at[1]], topology, submesh, 0, calculateBounds, baseVertex)
+}
+pub fn Mesh.SetIndices__Int32Array_Int32_Int32(mesh: Mesh, indices: [i32], topology: MeshTopology, submesh: i32, meshLod: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    setLevel(mesh, indices, topology, submesh, meshLod, calculateBounds, baseVertex)
+}
+pub fn Mesh.SetIndices__Int32Range_Int32(mesh: Mesh, indices: [i32], indicesStart: i32, indicesLength: i32, topology: MeshTopology, submesh: i32, meshLod: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    let at = span(indices.len, indicesStart, indicesLength) ?? return
+    setLevel(mesh, indices[at[0]..at[0] + at[1]], topology, submesh, meshLod, calculateBounds, baseVertex)
 }
 pub fn Mesh.SetIndices__UInt16Array(mesh: Mesh, indices: [u16], topology: MeshTopology, submesh: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
-    mesh.SetIndices(widened(indices).view_of(), topology, submesh, calculateBounds, baseVertex)
+    setLevel(mesh, widened(indices).view_of(), topology, submesh, 0, calculateBounds, baseVertex)
+}
+pub fn Mesh.SetIndices__UInt16Range(mesh: Mesh, indices: [u16], indicesStart: i32, indicesLength: i32, topology: MeshTopology, submesh: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    let at = span(indices.len, indicesStart, indicesLength) ?? return
+    setLevel(mesh, widened(indices[at[0]..at[0] + at[1]]).view_of(), topology, submesh, 0, calculateBounds, baseVertex)
+}
+pub fn Mesh.SetIndices__UInt16Array_Int32_Int32(mesh: Mesh, indices: [u16], topology: MeshTopology, submesh: i32, meshLod: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    setLevel(mesh, widened(indices).view_of(), topology, submesh, meshLod, calculateBounds, baseVertex)
+}
+pub fn Mesh.SetIndices__UInt16Range_Int32(mesh: Mesh, indices: [u16], indicesStart: i32, indicesLength: i32, topology: MeshTopology, submesh: i32, meshLod: i32, calculateBounds: bool = true, baseVertex: i32 = 0) {
+    let at = span(indices.len, indicesStart, indicesLength) ?? return
+    setLevel(mesh, widened(indices[at[0]..at[0] + at[1]]).view_of(), topology, submesh, meshLod, calculateBounds, baseVertex)
 }
 
 fn hasSub(s: MeshState, submesh: i32) -> bool {
@@ -233,8 +273,7 @@ fn hasSub(s: MeshState, submesh: i32) -> bool {
 }
 // The index range of a submesh at a level of detail.
 fn lodRange(s: MeshState, sub: u64, level: i32) -> MeshLodRange {
-    if level > 0 && sub < s.lods.len() && level.to_u64() < s.lods[sub].len() { return s.lods[sub][level.to_u64()] }
-    if level == 0 && sub < s.lods.len() && s.lods[sub].len() > 0 { return s.lods[sub][0] }
+    if level >= 0 && sub < s.lods.len() && level.to_u64() < s.lods[sub].len() { return s.lods[sub][level.to_u64()] }
     let d = s.subs[sub]
     MeshLodRange { indexStart: d.indexStart.to_u32(), indexCount: d.indexCount.to_u32() }
 }
@@ -261,6 +300,10 @@ fn fillShort(mut out: Vec<u16>, values: Vec<i32>) {
 }
 pub fn Mesh.GetIndices(mesh: Mesh, submesh: i32, applyBaseVertex: bool = true) -> Vec<i32> { mesh.read { s => indicesOf(s, submesh, 0, applyBaseVertex, false) } }
 pub fn Mesh.GetIndices__Int32_Int32_Boolean(mesh: Mesh, submesh: i32, meshLod: i32, applyBaseVertex: bool = true) -> Vec<i32> { mesh.read { s => indicesOf(s, submesh, meshLod, applyBaseVertex, false) } }
+pub fn Mesh.GetIndices__Int32List_Int32(mesh: Mesh, mut indices: Vec<i32>, submesh: i32, meshLod: i32, applyBaseVertex: bool = true) { fill(mut indices, mesh.GetIndices__Int32_Int32_Boolean(submesh, meshLod, applyBaseVertex)) }
+pub fn Mesh.GetIndices__UInt16List_Int32(mesh: Mesh, mut indices: Vec<u16>, submesh: i32, meshLod: i32, applyBaseVertex: bool = true) { fillShort(mut indices, mesh.GetIndices__Int32_Int32_Boolean(submesh, meshLod, applyBaseVertex)) }
+pub fn Mesh.GetTriangles__Int32List_Int32(mesh: Mesh, mut triangles: Vec<i32>, submesh: i32, meshLod: i32, applyBaseVertex: bool = true) { fill(mut triangles, mesh.GetTriangles__Int32_Int32_Boolean(submesh, meshLod, applyBaseVertex)) }
+pub fn Mesh.GetTriangles__UInt16List_Int32(mesh: Mesh, mut triangles: Vec<u16>, submesh: i32, meshLod: i32, applyBaseVertex: bool = true) { fillShort(mut triangles, mesh.GetTriangles__Int32_Int32_Boolean(submesh, meshLod, applyBaseVertex)) }
 pub fn Mesh.GetIndices__Int32List(mesh: Mesh, mut indices: Vec<i32>, submesh: i32, applyBaseVertex: bool = true) { fill(mut indices, mesh.GetIndices(submesh, applyBaseVertex)) }
 pub fn Mesh.GetIndices__UInt16List(mesh: Mesh, mut indices: Vec<u16>, submesh: i32, applyBaseVertex: bool = true) { fillShort(mut indices, mesh.GetIndices(submesh, applyBaseVertex)) }
 pub fn Mesh.GetTriangles(mesh: Mesh, submesh: i32, applyBaseVertex: bool = true) -> Vec<i32> { mesh.read { s => indicesOf(s, submesh, 0, applyBaseVertex, true) } }
@@ -504,10 +547,17 @@ pub fn Mesh.Clear(mesh: Mesh, keepVertexLayout: bool = true) {
         CHANGED_ALL
     }
 }
-// Open (PRD-008): the three Optimize members do not reorder triangles for the vertex cache.
-// meshoptimizer is a C library. A Blood caller of C code must declare `needs`, which a Unity signature cannot do.
-pub fn Mesh.Optimize(mesh: Mesh) { mesh.OptimizeReorderVertexBuffer() }
-pub fn Mesh.OptimizeIndexBuffers(mesh: Mesh) { let _ = mesh }
+// The order of triangles and vertices comes from meshoptimizer. Unity can choose another order.
+pub fn Mesh.Optimize(mesh: Mesh) {
+    mesh.OptimizeIndexBuffers()
+    mesh.OptimizeReorderVertexBuffer()
+}
+pub fn Mesh.OptimizeIndexBuffers(mesh: Mesh) {
+    mesh.change { s =>
+        reorderTriangles(mut s)
+        CHANGED_ALL
+    }
+}
 pub fn Mesh.OptimizeReorderVertexBuffer(mesh: Mesh) {
     mesh.change { s =>
         reorderVertices(mut s)
@@ -523,7 +573,22 @@ pub fn Mesh.MarkModified(mesh: Mesh) { mesh.change { s => CHANGED_ALL } }
 // ---- levels of detail ----
 
 pub fn Mesh.lodCount(mesh: Mesh) -> i32 { mesh.read { s => s.lodCount } }
-pub fn Mesh.setLodCount(mesh: Mesh, value: i32) { meshState(mesh.id).edit { s => s.lodCount = std.num.max(value, 1) } }
+pub fn Mesh.setLodCount(mesh: Mesh, value: i32) {
+    meshState(mesh.id).edit { s =>
+        let count = std.num.max(value, 1)
+        if count < s.lodCount {
+            // Unity cuts each submesh behind the last level that stays. Measured with one level.
+            for sub: u64 in 0..std.num.min(s.lods.len(), s.subs.len()) {
+                s.lods[sub].truncate(count.to_u64())
+                let end = s.subs[sub].indexStart.to_u32()
+                for r in s.lods[sub] { if r.indexCount > 0u32 { end = std.num.max(end, r.indexStart + r.indexCount) } }
+                s.subs[sub].indexCount = end.to_i32() - s.subs[sub].indexStart
+            }
+            if count == 1 { s.lods.truncate(0) }
+        }
+        s.lodCount = count
+    }
+}
 pub fn Mesh.lodSelectionCurve(mesh: Mesh) -> Mesh_LodSelectionCurve { mesh.read { s => s.lodCurve } }
 pub fn Mesh.setLodSelectionCurve(mesh: Mesh, value: Mesh_LodSelectionCurve) { meshState(mesh.id).edit { s => s.lodCurve = value } }
 fn putLod(mut s: MeshState, sub: u64, level: u64, range: MeshLodRange) {

@@ -1,0 +1,200 @@
+// The calls of test/mesh-forms/unity/MeshForms.cs, in the same order. A Blood slice a[from..to] is the view of Unity.
+namespace meshforms
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {}
+
+fn lines() -> u64 { UnityEngine.stateRoot(25) }
+fn hear(kind: LogType, message: str) {
+    std.web.Ref.from_id<str>(lines()).edit { t => t.push("$message\n") }
+}
+@export("text") pub fn text() -> u64 {
+    std.web.Ref.from_id<str>(lines()).edit { t =>
+        let p = std.web.cells<u8>(t.len)
+        for i: u64 in 0..t.len { std.web.store<u8>(p + i, t.byte(i)) }
+        p
+    }
+}
+@export("length") pub fn length() -> u64 { std.web.Ref.from_id<str>(lines()).edit { t => t.len } }
+
+fn make() -> Mesh {
+    let m = Mesh.new()
+    let v: Vec<Vector3> = []
+    for i: i32 in 0..12 { v.push(Vector3.new(i % 4, i / 4, i % 3)) }
+    m.vertices = v
+    m.subMeshCount = 2
+    m.lodCount = 3
+    m
+}
+fn shape(t: MeshTopology) -> i32 {
+    match t { .Triangles => 0, .Quads => 2, .Lines => 3, .LineStrip => 4, .Points => 5 }
+}
+fn putInts(mut n: Vec<f32>, values: [i32]) { n.push(values.len.to_f32()); for x in values { n.push(x.to_f32()) } }
+fn putShorts(mut n: Vec<f32>, values: [u16]) { n.push(values.len.to_f32()); for x in values { n.push(x.to_f32()) } }
+fn putPoints(mut n: Vec<f32>, values: [Vector3]) { n.push(values.len.to_f32()); for v in values { n.push(v.x); n.push(v.y); n.push(v.z) } }
+fn state(mut n: Vec<f32>, m: Mesh) {
+    for s: i32 in 0..m.subMeshCount {
+        let d = m.GetSubMesh(s)
+        n.push(d.indexStart.to_f32()); n.push(d.indexCount.to_f32()); n.push(shape(d.topology).to_f32()); n.push(d.baseVertex.to_f32()); n.push(d.firstVertex.to_f32()); n.push(d.vertexCount.to_f32())
+        for l: i32 in 0..m.lodCount {
+            n.push(m.GetIndexStart(s, l).to_f32()); n.push(m.GetIndexCount(s, l).to_f32())
+            putInts(mut n, m.GetIndices(s, l, true))
+        }
+        putInts(mut n, m.GetIndices(s))
+    }
+}
+fn give(n: Vec<f32>) -> u64 {
+    let count = n.len()
+    let out = std.web.cells<f64>(count + 1)
+    std.web.store<f64>(out, count.to_f64())
+    for i: u64 in 0..count { std.web.store<f64>(out + (i + 1) * 8, n[i].to_f64()) }
+    out
+}
+
+@export("run") pub fn run() -> u64 {
+    UnityEngine.setStateRoot(25, std.web.Ref.new("").id())
+    UnityEngine.setLogHandler(hear)
+    let n: Vec<f32> = []
+    let six: [i32; 6] = [0, 1, 2, 3, 4, 5]
+    let three: [i32; 3] = [6, 7, 8]
+    let nine: [i32; 9] = [0, 4, 8, 1, 5, 9, 2, 6, 10]
+    let shortSix: [u16; 6] = [1, 2, 3, 5, 6, 7]
+    let m = make()
+    m.SetTriangles(six, 0, 0); state(mut n, m)
+    m.SetTriangles(three, 0, 1, true, 2); state(mut n, m)
+    m.SetTriangles(nine, 1, 0, false); state(mut n, m)
+    let threeList: Vec<i32> = [6, 7, 8]
+    m.SetTriangles(threeList, 1, 2); state(mut n, m)
+    m.SetTriangles(shortSix, 0, 2); state(mut n, m)
+    m.SetTriangles(shortSix, 1, 1, false, 1); state(mut n, m)
+    m.SetTriangles(nine, 3, 3, 0, 1); state(mut n, m)
+    let shortList: Vec<u16> = [1, 2, 3, 5, 6, 7]
+    m.SetTriangles(shortList, 0, 3, 1, 0); state(mut n, m)
+    m.SetTriangles(shortSix, 3, 3, 1, 2, false, 2); state(mut n, m)
+    m.SetTriangles(shortSix, 0, 3, 0); state(mut n, m)
+    putInts(mut n, m.triangles)
+    let ints: Vec<i32> = []
+    let shorts: Vec<u16> = []
+    m.GetTriangles(ints, 0, 1); putInts(mut n, ints)
+    m.GetTriangles(ints, 0, 1, false); putInts(mut n, ints)
+    m.GetTriangles(shorts, 1, 2, true); putShorts(mut n, shorts)
+    m.GetIndices(ints, 1, 1); putInts(mut n, ints)
+    m.GetIndices(shorts, 0, 2, false); putShorts(mut n, shorts)
+    putInts(mut n, m.GetTriangles(0, 1, true))
+
+    let p = make()
+    p.SetIndices(six, MeshTopology.Lines, 0, 0); state(mut n, p)
+    p.SetIndices(three, MeshTopology.Lines, 0, 1, true, 1); state(mut n, p)
+    p.SetIndices(nine, 2, 4, MeshTopology.Points, 1, 0); state(mut n, p)
+    p.SetIndices(shortSix, MeshTopology.Points, 1, 2); state(mut n, p)
+    p.SetIndices(shortSix, 0, 4, MeshTopology.Lines, 0, 2, false, 3); state(mut n, p)
+    p.SetIndices(shortSix, 2, 2, MeshTopology.Lines, 0); state(mut n, p)
+    p.SetIndices(shortList, 0, 6, MeshTopology.Points, 1, 1); state(mut n, p)
+    let q = make(); q.lodCount = 1
+    q.SetIndices(six, MeshTopology.Lines, 0, 0); state(mut n, q)
+    q.SetIndices(shortSix, 0, 4, MeshTopology.Points, 1, 0, false, 3); state(mut n, q)
+    p.SetIndices(nine, MeshTopology.Triangles, 1, 2); state(mut n, p)
+    p.SetIndices(nine, 3, 6, MeshTopology.Triangles, 0, 1); state(mut n, p)
+
+    let data = Mesh.AcquireReadOnlyMeshData(m)
+    let out32: Vec<i32> = Vec.filled(data[0].GetSubMesh(0).indexCount.to_u64(), 0i32)
+    data[0].GetIndices(out32, 0); putInts(mut n, out32)
+    let lod16: Vec<u16> = Vec.filled(m.GetIndexCount(0, 1).to_u64(), 0u16)
+    data[0].GetIndices(lod16, 0, 1, false); putShorts(mut n, lod16)
+    let lod32: Vec<i32> = Vec.filled(m.GetIndexCount(1, 2).to_u64(), 0i32)
+    data[0].GetIndices(lod32, 1, 2); putInts(mut n, lod32)
+    data.Dispose()
+
+    // Fewer levels of detail.
+    m.lodCount = 1; state(mut n, m)
+    m.lodCount = 3; state(mut n, m)
+    // Indices first, then more levels: a new level shares the range of level 0 until it is written.
+    let r = make(); r.lodCount = 1
+    r.SetTriangles(six, 0, 0); r.SetTriangles(three, 1, 0); r.lodCount = 3; state(mut n, r)
+    r.SetTriangles(nine, 0, 1); state(mut n, r)
+    r.SetTriangles(six, 1, 2); state(mut n, r)
+    r.SetTriangles(three, 0, 0); state(mut n, r)
+
+    // The three forms that apply writable data.
+    let targets = [Mesh.new(), Mesh.new(), Mesh.new()]
+    let single = Mesh.AllocateWritableMeshData(m)
+    Mesh.ApplyAndDisposeWritableMeshData(single, targets[0])
+    putPoints(mut n, targets[0].vertices); putInts(mut n, targets[0].GetIndices(0))
+    let w = Mesh.AllocateWritableMeshData([m, p])
+    Mesh.ApplyAndDisposeWritableMeshData(w, [targets[1], targets[2]])
+    putPoints(mut n, targets[1].vertices); putInts(mut n, targets[2].GetIndices(0))
+    let meshes: Vec<Mesh> = [p]
+    let applied: Vec<Mesh> = [targets[0]]
+    let one = Mesh.AllocateWritableMeshData(meshes)
+    Mesh.ApplyAndDisposeWritableMeshData(one, applied, Rendering.MeshUpdateFlags.DontRecalculateBounds)
+    putInts(mut n, targets[0].GetIndices(1))
+
+    let points: Vec<Vector3> = []
+    for i: i32 in 0..6 { points.push(Vector3.new(i, i * i % 5, 1)) }
+    let line = GameObject.new("Line").AddComponent<LineRenderer>()
+    line.positionCount = 4
+    line.SetPositions(points[1..5])
+    let got = Vec.filled(5, Vector3.zero)
+    line.GetPositions(got); putPoints(mut n, got)
+    let trail = GameObject.new("Trail").AddComponent<TrailRenderer>()
+    trail.time = 100
+    trail.AddPositions(points[1..5])
+    trail.SetPositions(points[2..5])
+    let big = Vec.filled(8, Vector3.zero)
+    n.push(trail.GetPositions(big[2..5]).to_f32()); putPoints(mut n, big)
+    n.push(line.GetPositions(big[0..2]).to_f32()); putPoints(mut n, big)
+    n.push(trail.GetVisiblePositions(big[5..8]).to_f32()); putPoints(mut n, big)
+    give(n)
+}
+
+// A grid of 8 by 8 vertices with 3 unused ones, and 98 triangles in a shuffled order in 2 submeshes.
+fn grid() -> Mesh {
+    let v = Vec.filled(67, Vector3.zero)
+    for i: i32 in 0..64 { v[i.to_u64() + 3] = Vector3.new(i % 8, i / 8, 0) }
+    for i: i32 in 0..3 { v[i.to_u64()] = Vector3.new(-1, -1, i) }
+    let all: Vec<i32> = []
+    for k: i32 in 0..98 {
+        let t = k * 37 % 98
+        let cell = t / 2
+        let a = 3 + cell / 7 * 8 + cell % 7
+        if t % 2 == 0 { all.push(a); all.push(a + 8); all.push(a + 1) } else { all.push(a + 1); all.push(a + 8); all.push(a + 9) }
+    }
+    let m = Mesh.new()
+    m.vertices = v
+    m.subMeshCount = 2
+    m.SetTriangles(all[0..147], 0)
+    m.SetTriangles(all[147..294], 1)
+    m
+}
+@export("optimize") pub fn optimize(kind: u64) -> u64 {
+    let m = grid()
+    if kind == 0 { m.Optimize() } else if kind == 1 { m.OptimizeIndexBuffers() } else { m.OptimizeReorderVertexBuffer() }
+    let n: Vec<f32> = []
+    let v = m.vertices
+    n.push(v.len().to_f32())
+    let next: i32 = 0
+    let ordered = true
+    for s: i32 in 0..m.subMeshCount {
+        let index = m.GetTriangles(s)
+        let keys: Vec<i32> = []
+        let cache: Vec<i32> = []
+        let misses: i32 = 0
+        for t: u64 in 0..index.len() / 3 {
+            let id: [i32; 3] = [0; 3]
+            for c: u64 in 0..3 {
+                let x = index[t * 3 + c]
+                let at = v[x.to_u64()]
+                id[c] = at.x.to_i32() + at.y.to_i32() * 8
+                if x > next { ordered = false }
+                if x == next { next += 1 }
+                if !cache.contains(x) { misses += 1; cache.push(x); if cache.len() > 16 { let _ = cache.remove(0) ?? x } }
+            }
+            let low: u64 = if id[0] < id[1] && id[0] < id[2] { 0 } else if id[1] < id[2] { 1 } else { 2 }
+            keys.push(id[low] * 4096 + id[(low + 1) % 3] * 64 + id[(low + 2) % 3])
+        }
+        keys.sort()
+        n.push(keys.len().to_f32()); for key in keys { n.push(key.to_f32()) }
+        n.push(misses.to_f32())
+    }
+    n.push(if ordered { 1.0f32 } else { 0.0f32 })
+    give(n)
+}

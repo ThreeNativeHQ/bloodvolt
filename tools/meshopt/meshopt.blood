@@ -1,0 +1,11 @@
+namespace std.meshopt
+pub extern service Optimizer {
+    fn cache(indices:u64,count:u64,vertices:u64) = "meshopt_cache";
+    fn fetch(remap:u64,indices:u64,count:u64,vertices:u64) -> u64 = "meshopt_fetch";
+}
+pub fn cache(indices:u64,count:u64,vertices:u64) {
+    provide { std.Unsafe } { provide { Optimizer } { Optimizer.cache(indices,count,vertices) } }
+}
+pub fn fetch(remap:u64,indices:u64,count:u64,vertices:u64) -> u64 {
+    provide { std.Unsafe } { provide { Optimizer } { Optimizer.fetch(remap,indices,count,vertices) } }
+}

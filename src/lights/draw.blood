@@ -132,7 +132,13 @@ fn lightFrame(mut player:Player) {
             }
             let t=l.transform()
             lightMove(mut s.draws[i],t.position(),t.forward())
-            if s.draws[i].node.castShadow() { shadows=true; soft=soft || s.draws[i].soft }
+            if s.draws[i].node.castShadow() {
+                shadows=true
+                soft=soft || s.draws[i].soft
+                // A buffer can change after it is added, so a light with buffers is asked each frame.
+                let row=l.read()
+                if row.commands!=0 { s.draws[i].node.shadow().setIntensity(if l.shadowCleared(kind) { 0f64 } else { row.shadowStrength.to_f64() }) }
+            }
         }
         player.renderer.edit { r =>
             r.shadowMap.enabled=shadows

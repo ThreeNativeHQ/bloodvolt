@@ -19,6 +19,8 @@ struct TextureRow {
     format:i32=4
     mips:u64=1
     linear:bool=false
+    // The constructor took a graphics format.
+    asked:bool=false
     readable:bool=true
     filter:i32=1
     wrapU:i32=0
@@ -49,6 +51,8 @@ struct TextureState {
     listeners:Vec<SpriteListener> = []
     batches:Vec<SpriteBatch> = []
     reads:Vec<TextureRead> = []
+    // Pairs of a source and a target of ResolveAntiAliasedSurface, done after the cameras.
+    resolves:Vec<[u64;2]> = []
     temporary:Vec<u64> = []
 }
 fn textureState() -> std.web.Ref<TextureState> {

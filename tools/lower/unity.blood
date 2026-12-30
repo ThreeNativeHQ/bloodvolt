@@ -1,5 +1,13 @@
 namespace lower
 
+// The path "outer.name". Unity writes a nested type with a dot, Camera.GateFitMode, and the engine declares it with
+// "_": use that name when outer has no such member. The "_" spelling stays.
+fn Table.member(d: Table, outer: str, name: str) -> str {
+    let short = if outer.starts_with("UnityEngine.") { sub(outer,12,outer.len) } else { outer.clone() }
+    if d.names.contains("UnityEngine.$short.$name") || !d.names.contains("UnityEngine.${short}_$name") { return "$outer.$name" }
+    "${outer}_$name"
+}
+
 fn Table.unity(d: Table, name: str) -> str {
     if name == "" { return "" }
     if name.starts_with("UnityEngine.") && d.names.contains(name) { return name.clone() }
@@ -148,9 +156,9 @@ fn Work.invoke(w: Work, choice: Choice, args: Vec<Out>) -> Out {
         let generic = false
         for g in choice.f.generics { if g == p.ty { generic = true } }
         // A literal in a type parameter has no type from its place: C# takes int and double.
-        if generic && (v.ty == "int" || (v.ty == "f64" && v.plain)) && v.pieces.len() == 1 && v.pieces[0].lo < v.pieces[0].hi && std.text.is_ascii_digit(w.src.byte(v.pieces[0].lo)) && !sub(w.src,v.pieces[0].lo,v.pieces[0].hi).starts_with("0x") && !hasSuffix(sub(w.src,v.pieces[0].lo,v.pieces[0].hi)) {
+        if generic && (v.ty == "int" || (v.ty == "f64" && v.plain)) && v.pieces.len() == 1 && v.pieces[0].lo < v.pieces[0].hi && startsNumber(w.src.byte(v.pieces[0].lo)) && !sub(w.src,v.pieces[0].lo,v.pieces[0].hi).starts_with("0x") && !hasSuffix(sub(w.src,v.pieces[0].lo,v.pieces[0].hi)) {
             v.pieces.push(text(if v.ty == "int" { "i32" } else { "f64" }))
-        } else if v.ty == "f64" && p.ty == "f32" && v.plain && v.pieces.len() == 1 && v.pieces[0].lo < v.pieces[0].hi && std.text.is_ascii_digit(w.src.byte(v.pieces[0].lo)) && !sub(w.src,v.pieces[0].lo,v.pieces[0].hi).ends_with("f64") {
+        } else if v.ty == "f64" && p.ty == "f32" && v.plain && v.pieces.len() == 1 && v.pieces[0].lo < v.pieces[0].hi && startsNumber(w.src.byte(v.pieces[0].lo)) && !sub(w.src,v.pieces[0].lo,v.pieces[0].hi).ends_with("f64") {
             v.pieces.push(text("f32"))
         } else if v.ty == "int" && (p.ty == "f32" || p.ty == "f64") && v.pieces.len() == 1 && !sub(w.src,v.pieces[0].lo,v.pieces[0].hi).starts_with("0x") {
             v.pieces.push(text(".0"))
@@ -227,8 +235,8 @@ fn isComponentCall(member: str) -> bool {
 // The calls that take their type as <T>, or as the type of their out argument. None for every other call.
 // receiver is the object of the call, and is not used by the static ones.
 fn Work.typed(mut w: Work, t: blood.Surface, receiver: Out, member: str, types: Vec<blood.SurfaceTyId>, args: Vec<blood.SurfaceArg>, at: u64) -> Option<Out> {
-    let one = member == "FindAnyObjectByType"
-    let every = member == "FindObjectsByType"
+    let one = findsOne(member)
+    let every = findsEvery(member)
     let create = member == "CreateInstance"
     // Resources also finds the inactive objects. For an asset type it has its own function.
     let loaded = member == "FindObjectsOfTypeAll" && receiver.ty == "UnityEngine.Resources" && types.len() == 1
@@ -335,6 +343,16 @@ fn Work.typed(mut w: Work, t: blood.Surface, receiver: Out, member: str, types: 
         return .Some(Out { pieces: joined([text("${ty}__AddComponent(")],joined(out.pieces,[text(")")])), ty: ty.clone() })
     }
     .Some(w.componentAs(move out,ty))
+}
+
+// A digit, or the minus sign of a negative literal.
+fn startsNumber(byte: u8) -> bool { std.text.is_ascii_digit(byte) || byte == 45 }
+fn findsOne(member: str) -> bool { member == "FindAnyObjectByType" || member == "FindFirstObjectByType" || member == "FindObjectOfType" }
+fn findsEvery(member: str) -> bool { member == "FindObjectsByType" || member == "FindObjectsOfType" }
+// The static members of Object and MonoBehaviour. Every other member that a script inherits needs "this".
+fn isStaticMember(member: str) -> bool {
+    findsOne(member) || findsEvery(member) || member == "print" || member == "Destroy" || member == "DestroyImmediate" ||
+    member == "DontDestroyOnLoad" || member == "Instantiate" || member == "InstantiateAsync"
 }
 
 fn hasSuffix(number: str) -> bool {

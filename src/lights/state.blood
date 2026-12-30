@@ -20,6 +20,9 @@ struct LightState {
     masked:bool=false
     probeChanged:Option<fn(ReflectionProbe,i32) -> ()> = .None
     skyChanged:Option<fn(Texture) -> ()> = .None
+    // BlendCubemap calls of this frame, and the sky that draws the last pair of textures.
+    blends:Vec<CubeBlend> = []
+    blendSky:Option<CubeBlendSky> = .None
 }
 fn lightState() -> std.web.Ref<LightState> {
     if stateRoot(7)==0 {

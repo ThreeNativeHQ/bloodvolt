@@ -179,11 +179,12 @@ async function node(bytes) {
   assert.throws(() => refused.wasm.op(9, 6), WebAssembly.RuntimeError, 'Texture2D takes a format that SystemInfo refuses')
 
   // Each enum: the engine has every name of Unity with its number.
-  const source = readFileSync('src/input/enums.blood', 'utf8')
+  // DefaultFormat is a distinct type of the textures, so that a call can tell it from a number.
+  const source = readFileSync('src/input/enums.blood', 'utf8') + readFileSync('src/textures/enums.blood', 'utf8')
   const enums = Object.keys(touches).filter(name => name.startsWith('enum '))
   for (const name of enums) {
     const type = name.slice(5)
-    const mine = Object.fromEntries([...source.matchAll(new RegExp(`^pub const ${type}\\.(\\w+):i32= ?(-?\\d+)`, 'gm'))].map(m => [m[1], Number(m[2])]))
+    const mine = Object.fromEntries([...source.matchAll(new RegExp(`^pub const ${type}\\.(\\w+):(?:i32= ?|${type}=${type} \\{ value:)(-?\\d+)`, 'gm'))].map(m => [m[1], Number(m[2])]))
     const unity = Object.fromEntries(touches[name].map(pair => pair.split('=')).map(([key, value]) => [key, Number(value)]))
     assert.ok(Object.keys(mine).length, type)
     for (const [key, value] of Object.entries(mine)) assert.equal(value, unity[key], `${type}.${key}`)

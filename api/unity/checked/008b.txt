@@ -1,0 +1,20 @@
+# PRD-008 and PRD-009, the call forms that 008.txt and 009.txt left open. test/mesh-forms.mjs
+differs LineRenderer.GetPositions(out positions:NativeSlice<Vector3>): a Blood slice is the view of a part of an array: line.GetPositions(mut values[from..to]).
+differs LineRenderer.SetPositions(positions:NativeSlice<Vector3>): a Blood slice is the view of a part of an array: line.SetPositions(values[from..to]).
+differs TrailRenderer.AddPositions(out positions:NativeSlice<Vector3>): a Blood slice is the view of a part of an array: trail.AddPositions(values[from..to]).
+differs TrailRenderer.GetPositions(out positions:NativeSlice<Vector3>): a Blood slice is the view of a part of an array: trail.GetPositions(mut values[from..to]).
+differs TrailRenderer.GetVisiblePositions(out positions:NativeSlice<Vector3>): a Blood slice is the view of a part of an array: trail.GetVisiblePositions(mut values[from..to]).
+differs TrailRenderer.SetPositions(positions:NativeSlice<Vector3>): a Blood slice is the view of a part of an array: trail.SetPositions(values[from..to]).
+# Textures. test/texture-forms.mjs
+differs Sprite.Create(texture:Texture2D, rect:Rect, pivot:Vector2, pixelsPerUnit:Single, extrude:UInt32, meshType:SpriteMeshType, border:Vector4, generateFallbackPhysicsShape:Boolean, secondaryTextures:SecondarySpriteTexture[]): sprites have no secondary textures, as the 2D lights that read them are not in this engine.
+skip Texture2D.LoadRawTextureData(data:IntPtr, size:Int32): Blood code has no native pointers. LoadRawTextureData takes a byte array.
+skip Texture3D.new(width:Int32, height:Int32, depth:Int32, textureFormat:TextureFormat, mipCount:Int32, nativeTex:IntPtr): No native graphics pointers. The host gives no handle to the app.
+skip Texture3D.new(width:Int32, height:Int32, depth:Int32, textureFormat:TextureFormat, mipCount:Int32, nativeTex:IntPtr, createUninitialized:Boolean): No native graphics pointers. The host gives no handle to the app.
+skip Texture3D.new(width:Int32, height:Int32, depth:Int32, textureFormat:TextureFormat, mipChain:Boolean, nativeTex:IntPtr): No native graphics pointers. The host gives no handle to the app.
+# The mesh optimizer, with the meshoptimizer library. test/mesh-forms.mjs
+test/mesh-forms.mjs: Mesh.Optimize Mesh.OptimizeIndexBuffers Mesh.OptimizeReorderVertexBuffer
+# PRD-007: the reflection probe members that needed RenderTexture. test/probes.mjs
+test/probes.mjs: ReflectionProbe.BlendCubemap ReflectionProbe.RenderProbe ReflectionProbe.realtimeTexture
+# PRD-007: the command buffers of a light. test/light-events.mjs
+test/light-events.mjs: Light.AddCommandBuffer Light.AddCommandBufferAsync Light.GetCommandBuffers Light.RemoveAllCommandBuffers Light.RemoveCommandBuffer Light.RemoveCommandBuffers Light.commandBufferCount
+test/light-events.mjs: Rendering.LightEvent.values Rendering.ShadowMapPass.values Rendering.ComputeQueueType.values

@@ -1,0 +1,77 @@
+// The command buffers of a light. Unity runs them while it draws the shadows of the light. A buffer of this engine holds
+// clears only, so what shows is the shadow that a clear removes, as measured by test/light-events.
+namespace UnityEngine
+
+@derive(Copy) struct LightCommand { evt:i32, mask:i32, buffer:Rendering.CommandBuffer }
+// The owner: a copy of the light has the same row, and Unity does not copy command buffers.
+struct LightCommands { owner:u64=0, items:Vec<LightCommand> = [] }
+fn lightCommands(id:u64) -> std.web.Ref<LightCommands> { std.web.Ref.from_id<LightCommands>(id) }
+fn Light.commandList(h:Light) -> u64 {
+    let id=h.read().commands
+    if id==0 { return 0u64 }
+    let owner=lightCommands(id).edit { s => s.owner }
+    if owner==h.id { id } else { 0u64 }
+}
+fn Light.addCommands(h:Light,evt:i32,buffer:Rendering.CommandBuffer,mask:i32) {
+    let id=h.commandList()
+    if id==0 {
+        id=std.web.Ref.new(LightCommands { owner:h.id }).id()
+        let r=h.read()
+        r.commands=id
+        h.save(r)
+    }
+    lightCommands(id).edit { s => s.items.push(LightCommand { evt,mask,buffer }) }
+}
+pub fn Light.AddCommandBuffer(h:Light,evt:i32,buffer:Rendering.CommandBuffer) { h.addCommands(evt,buffer,Rendering.ShadowMapPass.All) }
+pub fn Light.AddCommandBuffer__LightEvent_CommandBuffer_ShadowMapPass(h:Light,evt:i32,buffer:Rendering.CommandBuffer,shadowPassMask:i32) { h.addCommands(evt,buffer,shadowPassMask) }
+// A buffer of this engine has no compute command, so the queue changes nothing.
+pub fn Light.AddCommandBufferAsync(h:Light,evt:i32,buffer:Rendering.CommandBuffer,queueType:i32) { h.addCommands(evt,buffer,Rendering.ShadowMapPass.All) }
+pub fn Light.AddCommandBufferAsync__LightEvent_CommandBuffer_ShadowMapPass_ComputeQueueType(h:Light,evt:i32,buffer:Rendering.CommandBuffer,shadowPassMask:i32,queueType:i32) { h.addCommands(evt,buffer,shadowPassMask) }
+pub fn Light.GetCommandBuffers(h:Light,evt:i32) -> Vec<Rendering.CommandBuffer> {
+    let result:Vec<Rendering.CommandBuffer> = []
+    let id=h.commandList()
+    if id!=0 { lightCommands(id).edit { s => for item in s.items { if item.evt==evt { result.push(item.buffer) } } } }
+    result
+}
+pub fn Light.commandBufferCount(h:Light) -> i32 {
+    let id=h.commandList()
+    if id==0 { return 0 }
+    lightCommands(id).edit { s => s.items.len().to_i64().to_i32() }
+}
+// evt -1: each event. buffer 0: each buffer.
+fn Light.removeCommands(h:Light,evt:i32,buffer:u64) {
+    let id=h.commandList()
+    if id==0 { return }
+    lightCommands(id).edit { s =>
+        let n=0u64
+        for i:u64 in 0..s.items.len() {
+            let item=s.items[i]
+            if (evt<0 || item.evt==evt) && (buffer==0 || item.buffer.id==buffer) { continue }
+            s.items[n]=item
+            n+=1
+        }
+        s.items.truncate(n)
+    }
+}
+pub fn Light.RemoveCommandBuffer(h:Light,evt:i32,buffer:Rendering.CommandBuffer) { h.removeCommands(evt,buffer.id) }
+pub fn Light.RemoveCommandBuffers(h:Light,evt:i32) { h.removeCommands(evt,0) }
+pub fn Light.RemoveAllCommandBuffers(h:Light) { h.removeCommands(-1,0) }
+// True when a buffer removes the shadow of the light: a depth clear of the shadow map, or for a directional light a
+// white clear of the screen space mask. Unity uses another color as the shadow of the screen: that is not drawn.
+fn Light.shadowCleared(h:Light,kind:i32) -> bool {
+    let id=h.commandList()
+    if id==0 { return false }
+    let passes=if kind==LightType.Directional { Rendering.ShadowMapPass.Directional } else if kind==LightType.Spot { Rendering.ShadowMapPass.Spotlight } else { Rendering.ShadowMapPass.Pointlight }
+    lightCommands(id).edit { s =>
+        let cleared=false
+        for item in s.items {
+            let map=(item.evt==Rendering.LightEvent.AfterShadowMap || item.evt==Rendering.LightEvent.AfterShadowMapPass) && item.mask&passes!=0
+            let screen=item.evt==Rendering.LightEvent.AfterScreenspaceMask && kind==LightType.Directional
+            if !map && !screen { continue }
+            item.buffer.commands().edit { b => for c in b.clears {
+                if (map && c.depth) || (screen && c.color && c.background.r>=1.0 && c.background.g>=1.0 && c.background.b>=1.0) { cleared=true }
+            } }
+        }
+        cleared
+    }
+}

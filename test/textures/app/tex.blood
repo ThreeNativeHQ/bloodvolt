@@ -193,8 +193,8 @@ fn tex(mut out:Vec<str>) {
     let all=[UnityEngine.TextureFormat.Alpha8,UnityEngine.TextureFormat.ARGB4444,UnityEngine.TextureFormat.RGB24,UnityEngine.TextureFormat.RGBA32,UnityEngine.TextureFormat.ARGB32,UnityEngine.TextureFormat.RGB565,UnityEngine.TextureFormat.R16,UnityEngine.TextureFormat.RGBA4444,UnityEngine.TextureFormat.BGRA32,UnityEngine.TextureFormat.RHalf,UnityEngine.TextureFormat.RGHalf,UnityEngine.TextureFormat.RGBAHalf,UnityEngine.TextureFormat.RFloat,UnityEngine.TextureFormat.RGFloat,UnityEngine.TextureFormat.RGBAFloat,UnityEngine.TextureFormat.R8,UnityEngine.TextureFormat.RG16,UnityEngine.TextureFormat.DXT1,UnityEngine.TextureFormat.DXT5,UnityEngine.TextureFormat.BC4,UnityEngine.TextureFormat.BC5]
     let gf:Vec<str> = []
     for k:u64 in 0..21 {
-        gf.push(n(UnityEngine.Texture2D.new(4,4,all[k],false,false).graphicsFormat))
-        gf.push(n(UnityEngine.Texture2D.new(4,4,all[k],false,true).graphicsFormat))
+        gf.push(n(UnityEngine.Texture2D.new(4,4,all[k],false,false).graphicsFormat.value))
+        gf.push(n(UnityEngine.Texture2D.new(4,4,all[k],false,true).graphicsFormat.value))
     }
     put(mut out,"graphicsFormats",[list(gf.view_of())])
 }

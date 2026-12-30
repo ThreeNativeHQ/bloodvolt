@@ -14,6 +14,8 @@ pub struct Time {}
     fixed:bool=false
     now:f64=0.0
     real:f64=0.0
+    // The clock of the host when the frame began, in microseconds. 0: the host has no clock.
+    stamp:i64=0
     elapsed:f64=0.0
     physics:f64=0.0
     unscaledPhysics:f64=0.0
@@ -21,7 +23,11 @@ pub struct Time {}
 fn clock() -> Clock { scripts().edit { s => s.clock } }
 fn advance(dt:f32) {
     scripts().edit { s =>
-        s.clock.real+=dt.to_f64()
+        // A script may have read the clock late in the frame: the next frame does not go back behind that.
+        let now=std.platform.number(4)
+        let passed=if s.clock.stamp==0 { 0.0f64 } else { (now-s.clock.stamp).to_f64()*0.000001 }
+        s.clock.real+=std.num.max(dt.to_f64(),passed)
+        s.clock.stamp=now
         let raw=if s.clock.cap>0.0 { s.clock.cap } else { dt }
         s.clock.raw=raw
         s.clock.elapsed+=raw.to_f64()
@@ -61,7 +67,13 @@ pub fn Time.fixedTimeAsDouble() -> f64 { let c=clock(); c.physics }
 pub fn Time.fixedTime() -> f32 { Time.fixedTimeAsDouble().to_f32() }
 pub fn Time.fixedUnscaledTimeAsDouble() -> f64 { let c=clock(); c.unscaledPhysics }
 pub fn Time.fixedUnscaledTime() -> f32 { Time.fixedUnscaledTimeAsDouble().to_f32() }
-pub fn Time.realtimeSinceStartupAsDouble() -> f64 { let c=clock(); c.real }
+// It moves inside a frame on Linux. ponytail: the web host of ThreeBlood refuses Wasm imports, so a page moves it
+// once a frame until the host gives a clock.
+pub fn Time.realtimeSinceStartupAsDouble() -> f64 {
+    let c=clock()
+    if c.stamp==0 { return c.real }
+    c.real+(std.platform.number(4)-c.stamp).to_f64()*0.000001
+}
 pub fn Time.realtimeSinceStartup() -> f32 { Time.realtimeSinceStartupAsDouble().to_f32() }
 pub fn Time.timeSinceLevelLoadAsDouble() -> f64 { let c=clock(); Time.timeAsDouble() }
 pub fn Time.timeSinceLevelLoad() -> f32 { Time.timeSinceLevelLoadAsDouble().to_f32() }

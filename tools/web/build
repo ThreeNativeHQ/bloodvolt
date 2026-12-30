@@ -20,4 +20,4 @@ cp "$host/assets/index.js" dist/assets/
 cp "$root/.tools/threeblood/src/core/LICENSE-three" dist/
 cp "$root/tools/recast/LICENSE-Recast" dist/
 cp "$root/tools/box3d/LICENSE-Box3D" dist/
-cp "$root"/tools/codecs/LICENSE-* dist/
+cp "$root"/tools/codecs/LICENSE-* "$root"/tools/meshopt/LICENSE-* dist/

@@ -214,10 +214,11 @@ fn subIndices(s: MeshState, start: u64, count: u64, base: i32) -> Vec<i32> {
 // Triangles of one submesh. Quads are split, other topologies give none.
 fn subTriangles(s: MeshState, sub: u64, base: i32) -> Vec<i32> {
     let d = s.subs[sub]
-    if d.topology == MeshTopology.Triangles { return subIndices(s, d.indexStart.to_u64(), d.indexCount.to_u64(), base) }
+    let r = lodRange(s, sub, 0)
+    if d.topology == MeshTopology.Triangles { return subIndices(s, r.indexStart.to_u64(), r.indexCount.to_u64(), base) }
     let out: Vec<i32> = []
     if d.topology == MeshTopology.Quads {
-        let quad = subIndices(s, d.indexStart.to_u64(), d.indexCount.to_u64(), base)
+        let quad = subIndices(s, r.indexStart.to_u64(), r.indexCount.to_u64(), base)
         let q: u64 = 0
         while q + 3 < quad.len() {
             for corner in [0u64, 1, 2, 0, 2, 3] { out.push(quad[q + corner]) }
@@ -287,27 +288,74 @@ fn validIndices(s: MeshState, values: [i32], topology: MeshTopology, baseVertex:
     }
     true
 }
-// Replaces the indices of one submesh and moves the later ones. False, with the error of Unity, when they do not fit.
-fn setSubIndices(mut s: MeshState, sub: i32, values: [i32], topology: MeshTopology, calculateBounds: bool, baseVertex: i32) -> bool {
+// Every level of detail of a submesh has a stored range. A new level shares the range of level 0.
+fn fillLods(mut s: MeshState, sub: u64, levels: u64) {
+    while s.lods.len() <= sub { s.lods.push(Vec.new()) }
+    let d = s.subs[sub]
+    let base = if s.lods[sub].len() > 0 { s.lods[sub][0] } else { MeshLodRange { indexStart: d.indexStart.to_u32(), indexCount: d.indexCount.to_u32() } }
+    while s.lods[sub].len() < levels { s.lods[sub].push(base) }
+}
+// Replaces the indices of one level of detail of a submesh and moves the ranges behind it. A submesh is one block of
+// indices that holds its levels in order, and without levels of detail the range is the whole block. Measured.
+// False, with the error of Unity, when the indices do not fit.
+fn setSubIndices(mut s: MeshState, sub: i32, values: [i32], topology: MeshTopology, calculateBounds: bool, baseVertex: i32, level: i32 = 0) -> bool {
     // Unity does not change mesh.bounds here, with calculateBounds true or false. Measured.
     let _ = calculateBounds
     if sub < 0 || sub.to_u64() >= s.subs.len() {
         Debug.LogError("Failed setting triangles. Submesh index is out of bounds.")
         return false
     }
+    let levels = std.num.max(s.lodCount, 1)
+    if levels > 1 && topology != MeshTopology.Triangles {
+        Debug.LogError("Failed setting triangles. Mesh has LOD and topology is not triangles.")
+        return false
+    }
+    if level < 0 || level >= levels {
+        Debug.LogError("Failed setting triangles. LOD level is out of bounds.")
+        return false
+    }
     if !validIndices(s, values, topology, baseVertex) { return false }
     let at = sub.to_u64()
+    let k = level.to_u64()
     let old = s.subs[at]
     let all = allIndices(s)
+    let start = old.indexStart.to_u64()
+    let length = old.indexCount.to_u64()
+    if levels > 1 {
+        fillLods(mut s, at, levels.to_u64())
+        // An empty level starts where the levels before it end.
+        length = s.lods[at][k].indexCount.to_u64()
+        for j: u64 in 0..k {
+            let r = s.lods[at][j]
+            if r.indexCount > 0u32 { start = std.num.max(start, (r.indexStart + r.indexCount).to_u64()) }
+        }
+        // A range that another level shares stays for that level: the new indices go behind the lower levels.
+        if length > 0 {
+            for j: u64 in 0..s.lods[at].len() {
+                if j != k && s.lods[at][j].indexCount > 0u32 && s.lods[at][j].indexStart == s.lods[at][k].indexStart { length = 0 }
+            }
+        }
+        if length > 0 { start = s.lods[at][k].indexStart.to_u64() }
+    }
+    start = std.num.min(start, all.len())
+    length = std.num.min(length, all.len() - start)
     let out: Vec<u32> = []
-    let start = std.num.min(old.indexStart.to_u64(), all.len())
     for i: u64 in 0..start { out.push(all[i]) }
     for i: u64 in 0..values.len { out.push(values[i].to_u32()) }
-    for i: u64 in std.num.min(start + old.indexCount.to_u64(), all.len())..all.len() { out.push(all[i]) }
-    let moved = values.len.to_i32() - old.indexCount
+    for i: u64 in (start + length)..all.len() { out.push(all[i]) }
+    let moved = values.len.to_i32() - length.to_i32()
+    for j: u64 in at..s.lods.len() {
+        for l: u64 in 0..s.lods[j].len() {
+            let r = s.lods[j][l]
+            if j > at || (l != k && r.indexStart.to_u64() >= start + length) { s.lods[j][l].indexStart = (r.indexStart.to_i32() + moved).to_u32() }
+        }
+    }
+    if levels > 1 { s.lods[at][k] = MeshLodRange { indexStart: start.to_u32(), indexCount: values.len.to_u32() } }
     for j: u64 in (at + 1)..s.subs.len() { s.subs[j].indexStart += moved }
     storeIndices(mut s, out.view_of())
-    let d = Rendering.SubMeshDescriptor { topology, indexStart: start.to_i32(), indexCount: values.len.to_i32(), baseVertex }
+    let block = if levels > 1 { old.indexStart } else { start.to_i32() }
+    let size = if levels > 1 { old.indexCount + moved } else { values.len.to_i32() }
+    let d = Rendering.SubMeshDescriptor { topology, indexStart: block, indexCount: size, baseVertex }
     describe(s, mut d)
     s.subs[at] = d
     true

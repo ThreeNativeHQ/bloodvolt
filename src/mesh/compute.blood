@@ -4,13 +4,13 @@ namespace UnityEngine
 
 fn cornerCount(s: MeshState, sub: u64) -> u64 {
     let d = s.subs[sub]
-    let count = d.indexCount.to_u64()
+    let count = lodRange(s, sub, 0).indexCount.to_u64()
     if d.topology == MeshTopology.Triangles { count / 3 } else if d.topology == MeshTopology.Quads { count / 4 * 2 } else { 0 }
 }
 // The vertices of triangle t of a submesh, without a list of all triangles.
 fn triangle(s: MeshState, sub: u64, t: u64) -> [u64; 3] {
     let d = s.subs[sub]
-    let start = d.indexStart.to_u64()
+    let start = lodRange(s, sub, 0).indexStart.to_u64()
     let at = if d.topology == MeshTopology.Triangles { [start + t * 3, start + t * 3 + 1, start + t * 3 + 2] }
     else if t % 2 == 0 { let q = start + t / 2 * 4; [q, q + 1, q + 2] }
     else { let q = start + t / 2 * 4; [q, q + 2, q + 3] }
@@ -185,7 +185,7 @@ fn combineMeshes(mut out: MeshState, combine: [CombineInstance], mergeSubMeshes:
             topology = m.subs[sub].topology
             let d = m.subs[sub]
             let list = if topology == MeshTopology.Quads || topology == MeshTopology.Triangles { subTriangles(m, sub, d.baseVertex) }
-            else { subIndices(m, d.indexStart.to_u64(), d.indexCount.to_u64(), d.baseVertex) }
+            else { subIndices(m, lodRange(m, sub, 0).indexStart.to_u64(), lodRange(m, sub, 0).indexCount.to_u64(), d.baseVertex) }
             if topology == MeshTopology.Quads { topology = MeshTopology.Triangles }
             let reverse = mirrored && topology == MeshTopology.Triangles
             for at: u64 in 0..list.len() {
@@ -208,22 +208,38 @@ fn combineMeshes(mut out: MeshState, combine: [CombineInstance], mergeSubMeshes:
     out.bounds = vertexBounds(out)
 }
 
-// Puts the vertices in the order of their first use and drops the unused ones.
-fn reorderVertices(mut s: MeshState) {
-    let order = Vec.filled(s.vertices, -1i32)
-    let kept: Vec<u64> = []
+// Each triangle submesh in the order that reuses the most vertices in the cache.
+fn reorderTriangles(mut s: MeshState) {
     let list = allIndices(s)
     for sub: u64 in 0..s.subs.len() {
         let d = s.subs[sub]
-        for i: u64 in d.indexStart.to_u64()..std.num.min((d.indexStart + d.indexCount).to_u64(), list.len()) {
-            let v = (list[i].to_i32() + d.baseVertex).to_u64()
-            if order[v] < 0 {
-                order[v] = kept.len().to_i32()
-                kept.push(v)
-            }
-            list[i] = order[v].to_u32()
+        if d.topology != MeshTopology.Triangles { continue }
+        // Each level of detail on its own, so that no triangle moves to another level.
+        for level: i32 in 0..std.num.max(s.lodCount, 1) {
+            let r = lodRange(s, sub, level)
+            if (r.indexStart + r.indexCount).to_u64() > list.len() { continue }
+            std.meshopt.cache(std.web.address<u32>(list.view_of()) + r.indexStart.to_u64() * 4, r.indexCount.to_u64(), s.vertices)
         }
     }
+    storeIndices(mut s, list.view_of())
+}
+// The vertices in the order of their first use. A vertex that no submesh uses leaves the mesh.
+fn reorderVertices(mut s: MeshState) {
+    let list = allIndices(s)
+    let used: Vec<u32> = []
+    let places: Vec<u64> = []
+    for sub: u64 in 0..s.subs.len() {
+        let d = s.subs[sub]
+        for i: u64 in d.indexStart.to_u64()..std.num.min((d.indexStart + d.indexCount).to_u64(), list.len()) {
+            used.push((list[i].to_i32() + d.baseVertex).to_u32())
+            places.push(i)
+        }
+    }
+    let remap = Vec.filled(s.vertices, std.u32.MAX)
+    let count = std.meshopt.fetch(std.web.address<u32>(remap.view_of()), std.web.address<u32>(used.view_of()), used.len(), s.vertices)
+    let kept: Vec<u64> = Vec.filled(count, 0u64)
+    for v: u64 in 0..s.vertices { if remap[v] != std.u32.MAX { kept[remap[v].to_u64()] = v } }
+    for k: u64 in 0..used.len() { list[places[k]] = remap[used[k].to_u64()] }
     for k: u64 in 0..MESH_CHANNELS {
         if s.channels[k].dimension == 0 { continue }
         let values: Vec<[f32; 4]> = []

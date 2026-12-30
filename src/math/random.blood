@@ -2,6 +2,9 @@
 // measured with tools/oracle/run.
 namespace UnityEngine
 
+// The static class of Unity, so that a script writes Random.Range without the namespace.
+pub struct Random {}
+
 // A copy of the generator, as Random.state gives it.
 @derive(Copy)
 pub struct Random_State { priv s0: u32 = 0u32, priv s1: u32 = 0u32, priv s2: u32 = 0u32, priv s3: u32 = 0u32 }

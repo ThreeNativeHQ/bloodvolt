@@ -1,0 +1,119 @@
+namespace shorthand
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {}
+
+pub struct Mark { component: Component, value: i32 = 7 }
+pub struct Probe { component: Component, numbers: Vec<f32> = [], prefab: GameObject = null, doomed: GameObject = null, later: GameObject = null, parent: GameObject = null }
+
+pub struct Kept { curves: Vec<Mesh.LodSelectionCurve> = [] }
+fn slope(curve: Mesh.LodSelectionCurve) -> f32 { curve.lodSlope }
+fn curve(slope: f32) -> Mesh.LodSelectionCurve { Mesh.LodSelectionCurve.new(slope, 1) }
+fn size<T>(values: Vec<T>) -> f32 { values.len().to_f32() }
+// A nested type with a dot, in each place a type can stand. The underscore spelling works too.
+fn Probe.Nested(mut this: Probe) {
+    let made = Mesh.LodSelectionCurve.new(2, 1)
+    let literal: Mesh.LodSelectionCurve = Mesh.LodSelectionCurve { lodBias: 3 }
+    this.numbers.push(made.lodSlope); this.numbers.push(literal.lodBias); this.numbers.push(slope(curve(4)))
+    this.numbers.push(Camera.GateFitMode.Fill.to_f32()); this.numbers.push(ReflectionProbe.ReflectionProbeEvent.ReflectionProbeRemoved.to_f32())
+    let kept = Kept { curves: [made, literal] }
+    this.numbers.push(size<Mesh.LodSelectionCurve>(kept.curves.clone())); this.numbers.push(kept.curves[1].lodBias)
+    Random.InitState(42)
+    let state: Random.State = Random.state
+    let first = Random.value
+    Random.state = state
+    this.numbers.push(Random.value - first)
+    let data: Mesh.MeshDataArray = Mesh.AllocateWritableMeshData(2)
+    this.numbers.push(data.Length.to_f32())
+    data.Dispose()
+    let old: Mesh_LodSelectionCurve = Mesh_LodSelectionCurve.new(5, 1)
+    this.numbers.push(old.lodSlope)
+}
+
+fn flagValue(value: bool) -> f32 { if value { 1.0f32 } else { 0.0f32 } }
+// A function of the script without "this" has the same short names.
+fn Probe.Count() -> i32 { FindObjectsOfType<Mark>().len().to_i64().to_i32() }
+
+fn Probe.Begin(mut this: Probe) {
+    print("short")
+    print(42)
+    print(-1.5)
+    print(transform.position)
+
+    this.prefab = GameObject.new("Prefab")
+    this.prefab.AddComponent<Mark>().value = 3
+    this.parent = GameObject.new("Parent")
+    this.parent.transform.position = Vector3.new(-1.2, 0, 6)
+
+    let a = Instantiate(this.prefab)
+    let b = Instantiate(this.prefab, Vector3.new(-1.2, 0, 6), Quaternion.Euler(-10.5, 0, 90))
+    let c = Instantiate(this.prefab, this.parent.transform)
+    let d = Instantiate(this.prefab, this.parent.transform, true)
+    let e = Instantiate(this.prefab, Vector3.new(1, -2.5, 3), Quaternion.identity, this.parent.transform)
+    let m = Instantiate(this.prefab.GetComponent<Mark>())
+    let n = Instantiate<GameObject>(this.prefab)
+    for g in [a, b, c, d, e, m.gameObject, n] {
+        this.numbers.push(g.transform.position.x); this.numbers.push(g.transform.position.y); this.numbers.push(g.transform.position.z)
+        this.numbers.push(g.transform.localPosition.x); this.numbers.push(g.transform.rotation.x); this.numbers.push(g.transform.rotation.z)
+        this.numbers.push(g.GetComponent<Mark>().value.to_f32())
+        print(g.name)
+    }
+    this.numbers.push(Probe.Count().to_f32())
+    this.numbers.push(FindObjectsByType<Mark>().len().to_f32())
+    this.numbers.push(flagValue(FindObjectOfType<Probe>() == this))
+    this.numbers.push(flagValue(FindFirstObjectByType<Probe>() == this))
+    this.numbers.push(flagValue(FindAnyObjectByType<Probe>() == this))
+    m.gameObject.SetActive(false)
+    this.numbers.push(FindObjectsOfType<Mark>().len().to_f32())
+    this.numbers.push(FindObjectsOfType<Mark>(true).len().to_f32())
+    this.numbers.push(FindObjectsByType<Mark>(FindObjectsInactive.Include).len().to_f32())
+    this.doomed = a; this.later = b
+    Destroy(this.doomed)
+    Destroy(this.later, 0.1)
+    Destroy(c.GetComponent<Mark>())
+    DestroyImmediate(d)
+    this.numbers.push(flagValue(this.doomed != null)); this.numbers.push(flagValue(this.later != null)); this.numbers.push(flagValue(d != null)); this.numbers.push(Probe.Count().to_f32())
+    DontDestroyOnLoad(e.transform.parent.gameObject)
+    DontDestroyOnLoad(this)
+    this.numbers.push(flagValue(CompareTag("Untagged"))); this.numbers.push(flagValue(GetEntityId() != 0))
+    print(this.parent.scene.name)
+    print(gameObject.scene.name)
+}
+fn Probe.Launch(mut this: Probe) -> AsyncInstantiateOperation { InstantiateAsync(GameObject.new("Async")) }
+fn Probe.Check(mut this: Probe) {
+    this.numbers.push(flagValue(this.doomed != null)); this.numbers.push(flagValue(this.later != null)); this.numbers.push(Probe.Count().to_f32())
+}
+
+fn lines() -> u64 { UnityEngine.stateRoot(25) }
+fn hear(kind: LogType, message: str) {
+    std.web.Ref.from_id<str>(lines()).edit { t => t.push("$message\n") }
+}
+
+@export("run") pub fn run() -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    UnityEngine.setStateRoot(25, std.web.Ref.new("").id())
+    UnityEngine.setLogHandler(hear)
+    let probe = GameObject.new("Probe").AddComponent<Probe>()
+    probe.transform.position = Vector3.new(1, 2, 3)
+    probe.Begin()
+    let op = probe.Launch()
+    UnityEngine.scriptFrame(0.016666668)
+    probe.Check()
+    for i: u64 in 0..12 { UnityEngine.scriptFrame(0.016666668) }
+    probe.Check()
+    probe.numbers.push(flagValue(op.isDone))
+    if op.isDone { Debug.Log(op.Result[0].name) }
+    probe.Nested()
+    let count = probe.numbers.Count().to_i64().to_u64()
+    let out = std.web.cells<f64>(count + 1)
+    std.web.store<f64>(out, count.to_f64())
+    for i: u64 in 0..count { std.web.store<f64>(out + (i + 1) * 8, probe.numbers[i].to_f64()) }
+    out
+}
+@export("text") pub fn text() -> u64 {
+    std.web.Ref.from_id<str>(lines()).edit { t =>
+        let p = std.web.cells<u8>(t.len)
+        for i: u64 in 0..t.len { std.web.store<u8>(p + i, t.byte(i)) }
+        p
+    }
+}
+@export("length") pub fn length() -> u64 { std.web.Ref.from_id<str>(lines()).edit { t => t.len } }

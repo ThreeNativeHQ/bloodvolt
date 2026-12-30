@@ -1,0 +1,7 @@
+Package {
+    name: "lightevents"
+    src: "."
+    entry: "lightevents.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+}

@@ -1,0 +1,4 @@
+namespace realtime
+pub fn root() {}
+@export("frame") pub fn frame() { UnityEngine.scriptFrame(0.016666668) }
+@export("now") pub fn now() -> f64 { UnityEngine.Time.realtimeSinceStartupAsDouble() }

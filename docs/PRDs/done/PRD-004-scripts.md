@@ -55,3 +55,15 @@ Objects exist, but no user code runs on them.
 **Implementation:** Coroutines, events, `ScriptableObject`, `Debug`, pools.
 
 - [x] The work list is complete — covers AC-1, AC-3. Timer and API checks passed with the cases and exclusions above.
+
+## The clock inside a frame
+
+`Time.realtimeSinceStartup` moves inside a frame on Linux (`node test/realtime.mjs`, 2026-12-29). In a browser it moves once a frame.
+
+**Open in ThreeBlood:** the web host refuses every Wasm import (`host/web/gpu/app.js`: `if (WebAssembly.Module.imports(module).length) throw Error('Unexpected Wasm import')`), so a module cannot read `performance.now()`. Minimal example:
+
+```blood
+pub extern service Clock { fn micros() -> i64 = "host_micros"; }
+```
+
+The host must give `host_micros` as `() => BigInt(Math.round(performance.now() * 1000))`, or write that value where the module reads it without an import.

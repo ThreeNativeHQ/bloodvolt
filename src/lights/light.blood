@@ -12,6 +12,7 @@ pub fn Light.Reset(h:Light) { h.save(LightRow {}) }
     lightUnit:i32=1
     lightmapBakeType:i32=4
     areaSize:Vector2= Vector2.new(1.0,1.0)
+    commands:u64=0
     bounceIntensity:f32= 1.0
     boundingSphereOverride:Vector4= Vector4.new(0.0,0.0,0.0,0.0)
     color:Color= Color.new(1.0,1.0,1.0,1.0)
@@ -55,7 +56,6 @@ pub fn Light.color(h:Light) -> Color { h.read().color }
 pub fn Light.setColor(h:Light,value:Color) { let r=h.read(); r.color=value; h.save(r) }
 pub fn Light.colorTemperature(h:Light) -> f32 { h.read().colorTemperature }
 pub fn Light.setColorTemperature(h:Light,value:f32) { let r=h.read(); r.colorTemperature=value; h.save(r) }
-pub fn Light.commandBufferCount(h:Light) -> i32 { 0 }
 pub fn Light.cookieSize2D(h:Light) -> Vector2 { h.read().cookieSize2D }
 pub fn Light.setCookieSize2D(h:Light,value:Vector2) { let r=h.read(); r.cookieSize2D=value; h.save(r); lightRebuild() }
 pub fn Light.cullingMask(h:Light) -> i32 { h.read().cullingMask }
