@@ -29,6 +29,7 @@ graph LR
   025 --> 019
   018 --> 026[026 Twice as fast]
   026 --> 019
+  027[027 Browser workers] --> 029[029 One download, command-line tool]
   002 --> 004
   003 --> 006[006 Cameras, materials, drawing]
   005 --> 006
@@ -81,6 +82,7 @@ graph LR
 | After v1 | [016 Canvas and text](docs/PRDs/PRD-016-canvas.md) | 009 | Sonnet high | `src/canvas/` |
 | 4 | [017 Navigation](docs/PRDs/PRD-017-navigation.md) | 010, 023 | Astra medium | `src/ai/` |
 | 5 | [019 Sample game and release](docs/PRDs/PRD-019-release.md) | all | Sonnet high | `examples/game/` |
+| 5 | [029 One download with a command-line tool](docs/PRDs/PRD-029-cli.md) | 027 | DeepSeek max | `tools/cli/`, `tools/package` |
 
 ## Libraries
 
