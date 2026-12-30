@@ -1,0 +1,46 @@
+{
+ "case": "stress",
+ "frames": 2336,
+ "fps": 467.02,
+ "frame": {
+  "p50": 2.0821,
+  "p95": 2.4442
+ },
+ "script": {
+  "p50": 0.1338,
+  "p95": 0.3335
+ },
+ "main": {
+  "p50": 1.2106,
+  "p95": 1.6799
+ },
+ "render": {
+  "p50": 1.0456,
+  "p95": 1.3143
+ },
+ "gpu": {
+  "p50": 2.0623,
+  "p95": 2.3176
+ },
+ "unity": "6000.7.0f1",
+ "backend": "Mono",
+ "graphics": "NVIDIA GeForce RTX 2080 Vulkan",
+ "screen": "1280x720",
+ "built": {
+  "trees": 4000,
+  "rocks": 6000,
+  "houses": 120,
+  "props": 600,
+  "crowd": 120,
+  "randomState": 1380539740
+ },
+ "cpus": "0-5,12-17",
+ "player": "player",
+ "run": 3,
+ "date": "2026-12-30 05:14",
+ "load": [
+  5.26,
+  7.48
+ ],
+ "busy": false
+}

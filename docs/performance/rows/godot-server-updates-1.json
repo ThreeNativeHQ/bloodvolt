@@ -5,18 +5,18 @@
   "scripts": 10000
  },
  "case": "updates",
- "fps": 1531.2315645279,
+ "fps": 1389.46883414206,
  "frame": {
-  "p50": 0.648,
-  "p95": 0.674
+  "p50": 0.707,
+  "p95": 0.83
  },
- "frames": 7657,
+ "frames": 6948,
  "godot": "4.7.1-stable (official)",
  "gpu": null,
  "graphics": "headless",
  "main": {
-  "p50": 0.648,
-  "p95": 0.674
+  "p50": 0.707,
+  "p95": 0.83
  },
  "render": null,
  "screen": "64x64",
@@ -24,10 +24,10 @@
  "cpus": "0-5,12-17",
  "player": "server",
  "run": 1,
- "date": "2026-12-29 21:18",
+ "date": "2026-12-30 04:31",
  "load": [
-  5.0,
-  5.56
+  2.76,
+  2.72
  ],
  "busy": false
 }

@@ -1,0 +1,38 @@
+{
+ "frames": 2560,
+ "fps": 511.9605790363907,
+ "frame": {
+  "p50": 1.875,
+  "p95": 2.3549999594688416
+ },
+ "script": {
+  "p50": 0.01500004529953003,
+  "p95": 0.025000035762786865
+ },
+ "main": {
+  "p50": 1.7299999594688416,
+  "p95": 2.189999997615814
+ },
+ "render": null,
+ "gpu": null,
+ "screen": "1280x720",
+ "graphics": "Chromium nvidia turing",
+ "built": {
+  "trees": 4000,
+  "rocks": 6000,
+  "houses": 120,
+  "props": 600,
+  "crowd": 120,
+  "randomState": 1380539740
+ },
+ "case": "stress",
+ "cpus": "0-5,12-17",
+ "player": "web",
+ "run": 2,
+ "date": "2026-12-30 05:14",
+ "load": [
+  5.28,
+  5.55
+ ],
+ "busy": false
+}

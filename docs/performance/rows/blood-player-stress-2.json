@@ -1,0 +1,38 @@
+{
+ "frames": 3339,
+ "fps": 667.7678135913849,
+ "frame": {
+  "p50": 1.4685,
+  "p95": 1.6923
+ },
+ "script": null,
+ "main": {
+  "p50": 1.3875,
+  "p95": 1.4701
+ },
+ "render": null,
+ "gpu": {
+  "p50": 1.3479,
+  "p95": 1.5836
+ },
+ "graphics": "NVIDIA GeForce RTX 2080 (Vulkan)",
+ "screen": "1280x720",
+ "built": {
+  "trees": 4000.0,
+  "rocks": 6000.0,
+  "houses": 120.0,
+  "props": 600.0,
+  "crowd": 120.0,
+  "randomState": 1380539740.0
+ },
+ "case": "stress",
+ "cpus": "0-5,12-17",
+ "player": "player",
+ "run": 2,
+ "date": "2026-12-30 04:51",
+ "load": [
+  4.12,
+  4.13
+ ],
+ "busy": false
+}

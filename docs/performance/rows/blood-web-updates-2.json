@@ -1,0 +1,34 @@
+{
+ "frames": 5188,
+ "fps": 1037.5450101174322,
+ "frame": {
+  "p50": 0.8550000190734863,
+  "p95": 1.3399999737739563
+ },
+ "script": {
+  "p50": 0,
+  "p95": 0.005000054836273193
+ },
+ "main": {
+  "p50": 0.13999998569488525,
+  "p95": 0.625
+ },
+ "render": null,
+ "gpu": null,
+ "screen": "1280x720",
+ "graphics": "Chromium nvidia turing",
+ "built": {
+  "scripts": 10000,
+  "called": 1
+ },
+ "case": "updates",
+ "cpus": "0-5,12-17",
+ "player": "web",
+ "run": 2,
+ "date": "2026-12-30 04:31",
+ "load": [
+  2.64,
+  2.77
+ ],
+ "busy": false
+}
