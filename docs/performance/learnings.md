@@ -375,3 +375,10 @@ the instance upload lever too). The two skins of a glTF character posed once but
 The `characters` upload falls from 749,586 to 374,801 bytes each frame and `writeBuffer` from 18-23% to 9% of the
 main thread. Small laptop, three pairs, main p50: 3.01/3.09/3.53 to 2.49/2.46/2.78 ms (-17 to -21%). All engine
 pictures, and the crowd, skinned, animation, playback and glTF tests of ThreeBlood, pass.
+
+**Lever kept: a position whose parent is resolved needs no call** (`resolvePosition` in `src/core/translation.blood`).
+Wasm in Node, small laptop, three pairs: `transforms8` 0.3654/0.3605/0.3623 to 0.3331/0.3311/0.3292 ms (-9%),
+`transforms1` 0.227 to 0.214 ms (-5%). Chromium gains less: `transforms8` 0.880/0.880/0.870 to 0.870/0.865/0.855 ms
+(-1.5%), `transforms1` none. Native: `transforms8` 1,369.8 to 1,349.8 M instructions. The browser `transforms8`
+against Unity stays near 0.93×: the same Wasm takes 0.33 ms in a loop and 0.86 ms in the page, which draws between the
+steps on the same two cores. No engine lever found for that part.

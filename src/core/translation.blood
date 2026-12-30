@@ -211,7 +211,24 @@ pub fn Transform.setHasChanged(t:Transform,value:bool) {
     if (flags & MOVED)!=0 || ((flags & DRAW)==0 && link(at+CHILD)==0) { std.web.store<u32>(at+FLAGS,flags|MOVED|STALE|CHANGED) }
     else { markBranch(base,at) }
 }
-fn resolvePosition(base:u64,at:u64) -> Vector3 {
+// The parent is often resolved already: that case is inline, a chain that is not takes the call.
+@inline(always) fn resolvePosition(base:u64,at:u64) -> Vector3 {
+    let flags=std.web.load<u32>(at+FLAGS)
+    if (flags & (MOVED|INHERITED))==MOVED {
+        let parent=link(at+PARENT)
+        if parent!=0 {
+            let above=location(base,parent)
+            if (std.web.load<u32>(above+FLAGS) & MOVED)==0 {
+                let p=add(scalars(above+GLOBAL),scalars(at+LOCAL))
+                std.web.store<Vector3>(at+GLOBAL,p)
+                std.web.store<u32>(at+FLAGS,flags & 0xfffffffeu32)
+                return p
+            }
+        }
+    }
+    resolveChain(base,at)
+}
+fn resolveChain(base:u64,at:u64) -> Vector3 {
     let flags=std.web.load<u32>(at+FLAGS)
     if (flags & MOVED)==0 { return scalars(at+GLOBAL) }
     let p=scalars(at+LOCAL)
@@ -219,9 +236,7 @@ fn resolvePosition(base:u64,at:u64) -> Vector3 {
     if parent!=0 {
         let above=location(base,parent)
         if (flags & INHERITED)!=0 { return matrixPosition(at) }
-        // The parent is often resolved already: read it without a call.
-        let q=if (std.web.load<u32>(above+FLAGS) & MOVED)==0 { scalars(above+GLOBAL) } else { resolvePosition(base,above) }
-        p=add(q,p)
+        p=add(resolvePosition(base,above),p)
     }
     std.web.store<Vector3>(at+GLOBAL,p)
     std.web.store<u32>(at+FLAGS,flags & 0xfffffffeu32)
