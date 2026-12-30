@@ -1,0 +1,12 @@
+namespace callcase
+// The defaults of RenderParams, as in test/render/draw/unity/Submits.cs.
+@export("submits") pub fn submits() -> u64 {
+    let text=""
+    let p=RenderParams.new(Material.new(Shader.Find("Unlit/Color")))
+    let reference=p.camera==Camera {}
+    put(mut text,"defaults",list([n(p.layer),b(p.receiveShadows),n(p.shadowCastingMode),n(p.rendererPriority),n(p.sortingOrder),n(p.sortingLayerID),n(p.lightProbeUsage),n(p.reflectionProbeUsage),n(p.motionVectorMode),b(reference),b(p.matProps.isEmpty())]))
+    put(mut text,"bounds",list([v3(p.worldBounds.center),v3(p.worldBounds.size())]))
+    put(mut text,"masks",list([u(p.renderingLayerMask),u(p.rendererShaderUserValue),b(p.sceneCullingMask==0),b(p.overrideSceneCullingMask),n(p.forceMeshLod),f(p.meshLodSelectionBias)]))
+    bytes(mut text)
+}
+fn u(v:u32) -> str { "$v" }

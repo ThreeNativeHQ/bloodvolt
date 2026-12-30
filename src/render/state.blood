@@ -1,13 +1,19 @@
 namespace UnityEngine
 struct RenderState {
-    blit:Option<three.Object3D> = .None
+    // Copies of the data of the GPU writes of this frame.
+    stage:Vec<Vec<u8>> = []
+    staged:u64=0
+    tier:i32=2
+    shapes:Vec<RenderSpriteShape> = []
+    spriteBlock:MaterialPropertyBlock=MaterialPropertyBlock {}
+    gizmos:u64=0
     immediate:u64=0
+    // True while Camera.Render runs the callbacks of a manual draw.
+    manualCall:bool=false
     skinFrames:Vec<RenderSkinFrames> = []
     qualityLevel:i32=5
-    antiAliasing:i32=0
+    quality:Vec<RenderQuality> = [renderProfile(0),renderProfile(1),renderProfile(2),renderProfile(3),renderProfile(4),renderProfile(5)]
     screenSamples:i32=0
-    lodBias:f32=2.0
-    maxLod:i32=0
     submissions:Vec<RenderSubmission> = []
     submitted:u64=0
     materials:Vec<RenderMaterial> = []
@@ -32,7 +38,7 @@ struct RenderState {
     propertyNames:Vec<str> = []
     globals:MaterialPropertyBlock=MaterialPropertyBlock.new()
     tags:Vec<Vec<RenderTag>> = []
-    maxLOD:Vec<i32> = Vec.filled(7,-1)
+    maxLOD:Vec<i32> = Vec.filled(8,-1)
     maxChunks:i32= -1
     pipeline:str=""
     globalKeywords:Vec<str> = []
@@ -79,6 +85,7 @@ struct RenderCallbacks {
     preCull:Option<fn(Camera) -> ()> = .None
     preRender:Option<fn(Camera) -> ()> = .None
     postRender:Option<fn(Camera) -> ()> = .None
+    quality:Vec<fn(i32,i32) -> ()> = []
 }
 fn renderCallbacks() -> std.web.Ref<RenderCallbacks> {
     let ptr=renderState().edit { s => s.callbacks }

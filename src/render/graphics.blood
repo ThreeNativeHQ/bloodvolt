@@ -9,6 +9,21 @@ pub struct Graphics {}
     shadowCastingMode:i32=0
     receiveShadows:bool=false
     worldBounds:Bounds=Bounds {}
+    // The player has no baked probes, motion vector pass, editor scene view or mesh LOD chain, so these settings
+    // change no picture. Unity 6000.7 does not order RenderMesh draws by the two sorting values either.
+    lightProbeUsage:i32=0
+    reflectionProbeUsage:i32=0
+    motionVectorMode:i32=0
+    rendererPriority:i32=0
+    sortingOrder:i32=0
+    sortingLayerID:i32=0
+    renderingLayerMask:u32=1
+    rendererShaderUserValue:u32=0
+    sceneCullingMask:u64=0
+    overrideSceneCullingMask:bool=false
+    forceMeshLod:i32= -1
+    meshLodSelectionBias:f32=0.0
+    entityId:u64=0
 }
 pub fn RenderParams.new(mat:Material) -> RenderParams { RenderParams { material:mat } }
 
@@ -27,8 +42,8 @@ fn graphicsCamera(camera:Camera) {
     }
 }
 fn graphicsEndFrame() {
-    let ptr=renderState().edit { s => s.submitted=0; s.immediate }
-    if ptr!=0 { std.web.Ref.from_id<RenderImmediate>(ptr).edit { s => s.submitted=0 } }
+    renderState().edit { s => s.submitted=0; s.staged=0 }
+    renderImmediateEnd()
 }
 
 pub fn Graphics.RenderMeshInstanced(rparams:RenderParams,mesh:Mesh,submeshIndex:i32,instanceData:[Matrix4x4],instanceCount:i32= -1,startInstance:i32=0) {
@@ -85,10 +100,16 @@ fn graphicsSubmit(rparams:RenderParams,mesh:Mesh,submeshIndex:i32,instanceData:[
     node.setCastShadow(rparams.shadowCastingMode!=0)
     node.setReceiveShadow(rparams.receiveShadows)
     node.setCount(count.to_u32())
+    // The node stands at the first instance, so that transparent draws sort by depth.
+    let origin=if instanceData.len==0 { Vector3 {} } else { let m=instanceData[start]; Vector3 { x:m.m03,y:m.m13,z:m.m23 } }
+    let _=node.position().set(origin.x.to_f64(),origin.y.to_f64(),-origin.z.to_f64())
     for i:u64 in 0..count {
         let value=if instanceData.len==0 { Matrix4x4.identity() } else { instanceData[start+i] }
         let packed=PackedMatrix { e:[0.0f32;16] }
         for j:u64 in 0..16 { packed.e[j]=value.get_Item(j.to_i32()) }
+        packed.e[12]-=origin.x
+        packed.e[13]-=origin.y
+        packed.e[14]-=origin.z
         let _=node.setMatrixAt(i.to_u32(),renderMatrix(packed))
     }
     node.instanceMatrix().setNeedsUpdate(true)
@@ -96,17 +117,25 @@ fn graphicsSubmit(rparams:RenderParams,mesh:Mesh,submeshIndex:i32,instanceData:[
     let radius=rparams.worldBounds.extents.magnitude()
     node.setFrustumCulled(radius>0.0)
     if radius>0.0 {
-        let c=rparams.worldBounds.center
+        let c=Vector3.op_Subtraction(rparams.worldBounds.center,origin)
         node.setBoundingSphere(.Some(three.Sphere.new(three.Vector3.new(c.x.to_f64(),c.y.to_f64(),-c.z.to_f64()),radius.to_f64())))
     }
 }
-pub fn Graphics.RenderMesh(rparams:RenderParams,mesh:Mesh,submeshIndex:i32,objectToWorld:Matrix4x4) {
+pub fn Graphics.RenderMesh(rparams:RenderParams,mesh:Mesh,submeshIndex:i32,objectToWorld:Matrix4x4,prevObjectToWorld:Matrix4x4=Matrix4x4 {}) {
+    // Only motion vectors read the previous transform.
+    let _=prevObjectToWorld
     Graphics.RenderMeshInstanced(rparams,mesh,submeshIndex,[objectToWorld])
 }
-pub fn Graphics.DrawMesh(mesh:Mesh,matrix:Matrix4x4,material:Material,layer:i32,camera:Camera=Camera {},submeshIndex:i32=0,properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true) {
+pub fn Graphics.DrawMesh(mesh:Mesh,matrix:Matrix4x4,material:Material,layer:i32,camera:Camera=Camera {},submeshIndex:i32=0,properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true,probeAnchor:Transform=Transform {},useLightProbes:bool=true) {
+    let _=(probeAnchor,useLightProbes)
     Graphics.RenderMesh(RenderParams { material,layer,camera,matProps:properties,shadowCastingMode:castShadows,receiveShadows },mesh,submeshIndex,matrix)
 }
-pub fn Graphics.DrawMeshInstanced(mesh:Mesh,submeshIndex:i32,material:Material,matrices:[Matrix4x4],count:i32= -1,properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true,layer:i32=0,camera:Camera=Camera {}) {
+pub fn Graphics.DrawMesh__LightProbeUsage(mesh:Mesh,matrix:Matrix4x4,material:Material,layer:i32,camera:Camera,submeshIndex:i32,properties:MaterialPropertyBlock,castShadows:i32,receiveShadows:bool,probeAnchor:Transform,lightProbeUsage:i32) {
+    let _=lightProbeUsage
+    Graphics.DrawMesh(mesh,matrix,material,layer,camera,submeshIndex,properties,castShadows,receiveShadows,probeAnchor)
+}
+pub fn Graphics.DrawMeshInstanced(mesh:Mesh,submeshIndex:i32,material:Material,matrices:[Matrix4x4],count:i32= -1,properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true,layer:i32=0,camera:Camera=Camera {},lightProbeUsage:i32=1) {
+    let _=lightProbeUsage
     Graphics.RenderMeshInstanced(RenderParams { material,layer,camera,matProps:properties,shadowCastingMode:castShadows,receiveShadows },mesh,submeshIndex,matrices,count)
 }
 
@@ -137,42 +166,67 @@ pub fn Graphics.DrawMeshInstancedIndirect__GraphicsBuffer(mesh:Mesh,submeshIndex
     let p=RenderParams { material,worldBounds:bounds,matProps:properties,layer,camera,shadowCastingMode:castShadows,receiveShadows }
     graphicsIndirect(p,mesh,submeshIndex,bufferWithArgs,argsOffset.to_u64())
 }
-pub fn Graphics.DrawMesh__Vector3_Quaternion(mesh:Mesh,position:Vector3,rotation:Quaternion,material:Material,layer:i32,camera:Camera=Camera {},submeshIndex:i32=0,properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true) {
-    Graphics.DrawMesh(mesh,Matrix4x4.TRS(position,rotation,Vector3.one()),material,layer,camera,submeshIndex,properties,castShadows,receiveShadows)
+pub fn Graphics.DrawMesh__Vector3_Quaternion(mesh:Mesh,position:Vector3,rotation:Quaternion,material:Material,layer:i32,camera:Camera=Camera {},submeshIndex:i32=0,properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true,probeAnchor:Transform=Transform {},useLightProbes:bool=true) {
+    Graphics.DrawMesh(mesh,Matrix4x4.TRS(position,rotation,Vector3.one()),material,layer,camera,submeshIndex,properties,castShadows,receiveShadows,probeAnchor,useLightProbes)
 }
 
-pub fn Graphics.Blit(source:Texture,dest:RenderTexture) {
-    assert source.id!=0 && source.id!=dest.id
-    let quad=renderState().edit { s =>
-        if s.blit is .Some(node) { return node }
-        let node=three.QuadMesh.new(.Some(three.MeshBasicMaterial.new()))
-        s.blit=.Some(node)
-        node
-    }
-    // QuadMesh supplies top-down UVs. Unity uploads Texture2D bottom row first.
-    let material=quad.material()
-    let texture=source.texture()
-    if material.map()!=.Some(texture) {
-        material.setMap(.Some(texture))
-        let uv=if texture.isRenderTargetTexture() { tsl.uv() } else { tsl.uv().flipY() }
-        material.setFragmentNode(.Some(tsl.texture(texture,uv)))
-    }
-    let rect=if dest.id==0 { Rect {} } else { Rect.new(0.0,0.0,dest.width().to_f32(),dest.height().to_f32()) }
-    let target=textureCameraTarget(dest,rect)
-    ThreeBlood.renderer().edit { renderer =>
-        let previous=renderer.getRenderTarget()
-        renderer.setRenderTarget(target)
-        quad.render(mut renderer)
-        renderer.setRenderTarget(previous)
-    }
-}
-
-pub fn Graphics.DrawMesh__Matrix4x4_Boolean(mesh:Mesh,matrix:Matrix4x4,material:Material,layer:i32,camera:Camera,submeshIndex:i32,properties:MaterialPropertyBlock,castShadows:bool,receiveShadows:bool=true) {
+pub fn Graphics.DrawMesh__Matrix4x4_Boolean(mesh:Mesh,matrix:Matrix4x4,material:Material,layer:i32,camera:Camera,submeshIndex:i32,properties:MaterialPropertyBlock,castShadows:bool,receiveShadows:bool=true,useLightProbes:bool=true) {
+    let _=useLightProbes
     Graphics.DrawMesh(mesh,matrix,material,layer,camera,submeshIndex,properties,if castShadows { 1i32 } else { 0i32 },receiveShadows)
 }
-pub fn Graphics.DrawMesh__Vector3_Quaternion_Boolean(mesh:Mesh,position:Vector3,rotation:Quaternion,material:Material,layer:i32,camera:Camera,submeshIndex:i32,properties:MaterialPropertyBlock,castShadows:bool,receiveShadows:bool=true) {
-    Graphics.DrawMesh__Matrix4x4_Boolean(mesh,Matrix4x4.TRS(position,rotation,Vector3.one()),material,layer,camera,submeshIndex,properties,castShadows,receiveShadows)
+pub fn Graphics.DrawMesh__Vector3_Quaternion_Boolean(mesh:Mesh,position:Vector3,rotation:Quaternion,material:Material,layer:i32,camera:Camera,submeshIndex:i32,properties:MaterialPropertyBlock,castShadows:bool,receiveShadows:bool=true,useLightProbes:bool=true) {
+    Graphics.DrawMesh__Matrix4x4_Boolean(mesh,Matrix4x4.TRS(position,rotation,Vector3.one()),material,layer,camera,submeshIndex,properties,castShadows,receiveShadows,useLightProbes)
 }
-pub fn Graphics.DrawMeshInstanced__List(mesh:Mesh,submeshIndex:i32,material:Material,matrices:Vec<Matrix4x4>,properties:MaterialPropertyBlock,castShadows:i32=1,receiveShadows:bool=true,layer:i32=0,camera:Camera=Camera {}) {
-    Graphics.DrawMeshInstanced(mesh,submeshIndex,material,matrices.view_of(),-1,properties,castShadows,receiveShadows,layer,camera)
+pub fn Graphics.DrawMeshInstanced__List(mesh:Mesh,submeshIndex:i32,material:Material,matrices:Vec<Matrix4x4>,properties:MaterialPropertyBlock,castShadows:i32=1,receiveShadows:bool=true,layer:i32=0,camera:Camera=Camera {},lightProbeUsage:i32=1) {
+    Graphics.DrawMeshInstanced(mesh,submeshIndex,material,matrices.view_of(),-1,properties,castShadows,receiveShadows,layer,camera,lightProbeUsage)
+}
+
+// Every instance has the identity transform: a built-in material has no other per-instance data.
+pub fn Graphics.RenderMeshPrimitives(rparams:RenderParams,mesh:Mesh,submeshIndex:i32,instanceCount:i32=1) {
+    assert instanceCount>=0
+    graphicsSubmit(rparams,mesh,submeshIndex,[],0,instanceCount.to_u64())
+}
+pub fn Graphics.DrawMeshInstancedProcedural(mesh:Mesh,submeshIndex:i32,material:Material,bounds:Bounds,count:i32,properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true,layer:i32=0,camera:Camera=Camera {},lightProbeUsage:i32=1) {
+    let _=lightProbeUsage
+    let p=RenderParams { material,worldBounds:bounds,matProps:properties,layer,camera,shadowCastingMode:castShadows,receiveShadows }
+    Graphics.RenderMeshPrimitives(p,mesh,submeshIndex,count)
+}
+@derive(Copy) struct RenderSpriteShape { sprite:u64, mesh:Mesh }
+fn renderSpriteMesh(sprite:Sprite) -> Mesh {
+    let shapes=renderState().edit { s => s.shapes.clone() }
+    for shape in shapes { if shape.sprite==sprite.id { return shape.mesh } }
+    let points=sprite.vertices()
+    let vertices:Vec<Vector3> = []
+    for p in points { vertices.push(Vector3 { x:p.x,y:p.y,z:0.0 }) }
+    let triangles:Vec<i32> = []
+    let corners=sprite.triangles()
+    for i in corners { triangles.push(i.to_i32()) }
+    let mesh=Mesh.new()
+    mesh.setVertices(vertices.view_of())
+    let uv=sprite.uv()
+    mesh.setUv(uv.view_of())
+    mesh.setTriangles(triangles.view_of())
+    renderState().edit { s => s.shapes.push(RenderSpriteShape { sprite:sprite.id,mesh }) }
+    mesh
+}
+// One block takes the texture and the color of the sprite into the draw. The submission reads it at once.
+fn renderSprite(renderParams:RenderParams,sprite:Sprite,color:Color,submesh:i32,instanceData:[Matrix4x4]) {
+    let p=renderParams
+    let block=renderState().edit { s =>
+        if s.spriteBlock.ptr==0 { s.spriteBlock=MaterialPropertyBlock.new() }
+        s.spriteBlock
+    }
+    let base=if p.matProps.HasColor("_Color") { p.matProps.GetColor("_Color") } else { p.material.color() }
+    block.SetTexture("_MainTex",Texture { id:sprite.texture().id })
+    block.SetColor("_Color",Color.op_Multiply(base,color))
+    let mesh=renderSpriteMesh(sprite)
+    p.matProps=block
+    graphicsSubmit(p,mesh,submesh,instanceData,0,instanceData.len)
+}
+// Unity 6000.7 gives the color of SpriteParams to one sprite, and not to instances.
+pub fn Graphics.RenderSpriteInstanced(renderParams:RenderParams,spriteParams:SpriteParams,submeshIndex:i32,instanceData:[Matrix4x4]) {
+    renderSprite(renderParams,spriteParams.sprite,Color.white(),submeshIndex,instanceData)
+}
+pub fn Graphics.RenderSprite(renderParams:RenderParams,spriteParams:SpriteParams,submeshIndex:i32,objectToWorld:Matrix4x4) {
+    renderSprite(renderParams,spriteParams.sprite,spriteParams.color,submeshIndex,[objectToWorld])
 }

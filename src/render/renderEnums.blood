@@ -123,3 +123,19 @@ pub const StencilOp.Invert:i32= 5
 pub const StencilOp.Keep:i32= 0
 pub const StencilOp.Replace:i32= 2
 pub const StencilOp.Zero:i32= 1
+@derive(Copy) pub struct GraphicsFence {}
+pub struct GraphicsFenceType {}
+pub const GraphicsFenceType.AsyncQueueSynchronisation:i32= 0
+pub const GraphicsFenceType.CPUSynchronisation:i32= 1
+pub struct SynchronisationStage {}
+pub const SynchronisationStage.VertexProcessing:i32= 0
+pub const SynchronisationStage.PixelProcessing:i32= 1
+pub struct SynchronisationStageFlags {}
+pub const SynchronisationStageFlags.VertexProcessing:i32= 1
+pub const SynchronisationStageFlags.PixelProcessing:i32= 2
+pub const SynchronisationStageFlags.ComputeProcessing:i32= 4
+pub const SynchronisationStageFlags.AllGPUOperations:i32= 7
+pub struct GraphicsTier {}
+pub const GraphicsTier.Tier1:i32= 0
+pub const GraphicsTier.Tier2:i32= 1
+pub const GraphicsTier.Tier3:i32= 2

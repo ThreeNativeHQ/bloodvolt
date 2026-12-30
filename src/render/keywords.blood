@@ -16,7 +16,8 @@ pub fn GlobalKeyword.Create(name:str) -> GlobalKeyword {
 @derive(Copy) pub struct ShaderTagId { id:i32=0 }
 pub fn ShaderTagId.new(name:str) -> ShaderTagId { ShaderTagId { id:UnityEngine.Shader.PropertyToID(name) } }
 pub fn ShaderTagId.name(t:ShaderTagId) -> str { UnityEngine.Shader.PropertyIDToName(t.id) }
-@derive(Copy) pub struct LocalKeywordSpace { shader:UnityEngine.Shader }
+// compute is the id of a compute shader, or 0 for the space of a material shader.
+@derive(Copy) pub struct LocalKeywordSpace { shader:UnityEngine.Shader=UnityEngine.Shader {}, compute:u64=0 }
 pub fn LocalKeywordSpace.FindKeyword(space:LocalKeywordSpace,name:str) -> LocalKeyword { LocalKeyword.new(space.shader,name) }
 pub fn LocalKeyword.isValid(k:LocalKeyword) -> bool {
     let word=k.name()

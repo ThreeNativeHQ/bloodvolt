@@ -127,7 +127,7 @@ fn lightRefresh(lights:LightState) {
     }
     let shadows=lights.shadows
     let settings=lights.settings
-    let distance=Mathf.Max(0.001,lights.distance).to_f64()
+    let distance=Mathf.Max(0.001,renderQuality().shadowDistance).to_f64()
     renderState().edit { s =>
         s.model=.None
         if shadows {

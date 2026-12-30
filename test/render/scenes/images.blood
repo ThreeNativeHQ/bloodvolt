@@ -1,0 +1,168 @@
+// The scene of test/render/draw/unity/Images.cs. The kernel is the WGSL form of Resources/Paint.compute.
+namespace scenes
+fn drawPaint() -> str {
+    "#pragma multi_compile __ SWAP_ON
+struct Tint { tint: vec4<f32> }
+@group(0) @binding(0) var<storage, read_write> extra: array<vec4<f32>>;
+@group(0) @binding(1) var<uniform> tint: Tint;
+@group(0) @binding(2) var<uniform> gain: vec4<f32>;
+@group(0) @binding(3) var source: texture_2d<f32>;
+@group(0) @binding(4) var result: texture_storage_2d<rgba8unorm, write>;
+@compute @workgroup_size(8, 8, 1) fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    var c = textureLoad(source, vec2<i32>(id.xy / 4u), 0);
+    if (SWAP_ON) { c = c.brga; }
+    textureStore(result, vec2<i32>(id.xy), c * tint.tint * gain * extra[0]);
+}"
+}
+fn drawImageTarget() -> UnityEngine.RenderTexture {
+    let t=UnityEngine.RenderTexture.new(8,8,0,UnityEngine.RenderTextureFormat.ARGB32,UnityEngine.RenderTextureReadWrite.Linear)
+    t.enableRandomWrite=true
+    t.filterMode=UnityEngine.FilterMode.Point
+    t.Create()
+    t
+}
+fn drawImages() {
+    let four=drawFour()
+    let shader=UnityEngine.ComputeShader.FromWGSL__Textures("Paint",drawPaint(),8u32,8u32,1u32,["extra"],["Tint","gain"],["source"],["result"])
+    let k=shader.FindKernel("Paint")
+    let tint=UnityEngine.ComputeBuffer.new(1,256,UnityEngine.ComputeBufferType.Constant)
+    let data:Vec<UnityEngine.Vector4> = []
+    for i:i32 in 0i32..16 { data.push(Vector4.zero) }
+    data[0u64]=Vector4.one
+    tint.SetData(data)
+    shader.SetConstantBuffer("Tint",tint,0,16)
+    shader.SetVector("gain",Vector4.one)
+    let extra=UnityEngine.ComputeBuffer.new(1,16)
+    extra.SetData([Vector4.one])
+    shader.SetBuffer(k,"extra",extra)
+
+    assert !shader.IsKeywordEnabled("SWAP_ON") && shader.shaderKeywords.len()==0u64 && shader.enabledKeywords.len()==0u64
+    let plain=drawImageTarget()
+    shader.SetTexture(k,"source",four)
+    shader.SetTexture(k,"result",plain)
+    shader.Dispatch(k,1,1,1)
+    drawShow(0,plain)
+
+    let swapped=drawImageTarget()
+    shader.EnableKeyword("SWAP_ON")
+    let words=shader.shaderKeywords
+    let enabled=shader.enabledKeywords
+    assert shader.IsKeywordEnabled("SWAP_ON") && words.len()==1u64 && words[0u64]=="SWAP_ON" && enabled.len()==1u64 && enabled[0u64].name=="SWAP_ON"
+    shader.SetTexture(k,"result",swapped)
+    shader.Dispatch(k,1,1,1)
+    drawShow(1,swapped)
+    shader.DisableKeyword("SWAP_ON")
+    assert !shader.IsKeywordEnabled("SWAP_ON") && shader.shaderKeywords.len()==0u64
+
+    let again=drawImageTarget()
+    data[0u64]=Vector4.new(1.0f32,0.5f32,1.0f32,1.0f32)
+    tint.SetData(data)
+    shader.SetTexture(k,"source",swapped)
+    shader.SetTexture(k,"result",again)
+    shader.Dispatch(k,1,1,1)
+    drawShow(2,again)
+
+    let global=drawImageTarget()
+    data[0u64]=Vector4.one
+    tint.SetData(data)
+    Shader.SetGlobalTexture("shared",four)
+    shader.SetTextureFromGlobal(k,"source","shared")
+    shader.SetTexture(k,"result",global)
+    let keyword=shader.keywordSpace.FindKeyword("SWAP_ON")
+    shader.SetKeyword(keyword,true)
+    assert shader.IsKeywordEnabled(keyword)
+    shader.EnableKeyword(keyword)
+    shader.DisableKeyword(keyword)
+    shader.Dispatch(k,1,1,1)
+    drawShow(3,global)
+
+    // A second shader takes the buffers and the texture of their names from the globals.
+    let fresh=UnityEngine.ComputeShader.FromWGSL__Textures("Paint",drawPaint(),8u32,8u32,1u32,["extra"],["Tint","gain"],["source"],["result"])
+    let half=UnityEngine.ComputeBuffer.new(1,16)
+    half.SetData([Vector4.new(1.0f32,1.0f32,0.0f32,1.0f32)])
+    let second=UnityEngine.ComputeBuffer.new(1,256,UnityEngine.ComputeBufferType.Constant)
+    data[0u64]=Vector4.new(1.0f32,0.0f32,1.0f32,1.0f32)
+    second.SetData(data)
+    Shader.SetGlobalBuffer("extra",half)
+    Shader.SetGlobalConstantBuffer("Tint",second,0,16)
+    Shader.SetGlobalTexture("source",four)
+    let named=drawImageTarget()
+    fresh.SetVector("gain",Vector4.one)
+    fresh.SetTexture(k,"result",named)
+    fresh.Dispatch(k,1,1,1)
+    drawShow(4,named)
+}
+// The second part of test/render/draw/unity/Misc.cs.
+fn drawCameras(c:UnityEngine.Camera) {
+    c.orthographic=true
+    c.orthographicSize=1.0f32
+    let target=drawTarget()
+    let other=GameObject.new().AddComponent<Camera>()
+    other.enabled=false
+    other.clearFlags=CameraClearFlags.SolidColor
+    other.backgroundColor=Color.red
+    other.cullingMask=0
+    other.targetTexture=target
+    other.RenderDontRestore()
+    let quad=GameObject.CreatePrimitive(PrimitiveType.Quad)
+    quad.transform.position=Vector3.new(0.0f32,0.0f32,3.0f32)
+    let m=Material.new(Shader.Find("Unlit/Texture"))
+    m.mainTexture=target
+    quad.GetComponent<MeshRenderer>().sharedMaterial=m
+    let clear=UnityEngine.Rendering.CommandBuffer.new()
+    clear.ClearRenderTarget(true,true,Color.blue)
+    c.AddCommandBufferAsync(UnityEngine.Rendering.CameraEvent.BeforeForwardOpaque,clear,UnityEngine.Rendering.ComputeQueueType.Default)
+}
+fn drawRenamed(from:str,to:str) {}
+// Never runs. A build type-checks a form only when an app calls it, so this calls the forms that no scene draws.
+fn drawForms(c:UnityEngine.Camera) {
+    let four=drawFour()
+    let target=drawImageTarget()
+    let m=drawFlat(Color.red)
+    let shader=UnityEngine.ComputeShader.FromWGSL__Textures("Paint",drawPaint(),8u32,8u32,1u32,["extra"],["Tint","gain"],["source"],["result"])
+    let id=Shader.PropertyToID("source")
+    let tint=Shader.PropertyToID("Tint")
+    let compute=UnityEngine.ComputeBuffer.new(1,256,UnityEngine.ComputeBufferType.Constant)
+    let graphics=UnityEngine.GraphicsBuffer.new(UnityEngine.GraphicsBuffer_Target.Constant,1,256)
+    let keyword=shader.keywordSpace.FindKeyword("SWAP_ON")
+    shader.EnableKeyword__LocalKeyword(keyword)
+    shader.DisableKeyword__LocalKeyword(keyword)
+    assert !shader.IsKeywordEnabled__LocalKeyword(keyword)
+    shader.enabledKeywords=[keyword]
+    shader.shaderKeywords=["SWAP_ON"]
+    shader.SetTexture__Int32_Int32(0,id,four)
+    shader.SetTextureFromGlobal__Int32_Int32(0,id,id)
+    shader.SetConstantBuffer__Int32_ComputeBuffer(tint,compute,0,16)
+    shader.SetConstantBuffer__Int32_GraphicsBuffer(tint,graphics,0,16)
+    shader.SetConstantBuffer__String_GraphicsBuffer("Tint",graphics,0,16)
+    let rect=UnityEngine.Rect.new(0.0f32,0.0f32,1.0f32,1.0f32)
+    UnityEngine.Gizmos.DrawGUITexture__Int32(rect,four,0,0,0,0)
+    UnityEngine.Gizmos.exposure=four
+    GL.sRGBWrite=GL.sRGBWrite
+    UnityEngine.Graphics.Blit__Material(four,target,m)
+    UnityEngine.Graphics.Blit__Texture_Material(four,m)
+    UnityEngine.Graphics.Blit__Vector2_Vector2(four,target,UnityEngine.Vector2.one,UnityEngine.Vector2.zero)
+    UnityEngine.Graphics.DrawTexture__Rect_Material(rect,four,rect,0,0,0,0)
+    UnityEngine.Graphics.DrawTexture__Int32_Material(rect,four,0,0,0,0)
+    UnityEngine.Graphics.DrawTexture__Material(rect,four)
+    UnityEngine.Graphics.CopyTexture__Int32(four,0,target,0)
+    UnityEngine.Graphics.CopyTexture__Int32_Int32(four,0,0,target,0,0)
+    UnityEngine.Graphics.CopyTexture__Int32_Int32_Int32(four,0,0,0,0,1,1,target,0,0,0,0)
+    let converted=UnityEngine.Graphics.ConvertTexture__Int32(four,0,four,0)
+    UnityEngine.Graphics.SetRenderTarget__RenderBuffer_RenderBuffer(target.colorBuffer,target.depthBuffer)
+    UnityEngine.Graphics.SetRenderTarget__RenderBufferArray_RenderBuffer([target.colorBuffer],target.depthBuffer)
+    UnityEngine.Graphics.SetRenderTarget__RenderTargetSetup(UnityEngine.RenderTargetSetup {})
+    let cube=GameObject.CreatePrimitive(PrimitiveType.Cube)
+    let mesh=cube.GetComponent<MeshFilter>().sharedMesh
+    let block=UnityEngine.MaterialPropertyBlock.new()
+    let matrix=UnityEngine.Matrix4x4.identity
+    UnityEngine.Graphics.DrawMeshNow__Vector3_Quaternion(mesh,Vector3.zero,Quaternion.identity)
+    UnityEngine.Graphics.DrawMesh__Vector3_Quaternion(mesh,Vector3.zero,Quaternion.identity,m,0)
+    UnityEngine.Graphics.DrawMesh__Vector3_Quaternion_Boolean(mesh,Vector3.zero,Quaternion.identity,m,0,c,0,block,true)
+    UnityEngine.Graphics.DrawMesh__Matrix4x4_Boolean(mesh,matrix,m,0,c,0,block,true)
+    UnityEngine.Graphics.DrawMesh__LightProbeUsage(mesh,matrix,m,0,c,0,block,1,true,cube.transform,1)
+    let matrices:Vec<UnityEngine.Matrix4x4> = [matrix]
+    UnityEngine.Graphics.DrawMeshInstanced__List(mesh,0,m,matrices,block)
+    UnityEngine.QualitySettings.activeQualityLevelRenamed(drawRenamed)
+    assert shader.shaderKeywords.len()==0u64 && !converted && m.shader.GetPropertyDefaultIntValue(0)==0
+}

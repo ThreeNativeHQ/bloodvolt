@@ -26,7 +26,7 @@ ThreeBlood has a fast renderer with retained draw records, instancing and node m
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 006`. The command exited 1 with 171 members open across PRD-006 after integrating 24bc513. See the 006b results below.
+- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 006`. Round 3 (ua006c) exits 1 with 12 members open. See the 006c results below.
 - [x] AC-2 [local] Spheres with 5 × 5 metallic and smoothness values under one directional light match Unity on 99% of the pixels within 8 levels, browser and Linux. — proof: `node test/render.mjs`. The 1280 × 720 chart matched 99.55512% of pixels on both hosts after integrating 24bc513.
 - [x] AC-3 [local] 20 scenes with cameras, viewports, layers, transparency order, property blocks and render modes match Unity on 99% of the pixels within 8 levels. — proof: `node test/render.mjs`. All 59 scenes passed in Chromium and native Linux on Debian Intel graphics at load 13.07/11.42/10.68. The lowest score was 99.55512% across 118 comparisons.
 - [ ] AC-4 [local] waits for a quiet PC. 10,000 cubes with one material, all moving, take at most half the CPU frame time of the Unity release player. — proof: `node test/render-speed.mjs`. After merging 3077726 the locked run measured 4.121 ms native median and 7.0907 ms p95 over 137 frames at load 13.33/26.11/37.39. Unity measured 3.759501 ms median and 6.788104 ms p95 over 300 frames at load 14.58/26.16/37.35. The limit was 1.8797505 ms. See the profile below.
@@ -52,6 +52,12 @@ ThreeBlood has a fast renderer with retained draw records, instancing and node m
 - Use the component numbers from `tools/lower/hierarchy.mjs` and the core packed component columns. PRD-008 can extend the cached primitive Mesh handle with id, ThreeBlood geometry and local bounds.
 - Use a ThreeBlood directional light through the scene attachment until PRD-007 provides Light. The direct-light node uses [Burley diffuse](https://disneyanimation.com/publications/physically-based-shading-at-disney/), GGX, [Smith visibility](https://jcgt.org/published/0003/02/03/) and Schlick Fresnel. The linear float oracle in test/render/brdf measured 375 samples. Converting metallic from sRGB reduced absolute mean error from 0.61066 to 0.000078. Smoothness stays linear. The analytic check is a fit diagnostic, not an API value claim. The old 640 × 360 target required downsampling both hosts, which mixed edge samples differently. Compare the chart at the full common resolution without resampling. The Texture stand-in carries an id and optional ThreeBlood node. Normal and occlusion slot identity is tested. PRD-009 still supplies actual texture loading and camera targets. The direct-light node covers one directional light with static intensity. The copied property block covers tint, emission, metallic and smoothness.
 - The speed test runs a 100 × 100 grid at 1280 × 720 on Linux. Both programs set all positions every frame, alternating by 0.125 m. The native host reports application plus draw submission time. The Mono release measures Linux main-thread CPU between Update calls, excluding sleep and worker threads. The first median was 1.7945 ms against 3.256371 ms (limit 1.628186 ms, load5 14.80 and 14.54). The redesign writes world matrices directly and bypasses basis recomputation for translated roots.
+
+- 2026-12-29 (ua006c). Unity starts a game at quality level 5, Ultra. Shadows therefore use a distance of 150 m and four cascades from `QualitySettings`, not fixed values in the light code. `test/lights/picture.mjs` now expects 14 draws in the first shadow frame instead of 4. The second and third frame stay at 2.
+- 2026-12-29 (ua006c). A fresh game draws without screen MSAA, although `QualitySettings.antiAliasing` returns 2. Setting it or `Screen.SetMSAASamples` turns it on.
+- 2026-12-29 (ua006c). ThreeBlood multiplies view and node matrices as affine matrices. A projection with perspective therefore uses a perspective camera in immediate drawing.
+- 2026-12-29 (ua006c). The host reads the data of a GPU write after the frame. Each write of a `GraphicsBuffer` now takes a copy that is reused in the next frame. Before the fix, a second `SetData` between two dispatches reached the first one.
+- 2026-12-29 (ua006c). `Gizmos` calls draw nothing, because a player has no Scene View. The state gives the values of Unity outside gizmo drawing: a zero matrix, a probe size of 0.3 and `NaN` from `CalculateLOD`.
 
 ## Execution Phases
 
@@ -167,3 +173,27 @@ The player has no editor Scene View for Gizmos. GL lines, per-vertex color and U
 - The first MSAA comparison scored 96.66667%. A 640 × 360 Unity target put the bars half a pixel off the 1280 × 720 player grid. Both sides now draw 35-pixel bars at 1280 × 720. The test requires a partially covered edge at x=82.5 and a four-sample GPU attachment. Scenes 57 and 58 independently use QualitySettings.antiAliasing and Screen.SetMSAASamples. Both passed at 100% in both players. The Unity oracle takes an optional sample count for its offscreen target, defaulting to one for all existing callers. The reference for Screen uses an explicit four-sample target because the oracle reads a render texture.
 - The desktop command `desk.sh xvfb-run -a tools/oracle/run test/render/batching/unity test/golden/render/batching` finished one case with no failures. Debian `node test/lights/picture.mjs` passed all 24 pairs at load 19.06/16.01/12.9. The two-cascade regression matched 99.97396% with one pixel displacement. After integrating particles and navigation, Debian `node test/render.mjs` passed all 118 pictures at load 8.01/10.52/10.37.
 - The six-argument Graphics.RenderMeshInstanced path uses the supplied count and start offset and passes world bounds to ThreeBlood as a conservative sphere. Scene 31 covers the visible slice. Culling performance and the benchmark town remain unmeasured. The speed lane owns the benchmark files. The static comparison does not cover post-combine material changes, changing a single member’s shadow flags or light masks, or meshes with incompatible vertex attributes. Other sample counts map to WebGPU's one or four samples. Multiple displays remain unsupported.
+
+### 006c verification (round 3)
+
+Round 3 closed 159 of the 171 open members. `node test/render.mjs` passed all 77 scenes (154 comparisons) on Debian in Chromium and native Linux. The lowest score was 99.07% (scene 74, shadows), with the limit at 99% within 8 levels. The Unity references come from `tools/oracle/run` on the desktop. `node test/lights.mjs` passed its 24 scenes. `node test/forms.mjs`, `test/shorthand.mjs`, `test/language.mjs` and `test/naming.mjs` passed.
+
+| Scenes | What the pictures establish |
+|---|---|
+| 59–67 | GL immediate drawing with colors, texture coordinates, lines, viewport, clear, culling and wireframe, and `Graphics.DrawMeshNow`. |
+| 68–71 | Render targets, blits, `DrawTexture`, texture copies and conversion. |
+| 72–74 | Submitted draws with `RenderParams`, primitives, sprites, sorting, shadow distance and shadow resolution. |
+| 75 | Compute textures, keywords, constant buffers, global buffers and textures. |
+| 76 | `Camera.RenderDontRestore` and `Camera.AddCommandBufferAsync`. |
+
+Open members (12). None of them has a visible effect yet, so none is in the checked list:
+
+- `GL.ClearWithSkybox`, `GL.sRGBWrite`.
+- `QualitySettings`: `anisotropicFiltering`, `enableLODCrossFade`, `globalTextureMipmapLimit`, `pixelLightCount`, `realtimeReflectionProbes`, `shadowNearPlaneOffset`, `shadowProjection`, `skinWeights`, `softParticles`, `vSyncCount`. The getters and setters give the values of Unity. No renderer reads them.
+
+Known limits:
+
+- A compute kernel binds mip level 0. A render texture that a kernel reads goes through a flipped copy. A render texture that it writes gets a copy from a storage texture after the dispatch.
+- A copy of one cube face has an unverified orientation. A copy from a render texture to a `Texture2D` asserts, because it needs a readback.
+- Manual `Camera.Render` queues its immediate draws. Materials that change before the frame ends show the last state.
+- `null` does not convert to `MaterialPropertyBlock` in a call. `tools/lower` owns that gap.

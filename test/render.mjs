@@ -54,5 +54,6 @@ try {
       : assert.equal(got[i],v,key+' '+i))
   }
 } finally {rmSync(dir,{recursive:true,force:true})}
+await import('./render/calls.mjs')
 if(process.env.DISPLAY)await import('./render/picture.mjs')
 else execFileSync('xvfb-run',['-a',process.execPath,'test/render/picture.mjs'],{stdio:'inherit'})

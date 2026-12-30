@@ -1,0 +1,143 @@
+// The scenes of test/render/draw/unity/Submits.cs, from scene 72. The draws repeat in every Update.
+namespace scenes
+fn drawShape(type:UnityEngine.PrimitiveType) -> Mesh {
+    let g=GameObject.CreatePrimitive(type)
+    let mesh=g.GetComponent<MeshFilter>().sharedMesh
+    g.SetActive(false)
+    mesh
+}
+fn drawTriangle(x:f32,y:f32) -> Mesh {
+    let m=Mesh.new()
+    m.vertices=[Vector3.new(x-0.5f32,y-0.5f32,0.0f32),Vector3.new(x,y+0.5f32,0.0f32),Vector3.new(x+0.5f32,y-0.5f32,0.0f32)]
+    m.triangles=[0,1,2]
+    m.uv=[Vector2.new(0.0f32,0.0f32),Vector2.new(0.5f32,1.0f32),Vector2.new(1.0f32,0.0f32)]
+    m.RecalculateNormals()
+    m
+}
+fn drawAt(x:f32,y:f32,z:f32) -> Matrix4x4 { Matrix4x4.Translate(Vector3.new(x,y,z)) }
+fn drawMatte(color:Color) -> UnityEngine.Material {
+    let m=Material.new(Shader.Find("Standard"))
+    m.color=color
+    m.SetFloat("_Glossiness",0.0f32)
+    m
+}
+fn drawGlass(color:Color) -> UnityEngine.Material {
+    let m=Material.new(Shader.Find("Sprites/Default"))
+    m.color=color
+    m
+}
+pub struct DrawSubmits {
+    component:Component,scene:u64=0,cam:Camera=Camera {},
+    cube:Mesh=Mesh.none(),quad:Mesh=Mesh.none(),first:Mesh=Mesh.none(),second:Mesh=Mesh.none(),
+    a:UnityEngine.Material=UnityEngine.Material {},b:UnityEngine.Material=UnityEngine.Material {},
+    c:UnityEngine.Material=UnityEngine.Material {},d:UnityEngine.Material=UnityEngine.Material {},e:UnityEngine.Material=UnityEngine.Material {},
+    sprite:UnityEngine.Sprite=UnityEngine.Sprite {},
+}
+fn DrawSubmits.Update(mut this:DrawSubmits) {
+    let cube=this.cube
+    let quad=this.quad
+    let c=this.cam
+    if this.scene!=73 {
+        let wall=this.a
+        let blue=this.b
+        Graphics.DrawMesh(cube,drawAt(-1.6f32,1.2f32,4.0f32),blue,0)
+        let rp=RenderParams.new(blue)
+        rp.receiveShadows=true
+        Graphics.RenderMesh(rp,cube,0,drawAt(0.0f32,1.2f32,4.0f32))
+        rp.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.On
+        Graphics.RenderMesh(rp,cube,0,drawAt(1.6f32,1.2f32,4.0f32))
+        let none=MaterialPropertyBlock.new()
+        let anchor=this.transform
+        Graphics.DrawMesh(cube,drawAt(-1.6f32,-0.4f32,4.0f32),blue,0,c,0,none,false)
+        Graphics.DrawMesh(cube,drawAt(0.0f32,-0.4f32,4.0f32),blue,0,c,0,none,UnityEngine.Rendering.ShadowCastingMode.On,true,anchor,false)
+        Graphics.DrawMesh(cube,Vector3.new(1.6f32,-0.4f32,4.0f32),Quaternion.identity,blue,0,c,0,none,UnityEngine.Rendering.ShadowCastingMode.On,true,anchor,false)
+        Graphics.DrawMesh(cube,drawAt(-1.2f32,-1.8f32,3.5f32),blue,0)
+        Graphics.DrawMesh(quad,drawAt(-0.6f32,-1.8f32,5.0f32),wall,0,c,0,none,false,false)
+        Graphics.DrawMesh(cube,drawAt(0.6f32,-1.8f32,3.5f32),blue,0)
+        Graphics.DrawMesh(quad,drawAt(1.2f32,-1.8f32,5.0f32),wall,0,c,0,none,false,true)
+        let away=RenderParams.new(this.c)
+        away.worldBounds=Bounds.new(Vector3.new(100.0f32,0.0f32,0.0f32),Vector3.one)
+        Graphics.RenderMesh(away,cube,0,drawAt(2.6f32,0.0f32,4.0f32))
+        let inside=RenderParams.new(this.d)
+        inside.worldBounds=Bounds.new(Vector3.new(-2.6f32,0.0f32,4.0f32),Vector3.one*2.0f32)
+        Graphics.RenderMesh(inside,cube,0,drawAt(-2.6f32,0.0f32,4.0f32),drawAt(0.0f32,0.0f32,0.0f32))
+        return
+    }
+    let near=RenderParams.new(this.a)
+    let far=RenderParams.new(this.b)
+    far.sortingOrder=1
+    Graphics.RenderMesh(near,quad,0,drawAt(-2.6f32,1.0f32,0.0f32))
+    Graphics.RenderMesh(far,quad,0,drawAt(-2.3f32,0.8f32,1.0f32))
+    let later=RenderParams.new(this.b)
+    later.rendererPriority=5
+    Graphics.RenderMesh(near,quad,0,drawAt(-0.8f32,1.0f32,0.0f32))
+    Graphics.RenderMesh(later,quad,0,drawAt(-0.5f32,0.8f32,1.0f32))
+    Graphics.RenderMesh(near,quad,0,drawAt(1.0f32,1.0f32,0.0f32))
+    Graphics.RenderMesh(RenderParams.new(this.b),quad,0,drawAt(1.3f32,0.8f32,1.0f32))
+    let wide=Bounds.new(Vector3.zero,Vector3.one*20.0f32)
+    Graphics.DrawMeshInstancedProcedural(this.first,0,this.c,wide,3)
+    let cyan=RenderParams.new(this.d)
+    cyan.worldBounds=wide
+    Graphics.RenderMeshPrimitives(cyan,this.second,0,2)
+    let rp=RenderParams.new(this.e)
+    Graphics.RenderSprite(rp,UnityEngine.SpriteParams.new(this.sprite),0,drawAt(1.5f32,-1.0f32,0.0f32))
+    Graphics.RenderSprite(rp,UnityEngine.SpriteParams.new(this.sprite,Color.new(1.0f32,0.5f32,1.0f32,1.0f32)),0,drawAt(-2.8f32,-1.0f32,0.0f32))
+    Graphics.RenderSpriteInstanced(rp,UnityEngine.SpriteParams.new(this.sprite,Color.new(0.5f32,1.0f32,1.0f32,1.0f32)),0,[drawAt(2.8f32,-1.0f32,0.0f32),drawAt(2.8f32,0.2f32,0.0f32)])
+}
+fn drawSubmits(c:UnityEngine.Camera,scene:u64) {
+    c.orthographic=true
+    c.farClipPlane=32.0f32
+    let work=c.gameObject.AddComponent<DrawSubmits>()
+    work.scene=scene
+    work.cam=c
+    work.cube=drawShape(UnityEngine.PrimitiveType.Cube)
+    work.quad=drawShape(UnityEngine.PrimitiveType.Quad)
+    if scene!=73 {
+        c.orthographicSize=3.0f32
+        UnityEngine.QualitySettings.shadows=UnityEngine.ShadowQuality.All
+        UnityEngine.QualitySettings.shadowDistance=20.0f32
+        UnityEngine.QualitySettings.shadowCascades=0
+        UnityEngine.RenderSettings.reflectionIntensity=0.0f32
+        UnityEngine.RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat
+        UnityEngine.RenderSettings.ambientLight=Color.new(0.2f32,0.2f32,0.2f32)
+        let l=GameObject.new().AddComponent<Light>()
+        l.type=UnityEngine.LightType.Directional
+        l.transform.rotation=Quaternion.Euler(0.0f32,30.0f32,0.0f32)
+        l.intensity=0.7f32
+        l.shadows=UnityEngine.LightShadows.Hard
+        l.shadowCustomResolution=1024
+        if scene==74 {
+            UnityEngine.QualitySettings.shadowDistance=5.5f32
+            UnityEngine.QualitySettings.shadowResolution=UnityEngine.ShadowResolution.Low
+            l.shadowCustomResolution= -1
+        }
+        work.a=drawMatte(Color.new(0.8f32,0.6f32,0.4f32))
+        work.b=drawMatte(Color.new(0.3f32,0.65f32,0.85f32))
+        work.c=drawFlat(Color.red)
+        work.d=drawFlat(Color.green)
+        let back=GameObject.CreatePrimitive(PrimitiveType.Quad)
+        back.transform.position=Vector3.new(0.0f32,0.0f32,6.0f32)
+        back.transform.localScale=Vector3.one*5.0f32
+        back.GetComponent<MeshRenderer>().sharedMaterial=work.a
+        return
+    }
+    c.orthographicSize=2.0f32
+    c.transform.position=Vector3.new(0.0f32,0.0f32,-6.0f32)
+    UnityEngine.QualitySettings.shadows=UnityEngine.ShadowQuality.Disable
+    work.a=drawGlass(Color.new(1.0f32,0.0f32,0.0f32,0.7f32))
+    work.b=drawGlass(Color.new(0.0f32,1.0f32,0.0f32,0.7f32))
+    work.c=drawFlat(Color.yellow)
+    work.d=drawFlat(Color.cyan)
+    work.e=Material.new(Shader.Find("Sprites/Default"))
+    work.first=drawTriangle(-1.5f32,-1.0f32)
+    work.second=drawTriangle(0.0f32,-1.0f32)
+    let t=drawImage(4,4)
+    for y:i32 in 0i32..4 {
+        for x:i32 in 0i32..4 {
+            let color=if x<2 { if y<2 { Color.red } else { Color.blue } } else if y<2 { Color.green } else { Color.white }
+            t.SetPixel(x,y,color)
+        }
+    }
+    t.Apply()
+    work.sprite=UnityEngine.Sprite.Create(t,Rect.new(0.0f32,0.0f32,4.0f32,4.0f32),Vector2.new(0.5f32,0.5f32),4.0f32)
+}

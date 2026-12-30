@@ -1,0 +1,65 @@
+namespace callcase
+// The members of test/render/draw/unity/Misc.cs.
+fn color(c:Color) -> str { list([f(c.r),f(c.g),f(c.b),f(c.a)]) }
+fn matrix(m:Matrix4x4) -> str { list([f(m.m00),f(m.m10),f(m.m20),f(m.m30),f(m.m01),f(m.m11),f(m.m21),f(m.m31),f(m.m02),f(m.m12),f(m.m22),f(m.m32),f(m.m03),f(m.m13),f(m.m23),f(m.m33)]) }
+@export("misc") pub fn misc() -> u64 {
+    let text=""
+    put(mut text,"gizmos",list([color(Gizmos.color()),matrix(Gizmos.matrix()),b(Gizmos.exposure().id==0),f(Gizmos.probeSize())]))
+    Gizmos.setColor(Color.red)
+    Gizmos.setMatrix(Matrix4x4.Translate(Vector3.one()))
+    let m=Gizmos.matrix()
+    put(mut text,"gizmosSet",list([color(Gizmos.color()),list([f(m.m03),f(m.m13),f(m.m23),f(m.m33)])]))
+    // A player has no Scene View: the draws show nothing, as in a Unity player.
+    let origin=Vector3.zero()
+    let mesh=Mesh.new()
+    Gizmos.DrawCube(origin,Vector3.one())
+    Gizmos.DrawWireCube(origin,Vector3.one())
+    Gizmos.DrawSphere(origin,1.0)
+    Gizmos.DrawWireSphere(origin,1.0)
+    Gizmos.DrawLine(origin,Vector3.one())
+    Gizmos.DrawRay(Ray.new(origin,Vector3.one()))
+    UnityEngine.Gizmos.DrawRay__Vector3_Vector3(origin,Vector3.one())
+    Gizmos.DrawLineList([origin,Vector3.one()])
+    Gizmos.DrawLineStrip([origin,Vector3.one()],true)
+    Gizmos.DrawFrustum(origin,60.0,10.0,1.0,1.5)
+    Gizmos.DrawIcon(origin,"icon")
+    Gizmos.DrawMesh(mesh)
+    UnityEngine.Gizmos.DrawMesh__Int32(mesh,0)
+    Gizmos.DrawWireMesh(mesh)
+    UnityEngine.Gizmos.DrawWireMesh__Int32(mesh,0)
+    Gizmos.DrawGUITexture(Rect.new(0.0,0.0,1.0,1.0),Texture {})
+    let _=Gizmos.new()
+    let lod=Gizmos.CalculateLOD(origin,1.0)
+    put(mut text,"lod",if lod!=lod { s("NaN") } else { f(lod) })
+    let first=ComputeBuffer.new(2,4)
+    let graphics=GraphicsBuffer.new(GraphicsBuffer_Target.Structured,2,4)
+    first.setName("first")
+    graphics.setName("second")
+    assert first.name()=="first" && graphics.name()=="second"
+    let handle=graphics.bufferHandle()
+    let same=graphics.bufferHandle()
+    let other=GraphicsBuffer.new(GraphicsBuffer_Target.Structured,2,4)
+    let last=other.bufferHandle()
+    put(mut text,"handles",list([b(UnityEngine.GraphicsBufferHandle.op_Equality(handle,same)),b(UnityEngine.GraphicsBufferHandle.op_Inequality(handle,same)),b(UnityEngine.GraphicsBufferHandle.op_Equality(handle,last)),b(UnityEngine.GraphicsBufferHandle.op_Inequality(handle,last))]))
+    put(mut text,"enums",numbers([space(ColorSpace.Uninitialized),space(ColorSpace.Gamma),space(ColorSpace.Linear),Rendering.GraphicsDeviceType.Vulkan,Rendering.GraphicsDeviceType.WebGPU,Rendering.GraphicsDeviceType.OpenGLCore,Rendering.GraphicsDeviceType.Null]))
+    let structured=ComputeBuffer.new(2,4)
+    let constant=ComputeBuffer.new(4,16,ComputeBufferType.Constant)
+    let material=Material.new(Shader.Find("Unlit/Color"))
+    let block=MaterialPropertyBlock.new()
+    put(mut text,"noBuffers",list([b(material.HasBuffer("data")),b(material.HasConstantBuffer("values")),b(block.HasBuffer("data")),b(block.HasConstantBuffer("values"))]))
+    material.SetBuffer__String_ComputeBuffer("data",structured)
+    material.SetConstantBuffer__String_ComputeBuffer("values",constant,0,16)
+    block.SetBuffer__String_ComputeBuffer("data",structured)
+    block.SetConstantBuffer__String_ComputeBuffer("values",constant,0,16)
+    put(mut text,"buffers",list([b(material.HasBuffer("data")),b(material.HasConstantBuffer("values")),b(block.HasBuffer("data")),b(block.HasConstantBuffer("values")),b(material.GetBuffer("data").value!=0)]))
+    let red=Material.new(Shader.Find("Unlit/Color"))
+    red.color=Color.red
+    let same=Material.new(Shader.Find("Unlit/Color"))
+    same.color=Color.red
+    let blue=Material.new(Shader.Find("Unlit/Color"))
+    blue.color=Color.blue
+    put(mut text,"crc",list([b(red.ComputeCRC()==same.ComputeCRC()),b(red.ComputeCRC()==blue.ComputeCRC())]))
+    Shader.WarmupAllShaders()
+    bytes(mut text)
+}
+fn space(v:ColorSpace) -> i32 { match v { .Uninitialized => -1, .Gamma => 0, .Linear => 1 } }

@@ -43,7 +43,8 @@ fn lightSplits(count:u32,near:f64,far:f64,mut edges:Vec<f64>) {
 }
 fn lightUpdate(mut d:LightDraw,r:LightRow,active:bool,cascades:i32,distance:f32,linear:bool,temperature:bool) {
     d.active=active
-    d.soft=r.shadows==LightShadows.Soft
+    let quality=renderQuality()
+    d.soft=r.shadows==LightShadows.Soft && quality.shadows==ShadowQuality.All
     d.mask=r.cullingMask.to_u32()
     let strength:f32=if active && r.cullingMask!=0 { r.intensity } else { 0.0 }
     let c=if linear { Color.op_Multiply__Color_Single(r.color.linear(),strength) } else { Color.op_Multiply__Color_Single(r.color,strength).linear() }
@@ -58,7 +59,7 @@ fn lightUpdate(mut d:LightDraw,r:LightRow,active:bool,cascades:i32,distance:f32,
         d.node.setAngle(radians.to_f64())
     }
     if d.kind!=LightType.Directional { d.node.setDistance(range) }
-    let cast=active && r.shadows!=0 && distance>0.0
+    let cast=active && r.shadows!=0 && quality.shadows!=ShadowQuality.Disable && distance>0.0
     // Only casters enter the native lighting loop. Other lights use the measured ramp.
     d.node.setIntensity(if cast { 1.0f64 } else { 0.0f64 })
     d.node.setCastShadow(cast)
@@ -74,7 +75,8 @@ fn lightUpdate(mut d:LightDraw,r:LightRow,active:bool,cascades:i32,distance:f32,
                 shadow.setShadowNode(.Some(three.CSMShadowNode.new(d.node,three.CSMOptions { mode:"custom",customSplitsCallback:.Some(lightSplits),cascades:cascades.to_u32(),maxFar:distance.to_f64() })))
             }
         }
-        let size=if r.shadowCustomResolution>0 { r.shadowCustomResolution.to_f64() } else if r.shadowResolution==0 { 512.0 } else if r.shadowResolution==1 { 1024.0 } else { 2048.0 }
+        let resolution=if r.shadowResolution<0 { quality.shadowResolution } else { r.shadowResolution }
+        let size=if r.shadowCustomResolution>0 { r.shadowCustomResolution.to_f64() } else if resolution==0 { 512.0 } else if resolution==1 { 1024.0 } else if resolution==2 { 2048.0 } else { 4096.0 }
         // Each square cascade occupies one quadrant of the directional shadow atlas.
         if d.kind==LightType.Directional && cascades>0 { size=std.f64.maximum(1f64,std.f64.floor(size*0.5)) }
         let _=shadow.mapSize().setScalar(size)
@@ -127,7 +129,10 @@ fn lightFrame(mut player:Player) {
             if fresh || s.dirty || active!=s.draws[i].active {
                 if s.draws[i].mask!=l.cullingMask().to_u32() { rebuild=true }
                 let before=s.draws[i].node.castShadow()
-                lightUpdate(mut s.draws[i],l.read(),active,s.cascades,s.distance,s.linear,s.temperature)
+                // One cascade is a plain shadow map.
+                let quality=renderQuality()
+                let cascades=if quality.shadowCascades<2 { 0i32 } else { quality.shadowCascades }
+                lightUpdate(mut s.draws[i],l.read(),active,cascades,quality.shadowDistance,s.linear,s.temperature)
                 if before!=s.draws[i].node.castShadow() { rebuild=true }
             }
             let t=l.transform()

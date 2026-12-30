@@ -1,0 +1,41 @@
+// Gizmos draw in the Scene View of the Editor. A player has no Scene View, so the draws show nothing, as in a
+// Unity player. The settings keep their values.
+namespace UnityEngine
+
+pub struct Gizmos {}
+pub fn Gizmos.new() -> Gizmos { Gizmos {} }
+struct RenderGizmos { color:Color=Color.white(), matrix:Matrix4x4=Matrix4x4 {}, exposure:Texture=Texture {}, probeSize:f32=0.29999998 }
+fn renderGizmos() -> std.web.Ref<RenderGizmos> {
+    let ptr=renderState().edit { s =>
+        if s.gizmos==0 { s.gizmos=std.web.Ref.new(RenderGizmos {}).id() }
+        s.gizmos
+    }
+    std.web.Ref.from_id<RenderGizmos>(ptr)
+}
+pub fn Gizmos.color() -> Color { renderGizmos().edit { s => s.color } }
+pub fn Gizmos.setColor(value:Color) { renderGizmos().edit { s => s.color=value } }
+pub fn Gizmos.matrix() -> Matrix4x4 { renderGizmos().edit { s => s.matrix } }
+pub fn Gizmos.setMatrix(value:Matrix4x4) { renderGizmos().edit { s => s.matrix=value } }
+pub fn Gizmos.exposure() -> Texture { renderGizmos().edit { s => s.exposure } }
+pub fn Gizmos.setExposure(value:Texture) { renderGizmos().edit { s => s.exposure=value } }
+pub fn Gizmos.probeSize() -> f32 { renderGizmos().edit { s => s.probeSize } }
+
+pub fn Gizmos.DrawCube(center:Vector3,size:Vector3) {}
+pub fn Gizmos.DrawWireCube(center:Vector3,size:Vector3) {}
+pub fn Gizmos.DrawSphere(center:Vector3,radius:f32) {}
+pub fn Gizmos.DrawWireSphere(center:Vector3,radius:f32) {}
+pub fn Gizmos.DrawLine(from:Vector3,to:Vector3) {}
+pub fn Gizmos.DrawRay(r:Ray) {}
+pub fn Gizmos.DrawRay__Vector3_Vector3(from:Vector3,direction:Vector3) {}
+pub fn Gizmos.DrawLineList(points:[Vector3]) {}
+pub fn Gizmos.DrawLineStrip(points:[Vector3],looped:bool) {}
+pub fn Gizmos.DrawFrustum(center:Vector3,fov:f32,maxRange:f32,minRange:f32,aspect:f32) {}
+pub fn Gizmos.DrawIcon(center:Vector3,name:str,allowScaling:bool=true,tint:Color=Color.white()) {}
+pub fn Gizmos.DrawMesh(mesh:Mesh,position:Vector3=Vector3 {},rotation:Quaternion=Quaternion {},scale:Vector3=Vector3 {}) {}
+pub fn Gizmos.DrawMesh__Int32(mesh:Mesh,submeshIndex:i32,position:Vector3=Vector3 {},rotation:Quaternion=Quaternion {},scale:Vector3=Vector3 {}) {}
+pub fn Gizmos.DrawWireMesh(mesh:Mesh,position:Vector3=Vector3 {},rotation:Quaternion=Quaternion {},scale:Vector3=Vector3 {}) {}
+pub fn Gizmos.DrawWireMesh__Int32(mesh:Mesh,submeshIndex:i32,position:Vector3=Vector3 {},rotation:Quaternion=Quaternion {},scale:Vector3=Vector3 {}) {}
+pub fn Gizmos.DrawGUITexture(screenRect:Rect,texture:Texture,mat:Material=Material {}) {}
+pub fn Gizmos.DrawGUITexture__Int32(screenRect:Rect,texture:Texture,leftBorder:i32,rightBorder:i32,topBorder:i32,bottomBorder:i32,mat:Material=Material {}) {}
+// The level of detail that the Scene View would pick. A player has none.
+pub fn Gizmos.CalculateLOD(position:Vector3,radius:f32) -> f32 { let zero:f32=0.0; zero/zero }

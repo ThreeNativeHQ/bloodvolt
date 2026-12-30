@@ -1,6 +1,8 @@
+// GL and Graphics.DrawMeshNow. A draw goes to the GPU at once, into RenderTexture.active or the target of the camera.
 namespace UnityEngine
 
 pub struct GL {}
+pub fn GL.new() -> GL { GL {} }
 pub const GL.LINES:i32=1
 pub const GL.LINE_STRIP:i32=2
 pub const GL.TRIANGLES:i32=4
@@ -9,28 +11,70 @@ pub const GL.QUADS:i32=7
 
 @derive(Copy) struct RenderMatrices {
     model:Matrix4x4=Matrix4x4.identity()
+    // None is the projection of the current camera.
     projection:Option<Matrix4x4> = .None
 }
+// One node for each draw of a frame. A kind is 0 for triangles, 1 for a line strip and 2 for line segments.
+@derive(Copy) struct RenderSlot {
+    node:three.Object3D
+    geometry:three.BufferGeometry
+    kind:i32
+    mode:i32=0
+    count:u64=0
+    clear:Option<three.Material> = .None
+}
+// turn: the side of the material turns, for an inverted or mirrored draw under a camera that keeps the matrix.
+@derive(Copy) struct RenderView { camera:three.Object3D, turn:bool=false }
+@derive(Copy) struct RenderQueued { slot:u64, owner:Camera, view:RenderView }
 struct RenderImmediate {
     matrices:RenderMatrices=RenderMatrices {}
     stack:Vec<RenderMatrices> = []
     pass:Material=Material {}
     mode:i32=0
-    toWorld:Matrix4x4=Matrix4x4.identity()
-    vertices:Vec<Vector3> = []
-    indices:Vec<i32> = []
+    color:Color=Color.white()
+    uv:Vector2=Vector2 {}
+    positions:Vec<f32> = []
+    colors:Vec<f32> = []
+    uvs:Vec<f32> = []
+    viewport:Option<Rect> = .None
+    inverted:bool=false
+    wireframe:bool=false
+    srgb:bool=true
+    viewportTarget:u64=0
+    blit:Option<three.Material> = .None
+    gui:Option<three.Material> = .None
+    // The camera whose matrices are loaded, and the frame of the load.
+    camera:Camera=Camera {}
+    frame:i32= -1
     scene:three.Object3D=three.Scene.new()
-    meshes:Vec<Mesh> = []
-    nodes:Vec<three.Object3D> = []
-    cameras:Vec<Camera> = []
-    submitted:u64=0
+    slots:Vec<RenderSlot> = []
+    used:u64=0
+    queued:Vec<RenderQueued> = []
+    // Cameras for draws with a projection of the game. The second orthographic one mirrors the depth, see renderPlace.
+    perspective:three.Object3D=three.PerspectiveCamera.new(60.0,1.0,0.3,1000.0)
+    flat:three.Object3D=three.OrthographicCamera.new(-1.0,1.0,1.0,-1.0,-1.0,1.0)
+    flipped:three.Object3D=three.OrthographicCamera.new(-1.0,1.0,1.0,-1.0,1.0,-1.0)
 }
+// The state of the current camera: its view as the model view matrix, and its projection.
 fn renderImmediate() -> std.web.Ref<RenderImmediate> {
     let ptr=renderState().edit { s =>
         if s.immediate==0 { s.immediate=std.web.Ref.new(RenderImmediate {}).id() }
         s.immediate
     }
-    std.web.Ref.from_id<RenderImmediate>(ptr)
+    let state=std.web.Ref.from_id<RenderImmediate>(ptr)
+    let c=Camera.current()
+    let frame=Time.frameCount()
+    let view=if c.id!=0 { c.worldToCameraMatrix() } else { Matrix4x4.identity() }
+    state.edit { s =>
+        if s.camera.id!=c.id || s.frame!=frame {
+            s.camera=c
+            s.frame=frame
+            s.matrices=RenderMatrices { model:view }
+            s.stack.clear()
+            s.viewport=.None
+        }
+    }
+    state
 }
 pub fn Material.SetPass(m:Material,pass:i32) -> bool {
     if pass<0 || pass>=m.passCount() { return false }
@@ -51,72 +95,296 @@ pub fn GL.setModelview(value:Matrix4x4) { renderImmediate().edit { s => s.matric
 pub fn GL.LoadIdentity() { GL.setModelview(Matrix4x4.identity()) }
 pub fn GL.MultMatrix(m:Matrix4x4) { GL.setModelview(Matrix4x4.op_Multiply(GL.modelview(),m)) }
 pub fn GL.LoadProjectionMatrix(mat:Matrix4x4) { renderImmediate().edit { s => s.matrices.projection=.Some(mat) } }
-pub fn GL.LoadOrtho() {
+fn renderOrtho(left:f32,right:f32,bottom:f32,top:f32) {
     GL.LoadIdentity()
-    GL.LoadProjectionMatrix(Matrix4x4.Ortho(0.0,1.0,0.0,1.0,-1.0,1.0))
+    GL.LoadProjectionMatrix(Matrix4x4.Ortho(left,right,bottom,top,-1.0,100.0))
 }
-pub fn GL.LoadPixelMatrix(left:f32,right:f32,bottom:f32,top:f32) {
-    GL.LoadIdentity()
-    GL.LoadProjectionMatrix(Matrix4x4.Ortho(left,right,bottom,top,-1.0,1.0))
+pub fn GL.LoadOrtho() { renderOrtho(0.0,1.0,0.0,1.0) }
+// Without bounds the matrix is in pixels of the target, with the origin at the lower left.
+pub fn GL.LoadPixelMatrix(left:f32=0.0,right:f32=0.0,bottom:f32=0.0,top:f32=0.0) {
+    if left!=right { renderOrtho(left,right,bottom,top); return }
+    let size=renderImmediate().edit { s => renderTargetRect(s) }
+    renderOrtho(0.0,size.width,0.0,size.height)
 }
+pub fn GL.Viewport(pixelRect:Rect) { renderImmediate().edit { s => s.viewport=.Some(pixelRect); s.viewportTarget=renderDestination(s).id } }
+pub fn GL.invertCulling() -> bool { renderImmediate().edit { s => s.inverted } }
+pub fn GL.setInvertCulling(value:bool) { renderImmediate().edit { s => s.inverted=value } }
+pub fn GL.wireframe() -> bool { renderImmediate().edit { s => s.wireframe } }
+pub fn GL.setWireframe(value:bool) { renderImmediate().edit { s => s.wireframe=value } }
+pub fn GL.sRGBWrite() -> bool { renderImmediate().edit { s => s.srgb } }
+pub fn GL.setSRGBWrite(value:bool) { renderImmediate().edit { s => s.srgb=value } }
+// Every draw is in the command stream of the frame in call order, so there is nothing to hand over or to forget.
+pub fn GL.Flush() {}
+pub fn GL.InvalidateState() {}
+pub fn GL.RenderTargetBarrier() {}
+
+pub fn GL.Color(c:Color) { renderImmediate().edit { s => s.color=c } }
+pub fn GL.TexCoord2(x:f32,y:f32) { renderImmediate().edit { s => s.uv=Vector2 { x,y } } }
+// The built-in shaders read two coordinates of the first set.
+pub fn GL.TexCoord3(x:f32,y:f32,z:f32) { let _=z; GL.TexCoord2(x,y) }
+pub fn GL.TexCoord(v:Vector3) { GL.TexCoord2(v.x,v.y) }
+pub fn GL.MultiTexCoord2(unit:i32,x:f32,y:f32) { if unit==0 { GL.TexCoord2(x,y) } }
+pub fn GL.MultiTexCoord3(unit:i32,x:f32,y:f32,z:f32) { let _=z; GL.MultiTexCoord2(unit,x,y) }
+pub fn GL.MultiTexCoord(unit:i32,v:Vector3) { GL.MultiTexCoord2(unit,v.x,v.y) }
+
 pub fn GL.Begin(mode:i32) {
-    assert mode==GL.TRIANGLES || mode==GL.QUADS || mode==GL.TRIANGLE_STRIP
-    let c=Camera.current()
+    assert mode==GL.LINES || mode==GL.LINE_STRIP || mode==GL.TRIANGLES || mode==GL.TRIANGLE_STRIP || mode==GL.QUADS
     renderImmediate().edit { s =>
         assert s.mode==0
-        s.toWorld=s.matrices.model
-        if s.matrices.projection is .Some(projection) {
-            let clip=Matrix4x4.op_Multiply(projection,s.matrices.model)
-            s.toWorld=Matrix4x4.op_Multiply(c.cullingMatrix().inverse(),clip)
-        }
-        s.vertices.clear()
-        s.indices.clear()
+        s.positions.clear()
+        s.colors.clear()
+        s.uvs.clear()
         s.mode=mode
     }
 }
-pub fn GL.Vertex(v:Vector3) {
+pub fn GL.Vertex3(x:f32,y:f32,z:f32) {
     renderImmediate().edit { s =>
         assert s.mode!=0
-        let p=s.toWorld.MultiplyPoint(v)
-        let i=s.vertices.len().to_i32()
-        s.vertices.push(p)
-        if s.mode==GL.TRIANGLE_STRIP {
-            if i<2 { return }
-            s.indices.push(i-2+i%2)
-            s.indices.push(i-1-i%2)
-        } else if s.mode==GL.QUADS && i%4==3 {
-            s.indices.push(i-3)
-            s.indices.push(i-1)
-        }
-        s.indices.push(i)
+        // ThreeBlood is right handed. Vertex colors are linear values, as in Unity.
+        s.positions.push(x)
+        s.positions.push(y)
+        s.positions.push(-z)
+        s.colors.push(s.color.r)
+        s.colors.push(s.color.g)
+        s.colors.push(s.color.b)
+        s.colors.push(s.color.a)
+        s.uvs.push(s.uv.x)
+        s.uvs.push(s.uv.y)
     }
 }
-pub fn GL.Vertex3(x:f32,y:f32,z:f32) { GL.Vertex(vec(x,y,z)) }
-pub fn GL.End() {
-    let c=Camera.current()
-    renderImmediate().edit { s =>
-        assert s.mode!=0 && s.pass.id!=0
-        s.mode=0
-        if s.indices.len()==0 { return }
-        if s.submitted==s.meshes.len() { s.meshes.push(Mesh.new()) }
-        let mesh=s.meshes[s.submitted]
-        s.submitted+=1
-        mesh.setVertices(s.vertices.view_of())
-        mesh.setTriangles(s.indices.view_of())
-        let index=s.submitted-1
-        let mat=s.pass.row().node
-        if index==s.nodes.len() {
-            let node=three.Mesh.new(mesh.geometry,.Some(mat))
-            node.setFrustumCulled(false)
-            let _=s.scene.add(node)
-            s.nodes.push(node)
-            s.cameras.push(c)
-        } else {
-            s.nodes[index].setGeometry(mesh.geometry)
-            s.nodes[index].setMaterial(mat)
-            s.cameras[index]=c
+pub fn GL.Vertex(v:Vector3) { GL.Vertex3(v.x,v.y,v.z) }
+
+// Writes in place when the size stays, so a steady frame allocates nothing.
+fn renderAttribute(g:three.BufferGeometry,name:str,values:[f32],size:u64) {
+    if g.getAttribute(name) is .Some(a) {
+        if a.count()==(values.len/size).to_f64() {
+            let at=a.array().address()
+            for i:u64 in 0..values.len { std.web.store<f32>(at+i*4,values[i]) }
+            let _=a.setNeedsUpdate(true)
+            return
         }
     }
+    let copy:Vec<f32> = Vec.with_capacity(values.len)
+    for v in values { copy.push(v) }
+    let _=g.setAttribute(name,three.Float32BufferAttribute.new(move copy,size.to_f64()))
+}
+// The corners in the mirrored winding of a mesh of this engine.
+fn renderCorners(mode:i32,count:u64) -> Vec<u32> {
+    let list:Vec<u32> = []
+    let n=count.to_u32()
+    if mode==GL.TRIANGLES {
+        for i:u64 in 0..count/3 { let a=i.to_u32()*3; list.push(a); list.push(a+2); list.push(a+1) }
+    } else if mode==GL.QUADS {
+        for i:u64 in 0..count/4 { let a=i.to_u32()*4; list.push(a); list.push(a+2); list.push(a+1); list.push(a); list.push(a+3); list.push(a+2) }
+    } else {
+        for i:u32 in 2u32..n { let odd=i%2; list.push(i-2+odd); list.push(i); list.push(i-1-odd) }
+    }
+    list
+}
+// The next free slot of this kind.
+fn renderSlot(mut s:RenderImmediate,kind:i32) -> u64 {
+    let i=s.used
+    s.used+=1
+    if i<s.slots.len() && s.slots[i].kind==kind { return i }
+    let geometry=three.BufferGeometry.new()
+    let white=three.MeshBasicMaterial.new()
+    let node=if kind==1 { three.Line.new(geometry,.Some(white)) } else if kind==2 { three.LineSegments.new(geometry,.Some(white)) } else { three.Mesh.new(geometry,.Some(white)) }
+    node.setFrustumCulled(false)
+    node.setMatrixAutoUpdate(false)
+    // Immediate drawing ignores the culling mask of the camera.
+    node.layers().setMask(0xffffffffu32)
+    let slot=RenderSlot { node,geometry,kind }
+    if i==s.slots.len() { s.slots.push(slot) } else { s.slots[i]=slot }
+    i
+}
+fn renderThreeMatrix(m:Matrix4x4) -> three.Matrix4 {
+    let packed=PackedMatrix { e:[0.0f32;16] }
+    for j:u64 in 0..16 { packed.e[j]=m.get_Item(j.to_i32()) }
+    renderMatrix(packed)
+}
+// Sets the transform of the node and returns the camera that draws it. ThreeBlood multiplies the view and the node
+// as affine matrices, so a node cannot hold a perspective.
+fn renderPlace(mut s:RenderImmediate,node:three.Object3D,local:Matrix4x4) -> RenderView {
+    let c=s.camera
+    let model=Matrix4x4.op_Multiply(s.matrices.model,local)
+    let mirror=Matrix4x4.Scale(vec(1.0,1.0,-1.0))
+    node.setMatrixWorldNeedsUpdate(true)
+    if s.matrices.projection is .None && c.id!=0 {
+        let world=Matrix4x4.op_Multiply(c.cameraToWorldMatrix(),model)
+        node.setMatrix(renderThreeMatrix(world))
+        return RenderView { camera:c.drawNode(),turn:s.inverted!=(world.determinant()<0.0) }
+    }
+    let p=s.matrices.projection ?? Matrix4x4.identity()
+    if p.m32!=0.0 {
+        let view=s.perspective
+        view.setNear((p.m23/(p.m22-1.0)).to_f64())
+        view.setFar((p.m23/(p.m22+1.0)).to_f64())
+        view.setFov((Mathf.Atan(1.0/p.m11)*114.591559).to_f64())
+        let width=(p.m11/p.m00).to_f64()
+        view.setAspect(width)
+        view.setViewOffset(width,1.0,width*p.m02.to_f64()*0.5,-p.m12.to_f64()*0.5,width,1.0)
+        view.updateProjectionMatrix()
+        // The node takes view space of Unity, which looks along -z as the camera of ThreeBlood does.
+        let world=Matrix4x4.op_Multiply(mirror,model)
+        node.setMatrix(renderThreeMatrix(world))
+        return RenderView { camera:view,turn:s.inverted!=(world.determinant()<0.0) }
+    }
+    // The node holds the whole transform to clip space. ThreeBlood turns the front face of a node with a negative
+    // determinant, so pick the camera that keeps it positive: then the winding on the screen decides, as in Unity.
+    let clip=Matrix4x4.op_Multiply(p,model)
+    if (clip.determinant()>0.0)!=s.inverted {
+        node.setMatrix(renderThreeMatrix(clip))
+        RenderView { camera:s.flat }
+    } else {
+        node.setMatrix(renderThreeMatrix(Matrix4x4.op_Multiply(mirror,clip)))
+        RenderView { camera:s.flipped }
+    }
+}
+// The pixels that a draw covers: the viewport of the game, or the camera, or the whole target.
+fn renderDestination(s:RenderImmediate) -> RenderTexture {
+    let active=RenderTexture.active()
+    if active.id!=0 || s.camera.id==0 { active } else { s.camera.renderTarget() }
+}
+fn renderSize(t:RenderTexture) -> Vector2 {
+    if t.id!=0 { return Vector2 { x:t.width().to_f32(),y:t.height().to_f32() } }
+    renderState().edit { s => Vector2 { x:s.width,y:s.height } }
+}
+fn renderTargetRect(s:RenderImmediate) -> Rect {
+    let t=renderDestination(s)
+    if s.viewport is .Some(rect) { if t.id==s.viewportTarget { return rect } }
+    if s.camera.id!=0 && t.id==s.camera.renderTarget().id { return s.camera.pixelRect() }
+    let size=renderSize(t)
+    Rect.new(0.0,0.0,size.x,size.y)
+}
+fn renderFlip(side:u32) -> u32 { if side==three.FrontSide { three.BackSide } else if side==three.BackSide { three.FrontSide } else { side } }
+fn renderNow(mut s:RenderImmediate,slot:u64,view:RenderView) {
+    let node=s.slots[slot].node
+    let material=node.material()
+    let wire=material.wireframe()
+    let side=material.side()
+    if s.wireframe { material.setWireframe(true) }
+    if view.turn { material.setSide(renderFlip(side)) }
+    let dest=renderDestination(s)
+    let rect=renderTargetRect(s)
+    let size=renderSize(dest)
+    // WebGPU counts rows from the top.
+    let top=size.y-rect.y-rect.height
+    let target=textureCameraTarget(dest,Rect.new(rect.x,top,rect.width,rect.height))
+    ThreeBlood.renderer().edit { r =>
+        let previous=r.getRenderTarget()
+        let before=three.Vector4.new(0.0,0.0,0.0,0.0)
+        let _=r.getViewport(mut before)
+        let face=textureState().edit { t => if t.active==dest.id { t.activeFace } else { 0u32 } }
+        let mip=textureState().edit { t => if t.active==dest.id { t.activeMip } else { 0u32 } }
+        r.setRenderTarget(target,face,mip)
+        if dest.id==0 { r.setViewport(rect.x.to_f64(),top.to_f64(),rect.width.to_f64(),rect.height.to_f64()) }
+        let clear=r.autoClear
+        r.autoClear=false
+        let _=s.scene.add(node)
+        r.render(s.scene,view.camera)
+        let _=node.removeFromParent()
+        r.autoClear=clear
+        if dest.id==0 { r.setViewport(before.x,before.y,before.z,before.w) }
+        r.setRenderTarget(previous)
+    }
+    material.setWireframe(wire)
+    material.setSide(side)
+}
+// A camera that the game renders by hand draws at the end of the frame, and its immediate draws follow it.
+fn renderSubmit(mut s:RenderImmediate,slot:u64,local:Matrix4x4) {
+    let view=renderPlace(mut s,s.slots[slot].node,local)
+    let manual=renderState().edit { r => r.manualCall }
+    if manual { s.queued.push(RenderQueued { slot,owner:s.camera,view }) }
+    else { renderNow(mut s,slot,view) }
+}
+fn renderPass(s:RenderImmediate) -> three.Material {
+    let m=if s.pass.id!=0 { s.pass } else { renderState().edit { r => r.fallback } }
+    m.row().node
+}
+// Draws the vertices of s as one mesh or line of this mode.
+fn renderGeometry(mut s:RenderImmediate,mode:i32,material:three.Material) {
+    let count=s.positions.len()/3
+    let kind:i32=if mode==GL.LINE_STRIP { 1 } else if mode==GL.LINES { 2 } else { 0 }
+    if count<(if kind==0 { 3u64 } else { 2u64 }) { return }
+    let i=renderSlot(mut s,kind)
+    let slot=s.slots[i]
+    renderAttribute(slot.geometry,"position",s.positions.view_of(),3)
+    renderAttribute(slot.geometry,"color",s.colors.view_of(),4)
+    renderAttribute(slot.geometry,"uv",s.uvs.view_of(),2)
+    if kind==0 && (slot.mode!=mode || slot.count!=count) {
+        let _=slot.geometry.setIndex(three.BufferAttribute.new(renderCorners(mode,count),1.0))
+        s.slots[i].mode=mode
+        s.slots[i].count=count
+    }
+    if slot.node.geometry().id!=slot.geometry.id { slot.node.setGeometry(slot.geometry) }
+    slot.node.setMaterial(material)
+    renderSubmit(mut s,i,Matrix4x4.identity())
+}
+pub fn GL.End() {
+    renderImmediate().edit { s =>
+        assert s.mode!=0
+        let mode=s.mode
+        s.mode=0
+        let material=renderPass(s)
+        renderGeometry(mut s,mode,material)
+    }
+}
+pub fn GL.Clear(clearDepth:bool,clearColor:bool,backgroundColor:Color,depth:f32=1.0) {
+    renderImmediate().edit { s =>
+        let i=renderSlot(mut s,0)
+        let slot=s.slots[i]
+        let material=slot.clear ?? three.MeshBasicMaterial.new()
+        s.slots[i].clear=.Some(material)
+        // A clear color is a linear value here, unlike the background color of a camera.
+        material.color().setRGB(backgroundColor.r.to_f64(),backgroundColor.g.to_f64(),backgroundColor.b.to_f64())
+        material.setOpacity(backgroundColor.a.to_f64())
+        material.setTransparent(true)
+        material.setBlending(three.NoBlending)
+        material.setSide(three.DoubleSide)
+        material.setDepthFunc(three.AlwaysDepth)
+        material.setDepthWrite(clearDepth)
+        material.setColorWrite(clearColor)
+        let z=Mathf.Clamp(depth*2.0-1.0,-0.999999,0.999999)
+        let corners:[f32;12]=[-1.0f32,-1.0,-z,-1.0,1.0,-z,1.0,1.0,-z,1.0,-1.0,-z]
+        renderAttribute(slot.geometry,"position",corners,3)
+        if slot.mode!=GL.QUADS || slot.count!=4 {
+            let _=slot.geometry.setIndex(three.BufferAttribute.new(renderCorners(GL.QUADS,4),1.0))
+            s.slots[i].mode=GL.QUADS
+            s.slots[i].count=4
+        }
+        if slot.node.geometry().id!=slot.geometry.id { slot.node.setGeometry(slot.geometry) }
+        slot.node.setMaterial(material)
+        let matrices=s.matrices
+        let inverted=s.inverted
+        let wireframe=s.wireframe
+        s.matrices=RenderMatrices { projection:.Some(Matrix4x4.identity()) }
+        s.inverted=false
+        s.wireframe=false
+        renderSubmit(mut s,i,Matrix4x4.identity())
+        s.matrices=matrices
+        s.inverted=inverted
+        s.wireframe=wireframe
+    }
+}
+
+// materialIndex names one submesh. -1 draws the whole mesh.
+pub fn Graphics.DrawMeshNow(mesh:Mesh,matrix:Matrix4x4,materialIndex:i32= -1) {
+    renderImmediate().edit { s =>
+        let i=renderSlot(mut s,0)
+        let node=s.slots[i].node
+        node.setGeometry(mesh.geometry)
+        let material=renderPass(s)
+        let groups=mesh.subMeshCount()
+        if materialIndex>=0 && groups>1 {
+            let list=Vec.filled(groups.to_u64(),three.Material.none())
+            list[materialIndex.to_u64()]=material
+            node.setMaterial(three.Material.list(list))
+        } else { node.setMaterial(material) }
+        renderSubmit(mut s,i,matrix)
+    }
+}
+pub fn Graphics.DrawMeshNow__Vector3_Quaternion(mesh:Mesh,position:Vector3,rotation:Quaternion,materialIndex:i32= -1) {
+    Graphics.DrawMeshNow(mesh,Matrix4x4.TRS(position,rotation,Vector3.one()),materialIndex)
 }
 
 // Vulkan uses reversed depth in [0,1]. Texture targets also invert the second row.
@@ -131,23 +399,39 @@ fn renderInitialVP() -> Matrix4x4 {
     Matrix4x4.op_Multiply(GL.GetGPUProjectionMatrix(p,true),Matrix4x4.Scale(vec(1.0,1.0,-1.0)))
 }
 
-fn renderOverlay(mut player:Player,c:Camera,node:three.Object3D) {
+// The draws of a camera that the game rendered by hand.
+fn renderOverlay(c:Camera) {
     let ptr=renderState().edit { s => s.immediate }
     if ptr==0 { return }
     std.web.Ref.from_id<RenderImmediate>(ptr).edit { s =>
-        let draw=false
-        for i:u64 in 0..s.nodes.len() {
-            let visible=i<s.submitted && s.cameras[i].id==c.id
-            s.nodes[i].setVisible(visible)
-            if visible { draw=true }
+        let camera=s.camera
+        for item in s.queued {
+            if item.owner.id!=c.id { continue }
+            s.camera=c
+            renderNow(mut s,item.slot,item.view)
         }
-        if draw {
-            player.renderer.edit { renderer =>
-                let clear=renderer.autoClear
-                renderer.autoClear=false
-                renderer.render(s.scene,node)
-                renderer.autoClear=clear
-            }
+        s.camera=camera
+    }
+}
+fn renderImmediateEnd() {
+    let ptr=renderState().edit { s => s.immediate }
+    if ptr!=0 { std.web.Ref.from_id<RenderImmediate>(ptr).edit { s => s.used=0; s.queued.clear() } }
+}
+
+// GL.invertCulling and GL.wireframe also turn what a camera draws. They change every material for that draw only.
+@derive(Copy) struct RenderStyle { inverted:bool=false, wireframe:bool=false }
+fn renderStyleNow() -> RenderStyle {
+    let ptr=renderState().edit { s => s.immediate }
+    if ptr==0 { return RenderStyle {} }
+    std.web.Ref.from_id<RenderImmediate>(ptr).edit { s => RenderStyle { inverted:s.inverted,wireframe:s.wireframe } }
+}
+fn renderStyle(style:RenderStyle,on:bool) {
+    if !style.inverted && !style.wireframe { return }
+    renderState().edit { s =>
+        for i:u64 in 0..s.materials.len() {
+            let node=s.materials[i].node
+            if style.wireframe { node.setWireframe(on) }
+            if style.inverted { node.setSide(renderFlip(node.side())) }
         }
     }
 }

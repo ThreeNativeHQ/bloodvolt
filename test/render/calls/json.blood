@@ -1,0 +1,29 @@
+namespace callcase
+pub fn root() {}
+// A JSON object in the order of the Unity case. A value is already JSON text.
+fn list(values:[str]) -> str {
+    let text="["
+    for i:u64 in 0..values.len { text="$text${if i==0 { "" } else { "," }}${values[i]}" }
+    "$text]"
+}
+fn put(mut text:str,key:str,value:str) {
+    let sep=if text.len==0 { "{" } else { "," }
+    text="$text$sep\"$key\":$value"
+}
+fn bytes(mut text:str) -> u64 {
+    text="$text}"
+    let base=std.web.cells<u8>(text.len+4)
+    std.web.store<u32>(base,text.len.to_u32())
+    for i:u64 in 0..text.len { std.web.store<u8>(base+4+i,text.byte(i)) }
+    base
+}
+fn n(v:i32) -> str { "$v" }
+fn f(v:f32) -> str { "$v" }
+fn b(v:bool) -> str { if v { "true" } else { "false" } }
+fn s(v:str) -> str { "\"$v\"" }
+fn numbers(values:[i32]) -> str {
+    let parts:Vec<str> = []
+    for v in values { parts.push(n(v)) }
+    list(parts.view_of())
+}
+fn v3(v:Vector3) -> str { list([f(v.x),f(v.y),f(v.z)]) }

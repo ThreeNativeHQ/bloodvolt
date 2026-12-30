@@ -64,11 +64,20 @@ fn Shader.property(s:Shader,index:i32) -> RenderProperty {
     if s.id==6 {
         if index==0 { return RenderProperty { name:"_MainTex",description:"Base (RGB) Trans (A)",kind:4,texture:"white" } }
     }
+    if s.id==7 {
+        if index==0 { return RenderProperty { name:"_Color",description:"Color",kind:0,vector:Vector4.new(1.0,1.0,1.0,1.0) } }
+        if index==1 { return RenderProperty { name:"_SrcBlend",description:"SrcBlend",kind:2,scalar:5.0 } }
+        if index==2 { return RenderProperty { name:"_DstBlend",description:"DstBlend",kind:2,scalar:10.0 } }
+        if index==3 { return RenderProperty { name:"_ZWrite",description:"ZWrite",kind:2,scalar:1.0 } }
+        if index==4 { return RenderProperty { name:"_ZTest",description:"ZTest",kind:2,scalar:4.0 } }
+        if index==5 { return RenderProperty { name:"_Cull",description:"Cull",kind:2 } }
+        if index==6 { return RenderProperty { name:"_ZBias",description:"ZBias",kind:2 } }
+    }
     RenderProperty { name:"",description:"",kind: -1 }
 }
-pub fn Shader.GetPropertyCount(s:Shader) -> i32 { match s.id { 1 => 1, 2 => 27, 3 => 2, 4 => 7, 5 => 1, 6 => 1, _ => 0 } }
-pub fn Shader.passCount(s:Shader) -> i32 { match s.id { 1 => 1, 2 => 5, 3 => 4, 4 => 1, 5 => 1, 6 => 1, _ => 0 } }
-pub fn Shader.subshaderCount(s:Shader) -> i32 { match s.id { 1 => 1, 2 => 3, 3 => 2, 4 => 1, 5 => 1, 6 => 1, _ => 0 } }
+pub fn Shader.GetPropertyCount(s:Shader) -> i32 { match s.id { 1 => 1, 2 => 27, 3 => 2, 4 => 7, 5 => 1, 6 => 1, 7 => 7, _ => 0 } }
+pub fn Shader.passCount(s:Shader) -> i32 { match s.id { 1 => 1, 2 => 5, 3 => 4, 4 => 1, 5 => 1, 6 => 1, 7 => 1, _ => 0 } }
+pub fn Shader.subshaderCount(s:Shader) -> i32 { match s.id { 1 => 1, 2 => 3, 3 => 2, 4 => 1, 5 => 1, 6 => 1, 7 => 1, _ => 0 } }
 pub fn Shader.GetPropertyName(s:Shader,propertyIndex:i32) -> str { s.property(propertyIndex).name }
 pub fn Shader.GetPropertyDescription(s:Shader,propertyIndex:i32) -> str { s.property(propertyIndex).description }
 pub fn Shader.GetPropertyFlags(s:Shader,propertyIndex:i32) -> i32 { s.property(propertyIndex).flags }
@@ -76,6 +85,20 @@ pub fn Shader.GetPropertyType(s:Shader,propertyIndex:i32) -> i32 { s.property(pr
 pub fn Shader.GetPropertyRangeLimits(s:Shader,propertyIndex:i32) -> Vector2 { s.property(propertyIndex).limits }
 pub fn Shader.GetPropertyTextureDefaultName(s:Shader,propertyIndex:i32) -> str { s.property(propertyIndex).texture }
 pub fn Shader.GetPropertyDefaultFloatValue(s:Shader,propertyIndex:i32) -> f32 { s.property(propertyIndex).scalar }
+pub fn Shader.GetPropertyDefaultIntValue(s:Shader,propertyIndex:i32) -> i32 { s.property(propertyIndex).scalar.to_i32() }
+// WebGPU builds a pipeline at the first draw. There is no list of variants to build ahead.
+pub fn Shader.WarmupAllShaders() {}
+// A hash of the shader and of its properties. Unity hashes its own serialized form, so the numbers differ.
+pub fn Material.ComputeCRC(m:Material) -> i32 {
+    let hash=0x811c9dc5u32.wrapping_add(m.shader().id.to_u32())
+    for i:i32 in 0..m.shader().GetPropertyCount() {
+        let name=m.shader().GetPropertyName(i)
+        let c=m.GetColor(name)
+        let t=m.GetTexture(name)
+        for v in [m.GetFloat(name),c.r,c.g,c.b,c.a,t.id.to_u32().to_f32()] { hash=(hash^v.to_bits()).wrapping_mul(16777619u32) }
+    }
+    (hash&0x7fffffffu32).to_i32()
+}
 pub fn Shader.GetPropertyDefaultVectorValue(s:Shader,propertyIndex:i32) -> Vector4 { s.property(propertyIndex).vector }
 pub fn Material.GetTexturePropertyNames(m:Material) -> Vec<str> {
     let names:Vec<str> = []
@@ -165,10 +188,10 @@ pub fn Shader.FindTextureStack(s:Shader,propertyIndex:i32,mut stackName:str,mut 
     layerIndex= -1
     false
 }
-pub fn Material.HasBuffer(m:Material,name:str) -> bool { false }
-pub fn Material.HasConstantBuffer(m:Material,name:str) -> bool { false }
-pub fn MaterialPropertyBlock.HasBuffer(b:MaterialPropertyBlock,name:str) -> bool { false }
-pub fn MaterialPropertyBlock.HasConstantBuffer(b:MaterialPropertyBlock,name:str) -> bool { false }
+pub fn Material.HasBuffer(m:Material,name:str) -> bool { m.row().values.entry(Shader.PropertyToID(name)).kind==6 }
+pub fn Material.HasConstantBuffer(m:Material,name:str) -> bool { m.row().values.entry(Shader.PropertyToID(name)).kind==7 }
+pub fn MaterialPropertyBlock.HasBuffer(b:MaterialPropertyBlock,name:str) -> bool { b.entry(Shader.PropertyToID(name)).kind==6 }
+pub fn MaterialPropertyBlock.HasConstantBuffer(b:MaterialPropertyBlock,name:str) -> bool { b.entry(Shader.PropertyToID(name)).kind==7 }
 pub fn Material.IsChildOf(m:Material,ancestor:Material) -> bool {
     let parent=m.parent()
     while parent.id!=0 {

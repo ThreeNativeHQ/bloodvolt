@@ -1,0 +1,283 @@
+// Render targets, Blit, DrawTexture, texture copies, command buffers and fences of Graphics.
+namespace UnityEngine
+
+pub struct ColorGamut {}
+pub const ColorGamut.sRGB:i32= 0
+pub const ColorGamut.Rec709:i32= 1
+pub const ColorGamut.Rec2020:i32= 2
+pub const ColorGamut.DisplayP3:i32= 3
+pub const ColorGamut.HDR10:i32= 4
+pub const ColorGamut.DolbyHDR:i32= 5
+pub const ColorGamut.P3D65G22:i32= 6
+
+pub fn Graphics.new() -> Graphics { Graphics {} }
+
+pub fn Graphics.SetRenderTarget(rt:RenderTexture,mipLevel:i32=0,face:i32=CubemapFace.Unknown,depthSlice:i32=0) {
+    let _=depthSlice
+    RenderTexture.setActive(rt)
+    let side=Mathf.Max__Int32_Int32(face,0)
+    textureState().edit { s => s.activeFace=side.to_u32(); s.activeMip=mipLevel.to_u32() }
+    // A new target has its whole area as the viewport.
+    renderImmediate().edit { s => s.viewport=.None }
+}
+pub fn Graphics.SetRenderTarget__RenderBuffer_RenderBuffer(colorBuffer:RenderBuffer,depthBuffer:RenderBuffer,mipLevel:i32=0,face:i32=CubemapFace.Unknown,depthSlice:i32=0) {
+    // A target of WebGPU here has its own depth buffer. Buffers of two targets cannot be mixed.
+    assert colorBuffer.id==depthBuffer.id && !colorBuffer.depth && depthBuffer.depth
+    Graphics.SetRenderTarget(RenderTexture { id:colorBuffer.id },mipLevel,face,depthSlice)
+}
+pub fn Graphics.SetRenderTarget__RenderBufferArray_RenderBuffer(colorBuffers:[RenderBuffer],depthBuffer:RenderBuffer) {
+    assert colorBuffers.len==1
+    Graphics.SetRenderTarget__RenderBuffer_RenderBuffer(colorBuffers[0],depthBuffer)
+}
+// A pass of WebGPU keeps what it loads and stores what it draws, so the load and store actions change nothing.
+pub fn Graphics.SetRenderTarget__RenderTargetSetup(setup:RenderTargetSetup) {
+    assert setup.color.len()==1
+    Graphics.SetRenderTarget__RenderBuffer_RenderBuffer(setup.color[0],setup.depth,setup.mipLevel,setup.cubemapFace,setup.depthSlice)
+}
+pub fn Graphics.activeColorBuffer() -> RenderBuffer { RenderTexture.active().colorBuffer() }
+pub fn Graphics.activeDepthBuffer() -> RenderBuffer { RenderTexture.active().depthBuffer() }
+pub fn Graphics.activeColorGamut() -> i32 { ColorGamut.sRGB }
+pub fn Graphics.preserveFramebufferAlpha() -> bool { false }
+pub fn Graphics.activeTier() -> i32 { renderState().edit { s => s.tier } }
+pub fn Graphics.setActiveTier(value:i32) { renderState().edit { s => s.tier=value } }
+
+fn renderCorner(mut s:RenderImmediate,x:f32,y:f32,u:f32,v:f32,color:Color) {
+    s.positions.push(x); s.positions.push(y); s.positions.push(0.0)
+    s.colors.push(color.r); s.colors.push(color.g); s.colors.push(color.b); s.colors.push(color.a)
+    s.uvs.push(u); s.uvs.push(v)
+}
+// a is the lower left corner on the screen and b the upper right one.
+fn renderCell(mut s:RenderImmediate,a:Vector2,b:Vector2,ua:Vector2,ub:Vector2,color:Color) {
+    renderCorner(mut s,a.x,a.y,ua.x,ua.y,color)
+    renderCorner(mut s,a.x,b.y,ua.x,ub.y,color)
+    renderCorner(mut s,b.x,b.y,ub.x,ub.y,color)
+    renderCorner(mut s,b.x,a.y,ub.x,ua.y,color)
+}
+fn renderStart(mut s:RenderImmediate) {
+    assert s.mode==0
+    s.positions.clear()
+    s.colors.clear()
+    s.uvs.clear()
+}
+// The materials of Blit and DrawTexture without a material of the game: no depth test and no culling.
+fn renderPlain(mut s:RenderImmediate,texture:three.Texture,blend:bool) -> three.Material {
+    let found=if blend { s.gui } else { s.blit }
+    let material=found ?? three.MeshBasicMaterial.new()
+    if found is .None {
+        material.setDepthTest(false)
+        material.setDepthWrite(false)
+        material.setSide(three.DoubleSide)
+        if blend { material.setVertexColors(true); material.setTransparent(true); s.gui=.Some(material) }
+        else { material.setBlending(three.NoBlending); s.blit=.Some(material) }
+    }
+    if material.map()!=.Some(texture) {
+        material.setMap(.Some(texture))
+        material.setNeedsUpdate(true)
+    }
+    material
+}
+// Draws the source over the whole of the active target. A material of the game gets the source as its _MainTex for
+// this draw only.
+fn renderBlitActive(source:Texture,material:Material,scale:Vector2,offset:Vector2) {
+    let previous=if material.id!=0 { material.mainTexture() } else { Texture {} }
+    if material.id!=0 { material.setMainTexture(source) }
+    renderImmediate().edit { s =>
+        renderStart(mut s)
+        let node=if material.id!=0 { material.row().node } else { renderPlain(mut s,source.texture(),false) }
+        let far=Vector2.op_Addition(scale,offset)
+        renderCell(mut s,Vector2 {},Vector2.one(),offset,far,Color.white())
+        let saved=s.matrices
+        s.matrices=RenderMatrices { projection:.Some(Matrix4x4.Ortho(0.0,1.0,0.0,1.0,-1.0,100.0)) }
+        renderGeometry(mut s,GL.QUADS,node)
+        s.matrices=saved
+    }
+    if material.id!=0 { material.setMainTexture(previous) }
+}
+fn renderBlit(source:Texture,dest:RenderTexture,material:Material,scale:Vector2,offset:Vector2) {
+    assert source.id!=0 && source.id!=dest.id
+    // The destination stays the active target, as in Unity.
+    Graphics.SetRenderTarget(dest)
+    renderBlitActive(source,material,scale,offset)
+}
+// A pass of -1 means every pass. The built-in materials of this engine draw one pass.
+pub fn Graphics.Blit(source:Texture,dest:RenderTexture) { renderBlit(source,dest,Material {},Vector2.one(),Vector2 {}) }
+pub fn Graphics.Blit__Vector2_Vector2(source:Texture,dest:RenderTexture,scale:Vector2,offset:Vector2) { renderBlit(source,dest,Material {},scale,offset) }
+pub fn Graphics.Blit__Material(source:Texture,dest:RenderTexture,mat:Material,pass:i32= -1) {
+    let _=pass
+    renderBlit(source,dest,mat,Vector2.one(),Vector2 {})
+}
+pub fn Graphics.Blit__Texture_Material(source:Texture,mat:Material,pass:i32= -1) {
+    let _=pass
+    renderBlitActive(source,mat,Vector2.one(),Vector2 {})
+}
+// Each tap moves the texture coordinates by texels of the source. The built-in materials read the first set only.
+pub fn Graphics.BlitMultiTap(source:Texture,dest:RenderTexture,mat:Material,offsets:[Vector2]) {
+    let first=if offsets.len>0 { offsets[0] } else { Vector2 {} }
+    renderBlit(source,dest,mat,Vector2.one(),Vector2 { x:first.x/source.width().to_f32(),y:first.y/source.height().to_f32() })
+}
+
+// A rectangle in the current matrices, with its top at yMin. The borders are units of the screen and texels of the
+// texture, so the corners keep their size. The default material doubles the color, as Unity does: gray is neutral.
+fn renderPicture(screenRect:Rect,texture:Texture,source:Rect,left:i32,right:i32,top:i32,bottom:i32,color:Color,mat:Material) {
+    if texture.id==0 { return }
+    let previous=if mat.id!=0 { mat.mainTexture() } else { Texture {} }
+    if mat.id!=0 { mat.setMainTexture(texture) }
+    renderImmediate().edit { s =>
+        renderStart(mut s)
+        let node=if mat.id!=0 { mat.row().node } else { renderPlain(mut s,texture.texture(),true) }
+        let tint=if mat.id!=0 { color } else { Color.op_Multiply__Color_Single(color,2.0) }
+        let width=texture.width().to_f32()
+        let height=texture.height().to_f32()
+        let r=screenRect
+        let x:[f32;4]=[r.x,r.x+left.to_f32(),r.x+r.width-right.to_f32(),r.x+r.width]
+        let u:[f32;4]=[source.x,source.x+left.to_f32()/width,source.x+source.width-right.to_f32()/width,source.x+source.width]
+        let y:[f32;4]=[r.y,r.y+top.to_f32(),r.y+r.height-bottom.to_f32(),r.y+r.height]
+        let v:[f32;4]=[source.y+source.height,source.y+source.height-top.to_f32()/height,source.y+bottom.to_f32()/height,source.y]
+        for j:u64 in 0..3 {
+            for i:u64 in 0..3 {
+                if x[i]==x[i+1] || y[j]==y[j+1] { continue }
+                renderCell(mut s,Vector2 { x:x[i],y:y[j+1] },Vector2 { x:x[i+1],y:y[j] },Vector2 { x:u[i],y:v[j+1] },Vector2 { x:u[i+1],y:v[j] },tint)
+            }
+        }
+        renderGeometry(mut s,GL.QUADS,node)
+    }
+    if mat.id!=0 { mat.setMainTexture(previous) }
+}
+fn renderGray() -> Color { Color.new(0.5,0.5,0.5,0.5) }
+fn renderWhole() -> Rect { Rect.new(0.0,0.0,1.0,1.0) }
+pub fn Graphics.DrawTexture(screenRect:Rect,texture:Texture,sourceRect:Rect,leftBorder:i32,rightBorder:i32,topBorder:i32,bottomBorder:i32,color:Color,mat:Material=Material {},pass:i32= -1) {
+    let _=pass
+    renderPicture(screenRect,texture,sourceRect,leftBorder,rightBorder,topBorder,bottomBorder,color,mat)
+}
+pub fn Graphics.DrawTexture__Rect_Material(screenRect:Rect,texture:Texture,sourceRect:Rect,leftBorder:i32,rightBorder:i32,topBorder:i32,bottomBorder:i32,mat:Material=Material {},pass:i32= -1) {
+    let _=pass
+    renderPicture(screenRect,texture,sourceRect,leftBorder,rightBorder,topBorder,bottomBorder,renderGray(),mat)
+}
+pub fn Graphics.DrawTexture__Int32_Material(screenRect:Rect,texture:Texture,leftBorder:i32,rightBorder:i32,topBorder:i32,bottomBorder:i32,mat:Material=Material {},pass:i32= -1) {
+    let _=pass
+    renderPicture(screenRect,texture,renderWhole(),leftBorder,rightBorder,topBorder,bottomBorder,renderGray(),mat)
+}
+pub fn Graphics.DrawTexture__Material(screenRect:Rect,texture:Texture,mat:Material=Material {},pass:i32= -1) {
+    let _=pass
+    renderPicture(screenRect,texture,renderWhole(),0,0,0,0,renderGray(),mat)
+}
+
+fn renderIsTarget(id:u64) -> bool {
+    let i=textureRow(id)
+    textureState().edit { s => s.rows[i].target is .Some }
+}
+// Copies a rectangle. A width of 0 means the whole level. A render texture as the destination draws the source
+// there, so the CPU pixels of it do not change.
+fn renderCopy(src:Texture,srcElement:i32,srcMip:i32,srcX:i32,srcY:i32,srcWidth:i32,srcHeight:i32,dst:Texture,dstElement:i32,dstMip:i32,dstX:i32,dstY:i32) {
+    assert src.id!=0 && dst.id!=0
+    let fromTarget=renderIsTarget(src.id)
+    if !renderIsTarget(dst.id) {
+        // ponytail: a render texture has no CPU pixels here. This copy needs a readback, which takes a later frame.
+        assert !fromTarget
+        if srcWidth==0 {
+            if srcElement==0 && srcMip==0 && dstElement==0 && dstMip==0 { textureCopyAll(src.id,dst.id) }
+            else {
+                textureCopy(src.id,srcElement,srcMip,0,0,Mathf.Max__Int32_Int32(1,src.width()>>srcMip),Mathf.Max__Int32_Int32(1,src.height()>>srcMip),dst.id,dstElement,dstMip,0,0)
+            }
+        } else { textureCopy(src.id,srcElement,srcMip,srcX,srcY,srcWidth,srcHeight,dst.id,dstElement,dstMip,dstX,dstY) }
+        return
+    }
+    let previous=RenderTexture.active()
+    let target=RenderTexture { id:dst.id }
+    Graphics.SetRenderTarget(target,dstMip,dstElement)
+    let w=Mathf.Max__Int32_Int32(1,src.width()>>srcMip).to_f32()
+    let h=Mathf.Max__Int32_Int32(1,src.height()>>srcMip).to_f32()
+    let cube=fromTarget && RenderTexture { id:src.id }.descriptor().dimension==4
+    renderImmediate().edit { s =>
+        renderStart(mut s)
+        let node=if cube { renderFaceMaterial(src.texture(),srcElement) } else { renderPlain(mut s,src.texture(),false) }
+        let part=srcWidth!=0
+        let ua=if part { Vector2 { x:srcX.to_f32()/w,y:srcY.to_f32()/h } } else { Vector2 {} }
+        let ub=if part { Vector2 { x:(srcX+srcWidth).to_f32()/w,y:(srcY+srcHeight).to_f32()/h } } else { Vector2.one() }
+        let dw=Mathf.Max__Int32_Int32(1,dst.width()>>dstMip).to_f32()
+        let dh=Mathf.Max__Int32_Int32(1,dst.height()>>dstMip).to_f32()
+        let a=if part { Vector2 { x:dstX.to_f32()/dw,y:dstY.to_f32()/dh } } else { Vector2 {} }
+        let b=if part { Vector2 { x:(dstX+srcWidth).to_f32()/dw,y:(dstY+srcHeight).to_f32()/dh } } else { Vector2.one() }
+        renderCell(mut s,a,b,ua,ub,Color.white())
+        let saved=s.matrices
+        s.matrices=RenderMatrices { projection:.Some(Matrix4x4.Ortho(0.0,1.0,0.0,1.0,-1.0,100.0)) }
+        renderGeometry(mut s,GL.QUADS,node)
+        s.matrices=saved
+        if cube { node.dispose() }
+    }
+    Graphics.SetRenderTarget(previous)
+}
+// One face of a cube as a flat picture. The directions are the face layout of WebGPU.
+fn renderFaceMaterial(cube:three.Texture,face:i32) -> three.Material {
+    let u=tsl.uv().x().mul(2.0f64).sub(1.0f64)
+    let v=tsl.float(1.0f64).sub(tsl.uv().y().mul(2.0f64))
+    let one=tsl.float(1.0f64)
+    let direction=match face {
+        0 => tsl.vec3(one,v.negate(),u.negate()),
+        1 => tsl.vec3(one.negate(),v.negate(),u),
+        2 => tsl.vec3(u,one,v),
+        3 => tsl.vec3(u,one.negate(),v.negate()),
+        4 => tsl.vec3(u,v.negate(),one),
+        _ => tsl.vec3(u.negate(),v.negate(),one.negate()),
+    }
+    let material=three.MeshBasicNodeMaterial.new()
+    material.setDepthTest(false)
+    material.setDepthWrite(false)
+    material.setSide(three.DoubleSide)
+    material.setFragmentNode(.Some(tsl.cubeTexture(cube,direction)))
+    material
+}
+pub fn Graphics.CopyTexture(src:Texture,dst:Texture) { renderCopy(src,0,0,0,0,0,0,dst,0,0,0,0) }
+pub fn Graphics.CopyTexture__Int32(src:Texture,srcElement:i32,dst:Texture,dstElement:i32) { renderCopy(src,srcElement,0,0,0,0,0,dst,dstElement,0,0,0) }
+pub fn Graphics.CopyTexture__Int32_Int32(src:Texture,srcElement:i32,srcMip:i32,dst:Texture,dstElement:i32,dstMip:i32) { renderCopy(src,srcElement,srcMip,0,0,0,0,dst,dstElement,dstMip,0,0) }
+pub fn Graphics.CopyTexture__Int32_Int32_Int32(src:Texture,srcElement:i32,srcMip:i32,srcX:i32,srcY:i32,srcWidth:i32,srcHeight:i32,dst:Texture,dstElement:i32,dstMip:i32,dstX:i32,dstY:i32) {
+    renderCopy(src,srcElement,srcMip,srcX,srcY,srcWidth,srcHeight,dst,dstElement,dstMip,dstX,dstY)
+}
+// Unity 6000.7 converts into a Texture2D and returns false for a render texture as the destination.
+pub fn Graphics.ConvertTexture(src:Texture,dst:Texture) -> bool { Graphics.ConvertTexture__Int32(src,0,dst,0) }
+pub fn Graphics.ConvertTexture__Int32(src:Texture,srcElement:i32,dst:Texture,dstElement:i32) -> bool {
+    if src.id==0 || dst.id==0 || renderIsTarget(src.id) || renderIsTarget(dst.id) { return false }
+    let w=dst.width()
+    let h=dst.height()
+    let colors=if w==src.width() && h==src.height() { textureRead(src.id,0,0,srcElement.to_u64(),w,h,0) } else {
+        let list:Vec<Color> = []
+        for y:i32 in 0..h {
+            for x:i32 in 0..w {
+                list.push(textureBilinear(src.id,(x.to_f32()+0.5)/w.to_f32(),(y.to_f32()+0.5)/h.to_f32(),srcElement.to_f32(),0))
+            }
+        }
+        list
+    }
+    textureWrite(dst.id,0,0,dstElement.to_u64(),w,h,1,colors.view_of(),0)
+    textureApply(dst.id,true,false)
+    true
+}
+
+// A command buffer runs at once. A clear here takes its color as GL.Clear does.
+pub fn Graphics.ExecuteCommandBuffer(buffer:Rendering.CommandBuffer) {
+    let commands=buffer.commands()
+    let count=commands.edit { s => s.clears.len() }
+    for i:u64 in 0..count {
+        let depth=commands.edit { s => s.clears[i].depth }
+        let color=commands.edit { s => s.clears[i].color }
+        let background=commands.edit { s => s.clears[i].background }
+        GL.Clear(depth,color,background)
+    }
+}
+// One queue runs everything, in the order of the calls.
+pub fn Graphics.ExecuteCommandBufferAsync(buffer:Rendering.CommandBuffer,queueType:i32) {
+    let _=queueType
+    Graphics.ExecuteCommandBuffer(buffer)
+}
+// The one queue of WebGPU keeps the order of the calls, so a fence has nothing to wait for.
+pub fn Graphics.CreateAsyncGraphicsFence(stage:i32=1) -> Rendering.GraphicsFence {
+    let _=stage
+    Rendering.GraphicsFence {}
+}
+pub fn Graphics.CreateGraphicsFence(fenceType:i32,stage:i32) -> Rendering.GraphicsFence {
+    let _=(fenceType,stage)
+    Rendering.GraphicsFence {}
+}
+pub fn Graphics.WaitOnAsyncGraphicsFence(fence:Rendering.GraphicsFence,stage:i32=1) {
+    let _=(fence,stage)
+}

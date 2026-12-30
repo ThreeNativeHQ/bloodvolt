@@ -1,7 +1,9 @@
 namespace UnityEngine
 
-// Group zero has storage buffers followed by one uniform binding per named value.
-// Each module supplies one WGSL compute entry point.
+// Group zero has storage buffers, one uniform binding per named value, the textures that the kernel reads and the
+// images that it writes, in this order. Each module supplies one WGSL compute entry point. An image is declared as
+// texture_storage_2d<rgba8unorm,write>. A line "#pragma multi_compile __ NAME" declares a keyword, which the module
+// reads as the constant NAME of type bool.
 @derive(Copy) pub struct ComputeShader { priv id:u64=0 }
 struct RenderKernel {
     name:str
@@ -14,11 +16,63 @@ struct RenderKernel {
     slots:Vec<GraphicsBuffer> = []
     uniforms:Vec<GraphicsBuffer> = []
     group:three.gpu.BindGroup=three.gpu.BindGroup {}
+    textureIds:Vec<i32> = []
+    textures:Vec<RenderInput> = []
+    imageIds:Vec<i32> = []
+    images:Vec<RenderImage> = []
+    // For each uniform: a buffer of the game that replaces the value.
+    constants:Vec<RenderConstant> = []
+    // For each uniform: the game set a value.
+    written:Vec<bool> = []
+    // The views of the current bind group.
+    bound:Vec<u32> = []
+    source:str=""
+    keywords:Vec<str> = []
+    mask:u32=0
+    pipelines:Vec<RenderVariant> = []
 }
+@derive(Copy) struct RenderVariant { mask:u32, pipeline:three.gpu.Pipeline }
+@derive(Copy) struct RenderConstant { buffer:GraphicsBuffer=GraphicsBuffer {}, offset:u32=0, size:u32=0 }
+// global is the property ID of a global texture, or 0. A render texture is read through a flipped copy.
+// named: the texture is the global of the name of the slot, because the game set none.
+@derive(Copy) struct RenderInput { texture:Texture=Texture {}, global:i32=0, flipped:RenderTexture=RenderTexture {}, named:bool=false }
+@derive(Copy) struct RenderImage { target:RenderTexture=RenderTexture {}, store:Option<three.Texture> = .None }
 fn ComputeShader.kernel(c:ComputeShader) -> std.web.Ref<RenderKernel> {
     std.web.Ref.from_id<RenderKernel>(c.id)
 }
+// The words after "#pragma multi_compile" are keywords. A name of underscores stands for none of them.
+fn renderPragmas(source:str,mut words:Vec<str>) -> str {
+    let rest=""
+    let from:u64=0
+    for i:u64 in 0..source.len+1 {
+        if i<source.len && source.byte(i)!=10 { continue }
+        let line=source[from..i]
+        from=i+1
+        if !std.text.starts_with(line,"#pragma multi_compile") { rest="$rest$line\n"; continue }
+        let start:u64=21
+        for j:u64 in start..line.len+1 {
+            if j<line.len && line.byte(j)!=32 { continue }
+            if j>start && line.byte(start)!=95 { words.push(line[start..j].clone()) }
+            start=j+1
+        }
+    }
+    rest
+}
+fn renderVariant(source:str,words:[str],mask:u32,layout:three.gpu.BindGroupLayout) -> three.gpu.Pipeline {
+    let text=""
+    for i:u64 in 0..words.len {
+        let on=mask&(1u32<<i.to_u32())!=0
+        text="${text}const ${words[i]}:bool=$on;\n"
+    }
+    let module=three.gpu.createShaderModule("$text$source")
+    let pipeline=three.gpu.createComputePipeline([layout],module)
+    module.destroy()
+    pipeline
+}
 pub fn ComputeShader.FromWGSL(name:str,source:str,x:u32,y:u32,z:u32,buffers:[str],uniforms:[str]) -> ComputeShader {
+    ComputeShader.FromWGSL__Textures(name,source,x,y,z,buffers,uniforms,[],[])
+}
+pub fn ComputeShader.FromWGSL__Textures(name:str,source:str,x:u32,y:u32,z:u32,buffers:[str],uniforms:[str],textures:[str],images:[str]) -> ComputeShader {
     assert x>0 && y>0 && z>0
     let entries:Vec<three.gpu.BindGroupLayoutEntry> = []
     let ids:Vec<i32> = []
@@ -32,12 +86,24 @@ pub fn ComputeShader.FromWGSL(name:str,source:str,x:u32,y:u32,z:u32,buffers:[str
         ids.push(Shader.PropertyToID(key))
         values.push(GraphicsBuffer.new(GraphicsBuffer_Target.Constant,1,64))
     }
+    let textureIds:Vec<i32> = []
+    for key in textures {
+        entries.push(three.gpu.textureEntry((ids.len()+textureIds.len()).to_u32(),three.gpu.ShaderStage.COMPUTE))
+        textureIds.push(Shader.PropertyToID(key))
+    }
+    let imageIds:Vec<i32> = []
+    for key in images {
+        entries.push(three.gpu.storageTextureEntry((ids.len()+textureIds.len()+imageIds.len()).to_u32(),three.gpu.ShaderStage.COMPUTE,"rgba8unorm"))
+        imageIds.push(Shader.PropertyToID(key))
+    }
+    let words:Vec<str> = []
+    let body=renderPragmas(source,mut words)
     let layout=three.gpu.createBindGroupLayout(entries.view_of())
-    let module=three.gpu.createShaderModule(source)
-    let pipeline=three.gpu.createComputePipeline([layout],module)
-    module.destroy()
+    let pipeline=renderVariant(body,words.view_of(),0,layout)
     ComputeShader { id:std.web.Ref.new(RenderKernel {
-        name:name.clone(),x,y,z,layout,pipeline,names:ids,slots:Vec.filled(buffers.len,GraphicsBuffer {}),uniforms:values
+        name:name.clone(),x,y,z,layout,pipeline,names:ids,slots:Vec.filled(buffers.len,GraphicsBuffer {}),uniforms:values,
+        textureIds,textures:Vec.filled(textures.len,RenderInput {}),imageIds,images:Vec.filled(images.len,RenderImage {}),
+        constants:Vec.filled(uniforms.len,RenderConstant {}),written:Vec.filled(uniforms.len,false),source:body,keywords:words,pipelines:[RenderVariant { mask:0,pipeline }]
     }).id() }
 }
 pub fn ComputeShader.HasKernel(c:ComputeShader,name:str) -> bool { c.kernel().edit { s => s.name==name } }
@@ -83,6 +149,7 @@ fn ComputeShader.uniformValue<T>(c:ComputeShader,id:i32,data:[T]) {
                 s.uniforms[i]=GraphicsBuffer.new(GraphicsBuffer_Target.Constant,1,((size+15)/16*16).to_i32())
             }
             s.uniforms[i].SetData(data)
+            s.written[i]=true
             return
         }
     }
@@ -117,10 +184,22 @@ fn GraphicsBuffer.device(b:GraphicsBuffer) -> three.gpu.Buffer {
             s.dirty=true
         }
         if s.dirty {
-            three.gpu.writeBuffer(s.gpu,0,s.bytes.view_of())
+            renderUpload(s.gpu,s.bytes.view_of())
             s.dirty=false
         }
         s.gpu
+    }
+}
+// The host reads the data of a write after the frame. Give each write its own copy, so that a second SetData or
+// SetFloat between two dispatches leaves the first one unchanged. The copies are reused in the next frame.
+fn renderUpload(gpu:three.gpu.Buffer,bytes:[u8]) {
+    renderState().edit { s =>
+        let n=s.staged
+        s.staged+=1
+        if n>=s.stage.len() { s.stage.push([]) }
+        if s.stage[n].len()!=bytes.len { s.stage[n]=Vec.filled(bytes.len,0u8) }
+        copyBytes(std.web.address(s.stage[n].view_of()),std.web.address(bytes),bytes.len)
+        three.gpu.writeBuffer(gpu,0,s.stage[n].view_of())
     }
 }
 pub fn GraphicsBuffer.RequestReadback(b:GraphicsBuffer) {
@@ -130,33 +209,234 @@ pub fn GraphicsBuffer.RequestReadback(b:GraphicsBuffer) {
 pub fn ComputeBuffer.RequestReadback(b:ComputeBuffer) { b.buffer.RequestReadback() }
 pub fn GraphicsBuffer.IsRead(b:GraphicsBuffer) -> bool { b.storage().edit { s => three.gpu.isRead(s.gpu) } }
 pub fn ComputeBuffer.IsRead(b:ComputeBuffer) -> bool { b.buffer.IsRead() }
+// Makes the textures of the next dispatch: global textures of this moment, the flipped copy of a render texture
+// that the kernel reads, and the storage texture of each image.
+fn ComputeShader.textures(c:ComputeShader) {
+    let kernel=c.kernel()
+    let inputs=kernel.edit { s => s.textures.len() }
+    for i:u64 in 0..inputs {
+        let input=kernel.edit { s => s.textures[i] }
+        let name=kernel.edit { s => s.textureIds[i] }
+        if input.global!=0 { input.texture=Shader.GetGlobalTexture__Int32(input.global) }
+        else if input.texture.id==0 || input.named {
+            input.texture=Shader.GetGlobalTexture__Int32(name)
+            input.named=true
+        }
+        assert input.texture.id!=0
+        // A render texture keeps its top row first, a texture of Unity its bottom row.
+        if renderIsTarget(input.texture.id) {
+            if input.flipped.id==0 {
+                let d=RenderTexture { id:input.texture.id }.descriptor()
+                d.depthStencilFormat=Experimental.Rendering.GraphicsFormat {}
+                input.flipped=RenderTexture.new__RenderTextureDescriptor(d)
+            }
+            let previous=RenderTexture.active()
+            Graphics.Blit__Vector2_Vector2(input.texture,input.flipped,Vector2 { x:1.0,y: -1.0 },Vector2 { x:0.0,y:1.0 })
+            Graphics.SetRenderTarget(previous)
+        }
+        kernel.edit { s => s.textures[i]=input }
+    }
+    kernel.edit { s =>
+        for i:u64 in 0..s.images.len() {
+            let image=s.images[i]
+            assert image.target.id!=0
+            if image.store is .None {
+                let store=three.StorageTexture.new(image.target.width().to_u32(),image.target.height().to_u32())
+                // A storage binding has one mip level.
+                store.setGenerateMipmaps(false)
+                store.setMinFilter(three.LinearFilter)
+                s.images[i].store=.Some(store)
+            }
+        }
+    }
+}
 fn ComputeShader.begin(c:ComputeShader,kernelIndex:i32) {
     assert kernelIndex==0
+    c.textures()
     c.kernel().edit { s =>
+        let views:Vec<u32> = []
+        for input in s.textures {
+            let id=if input.flipped.id!=0 && renderIsTarget(input.texture.id) { input.flipped.id } else { input.texture.id }
+            let texture=Texture { id }.texture()
+            views.push(texture.view().id)
+        }
+        for image in s.images { let store=image.store ?? continue; views.push(store.view().id) }
+        let changed=false
+        for i:u64 in 0..views.len() { if i>=s.bound.len() || s.bound[i]!=views[i] { changed=true } }
+        if changed && s.group.id!=0 { s.group.destroy(); s.group=three.gpu.BindGroup {} }
         let entries:Vec<three.gpu.BindGroupEntry> = []
         for i:u64 in 0..s.names.len() {
+            if i>=s.slots.len() {
+                let constant=s.constants[i-s.slots.len()]
+                if constant.buffer.id==0 && !s.written[i-s.slots.len()] {
+                    let global=renderGlobals().entry(s.names[i])
+                    if global.kind==7 { constant=RenderConstant { buffer:global.buffer,offset:global.integer.to_u32(),size:global.length.to_u32() } }
+                }
+                if constant.buffer.id!=0 {
+                    let gpu=constant.buffer.device()
+                    if s.group.id==0 { entries.push(three.gpu.BindGroupEntry { binding:i.to_u32(),resource:gpu.id,offset:constant.offset,size:constant.size }) }
+                    continue
+                }
+            }
             let b=if i<s.slots.len() { s.slots[i] } else { s.uniforms[i-s.slots.len()] }
+            if b.id==0 { b=renderGlobals().entry(s.names[i]).buffer }
             let gpu=b.device()
             if s.group.id==0 { entries.push(three.gpu.BindGroupEntry { binding:i.to_u32(),resource:gpu.id }) }
         }
-        if s.group.id==0 { s.group=three.gpu.createBindGroup(s.layout,entries.view_of()) }
+        if s.group.id==0 {
+            for i:u64 in 0..views.len() { entries.push(three.gpu.BindGroupEntry { binding:(s.names.len()+i).to_u32(),resource:views[i] }) }
+            s.group=three.gpu.createBindGroup(s.layout,entries.view_of())
+            s.bound=views
+        }
         three.gpu.beginComputePass()
         three.gpu.setPipeline(s.pipeline)
         three.gpu.setBindGroup(0,s.group)
     }
 }
+// The pass ends, and each image goes into its render texture.
+fn ComputeShader.end(c:ComputeShader) {
+    three.gpu.endPass()
+    let kernel=c.kernel()
+    let outputs=kernel.edit { s => s.images.len() }
+    for i:u64 in 0..outputs {
+        let image=kernel.edit { s => s.images[i] }
+        let store=image.store ?? continue
+        renderPut(store,image.target)
+    }
+}
+// Draws a texture of the GPU over the whole of a render texture.
+fn renderPut(texture:three.Texture,dest:RenderTexture) {
+    let previous=RenderTexture.active()
+    Graphics.SetRenderTarget(dest)
+    renderImmediate().edit { s =>
+        renderStart(mut s)
+        let node=renderPlain(mut s,texture,false)
+        renderCell(mut s,Vector2 {},Vector2.one(),Vector2 {},Vector2.one(),Color.white())
+        let saved=s.matrices
+        s.matrices=RenderMatrices { projection:.Some(Matrix4x4.Ortho(0.0,1.0,0.0,1.0,-1.0,100.0)) }
+        renderGeometry(mut s,GL.QUADS,node)
+        s.matrices=saved
+    }
+    Graphics.SetRenderTarget(previous)
+}
+pub fn ComputeShader.SetTexture__Int32_Int32(c:ComputeShader,kernelIndex:i32,nameID:i32,texture:Texture,mipLevel:i32=0) {
+    assert kernelIndex==0 && mipLevel==0 && texture.id!=0
+    c.kernel().edit { s =>
+        for i:u64 in 0..s.textureIds.len() {
+            if s.textureIds[i]!=nameID { continue }
+            if s.textures[i].texture.id!=texture.id || s.textures[i].named { s.textures[i]=RenderInput { texture } }
+            s.textures[i].global=0
+        }
+        for i:u64 in 0..s.imageIds.len() {
+            if s.imageIds[i]!=nameID { continue }
+            if s.images[i].target.id!=texture.id { s.images[i]=RenderImage { target:RenderTexture { id:texture.id } } }
+        }
+    }
+}
+pub fn ComputeShader.SetTexture(c:ComputeShader,kernelIndex:i32,name:str,texture:Texture,mipLevel:i32=0) {
+    c.SetTexture__Int32_Int32(kernelIndex,Shader.PropertyToID(name),texture,mipLevel)
+}
+pub fn ComputeShader.SetTextureFromGlobal__Int32_Int32(c:ComputeShader,kernelIndex:i32,nameID:i32,globalTextureNameID:i32) {
+    assert kernelIndex==0
+    c.kernel().edit { s =>
+        for i:u64 in 0..s.textureIds.len() {
+            if s.textureIds[i]==nameID { s.textures[i].global=globalTextureNameID }
+        }
+    }
+}
+pub fn ComputeShader.SetTextureFromGlobal(c:ComputeShader,kernelIndex:i32,name:str,globalTextureName:str) {
+    c.SetTextureFromGlobal__Int32_Int32(kernelIndex,Shader.PropertyToID(name),Shader.PropertyToID(globalTextureName))
+}
+pub fn ComputeShader.SetConstantBuffer__Int32_GraphicsBuffer(c:ComputeShader,nameID:i32,buffer:GraphicsBuffer,offset:i32,size:i32) {
+    assert buffer.IsValid() && offset>=0 && size>0
+    c.kernel().edit { s =>
+        for i:u64 in 0..s.constants.len() {
+            if s.names[s.slots.len()+i]!=nameID { continue }
+            let next=RenderConstant { buffer,offset:offset.to_u32(),size:size.to_u32() }
+            let old=s.constants[i]
+            if old.buffer.id!=buffer.id || old.offset!=next.offset || old.size!=next.size {
+                if s.group.id!=0 { s.group.destroy(); s.group=three.gpu.BindGroup {} }
+                s.constants[i]=next
+            }
+        }
+    }
+}
+pub fn ComputeShader.SetConstantBuffer(c:ComputeShader,name:str,buffer:ComputeBuffer,offset:i32,size:i32) {
+    c.SetConstantBuffer__Int32_GraphicsBuffer(Shader.PropertyToID(name),buffer.buffer,offset,size)
+}
+pub fn ComputeShader.SetConstantBuffer__Int32_ComputeBuffer(c:ComputeShader,nameID:i32,buffer:ComputeBuffer,offset:i32,size:i32) {
+    c.SetConstantBuffer__Int32_GraphicsBuffer(nameID,buffer.buffer,offset,size)
+}
+pub fn ComputeShader.SetConstantBuffer__String_GraphicsBuffer(c:ComputeShader,name:str,buffer:GraphicsBuffer,offset:i32,size:i32) {
+    c.SetConstantBuffer__Int32_GraphicsBuffer(Shader.PropertyToID(name),buffer,offset,size)
+}
+// A keyword that the module does not declare changes nothing.
+fn renderKeyword(c:ComputeShader,name:str,value:bool) {
+    c.kernel().edit { s =>
+        for i:u64 in 0..s.keywords.len() {
+            if s.keywords[i]!=name { continue }
+            let bit=1u32<<i.to_u32()
+            let mask=if value { s.mask|bit } else { s.mask&(0xffffffffu32^bit) }
+            if mask==s.mask { return }
+            s.mask=mask
+            for v in s.pipelines { if v.mask==mask { s.pipeline=v.pipeline; return } }
+            s.pipeline=renderVariant(s.source,s.keywords.view_of(),mask,s.layout)
+            s.pipelines.push(RenderVariant { mask,pipeline:s.pipeline })
+            return
+        }
+    }
+}
+fn renderKeywordOn(c:ComputeShader,name:str) -> bool {
+    c.kernel().edit { s =>
+        for i:u64 in 0..s.keywords.len() { if s.keywords[i]==name { return s.mask&(1u32<<i.to_u32())!=0 } }
+        false
+    }
+}
+pub fn ComputeShader.EnableKeyword(c:ComputeShader,keyword:str) { renderKeyword(c,keyword,true) }
+pub fn ComputeShader.DisableKeyword(c:ComputeShader,keyword:str) { renderKeyword(c,keyword,false) }
+pub fn ComputeShader.IsKeywordEnabled(c:ComputeShader,keyword:str) -> bool { renderKeywordOn(c,keyword) }
+pub fn ComputeShader.EnableKeyword__LocalKeyword(c:ComputeShader,keyword:Rendering.LocalKeyword) { renderKeyword(c,keyword.name(),true) }
+pub fn ComputeShader.DisableKeyword__LocalKeyword(c:ComputeShader,keyword:Rendering.LocalKeyword) { renderKeyword(c,keyword.name(),false) }
+pub fn ComputeShader.IsKeywordEnabled__LocalKeyword(c:ComputeShader,keyword:Rendering.LocalKeyword) -> bool { renderKeywordOn(c,keyword.name()) }
+pub fn ComputeShader.SetKeyword(c:ComputeShader,keyword:Rendering.LocalKeyword,value:bool) { renderKeyword(c,keyword.name(),value) }
+pub fn ComputeShader.keywordSpace(c:ComputeShader) -> Rendering.LocalKeywordSpace { Rendering.LocalKeywordSpace { compute:c.id } }
+// The enabled keywords, in the order of their declaration.
+pub fn ComputeShader.shaderKeywords(c:ComputeShader) -> Vec<str> {
+    c.kernel().edit { s =>
+        let list:Vec<str> = []
+        for i:u64 in 0..s.keywords.len() { if s.mask&(1u32<<i.to_u32())!=0 { list.push(s.keywords[i].clone()) } }
+        list
+    }
+}
+pub fn ComputeShader.setShaderKeywords(c:ComputeShader,value:[str]) {
+    let words=c.kernel().edit { s => s.keywords.clone() }
+    for word in words { renderKeyword(c,word,false) }
+    for word in value { renderKeyword(c,word,true) }
+}
+pub fn ComputeShader.enabledKeywords(c:ComputeShader) -> Vec<Rendering.LocalKeyword> {
+    let list:Vec<Rendering.LocalKeyword> = []
+    let words=c.shaderKeywords()
+    let space=c.keywordSpace()
+    for word in words { list.push(space.FindKeyword(word)) }
+    list
+}
+pub fn ComputeShader.setEnabledKeywords(c:ComputeShader,value:[Rendering.LocalKeyword]) {
+    let words:Vec<str> = []
+    for keyword in value { words.push(keyword.name()) }
+    c.setShaderKeywords(words.view_of())
+}
 pub fn ComputeShader.Dispatch(c:ComputeShader,kernelIndex:i32,threadGroupsX:i32,threadGroupsY:i32,threadGroupsZ:i32) {
     assert threadGroupsX>=0 && threadGroupsY>=0 && threadGroupsZ>=0
     c.begin(kernelIndex)
     three.gpu.dispatchWorkgroups(threadGroupsX.to_u32(),threadGroupsY.to_u32(),threadGroupsZ.to_u32())
-    three.gpu.endPass()
+    c.end()
 }
 pub fn ComputeShader.DispatchIndirect(c:ComputeShader,kernelIndex:i32,argsBuffer:GraphicsBuffer,argsOffset:u32=0) {
     assert argsOffset%4==0 && argsOffset.to_u64()+12<=argsBuffer.count().to_u64()*argsBuffer.stride().to_u64()
     let gpu=argsBuffer.device()
     c.begin(kernelIndex)
     three.gpu.dispatchWorkgroupsIndirect(gpu,argsOffset)
-    three.gpu.endPass()
+    c.end()
 }
 pub fn ComputeShader.DispatchIndirect__Int32_ComputeBuffer_UInt32(c:ComputeShader,kernelIndex:i32,argsBuffer:ComputeBuffer,argsOffset:u32=0) {
     c.DispatchIndirect(kernelIndex,argsBuffer.buffer,argsOffset)

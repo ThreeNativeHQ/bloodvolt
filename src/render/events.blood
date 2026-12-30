@@ -3,6 +3,11 @@ namespace UnityEngine
 @derive(Copy) struct RenderEvent { evt:i32,buffer:Rendering.CommandBuffer }
 struct RenderEvents { items:Vec<RenderEvent> = [] }
 fn renderEvents(ptr:u64) -> std.web.Ref<RenderEvents> { std.web.Ref.from_id<RenderEvents>(ptr) }
+// One queue runs everything, in the order of the calls.
+pub fn Camera.AddCommandBufferAsync(c:Camera,evt:i32,buffer:Rendering.CommandBuffer,queueType:i32) {
+    let _=queueType
+    c.AddCommandBuffer(evt,buffer)
+}
 pub fn Camera.AddCommandBuffer(c:Camera,evt:i32,buffer:Rendering.CommandBuffer) {
     let settings=c.settings()
     if settings.events==0 {

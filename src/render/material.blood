@@ -11,9 +11,10 @@ pub fn Shader.Find(name:str) -> Shader {
     else if name=="Sprites/Default" { Shader { id:4 } }
     else if name=="Unlit/Texture" { Shader { id:5 } }
     else if name=="Unlit/Transparent" { Shader { id:6 } }
+    else if name=="Hidden/Internal-Colored" { Shader { id:7 } }
     else { Shader {} }
 }
-const SHADER_NAMES:[str;7]=["","Unlit/Color","Standard","Legacy Shaders/Diffuse","Sprites/Default","Unlit/Texture","Unlit/Transparent"]
+const SHADER_NAMES:[str;8]=["","Unlit/Color","Standard","Legacy Shaders/Diffuse","Sprites/Default","Unlit/Texture","Unlit/Transparent","Hidden/Internal-Colored"]
 pub fn Shader.name(s:Shader) -> str { SHADER_NAMES[s.id].clone() }
 // A material has the name of its shader until something gives it another one.
 pub fn Material.name(m:Material) -> str {
@@ -31,6 +32,19 @@ pub fn Material.new(shader:Shader) -> Material {
         node.setTransparent(true)
         node.setDepthWrite(false)
         if shader.id==4 { node.setSide(three.DoubleSide); node.setVertexColors(true) }
+    }
+    if shader.id==7 {
+        // The defaults of the public properties: SrcAlpha, OneMinusSrcAlpha, ZWrite, LEqual and no culling.
+        r.queue=3000
+        node.setVertexColors(true)
+        node.setTransparent(true)
+        node.setBlending(three.CustomBlending)
+        node.setBlendSrc(three.SrcAlphaFactor)
+        node.setBlendDst(three.OneMinusSrcAlphaFactor)
+        // The screen of Unity has no alpha. Keep the canvas opaque.
+        node.setBlendSrcAlpha(.Some(three.OneFactor))
+        node.setBlendDstAlpha(.Some(three.OneMinusSrcAlphaFactor))
+        node.setSide(three.DoubleSide)
     }
     renderState().edit { s =>
         if shader.id==2 { node.setRoughness(0.5) }

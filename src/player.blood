@@ -74,12 +74,15 @@ fn renderCamera(mut player:Player,c:Camera,automatic:bool) {
     particleDraw(player.scene,c)
     graphicsCamera(c)
     let node=c.drawNode()
+    let style=if automatic { renderStyleNow() } else { c.settings().style }
+    renderStyle(style,true)
     // The callbacks see the target of this camera: a pipeline of the game draws into it too.
     if !bridgeBefore(c) { player.renderer.edit { renderer => renderer.render(player.scene,node) } }
     bridgeAfter(c)
+    renderStyle(style,false)
     player.renderer.edit { renderer => c.executeEvents(mut renderer,false) }
     if automatic { c.endRender() }
-    renderOverlay(mut player,c,node)
+    renderOverlay(c)
     if target is .Some(_) { player.renderer.edit { renderer => renderer.setRenderTarget(.None) } }
 }
 pub fn Player.resize(mut player: Player, width: f64, height: f64) {

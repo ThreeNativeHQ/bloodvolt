@@ -232,7 +232,7 @@ pub fn RenderTexture.SupportsStencil(rt:RenderTexture) -> bool { textureSettings
 pub fn RenderTexture.active() -> RenderTexture { RenderTexture { id:textureState().edit { s => s.active } } }
 pub fn RenderTexture.setActive(value:RenderTexture) {
     if value.id!=0 { let _=value.Create() }
-    textureState().edit { s => s.active=value.id }
+    textureState().edit { s => s.active=value.id; s.activeFace=0; s.activeMip=0 }
 }
 
 fn textureSame(a:RenderTextureDescriptor,b:RenderTextureDescriptor) -> bool {

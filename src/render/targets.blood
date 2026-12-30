@@ -80,9 +80,16 @@ fn Camera.endRender(c:Camera) {
 pub fn Camera.Render(c:Camera) {
     let previous=Camera.current()
     assert previous.id!=c.id
+    // The queued draw keeps the culling and the wireframe state of this moment.
+    renderState().edit { s => s.manualCall=true }
     c.beginRender()
+    let style=renderStyleNow()
+    let settings=c.settings()
+    settings.style=style
+    std.web.store<RenderCamera>(c.data(),settings)
     renderState().edit { s => s.manual.push(c) }
     c.endRender()
+    renderState().edit { s => s.manualCall=false }
     Camera.SetupCurrent(previous)
 }
 pub fn Camera.onPreCull() -> Option<fn(Camera) -> ()> { renderCallbacks().edit { s => s.preCull } }

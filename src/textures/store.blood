@@ -44,6 +44,9 @@ struct TextureState {
     forceAll:bool=false
     legacyGamma:bool=false
     active:u64=0
+    // The cube face and mip level that Graphics.SetRenderTarget picked.
+    activeFace:u32=0
+    activeMip:u32=0
     sprites:Vec<SpriteRow> = []
     registered:bool=false
     spritesDirty:bool=false

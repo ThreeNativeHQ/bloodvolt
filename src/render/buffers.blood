@@ -53,6 +53,7 @@ pub fn GraphicsBufferHandle.op_Inequality(a:GraphicsBufferHandle,b:GraphicsBuffe
 @derive(Copy) pub struct ComputeBuffer { priv buffer:GraphicsBuffer=GraphicsBuffer {} }
 
 struct RenderBufferData {
+    name:str=""
     gpu:three.gpu.Buffer=three.gpu.Buffer {}
     dirty:bool=false
     target:i32
@@ -243,3 +244,8 @@ pub fn Graphics.CopyBuffer(source:GraphicsBuffer,dest:GraphicsBuffer) {
         three.gpu.copyBufferToBuffer(source.device(),0,dest.device(),0,(source.count()*source.stride()).to_u32())
     }
 }
+// A label for a debugger.
+pub fn GraphicsBuffer.name(b:GraphicsBuffer) -> str { b.storage().edit { s => s.name.clone() } }
+pub fn GraphicsBuffer.setName(b:GraphicsBuffer,value:str) { b.storage().edit { s => s.name=value.clone() } }
+pub fn ComputeBuffer.name(b:ComputeBuffer) -> str { b.buffer.name() }
+pub fn ComputeBuffer.setName(b:ComputeBuffer,value:str) { b.buffer.setName(value) }

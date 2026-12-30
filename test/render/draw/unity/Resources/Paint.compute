@@ -1,0 +1,15 @@
+#pragma kernel Paint
+#pragma multi_compile __ SWAP_ON
+Texture2D<float4> source;
+RWTexture2D<float4> result;
+cbuffer Tint { float4 tint; }
+float4 gain;
+StructuredBuffer<float4> extra;
+[numthreads(8,8,1)]
+void Paint(uint3 id : SV_DispatchThreadID) {
+    float4 c = source[id.xy / 4];
+#ifdef SWAP_ON
+    c = c.brga;
+#endif
+    result[id.xy] = c * tint * gain * extra[0];
+}

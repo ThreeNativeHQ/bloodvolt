@@ -1,31 +1,196 @@
 namespace UnityEngine
 
-pub fn QualitySettings.lodBias() -> f32 { renderState().edit { s => s.lodBias } }
-pub fn QualitySettings.setLodBias(value:f32) { renderState().edit { s => s.lodBias=value } }
-pub fn QualitySettings.maximumLODLevel() -> i32 { renderState().edit { s => s.maxLod } }
-pub fn QualitySettings.setMaximumLODLevel(value:i32) { renderState().edit { s => s.maxLod=value } }
+// The six quality profiles of a new Unity project, measured in test/render/quality. A setter changes the profile of the active level only.
+@derive(Copy) struct RenderQuality {
+    anisotropicFiltering:i32=2
+    antiAliasing:i32=2
+    asyncUploadBufferSize:i32=16
+    asyncUploadPersistentBuffer:bool=true
+    asyncUploadTimeSlice:i32=2
+    billboardsFaceCameraPosition:bool=true
+    disableSwapChainPreTransform:bool=false
+    enableLODCrossFade:bool=true
+    globalTextureMipmapLimit:i32=0
+    lodBias:f32=2.0
+    maxQueuedFrames:i32=2
+    maximumLODLevel:i32=0
+    meshLodThreshold:f32=1.0
+    particleRaycastBudget:i32=4096
+    pixelLightCount:i32=4
+    realtimeGICPUUsage:i32=100
+    realtimeReflectionProbes:bool=true
+    resolutionScalingFixedDPIFactor:f32=1.0
+    shadowCascades:i32=4
+    shadowDistance:f32=150.0
+    shadowNearPlaneOffset:f32=3.0
+    shadowProjection:i32=1
+    shadowResolution:i32=2
+    shadowmaskMode:i32=1
+    shadows:i32=2
+    skinWeights:SkinWeights=SkinWeights.Unlimited
+    softParticles:bool=true
+    softVegetation:bool=true
+    streamingMipmapsActive:bool=false
+    streamingMipmapsAddAllCameras:bool=true
+    streamingMipmapsMaxFileIORequests:i32=1024
+    streamingMipmapsMaxLevelReduction:i32=2
+    streamingMipmapsMemoryBudget:f32=512.0
+    streamingMipmapsRenderersPerFrame:i32=512
+    terrainBasemapDistance:f32=1000.0
+    terrainBillboardStart:f32=50.0
+    terrainDetailDensityScale:f32=1.0
+    terrainDetailDistance:f32=80.0
+    terrainFadeLength:f32=5.0
+    terrainMaxTrees:f32=50.0
+    terrainPixelError:f32=1.0
+    terrainQualityOverrides:i32=0
+    terrainTreeDistance:f32=5000.0
+    useLegacyDetailDistribution:bool=false
+    vSyncCount:i32=1
+    shadowCascade2Split:f32=0.333333343
+    shadowCascade4Split:Vector3=Vector3.new(0.0666666701,0.200000003,0.466666669)
+}
+fn renderProfile(level:i32) -> RenderQuality {
+    if level==0 { return RenderQuality { anisotropicFiltering:0,antiAliasing:0,billboardsFaceCameraPosition:false,globalTextureMipmapLimit:1,lodBias:0.300000012,particleRaycastBudget:4,pixelLightCount:0,realtimeGICPUUsage:25,realtimeReflectionProbes:false,shadowCascades:1,shadowDistance:15.0,shadowResolution:0,shadowmaskMode:0,shadows:0,skinWeights:SkinWeights.OneBone,softParticles:false,softVegetation:false,vSyncCount:0 } }
+    if level==1 { return RenderQuality { anisotropicFiltering:0,antiAliasing:0,billboardsFaceCameraPosition:false,lodBias:0.400000006,particleRaycastBudget:16,pixelLightCount:0,realtimeGICPUUsage:25,realtimeReflectionProbes:false,shadowCascades:1,shadowDistance:20.0,shadowResolution:0,shadowmaskMode:0,shadows:0,skinWeights:SkinWeights.TwoBones,softParticles:false,softVegetation:false,vSyncCount:0 } }
+    if level==2 { return RenderQuality { anisotropicFiltering:1,antiAliasing:0,billboardsFaceCameraPosition:false,lodBias:0.699999988,particleRaycastBudget:64,pixelLightCount:1,realtimeGICPUUsage:25,realtimeReflectionProbes:false,shadowCascades:1,shadowDistance:20.0,shadowResolution:0,shadowmaskMode:0,shadows:1,skinWeights:SkinWeights.TwoBones,softParticles:false,softVegetation:false } }
+    if level==3 { return RenderQuality { anisotropicFiltering:1,antiAliasing:0,lodBias:1.0,particleRaycastBudget:256,pixelLightCount:2,realtimeGICPUUsage:50,shadowCascades:2,shadowDistance:40.0,shadowResolution:1,skinWeights:SkinWeights.TwoBones,softParticles:false } }
+    if level==4 { return RenderQuality { lodBias:1.5,particleRaycastBudget:1024,pixelLightCount:3,realtimeGICPUUsage:50,shadowCascades:2,shadowDistance:70.0,skinWeights:SkinWeights.FourBones } }
+    RenderQuality {}
+}
+fn renderQuality() -> RenderQuality { renderState().edit { s => s.quality[s.qualityLevel.to_u64()] } }
+
+pub fn QualitySettings.anisotropicFiltering() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].anisotropicFiltering } }
+pub fn QualitySettings.setAnisotropicFiltering(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].anisotropicFiltering=value } }
+pub fn QualitySettings.antiAliasing() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].antiAliasing } }
+pub fn QualitySettings.asyncUploadBufferSize() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].asyncUploadBufferSize } }
+pub fn QualitySettings.setAsyncUploadBufferSize(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].asyncUploadBufferSize=value } }
+pub fn QualitySettings.asyncUploadPersistentBuffer() -> bool { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].asyncUploadPersistentBuffer } }
+pub fn QualitySettings.setAsyncUploadPersistentBuffer(value:bool) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].asyncUploadPersistentBuffer=value } }
+pub fn QualitySettings.asyncUploadTimeSlice() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].asyncUploadTimeSlice } }
+pub fn QualitySettings.setAsyncUploadTimeSlice(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].asyncUploadTimeSlice=value } }
+pub fn QualitySettings.billboardsFaceCameraPosition() -> bool { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].billboardsFaceCameraPosition } }
+pub fn QualitySettings.setBillboardsFaceCameraPosition(value:bool) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].billboardsFaceCameraPosition=value } }
+pub fn QualitySettings.disableSwapChainPreTransform() -> bool { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].disableSwapChainPreTransform } }
+pub fn QualitySettings.setDisableSwapChainPreTransform(value:bool) { renderState().edit { s => for i:u64 in 0..6 { s.quality[i].disableSwapChainPreTransform=value } } }
+pub fn QualitySettings.enableLODCrossFade() -> bool { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].enableLODCrossFade } }
+pub fn QualitySettings.setEnableLODCrossFade(value:bool) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].enableLODCrossFade=value } }
+pub fn QualitySettings.globalTextureMipmapLimit() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].globalTextureMipmapLimit } }
+pub fn QualitySettings.setGlobalTextureMipmapLimit(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].globalTextureMipmapLimit=std.num.max(value,0i32) } }
+pub fn QualitySettings.lodBias() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].lodBias } }
+pub fn QualitySettings.setLodBias(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].lodBias=Mathf.Max(value,0.01) } }
+pub fn QualitySettings.maxQueuedFrames() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].maxQueuedFrames } }
+pub fn QualitySettings.setMaxQueuedFrames(value:i32) { renderState().edit { s => for i:u64 in 0..6 { s.quality[i].maxQueuedFrames=value } } }
+pub fn QualitySettings.maximumLODLevel() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].maximumLODLevel } }
+pub fn QualitySettings.setMaximumLODLevel(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].maximumLODLevel=std.num.max(value,0i32) } }
+pub fn QualitySettings.meshLodThreshold() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].meshLodThreshold } }
+pub fn QualitySettings.setMeshLodThreshold(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].meshLodThreshold=value } }
+pub fn QualitySettings.particleRaycastBudget() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].particleRaycastBudget } }
+pub fn QualitySettings.setParticleRaycastBudget(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].particleRaycastBudget=value } }
+pub fn QualitySettings.pixelLightCount() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].pixelLightCount } }
+pub fn QualitySettings.setPixelLightCount(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].pixelLightCount=std.num.max(value,0i32) } }
+pub fn QualitySettings.realtimeGICPUUsage() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].realtimeGICPUUsage } }
+pub fn QualitySettings.setRealtimeGICPUUsage(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].realtimeGICPUUsage=value } }
+pub fn QualitySettings.realtimeReflectionProbes() -> bool { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].realtimeReflectionProbes } }
+pub fn QualitySettings.setRealtimeReflectionProbes(value:bool) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].realtimeReflectionProbes=value } }
+pub fn QualitySettings.resolutionScalingFixedDPIFactor() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].resolutionScalingFixedDPIFactor } }
+pub fn QualitySettings.setResolutionScalingFixedDPIFactor(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].resolutionScalingFixedDPIFactor=value } }
+pub fn QualitySettings.shadowCascades() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowCascades } }
+pub fn QualitySettings.shadowDistance() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowDistance } }
+pub fn QualitySettings.shadowNearPlaneOffset() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowNearPlaneOffset } }
+pub fn QualitySettings.setShadowNearPlaneOffset(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowNearPlaneOffset=value } }
+pub fn QualitySettings.shadowProjection() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowProjection } }
+pub fn QualitySettings.setShadowProjection(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowProjection=value } }
+pub fn QualitySettings.shadowResolution() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowResolution } }
+pub fn QualitySettings.shadowmaskMode() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowmaskMode } }
+pub fn QualitySettings.setShadowmaskMode(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowmaskMode=value } }
+pub fn QualitySettings.shadows() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadows } }
+pub fn QualitySettings.skinWeights() -> SkinWeights { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].skinWeights } }
+pub fn QualitySettings.setSkinWeights(value:SkinWeights) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].skinWeights=value } }
+pub fn QualitySettings.softParticles() -> bool { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].softParticles } }
+pub fn QualitySettings.setSoftParticles(value:bool) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].softParticles=value } }
+pub fn QualitySettings.softVegetation() -> bool { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].softVegetation } }
+pub fn QualitySettings.setSoftVegetation(value:bool) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].softVegetation=value } }
+pub fn QualitySettings.streamingMipmapsActive() -> bool { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsActive } }
+pub fn QualitySettings.setStreamingMipmapsActive(value:bool) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsActive=value } }
+pub fn QualitySettings.streamingMipmapsAddAllCameras() -> bool { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsAddAllCameras } }
+pub fn QualitySettings.setStreamingMipmapsAddAllCameras(value:bool) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsAddAllCameras=value } }
+pub fn QualitySettings.streamingMipmapsMaxFileIORequests() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsMaxFileIORequests } }
+pub fn QualitySettings.setStreamingMipmapsMaxFileIORequests(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsMaxFileIORequests=value } }
+pub fn QualitySettings.streamingMipmapsMaxLevelReduction() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsMaxLevelReduction } }
+pub fn QualitySettings.setStreamingMipmapsMaxLevelReduction(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsMaxLevelReduction=value } }
+pub fn QualitySettings.streamingMipmapsMemoryBudget() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsMemoryBudget } }
+pub fn QualitySettings.setStreamingMipmapsMemoryBudget(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsMemoryBudget=value } }
+pub fn QualitySettings.streamingMipmapsRenderersPerFrame() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsRenderersPerFrame } }
+pub fn QualitySettings.setStreamingMipmapsRenderersPerFrame(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].streamingMipmapsRenderersPerFrame=value } }
+pub fn QualitySettings.terrainBasemapDistance() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainBasemapDistance } }
+pub fn QualitySettings.setTerrainBasemapDistance(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainBasemapDistance=value } }
+pub fn QualitySettings.terrainBillboardStart() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainBillboardStart } }
+pub fn QualitySettings.setTerrainBillboardStart(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainBillboardStart=value } }
+pub fn QualitySettings.terrainDetailDensityScale() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainDetailDensityScale } }
+pub fn QualitySettings.setTerrainDetailDensityScale(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainDetailDensityScale=value } }
+pub fn QualitySettings.terrainDetailDistance() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainDetailDistance } }
+pub fn QualitySettings.setTerrainDetailDistance(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainDetailDistance=value } }
+pub fn QualitySettings.terrainFadeLength() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainFadeLength } }
+pub fn QualitySettings.setTerrainFadeLength(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainFadeLength=value } }
+pub fn QualitySettings.terrainMaxTrees() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainMaxTrees } }
+pub fn QualitySettings.setTerrainMaxTrees(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainMaxTrees=value } }
+pub fn QualitySettings.terrainPixelError() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainPixelError } }
+pub fn QualitySettings.setTerrainPixelError(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainPixelError=value } }
+pub fn QualitySettings.terrainQualityOverrides() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainQualityOverrides } }
+pub fn QualitySettings.setTerrainQualityOverrides(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainQualityOverrides=value } }
+pub fn QualitySettings.terrainTreeDistance() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainTreeDistance } }
+pub fn QualitySettings.setTerrainTreeDistance(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].terrainTreeDistance=value } }
+pub fn QualitySettings.useLegacyDetailDistribution() -> bool { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].useLegacyDetailDistribution } }
+pub fn QualitySettings.setUseLegacyDetailDistribution(value:bool) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].useLegacyDetailDistribution=value } }
+pub fn QualitySettings.vSyncCount() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].vSyncCount } }
+pub fn QualitySettings.setVSyncCount(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].vSyncCount=std.num.clamp(value,0i32,4i32) } }
+pub fn QualitySettings.shadowCascade2Split() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowCascade2Split } }
+pub fn QualitySettings.shadowCascade4Split() -> Vector3 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowCascade4Split } }
+
+// The screen uses the samples of the profile after the game picks a level or a count.
+pub fn QualitySettings.setAntiAliasing(value:i32) {
+    let samples:i32=if value<2 { 0 } else if value<4 { 2 } else if value<8 { 4 } else { 8 }
+    renderState().edit { s => s.quality[s.qualityLevel.to_u64()].antiAliasing=samples; s.screenSamples=samples }
+}
+// The light code reads the shadow settings of the active profile. A change makes it set its lights again.
+fn renderShadowQualityChanged() {
+    if stateRoot(7)!=0 { lightState().edit { s => s.dirty=true; s.rebuild=true } }
+}
+pub fn QualitySettings.setShadows(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadows=value }; renderShadowQualityChanged() }
+pub fn QualitySettings.setShadowResolution(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowResolution=value }; renderShadowQualityChanged() }
+pub fn QualitySettings.setShadowDistance(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowDistance=Mathf.Max(value,0.0) }; renderShadowQualityChanged() }
+pub fn QualitySettings.setShadowCascades(value:i32) {
+    let count:i32=if value<2 { 1 } else if value<4 { 2 } else { 4 }
+    renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowCascades=count }
+    renderShadowQualityChanged()
+}
+pub fn QualitySettings.setShadowCascade2Split(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowCascade2Split=value }; renderShadowQualityChanged() }
+pub fn QualitySettings.setShadowCascade4Split(value:Vector3) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowCascade4Split=value }; renderShadowQualityChanged() }
+
 pub fn QualitySettings.SetLODSettings(lodBias:f32,maximumLODLevel:i32,setDirty:bool=true) {
     let _=setDirty
     QualitySettings.setLodBias(lodBias)
     QualitySettings.setMaximumLODLevel(maximumLODLevel)
 }
-
-// The built-in pipeline's six default profiles. Custom project profiles are not imported.
 pub fn QualitySettings.names() -> Vec<str> { ["Very Low","Low","Medium","High","Very High","Ultra"] }
 pub fn QualitySettings.count() -> i32 { 6 }
 pub fn QualitySettings.GetQualityLevel() -> i32 { renderState().edit { s => s.qualityLevel } }
 pub fn QualitySettings.activeColorSpace() -> ColorSpace { ColorSpace.Linear }
 pub fn QualitySettings.desiredColorSpace() -> ColorSpace { ColorSpace.Linear }
 
+fn renderSetLevel(level:i32) {
+    renderState().edit { s => s.qualityLevel=level; s.screenSamples=s.quality[level.to_u64()].antiAliasing }
+    renderShadowQualityChanged()
+}
 pub fn QualitySettings.SetQualityLevel(index:i32,applyExpensiveChanges:bool=true) {
     let _=applyExpensiveChanges
     let level=std.num.clamp(index,0i32,QualitySettings.count()-1)
-    let biases=[0.3f32,0.4f32,0.7f32,1.0f32,1.5f32,2.0f32]
-    renderState().edit { s =>
-        s.qualityLevel=level
-        s.lodBias=biases[level.to_u64()]
-        s.maxLod=0
-    }
+    let old=QualitySettings.GetQualityLevel()
+    if level==old { return }
+    renderSetLevel(level)
+    let listeners=renderCallbacks().edit { s => s.quality.clone() }
+    for call in listeners { call(old,level) }
 }
 pub fn QualitySettings.IncreaseLevel(applyExpensiveChanges:bool=true) {
     QualitySettings.SetQualityLevel(QualitySettings.GetQualityLevel()+1,applyExpensiveChanges)
@@ -33,8 +198,27 @@ pub fn QualitySettings.IncreaseLevel(applyExpensiveChanges:bool=true) {
 pub fn QualitySettings.DecreaseLevel(applyExpensiveChanges:bool=true) {
     QualitySettings.SetQualityLevel(QualitySettings.GetQualityLevel()-1,applyExpensiveChanges)
 }
-
-pub fn QualitySettings.antiAliasing() -> i32 { renderState().edit { s => s.antiAliasing } }
-pub fn QualitySettings.setAntiAliasing(value:i32) {
-    renderState().edit { s => s.antiAliasing=value; s.screenSamples=value }
+pub fn QualitySettings.activeQualityLevelChanged(value:fn(i32,i32) -> ()) { renderCallbacks().edit { s => s.quality.push(value) } }
+// Only the settings window of the Editor renames a level, so a player never calls this listener.
+pub fn QualitySettings.activeQualityLevelRenamed(value:fn(str,str) -> ()) { let _=value }
+pub fn QualitySettings.ForEach(callback:fn() -> ()) {
+    let old=QualitySettings.GetQualityLevel()
+    for i:i32 in 0i32..QualitySettings.count() {
+        renderSetLevel(i)
+        callback()
+    }
+    renderSetLevel(old)
 }
+pub fn QualitySettings.ForEach__Action_Int32_String(callback:fn(i32,str) -> ()) {
+    let old=QualitySettings.GetQualityLevel()
+    let names=QualitySettings.names()
+    for i:i32 in 0i32..QualitySettings.count() {
+        renderSetLevel(i)
+        callback(i,names[i.to_u64()])
+    }
+    renderSetLevel(old)
+}
+// Every profile is part of every build.
+pub fn QualitySettings.GetActiveQualityLevelsForPlatform(buildTargetGroupName:str) -> Vec<i32> { let _=buildTargetGroupName; [0i32,1,2,3,4,5] }
+pub fn QualitySettings.GetActiveQualityLevelsForPlatformCount(buildTargetGroupName:str) -> i32 { let _=buildTargetGroupName; 6 }
+pub fn QualitySettings.IsPlatformIncluded(buildTargetGroupName:str,index:i32) -> bool { let _=buildTargetGroupName; index>=0 && index<6 }

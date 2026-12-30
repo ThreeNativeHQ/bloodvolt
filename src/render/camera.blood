@@ -65,6 +65,7 @@ namespace UnityEngine
     orthographic:bool=false
     targetTexture:RenderTexture=RenderTexture {}
     node:Option<three.Object3D> = .None
+    style:RenderStyle=RenderStyle {}
 }
 fn Camera.data(c:Camera) -> u64 { componentData(Component { id:c.id }) }
 fn Camera.settings(c:Camera) -> RenderCamera { std.web.load<RenderCamera>(c.data()) }

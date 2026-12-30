@@ -93,15 +93,3 @@ fn lightHarmonics(sh:Rendering.SphericalHarmonicsL2) -> tsl.Node {
 }
 
 pub struct QualitySettings {}
-pub fn QualitySettings.shadowDistance() -> f32 { lightState().edit { s => s.distance } }
-pub fn QualitySettings.setShadowDistance(value:f32) {
-    lightState().edit { s => s.distance=value; s.dirty=true; s.rebuild=true }
-}
-pub fn QualitySettings.shadowCascades() -> i32 { lightState().edit { s => s.cascades } }
-pub fn QualitySettings.setShadowCascades(value:i32) {
-    if value==0 || value==2 || value==4 { lightState().edit { s => s.cascades=value; s.dirty=true } }
-}
-pub fn QualitySettings.shadowCascade2Split() -> f32 { lightState().edit { s => s.split2 } }
-pub fn QualitySettings.setShadowCascade2Split(value:f32) { lightState().edit { s => s.split2=value; s.dirty=true } }
-pub fn QualitySettings.shadowCascade4Split() -> Vector3 { lightState().edit { s => s.split4 } }
-pub fn QualitySettings.setShadowCascade4Split(value:Vector3) { lightState().edit { s => s.split4=value; s.dirty=true } }

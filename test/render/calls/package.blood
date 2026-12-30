@@ -1,0 +1,8 @@
+Package {
+    name: "callcase"
+    src: "."
+    entry: "callcase.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["quality","ranges","submits","misc"] }
+}

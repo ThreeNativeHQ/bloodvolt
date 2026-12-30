@@ -1,0 +1,314 @@
+// The scenes of test/render/draw/unity/Immediate.cs, from scene 59.
+namespace scenes
+fn drawColored() -> UnityEngine.Material {
+    let m=Material.new(Shader.Find("Hidden/Internal-Colored"))
+    m.SetInt("_SrcBlend",UnityEngine.Rendering.BlendMode.SrcAlpha)
+    m.SetInt("_DstBlend",UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha)
+    m.SetInt("_Cull",UnityEngine.Rendering.CullMode.Off)
+    m.SetInt("_ZWrite",0)
+    m
+}
+fn drawFlat(color:Color) -> UnityEngine.Material {
+    let m=Material.new(Shader.Find("Unlit/Color"))
+    m.color=color
+    m
+}
+fn drawQuad(x:f32,y:f32,w:f32,h:f32,z:f32=0.0f32) {
+    GL.Vertex3(x,y,z)
+    GL.Vertex3(x,y+h,z)
+    GL.Vertex3(x+w,y+h,z)
+    GL.Vertex3(x+w,y,z)
+}
+fn drawUvQuad(x:f32,y:f32,w:f32,h:f32,form:i32) {
+    let uv=[Vector2.new(0.0f32,0.0f32),Vector2.new(0.0f32,1.0f32),Vector2.new(1.0f32,1.0f32),Vector2.new(1.0f32,0.0f32)]
+    let p=[Vector3.new(x,y,0.0f32),Vector3.new(x,y+h,0.0f32),Vector3.new(x+w,y+h,0.0f32),Vector3.new(x+w,y,0.0f32)]
+    for i:u64 in 0..4 {
+        let t=Vector3.new(uv[i].x,uv[i].y,0.0f32)
+        if form==0 { GL.TexCoord2(uv[i].x,uv[i].y) }
+        else if form==1 { GL.TexCoord(t) }
+        else if form==2 { GL.TexCoord3(uv[i].x,uv[i].y,0.0f32) }
+        else if form==3 { GL.MultiTexCoord(0,t) }
+        else if form==4 { GL.MultiTexCoord2(0,uv[i].x,uv[i].y) }
+        else { GL.MultiTexCoord3(0,uv[i].x,uv[i].y,0.0f32) }
+        GL.Vertex(p[i])
+    }
+}
+fn drawFour() -> UnityEngine.Texture2D {
+    let t=UnityEngine.Texture2D.new(2,2,UnityEngine.TextureFormat.RGBA32,false)
+    t.filterMode=UnityEngine.FilterMode.Point
+    t.wrapMode=UnityEngine.TextureWrapMode.Clamp
+    t.SetPixels([Color.red,Color.green,Color.blue,Color.white])
+    t.Apply()
+    t
+}
+// The materials of the callbacks live on the camera object.
+pub struct DrawKit { component:Component,a:UnityEngine.Material=UnityEngine.Material {},b:UnityEngine.Material=UnityEngine.Material {},mesh:Mesh=Mesh.none() }
+fn drawKit() -> DrawKit { Camera.current.GetComponent<DrawKit>() }
+fn draw59(c:UnityEngine.Camera) {
+    let kit=drawKit()
+    GL.PushMatrix()
+    assert kit.a.SetPass(0)
+    GL.LoadOrtho()
+    GL.Begin(UnityEngine.GL.QUADS)
+    GL.Color(Color.red)
+    GL.Vertex3(0.05f32,0.05f32,0.0f32)
+    GL.Color(Color.green)
+    GL.Vertex3(0.05f32,0.45f32,0.0f32)
+    GL.Color(Color.blue)
+    GL.Vertex3(0.45f32,0.45f32,0.0f32)
+    GL.Color(Color.white)
+    GL.Vertex3(0.45f32,0.05f32,0.0f32)
+    GL.End()
+    GL.Begin(UnityEngine.GL.TRIANGLES)
+    GL.Color(Color.new(0.5f32,0.25f32,0.75f32))
+    GL.Vertex3(0.55f32,0.05f32,0.0f32)
+    GL.Vertex3(0.55f32,0.45f32,0.0f32)
+    GL.Vertex3(0.95f32,0.05f32,0.0f32)
+    GL.End()
+    GL.Flush()
+    GL.InvalidateState()
+    GL.RenderTargetBarrier()
+    assert kit.b.SetPass(0)
+    GL.Begin(UnityEngine.GL.QUADS)
+    GL.Color(Color.new(1.0f32,1.0f32,0.0f32,0.5f32))
+    drawQuad(0.2f32,0.2f32,0.6f32,0.15f32)
+    GL.End()
+    GL.Begin(UnityEngine.GL.LINES)
+    GL.Color(Color.white)
+    for i:i32 in 0i32..8 {
+        GL.Vertex3(0.05f32,0.55f32+i.to_f32()*0.05f32,0.0f32)
+        GL.Vertex3(0.45f32,0.55f32+i.to_f32()*0.04f32,0.0f32)
+    }
+    GL.End()
+    GL.Begin(UnityEngine.GL.LINE_STRIP)
+    GL.Color(Color.cyan)
+    for p in [Vector2.new(0.55f32,0.55f32),Vector2.new(0.6f32,0.9f32),Vector2.new(0.75f32,0.6f32),Vector2.new(0.9f32,0.95f32),Vector2.new(0.95f32,0.55f32)] { GL.Vertex3(p.x,p.y,0.0f32) }
+    GL.End()
+    GL.Begin(UnityEngine.GL.TRIANGLE_STRIP)
+    GL.Color(Color.magenta)
+    for p in [Vector2.new(0.6f32,0.5f32),Vector2.new(0.65f32,0.58f32),Vector2.new(0.75f32,0.5f32),Vector2.new(0.8f32,0.58f32)] { GL.Vertex3(p.x,p.y,0.0f32) }
+    GL.End()
+    GL.PopMatrix()
+}
+fn draw60(cam:UnityEngine.Camera) {
+    let kit=drawKit()
+    let w=cam.pixelWidth.to_f32()
+    let h=cam.pixelHeight.to_f32()
+    GL.PushMatrix()
+    GL.LoadPixelMatrix()
+    assert kit.a.SetPass(0)
+    for form:i32 in 0i32..6 {
+        GL.Begin(UnityEngine.GL.QUADS)
+        drawUvQuad(w*(0.03f32+0.16f32*form.to_f32()),h*0.55f32,w*0.13f32,h*0.3f32,form)
+        GL.End()
+    }
+    assert kit.b.SetPass(0)
+    GL.Begin(UnityEngine.GL.QUADS)
+    GL.Color(Color.new(0.5f32,1.0f32,1.0f32,1.0f32))
+    drawUvQuad(w*0.1f32,h*0.1f32,w*0.3f32,h*0.35f32,0)
+    GL.End()
+    GL.LoadPixelMatrix(0.0f32,640.0f32,360.0f32,0.0f32)
+    assert kit.b.SetPass(0)
+    GL.Begin(UnityEngine.GL.QUADS)
+    GL.Color(Color.white)
+    drawUvQuad(320.0f32,200.0f32,200.0f32,120.0f32,0)
+    GL.End()
+    GL.PopMatrix()
+}
+fn draw61(cam:UnityEngine.Camera) {
+    let kit=drawKit()
+    assert kit.a.SetPass(0)
+    GL.PushMatrix()
+    GL.MultMatrix(Matrix4x4.TRS(Vector3.new(-2.0f32,0.5f32,6.0f32),Quaternion.Euler(0.0f32,0.0f32,30.0f32),Vector3.one))
+    GL.Begin(UnityEngine.GL.QUADS)
+    GL.Color(Color.red)
+    drawQuad(-0.5f32,-0.5f32,1.0f32,1.0f32)
+    GL.End()
+    GL.PopMatrix()
+    GL.PushMatrix()
+    GL.LoadIdentity()
+    GL.Begin(UnityEngine.GL.QUADS)
+    GL.Color(Color.green)
+    drawQuad(1.0f32,-1.0f32,1.0f32,1.0f32,-5.0f32)
+    GL.End()
+    GL.modelview=Matrix4x4.Translate(Vector3.new(0.0f32,1.5f32,0.0f32))
+    GL.Begin(UnityEngine.GL.QUADS)
+    GL.Color(Color.blue)
+    drawQuad(-0.5f32,-0.5f32,1.0f32,1.0f32,-6.0f32)
+    GL.End()
+    GL.LoadProjectionMatrix(Matrix4x4.Perspective(90.0f32,16.0f32/9.0f32,0.1f32,50.0f32))
+    GL.Begin(UnityEngine.GL.TRIANGLES)
+    GL.Color(Color.yellow)
+    GL.Vertex3(-4.0f32,-4.0f32,-5.0f32)
+    GL.Vertex3(-4.0f32,-2.0f32,-5.0f32)
+    GL.Vertex3(-2.0f32,-4.0f32,-8.0f32)
+    GL.End()
+    GL.PopMatrix()
+}
+fn draw62(cam:UnityEngine.Camera) {
+    let kit=drawKit()
+    let w=cam.pixelWidth.to_f32()
+    let h=cam.pixelHeight.to_f32()
+    GL.Viewport(Rect.new(w*0.5f32,0.0f32,w*0.25f32,h*0.5f32))
+    GL.Clear(true,true,Color.new(0.2f32,0.4f32,0.6f32))
+    GL.PushMatrix()
+    assert kit.a.SetPass(0)
+    GL.LoadOrtho()
+    GL.Begin(UnityEngine.GL.QUADS)
+    drawQuad(0.25f32,0.25f32,0.5f32,0.5f32)
+    GL.End()
+    GL.PopMatrix()
+}
+fn draw64Pre(cam:UnityEngine.Camera) { GL.invertCulling=true }
+fn draw64(cam:UnityEngine.Camera) {
+    let kit=drawKit()
+    GL.invertCulling=true
+    GL.PushMatrix()
+    assert kit.a.SetPass(0)
+    GL.LoadOrtho()
+    GL.Begin(UnityEngine.GL.QUADS)
+    drawQuad(0.05f32,0.05f32,0.2f32,0.2f32)
+    GL.End()
+    GL.Begin(UnityEngine.GL.QUADS)
+    GL.Vertex3(0.7f32,0.05f32,0.0f32)
+    GL.Vertex3(0.9f32,0.05f32,0.0f32)
+    GL.Vertex3(0.9f32,0.25f32,0.0f32)
+    GL.Vertex3(0.7f32,0.25f32,0.0f32)
+    GL.End()
+    GL.PopMatrix()
+    GL.invertCulling=false
+}
+fn draw65Pre(cam:UnityEngine.Camera) { GL.wireframe=true }
+fn draw65(cam:UnityEngine.Camera) {
+    let kit=drawKit()
+    GL.wireframe=false
+    GL.PushMatrix()
+    assert kit.a.SetPass(0)
+    GL.LoadOrtho()
+    GL.Begin(UnityEngine.GL.QUADS)
+    drawQuad(0.05f32,0.05f32,0.2f32,0.2f32)
+    GL.End()
+    GL.PopMatrix()
+}
+fn draw66(cam:UnityEngine.Camera) {
+    let kit=drawKit()
+    let mesh=kit.mesh
+    assert kit.a.SetPass(0)
+    Graphics.DrawMeshNow(mesh,Vector3.new(-2.0f32,0.0f32,6.0f32),Quaternion.Euler(20.0f32,30.0f32,0.0f32))
+    Graphics.DrawMeshNow(mesh,Vector3.new(0.0f32,0.0f32,6.0f32),Quaternion.Euler(0.0f32,45.0f32,20.0f32),0)
+    assert kit.b.SetPass(0)
+    Graphics.DrawMeshNow(mesh,Matrix4x4.TRS(Vector3.new(2.0f32,0.0f32,6.0f32),Quaternion.identity,Vector3.new(1.0f32,2.0f32,1.0f32)))
+    Graphics.DrawMeshNow(mesh,Matrix4x4.TRS(Vector3.new(2.0f32,2.0f32,6.0f32),Quaternion.Euler(45.0f32,0.0f32,0.0f32),Vector3.one),0)
+    GL.PushMatrix()
+    GL.LoadPixelMatrix(0.0f32,640.0f32,0.0f32,360.0f32)
+    Graphics.DrawMeshNow(mesh,Matrix4x4.TRS(Vector3.new(60.0f32,60.0f32,0.0f32),Quaternion.identity,Vector3.new(40.0f32,40.0f32,0.5f32)))
+    GL.PopMatrix()
+}
+fn draw67(cam:UnityEngine.Camera) {
+    let kit=drawKit()
+    GL.PushMatrix()
+    GL.LoadOrtho()
+    kit.a.color=Color.red
+    assert kit.a.SetPass(0)
+    GL.Begin(UnityEngine.GL.QUADS)
+    drawQuad(0.05f32,0.05f32,0.3f32,0.3f32)
+    GL.End()
+    kit.a.color=Color.blue
+    assert kit.a.SetPass(0)
+    GL.Begin(UnityEngine.GL.QUADS)
+    drawQuad(0.65f32,0.05f32,0.3f32,0.3f32)
+    GL.End()
+    GL.PopMatrix()
+    GL.Clear(true,false,Color.white)
+    kit.a.color=Color.green
+    assert kit.a.SetPass(0)
+    GL.Begin(UnityEngine.GL.QUADS)
+    drawQuad(-0.3f32,-0.3f32,0.6f32,0.6f32,8.0f32)
+    GL.End()
+}
+fn drawCube(position:Vector3,rotation:Quaternion,material:UnityEngine.Material) {
+    let cube=GameObject.CreatePrimitive(PrimitiveType.Cube)
+    cube.transform.position=position
+    cube.transform.rotation=rotation
+    cube.GetComponent<MeshRenderer>().sharedMaterial=material
+}
+fn drawScene(c:UnityEngine.Camera,scene:u64) {
+    c.clearFlags=CameraClearFlags.SolidColor
+    c.backgroundColor=Color.black
+    c.orthographic=scene==59 || scene==60 || scene==62 || scene==63
+    c.orthographicSize=1.0f32
+    let kit=c.gameObject.AddComponent<DrawKit>()
+    let turned=Quaternion.Euler(20.0f32,30.0f32,0.0f32)
+    if scene>=72 && scene<=74 { drawSubmits(c,scene); return }
+    if scene==76 { drawCameras(c); return }
+    if scene==999 { drawForms(c); return }
+    if scene>=68 {
+        let work=c.gameObject.AddComponent<DrawTargets>()
+        work.scene=scene
+        c.orthographic=true
+        return
+    }
+    if scene==59 {
+        kit.a=Material.new(Shader.Find("Hidden/Internal-Colored"))
+        kit.b=drawColored()
+        UnityEngine.Camera.setOnPostRender(.Some(draw59))
+    } else if scene==60 {
+        kit.a=Material.new(Shader.Find("Unlit/Texture"))
+        kit.a.mainTexture=drawFour()
+        kit.b=Material.new(Shader.Find("Sprites/Default"))
+        kit.b.mainTexture=drawFour()
+        UnityEngine.Camera.setOnPostRender(.Some(draw60))
+    } else if scene==61 {
+        drawCube(Vector3.new(0.0f32,0.0f32,5.0f32),turned,drawFlat(Color.gray))
+        kit.a=drawColored()
+        UnityEngine.Camera.setOnPostRender(.Some(draw61))
+    } else if scene==62 {
+        kit.a=drawFlat(Color.red)
+        UnityEngine.Camera.setOnPostRender(.Some(draw62))
+    } else if scene==63 {
+        let rt=UnityEngine.RenderTexture.new(64,64,16)
+        rt.filterMode=UnityEngine.FilterMode.Point
+        Graphics.SetRenderTarget(rt)
+        GL.Clear(true,true,Color.new(0.5f32,0.5f32,0.5f32),1.0f32)
+        GL.PushMatrix()
+        let flat=drawFlat(Color.green)
+        assert flat.SetPass(0)
+        GL.LoadOrtho()
+        GL.Begin(UnityEngine.GL.TRIANGLES)
+        GL.Vertex3(0.1f32,0.1f32,0.0f32)
+        GL.Vertex3(0.1f32,0.9f32,0.0f32)
+        GL.Vertex3(0.6f32,0.1f32,0.0f32)
+        GL.End()
+        GL.PopMatrix()
+        Graphics.SetRenderTarget(UnityEngine.RenderTexture {})
+        let screen=GameObject.CreatePrimitive(PrimitiveType.Quad)
+        screen.transform.position=Vector3.new(0.0f32,0.0f32,3.0f32)
+        screen.transform.localScale=Vector3.new(2.0f32,2.0f32,1.0f32)
+        let m=Material.new(Shader.Find("Unlit/Texture"))
+        m.mainTexture=rt
+        screen.GetComponent<MeshRenderer>().sharedMaterial=m
+    } else if scene==64 {
+        let textured=Material.new(Shader.Find("Unlit/Texture"))
+        textured.mainTexture=drawFour()
+        drawCube(Vector3.new(0.0f32,0.0f32,4.0f32),turned,textured)
+        kit.a=drawFlat(Color.green)
+        UnityEngine.Camera.setOnPreRender(.Some(draw64Pre))
+        UnityEngine.Camera.setOnPostRender(.Some(draw64))
+    } else if scene==65 {
+        drawCube(Vector3.new(0.0f32,0.0f32,3.0f32),turned,drawFlat(Color.white))
+        kit.a=drawFlat(Color.red)
+        UnityEngine.Camera.setOnPreRender(.Some(draw65Pre))
+        UnityEngine.Camera.setOnPostRender(.Some(draw65))
+    } else if scene==66 {
+        let carrier=GameObject.CreatePrimitive(PrimitiveType.Cube)
+        kit.mesh=carrier.GetComponent<MeshFilter>().sharedMesh
+        carrier.SetActive(false)
+        kit.a=drawFlat(Color.red)
+        kit.b=drawFlat(Color.green)
+        UnityEngine.Camera.setOnPostRender(.Some(draw66))
+    } else {
+        drawCube(Vector3.new(0.0f32,0.0f32,3.0f32),Quaternion.identity,drawFlat(Color.gray))
+        kit.a=drawFlat(Color.red)
+        UnityEngine.Camera.setOnPostRender(.Some(draw67))
+    }
+}

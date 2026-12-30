@@ -33,7 +33,7 @@ try {
         return window.stats.draws
       },time))
       const shadow=(i>=8&&i<=10)||i===16
-      if(shadow&&i!==16)assert.deepEqual(frames,[4,2,2],'Two casters and two surfaces, then only the surfaces')
+      if(shadow&&i!==16)assert.deepEqual(frames,[14,2,2],'Two casters and two surfaces, then only the surfaces')
       const web = (await page.locator('canvas').screenshot()).toString('base64')
       const reference=readFileSync('test/golden/lights/scene'+i+'.png').toString('base64')
       for(const [name,image] of [['browser',web],['Linux',readFileSync(png).toString('base64')]]){

@@ -1,0 +1,169 @@
+namespace callcase
+fn skin(v:UnityEngine.SkinWeights) -> i32 {
+    match v { .None => 0, .OneBone => 1, .TwoBones => 2, .FourBones => 4, .Unlimited => 255 }
+}
+fn row() -> str {
+    list([
+        n(QualitySettings.anisotropicFiltering()),
+        n(QualitySettings.antiAliasing()),
+        n(QualitySettings.asyncUploadBufferSize()),
+        b(QualitySettings.asyncUploadPersistentBuffer()),
+        n(QualitySettings.asyncUploadTimeSlice()),
+        b(QualitySettings.billboardsFaceCameraPosition()),
+        b(QualitySettings.disableSwapChainPreTransform()),
+        b(QualitySettings.enableLODCrossFade()),
+        n(QualitySettings.globalTextureMipmapLimit()),
+        f(QualitySettings.lodBias()),
+        n(QualitySettings.maxQueuedFrames()),
+        n(QualitySettings.maximumLODLevel()),
+        f(QualitySettings.meshLodThreshold()),
+        n(QualitySettings.particleRaycastBudget()),
+        n(QualitySettings.pixelLightCount()),
+        n(QualitySettings.realtimeGICPUUsage()),
+        b(QualitySettings.realtimeReflectionProbes()),
+        f(QualitySettings.resolutionScalingFixedDPIFactor()),
+        n(QualitySettings.shadowCascades()),
+        f(QualitySettings.shadowDistance()),
+        f(QualitySettings.shadowNearPlaneOffset()),
+        n(QualitySettings.shadowProjection()),
+        n(QualitySettings.shadowResolution()),
+        n(QualitySettings.shadowmaskMode()),
+        n(QualitySettings.shadows()),
+        n(skin(QualitySettings.skinWeights())),
+        b(QualitySettings.softParticles()),
+        b(QualitySettings.softVegetation()),
+        b(QualitySettings.streamingMipmapsActive()),
+        b(QualitySettings.streamingMipmapsAddAllCameras()),
+        n(QualitySettings.streamingMipmapsMaxFileIORequests()),
+        n(QualitySettings.streamingMipmapsMaxLevelReduction()),
+        f(QualitySettings.streamingMipmapsMemoryBudget()),
+        n(QualitySettings.streamingMipmapsRenderersPerFrame()),
+        f(QualitySettings.terrainBasemapDistance()),
+        f(QualitySettings.terrainBillboardStart()),
+        f(QualitySettings.terrainDetailDensityScale()),
+        f(QualitySettings.terrainDetailDistance()),
+        f(QualitySettings.terrainFadeLength()),
+        f(QualitySettings.terrainMaxTrees()),
+        f(QualitySettings.terrainPixelError()),
+        n(QualitySettings.terrainQualityOverrides()),
+        f(QualitySettings.terrainTreeDistance()),
+        b(QualitySettings.useLegacyDetailDistribution()),
+        n(QualitySettings.vSyncCount()),
+        f(QualitySettings.shadowCascade2Split()),
+        v3(QualitySettings.shadowCascade4Split())
+    ])
+}
+fn change() {
+    QualitySettings.setAnisotropicFiltering(2)
+    QualitySettings.setAntiAliasing(4)
+    QualitySettings.setAsyncUploadBufferSize(7)
+    QualitySettings.setAsyncUploadPersistentBuffer(false)
+    QualitySettings.setAsyncUploadTimeSlice(3)
+    QualitySettings.setBillboardsFaceCameraPosition(true)
+    QualitySettings.setDisableSwapChainPreTransform(true)
+    QualitySettings.setEnableLODCrossFade(false)
+    QualitySettings.setGlobalTextureMipmapLimit(2)
+    QualitySettings.setLodBias(1.25)
+    QualitySettings.setMaxQueuedFrames(3)
+    QualitySettings.setMaximumLODLevel(1)
+    QualitySettings.setMeshLodThreshold(2.5)
+    QualitySettings.setParticleRaycastBudget(17)
+    QualitySettings.setPixelLightCount(3)
+    QualitySettings.setRealtimeGICPUUsage(50)
+    QualitySettings.setRealtimeReflectionProbes(false)
+    QualitySettings.setResolutionScalingFixedDPIFactor(0.5)
+    QualitySettings.setShadowCascades(2)
+    QualitySettings.setShadowDistance(33.0)
+    QualitySettings.setShadowNearPlaneOffset(4.0)
+    QualitySettings.setShadowProjection(0)
+    QualitySettings.setShadowResolution(0)
+    QualitySettings.setShadowmaskMode(0)
+    QualitySettings.setShadows(1)
+    QualitySettings.setSkinWeights(SkinWeights.OneBone)
+    QualitySettings.setSoftParticles(true)
+    QualitySettings.setSoftVegetation(false)
+    QualitySettings.setStreamingMipmapsActive(true)
+    QualitySettings.setStreamingMipmapsAddAllCameras(false)
+    QualitySettings.setStreamingMipmapsMaxFileIORequests(12)
+    QualitySettings.setStreamingMipmapsMaxLevelReduction(3)
+    QualitySettings.setStreamingMipmapsMemoryBudget(99.0)
+    QualitySettings.setStreamingMipmapsRenderersPerFrame(44)
+    QualitySettings.setTerrainBasemapDistance(11.0)
+    QualitySettings.setTerrainBillboardStart(12.0)
+    QualitySettings.setTerrainDetailDensityScale(0.5)
+    QualitySettings.setTerrainDetailDistance(13.0)
+    QualitySettings.setTerrainFadeLength(14.0)
+    QualitySettings.setTerrainMaxTrees(15.0)
+    QualitySettings.setTerrainPixelError(16.0)
+    QualitySettings.setTerrainQualityOverrides(1)
+    QualitySettings.setTerrainTreeDistance(18.0)
+    QualitySettings.setUseLegacyDetailDistribution(false)
+    QualitySettings.setVSyncCount(0)
+    QualitySettings.setShadowCascade2Split(0.4)
+    QualitySettings.setShadowCascade4Split(Vector3.new(0.1,0.3,0.5))
+}
+struct QualityLog { changes:Vec<i32> = [], seen:Vec<str> = [], levels:Vec<i32> = [] }
+fn log() -> std.web.Ref<QualityLog> {
+    if UnityEngine.stateRoot(31)==0 { UnityEngine.setStateRoot(31,std.web.Ref.new(QualityLog {}).id()) }
+    std.web.Ref.from_id<QualityLog>(UnityEngine.stateRoot(31))
+}
+fn changed(old:i32,level:i32) { log().edit { x => x.changes.push(old); x.changes.push(level) } }
+fn visit() {
+    let name=QualitySettings.names()[QualitySettings.GetQualityLevel().to_u64()]
+    log().edit { x => x.seen.push(s(name)) }
+}
+fn visitIndex(index:i32,name:str) {
+    let now=QualitySettings.GetQualityLevel()
+    log().edit { x => x.levels.push(index); x.levels.push(now); x.seen.push(s(name)) }
+}
+@export("quality") pub fn quality() -> u64 {
+    let text=""
+    let start=QualitySettings.GetQualityLevel()
+    put(mut text,"start",n(start))
+    for i:i32 in 0i32..6 { QualitySettings.SetQualityLevel(i); put(mut text,"level$i",row()) }
+    QualitySettings.SetQualityLevel(4)
+    QualitySettings.activeQualityLevelChanged(changed)
+    change()
+    put(mut text,"set",row())
+    QualitySettings.SetQualityLevel(1)
+    put(mut text,"other",row())
+    QualitySettings.SetQualityLevel(4)
+    put(mut text,"back",row())
+    QualitySettings.SetQualityLevel(4)
+    QualitySettings.IncreaseLevel()
+    QualitySettings.DecreaseLevel()
+    QualitySettings.SetQualityLevel(99)
+    QualitySettings.SetQualityLevel(-3)
+    QualitySettings.SetQualityLevel(start)
+    put(mut text,"changes",numbers(log().edit { x => x.changes.clone() }.view_of()))
+    QualitySettings.SetQualityLevel(2)
+    QualitySettings.ForEach(visit)
+    let first=log().edit { x => x.seen.clone() }
+    put(mut text,"forEach",list(first.view_of()))
+    UnityEngine.QualitySettings.ForEach__Action_Int32_String(visitIndex)
+    put(mut text,"forEachIndex",numbers(log().edit { x => x.levels.clone() }.view_of()))
+    put(mut text,"after",n(QualitySettings.GetQualityLevel()))
+    QualitySettings.SetQualityLevel(start)
+    put(mut text,"platformStandalone",numbers(QualitySettings.GetActiveQualityLevelsForPlatform("Standalone").view_of()))
+    put(mut text,"platformWeb",numbers(QualitySettings.GetActiveQualityLevelsForPlatform("WebGL").view_of()))
+    put(mut text,"platformCounts",list([n(QualitySettings.GetActiveQualityLevelsForPlatformCount("Standalone")),n(QualitySettings.GetActiveQualityLevelsForPlatformCount("WebGL")),b(QualitySettings.IsPlatformIncluded("Standalone",0)),b(QualitySettings.IsPlatformIncluded("WebGL",5))]))
+    bytes(mut text)
+}
+@export("ranges") pub fn ranges() -> u64 {
+    let text=""
+    QualitySettings.SetQualityLevel(5)
+    let cascades:Vec<i32> = []
+    for v in [0i32,1,2,3,4,8,-1] { QualitySettings.setShadowCascades(v); cascades.push(QualitySettings.shadowCascades()) }
+    put(mut text,"cascades",numbers(cascades.view_of()))
+    QualitySettings.setShadowDistance(-5.0f32)
+    QualitySettings.setLodBias(-1.0f32)
+    QualitySettings.setPixelLightCount(-1)
+    QualitySettings.setVSyncCount(9)
+    QualitySettings.setMaximumLODLevel(-1)
+    QualitySettings.setGlobalTextureMipmapLimit(-2)
+    put(mut text,"negative",list([f(QualitySettings.shadowDistance()),f(QualitySettings.lodBias()),n(QualitySettings.pixelLightCount()),n(QualitySettings.vSyncCount()),n(QualitySettings.maximumLODLevel()),n(QualitySettings.globalTextureMipmapLimit())]))
+    let aa:Vec<i32> = []
+    for v in [0i32,1,2,3,4,8,16] { QualitySettings.setAntiAliasing(v); aa.push(QualitySettings.antiAliasing()) }
+    put(mut text,"antiAliasing",numbers(aa.view_of()))
+    bytes(mut text)
+}

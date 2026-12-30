@@ -1,0 +1,177 @@
+// The scenes of test/render/draw/unity/Targets.cs, from scene 68. The work runs in the first Update.
+namespace scenes
+fn drawTarget() -> UnityEngine.RenderTexture {
+    let t=UnityEngine.RenderTexture.new(64,64,16)
+    t.filterMode=UnityEngine.FilterMode.Point
+    t
+}
+// Eight places in two rows.
+fn drawShow(place:i32,texture:UnityEngine.Texture) {
+    let q=GameObject.CreatePrimitive(PrimitiveType.Quad)
+    q.transform.position=Vector3.new(-1.35f32+0.9f32*(place%4).to_f32(),0.45f32-0.9f32*(place/4).to_f32(),3.0f32)
+    q.transform.localScale=Vector3.new(0.8f32,0.8f32,1.0f32)
+    let m=Material.new(Shader.Find("Unlit/Texture"))
+    m.mainTexture=texture
+    q.GetComponent<MeshRenderer>().sharedMaterial=m
+}
+fn drawImage(width:i32,height:i32) -> UnityEngine.Texture2D {
+    let t=UnityEngine.Texture2D.new(width,height,UnityEngine.TextureFormat.RGBA32,false)
+    t.filterMode=UnityEngine.FilterMode.Point
+    t.wrapMode=UnityEngine.TextureWrapMode.Clamp
+    t
+}
+// An 8 x 8 texture with a ring of white around a red, green and blue inside.
+fn drawRing() -> UnityEngine.Texture2D {
+    let t=drawImage(8,8)
+    for y:i32 in 0i32..8 {
+        for x:i32 in 0i32..8 {
+            let c=if x<2 || x>5 || y<2 || y>5 { Color.new(1.0f32,1.0f32,1.0f32,1.0f32) } else if x<4 { Color.red } else if y<4 { Color.green } else { Color.blue }
+            t.SetPixel(x,y,c)
+        }
+    }
+    t.Apply()
+    t
+}
+fn drawSets() {
+    let a=drawTarget()
+    Graphics.SetRenderTarget(a.colorBuffer,a.depthBuffer)
+    assert UnityEngine.RenderTexture.active==a
+    let color=Graphics.activeColorBuffer
+    let depth=Graphics.activeDepthBuffer
+    Graphics.SetRenderTarget(UnityEngine.RenderTexture {})
+    Graphics.SetRenderTarget(color,depth)
+    assert UnityEngine.RenderTexture.active==a
+    let cmd=UnityEngine.Rendering.CommandBuffer.new()
+    cmd.ClearRenderTarget(true,true,Color.new(0.2f32,0.4f32,0.6f32))
+    Graphics.ExecuteCommandBuffer(cmd)
+    drawShow(0,a)
+    let b=drawTarget()
+    Graphics.SetRenderTarget(UnityEngine.RenderTargetSetup.new(b.colorBuffer,b.depthBuffer))
+    assert UnityEngine.RenderTexture.active==b
+    GL.Clear(true,true,Color.new(0.6f32,0.4f32,0.2f32))
+    drawShow(1,b)
+    let d=drawTarget()
+    Graphics.SetRenderTarget([d.colorBuffer],d.depthBuffer)
+    assert UnityEngine.RenderTexture.active==d
+    cmd.Clear()
+    cmd.ClearRenderTarget(true,true,Color.new(0.7f32,0.2f32,0.7f32))
+    Graphics.ExecuteCommandBufferAsync(cmd,UnityEngine.Rendering.ComputeQueueType.Default)
+    drawShow(2,d)
+    let cube=UnityEngine.RenderTexture.new(64,64,16)
+    cube.dimension=UnityEngine.Rendering.TextureDimension.Cube
+    Graphics.SetRenderTarget(cube,0,UnityEngine.CubemapFace.PositiveZ)
+    GL.Clear(true,true,Color.new(0.1f32,0.8f32,0.3f32))
+    let face=drawTarget()
+    Graphics.CopyTexture(cube,UnityEngine.CubemapFace.PositiveZ,face,0)
+    drawShow(3,face)
+    Graphics.SetRenderTarget(UnityEngine.RenderTexture {})
+    let fence=Graphics.CreateAsyncGraphicsFence()
+    let other=Graphics.CreateGraphicsFence(UnityEngine.Rendering.GraphicsFenceType.AsyncQueueSynchronisation,UnityEngine.Rendering.SynchronisationStageFlags.PixelProcessing)
+    Graphics.WaitOnAsyncGraphicsFence(fence)
+    Graphics.WaitOnAsyncGraphicsFence(other,UnityEngine.Rendering.SynchronisationStage.PixelProcessing)
+    assert Graphics.activeColorGamut==UnityEngine.ColorGamut.sRGB && !Graphics.preserveFramebufferAlpha && Graphics.activeTier==UnityEngine.Rendering.GraphicsTier.Tier3
+    Graphics.activeTier=UnityEngine.Rendering.GraphicsTier.Tier1
+    assert Graphics.activeTier==UnityEngine.Rendering.GraphicsTier.Tier1
+}
+fn drawBlits() {
+    let src=drawFour()
+    let t0=drawTarget()
+    Graphics.Blit(src,t0)
+    drawShow(0,t0)
+    let t1=drawTarget()
+    Graphics.Blit(src,t1,Vector2.new(0.5f32,2.0f32),Vector2.new(0.5f32,-0.5f32))
+    drawShow(1,t1)
+    let opaque=Material.new(Shader.Find("Unlit/Texture"))
+    let t2=drawTarget()
+    Graphics.Blit(src,t2,opaque)
+    drawShow(2,t2)
+    assert opaque.mainTexture!=src && UnityEngine.RenderTexture.active==t2
+    let tinted=Material.new(Shader.Find("Sprites/Default"))
+    tinted.color=Color.new(0.5f32,1.0f32,0.5f32)
+    let t3=drawTarget()
+    Graphics.Blit(src,t3,tinted,0)
+    drawShow(3,t3)
+    let t4=drawTarget()
+    Graphics.SetRenderTarget(t4)
+    GL.Clear(true,true,Color.black)
+    Graphics.Blit(src,opaque)
+    drawShow(4,t4)
+    let t5=drawTarget()
+    Graphics.Blit(src,t5)
+    drawShow(5,t5)
+    let t6=drawTarget()
+    Graphics.Blit(drawRing(),t6,Vector2.new(1.0f32,1.0f32),Vector2.new(0.0f32,0.0f32))
+    drawShow(6,t6)
+    let t7=drawTarget()
+    Graphics.BlitMultiTap(drawRing(),t7,opaque,[Vector2.new(2.0f32,1.0f32),Vector2.new(-2.0f32,-1.0f32)])
+    drawShow(7,t7)
+    Graphics.SetRenderTarget(UnityEngine.RenderTexture {})
+}
+fn drawPictures() {
+    let canvas=UnityEngine.RenderTexture.new(512,256,16)
+    canvas.filterMode=UnityEngine.FilterMode.Point
+    let ring=drawRing()
+    let half=drawImage(1,1)
+    half.SetPixel(0,0,Color.new(1.0f32,1.0f32,1.0f32,0.5f32))
+    half.Apply()
+    Graphics.SetRenderTarget(canvas)
+    GL.Clear(true,true,Color.new(0.05f32,0.05f32,0.2f32))
+    GL.PushMatrix()
+    GL.LoadPixelMatrix(0.0f32,512.0f32,256.0f32,0.0f32)
+    Graphics.DrawTexture(Rect.new(8.0f32,8.0f32,112.0f32,112.0f32),ring)
+    Graphics.DrawTexture(Rect.new(136.0f32,8.0f32,112.0f32,112.0f32),ring,2,2,2,2)
+    Graphics.DrawTexture(Rect.new(264.0f32,8.0f32,112.0f32,112.0f32),ring,Rect.new(0.25f32,0.25f32,0.5f32,0.5f32),0,0,0,0)
+    Graphics.DrawTexture(Rect.new(392.0f32,8.0f32,112.0f32,112.0f32),ring,Rect.new(0.0f32,0.0f32,1.0f32,1.0f32),2,2,2,2,Color.new(0.5f32,0.25f32,0.5f32,0.5f32))
+    Graphics.DrawTexture(Rect.new(8.0f32,136.0f32,112.0f32,112.0f32),ring,Material.new(Shader.Find("Unlit/Texture")))
+    Graphics.DrawTexture(Rect.new(136.0f32,136.0f32,112.0f32,112.0f32),ring,8,8,8,8,Material.new(Shader.Find("Unlit/Texture")),0)
+    Graphics.DrawTexture(Rect.new(264.0f32,136.0f32,112.0f32,112.0f32),half)
+    GL.PopMatrix()
+    Graphics.SetRenderTarget(UnityEngine.RenderTexture {})
+    let wide=GameObject.CreatePrimitive(PrimitiveType.Quad)
+    wide.transform.position=Vector3.new(0.0f32,0.0f32,3.0f32)
+    wide.transform.localScale=Vector3.new(3.2f32,1.6f32,1.0f32)
+    let m=Material.new(Shader.Find("Unlit/Texture"))
+    m.mainTexture=canvas
+    wide.GetComponent<MeshRenderer>().sharedMaterial=m
+}
+fn drawCopies() {
+    let ring=drawRing()
+    let whole=drawImage(8,8)
+    Graphics.CopyTexture(ring,whole)
+    drawShow(0,whole)
+    let part=drawImage(8,8)
+    for y:i32 in 0i32..8 { for x:i32 in 0i32..8 { part.SetPixel(x,y,Color.gray) } }
+    part.Apply()
+    Graphics.CopyTexture(ring,0,0,3,2,4,5,part,0,0,1,2)
+    drawShow(1,part)
+    let same=drawImage(8,8)
+    Graphics.CopyTexture(ring,0,same,0)
+    drawShow(2,same)
+    let mip=drawImage(8,8)
+    Graphics.CopyTexture(ring,0,0,mip,0,0)
+    drawShow(3,mip)
+    let gpu0=drawTarget()
+    Graphics.Blit(drawFour(),gpu0)
+    let same8=UnityEngine.RenderTexture.new(8,8,0)
+    same8.filterMode=UnityEngine.FilterMode.Point
+    let bare=UnityEngine.RenderTexture.new(64,64,0)
+    bare.filterMode=UnityEngine.FilterMode.Point
+    let cpu=drawImage(8,8)
+    let cpu2=drawImage(8,8)
+    same8.Create()
+    bare.Create()
+    assert !Graphics.ConvertTexture(ring,same8) && !Graphics.ConvertTexture(ring,bare) && !Graphics.ConvertTexture(ring,0,same8,0)
+    assert Graphics.ConvertTexture(ring,cpu) && !Graphics.ConvertTexture(gpu0,same8) && Graphics.ConvertTexture(ring,0,cpu2,0)
+    drawShow(4,same8)
+    drawShow(5,bare)
+    let gpuCopy=drawTarget()
+    Graphics.CopyTexture(gpu0,gpuCopy)
+    drawShow(6,gpuCopy)
+    drawShow(7,cpu2)
+}
+pub struct DrawTargets { component:Component,scene:u64=0,done:bool=false }
+fn DrawTargets.Update(mut this:DrawTargets) {
+    if this.done { return }
+    this.done=true
+    if this.scene==68 { drawSets() } else if this.scene==69 { drawBlits() } else if this.scene==70 { drawPictures() } else if this.scene==71 { drawCopies() } else { drawImages() }
+}

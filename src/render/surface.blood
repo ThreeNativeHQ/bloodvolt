@@ -123,8 +123,21 @@ pub fn Material.GetFloat(m:Material,name:str) -> f32 {
     else if name=="_OcclusionStrength" { r.occlusionStrength }
     else { r.values.GetFloat(name) }
 }
+// The pass state of Hidden/Internal-Colored is in its properties, with the numbers of BlendMode, CompareFunction and CullMode.
+fn renderColoredState(m:Material,name:str,value:i32) {
+    let node=m.row().node
+    let factor:u32=match value { 0 => three.ZeroFactor, 1 => three.OneFactor, 2 => three.DstColorFactor, 3 => three.SrcColorFactor, 4 => three.OneMinusDstColorFactor, 5 => three.SrcAlphaFactor, 6 => three.OneMinusSrcColorFactor, 7 => three.DstAlphaFactor, 8 => three.OneMinusDstAlphaFactor, 9 => three.SrcAlphaSaturateFactor, _ => three.OneMinusSrcAlphaFactor }
+    if name=="_SrcBlend" { node.setBlendSrc(factor) }
+    else if name=="_DstBlend" { node.setBlendDst(factor) }
+    else if name=="_ZWrite" { node.setDepthWrite(value!=0) }
+    else if name=="_Cull" { node.setSide(if value==0 { three.DoubleSide } else if value==1 { three.BackSide } else { three.FrontSide }) }
+    else if name=="_ZTest" {
+        node.setDepthFunc(match value { 1 => three.NeverDepth, 2 => three.LessDepth, 3 => three.EqualDepth, 4 => three.LessEqualDepth, 5 => three.GreaterDepth, 6 => three.NotEqualDepth, 7 => three.GreaterEqualDepth, _ => three.AlwaysDepth })
+    }
+}
 pub fn Material.SetFloat(m:Material,name:str,value:f32) {
     let r=m.row()
+    if r.shader.id==7 { renderColoredState(m,name,value.to_i32()) }
     if name=="_Metallic" {
         r.metallic=value
         r.node.setMetalness(Mathf.GammaToLinearSpace(value).to_f64())
@@ -179,7 +192,7 @@ fn renderQueues() {
     }
 }
 pub fn Shader.isSupported(s:Shader) -> bool { s.id>=1 && s.id<=6 }
-pub fn Shader.renderQueue(s:Shader) -> i32 { if s.id==4 || s.id==6 { 3000 } else { 2000 } }
+pub fn Shader.renderQueue(s:Shader) -> i32 { if s.id==4 || s.id==6 || s.id==7 { 3000 } else { 2000 } }
 pub fn Material.mainTextureOffset(m:Material) -> Vector2 { m.row().mainOffset }
 pub fn Material.mainTextureScale(m:Material) -> Vector2 { m.row().mainScale }
 pub fn Material.setMainTextureOffset(m:Material,value:Vector2) { let r=m.row(); r.mainOffset=value; m.save(r) }

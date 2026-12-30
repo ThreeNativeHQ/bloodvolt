@@ -8,10 +8,6 @@ struct LightState {
     shadows:bool=false
     linear:bool=false
     temperature:bool=false
-    distance:f32=100.0
-    cascades:i32=0
-    split2:f32=0.33333334
-    split4:Vector3=Vector3.new(0.06666667,0.2,0.46666667)
     meshes:u64=0
     draws:Vec<LightDraw> = []
     attached:Vec<LightDraw> = []
