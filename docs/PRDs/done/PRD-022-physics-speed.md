@@ -1,11 +1,11 @@
 # PRD-022 — Physics speed: one step faster than PhysX
 
-**Status:** STOPPED on 2026-12-29, replaced by [PRD-023](PRD-023-box3d.md)
+**Status:** STOPPED on 2026-12-29, replaced by [PRD-023](../PRD-023-box3d.md)
 **Priority:** P0 — One step of 1,000 boxes takes 6 ms, more than a third of a 60 FPS frame.
 **Complexity:** 9 (HIGH)
 **Owner:** João
 **Depends on:** PRD-010
-**Lane:** Astra 6.3 medium. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** Astra 6.3 medium. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
 
 ## Context
 

@@ -64,7 +64,7 @@ graph LR
 | 2 | [006 Cameras, materials, drawing](docs/PRDs/PRD-006-render.md) | 003, 005 | Astra medium | `src/render/` |
 | 2 | [008 Meshes and lines](docs/PRDs/PRD-008-mesh.md) | 003, 005 | Sonnet high | `src/mesh/` |
 | 2 | [010 Physics](docs/PRDs/PRD-010-physics.md) | 003, 005 | Astra medium | `src/physics/` |
-| 3 | [022 Physics speed](docs/PRDs/PRD-022-physics-speed.md) | 010 | Astra medium | `src/physics/` |
+| 3 | [022 Physics speed](docs/PRDs/done/PRD-022-physics-speed.md) | 010 | Astra medium | `src/physics/` |
 | 3 | [024 ThreeBlood access](docs/PRDs/done/PRD-024-threeblood-access.md) | 006, 007 | Sonnet high | `src/bridge.blood` |
 | 3 | [025 Call forms](docs/PRDs/PRD-025-call-forms.md) | 003, 004, 005 | Sonnet high | `tools/api-status.mjs`, `test/forms/` |
 | 3 | [026 At least twice as fast as Unity and Godot](docs/PRDs/PRD-026-twice-as-fast.md) | 018 | Sonnet high, then Astra medium | `rivals/godot/`, `bench/cases/`, `tools/speed-gate` |

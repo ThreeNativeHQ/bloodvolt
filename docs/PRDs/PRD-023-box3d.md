@@ -5,7 +5,7 @@
 **Complexity:** 8 (HIGH)
 **Owner:** João
 **Depends on:** PRD-010
-**Replaces:** the open part of [PRD-022](PRD-022-physics-speed.md)
+**Replaces:** the open part of [PRD-022](done/PRD-022-physics-speed.md)
 **Lane:** Astra 6.3 medium. Follow the [lane rules](../../ROADMAP.md#lane-rules).
 
 ## Context
