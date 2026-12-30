@@ -8,14 +8,13 @@ work=$(mktemp -d)
 trap 'rm -rf "${work:?}"' EXIT
 mkdir -p dist/assets
 "$root/tools/workspace" "$work" "$1"
-if [ -d "$root/prebuilt/page" ]; then
-    if [ -d "$1/assets" ]; then cp -R "$1/assets/." dist/assets/; fi
-    cp -R "$root/prebuilt/page/." dist/
-else
+if [ ! -d "$root/prebuilt/page" ]; then
     export WEB_SOLVER="$PWD/dist/solver.wasm"
 fi
 "$root/tools/lower/build" "$work" game web.root --release --emit cdylib --target wasm32-unknown-unknown -o app.wasm
 if [ -d "$root/prebuilt/page" ]; then
+    if [ -d "$1/assets" ]; then cp -R "$1/assets/." dist/assets/; fi
+    cp -R "$root/prebuilt/page/." dist/
     cp "$work/app.wasm" dist/
 else
     wasm-ld --wrap=__wasilibc_futex_wait --no-entry --shared-memory --import-memory --export=__stack_pointer --export=__wasm_call_ctors \

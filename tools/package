@@ -118,9 +118,7 @@ for target in wasm linux; do
 done
 
 host=$pkg/host/threeblood-host
-if [ ! -x "$host" ]; then
-    "$root/tools/package-host" "$host"
-fi
+"$root/tools/package-host" "$host"
 mkdir -p "$stage/prebuilt/host"
 cp -a "$host" "$stage/prebuilt/host/threeblood-host"
 cp -a "$stage/tools/recast/LICENSE-Recast" "$stage/tools/box3d/LICENSE-Box3D" \
@@ -131,16 +129,25 @@ mkdir -p "$stage/licenses"
 if [ ! -f "$pkg/cache/LLVM-LICENSE.TXT" ]; then
     curl -fsSL --retry 3 https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-23.1.7/LICENSE.TXT -o "$pkg/cache/LLVM-LICENSE.TXT"
 fi
+echo '8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee  '"$pkg/cache/LLVM-LICENSE.TXT" | sha256sum -c --quiet
 if [ ! -f "$pkg/cache/dr_libs-LICENSE" ]; then
     curl -fsSL --retry 3 https://raw.githubusercontent.com/mackron/dr_libs/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/LICENSE -o "$pkg/cache/dr_libs-LICENSE"
 fi
-if [ ! -f "$pkg/cache/wasi-libc-licenses.txt" ]; then
-    rm -f "$pkg/cache/wasi-libc-licenses.txt"
-    for name in LICENSE LICENSE-APACHE-LLVM LICENSE-APACHE LICENSE-MIT; do
-        curl -fsSL --retry 3 "https://raw.githubusercontent.com/WebAssembly/wasi-libc/main/$name" >> "$pkg/cache/wasi-libc-licenses.txt"
-        printf '\n\n' >> "$pkg/cache/wasi-libc-licenses.txt"
-    done
-fi
+echo 'dd1c647e6f767f8ff4b2dfae0fed314726600a01e0cf1ef556afddd5fa96ff15  '"$pkg/cache/dr_libs-LICENSE" | sha256sum -c --quiet
+wasi=1b72a152edb329d7b8400d03d5db85ede3dd13ac
+for item in \
+    'LICENSE 2711a8b5a5cdfef0e639f96c1aca12ae23d7d64a02d0507f1bdf14d2b27bbc3a' \
+    'LICENSE-APACHE-LLVM 268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5' \
+    'LICENSE-APACHE a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2' \
+    'LICENSE-MIT 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3'; do
+    name=${item%% *}
+    sha=${item#* }
+    file=$pkg/cache/wasi-libc-$name
+    if [ ! -f "$file" ]; then
+        curl -fsSL --retry 3 "https://raw.githubusercontent.com/WebAssembly/wasi-libc/$wasi/$name" -o "$file"
+    fi
+    echo "$sha  $file" | sha256sum -c --quiet
+done
 cp "$pkg/cache/LLVM-LICENSE.TXT" "$stage/licenses/LLVM.txt"
 cp "$three/.tools/LICENSE" "$stage/licenses/Blood.txt"
 cp "$three/.tools/THIRD-PARTY-NOTICES.md" "$stage/licenses/Blood-third-party-notices.txt"
@@ -153,16 +160,94 @@ cp "$stage/tools/codecs/LICENSE-stb" "$stage/licenses/stb.txt"
 cp "$stage/tools/codecs/LICENSE-Wuffs" "$stage/licenses/Wuffs.txt"
 cp "$pkg/cache/dr_libs-LICENSE" "$stage/licenses/dr_libs.txt"
 cp "$stage/tools/meshopt/LICENSE-meshoptimizer" "$stage/licenses/meshoptimizer.txt"
-cp "$pkg/cache/wasi-libc-licenses.txt" "$stage/licenses/wasi-libc.txt"
-cp "$sysroot/usr/share/doc/libc6/copyright" "$stage/licenses/glibc.txt"
-cp "$sysroot/usr/share/doc/gcc-10-base/copyright" "$stage/licenses/libgcc.txt"
-cargo metadata --format-version 1 --locked --filter-platform x86_64-unknown-linux-gnu \
-    --manifest-path "$three/host/native/Cargo.toml" > "$pkg/cargo-metadata.json"
+: > "$stage/licenses/wasi-libc.txt"
+for name in LICENSE LICENSE-APACHE-LLVM LICENSE-APACHE LICENSE-MIT; do
+    cat "$pkg/cache/wasi-libc-$name" >> "$stage/licenses/wasi-libc.txt"
+    printf '\n\n' >> "$stage/licenses/wasi-libc.txt"
+done
+{
+    echo 'Debian source package: glibc 2.31-13+deb11u11'
+    echo 'https://snapshot.debian.org/package/glibc/2.31-13+deb11u11/'
+    echo
+    cat "$sysroot/usr/share/doc/libc6/copyright"
+} > "$stage/licenses/glibc.txt"
+{
+    echo 'Debian source package: gcc-10 10.2.1-6'
+    echo 'https://snapshot.debian.org/package/gcc-10/10.2.1-6/'
+    echo
+    cat "$sysroot/usr/share/doc/gcc-10-base/copyright"
+} > "$stage/licenses/libgcc.txt"
+CARGO_HOME="$pkg/host-home/.cargo" RUSTUP_HOME="$pkg/host-home/.rustup" \
+    "$pkg/host-home/.cargo/bin/cargo" tree \
+    --manifest-path "$three/host/native/Cargo.toml" --locked --offline \
+    -e normal,build --target x86_64-unknown-linux-gnu \
+    --prefix none --no-dedupe --format '{p}|{l}' > "$pkg/work/crates-tree.txt"
 node --input-type=commonjs -e '
-const m = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))
-for (const p of m.packages.filter(p => p.source).sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version)))
-  console.log(`${p.name} ${p.version} ${p.license || "-"}`)
-' "$pkg/cargo-metadata.json" | sort -u > "$stage/licenses/crates.txt"
+const fs = require("node:fs")
+const path = require("node:path")
+const crypto = require("node:crypto")
+const tree = process.argv[1], registry = process.argv[2], out = process.argv[3]
+const crates = new Map()
+for (const raw of fs.readFileSync(tree, "utf8").split("\n")) {
+  const line = raw.trim()
+  if (!line) continue
+  const at = line.indexOf("|")
+  if (at < 0) continue
+  const m = /^(\S+) v(\S+)/.exec(line.slice(0, at))
+  if (!m || m[1] === "threeblood-host") continue
+  const license = line.slice(at + 1).trim()
+  crates.set(m[1] + " " + m[2], {name: m[1], version: m[2], license: license || "-"})
+}
+const list = [...crates.values()].sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version))
+const index = fs.readdirSync(registry).find(n => n.startsWith("index.crates.io-"))
+const texts = new Map()
+const missing = []
+for (const crate of list) {
+  const dir = path.join(registry, index, crate.name + "-" + crate.version)
+  if (!fs.existsSync(dir)) throw Error("missing crate source: " + crate.name + " " + crate.version)
+  const files = fs.readdirSync(dir)
+    .filter(n => /^(LICENSE|COPYING|NOTICE)/i.test(n) && fs.statSync(path.join(dir, n)).isFile())
+    .sort()
+  if (!files.length) { missing.push(crate); continue }
+  for (const file of files) {
+    const data = fs.readFileSync(path.join(dir, file))
+    const hash = crypto.createHash("sha256").update(data).digest("hex")
+    if (!texts.has(hash)) texts.set(hash, {data, files: new Set(), crates: new Set()})
+    const group = texts.get(hash)
+    group.files.add(file)
+    group.crates.add(crate.name + " " + crate.version)
+  }
+}
+const parts = [list.map(c => c.name + " " + c.version + " " + c.license + "\n").join(""), "\n"]
+const groups = [...texts.values()].sort((a, b) =>
+  [...a.crates].sort()[0].localeCompare([...b.crates].sort()[0]))
+for (const group of groups) {
+  parts.push("=== " + [...group.crates].sort().join(", ") + " (" + [...group.files].sort().join(", ") + ") ===\n")
+  parts.push(group.data)
+  if (group.data.length && group.data[group.data.length - 1] !== 10) parts.push("\n")
+  parts.push("\n")
+}
+fs.writeFileSync(out, Buffer.concat(parts.map(p => Buffer.isBuffer(p) ? p : Buffer.from(p))))
+for (const crate of missing) console.log("no license file: " + crate.name + " " + crate.version + " (" + crate.license + ")")
+' "$pkg/work/crates-tree.txt" "$pkg/host-home/.cargo/registry/src" "$stage/licenses/crates.txt"
+
+# The prebuilt files are made: a game build calls only clang-23, wasm-ld and ld.lld.
+rm -rf "$stage/toolchain/bin/llvm-ar" "$stage/toolchain/lib"
+# Keep only the files in tools/ that a game build or the command reads.
+tools_new=$pkg/work/tools
+rm -rf "$tools_new"
+mkdir -p "$tools_new"
+for item in cli entry resources workspace libraries lower/build 'lower/*.blood' web/build native/build; do
+    for file in "$stage/tools"/$item; do
+        [ -e "$file" ] || continue
+        rel=${file#"$stage/tools/"}
+        dest=$tools_new/$rel
+        mkdir -p "$(dirname "$dest")"
+        cp -a "$file" "$dest"
+    done
+done
+rm -rf "$stage/tools"
+mv "$tools_new" "$stage/tools"
 
 # Remove build-only files, caches and files that a game build does not read.
 rm -rf "$stage/.tools/threeblood/host"
@@ -214,8 +299,17 @@ done
 rm -rf "$stage/sysroot"
 mv "$min" "$stage/sysroot"
 
-rm -f "$out"
-tar -C "$pkg/stage" -cf - "unityengine-$version" | xz -T0 -6 > "$out"
-size=$(stat -c %s "$out")
+tmp=$out.tmp
+trap 'rm -f "$tmp"' EXIT
+rm -f "$tmp"
+tar -C "$pkg/stage" --owner=0 --group=0 --numeric-owner --sort=name -cf - "unityengine-$version" | xz -T0 -6 > "$tmp"
+size=$(stat -c %s "$tmp")
 [ "$size" -le $((250 * 1024 * 1024)) ] || { echo "error: archive is larger than 250 MB: $size bytes" >&2; exit 1; }
-echo "package: $out ($size bytes)"
+mv "$tmp" "$out"
+sha256=$(sha256sum "$out" | cut -d' ' -f1)
+origin=$(git -C "$root" remote get-url origin)
+repo=$(printf '%s' "$origin" | sed -e 's|^git@github.com:|https://github.com/|' -e 's|^ssh://git@github.com/|https://github.com/|' -e 's|\.git$||')
+sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/$sha256/g" -e "s|@REPOSITORY@|$repo|g" \
+    "$root/tools/cli/install.sh" > "$pkg/install.sh"
+chmod +x "$pkg/install.sh"
+echo "package: unityengine-$version-linux-x64.tar.xz ($size bytes)"
