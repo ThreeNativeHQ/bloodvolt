@@ -1,0 +1,87 @@
+namespace rendercase
+
+@export("resources") pub fn resources() -> u64 {
+    let p=std.web.cells<f32>(41)
+    let enums=[GraphicsBuffer_Target.Append,GraphicsBuffer_Target.Constant,GraphicsBuffer_Target.CopyDestination,
+        GraphicsBuffer_Target.CopySource,GraphicsBuffer_Target.Counter,GraphicsBuffer_Target.Index,
+        GraphicsBuffer_Target.IndirectArguments,GraphicsBuffer_Target.Raw,GraphicsBuffer_Target.Structured,
+        GraphicsBuffer_Target.Vertex,GraphicsBuffer_UsageFlags.LockBufferForWrite,GraphicsBuffer_UsageFlags.None,
+        ComputeBufferType.Append,ComputeBufferType.Constant,ComputeBufferType.Counter,ComputeBufferType.Default,
+        ComputeBufferType.IndirectArguments,ComputeBufferType.Raw,ComputeBufferType.Structured,
+        ComputeBufferMode.Dynamic,ComputeBufferMode.Immutable,ComputeBufferMode.SubUpdates]
+    for i:u64 in 0..22 { std.web.store<f32>(p+i*4,enums[i].to_f32()) }
+    let m=Material.new(Shader.Find("Standard"))
+    let a=GraphicsBuffer.new(GraphicsBuffer_Target.Structured,4,4)
+    let b=GraphicsBuffer.new(GraphicsBuffer_Target.Constant,4,4)
+    m.SetBuffer("_Data",a)
+    m.SetConstantBuffer(Shader.PropertyToID("_Constants"),b,0,16)
+    std.web.store<f32>(p+88,bit(m.GetBuffer("_Data").Equals(a.bufferHandle)))
+    std.web.store<f32>(p+92,bit(m.GetConstantBuffer("_Constants").Equals(b.bufferHandle)))
+    std.web.store<f32>(p+96,bit(m.GetBuffer("_Missing").value==0))
+    let mesh=Mesh.new()
+    mesh.vertices=[Vector3.zero,Vector3.right,Vector3.up]
+    mesh.triangles=[0,1,2]
+    let v=mesh.GetVertexBuffer(0)
+    let t=mesh.GetIndexBuffer()
+    let vertices:Vec<UnityEngine.Vector3> = Vec.filled(3,UnityEngine.Vector3 {})
+    let indices:Vec<u16> = [0,0,0]
+    v.GetData(mut vertices)
+    t.GetData(mut indices)
+    std.web.store<f32>(p+100,v.count.to_f32())
+    std.web.store<f32>(p+104,v.stride.to_f32())
+    for i:u64 in 0..3 { std.web.store<UnityEngine.Vector3>(p+108+i*12,vertices[i]) }
+    std.web.store<f32>(p+144,t.count.to_f32())
+    std.web.store<f32>(p+148,t.stride.to_f32())
+    for i:u64 in 0..3 { std.web.store<f32>(p+152+i*4,indices[i].to_f32()) }
+    a.Dispose()
+    b.Dispose()
+    v.Dispose()
+    t.Dispose()
+    p
+}
+
+@export("skinBuffers") pub fn skinBuffers() -> u64 {
+    let g=GameObject.new()
+    g.transform.position=Vector3.forward*5.0f32
+    let bone=GameObject.new().transform
+    bone.SetParent(g.transform,false)
+    let r=g.AddComponent<SkinnedMeshRenderer>()
+    let mesh=Mesh.new()
+    mesh.vertices=[Vector3.zero,Vector3.up,Vector3.right]
+    mesh.triangles=[0,1,2]
+    let w=UnityEngine.BoneWeight { weight0:1.0 }
+    mesh.bindposes=[Matrix4x4.identity]
+    mesh.boneWeights=[w,w,w]
+    r.sharedMesh=mesh
+    r.bones=[bone]
+    r.rootBone=g.transform
+    r.updateWhenOffscreen=true
+    r.vertexBufferTarget=33u32
+    UnityEngine.scriptFrame(0.016)
+    UnityEngine.updateTransforms()
+    let camera=GameObject.new().AddComponent<Camera>()
+    camera.enabled=false
+    camera.depthTextureMode=UnityEngine.DepthTextureMode.MotionVectors
+    camera.Render()
+    bone.localPosition=Vector3.right
+    UnityEngine.scriptFrame(0.016)
+    UnityEngine.updateTransforms()
+    camera.Render()
+    let current=r.GetVertexBuffer()
+    let previous=r.GetPreviousVertexBuffer()
+    let base=std.web.cells<f32>(12)
+    std.web.store<f32>(base,bit(current.IsValid()))
+    std.web.store<f32>(base+4,bit(previous.IsValid()))
+    let at=base+8
+    for b in [current,previous] {
+        if !b.IsValid() { continue }
+        let data:Vec<f32> = [0.0,0.0,0.0]
+        b.GetData(mut data)
+        std.web.store<f32>(at,b.count.to_f32())
+        std.web.store<f32>(at+4,b.stride.to_f32())
+        for i:u64 in 0..3 { std.web.store<f32>(at+8+i*4,data[i]) }
+        at+=20
+        b.Dispose()
+    }
+    base
+}

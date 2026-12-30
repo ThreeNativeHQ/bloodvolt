@@ -30,6 +30,17 @@ fn lightMove(mut d:LightDraw,position:Vector3,axis:Vector3) {
         d.node.target().updateMatrixWorld(true)
     }
 }
+// ThreeBlood expects normalized far edges, including the last cascade.
+fn lightSplits(count:u32,near:f64,far:f64,mut edges:Vec<f64>) {
+    if count==2 { edges.push(QualitySettings.shadowCascade2Split().to_f64()) }
+    else {
+        let split=QualitySettings.shadowCascade4Split()
+        edges.push(split.x.to_f64())
+        edges.push(split.y.to_f64())
+        edges.push(split.z.to_f64())
+    }
+    edges.push(1.0)
+}
 fn lightUpdate(mut d:LightDraw,r:LightRow,active:bool,cascades:i32,distance:f32,linear:bool,temperature:bool) {
     d.active=active
     d.soft=r.shadows==LightShadows.Soft
@@ -60,10 +71,12 @@ fn lightUpdate(mut d:LightDraw,r:LightRow,active:bool,cascades:i32,distance:f32,
                 csm.setMaxFar(distance.to_f64())
                 csm.updateFrustums()
             } else {
-                shadow.setShadowNode(.Some(three.CSMShadowNode.new(d.node,three.CSMOptions { cascades:cascades.to_u32(),maxFar:distance.to_f64() })))
+                shadow.setShadowNode(.Some(three.CSMShadowNode.new(d.node,three.CSMOptions { mode:"custom",customSplitsCallback:.Some(lightSplits),cascades:cascades.to_u32(),maxFar:distance.to_f64() })))
             }
         }
         let size=if r.shadowCustomResolution>0 { r.shadowCustomResolution.to_f64() } else if r.shadowResolution==0 { 512.0 } else if r.shadowResolution==1 { 1024.0 } else { 2048.0 }
+        // Each square cascade occupies one quadrant of the directional shadow atlas.
+        if d.kind==LightType.Directional && cascades>0 { size=std.f64.maximum(1f64,std.f64.floor(size*0.5)) }
         let _=shadow.mapSize().setScalar(size)
         shadow.setIntensity(r.shadowStrength.to_f64())
         shadow.setBias(-r.shadowBias.to_f64()/size)
@@ -128,9 +141,11 @@ fn lightFrame(mut player:Player) {
         if shadows && (!s.shadows || rebuild || s.meshes!=componentCount(72)) {
             s.meshes=componentCount(72)
             for i:u64 in 0..s.meshes {
-                let node=Renderer { id:componentAt(72,i).id }.node()
-                node.setCastShadow(true)
-                node.setReceiveShadow(true)
+                let renderer=Renderer { id:componentAt(72,i).id }
+                let binding=renderer.binding()
+                let node=renderer.node()
+                node.setCastShadow(binding.shadowCastingMode!=0)
+                node.setReceiveShadow(binding.receiveShadows)
             }
         }
         if rebuild || shadows!=s.shadows {

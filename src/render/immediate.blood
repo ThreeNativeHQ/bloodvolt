@@ -1,0 +1,153 @@
+namespace UnityEngine
+
+pub struct GL {}
+pub const GL.LINES:i32=1
+pub const GL.LINE_STRIP:i32=2
+pub const GL.TRIANGLES:i32=4
+pub const GL.TRIANGLE_STRIP:i32=5
+pub const GL.QUADS:i32=7
+
+@derive(Copy) struct RenderMatrices {
+    model:Matrix4x4=Matrix4x4.identity()
+    projection:Option<Matrix4x4> = .None
+}
+struct RenderImmediate {
+    matrices:RenderMatrices=RenderMatrices {}
+    stack:Vec<RenderMatrices> = []
+    pass:Material=Material {}
+    mode:i32=0
+    toWorld:Matrix4x4=Matrix4x4.identity()
+    vertices:Vec<Vector3> = []
+    indices:Vec<i32> = []
+    scene:three.Object3D=three.Scene.new()
+    meshes:Vec<Mesh> = []
+    nodes:Vec<three.Object3D> = []
+    cameras:Vec<Camera> = []
+    submitted:u64=0
+}
+fn renderImmediate() -> std.web.Ref<RenderImmediate> {
+    let ptr=renderState().edit { s =>
+        if s.immediate==0 { s.immediate=std.web.Ref.new(RenderImmediate {}).id() }
+        s.immediate
+    }
+    std.web.Ref.from_id<RenderImmediate>(ptr)
+}
+pub fn Material.SetPass(m:Material,pass:i32) -> bool {
+    if pass<0 || pass>=m.passCount() { return false }
+    renderImmediate().edit { s => s.pass=m }
+    true
+}
+pub fn GL.PushMatrix() { renderImmediate().edit { s => s.stack.push(s.matrices) } }
+pub fn GL.PopMatrix() {
+    renderImmediate().edit { s =>
+        assert s.stack.len()>0
+        let i=s.stack.len()-1
+        s.matrices=s.stack[i]
+        s.stack.truncate(i)
+    }
+}
+pub fn GL.modelview() -> Matrix4x4 { renderImmediate().edit { s => s.matrices.model } }
+pub fn GL.setModelview(value:Matrix4x4) { renderImmediate().edit { s => s.matrices.model=value } }
+pub fn GL.LoadIdentity() { GL.setModelview(Matrix4x4.identity()) }
+pub fn GL.MultMatrix(m:Matrix4x4) { GL.setModelview(Matrix4x4.op_Multiply(GL.modelview(),m)) }
+pub fn GL.LoadProjectionMatrix(mat:Matrix4x4) { renderImmediate().edit { s => s.matrices.projection=.Some(mat) } }
+pub fn GL.LoadOrtho() {
+    GL.LoadIdentity()
+    GL.LoadProjectionMatrix(Matrix4x4.Ortho(0.0,1.0,0.0,1.0,-1.0,1.0))
+}
+pub fn GL.LoadPixelMatrix(left:f32,right:f32,bottom:f32,top:f32) {
+    GL.LoadIdentity()
+    GL.LoadProjectionMatrix(Matrix4x4.Ortho(left,right,bottom,top,-1.0,1.0))
+}
+pub fn GL.Begin(mode:i32) {
+    assert mode==GL.TRIANGLES || mode==GL.QUADS || mode==GL.TRIANGLE_STRIP
+    let c=Camera.current()
+    renderImmediate().edit { s =>
+        assert s.mode==0
+        s.toWorld=s.matrices.model
+        if s.matrices.projection is .Some(projection) {
+            let clip=Matrix4x4.op_Multiply(projection,s.matrices.model)
+            s.toWorld=Matrix4x4.op_Multiply(c.cullingMatrix().inverse(),clip)
+        }
+        s.vertices.clear()
+        s.indices.clear()
+        s.mode=mode
+    }
+}
+pub fn GL.Vertex(v:Vector3) {
+    renderImmediate().edit { s =>
+        assert s.mode!=0
+        let p=s.toWorld.MultiplyPoint(v)
+        let i=s.vertices.len().to_i32()
+        s.vertices.push(p)
+        if s.mode==GL.TRIANGLE_STRIP {
+            if i<2 { return }
+            s.indices.push(i-2+i%2)
+            s.indices.push(i-1-i%2)
+        } else if s.mode==GL.QUADS && i%4==3 {
+            s.indices.push(i-3)
+            s.indices.push(i-1)
+        }
+        s.indices.push(i)
+    }
+}
+pub fn GL.Vertex3(x:f32,y:f32,z:f32) { GL.Vertex(vec(x,y,z)) }
+pub fn GL.End() {
+    let c=Camera.current()
+    renderImmediate().edit { s =>
+        assert s.mode!=0 && s.pass.id!=0
+        s.mode=0
+        if s.indices.len()==0 { return }
+        if s.submitted==s.meshes.len() { s.meshes.push(Mesh.new()) }
+        let mesh=s.meshes[s.submitted]
+        s.submitted+=1
+        mesh.setVertices(s.vertices.view_of())
+        mesh.setTriangles(s.indices.view_of())
+        let index=s.submitted-1
+        let mat=s.pass.row().node
+        if index==s.nodes.len() {
+            let node=three.Mesh.new(mesh.geometry,.Some(mat))
+            node.setFrustumCulled(false)
+            let _=s.scene.add(node)
+            s.nodes.push(node)
+            s.cameras.push(c)
+        } else {
+            s.nodes[index].setGeometry(mesh.geometry)
+            s.nodes[index].setMaterial(mat)
+            s.cameras[index]=c
+        }
+    }
+}
+
+// Vulkan uses reversed depth in [0,1]. Texture targets also invert the second row.
+pub fn GL.GetGPUProjectionMatrix(proj:Matrix4x4,renderIntoTexture:bool) -> Matrix4x4 {
+    let p=proj
+    if renderIntoTexture { p.SetRow(1,Vector4.op_UnaryNegation(proj.GetRow(1))) }
+    p.SetRow(2,Vector4.op_Multiply(Vector4.op_Subtraction(proj.GetRow(3),proj.GetRow(2)),0.5))
+    p
+}
+fn renderInitialVP() -> Matrix4x4 {
+    let p=Matrix4x4.Perspective(60.0,4.0f32/3.0f32,0.3,1000.0)
+    Matrix4x4.op_Multiply(GL.GetGPUProjectionMatrix(p,true),Matrix4x4.Scale(vec(1.0,1.0,-1.0)))
+}
+
+fn renderOverlay(mut player:Player,c:Camera,node:three.Object3D) {
+    let ptr=renderState().edit { s => s.immediate }
+    if ptr==0 { return }
+    std.web.Ref.from_id<RenderImmediate>(ptr).edit { s =>
+        let draw=false
+        for i:u64 in 0..s.nodes.len() {
+            let visible=i<s.submitted && s.cameras[i].id==c.id
+            s.nodes[i].setVisible(visible)
+            if visible { draw=true }
+        }
+        if draw {
+            player.renderer.edit { renderer =>
+                let clear=renderer.autoClear
+                renderer.autoClear=false
+                renderer.render(s.scene,node)
+                renderer.autoClear=clear
+            }
+        }
+    }
+}

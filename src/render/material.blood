@@ -88,6 +88,19 @@ fn Renderer.node(r:Renderer) -> three.Object3D {
 fn Renderer.binding(r:Renderer) -> RenderBinding {
     std.web.load<RenderBinding>(componentData(Component { id:r.id }))
 }
+fn renderWithBlock(m:Material,block:MaterialPropertyBlock,mut tinted:Material) -> Material {
+    if !block.isEmpty() && m.shader().id!=0 {
+        if tinted.id==0 || tinted.shader().id!=m.shader().id { tinted=Material.new(m.shader()) }
+        tinted.CopyPropertiesFromMaterial(m)
+        if block.HasColor("_Color") { tinted.setColor(block.GetColor("_Color")) }
+        if block.HasColor("_EmissionColor") { tinted.SetColor("_EmissionColor",block.GetColor("_EmissionColor")) }
+        if block.HasFloat("_Glossiness") { tinted.SetFloat("_Glossiness",block.GetFloat("_Glossiness")) }
+        if block.HasFloat("_Metallic") { tinted.SetFloat("_Metallic",block.GetFloat("_Metallic")) }
+        if block.HasTexture("_MainTex") { tinted.setMainTexture(block.GetTexture("_MainTex")) }
+        return tinted
+    }
+    m
+}
 fn Renderer.apply(r:Renderer,binding:RenderBinding) {
     let b=binding
     let m=b.shared
@@ -96,17 +109,7 @@ fn Renderer.apply(r:Renderer,binding:RenderBinding) {
         let first=renderSlots(b.slots).edit { s => s.blocks[0] }
         if !first.isEmpty() { block=first }
     }
-    // A material of the game (Material.fromNode) has no Unity properties to tint.
-    if !block.isEmpty() && m.shader().id!=0 {
-        if b.tinted.id==0 || b.tinted.shader().id!=m.shader().id { b.tinted=Material.new(m.shader()) }
-        b.tinted.CopyPropertiesFromMaterial(m)
-        if block.HasColor("_Color") { b.tinted.setColor(block.GetColor("_Color")) }
-        if block.HasColor("_EmissionColor") { b.tinted.SetColor("_EmissionColor",block.GetColor("_EmissionColor")) }
-        if block.HasFloat("_Glossiness") { b.tinted.SetFloat("_Glossiness",block.GetFloat("_Glossiness")) }
-        if block.HasFloat("_Metallic") { b.tinted.SetFloat("_Metallic",block.GetFloat("_Metallic")) }
-        if block.HasTexture("_MainTex") { b.tinted.setMainTexture(block.GetTexture("_MainTex")) }
-        m=b.tinted
-    }
+    m=renderWithBlock(m,block,mut b.tinted)
     std.web.store<RenderBinding>(componentData(Component { id:r.id }),b)
     // A line and a trail have their own node, made before each draw.
     if (Component { id:r.id }).isType(69) || (Component { id:r.id }).isType(101) { return }
@@ -114,7 +117,28 @@ fn Renderer.apply(r:Renderer,binding:RenderBinding) {
     let node=r.node()
     node.setRenderOrder(renderOrder(m,b.sorting))
     if node.isGroup() { textureSpritesChanged(); return }
-    if node.material()!=m.row().node { node.setMaterial(m.row().node) }
+    let first=m.row().node
+    let old=node.material()
+    let next=first
+    if b.slots!=0 && node.geometry().groups().len()>0 {
+        next=renderSlots(b.slots).edit { s =>
+            let items:Vec<three.Material> = [first]
+            for i:u64 in 0..s.extra.len() {
+                let mat=s.extra[i]
+                if mat.id==0 { items.push(three.Material.none()); continue }
+                let indexed=s.blocks[i+1]
+                let overrideBlock=if indexed.isEmpty() { b.block } else { indexed }
+                let tinted=s.tints[i]
+                items.push(renderWithBlock(mat,overrideBlock,mut tinted).row().node)
+                s.tints[i]=tinted
+            }
+            three.Material.list(items)
+        }
+    }
+    if old!=next {
+        node.setMaterial(next)
+        if old.isMaterialList() { old.dispose() }
+    }
 }
 pub fn Material.new__Material(source:Material) -> Material {
     // A material of the game (Material.fromNode) has one node. The copy draws with it too.

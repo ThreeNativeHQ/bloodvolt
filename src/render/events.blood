@@ -1,0 +1,48 @@
+namespace UnityEngine
+
+@derive(Copy) struct RenderEvent { evt:i32,buffer:Rendering.CommandBuffer }
+struct RenderEvents { items:Vec<RenderEvent> = [] }
+fn renderEvents(ptr:u64) -> std.web.Ref<RenderEvents> { std.web.Ref.from_id<RenderEvents>(ptr) }
+pub fn Camera.AddCommandBuffer(c:Camera,evt:i32,buffer:Rendering.CommandBuffer) {
+    let settings=c.settings()
+    if settings.events==0 {
+        settings.events=std.web.Ref.new(RenderEvents {}).id()
+        std.web.store<RenderCamera>(c.data(),settings)
+    }
+    renderEvents(settings.events).edit { s => s.items.push(RenderEvent { evt,buffer }) }
+}
+pub fn Camera.GetCommandBuffers(c:Camera,evt:i32) -> Vec<Rendering.CommandBuffer> {
+    let ptr=c.settings().events
+    let result:Vec<Rendering.CommandBuffer> = []
+    if ptr!=0 {
+        renderEvents(ptr).edit { s => for item in s.items { if item.evt==evt { result.push(item.buffer) } } }
+    }
+    result
+}
+fn Camera.removeEvents(c:Camera,evt:i32,id:u64) {
+    let ptr=c.settings().events
+    if ptr==0 { return }
+    renderEvents(ptr).edit { s =>
+        let n=0u64
+        for i:u64 in 0..s.items.len() {
+            let item=s.items[i]
+            if (evt<0 || item.evt==evt) && (id==0 || item.buffer.id==id) { continue }
+            s.items[n]=item
+            n+=1
+        }
+        s.items.truncate(n)
+    }
+}
+pub fn Camera.RemoveCommandBuffer(c:Camera,evt:i32,buffer:Rendering.CommandBuffer) { c.removeEvents(evt,buffer.id) }
+pub fn Camera.RemoveCommandBuffers(c:Camera,evt:i32) { c.removeEvents(evt,0) }
+pub fn Camera.RemoveAllCommandBuffers(c:Camera) { c.removeEvents(-1,0) }
+fn Camera.executeEvents(c:Camera,mut renderer:three.WebGPURenderer,before:bool) {
+    let ptr=c.settings().events
+    if ptr==0 { return }
+    renderEvents(ptr).edit { s =>
+        let evt=if before { Rendering.CameraEvent.BeforeForwardOpaque } else { Rendering.CameraEvent.AfterEverything }
+        for item in s.items {
+            if item.evt==evt { item.buffer.renderExecute(mut renderer,before) }
+        }
+    }
+}

@@ -1,0 +1,178 @@
+namespace UnityEngine
+
+pub struct Graphics {}
+@derive(Copy) pub struct RenderParams {
+    material:Material
+    camera:Camera=Camera {}
+    layer:i32=0
+    matProps:MaterialPropertyBlock=MaterialPropertyBlock {}
+    shadowCastingMode:i32=0
+    receiveShadows:bool=false
+    worldBounds:Bounds=Bounds {}
+}
+pub fn RenderParams.new(mat:Material) -> RenderParams { RenderParams { material:mat } }
+
+struct RenderSubmission {
+    node:three.Object3D
+    capacity:u32
+    camera:Camera
+    tinted:Material=Material {}
+}
+fn graphicsCamera(camera:Camera) {
+    renderState().edit { s =>
+        for i:u64 in 0..s.submissions.len() {
+            let draw=s.submissions[i]
+            draw.node.setVisible(i<s.submitted && (draw.camera.id==0 || draw.camera.id==camera.id))
+        }
+    }
+}
+fn graphicsEndFrame() {
+    let ptr=renderState().edit { s => s.submitted=0; s.immediate }
+    if ptr!=0 { std.web.Ref.from_id<RenderImmediate>(ptr).edit { s => s.submitted=0 } }
+}
+
+pub fn Graphics.RenderMeshInstanced(rparams:RenderParams,mesh:Mesh,submeshIndex:i32,instanceData:[Matrix4x4],instanceCount:i32= -1,startInstance:i32=0) {
+    assert startInstance>=0 && startInstance.to_u64()<=instanceData.len && instanceCount>= -1
+    let remaining=instanceData.len-startInstance.to_u64()
+    let count=if instanceCount== -1 { remaining } else { instanceCount.to_u64() }
+    assert count<=remaining && count<=0xffffffff
+    graphicsSubmit(rparams,mesh,submeshIndex,instanceData,startInstance.to_u64(),count)
+}
+fn graphicsSubmit(rparams:RenderParams,mesh:Mesh,submeshIndex:i32,instanceData:[Matrix4x4],start:u64,count:u64) {
+    if count==0 { return }
+    let groups=mesh.subMeshCount()
+    assert submeshIndex>=0 && submeshIndex<groups
+    let index=renderState().edit { s => s.submitted }
+    let tinted=renderState().edit { s => if index<s.submissions.len() { s.submissions[index].tinted } else { Material {} } }
+    let mat=renderWithBlock(rparams.material,rparams.matProps,mut tinted).row().node
+    let node=renderState().edit { s =>
+        if index==s.submissions.len() || count>s.submissions[index].capacity.to_u64() {
+            let batch=three.InstancedMesh.new(mesh.geometry,mat,count.to_u32())
+            renderAttach(batch)
+            let record=RenderSubmission { node:batch,capacity:count.to_u32(),camera:rparams.camera }
+            if index==s.submissions.len() { s.submissions.push(record) }
+            else {
+                let old=s.submissions[index].node
+                let _=old.removeFromParent()
+                if old.material().isMaterialList() { old.material().dispose() }
+                old.dispose()
+                s.submissions[index]=record
+            }
+        }
+        s.submissions[index].tinted=tinted
+        s.submissions[index].camera=rparams.camera
+        s.submitted+=1
+        s.submissions[index].node
+    }
+    if node.geometry().id!=mesh.geometry.id { node.setGeometry(mesh.geometry) }
+    let old=node.material()
+    let next=mat
+    if groups>1 {
+        let slot=submeshIndex.to_u64()
+        if old.isMaterialList() && old.length()==slot+1 && old.at(slot)==mat {
+            next=old
+        } else {
+            let list=Vec.filled(slot+1,three.Material.none())
+            list[slot]=mat
+            next=three.Material.list(list)
+        }
+    }
+    if old!=next {
+        node.setMaterial(next)
+        if old.isMaterialList() { old.dispose() }
+    }
+    node.layers().setMask(1u32<<rparams.layer.to_u32())
+    node.setCastShadow(rparams.shadowCastingMode!=0)
+    node.setReceiveShadow(rparams.receiveShadows)
+    node.setCount(count.to_u32())
+    for i:u64 in 0..count {
+        let value=if instanceData.len==0 { Matrix4x4.identity() } else { instanceData[start+i] }
+        let packed=PackedMatrix { e:[0.0f32;16] }
+        for j:u64 in 0..16 { packed.e[j]=value.get_Item(j.to_i32()) }
+        let _=node.setMatrixAt(i.to_u32(),renderMatrix(packed))
+    }
+    node.instanceMatrix().setNeedsUpdate(true)
+    // The instance node has an identity transform. Cull the whole submitted cell.
+    let radius=rparams.worldBounds.extents.magnitude()
+    node.setFrustumCulled(radius>0.0)
+    if radius>0.0 {
+        let c=rparams.worldBounds.center
+        node.setBoundingSphere(.Some(three.Sphere.new(three.Vector3.new(c.x.to_f64(),c.y.to_f64(),-c.z.to_f64()),radius.to_f64())))
+    }
+}
+pub fn Graphics.RenderMesh(rparams:RenderParams,mesh:Mesh,submeshIndex:i32,objectToWorld:Matrix4x4) {
+    Graphics.RenderMeshInstanced(rparams,mesh,submeshIndex,[objectToWorld])
+}
+pub fn Graphics.DrawMesh(mesh:Mesh,matrix:Matrix4x4,material:Material,layer:i32,camera:Camera=Camera {},submeshIndex:i32=0,properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true) {
+    Graphics.RenderMesh(RenderParams { material,layer,camera,matProps:properties,shadowCastingMode:castShadows,receiveShadows },mesh,submeshIndex,matrix)
+}
+pub fn Graphics.DrawMeshInstanced(mesh:Mesh,submeshIndex:i32,material:Material,matrices:[Matrix4x4],count:i32= -1,properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true,layer:i32=0,camera:Camera=Camera {}) {
+    Graphics.RenderMeshInstanced(RenderParams { material,layer,camera,matProps:properties,shadowCastingMode:castShadows,receiveShadows },mesh,submeshIndex,matrices,count)
+}
+
+fn graphicsIndirect(params:RenderParams,mesh:Mesh,submesh:i32,args:GraphicsBuffer,offset:u64) {
+    let draw=args.storage().edit { s =>
+        assert (s.target & GraphicsBuffer_Target.IndirectArguments)!=0 && s.mapped==0
+        assert offset%4==0 && offset+20<=s.bytes.len()
+        std.web.load<GraphicsBuffer_IndirectDrawIndexedArgs>(std.web.address(s.bytes.view_of())+offset)
+    }
+    if draw.instanceCount==0 || draw.indexCountPerInstance==0 { return }
+    // The built-in materials have no per-instance transform buffer.
+    assert draw.indexCountPerInstance==mesh.GetIndexCount(submesh) && draw.startIndex==mesh.GetIndexStart(submesh)
+    assert draw.baseVertexIndex==mesh.GetBaseVertex(submesh)
+    graphicsSubmit(params,mesh,submesh,[],0,draw.instanceCount.to_u64())
+}
+pub fn Graphics.RenderMeshIndirect(rparams:RenderParams,mesh:Mesh,argsBuffer:GraphicsBuffer,commandCount:i32=1,startCommand:i32=0) {
+    assert commandCount>=0 && startCommand>=0
+    for i:u64 in 0..commandCount.to_u64() {
+        graphicsIndirect(rparams,mesh,0,argsBuffer,(startCommand.to_u64()+i)*20)
+    }
+}
+pub fn Graphics.DrawMeshInstancedIndirect(mesh:Mesh,submeshIndex:i32,material:Material,bounds:Bounds,bufferWithArgs:ComputeBuffer,argsOffset:i32=0,properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true,layer:i32=0,camera:Camera=Camera {},lightProbeUsage:i32=1) {
+    Graphics.DrawMeshInstancedIndirect__GraphicsBuffer(mesh,submeshIndex,material,bounds,bufferWithArgs.buffer,argsOffset,properties,castShadows,receiveShadows,layer,camera,lightProbeUsage)
+}
+pub fn Graphics.DrawMeshInstancedIndirect__GraphicsBuffer(mesh:Mesh,submeshIndex:i32,material:Material,bounds:Bounds,bufferWithArgs:GraphicsBuffer,argsOffset:i32=0,properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true,layer:i32=0,camera:Camera=Camera {},lightProbeUsage:i32=1) {
+    assert argsOffset>=0
+    let _=lightProbeUsage
+    let p=RenderParams { material,worldBounds:bounds,matProps:properties,layer,camera,shadowCastingMode:castShadows,receiveShadows }
+    graphicsIndirect(p,mesh,submeshIndex,bufferWithArgs,argsOffset.to_u64())
+}
+pub fn Graphics.DrawMesh__Vector3_Quaternion(mesh:Mesh,position:Vector3,rotation:Quaternion,material:Material,layer:i32,camera:Camera=Camera {},submeshIndex:i32=0,properties:MaterialPropertyBlock=MaterialPropertyBlock {},castShadows:i32=1,receiveShadows:bool=true) {
+    Graphics.DrawMesh(mesh,Matrix4x4.TRS(position,rotation,Vector3.one()),material,layer,camera,submeshIndex,properties,castShadows,receiveShadows)
+}
+
+pub fn Graphics.Blit(source:Texture,dest:RenderTexture) {
+    assert source.id!=0 && source.id!=dest.id
+    let quad=renderState().edit { s =>
+        if s.blit is .Some(node) { return node }
+        let node=three.QuadMesh.new(.Some(three.MeshBasicMaterial.new()))
+        s.blit=.Some(node)
+        node
+    }
+    // QuadMesh supplies top-down UVs. Unity uploads Texture2D bottom row first.
+    let material=quad.material()
+    let texture=source.texture()
+    if material.map()!=.Some(texture) {
+        material.setMap(.Some(texture))
+        let uv=if texture.isRenderTargetTexture() { tsl.uv() } else { tsl.uv().flipY() }
+        material.setFragmentNode(.Some(tsl.texture(texture,uv)))
+    }
+    let rect=if dest.id==0 { Rect {} } else { Rect.new(0.0,0.0,dest.width().to_f32(),dest.height().to_f32()) }
+    let target=textureCameraTarget(dest,rect)
+    ThreeBlood.renderer().edit { renderer =>
+        let previous=renderer.getRenderTarget()
+        renderer.setRenderTarget(target)
+        quad.render(mut renderer)
+        renderer.setRenderTarget(previous)
+    }
+}
+
+pub fn Graphics.DrawMesh__Matrix4x4_Boolean(mesh:Mesh,matrix:Matrix4x4,material:Material,layer:i32,camera:Camera,submeshIndex:i32,properties:MaterialPropertyBlock,castShadows:bool,receiveShadows:bool=true) {
+    Graphics.DrawMesh(mesh,matrix,material,layer,camera,submeshIndex,properties,if castShadows { 1i32 } else { 0i32 },receiveShadows)
+}
+pub fn Graphics.DrawMesh__Vector3_Quaternion_Boolean(mesh:Mesh,position:Vector3,rotation:Quaternion,material:Material,layer:i32,camera:Camera,submeshIndex:i32,properties:MaterialPropertyBlock,castShadows:bool,receiveShadows:bool=true) {
+    Graphics.DrawMesh__Matrix4x4_Boolean(mesh,Matrix4x4.TRS(position,rotation,Vector3.one()),material,layer,camera,submeshIndex,properties,castShadows,receiveShadows)
+}
+pub fn Graphics.DrawMeshInstanced__List(mesh:Mesh,submeshIndex:i32,material:Material,matrices:Vec<Matrix4x4>,properties:MaterialPropertyBlock,castShadows:i32=1,receiveShadows:bool=true,layer:i32=0,camera:Camera=Camera {}) {
+    Graphics.DrawMeshInstanced(mesh,submeshIndex,material,matrices.view_of(),-1,properties,castShadows,receiveShadows,layer,camera)
+}

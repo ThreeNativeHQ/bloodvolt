@@ -1,0 +1,7 @@
+#pragma kernel Accumulate
+RWStructuredBuffer<uint> counters;
+int stepSize;
+[numthreads(2,1,1)]
+void Accumulate(uint3 id : SV_DispatchThreadID) {
+    counters[id.x] += stepSize + id.x;
+}

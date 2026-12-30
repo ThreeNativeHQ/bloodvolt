@@ -97,6 +97,9 @@ fn renderLODVisible(r:Renderer,visible:bool) {
     }
 }
 fn renderLODs(c:Camera) {
+    if componentCount(66)==0 { return }
+    let bias=QualitySettings.lodBias()
+    let maximum=QualitySettings.maximumLODLevel()
     for index:u64 in 0..componentCount(66) {
         let part=componentAt(66,index)
         let group=LODGroup { id:part.id }
@@ -110,7 +113,7 @@ fn renderLODs(c:Camera) {
                     Vector3.Distance(c.transform().position(),t.TransformPoint(s.localReferencePoint))*Mathf.Tan(c.fieldOfView()*0.00872664626)
                 }
                 for i:u64 in 0..s.levels.len() {
-                    if size>=2.0*half*s.levels[i].screenRelativeTransitionHeight { selected=i.to_i32(); break }
+                    if i.to_i32()>=maximum && size*bias>=2.0*half*s.levels[i].screenRelativeTransitionHeight { selected=i.to_i32(); break }
                 }
             }
             for i:u64 in 0..s.levels.len() {

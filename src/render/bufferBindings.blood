@@ -1,0 +1,89 @@
+namespace UnityEngine
+
+fn renderBindBuffer(block:MaterialPropertyBlock,id:i32,buffer:GraphicsBuffer,offset:i32,size:i32) {
+    assert offset>=0 && size>=0
+    if size>0 {
+        assert buffer.IsValid() && offset.to_u64()+size.to_u64()<=buffer.count().to_u64()*buffer.stride().to_u64()
+    }
+    block.put(RenderEntry { id,kind:if size==0 { 6i32 } else { 7i32 },buffer,integer:offset,length:size.to_u64() })
+}
+pub fn Material.GetBuffer(m:Material,name:str) -> GraphicsBufferHandle {
+    let item=m.row().values.entry(Shader.PropertyToID(name))
+    if item.kind==6 { item.buffer.bufferHandle() } else { GraphicsBufferHandle {} }
+}
+pub fn Material.GetConstantBuffer(m:Material,name:str) -> GraphicsBufferHandle {
+    let item=m.row().values.entry(Shader.PropertyToID(name))
+    if item.kind==7 { item.buffer.bufferHandle() } else { GraphicsBufferHandle {} }
+}
+pub fn Material.SetBuffer(m:Material,name:str,value:GraphicsBuffer) {
+    renderBindBuffer(m.properties(),Shader.PropertyToID(name),value,0,0)
+}
+pub fn Material.SetBuffer__String_ComputeBuffer(m:Material,name:str,value:ComputeBuffer) {
+    renderBindBuffer(m.properties(),Shader.PropertyToID(name),value.buffer,0,0)
+}
+pub fn Material.SetBuffer__Int32_GraphicsBuffer(m:Material,nameID:i32,value:GraphicsBuffer) {
+    renderBindBuffer(m.properties(),nameID,value,0,0)
+}
+pub fn Material.SetBuffer__Int32_ComputeBuffer(m:Material,nameID:i32,value:ComputeBuffer) {
+    renderBindBuffer(m.properties(),nameID,value.buffer,0,0)
+}
+pub fn Material.SetConstantBuffer(m:Material,name:str,value:GraphicsBuffer,offset:i32,size:i32) {
+    renderBindBuffer(m.properties(),Shader.PropertyToID(name),value,offset,size)
+}
+pub fn Material.SetConstantBuffer__String_ComputeBuffer(m:Material,name:str,value:ComputeBuffer,offset:i32,size:i32) {
+    renderBindBuffer(m.properties(),Shader.PropertyToID(name),value.buffer,offset,size)
+}
+pub fn Material.SetConstantBuffer__Int32_GraphicsBuffer(m:Material,nameID:i32,value:GraphicsBuffer,offset:i32,size:i32) {
+    renderBindBuffer(m.properties(),nameID,value,offset,size)
+}
+pub fn Material.SetConstantBuffer__Int32_ComputeBuffer(m:Material,nameID:i32,value:ComputeBuffer,offset:i32,size:i32) {
+    renderBindBuffer(m.properties(),nameID,value.buffer,offset,size)
+}
+pub fn MaterialPropertyBlock.SetBuffer(b:MaterialPropertyBlock,name:str,value:GraphicsBuffer) {
+    renderBindBuffer(b,Shader.PropertyToID(name),value,0,0)
+}
+pub fn MaterialPropertyBlock.SetBuffer__String_ComputeBuffer(b:MaterialPropertyBlock,name:str,value:ComputeBuffer) {
+    renderBindBuffer(b,Shader.PropertyToID(name),value.buffer,0,0)
+}
+pub fn MaterialPropertyBlock.SetBuffer__Int32_GraphicsBuffer(b:MaterialPropertyBlock,nameID:i32,value:GraphicsBuffer) {
+    renderBindBuffer(b,nameID,value,0,0)
+}
+pub fn MaterialPropertyBlock.SetBuffer__Int32_ComputeBuffer(b:MaterialPropertyBlock,nameID:i32,value:ComputeBuffer) {
+    renderBindBuffer(b,nameID,value.buffer,0,0)
+}
+pub fn MaterialPropertyBlock.SetConstantBuffer(b:MaterialPropertyBlock,name:str,value:GraphicsBuffer,offset:i32,size:i32) {
+    renderBindBuffer(b,Shader.PropertyToID(name),value,offset,size)
+}
+pub fn MaterialPropertyBlock.SetConstantBuffer__String_ComputeBuffer(b:MaterialPropertyBlock,name:str,value:ComputeBuffer,offset:i32,size:i32) {
+    renderBindBuffer(b,Shader.PropertyToID(name),value.buffer,offset,size)
+}
+pub fn MaterialPropertyBlock.SetConstantBuffer__Int32_GraphicsBuffer(b:MaterialPropertyBlock,nameID:i32,value:GraphicsBuffer,offset:i32,size:i32) {
+    renderBindBuffer(b,nameID,value,offset,size)
+}
+pub fn MaterialPropertyBlock.SetConstantBuffer__Int32_ComputeBuffer(b:MaterialPropertyBlock,nameID:i32,value:ComputeBuffer,offset:i32,size:i32) {
+    renderBindBuffer(b,nameID,value.buffer,offset,size)
+}
+pub fn Shader.SetGlobalBuffer(name:str,value:GraphicsBuffer) {
+    renderBindBuffer(renderGlobals(),Shader.PropertyToID(name),value,0,0)
+}
+pub fn Shader.SetGlobalBuffer__String_ComputeBuffer(name:str,value:ComputeBuffer) {
+    renderBindBuffer(renderGlobals(),Shader.PropertyToID(name),value.buffer,0,0)
+}
+pub fn Shader.SetGlobalBuffer__Int32_GraphicsBuffer(nameID:i32,value:GraphicsBuffer) {
+    renderBindBuffer(renderGlobals(),nameID,value,0,0)
+}
+pub fn Shader.SetGlobalBuffer__Int32_ComputeBuffer(nameID:i32,value:ComputeBuffer) {
+    renderBindBuffer(renderGlobals(),nameID,value.buffer,0,0)
+}
+pub fn Shader.SetGlobalConstantBuffer(name:str,value:GraphicsBuffer,offset:i32,size:i32) {
+    renderBindBuffer(renderGlobals(),Shader.PropertyToID(name),value,offset,size)
+}
+pub fn Shader.SetGlobalConstantBuffer__String_ComputeBuffer(name:str,value:ComputeBuffer,offset:i32,size:i32) {
+    renderBindBuffer(renderGlobals(),Shader.PropertyToID(name),value.buffer,offset,size)
+}
+pub fn Shader.SetGlobalConstantBuffer__Int32_GraphicsBuffer(nameID:i32,value:GraphicsBuffer,offset:i32,size:i32) {
+    renderBindBuffer(renderGlobals(),nameID,value,offset,size)
+}
+pub fn Shader.SetGlobalConstantBuffer__Int32_ComputeBuffer(nameID:i32,value:ComputeBuffer,offset:i32,size:i32) {
+    renderBindBuffer(renderGlobals(),nameID,value.buffer,offset,size)
+}

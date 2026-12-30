@@ -1,0 +1,40 @@
+namespace UnityEngine
+
+pub fn QualitySettings.lodBias() -> f32 { renderState().edit { s => s.lodBias } }
+pub fn QualitySettings.setLodBias(value:f32) { renderState().edit { s => s.lodBias=value } }
+pub fn QualitySettings.maximumLODLevel() -> i32 { renderState().edit { s => s.maxLod } }
+pub fn QualitySettings.setMaximumLODLevel(value:i32) { renderState().edit { s => s.maxLod=value } }
+pub fn QualitySettings.SetLODSettings(lodBias:f32,maximumLODLevel:i32,setDirty:bool=true) {
+    let _=setDirty
+    QualitySettings.setLodBias(lodBias)
+    QualitySettings.setMaximumLODLevel(maximumLODLevel)
+}
+
+// The built-in pipeline's six default profiles. Custom project profiles are not imported.
+pub fn QualitySettings.names() -> Vec<str> { ["Very Low","Low","Medium","High","Very High","Ultra"] }
+pub fn QualitySettings.count() -> i32 { 6 }
+pub fn QualitySettings.GetQualityLevel() -> i32 { renderState().edit { s => s.qualityLevel } }
+pub fn QualitySettings.activeColorSpace() -> ColorSpace { ColorSpace.Linear }
+pub fn QualitySettings.desiredColorSpace() -> ColorSpace { ColorSpace.Linear }
+
+pub fn QualitySettings.SetQualityLevel(index:i32,applyExpensiveChanges:bool=true) {
+    let _=applyExpensiveChanges
+    let level=std.num.clamp(index,0i32,QualitySettings.count()-1)
+    let biases=[0.3f32,0.4f32,0.7f32,1.0f32,1.5f32,2.0f32]
+    renderState().edit { s =>
+        s.qualityLevel=level
+        s.lodBias=biases[level.to_u64()]
+        s.maxLod=0
+    }
+}
+pub fn QualitySettings.IncreaseLevel(applyExpensiveChanges:bool=true) {
+    QualitySettings.SetQualityLevel(QualitySettings.GetQualityLevel()+1,applyExpensiveChanges)
+}
+pub fn QualitySettings.DecreaseLevel(applyExpensiveChanges:bool=true) {
+    QualitySettings.SetQualityLevel(QualitySettings.GetQualityLevel()-1,applyExpensiveChanges)
+}
+
+pub fn QualitySettings.antiAliasing() -> i32 { renderState().edit { s => s.antiAliasing } }
+pub fn QualitySettings.setAntiAliasing(value:i32) {
+    renderState().edit { s => s.antiAliasing=value; s.screenSamples=value }
+}

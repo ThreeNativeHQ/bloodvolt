@@ -23,6 +23,8 @@ public static class Passes {
         child.RevertAllPropertyOverrides();
         o.Write("all",child.color);
         var camera=new GameObject().AddComponent<Camera>();
+        o.Write("initialVP",camera.previousViewProjectionMatrix);
+        o.Write("gpu",GL.GetGPUProjectionMatrix(camera.projectionMatrix,false),GL.GetGPUProjectionMatrix(camera.projectionMatrix,true));
         camera.enabled=false;
         camera.aspect=1.5f;
         camera.targetTexture=new RenderTexture(64,32,16);
@@ -37,6 +39,7 @@ public static class Passes {
         yield return null;
         camera.Render();
         o.Write("force",r.isVisible,camera.previousViewProjectionMatrix.m00);
+        cube.SetActive(false);
         camera.targetTexture.Release();
         yield break;
     }

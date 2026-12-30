@@ -1,0 +1,108 @@
+namespace rendercase
+@export("buffers") pub fn buffers() -> u64 {
+    let g=GraphicsBuffer.new(GraphicsBuffer_Target.Structured,4,4)
+    let c=ComputeBuffer.new(4,4)
+    let input:Vec<i32> = [7,8,9,10]
+    let output:Vec<i32> = [0,0,0,0]
+    g.SetData(input)
+    g.SetData(input,1,2,2)
+    g.GetData(mut output)
+    let p=std.web.cells<f32>(18)
+    std.web.store<f32>(p,bit(g.IsValid()))
+    std.web.store<f32>(p+4,g.count.to_f32())
+    std.web.store<f32>(p+8,g.stride.to_f32())
+    std.web.store<f32>(p+12,g.target.to_f32())
+    std.web.store<f32>(p+16,g.usageFlags.to_f32())
+    for i:u64 in 0..4 { std.web.store<f32>(p+20+i*4,output[i].to_f32()) }
+    c.SetData(output)
+    c.SetData(input,2,0,2)
+    c.GetData(mut output,1,0,3)
+    std.web.store<f32>(p+36,bit(c.IsValid()))
+    std.web.store<f32>(p+40,c.count.to_f32())
+    std.web.store<f32>(p+44,c.stride.to_f32())
+    for i:u64 in 0..4 { std.web.store<f32>(p+48+i*4,output[i].to_f32()) }
+    c.Release()
+    g.Dispose()
+    std.web.store<f32>(p+64,bit(c.IsValid()))
+    std.web.store<f32>(p+68,bit(g.IsValid()))
+    p
+}
+
+@export("bufferViews") pub fn bufferViews() -> u64 {
+    let a=GraphicsBuffer.new(GraphicsBuffer_Target.Structured,4,4)
+    let b=GraphicsBuffer.new(GraphicsBuffer_Target.Structured,4,4)
+    let first=a.bufferHandle
+    let second=b.bufferHandle
+    let p=std.web.cells<f32>(32)
+    std.web.store<f32>(p,bit(first.value!=0))
+    std.web.store<f32>(p+4,bit(first.Equals(a.bufferHandle)))
+    std.web.store<f32>(p+8,bit(!first.Equals(second)))
+    std.web.store<f32>(p+12,bit(first.Equals(second)))
+    std.web.store<f32>(p+16,first.CompareTo(a.bufferHandle).to_f32())
+    std.web.store<f32>(p+20,bit(first.CompareTo(second)== -second.CompareTo(first)))
+    let counter=ComputeBuffer.new(8,4,ComputeBufferType.Append)
+    let args=GraphicsBuffer.new(GraphicsBuffer_Target.IndirectArguments,5,4)
+    let indexed=GraphicsBuffer_IndirectDrawIndexedArgs { indexCountPerInstance:6,instanceCount:1,startIndex:3,baseVertexIndex:2,startInstance:4 }
+    args.SetData([indexed])
+    counter.SetCounterValue(7)
+    GraphicsBuffer.CopyCount(counter,args,4)
+    let result:Vec<u32> = [0,0,0,0,0]
+    args.GetData(mut result)
+    std.web.store<f32>(p+24,UnityEngine.GraphicsBuffer_IndirectDrawIndexedArgs.size.to_f32())
+    for i:u64 in 0..5 { std.web.store<f32>(p+28+i*4,result[i].to_f32()) }
+    let direct=GraphicsBuffer.new(GraphicsBuffer_Target.IndirectArguments,4,4)
+    let draw=GraphicsBuffer_IndirectDrawArgs { vertexCountPerInstance:12,instanceCount:2,startVertex:4,startInstance:5 }
+    direct.SetData([draw])
+    let words:Vec<u32> = [0,0,0,0]
+    direct.GetData(mut words)
+    std.web.store<f32>(p+48,UnityEngine.GraphicsBuffer_IndirectDrawArgs.size.to_f32())
+    for i:u64 in 0..4 { std.web.store<f32>(p+52+i*4,words[i].to_f32()) }
+    let writable=GraphicsBuffer.new(GraphicsBuffer_Target.Structured,GraphicsBuffer_UsageFlags.LockBufferForWrite,4,4)
+    let mapped=writable.LockBufferForWrite<u32>(1,2)
+    mapped.setAt(0,71u32)
+    mapped.setAt(1,81u32)
+    writable.UnlockBufferAfterWrite<u32>(2)
+    writable.GetData(mut words,0,1,2)
+    std.web.store<f32>(p+68,writable.usageFlags.to_f32())
+    std.web.store<f32>(p+72,words[0].to_f32())
+    std.web.store<f32>(p+76,words[1].to_f32())
+    let dynamicBuffer=ComputeBuffer.new(4,4,ComputeBufferType.Default,ComputeBufferMode.SubUpdates)
+    let written=dynamicBuffer.BeginWrite<u32>(1,2)
+    written.setAt(0,37u32)
+    written.setAt(1,38u32)
+    dynamicBuffer.EndWrite<u32>(2)
+    dynamicBuffer.GetData(mut words,0,1,2)
+    std.web.store<f32>(p+80,words[0].to_f32())
+    std.web.store<f32>(p+84,words[1].to_f32())
+    let counts=GraphicsBuffer.new(GraphicsBuffer_Target.Counter,8,4)
+    let work=ComputeBuffer.new(4,4,ComputeBufferType.IndirectArguments)
+    counts.SetCounterValue(5)
+    ComputeBuffer.CopyCount(counter,work,0)
+    GraphicsBuffer.CopyCount(counts,work,4)
+    GraphicsBuffer.CopyCount(counter,work,8)
+    GraphicsBuffer.CopyCount(counts,direct,12)
+    work.GetData(mut words,0,0,3)
+    direct.GetData(mut words,3,3,1)
+    for i:u64 in 0..4 { std.web.store<f32>(p+88+i*4,words[i].to_f32()) }
+    let source=GraphicsBuffer.new(GraphicsBuffer_Target.Structured|GraphicsBuffer_Target.CopySource,4,4)
+    let dest=GraphicsBuffer.new(GraphicsBuffer_Target.Structured|GraphicsBuffer_Target.CopyDestination,4,4)
+    source.SetData(words)
+    Graphics.CopyBuffer(source,dest)
+    source.Release()
+    work.Dispose()
+    let copied:Vec<u32> = [0,0,0,0]
+    dest.GetData(mut copied)
+    for i:u64 in 0..4 { std.web.store<f32>(p+104+i*4,copied[i].to_f32()) }
+    std.web.store<f32>(p+120,bit(source.IsValid()))
+    std.web.store<f32>(p+124,bit(work.IsValid()))
+    dest.Dispose()
+    counts.Dispose()
+    a.Dispose()
+    b.Dispose()
+    counter.Dispose()
+    args.Dispose()
+    direct.Dispose()
+    writable.Dispose()
+    dynamicBuffer.Dispose()
+    p
+}

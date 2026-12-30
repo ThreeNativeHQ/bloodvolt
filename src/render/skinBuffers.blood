@@ -1,0 +1,41 @@
+namespace UnityEngine
+
+@derive(Copy) struct RenderSkinFrames {
+    renderer:SkinnedMeshRenderer
+    frame:i32= -1
+    current:Mesh
+    previous:Mesh
+    hasPrevious:bool=false
+}
+fn renderSkinFrames(r:SkinnedMeshRenderer) -> RenderSkinFrames {
+    let frame=Time.frameCount()
+    let pair=renderState().edit { s =>
+        let index=s.skinFrames.len()
+        for i:u64 in 0..index {
+            if s.skinFrames[i].renderer.id==r.id { index=i; break }
+        }
+        if index==s.skinFrames.len() {
+            s.skinFrames.push(RenderSkinFrames { renderer:r,current:Mesh.new(),previous:Mesh.new() })
+        }
+        let old=s.skinFrames[index]
+        if old.frame!=frame {
+            s.skinFrames[index].frame=frame
+            s.skinFrames[index].previous=old.current
+            s.skinFrames[index].current=old.previous
+            s.skinFrames[index].hasPrevious=old.frame>=0 && old.frame+1==frame
+        }
+        (s.skinFrames[index],old.frame!=frame)
+    }
+    if pair.1 { r.BakeMesh(pair.0.current) }
+    pair.0
+}
+pub fn SkinnedMeshRenderer.GetVertexBuffer(r:SkinnedMeshRenderer) -> GraphicsBuffer {
+    if r.sharedMesh().id==0 { return GraphicsBuffer {} }
+    renderSkinFrames(r).current.GetVertexBuffer(0)
+}
+pub fn SkinnedMeshRenderer.GetPreviousVertexBuffer(r:SkinnedMeshRenderer) -> GraphicsBuffer {
+    if !r.skinnedMotionVectors() || r.sharedMesh().id==0 { return GraphicsBuffer {} }
+    let frames=renderSkinFrames(r)
+    // A first read has no retained history. The manual camera returns the current pose in both views.
+    if frames.hasPrevious { frames.previous.GetVertexBuffer(0) } else { frames.current.GetVertexBuffer(0) }
+}

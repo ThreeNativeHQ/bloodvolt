@@ -1,0 +1,39 @@
+namespace rendercase
+@export("immediate") pub fn immediate() -> u64 {
+    let p=std.web.cells<f32>(22)
+    let modes=[UnityEngine.GL.LINES,UnityEngine.GL.LINE_STRIP,UnityEngine.GL.TRIANGLES,UnityEngine.GL.TRIANGLE_STRIP,UnityEngine.GL.QUADS]
+    for i:u64 in 0..5 { std.web.store<f32>(p+i*4,modes[i].to_f32()) }
+    let m=Material.new(Shader.Find("Unlit/Color"))
+    std.web.store<f32>(p+20,bit(m.SetPass(0)))
+    std.web.store<f32>(p+24,UnityEngine.QualitySettings.count().to_f32())
+    std.web.store<f32>(p+28,QualitySettings.GetQualityLevel().to_f32())
+    std.web.store<f32>(p+32,bit(UnityEngine.QualitySettings.activeColorSpace()==UnityEngine.ColorSpace.Linear))
+    std.web.store<f32>(p+36,bit(UnityEngine.QualitySettings.desiredColorSpace()==UnityEngine.ColorSpace.Linear))
+    let old=QualitySettings.GetQualityLevel()
+    for i:u64 in 0..6 {
+        QualitySettings.SetQualityLevel(i.to_i32(),false)
+        std.web.store<f32>(p+40+i*8,UnityEngine.QualitySettings.lodBias())
+        std.web.store<f32>(p+44+i*8,UnityEngine.QualitySettings.maximumLODLevel().to_f32())
+    }
+    QualitySettings.SetQualityLevel(old,false)
+    p
+}
+@export("qualityNames") pub fn qualityNames() -> u64 {
+    let text=strings(UnityEngine.QualitySettings.names())
+    let base=std.web.cells<u8>(text.len+4)
+    std.web.store<u32>(base,text.len.to_u32())
+    for i:u64 in 0..text.len { std.web.store<u8>(base+4+i,text.byte(i)) }
+    base
+}
+
+@export("batching") pub fn batching() -> u64 {
+    let l=UnityEngine.GameObject.new().AddComponent<Light>()
+    l.setShadowCustomResolution(1024)
+    UnityEngine.QualitySettings.setShadowCascade2Split(0.35)
+    UnityEngine.QualitySettings.setShadowCascade4Split(UnityEngine.Vector3.new(0.12,0.28,0.6))
+    let p=std.web.cells<f32>(5)
+    std.web.store<f32>(p,UnityEngine.QualitySettings.shadowCascade2Split())
+    std.web.store<UnityEngine.Vector3>(p+4,UnityEngine.QualitySettings.shadowCascade4Split())
+    std.web.store<f32>(p+16,l.shadowCustomResolution().to_f32())
+    p
+}

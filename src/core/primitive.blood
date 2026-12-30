@@ -34,32 +34,61 @@ pub fn StaticBatchingUtility.Combine__List_GameObject(gos:Vec<GameObject>,static
     combine(parts)
 }
 pub fn StaticBatchingUtility.Combine(staticBatchRoot:GameObject) { combine(staticBatchRoot.GetComponentsInChildren(1,true)) }
+// A BatchedMesh has one material and one set of layer, order and shadow flags.
+struct StaticGroup {
+    material:three.Material
+    mask:u32
+    order:f64
+    cast:bool
+    receive:bool
+    vertices:f64=0.0
+    indices:f64=0.0
+    ids:Vec<u64> = []
+}
 fn combine(parts:Vec<Component>) {
-    let ids:Vec<u64> = []
+    let groups:Vec<StaticGroup> = []
     world().edit { w =>
-        let vertices:f64=0.0
-        let indices:f64=0.0
         for part in parts {
             let r=w.slots[idx(part.id)].row
             if w.poses[r].instance is .Some(entry) { continue }
+            let renderer=part.gameObject().GetComponent(72)
+            if renderer.id==0 { continue }
+            let binding=Renderer { id:renderer.id }.binding()
             if w.poses[r].mesh is .Some(mesh) {
+                let material=mesh.material()
+                // Keep grouped submeshes on their original node so no slot is lost.
+                if material.isMaterialList() { continue }
                 let geometry=mesh.geometry()
                 if geometry.getAttribute("position") is .Some(position) {
                     if geometry.getIndex() is .Some(index) {
-                        vertices+=position.count()
-                        indices+=index.count()
-                        ids.push(part.id)
+                        let mask=mesh.layers().mask()
+                        let order=mesh.renderOrder()
+                        let cast=binding.shadowCastingMode!=0
+                        let receive=binding.receiveShadows
+                        let k=0u64
+                        while k<groups.len() {
+                            if groups[k].material==material && groups[k].mask==mask && groups[k].order==order && groups[k].cast==cast && groups[k].receive==receive { break }
+                            k+=1
+                        }
+                        if k==groups.len() { groups.push(StaticGroup { material,mask,order,cast,receive }) }
+                        groups[k].vertices+=position.count()
+                        groups[k].indices+=index.count()
+                        groups[k].ids.push(part.id)
                     }
                 }
             }
         }
-        if ids.len()>1 {
-            let batch=three.BatchedMesh.new(ids.len().to_f64(),vertices,indices,.Some(three.MeshBasicMaterial.new()))
-            for tid in ids {
+        for group in groups {
+            if group.ids.len()<2 { continue }
+            let batch=three.BatchedMesh.new(group.ids.len().to_f64(),group.vertices,group.indices,.Some(group.material))
+            batch.layers().setMask(group.mask)
+            batch.setRenderOrder(group.order)
+            batch.setCastShadow(group.cast)
+            batch.setReceiveShadow(group.receive)
+            for tid in group.ids {
                 let r=w.slots[idx(tid)].row
                 if w.poses[r].mesh is .Some(mesh) {
                     let index=batch.addInstance(batch.addGeometry(mesh.geometry()))
-                    batch.setColorAt(index,mesh.material().color().get())
                     mesh.removeFromParent()
                     w.poses[r].instance=.Some(Instance { batch,index })
                 }
@@ -67,5 +96,7 @@ fn combine(parts:Vec<Component>) {
             if w.renderScene is .Some(scene) { let _=scene.add(batch) }
         }
     }
-    for tid in ids { mark(tid) }
+    for group in groups {
+        if group.ids.len()>1 { for tid in group.ids { mark(tid) } }
+    }
 }

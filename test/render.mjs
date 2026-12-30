@@ -1,5 +1,4 @@
 import "./render/brdf/compare.mjs"
-import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {readFileSync,mkdtempSync,rmSync} from 'node:fs'
@@ -15,9 +14,13 @@ try {
     const size=new DataView(e.memory.buffer).getUint32(ptr,true)
     return JSON.parse(new TextDecoder().decode(new Uint8Array(e.memory.buffer,ptr+4,size)))
   }
-  for(const name of ['values','views','properties','settings','enums','extra','lens','bindings','advanced','targets','passes']) {
+  for(const name of ['values','views','properties','settings','enums','extra','lens','bindings','advanced','targets','passes','buffers','bufferViews','commands','resources','skinBuffers','immediate','batching']) {
     const path=name==='values'?'':name==='views'?'components/':name+'/'
     const cases=JSON.parse(readFileSync('test/golden/render/'+path+'values.json'))
+    if(name==='immediate'){
+      assert.deepEqual(jsonResult(e.qualityNames()),cases.levels)
+      delete cases.levels
+    }
     if(name==='passes'){
       assert.deepEqual(jsonResult(e.passNames()),cases.passNames)
       delete cases.passNames
@@ -35,14 +38,7 @@ try {
       offset+=expected.length
       const compare=()=>expected.forEach((v,i)=>assert.ok(Math.abs(got[i]-v)<=1e-6+1e-5*Math.abs(v),
         key+' '+i+' got '+got[i]+' expected '+v))
-      if(key==="force"){
-        assert.equal(got[0],Number(expected[0]))
-        await test("Previous projection after manual rendering",{todo:"Editor retains the initial view matrix"},compare)
-        continue
-      }
-      if(key==='raysTrue') {
-        await test('Orthographic ray origins at 1000 m far clip',{todo:'Unity differs by up to 0.000118 m'},compare)
-      } else compare()
+      compare()
     }
     assert.equal(actual.length,offset)
   }

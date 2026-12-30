@@ -1,0 +1,30 @@
+namespace UnityEngine.Rendering
+
+@derive(Copy) pub struct CommandBuffer { id:u64=0 }
+struct RenderClear { depth:bool, color:bool, background:UnityEngine.Color }
+struct RenderCommands { name:str="", clears:Vec<RenderClear> = [] }
+fn CommandBuffer.commands(b:CommandBuffer) -> std.web.Ref<RenderCommands> { std.web.Ref.from_id<RenderCommands>(b.id) }
+pub fn CommandBuffer.new() -> CommandBuffer {
+    CommandBuffer { id:std.web.Ref.new(RenderCommands {}).id() }
+}
+pub fn CommandBuffer.name(b:CommandBuffer) -> str { b.commands().edit { s => s.name.clone() } }
+pub fn CommandBuffer.setName(b:CommandBuffer,value:str) { b.commands().edit { s => s.name=value.clone() } }
+pub fn CommandBuffer.Clear(b:CommandBuffer) { b.commands().edit { s => s.clears.clear() } }
+pub fn CommandBuffer.ClearRenderTarget(b:CommandBuffer,clearDepth:bool,clearColor:bool,backgroundColor:UnityEngine.Color) {
+    b.commands().edit { s => s.clears.push(RenderClear { depth:clearDepth,color:clearColor,background:backgroundColor }) }
+}
+pub fn CommandBuffer.renderExecute(b:CommandBuffer,mut renderer:three.WebGPURenderer,before:bool) {
+    b.commands().edit { s =>
+        for cmd in s.clears {
+            if cmd.color {
+                let color=UnityEngine.Color32.op_Implicit(cmd.background)
+                let rgb=(color.r.to_u32()<<16)|(color.g.to_u32()<<8)|color.b.to_u32()
+                renderer.setClearColor(rgb,cmd.background.a.to_f64())
+            }
+            if before {
+                if cmd.color { renderer.autoClearColor=true }
+                if cmd.depth { renderer.autoClearDepth=true; renderer.autoClearStencil=true }
+            } else { renderer.clear(cmd.color,cmd.depth,cmd.depth) }
+        }
+    }
+}

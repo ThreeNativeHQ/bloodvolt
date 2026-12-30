@@ -2,12 +2,15 @@ namespace UnityEngine
 
 @derive(Copy) pub struct Camera { id:u64=0 }
 @derive(Copy) struct RenderCamera {
+    capture:Option<three.Object3D> = .None
+    captureTarget:RenderTexture=RenderTexture {}
+    events:u64=0
     projection:Option<Matrix4x4> = .None
     viewMatrix:Option<Matrix4x4> = .None
     culling:Option<Matrix4x4> = .None
     nonJittered:Option<Matrix4x4> = .None
     buffer:RenderTexture=RenderTexture {}
-    previousVP:Matrix4x4=Matrix4x4 {}
+    previousVP:Matrix4x4=renderInitialVP()
     lastVP:Matrix4x4=Matrix4x4 {}
     lastFrame:i32= -1
     stereo:u64=0
@@ -277,7 +280,31 @@ pub fn Camera.VerticalToHorizontalFieldOfView(verticalFieldOfView:f32,aspectRati
 pub fn Camera.HorizontalToVerticalFieldOfView(horizontalFieldOfView:f32,aspectRatio:f32) -> f32 {
     Camera.VerticalToHorizontalFieldOfView(horizontalFieldOfView,1.0/aspectRatio)
 }
+// Unproject on the far plane and project back along the camera axis. Accumulate
+// each row in double precision before the large far-to-near subtraction.
+fn renderFarCoordinate(row:Vector4,x:f64,y:f64) -> f32 {
+    (row.x.to_f64()*x+row.y.to_f64()*y+row.z.to_f64()+row.w.to_f64()).to_f32()
+}
+fn Camera.orthographicRay(c:Camera,pos:Vector3) -> Ray {
+    let t=c.transform()
+    let origin=t.position()
+    let axes=Matrix4x4.TRS(Vector3 {},t.rotation().normalized(),vec(1.0,1.0,-1.0))
+    let view=axes.transpose()
+    let translation=Vector3.op_UnaryNegation(view.MultiplyVector(origin))
+    view.m03=translation.x
+    view.m13=translation.y
+    view.m23=translation.z
+    let inverse=Matrix4x4.op_Multiply(c.projectionMatrix(),view).inverse()
+    let x=pos.x.to_f64()*2.0-1.0
+    let y=pos.y.to_f64()*2.0-1.0
+    let far=vec(renderFarCoordinate(inverse.GetRow(0),x,y),renderFarCoordinate(inverse.GetRow(1),x,y),renderFarCoordinate(inverse.GetRow(2),x,y))
+    let forward=view.inverse().MultiplyVector(Vector3.back())
+    let depth=Vector3.Dot(Vector3.op_Subtraction(far,origin),forward)
+    Ray.new(Vector3.op_Addition(far,Vector3.op_Multiply(forward,c.nearClipPlane()-depth)),forward)
+}
 pub fn Camera.ViewportPointToRay(c:Camera,pos:Vector3,eye:i32=2) -> Ray {
+    let s=c.settings()
+    if eye==2 && s.orthographic && s.viewMatrix is .None && s.projection is .None { return c.orthographicRay(pos) }
     let origin=c.ViewportToWorldPoint(vec(pos.x,pos.y,c.nearClipPlane()),eye)
     if eye!=2 {
         let far=c.ViewportToWorldPoint(vec(pos.x,pos.y,c.farClipPlane()),eye)
@@ -300,6 +327,7 @@ pub fn Camera.FocalLengthToFieldOfView(focalLength:f32,sensorSize:f32) -> f32 {
 }
 fn renderClear(c:Camera,mut renderer:three.WebGPURenderer) {
     let s=c.settings()
+    renderer.samples=if s.allowMSAA && Screen.currentBackbufferMSAASamples()==4 { 4u32 } else { 0u32 }
     if s.customSort && s.transparencySortMode==3 { renderer.setTransparentSort(.Some(renderAxisSort)) }
     else { renderer.setTransparentSort(.None) }
     renderer.autoClearColor=s.clearFlags<=2

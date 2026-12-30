@@ -1,0 +1,50 @@
+test/render.mjs: GraphicsBuffer.new GraphicsBuffer.IsValid GraphicsBuffer.count GraphicsBuffer.stride GraphicsBuffer.target GraphicsBuffer.usageFlags GraphicsBuffer.SetData GraphicsBuffer.GetData GraphicsBuffer.Dispose
+test/render.mjs: ComputeBuffer.new ComputeBuffer.IsValid ComputeBuffer.count ComputeBuffer.stride ComputeBuffer.SetData ComputeBuffer.GetData ComputeBuffer.Release
+differs GraphicsBuffer.new(target:Target, count:Int32, stride:Int32): Target and UsageFlags use i32 enum constants.
+differs GraphicsBuffer.new(target:Target, usageFlags:UsageFlags, count:Int32, stride:Int32): Target and UsageFlags use i32 enum constants.
+differs GraphicsBuffer.SetData(data:Array): Use a typed Blood slice for System.Array.
+differs GraphicsBuffer.SetData(data:Array, managedBufferStartIndex:Int32, graphicsBufferStartIndex:Int32, count:Int32): Use a typed Blood slice for System.Array.
+differs GraphicsBuffer.GetData(data:Array): Use mut Vec<T> for writable System.Array.
+differs GraphicsBuffer.GetData(data:Array, managedBufferStartIndex:Int32, computeBufferStartIndex:Int32, count:Int32): Use mut Vec<T> for writable System.Array.
+differs ComputeBuffer.SetData(data:Array): Use a typed Blood slice for System.Array.
+differs ComputeBuffer.SetData(data:Array, managedBufferStartIndex:Int32, computeBufferStartIndex:Int32, count:Int32): Use a typed Blood slice for System.Array.
+differs ComputeBuffer.GetData(data:Array): Use mut Vec<T> for writable System.Array.
+differs ComputeBuffer.GetData(data:Array, managedBufferStartIndex:Int32, computeBufferStartIndex:Int32, count:Int32): Use mut Vec<T> for writable System.Array.
+# Partial pictures only. Graphics.DrawMesh and Graphics.DrawMeshInstanced lack nine probe overloads.
+test/render.mjs: Graphics.RenderMeshInstanced RenderParams.new RenderParams.material
+test/render.mjs: GraphicsBuffer.bufferHandle GraphicsBuffer.LockBufferForWrite GraphicsBuffer.UnlockBufferAfterWrite GraphicsBuffer.CopyCount ComputeBuffer.SetCounterValue ComputeBuffer.BeginWrite ComputeBuffer.EndWrite
+test/render.mjs: GraphicsBufferHandle.CompareTo GraphicsBufferHandle.Equals GraphicsBufferHandle.value
+test/render.mjs: GraphicsBuffer.IndirectDrawArgs.instanceCount GraphicsBuffer.IndirectDrawArgs.size GraphicsBuffer.IndirectDrawArgs.startInstance GraphicsBuffer.IndirectDrawArgs.startVertex GraphicsBuffer.IndirectDrawArgs.vertexCountPerInstance
+test/render.mjs: GraphicsBuffer.IndirectDrawIndexedArgs.baseVertexIndex GraphicsBuffer.IndirectDrawIndexedArgs.indexCountPerInstance GraphicsBuffer.IndirectDrawIndexedArgs.instanceCount GraphicsBuffer.IndirectDrawIndexedArgs.size GraphicsBuffer.IndirectDrawIndexedArgs.startIndex GraphicsBuffer.IndirectDrawIndexedArgs.startInstance
+test/render.mjs: Material.GetBuffer Material.GetConstantBuffer Camera.previousViewProjectionMatrix GL.GetGPUProjectionMatrix
+test/render.mjs: QualitySettings.names QualitySettings.count QualitySettings.GetQualityLevel QualitySettings.activeColorSpace QualitySettings.desiredColorSpace
+test/render.mjs: GL.LINES GL.LINE_STRIP GL.TRIANGLES GL.TRIANGLE_STRIP GL.QUADS
+skip ComputeBuffer.GetNativeBufferPtr: The WebGPU host owns the resource. No native plugin pointer crosses the Blood boundary.
+skip GraphicsBuffer.GetNativeBufferPtr: The WebGPU host owns the resource. No native plugin pointer crosses the Blood boundary.
+skip GL.IssuePluginEvent: A native plugin callback has no WebGPU host ABI in v1.
+skip Graphics.minOpenGLESVersion: Neither v1 host targets OpenGL ES.
+skip ComputeShader.SetRayTracingAccelerationStructure: WebGPU exposes no ray tracing acceleration structure.
+skip QualitySettings.GetAllRenderPipelineAssetsForPlatform: V1 has the built-in pipeline only. No SRP assets exist.
+skip QualitySettings.GetRenderPipelineAssetAt: No SRP asset exists in the built-in pipeline.
+skip QualitySettings.GetRenderPipelineAssetsForPlatform: No SRP assets exist in the built-in pipeline.
+skip QualitySettings.renderPipeline: V1 has no SRP asset to assign.
+skip QualitySettings.TryExcludePlatformAt: Editing build target profiles belongs to the Unity Editor.
+skip QualitySettings.TryIncludePlatformAt: Editing build target profiles belongs to the Unity Editor.
+skip QualitySettings.GetQualitySettings: The serialized Editor settings object is absent in a player.
+test/render.mjs: Graphics.CopyBuffer GraphicsBuffer.Release GraphicsBuffer.SetCounterValue ComputeBuffer.Dispose ComputeBuffer.CopyCount
+test/render.mjs: Camera.ScreenPointToRay Camera.ViewportPointToRay
+differs Camera.ScreenPointToRay(pos:Vector3, eye:MonoOrStereoscopicEye): Use Camera_MonoOrStereoscopicEye integer constants.
+differs Camera.ViewportPointToRay(pos:Vector3, eye:MonoOrStereoscopicEye): Use Camera_MonoOrStereoscopicEye integer constants.
+test/render.mjs: Camera.AddCommandBuffer Camera.GetCommandBuffers Camera.RemoveCommandBuffer Camera.RemoveCommandBuffers Camera.RemoveAllCommandBuffers
+test/render.mjs: GL.Begin GL.End GL.LoadOrtho GL.MultMatrix GL.PopMatrix GL.PushMatrix GL.Vertex GL.Vertex3 Material.SetPass
+test/render.mjs: QualitySettings.SetLODSettings QualitySettings.lodBias QualitySettings.maximumLODLevel QualitySettings.SetQualityLevel QualitySettings.IncreaseLevel QualitySettings.DecreaseLevel
+test/render.mjs: Graphics.DrawMeshInstancedIndirect Graphics.RenderMeshIndirect
+test/render.mjs: ComputeShader.Dispatch ComputeShader.FindKernel ComputeShader.SetBool ComputeShader.SetFloat ComputeShader.SetFloats ComputeShader.SetInts ComputeShader.SetVector ComputeShader.SetVectorArray ComputeShader.SetMatrix ComputeShader.SetMatrixArray ComputeShader.SetBuffer
+differs ComputeShader.Dispatch: FromWGSL takes the WGSL entry point, source, workgroup sizes and binding names instead of importing a Unity HLSL asset. RequestReadback and IsRead expose WebGPU completion.
+# Graphics.Blit covers Texture to RenderTexture only. Sixteen overloads remain open.
+test/render.mjs: Camera.RenderToCubemap
+test/render.mjs: ComputeShader.DispatchIndirect ComputeShader.SetInt ComputeShader.HasKernel ComputeShader.IsSupported ComputeShader.GetKernelThreadGroupSizes
+test/render.mjs: Mesh.GetVertexBuffer Mesh.GetIndexBuffer SkinnedMeshRenderer.GetVertexBuffer SkinnedMeshRenderer.GetPreviousVertexBuffer
+test/render.mjs: ComputeBufferMode ComputeBufferType GraphicsBuffer.Target GraphicsBuffer.UsageFlags
+skip Camera.RenderToCubemap(cubemap:RenderTexture, faceMask:Int32, stereoEye:MonoOrStereoscopicEye): V1 has no stereo XR capture target. Only the mono eye is supported.
+test/render.mjs: QualitySettings.shadowCascade2Split QualitySettings.shadowCascade4Split QualitySettings.antiAliasing Screen.SetMSAASamples Display.colorBuffer Display.depthBuffer

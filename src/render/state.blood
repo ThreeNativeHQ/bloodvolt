@@ -1,5 +1,15 @@
 namespace UnityEngine
 struct RenderState {
+    blit:Option<three.Object3D> = .None
+    immediate:u64=0
+    skinFrames:Vec<RenderSkinFrames> = []
+    qualityLevel:i32=5
+    antiAliasing:i32=0
+    screenSamples:i32=0
+    lodBias:f32=2.0
+    maxLod:i32=0
+    submissions:Vec<RenderSubmission> = []
+    submitted:u64=0
     materials:Vec<RenderMaterial> = []
     primitives:Vec<Mesh> = Vec.filled(6,Mesh {})
     fallback:Material=Material {}

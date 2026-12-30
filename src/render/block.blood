@@ -10,6 +10,7 @@ namespace UnityEngine
     vector:Vector4=Vector4 {}
     matrix:Matrix4x4=Matrix4x4 {}
     texture:Texture=Texture {}
+    buffer:GraphicsBuffer=GraphicsBuffer {}
 }
 struct RenderBlock { items:Vec<RenderEntry> = [] }
 pub fn MaterialPropertyBlock.new() -> MaterialPropertyBlock {

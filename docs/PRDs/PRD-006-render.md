@@ -26,17 +26,25 @@ ThreeBlood has a fast renderer with retained draw records, instancing and node m
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 006`. The 006a file lists 333 test entries, eight skips and twelve call form notes. The command exits 1 with 290 members left and no missing form diagnostics. See the 23 outstanding 006a members below. Lane 006b owns the rest.
-- [x] AC-2 [local] Spheres with 5 × 5 metallic and smoothness values under one directional light match Unity on 99% of the pixels within 8 levels, browser and Linux. — proof: `node test/render.mjs`. The 1280 × 720 chart matched 99.55512% of pixels on both hosts after merging 3077726.
-- [x] AC-3 [local] 20 scenes with cameras, viewports, layers, transparency order, property blocks and render modes match Unity on 99% of the pixels within 8 levels. — proof: `node test/render.mjs`. All 29 pairs passed at load 5.89/10.37/22.51. The minimum including the chart was 99.55512%. Scene 28 exercises a half-width, half-height centered viewport. It reached 100% on Linux and improved from 25% to 100% in Chromium.
-- [ ] AC-4 [local] 10,000 cubes with one material, all moving, take at most half the CPU frame time of the Unity release player. — proof: `node test/render-speed.mjs`. After merging 3077726 the locked run measured 4.121 ms native median and 7.0907 ms p95 over 137 frames at load 13.33/26.11/37.39. Unity measured 3.759501 ms median and 6.788104 ms p95 over 300 frames at load 14.58/26.16/37.35. The limit was 1.8797505 ms. See the profile below.
+- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 006`. The command exited 1 with 171 members open across PRD-006 after integrating 24bc513. See the 006b results below.
+- [x] AC-2 [local] Spheres with 5 × 5 metallic and smoothness values under one directional light match Unity on 99% of the pixels within 8 levels, browser and Linux. — proof: `node test/render.mjs`. The 1280 × 720 chart matched 99.55512% of pixels on both hosts after integrating 24bc513.
+- [x] AC-3 [local] 20 scenes with cameras, viewports, layers, transparency order, property blocks and render modes match Unity on 99% of the pixels within 8 levels. — proof: `node test/render.mjs`. All 59 scenes passed in Chromium and native Linux on Debian Intel graphics at load 13.07/11.42/10.68. The lowest score was 99.55512% across 118 comparisons.
+- [ ] AC-4 [local] waits for a quiet PC. 10,000 cubes with one material, all moving, take at most half the CPU frame time of the Unity release player. — proof: `node test/render-speed.mjs`. After merging 3077726 the locked run measured 4.121 ms native median and 7.0907 ms p95 over 137 frames at load 13.33/26.11/37.39. Unity measured 3.759501 ms median and 6.788104 ms p95 over 300 frames at load 14.58/26.16/37.35. The limit was 1.8797505 ms. See the profile below.
 
 ## Decisions
+
+- 2026-12-29 (ua006b). Run the input player integration at 83fbce5. All 54 picture pairs and strict values passed again on Debian at load 5.74/6.33/8.86. The lowest score stayed at 99.55512%. The API inventory returned 1 with 174 open members and no missing forms on checked members.
+- 2026-12-29 (ua006b). For the 026a cases, group static meshes by their material, layer mask, render order and shadow flags. Keep singleton groups and meshes with material lists on their original nodes. Use the submitted world bounds for instanced cell culling. The six-argument matrix call and its offset are already exercised by scene 31. Each cascade uses half the atlas width and height. The backbuffer uses WebGPU's four samples for multisampling. Display buffers select canvas target zero. The first web build rejected both display getters, the two split setters and both sample setters. The new scenes built and passed the comparisons below.
+
+- 2026-12-29 (ua006b). Scene 31 reached 100% on Linux and Chromium with the real Update loop at load 62.77/63.45/49.05. It uses DrawMesh and RenderMesh for two red quads and the two instanced calls for four white quads. Unity drew only the first two quads with Unlit/Color on all calls. Use Standard with white emission for the instanced pair of calls. The test covers one submesh, a matrix array and a start offset. The player invokes camera filtering and resets the submission count at frame end. RenderMesh stays unchecked because the optional previous transform is missing. Other overloads remain open.
+
+- 2026-12-29 (ua006b). Use ThreeBlood material lists for grouped geometry. Keep the single material path for ungrouped geometry. Indexed property blocks take precedence over the renderer block. Scenes 29 and 30 split one quad into two submeshes and change only the second slot. Before the fix both matched 84.23828125% on both hosts. After the fix both matched 99.8828125% on both hosts. The 31-picture run used the same comparison loop with separate Debian web and desktop native builds at desktop load 37.90/42.09/31.15. The minimum was 99.55512%. Unequal slot counts, replacing the mesh after setting slots and null slots are unverified.
+- 2026-12-29 (ua006b). Use typed slices and writable vectors for the array transfers. The Unity Buffers case and the rendercase Wasm export agreed on 18 values including partial uploads, readback offsets and invalidation. The storage is CPU-side. GPU bindings, native array overloads and compute dispatch stay open. The API check still exits 1.
 
 - 2026-12-29 (ua006a). Leave this PRD open for 006b. Use the lane-specific 006a.txt for the new checks. The pre-existing 006.txt stays intact. Remove the superseded RenderTexture.SetGlobalShaderProperty skip from 009.txt.
 - Composite the web player canvas over black. The untouched pixels outside the camera rectangle had shown the white page through the transparent canvas. The host change affects the page background behind transparent pixels, not render target alpha. The picture test compares the full frame.
 - Keep the six built-in shaders. Their reflection tables come from the public Shader and Material queries in test/render/shaders/unity. Property IDs are process-local. Compare stability, name round trips and name/ID interoperability. The numbers Unity assigns are not portable between processes.
-- Keep slot zero inline. Additional slots and indexed property blocks have separate storage. The mesh draw path still binds one ThreeBlood material. Manual Camera.Render runs callbacks immediately and queues the GPU submission for the host frame. The value test covers callback order and visible bounds. It cannot establish synchronous readback.
+- Keep slot zero inline. Additional slots and indexed property blocks have separate storage. At the 006a checkpoint the mesh draw path bound one ThreeBlood material. Manual Camera.Render runs callbacks immediately and queues the GPU submission for the host frame. The value test covers callback order and visible bounds. It cannot establish synchronous readback.
 - Camera nested types use the roadmap spelling. For example, Camera_GateFitParameters.new(Camera_GateFitMode.Fill, 2.0) uses integer enum constants. The status tool sees the unqualified GateFitMode and GateFitParameters in api.json. The same applies to Camera_MonoOrStereoscopicEye and Camera_StereoscopicEye. The call form notes name those differences.
 
 - 2026-12-29 (coordinator): The reference is the built-in pipeline and the Standard shader, because most public Unity code and training data uses them. URP comes after v1.
@@ -66,7 +74,7 @@ ThreeBlood has a fast renderer with retained draw records, instancing and node m
 **Status:** IN PROGRESS
 **Implementation:** The rest of the work list.
 
-- [ ] The work list is complete — covers AC-1. Graphics, GL, compute, quality and the remaining component members are open.
+- [ ] The work list is complete — covers AC-1. The verified drawing paths and remaining gaps are listed below.
 
 ### Round 2 handoff
 
@@ -94,10 +102,68 @@ AC-4 remains open. The exclusive GPU lock run of node test/render-speed.mjs meas
 
 The profile cannot isolate a function inside the stripped application. The two previous changes to transform writes and the moving script path are recorded above. No additional speed redesign was justified under this load.
 
-#### Remaining 006a API work
+#### Open at the 006a handoff
 
 - Camera.AddCommandBuffer, AddCommandBufferAsync, GetCommandBuffers, RemoveAllCommandBuffers, RemoveCommandBuffer and RemoveCommandBuffers require the CommandBuffer type and a render event scheduler. Neither is present in the built-in host. RenderToCubemap needs a six-face camera target. RenderDontRestore has a submission path without an oracle comparison.
 - Camera.ScreenPointToRay, ViewportPointToRay and previousViewProjectionMatrix remain unchecked for the two numerical differences above.
 - Material.GetBuffer, GetConstantBuffer, SetBuffer, SetConstantBuffer and SetPass, MaterialPropertyBlock.SetBuffer and SetConstantBuffer, Shader.SetGlobalBuffer and SetGlobalConstantBuffer wait for 006b buffers and immediate drawing.
 - Material.ComputeCRC has no verified equivalent for Unity's internal material serialization. Shader.GetPropertyDefaultIntValue has no integer property on the six measured shaders. Shader.WarmupAllShaders requires a host pipeline compilation hook.
 - Extra material slots, probe blending, the effect of lighting flags, custom matrices on the GPU, depth/stencil subelements, multiple render targets, cross-fades and shader variant inheritance are not established by the value checks. Treat the measured cases as the boundary of the parity claim.
+
+### 006b verification
+
+- At the first 006b checkpoint, the status command exited 1 with 274 members outstanding and 28 missing forms.
+- AC-4 remains open. For the symbol profile, build the moving app with tools/workspace and tools/lower/build using --release --symbols --emit cdylib. In the disposable workspace only, wrap lines after the byte string arguments of loadShape. LLVM rejected the original debug column 115402. With tools/gpu-lock, perf record -e cpu-clock:u -F 199 --delay 2000 collected 137 samples, zero lost, at load 37.27/52.45/48.16. Over 117 frames the native CPU median was 4.3053 ms and p95 was 6.8992 ms. The profile is not a paired speed comparison. The two largest costs are inside the pinned dependency. The sampler did not isolate the position setter. No speed redesign in this pass.
+
+| Symbol | CPU samples |
+|---|---:|
+| ThreeBlood Frame.mesh | 10.95% |
+| ThreeBlood GpuCache.choose | 10.22% |
+| drawMatrix | 5.84% |
+| ThreeBlood Frame.collect | 5.11% |
+| ThreeBlood Frame.pass | 4.38% |
+| updateTransforms | 2.92% |
+| Moving items list access | 2.92% |
+| markBranch | 2.19% |
+| Moving.Update | 1.46% |
+
+The Debian value-only run of test/render.mjs at 1d717b1 exited 0 with two existing TODOs. The first ray origin x was -1.73675132 against -1.73663330. The manual previous matrix m00 was 1.15470052 against 1.29903805. The coordinator paused desktop work while the paired speed test was waiting for the GPU lock. This is an interrupted check, with no new Unity speed result.
+
+Unity subsequently generated the bufferViews and commands goldens for mapped writes, indirect argument layout, camera event order and removal.
+
+### Drawing follow-up after 305bc2a
+
+- The camera probe returned the same 4:3 initial GPU matrix before rendering and after two manual renders of a disabled camera, including after a field-of-view change. Keep the last automatic history separate from the manual draw. The Debian value test passed the initial 16 entries, screen and texture GPU projections and previous m00 without a TODO. The later ray fix is described below.
+- The first buffer request on a skinned triangle returned the translated vertex in both views, including with motion vectors requested. Use the current pose if there is no prior snapshot. The two getters share one bake per requested frame. Consecutive snapshots use two meshes. History across skipped reads is unverified. The Debian value export passed the 12 availability, layout and position checks.
+- Unity returned new managed command-buffer wrappers. Compare names in order and counts after removal. The picture cases use clear commands before opaque drawing and after everything. Other events, asynchronous commands and multiple targets stay open.
+- The camera cleared GL commands issued before rendering. Draw the immediate overlay after the scene. The profile comparison uses the six built-in LOD biases. Other quality changes such as shadow budgets and texture limits stay open. The live blit case draws all four colors into a larger render texture. Cube capture uses two disjoint face masks and samples all six centers.
+- A compute module supplies one WGSL entry point, workgroup dimensions, ordered storage names and uniform names. Dispatch reuses the pipeline and bind group. RequestReadback starts a WebGPU copy into retained storage. IsRead reports its completion before GetData. This differs from synchronous Unity readback. The oracle uses an original four-counter kernel. The player must show green after direct and indirect dispatch. Material buffer handle retrieval does not prove shader binding.
+
+- The second compute fixture exercises Boolean, scalar, vector, matrix, packed integer and float values, and two arrays. Pass a typed slice in place of C# params. One WGSL uniform binding corresponds to one property name. The CPU cubemap overload queues a read for each requested face. The shared texture readback record now accepts a face, defaulting to zero for existing Texture2D callers. WebGPU makes CPU pixels available on a later frame.
+- For the manual skinned mesh case, setting MotionVectors still gave the translated first vertex in both views. Test the same sequence of two camera renders and one initial buffer access on each host. A skipped history sample remains unverified.
+
+- AC-4 waits for a quiet PC. The coordinator reported load around 100 and canceled measurements for this round. Earlier measurements and the 137-sample symbol profile are historical. The last queued run was stopped before starting.
+
+- Orthographic rays now pass the original tolerance with the 1000 m far plane. The oracle probe showed that the camera rotation uses a normalized quaternion and that its inverse view axis differs from the unit forward vector. Use that inverse axis when moving the unprojected far point to the near plane. Accumulate the far coordinates in double precision before converting back to floats. The first x now agrees with -1.73663330 m, previously -1.73675132 m. The value section of test/render.mjs exited 0 without either prior TODO, including the perspective case and both orthographic origins and directions.
+
+### 006b results after integrating fa069b5
+
+The batched Unity run passed 15 cases, including a temporary camera diagnostic. On Debian, `node test/render.mjs` exited 0 with strict numeric comparisons and both player builds. The browser harness waits for pending WebGPU read mappings before advancing the manual frame. This removed a race that left the compute output red. Correcting the blit Y direction and cube X convention fixed the other two mismatches. The pixel threshold stayed at 99% within 8 levels.
+
+| Scenes | What the pictures establish |
+|---|---|
+| 29–31, 43–44, 51 | Multiple materials and indexed blocks improved from 84.23828% to 99.88281%. Matrix, list and instanced draws exercise submesh selection, masks and submission lifetime. |
+| 32–36 | Removing camera clears changes the final color. A post-render GL quad and triangle match at 99.95833%. |
+| 37–42, 48–50 | Explicit LOD selection, quality bias, maximum LOD and indirect argument source, offset and count. |
+| 45–47, 52–53 | Direct and indirect compute, eight uniform bindings, four blit colors, masked cube faces and CPU face reads each reached 100% on both hosts. |
+
+AC-1 stays open. Before removing three partial entries from the checked list, the status tool reported 16 Blit forms involving material, scale, slices or GraphicsTexture and nine DrawMesh or DrawMeshInstanced forms involving probes. The indirect tests use CPU-readable arguments, full submeshes and identity transforms. GPU-written counts, procedural draws, fences, previous transforms and other RenderParams fields lack proof. Material and shader handle tests do not establish shader consumption. Compute textures and keyword variants remain open.
+
+The player has no editor Scene View for Gizmos. GL lines, per-vertex color and UVs, other GL state, asynchronous commands, other event ordering and quality effects beyond the tested LOD, MSAA and cascade settings are unverified. Leave individual shadow toggles, probe contribution, custom matrix pictures, LOD fades and depth-only clears unchecked. The earlier 006a handoff describes other outstanding material and target cases.
+
+### Static lighting, shadows and MSAA for PRD-026
+
+- The original combined mesh reached 60.9375% on both hosts. The new batch keeps the shared Standard material for the two blue cubes. A separate brown quad receives their shadows. The camera uses Display.main color and depth buffers. Scenes 54–56 reached 99.80990%, 99.68316% and 99.80816% on both hosts with zero, two and four cascades. Unity drew the same picture for each count. The browser test also requires a 1024 × 1024 shadow map without cascades and a 512 × 512 map with cascades. The value test compares the split at 0.35, the three splits at 0.12, 0.28 and 0.6, and the custom resolution of 1024. ThreeBlood receives those fractions through its custom split callback.
+- The first MSAA comparison scored 96.66667%. A 640 × 360 Unity target put the bars half a pixel off the 1280 × 720 player grid. Both sides now draw 35-pixel bars at 1280 × 720. The test requires a partially covered edge at x=82.5 and a four-sample GPU attachment. Scenes 57 and 58 independently use QualitySettings.antiAliasing and Screen.SetMSAASamples. Both passed at 100% in both players. The Unity oracle takes an optional sample count for its offscreen target, defaulting to one for all existing callers. The reference for Screen uses an explicit four-sample target because the oracle reads a render texture.
+- The desktop command `desk.sh xvfb-run -a tools/oracle/run test/render/batching/unity test/golden/render/batching` finished one case with no failures. Debian `node test/lights/picture.mjs` passed all 24 pairs at load 19.06/16.01/12.9. The two-cascade regression matched 99.97396% with one pixel displacement. After integrating particles and navigation, Debian `node test/render.mjs` passed all 118 pictures at load 8.01/10.52/10.37.
+- The six-argument Graphics.RenderMeshInstanced path uses the supplied count and start offset and passes world bounds to ThreeBlood as a conservative sphere. Scene 31 covers the visible slice. Culling performance and the benchmark town remain unmeasured. The speed lane owns the benchmark files. The static comparison does not cover post-combine material changes, changing a single member’s shadow flags or light masks, or meshes with incompatible vertex attributes. Other sample counts map to WebGPU's one or four samples. Multiple displays remain unsupported.

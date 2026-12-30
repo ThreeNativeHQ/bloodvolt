@@ -1,0 +1,245 @@
+namespace UnityEngine
+
+pub struct GraphicsBuffer_Target {}
+pub const GraphicsBuffer_Target.Vertex:i32=1
+pub const GraphicsBuffer_Target.Index:i32=2
+pub const GraphicsBuffer_Target.CopySource:i32=4
+pub const GraphicsBuffer_Target.CopyDestination:i32=8
+pub const GraphicsBuffer_Target.Structured:i32=16
+pub const GraphicsBuffer_Target.Raw:i32=32
+pub const GraphicsBuffer_Target.Append:i32=64
+pub const GraphicsBuffer_Target.Counter:i32=128
+pub const GraphicsBuffer_Target.IndirectArguments:i32=256
+pub const GraphicsBuffer_Target.Constant:i32=512
+pub struct GraphicsBuffer_UsageFlags {}
+pub const GraphicsBuffer_UsageFlags.None:i32=0
+pub const GraphicsBuffer_UsageFlags.LockBufferForWrite:i32=1
+pub struct ComputeBufferType {}
+pub const ComputeBufferType.Default:i32=0
+pub const ComputeBufferType.Raw:i32=1
+pub const ComputeBufferType.Append:i32=2
+pub const ComputeBufferType.Counter:i32=4
+pub const ComputeBufferType.Structured:i32=16
+pub const ComputeBufferType.IndirectArguments:i32=256
+pub const ComputeBufferType.Constant:i32=8
+pub struct ComputeBufferMode {}
+pub const ComputeBufferMode.Immutable:i32=0
+pub const ComputeBufferMode.Dynamic:i32=1
+pub const ComputeBufferMode.SubUpdates:i32=4
+@derive(Copy) pub struct GraphicsBuffer_IndirectDrawArgs {
+    vertexCountPerInstance:u32=0
+    instanceCount:u32=0
+    startVertex:u32=0
+    startInstance:u32=0
+}
+pub const GraphicsBuffer_IndirectDrawArgs.size:i32=16
+@derive(Copy) pub struct GraphicsBuffer_IndirectDrawIndexedArgs {
+    indexCountPerInstance:u32=0
+    instanceCount:u32=0
+    startIndex:u32=0
+    baseVertexIndex:u32=0
+    startInstance:u32=0
+}
+pub const GraphicsBuffer_IndirectDrawIndexedArgs.size:i32=20
+
+@derive(Copy) pub struct GraphicsBufferHandle { value:u32=0 }
+pub fn GraphicsBufferHandle.CompareTo(h:GraphicsBufferHandle,other:GraphicsBufferHandle) -> i32 {
+    if h.value<other.value { -1 } else if h.value>other.value { 1 } else { 0 }
+}
+pub fn GraphicsBufferHandle.Equals(h:GraphicsBufferHandle,other:GraphicsBufferHandle) -> bool { h.value==other.value }
+pub fn GraphicsBufferHandle.op_Equality(a:GraphicsBufferHandle,b:GraphicsBufferHandle) -> bool { a.Equals(b) }
+pub fn GraphicsBufferHandle.op_Inequality(a:GraphicsBufferHandle,b:GraphicsBufferHandle) -> bool { !a.Equals(b) }
+@derive(Copy) pub struct GraphicsBuffer { priv id:u64=0 }
+@derive(Copy) pub struct ComputeBuffer { priv buffer:GraphicsBuffer=GraphicsBuffer {} }
+
+struct RenderBufferData {
+    gpu:three.gpu.Buffer=three.gpu.Buffer {}
+    dirty:bool=false
+    target:i32
+    usage:i32
+    stride:i32
+    bytes:Vec<u8> = []
+    mesh:Option<Mesh> = .None
+    stream:i32=0
+    counter:u32=0
+    mapped:i32=0
+    unit:u64=0
+}
+fn GraphicsBuffer.storage(b:GraphicsBuffer) -> std.web.Ref<RenderBufferData> {
+    std.web.Ref.from_id<RenderBufferData>(b.id)
+}
+pub fn GraphicsBuffer.new(target:i32,count:i32,stride:i32) -> GraphicsBuffer {
+    GraphicsBuffer.new__Target_UsageFlags_Int32_Int32(target,0,count,stride)
+}
+pub fn GraphicsBuffer.new__Target_UsageFlags_Int32_Int32(target:i32,usageFlags:i32,count:i32,stride:i32) -> GraphicsBuffer {
+    assert count>0 && stride>0
+    let size=count.to_u64()*stride.to_u64()
+    assert size<=2147483647
+    GraphicsBuffer { id:std.web.Ref.new(RenderBufferData {
+        target,usage:usageFlags,stride,bytes:Vec.filled(size,0u8)
+    }).id() }
+}
+pub fn GraphicsBuffer.target(b:GraphicsBuffer) -> i32 { b.storage().edit { s => s.target } }
+pub fn GraphicsBuffer.usageFlags(b:GraphicsBuffer) -> i32 { b.storage().edit { s => s.usage } }
+pub fn GraphicsBuffer.stride(b:GraphicsBuffer) -> i32 { b.storage().edit { s => s.stride } }
+pub fn GraphicsBuffer.count(b:GraphicsBuffer) -> i32 {
+    b.storage().edit { s =>
+        if s.mesh is .Some(mesh) {
+            if s.stream<0 { mesh.read { m => m.indexCount.to_i32() } } else { mesh.vertexCount() }
+        } else { s.bytes.len().to_i32()/s.stride }
+    }
+}
+pub fn GraphicsBuffer.IsValid(b:GraphicsBuffer) -> bool { b.id!=0 && b.count()>0 }
+pub fn GraphicsBuffer.Release(b:GraphicsBuffer) {
+    if b.id==0 { return }
+    b.storage().edit { s =>
+        assert s.mapped==0
+        if s.gpu.id!=0 { s.gpu.destroy(); s.gpu=three.gpu.Buffer {} }
+        s.mesh=.None
+        s.bytes=Vec.new()
+    }
+}
+pub fn GraphicsBuffer.Dispose(b:GraphicsBuffer) { b.Release() }
+fn GraphicsBuffer.transfer(b:GraphicsBuffer,ptr:u64,length:u64,unit:u64,start:i32,offset:i32,count:i32,write:bool) {
+    assert start>=0 && offset>=0 && count>= -1 && unit>0
+    let n=if count== -1 { length } else { count.to_u64() }
+    assert start.to_u64()+n<=length
+    let a=ptr+start.to_u64()*unit
+    b.storage().edit { s =>
+        assert s.mapped==0
+        if s.mesh is .Some(mesh) {
+            mesh.change { m =>
+                let index=s.stream<0
+                let size=if index { m.indexCount*(if m.wide { 4u64 } else { 2u64 }) } else { m.vertices*m.strides[s.stream.to_u64()] }
+                let base=if index { std.web.address(m.indices.view_of()) } else { streamAddress(m,s.stream.to_u64()) }
+                renderTransfer(base,size,a,unit,offset.to_u64(),n,write)
+                if !write { 0u64 } else if index { CHANGED_INDICES } else { CHANGED_ALL }
+            }
+        } else {
+            renderTransfer(std.web.address(s.bytes.view_of()),s.bytes.len(),a,unit,offset.to_u64(),n,write)
+            if write { s.dirty=true }
+        }
+    }
+}
+fn renderTransfer(base:u64,size:u64,a:u64,unit:u64,offset:u64,n:u64,write:bool) {
+    assert size>0 && offset+n<=size/unit
+    let p=base+offset*unit
+    if write { copyBytes(p,a,n*unit) } else { copyBytes(a,p,n*unit) }
+}
+pub fn GraphicsBuffer.SetData<T>(b:GraphicsBuffer,data:[T],managedBufferStartIndex:i32=0,graphicsBufferStartIndex:i32=0,count:i32= -1) {
+    b.transfer(std.web.address(data),data.len,std.mem.size_of<T>(),managedBufferStartIndex,graphicsBufferStartIndex,count,true)
+}
+pub fn GraphicsBuffer.GetData<T:std.Storable>(b:GraphicsBuffer,mut data:Vec<T>,managedBufferStartIndex:i32=0,computeBufferStartIndex:i32=0,count:i32= -1) {
+    b.transfer(std.web.address(data.view_of()),data.len(),std.mem.size_of<T>(),managedBufferStartIndex,computeBufferStartIndex,count,false)
+}
+pub fn ComputeBuffer.new(count:i32,stride:i32,type:i32=0,usage:i32=0) -> ComputeBuffer {
+    assert stride%4==0
+    let target=match type {
+        1 => GraphicsBuffer_Target.Raw,
+        2 => GraphicsBuffer_Target.Append,
+        4 => GraphicsBuffer_Target.Counter,
+        8 => GraphicsBuffer_Target.Constant,
+        0 => GraphicsBuffer_Target.Structured,
+        _ => type
+    }
+    let flags=if usage==ComputeBufferMode.SubUpdates { 1i32 } else { 0i32 }
+    ComputeBuffer { buffer:GraphicsBuffer.new__Target_UsageFlags_Int32_Int32(target,flags,count,stride) }
+}
+pub fn ComputeBuffer.count(b:ComputeBuffer) -> i32 { b.buffer.count() }
+pub fn ComputeBuffer.stride(b:ComputeBuffer) -> i32 { b.buffer.stride() }
+pub fn ComputeBuffer.IsValid(b:ComputeBuffer) -> bool { b.buffer.IsValid() }
+pub fn ComputeBuffer.Release(b:ComputeBuffer) { b.buffer.Release() }
+pub fn ComputeBuffer.Dispose(b:ComputeBuffer) { b.Release() }
+pub fn ComputeBuffer.SetData<T>(b:ComputeBuffer,data:[T],managedBufferStartIndex:i32=0,computeBufferStartIndex:i32=0,count:i32= -1) {
+    b.buffer.SetData<T>(data,managedBufferStartIndex,computeBufferStartIndex,count)
+}
+pub fn ComputeBuffer.GetData<T:std.Storable>(b:ComputeBuffer,mut data:Vec<T>,managedBufferStartIndex:i32=0,computeBufferStartIndex:i32=0,count:i32= -1) {
+    b.buffer.GetData<T>(mut data,managedBufferStartIndex,computeBufferStartIndex,count)
+}
+
+pub fn GraphicsBuffer.bufferHandle(b:GraphicsBuffer) -> GraphicsBufferHandle {
+    GraphicsBufferHandle { value:if b.IsValid() { b.id.to_u32() } else { 0u32 } }
+}
+pub fn GraphicsBuffer.SetCounterValue(b:GraphicsBuffer,counterValue:u32) {
+    b.storage().edit { s =>
+        assert s.bytes.len()>0 && (s.target & (GraphicsBuffer_Target.Append|GraphicsBuffer_Target.Counter))!=0
+        s.counter=counterValue
+    }
+}
+pub fn ComputeBuffer.SetCounterValue(b:ComputeBuffer,counterValue:u32) { b.buffer.SetCounterValue(counterValue) }
+pub fn GraphicsBuffer.CopyCount(src:GraphicsBuffer,dst:GraphicsBuffer,dstOffsetBytes:i32) {
+    assert dstOffsetBytes>=0 && dstOffsetBytes%4==0 && src.IsValid()
+    let value=src.storage().edit { s => s.counter }
+    dst.SetData<u32>([value],0,dstOffsetBytes/4,1)
+}
+pub fn GraphicsBuffer.CopyCount__ComputeBuffer_GraphicsBuffer_Int32(src:ComputeBuffer,dst:GraphicsBuffer,dstOffsetBytes:i32) {
+    GraphicsBuffer.CopyCount(src.buffer,dst,dstOffsetBytes)
+}
+pub fn GraphicsBuffer.CopyCount__GraphicsBuffer_ComputeBuffer_Int32(src:GraphicsBuffer,dst:ComputeBuffer,dstOffsetBytes:i32) {
+    GraphicsBuffer.CopyCount(src,dst.buffer,dstOffsetBytes)
+}
+pub fn GraphicsBuffer.CopyCount__ComputeBuffer_ComputeBuffer_Int32(src:ComputeBuffer,dst:ComputeBuffer,dstOffsetBytes:i32) {
+    GraphicsBuffer.CopyCount(src.buffer,dst.buffer,dstOffsetBytes)
+}
+pub fn ComputeBuffer.CopyCount(src:ComputeBuffer,dst:ComputeBuffer,dstOffsetBytes:i32) {
+    GraphicsBuffer.CopyCount(src.buffer,dst.buffer,dstOffsetBytes)
+}
+pub fn GraphicsBuffer.LockBufferForWrite<T>(b:GraphicsBuffer,bufferStartIndex:i32,count:i32) -> NativeArray<T> {
+    assert bufferStartIndex>=0 && count>0
+    b.storage().edit { s =>
+        let unit=std.mem.size_of<T>()
+        assert s.usage==GraphicsBuffer_UsageFlags.LockBufferForWrite && s.mapped==0 && unit>0
+        assert bufferStartIndex.to_u64()+count.to_u64()<=s.bytes.len()/unit
+        s.mapped=count
+        s.unit=unit
+        NativeArray { ptr:std.web.address(s.bytes.view_of())+bufferStartIndex.to_u64()*unit,len:count.to_u64() }
+    }
+}
+pub fn GraphicsBuffer.UnlockBufferAfterWrite<T>(b:GraphicsBuffer,countWritten:i32) {
+    b.storage().edit { s =>
+        assert s.mapped>0 && countWritten>=0 && countWritten<=s.mapped && std.mem.size_of<T>()==s.unit
+        s.mapped=0
+        if countWritten>0 { s.dirty=true }
+    }
+}
+pub fn ComputeBuffer.BeginWrite<T>(b:ComputeBuffer,computeBufferStartIndex:i32,count:i32) -> NativeArray<T> {
+    b.buffer.LockBufferForWrite<T>(computeBufferStartIndex,count)
+}
+pub fn ComputeBuffer.EndWrite<T>(b:ComputeBuffer,countWritten:i32) { b.buffer.UnlockBufferAfterWrite<T>(countWritten) }
+
+pub fn Mesh.GetVertexBuffer(mesh:Mesh,index:i32) -> GraphicsBuffer {
+    assert index>=0 && index<mesh.vertexBufferCount()
+    let stride=mesh.GetVertexBufferStride(index)
+    GraphicsBuffer { id:std.web.Ref.new(RenderBufferData {
+        target:GraphicsBuffer_Target.Vertex,usage:0,stride,mesh:.Some(mesh),stream:index
+    }).id() }
+}
+pub fn Mesh.GetIndexBuffer(mesh:Mesh) -> GraphicsBuffer {
+    let stride=mesh.read { s => if s.wide { 4i32 } else { 2i32 } }
+    GraphicsBuffer { id:std.web.Ref.new(RenderBufferData {
+        target:GraphicsBuffer_Target.Index,usage:0,stride,mesh:.Some(mesh),stream: -1
+    }).id() }
+}
+pub fn GraphicsBuffer.SetData__NativeArray<T>(b:GraphicsBuffer,data:NativeArray<T>,nativeBufferStartIndex:i32=0,graphicsBufferStartIndex:i32=0,count:i32= -1) {
+    b.transfer(data.ptr,data.len,std.mem.size_of<T>(),nativeBufferStartIndex,graphicsBufferStartIndex,count,true)
+}
+pub fn ComputeBuffer.SetData__NativeArray<T>(b:ComputeBuffer,data:NativeArray<T>,nativeBufferStartIndex:i32=0,computeBufferStartIndex:i32=0,count:i32= -1) {
+    b.buffer.SetData__NativeArray<T>(data,nativeBufferStartIndex,computeBufferStartIndex,count)
+}
+
+pub fn Graphics.CopyBuffer(source:GraphicsBuffer,dest:GraphicsBuffer) {
+    assert source.id!=dest.id && source.IsValid() && dest.IsValid()
+    assert (source.target() & GraphicsBuffer_Target.CopySource)!=0
+    assert (dest.target() & GraphicsBuffer_Target.CopyDestination)!=0
+    let deviceCopy=source.storage().edit { src =>
+        dest.storage().edit { dst =>
+            assert src.mapped==0 && dst.mapped==0 && src.bytes.len()>0 && src.bytes.len()==dst.bytes.len()
+            copyBytes(std.web.address(dst.bytes.view_of()),std.web.address(src.bytes.view_of()),src.bytes.len())
+            dst.dirty=src.gpu.id==0
+            src.gpu.id!=0
+        }
+    }
+    if deviceCopy {
+        three.gpu.copyBufferToBuffer(source.device(),0,dest.device(),0,(source.count()*source.stride()).to_u32())
+    }
+}

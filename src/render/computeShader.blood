@@ -1,0 +1,163 @@
+namespace UnityEngine
+
+// Group zero has storage buffers followed by one uniform binding per named value.
+// Each module supplies one WGSL compute entry point.
+@derive(Copy) pub struct ComputeShader { priv id:u64=0 }
+struct RenderKernel {
+    name:str
+    x:u32
+    y:u32
+    z:u32
+    layout:three.gpu.BindGroupLayout
+    pipeline:three.gpu.Pipeline
+    names:Vec<i32> = []
+    slots:Vec<GraphicsBuffer> = []
+    uniforms:Vec<GraphicsBuffer> = []
+    group:three.gpu.BindGroup=three.gpu.BindGroup {}
+}
+fn ComputeShader.kernel(c:ComputeShader) -> std.web.Ref<RenderKernel> {
+    std.web.Ref.from_id<RenderKernel>(c.id)
+}
+pub fn ComputeShader.FromWGSL(name:str,source:str,x:u32,y:u32,z:u32,buffers:[str],uniforms:[str]) -> ComputeShader {
+    assert x>0 && y>0 && z>0
+    let entries:Vec<three.gpu.BindGroupLayoutEntry> = []
+    let ids:Vec<i32> = []
+    for key in buffers {
+        entries.push(three.gpu.bufferEntry(ids.len().to_u32(),three.gpu.ShaderStage.COMPUTE,"storage"))
+        ids.push(Shader.PropertyToID(key))
+    }
+    let values:Vec<GraphicsBuffer> = []
+    for key in uniforms {
+        entries.push(three.gpu.bufferEntry(ids.len().to_u32(),three.gpu.ShaderStage.COMPUTE))
+        ids.push(Shader.PropertyToID(key))
+        values.push(GraphicsBuffer.new(GraphicsBuffer_Target.Constant,1,64))
+    }
+    let layout=three.gpu.createBindGroupLayout(entries.view_of())
+    let module=three.gpu.createShaderModule(source)
+    let pipeline=three.gpu.createComputePipeline([layout],module)
+    module.destroy()
+    ComputeShader { id:std.web.Ref.new(RenderKernel {
+        name:name.clone(),x,y,z,layout,pipeline,names:ids,slots:Vec.filled(buffers.len,GraphicsBuffer {}),uniforms:values
+    }).id() }
+}
+pub fn ComputeShader.HasKernel(c:ComputeShader,name:str) -> bool { c.kernel().edit { s => s.name==name } }
+pub fn ComputeShader.FindKernel(c:ComputeShader,name:str) -> i32 { assert c.HasKernel(name); 0 }
+pub fn ComputeShader.IsSupported(c:ComputeShader,kernelIndex:i32) -> bool { c.id!=0 && kernelIndex==0 }
+pub fn ComputeShader.GetKernelThreadGroupSizes(c:ComputeShader,kernelIndex:i32,mut x:u32,mut y:u32,mut z:u32) {
+    assert kernelIndex==0
+    let (a,b,d)=c.kernel().edit { s => (s.x,s.y,s.z) }
+    x=a
+    y=b
+    z=d
+}
+pub fn ComputeShader.SetBuffer__Int32_Int32_GraphicsBuffer(c:ComputeShader,kernelIndex:i32,nameID:i32,buffer:GraphicsBuffer) {
+    assert kernelIndex==0 && buffer.IsValid()
+    c.kernel().edit { s =>
+        for i:u64 in 0..s.slots.len() {
+            if s.names[i]!=nameID { continue }
+            if s.slots[i].id!=buffer.id {
+                if s.group.id!=0 { s.group.destroy(); s.group=three.gpu.BindGroup {} }
+                s.slots[i]=buffer
+            }
+            return
+        }
+    }
+}
+pub fn ComputeShader.SetBuffer(c:ComputeShader,kernelIndex:i32,name:str,buffer:ComputeBuffer) {
+    c.SetBuffer__Int32_Int32_GraphicsBuffer(kernelIndex,Shader.PropertyToID(name),buffer.buffer)
+}
+pub fn ComputeShader.SetBuffer__Int32_String_GraphicsBuffer(c:ComputeShader,kernelIndex:i32,name:str,buffer:GraphicsBuffer) {
+    c.SetBuffer__Int32_Int32_GraphicsBuffer(kernelIndex,Shader.PropertyToID(name),buffer)
+}
+pub fn ComputeShader.SetBuffer__Int32_Int32_ComputeBuffer(c:ComputeShader,kernelIndex:i32,nameID:i32,buffer:ComputeBuffer) {
+    c.SetBuffer__Int32_Int32_GraphicsBuffer(kernelIndex,nameID,buffer.buffer)
+}
+fn ComputeShader.uniformValue<T>(c:ComputeShader,id:i32,data:[T]) {
+    c.kernel().edit { s =>
+        for i:u64 in 0..s.uniforms.len() {
+            if s.names[s.slots.len()+i]!=id { continue }
+            let size=std.mem.size_of<T>()*data.len
+            if size>s.uniforms[i].stride().to_u64() {
+                if s.group.id!=0 { s.group.destroy(); s.group=three.gpu.BindGroup {} }
+                s.uniforms[i].Dispose()
+                s.uniforms[i]=GraphicsBuffer.new(GraphicsBuffer_Target.Constant,1,((size+15)/16*16).to_i32())
+            }
+            s.uniforms[i].SetData(data)
+            return
+        }
+    }
+}
+pub fn ComputeShader.SetInt(c:ComputeShader,name:str,val:i32) { c.uniformValue(Shader.PropertyToID(name),[val]) }
+pub fn ComputeShader.SetInt__Int32_Int32(c:ComputeShader,nameID:i32,val:i32) { c.uniformValue(nameID,[val]) }
+pub fn ComputeShader.SetBool(c:ComputeShader,name:str,val:bool) { c.SetBool__Int32(Shader.PropertyToID(name),val) }
+pub fn ComputeShader.SetBool__Int32(c:ComputeShader,nameID:i32,val:bool) { c.uniformValue(nameID,[if val { 1i32 } else { 0i32 }]) }
+pub fn ComputeShader.SetFloat(c:ComputeShader,name:str,val:f32) { c.SetFloat__Int32(Shader.PropertyToID(name),val) }
+pub fn ComputeShader.SetFloat__Int32(c:ComputeShader,nameID:i32,val:f32) { c.uniformValue(nameID,[val]) }
+pub fn ComputeShader.SetVector(c:ComputeShader,name:str,val:Vector4) { c.SetVector__Int32(Shader.PropertyToID(name),val) }
+pub fn ComputeShader.SetVector__Int32(c:ComputeShader,nameID:i32,val:Vector4) { c.uniformValue(nameID,[val]) }
+pub fn ComputeShader.SetMatrix(c:ComputeShader,name:str,val:Matrix4x4) { c.SetMatrix__Int32(Shader.PropertyToID(name),val) }
+pub fn ComputeShader.SetMatrix__Int32(c:ComputeShader,nameID:i32,val:Matrix4x4) { c.uniformValue(nameID,[val]) }
+pub fn ComputeShader.SetFloats(c:ComputeShader,name:str,values:[f32]) { c.SetFloats__Int32(Shader.PropertyToID(name),values) }
+pub fn ComputeShader.SetFloats__Int32(c:ComputeShader,nameID:i32,values:[f32]) { c.uniformValue(nameID,values) }
+pub fn ComputeShader.SetInts(c:ComputeShader,name:str,values:[i32]) { c.SetInts__Int32(Shader.PropertyToID(name),values) }
+pub fn ComputeShader.SetInts__Int32(c:ComputeShader,nameID:i32,values:[i32]) { c.uniformValue(nameID,values) }
+pub fn ComputeShader.SetVectorArray(c:ComputeShader,name:str,values:[Vector4]) { c.SetVectorArray__Int32(Shader.PropertyToID(name),values) }
+pub fn ComputeShader.SetVectorArray__Int32(c:ComputeShader,nameID:i32,values:[Vector4]) { c.uniformValue(nameID,values) }
+pub fn ComputeShader.SetMatrixArray(c:ComputeShader,name:str,values:[Matrix4x4]) { c.SetMatrixArray__Int32(Shader.PropertyToID(name),values) }
+pub fn ComputeShader.SetMatrixArray__Int32(c:ComputeShader,nameID:i32,values:[Matrix4x4]) { c.uniformValue(nameID,values) }
+fn GraphicsBuffer.device(b:GraphicsBuffer) -> three.gpu.Buffer {
+    assert b.IsValid()
+    b.storage().edit { s =>
+        assert s.bytes.len()>0 && s.bytes.len()%4==0 && s.mapped==0
+        if s.gpu.id==0 {
+            let usage=three.gpu.BufferUsage.COPY_DST | three.gpu.BufferUsage.COPY_SRC
+            if s.target==GraphicsBuffer_Target.Constant { usage=usage | three.gpu.BufferUsage.UNIFORM }
+            else { usage=usage | three.gpu.BufferUsage.STORAGE | three.gpu.BufferUsage.INDIRECT }
+            s.gpu=three.gpu.createBuffer(size:s.bytes.len().to_u32(),usage:usage)
+            s.dirty=true
+        }
+        if s.dirty {
+            three.gpu.writeBuffer(s.gpu,0,s.bytes.view_of())
+            s.dirty=false
+        }
+        s.gpu
+    }
+}
+pub fn GraphicsBuffer.RequestReadback(b:GraphicsBuffer) {
+    let gpu=b.device()
+    b.storage().edit { s => three.gpu.readBuffer(gpu,0,mut s.bytes.slice_mut(0,s.bytes.len())) }
+}
+pub fn ComputeBuffer.RequestReadback(b:ComputeBuffer) { b.buffer.RequestReadback() }
+pub fn GraphicsBuffer.IsRead(b:GraphicsBuffer) -> bool { b.storage().edit { s => three.gpu.isRead(s.gpu) } }
+pub fn ComputeBuffer.IsRead(b:ComputeBuffer) -> bool { b.buffer.IsRead() }
+fn ComputeShader.begin(c:ComputeShader,kernelIndex:i32) {
+    assert kernelIndex==0
+    c.kernel().edit { s =>
+        let entries:Vec<three.gpu.BindGroupEntry> = []
+        for i:u64 in 0..s.names.len() {
+            let b=if i<s.slots.len() { s.slots[i] } else { s.uniforms[i-s.slots.len()] }
+            let gpu=b.device()
+            if s.group.id==0 { entries.push(three.gpu.BindGroupEntry { binding:i.to_u32(),resource:gpu.id }) }
+        }
+        if s.group.id==0 { s.group=three.gpu.createBindGroup(s.layout,entries.view_of()) }
+        three.gpu.beginComputePass()
+        three.gpu.setPipeline(s.pipeline)
+        three.gpu.setBindGroup(0,s.group)
+    }
+}
+pub fn ComputeShader.Dispatch(c:ComputeShader,kernelIndex:i32,threadGroupsX:i32,threadGroupsY:i32,threadGroupsZ:i32) {
+    assert threadGroupsX>=0 && threadGroupsY>=0 && threadGroupsZ>=0
+    c.begin(kernelIndex)
+    three.gpu.dispatchWorkgroups(threadGroupsX.to_u32(),threadGroupsY.to_u32(),threadGroupsZ.to_u32())
+    three.gpu.endPass()
+}
+pub fn ComputeShader.DispatchIndirect(c:ComputeShader,kernelIndex:i32,argsBuffer:GraphicsBuffer,argsOffset:u32=0) {
+    assert argsOffset%4==0 && argsOffset.to_u64()+12<=argsBuffer.count().to_u64()*argsBuffer.stride().to_u64()
+    let gpu=argsBuffer.device()
+    c.begin(kernelIndex)
+    three.gpu.dispatchWorkgroupsIndirect(gpu,argsOffset)
+    three.gpu.endPass()
+}
+pub fn ComputeShader.DispatchIndirect__Int32_ComputeBuffer_UInt32(c:ComputeShader,kernelIndex:i32,argsBuffer:ComputeBuffer,argsOffset:u32=0) {
+    c.DispatchIndirect(kernelIndex,argsBuffer.buffer,argsOffset)
+}

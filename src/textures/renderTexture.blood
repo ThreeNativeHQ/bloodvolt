@@ -303,6 +303,7 @@ pub fn RenderTargetSetup.new__RenderBufferArray_RenderBuffer(move color:Vec<Rend
 // Texture2D.ReadPixels of the active render texture. WebGPU gives pixels back only later, so the copy starts at the end
 // of the frame, after the cameras, and the texture gets the pixels some frames after that.
 @derive(Copy) struct TextureRead {
+    face:u64=0
     texture:u64
     target:u64
     x:u32
@@ -367,7 +368,7 @@ fn textureReadStore(read:TextureRead,words:[u32]) {
             for column:u64 in 0..width {
                 let x=read.destX.to_i64()+column.to_i64()
                 if x<0 || x>=s.rows[i].width.to_i64() { continue }
-                let at=textureTexel(s.rows[i],x,y,0,0)
+                let at=textureTexel(s.rows[i],x,y,read.face,0)
                 let from=(row*width+column)*size
                 // An 8 bit target has RGBA texels, the order of the bytes of an RGBA32 texture.
                 let color=textureDecode32(if size==4 && !textureFloatUpload(kind) { TextureFormat.RGBA32 } else { kind },bytes.view_of(),from)

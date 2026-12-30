@@ -44,35 +44,40 @@ pub fn Player.frame(mut player: Player, time: f64) {
     let pending=renderState().edit { s => s.manual.len() }
     for i:u64 in 0..pending {
         let c=renderState().edit { s => s.manual[i] }
-        if alive(c.id) { renderCamera(mut player,c) }
+        if alive(c.id) { renderCamera(mut player,c,false) }
     }
     if pending>0 { renderState().edit { s => s.manual.clear() } }
     for index:u64 in 0..player.cameras.len() {
         let c=player.cameras[index]
         c.beginRender()
-        renderCamera(mut player,c)
-        c.endRender()
+        renderCamera(mut player,c,true)
     }
+    graphicsEndFrame()
     player.renderer.edit { r => textureReadFrame(mut r) }
     scriptEndOfFrame()
     applicationEndFrame()
 }
 // Hands the commands of the frame to the host.
 pub fn Player.flush(mut player: Player, mut output: [u32]) -> u32 { player.renderer.edit { r => r.flush(mut output) } }
-fn renderCamera(mut player:Player,c:Camera) {
+fn renderCamera(mut player:Player,c:Camera,automatic:bool) {
     let r=c.pixelRect()
     let target=textureCameraTarget(c.renderTarget(),r)
     player.renderer.edit { renderer =>
         if target is .None { renderer.setViewport(r.x.to_f64(),r.y.to_f64(),r.width.to_f64(),r.height.to_f64()) }
         renderer.setRenderTarget(target)
         renderClear(c,mut renderer)
+        c.executeEvents(mut renderer,true)
     }
     ribbonsDraw(c)
     particleDraw(player.scene,c)
+    graphicsCamera(c)
     let node=c.drawNode()
     // The callbacks see the target of this camera: a pipeline of the game draws into it too.
     if !bridgeBefore(c) { player.renderer.edit { renderer => renderer.render(player.scene,node) } }
     bridgeAfter(c)
+    player.renderer.edit { renderer => c.executeEvents(mut renderer,false) }
+    if automatic { c.endRender() }
+    renderOverlay(mut player,c,node)
     if target is .Some(_) { player.renderer.edit { renderer => renderer.setRenderTarget(.None) } }
 }
 pub fn Player.resize(mut player: Player, width: f64, height: f64) {

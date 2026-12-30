@@ -9,8 +9,10 @@ pub fn Screen.height() -> i32 { renderState().edit { r => r.height.to_i32() } }
 pub fn Screen.dpi() -> f32 { 0.0 }
 pub fn Screen.safeArea() -> Rect { Rect { x:0.0,y:0.0,width:Screen.width().to_f32(),height:Screen.height().to_f32() } }
 pub fn Screen.cutouts() -> Vec<Rect> { Vec.new() }
-pub fn Screen.msaaSamples() -> i32 { 0 }
-pub fn Screen.currentBackbufferMSAASamples() -> i32 { 1 }
+pub fn Screen.msaaSamples() -> i32 { renderState().edit { s => s.screenSamples } }
+pub fn Screen.SetMSAASamples(numSamples:i32) { renderState().edit { s => s.screenSamples=numSamples } }
+// WebGPU resolves multisampled targets at four samples.
+pub fn Screen.currentBackbufferMSAASamples() -> i32 { if Screen.msaaSamples()>1 { 4 } else { 1 } }
 // The hosts cannot make the window full screen, so these have no setter yet.
 pub fn Screen.fullScreen() -> bool { false }
 pub fn Screen.fullScreenMode() -> i32 { FullScreenMode.Windowed }
@@ -46,6 +48,9 @@ pub fn Cursor.setVisible(value:bool) { inputState().edit { s => s.app.visible=va
 // One display: the canvas of the player.
 @derive(Copy) pub struct Display { index:u64=0 }
 pub fn Display.main() -> Display { Display {} }
+// Target zero selects the player canvas in Camera.SetTargetBuffers.
+pub fn Display.colorBuffer(d:Display) -> RenderBuffer { RenderBuffer {} }
+pub fn Display.depthBuffer(d:Display) -> RenderBuffer { RenderBuffer { depth:true } }
 pub fn Display.displays() -> Vec<Display> { [Display {}] }
 // A field in Unity, so it takes a write too. The one display stays.
 pub fn Display.setDisplays(value:Vec<Display>) {}

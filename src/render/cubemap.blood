@@ -1,0 +1,69 @@
+namespace UnityEngine
+
+pub fn Camera.RenderToCubemap(c:Camera,cubemap:RenderTexture,faceMask:i32=63,stereoEye:i32=2) -> bool {
+    if cubemap.id==0 || cubemap.dimension()!=4 || stereoEye!=2 { return false }
+    let size=cubemap.width().to_f32()
+    let target=textureCameraTarget(cubemap,Rect.new(0.0,0.0,size,size)) ?? return false
+    let s=c.settings()
+    if s.capture is .None {
+        let rig=three.CubeCamera.new(s.nearClipPlane.to_f64(),s.farClipPlane.to_f64(),target)
+        rig.setCoordinateSystem(.Some(three.WebGPUCoordinateSystem))
+        rig.updateCoordinateSystem()
+        // WebGPU cube cameras look down -X and +Z for faces 0 and 4. Unity uses +X and -Z in scene space.
+        rig.setRotationFromAxisAngle(three.Vector3.new(0.0,1.0,0.0),3.141592653589793)
+        s.capture=.Some(rig)
+        std.web.store<RenderCamera>(c.data(),s)
+    }
+    let rig=s.capture ?? return false
+    let pos=c.transform().position()
+    rig.position().set(pos.x.to_f64(),pos.y.to_f64(),-pos.z.to_f64())
+    rig.updateMatrixWorld()
+    let scene=ThreeBlood.scene()
+    ThreeBlood.renderer().edit { renderer =>
+        let old=renderer.getRenderTarget()
+        let face=renderer.getActiveCubeFace()
+        let mip=renderer.getActiveMipmapLevel()
+        renderClear(c,mut renderer)
+        let index=0u32
+        for camera in rig.children() {
+            if (faceMask.to_u32() & (1u32<<index))!=0 {
+                camera.setNear(s.nearClipPlane.to_f64())
+                camera.setFar(s.farClipPlane.to_f64())
+                camera.layers().setMask(s.cullingMask.to_u32())
+                camera.updateProjectionMatrix()
+                renderer.setRenderTarget(.Some(target),index)
+                renderer.render(scene,camera)
+            }
+            index+=1
+        }
+        renderer.setRenderTarget(old,face,mip)
+    }
+    true
+}
+
+// CPU faces follow the same asynchronous WebGPU readback path as Texture2D.ReadPixels.
+pub fn Camera.RenderToCubemap__Cubemap(c:Camera,cubemap:Cubemap,faceMask:i32=63) -> bool {
+    if cubemap.id==0 || !cubemap.isReadable() { return false }
+    let size=Texture { id:cubemap.id }.width()
+    let s=c.settings()
+    if s.captureTarget.id==0 || s.captureTarget.width()!=size {
+        if s.captureTarget.id!=0 { s.captureTarget.Release() }
+        s.captureTarget=RenderTexture.new(size,size,16)
+        s.captureTarget.setDimension(4)
+        std.web.store<RenderCamera>(c.data(),s)
+    }
+    if !c.RenderToCubemap(s.captureTarget,faceMask) { return false }
+    let width=size.to_u32()
+    let gpu=textureCameraTarget(s.captureTarget,Rect.new(0.0,0.0,size.to_f32(),size.to_f32())) ?? return false
+    ThreeBlood.renderer().edit { renderer =>
+        for face:u32 in 0..6 {
+            if (faceMask.to_u32() & (1u32<<face))==0 { continue }
+            let buffer=renderer.readRenderTargetPixelsAsync(gpu,0,0,width,width,0,face)
+            textureState().edit { state =>
+                state.reads.push(TextureRead { face:face.to_u64(),texture:cubemap.id,target:s.captureTarget.id,
+                    x:0,y:0,width,height:width,destX:0,destY:0,mips:true,buffer:.Some(buffer) })
+            }
+        }
+    }
+    true
+}

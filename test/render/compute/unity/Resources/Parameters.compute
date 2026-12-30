@@ -1,0 +1,17 @@
+#pragma kernel Parameters
+RWStructuredBuffer<uint> result;
+bool enabledInput;
+float amplitude;
+float4 tint;
+float4x4 basis;
+float4 weights;
+int4 slots;
+float4 palette[2];
+float4x4 transforms[2];
+[numthreads(1,1,1)]
+void Parameters(uint3 id : SV_DispatchThreadID) {
+    result[0]=enabledInput ? amplitude*tint.g : 0;
+    result[1]=basis[0][3]+weights.z;
+    result[2]=slots.w+palette[1].x;
+    result[3]=transforms[1][2][3];
+}

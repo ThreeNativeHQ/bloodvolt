@@ -1,6 +1,6 @@
 namespace rendercase
 @export("passes") pub fn passes() -> u64 {
-    let p=std.web.cells<f32>(25)
+    let p=std.web.cells<f32>(73)
     let s=Shader.Find("Standard")
     let m=Material.new(s)
     let light=UnityEngine.Rendering.ShaderTagId.new("LightMode")
@@ -27,6 +27,10 @@ namespace rendercase
     child.RevertAllPropertyOverrides()
     std.web.store<UnityEngine.Color>(p+76,child.color)
     let c=GameObject.new().AddComponent<Camera>()
+    c.aspect=4.0f32/3.0f32
+    std.web.store<UnityEngine.Matrix4x4>(p+92,c.previousViewProjectionMatrix)
+    std.web.store<UnityEngine.Matrix4x4>(p+156,GL.GetGPUProjectionMatrix(c.projectionMatrix,false))
+    std.web.store<UnityEngine.Matrix4x4>(p+220,GL.GetGPUProjectionMatrix(c.projectionMatrix,true))
     c.enabled=false
     c.aspect=1.5
     c.targetTexture=RenderTexture.new(64,32,16)
@@ -39,8 +43,8 @@ namespace rendercase
     group.ForceLOD(0)
     c.Render()
     c.Render()
-    std.web.store<f32>(p+92,bit(r.isVisible))
-    std.web.store<f32>(p+96,c.previousViewProjectionMatrix.m00)
+    std.web.store<f32>(p+284,bit(r.isVisible))
+    std.web.store<f32>(p+288,c.previousViewProjectionMatrix.m00)
     p
 }
 @export("passNames") pub fn passNames() -> u64 {

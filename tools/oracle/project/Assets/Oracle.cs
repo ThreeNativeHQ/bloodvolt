@@ -20,8 +20,8 @@ public class Oracle : MonoBehaviour {
     }
 
     // What a camera sees, as <name>.png.
-    public void Picture(string name, Camera camera, int width = 640, int height = 360) {
-        var target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 1 };
+    public void Picture(string name, Camera camera, int width = 640, int height = 360, int samples = 1) {
+        var target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = samples };
         var before = camera.targetTexture;
         camera.targetTexture = target;
         camera.Render();

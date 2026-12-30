@@ -17,20 +17,33 @@ try {
   console.log({load:loadavg()})
   let minimum=1
   await browser(join(root, 'dist'), async page => {
-    for(let i=0;i<=28;i++){
+    for(let i=0;i<=58;i++){
       if(i) {
         await page.evaluate(i=>sessionStorage.scene=i,i)
         await page.reload()
       }
+      const readback=i===45||i===52||i===53
       const run = spawnSync(join(root, 'linux/threeblood-host'), [join(root, 'linux/app.so')], { encoding: 'utf8', timeout: 60000,
-        env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: String(i), STRESS_FRAMES: '3', STRESS_OUT: png } })
+        env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: String(i), STRESS_FRAMES: readback?'16':'3', STRESS_OUT: png } })
       assert.equal(run.status, 0, run.stderr)
       await ready(page)
-      for (const time of [0, 16, 32]) await page.evaluate(time => window.tick(time), time)
+      for(const time of (readback?Array.from({length:16},(_,j)=>16*j):[0,16,32])) {
+        await page.evaluate(async time=>{
+          await window.tick(time)
+          if(window.reads?.length) await Promise.all(window.reads.splice(0))
+        },time)
+      }
+      assert.equal(await page.locator('p').textContent(),'')
+      if(i>=54) {
+        const targets=await page.evaluate(()=>window.targets)
+        // The three Unity shadows can look identical even with the wrong tile size.
+        if(i<=56) assert.ok(targets.some(([w,h])=>w===h && w===(i===54?1024:512)),JSON.stringify(targets))
+        else assert.ok(targets.some(([w,h,samples])=>w!==h && samples===4),JSON.stringify(targets))
+      }
       const web = (await page.locator('canvas').screenshot()).toString('base64')
-      const reference=readFileSync('test/golden/render/'+(i===20?'chart':i===28?'viewport/scene28':'scene'+i)+'.png').toString('base64')
+      const reference=readFileSync('test/golden/render/'+(i>=54?'batching/scene'+i:i===20?'chart':i===28?'viewport/scene28':i===53?'cubemap/scene53':i===52?'compute/scene52':i===47?'cubemap/scene47':i===46?'blit/scene46':i===45?'compute/scene45':i>=36?'immediate/scene'+i:i>=32?'commands/'+['both','one','early','empty'][i-32]:i===31?'submit/scene31':i>=29?'drawing/scene'+i:'scene'+i)+'.png').toString('base64')
       for(const [name,image] of [['browser',web],['Linux',readFileSync(png).toString('base64')]]){
-        const match=await page.evaluate(async ([a,b,w,h])=>{
+        const match=await page.evaluate(async ([a,b,w,h,msaa])=>{
           async function pixels(s){
             const bitmap=await createImageBitmap(await (await fetch('data:image/png;base64,'+s)).blob())
             const ctx=new OffscreenCanvas(w,h).getContext('2d')
@@ -39,10 +52,15 @@ try {
             return ctx.getImageData(0,0,w,h).data
           }
           const x=await pixels(a),y=await pixels(b)
+          if(msaa) {
+            // At 1280 x 720 the first bar begins at x=82.5. Both images must resolve partial coverage.
+            const p=4*(360*w+82)
+            if(![x[p],y[p]].every(v=>v>0&&v<255)) throw Error('Missing half-covered edge '+x[p]+' vs '+y[p])
+          }
           let same=0
           for(let i=0;i<x.length;i+=4)if([0,1,2].every(j=>Math.abs(x[i+j]-y[i+j])<=8))same++
           return same/(w*h)
-        },[reference,image,...(i===20?[1280,720]:[640,360])])
+        },[reference,image,...((i===20||i>=57)?[1280,720]:[640,360]),i>=57])
         console.log(i,name,match)
         minimum=Math.min(minimum,match)
       }
@@ -51,6 +69,25 @@ try {
     await hook(page)
     await page.addInitScript(()=>{
       const i=Number(sessionStorage.scene||0)
+      if(i>=54) {
+        const create=GPUDevice.prototype.createTexture
+        window.targets=[]
+        GPUDevice.prototype.createTexture=function(...args){
+          const t=create.apply(this,args)
+          if(t.usage&GPUTextureUsage.RENDER_ATTACHMENT) window.targets.push([t.width,t.height,t.sampleCount])
+          return t
+        }
+      }
+      // Keep the next manual frame behind asynchronous WebGPU readbacks.
+      if (i===45 || i===52 || i===53) {
+        const map=GPUBuffer.prototype.mapAsync
+        window.reads=[]
+        GPUBuffer.prototype.mapAsync=function(...args){
+          const ready=map.apply(this,args)
+          if(args[0]===GPUMapMode.READ) window.reads.push(ready)
+          return ready
+        }
+      }
       const instantiate=WebAssembly.instantiate
       WebAssembly.instantiate=async (...args)=>{
         const result=await instantiate(...args)

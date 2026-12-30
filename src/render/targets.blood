@@ -65,8 +65,10 @@ fn Camera.beginRender(c:Camera) {
     Camera.SetupCurrent(c)
     if Camera.onPreCull() is .Some(call) { call(c) }
     let s=c.settings()
-    s.previousVP=s.lastVP
-    s.lastVP=Matrix4x4.op_Multiply(c.projectionMatrix(),c.worldToCameraMatrix())
+    if (Behaviour { id:c.id }).enabled() {
+        if s.lastFrame>=0 && s.lastFrame!=Time.frameCount() { s.previousVP=s.lastVP }
+        s.lastVP=Matrix4x4.op_Multiply(GL.GetGPUProjectionMatrix(c.projectionMatrix(),true),c.worldToCameraMatrix())
+    }
     s.lastFrame=Time.frameCount()
     std.web.store<RenderCamera>(c.data(),s)
     if Camera.onPreRender() is .Some(call) { call(c) }

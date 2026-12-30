@@ -1,0 +1,57 @@
+namespace scenes
+fn batching(c:UnityEngine.Camera,scene:u64) {
+    c.clearFlags=CameraClearFlags.SolidColor
+    c.orthographic=true
+    c.orthographicSize=3.0
+    let display=UnityEngine.Display.main()
+    c.SetTargetBuffers(display.colorBuffer(),display.depthBuffer())
+    if scene>=57 {
+        c.backgroundColor=Color.black
+        let m=Material.new(Shader.Find("Unlit/Color"))
+        m.color=Color.white
+        for i:i32 in 0..16 {
+            let bar=GameObject.CreatePrimitive(PrimitiveType.Quad)
+            bar.transform.position=Vector3.new((i*36-270).to_f32()/60.0,0.0,5.0)
+            bar.transform.localScale=Vector3.new(17.5f32/60.0,4.0,1.0)
+            bar.GetComponent<MeshRenderer>().sharedMaterial=m
+        }
+        if scene==57 { UnityEngine.QualitySettings.setAntiAliasing(4) }
+        else { UnityEngine.Screen.SetMSAASamples(4) }
+        assert UnityEngine.Screen.currentBackbufferMSAASamples()==4
+        return
+    }
+    UnityEngine.QualitySettings.setShadowDistance(20.0)
+    UnityEngine.QualitySettings.setShadowCascade2Split(0.35)
+    UnityEngine.QualitySettings.setShadowCascade4Split(Vector3.new(0.12,0.28,0.6))
+    UnityEngine.QualitySettings.setShadowCascades((scene.to_i32()-54)*2)
+    UnityEngine.RenderSettings.setReflectionIntensity(0.0)
+    UnityEngine.RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Flat)
+    UnityEngine.RenderSettings.setAmbientLight(Color.new(0.2,0.2,0.2))
+    let l=GameObject.new().AddComponent<Light>()
+    l.type=UnityEngine.LightType.Directional
+    l.transform.position=Vector3.forward*4.0f32
+    l.transform.rotation=Quaternion.Euler(0.0,30.0,0.0)
+    l.setIntensity(0.7)
+    l.setShadows(UnityEngine.LightShadows.Hard)
+    l.setShadowCustomResolution(1024)
+    let group=GameObject.new()
+    let wall=Material.new(Shader.Find("Standard"))
+    wall.color=Color.new(0.8,0.6,0.4)
+    wall.SetFloat("_Glossiness",0.0)
+    let blue=Material.new(Shader.Find("Standard"))
+    blue.color=Color.new(0.3,0.65,0.85)
+    blue.SetFloat("_Glossiness",0.0)
+    for i:i32 in 0..3 {
+        let g=GameObject.CreatePrimitive(if i==0 { UnityEngine.PrimitiveType.Quad } else { UnityEngine.PrimitiveType.Cube })
+        g.transform().SetParent(group.transform(),false)
+        if i==0 {
+            g.transform.position=Vector3.forward*6.0f32
+            g.transform.localScale=Vector3.one*5.0f32
+            g.GetComponent<MeshRenderer>().sharedMaterial=wall
+        } else {
+            g.transform.position=Vector3.new(if i==1 { -1.5f32 } else { 0.5f32 },0.0,4.0)
+            g.GetComponent<MeshRenderer>().sharedMaterial=blue
+        }
+    }
+    UnityEngine.StaticBatchingUtility.Combine(group)
+}

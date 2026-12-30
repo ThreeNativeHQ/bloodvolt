@@ -3,6 +3,7 @@ namespace UnityEngine
 // Slot zero stays inline for the common single-material case.
 struct RenderSlots {
     extra:Vec<Material> = []
+    tints:Vec<Material> = []
     owned:bool=false
     blocks:Vec<MaterialPropertyBlock> = [MaterialPropertyBlock {}]
 }
@@ -15,6 +16,8 @@ pub fn Renderer.SetSharedMaterials(r:Renderer,materials:[Material]) {
             s.owned=false
             s.extra.clear()
             for i:u64 in 1..materials.len { s.extra.push(materials[i]) }
+            while s.tints.len()<s.extra.len() { s.tints.push(Material {}) }
+            s.tints.truncate(s.extra.len())
             let count=s.extra.len()+1
             while s.blocks.len()<count { s.blocks.push(MaterialPropertyBlock {}) }
             s.blocks.truncate(count)
@@ -56,6 +59,7 @@ pub fn Renderer.GetMaterials(r:Renderer,mut m:Vec<Material>) {
             }
         }
     }
+    if b.slots!=0 { r.apply(r.binding()) }
     r.GetSharedMaterials(mut m)
 }
 pub fn Renderer.materials(r:Renderer) -> Vec<Material> {

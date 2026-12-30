@@ -1,0 +1,24 @@
+namespace rendercase
+@export("commands") pub fn commands() -> u64 {
+    let c=GameObject.new().AddComponent<Camera>()
+    let red=UnityEngine.Rendering.CommandBuffer.new()
+    let blue=UnityEngine.Rendering.CommandBuffer.new()
+    red.setName("red")
+    blue.setName("blue")
+    let evt=UnityEngine.Rendering.CameraEvent.AfterEverything
+    let early=UnityEngine.Rendering.CameraEvent.BeforeForwardOpaque
+    c.AddCommandBuffer(evt,red)
+    c.AddCommandBuffer(evt,blue)
+    let list=c.GetCommandBuffers(evt)
+    let p=std.web.cells<f32>(5)
+    std.web.store<f32>(p,list.len().to_f32())
+    std.web.store<f32>(p+4,bit(list[0].name()==red.name()))
+    std.web.store<f32>(p+8,bit(list[1].name()==blue.name()))
+    c.RemoveCommandBuffer(evt,blue)
+    c.AddCommandBuffer(early,blue)
+    c.RemoveCommandBuffers(evt)
+    std.web.store<f32>(p+12,c.GetCommandBuffers(evt).len().to_f32())
+    std.web.store<f32>(p+16,c.GetCommandBuffers(early).len().to_f32())
+    c.RemoveAllCommandBuffers()
+    p
+}
