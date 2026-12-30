@@ -68,6 +68,8 @@ graph LR
 | 3 | [024 ThreeBlood access](docs/PRDs/done/PRD-024-threeblood-access.md) | 006, 007 | Sonnet high | `src/bridge.blood` |
 | 3 | [025 Call forms](docs/PRDs/done/PRD-025-call-forms.md) | 003, 004, 005 | Sonnet high | `tools/api-status.mjs`, `test/forms/` |
 | 3 | [026 At least twice as fast as Unity and Godot](docs/PRDs/PRD-026-twice-as-fast.md) | 018 | Sonnet high, then Astra medium | `rivals/godot/`, `bench/cases/`, `tools/speed-gate` |
+| 3 | [027 Physics and crowds on several cores in the browser](docs/PRDs/PRD-027-browser-workers.md) | 017, 023, 026 | Astra medium | `tools/box3d/`, `tools/recast/`, `tools/web/` |
+| 3 | [028 Threads for Blood code in the browser](docs/PRDs/PRD-028-compiler-threads.md) | 027 | Astra medium | ThreeBlood `tools/compiler/` |
 | 3 | [023 Physics on Box3D](docs/PRDs/PRD-023-box3d.md) | 010 | Astra medium | `src/physics/`, `tools/box3d/` |
 | 3 | [007 Lights and shadows](docs/PRDs/done/PRD-007-lights.md) | 006 | Astra medium | `src/lights/` |
 | 3 | [009 Textures and sprites](docs/PRDs/done/PRD-009-textures.md) | 006 | Sonnet high | `src/textures/` |

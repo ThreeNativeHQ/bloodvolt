@@ -30,3 +30,5 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [024](done/PRD-024-threeblood-access.md) | Done · ThreeBlood is always available to a game | 006, 007 | Sonnet 5.6 high |
 | [025](done/PRD-025-call-forms.md) | Every Unity form of a call | 003, 004, 005 | Sonnet 5.6 high |
 | [026](PRD-026-twice-as-fast.md) | At least twice as fast as Unity and Godot | 018 | Sonnet 5.6 high, then Astra 6.3 medium |
+| [027](PRD-027-browser-workers.md) | Physics and crowds on several cores in the browser | 017, 023, 026 | Astra 6.3 medium |
+| [028](PRD-028-compiler-threads.md) | Threads for Blood code in the browser | 027 | Astra 6.3 medium |
