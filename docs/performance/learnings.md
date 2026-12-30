@@ -526,3 +526,98 @@ With the four independent reads in both arms, the sample game gained FPS in each
 | 2 | 47.10 | 169.98 |
 | 3 | 54.59 | 153.66 |
 | 4 | 55.30 | 150.62 |
+
+## Crowd and pose workers, 2026-12-30 (ua026g)
+
+The four lambdas in `crowd.patch` each instantiated `parallel<F>` with a different function-local
+`pthread_once_t`. Each call site started another team on the same semaphores. This also reinitialized
+semaphores with live waiters. The pose runner uses the same pool from another translation unit.
+Move the once flag into the pool. The caller already claims blocks before waiting.
+
+Rebuilt every arm on the desktop between 06:30:30 and 06:31:49 with ThreeBlood v1.1.9
+(`3563021`, checked before and after each build). Discard earlier comparisons because the
+palette upload changed. No ThreeBlood code or worker interface change. These builds used the
+same engine sources before the later parent translation merge.
+
+### Desktop profile
+
+Ryzen 9 5900X, CPUs 0–5 and 12–17, through `desk.sh`, load 3.64/5.20/5.77.
+Release server player with temporary monotonic timers around each call. Drive the frame at
+60 Hz, skip the first 100 of 600 frames except for boxes (steps 1–500). Each column is an
+independent median. Characters omit the window and GPU. Budgets are from the lane brief.
+
+| Case | Work | Main or script µs | Call | Call µs | Budget µs |
+|---|---|---:|---|---:|---:|
+| Agents | 300 moving | 393.6 | dtCrowd::update | 290 | 182 |
+| Boxes | 1,000 awake, top 9.5455 m | 616.0 | b3World_Step | 481 | 467 |
+| Characters | 120 | 160.1 | nav_rigs | 49 | 262 |
+
+Both library calls alone exceeded their budgets. Box3D already lets the caller execute tasks
+while waiting. Collecting contacts took 13 µs. Dropping events when no callback is registered
+would lose events that can be read after the step (`physicsEventCount`). Both libraries already
+use `-O3 -ffp-contract=off`. Keep solver and path budgets intact.
+
+### Three alternating pairs per change
+
+Same headless driver without timers. Main p50 in µs for each pair, load at the start of each
+batch. All agent runs ended with 300 moving and all character runs with 120 characters.
+
+| Change | Agents | Characters | Load |
+|---|---|---|---|
+| One pool | 388.5→369.3, 383.1→383.4, 392.2→371.2 | 155.7→159.7, 155.1→157.4, 154.0→155.6 | 3.43/5.13/5.74 |
+| Blocks of 8 → 4 on one pool | 374.1→370.6, 367.1→354.8, 362.6→358.1 | 153.3→152.6, 159.3→155.1, 157.2→156.7 | 3.79/5.18/5.75 |
+| 256 pause/trywait iterations on one pool, blocks of 8 | 370.7→354.3, 362.9→351.2, 370.0→370.7 | 157.1→153.9, 153.1→157.9, 160.4→152.6 | 3.84/5.14/5.73 |
+
+End load 3.32/4.99/5.68. Keep the initialization fix for semaphore safety. In all three
+agent pairs the player dropped from 26 threads to 11 (caller, five Box3D workers and five
+crowd workers). Characters alone had six threads in both arms and regressed slightly.
+Keep four jobs per block for the three wins in each case over the corrected pool. Reject
+spinning. It lost a pair in each case. No overall character speedup established.
+
+### Three-engine rounds with v1.1.9
+
+`tools/speed-gate --round <case>` on the same desktop with the merged parent translation,
+four jobs per block and the normal host of v1.1.9. Three alternating rounds per case.
+The first characters run skipped two players under load and the first boxes round had Godot
+6.4% apart. Repeat those entire rounds with `--no-build`. All three final rounds missed 2×.
+The second Godot agents run ended at load 8.25. The gate accepted it, but the lane requires
+load below 8, so treat that comparison as provisional.
+
+| Case | This engine p50 ms, three runs | Unity median | Godot median | Factor | Load range |
+|---|---|---:|---:|---:|---|
+| Agents | 0.3312, 0.3250, 0.3235 | 0.6809 | 0.371 | 1.14× provisional | 5.64–8.25 |
+| Boxes | 0.5950, 0.6051, 0.5773 | 0.9379 | 1.832 | 1.58× | 2.07–3.97 |
+| Characters | 0.2702, 0.2756, 0.2717 | 0.5071 | 1.724 | 1.87× | 2.97–5.10 |
+
+All three players reported 120 characters. GPU p50 medians were 0.2454 ms here, 0.6546 ms
+in Unity and 0.599 ms in Godot. The main thread missed 0.25355 ms.
+
+### Native host v1.2.0
+
+Rebuilt both arms with ThreeBlood `b85f731` and its default two-thread host. The server
+remains headless. Three alternating pairs using the gate's launch and same-work checks under
+`desk.sh`, load 1.69–4.48. Compare eight to four jobs per block with a single pool.
+
+| Main p50 ms | Pair 1 | Pair 2 | Pair 3 |
+|---|---|---|---|
+| Agents | 0.3296→0.3396 | 0.3243→0.3193 | 0.3156→0.3189 |
+| Characters | 0.2041→0.1908 | 0.2015→0.1979 | 0.1959→0.2000 |
+
+The 1.1.9 fixed-frame pairs above support four jobs per block. The v1.2.0 gate workloads
+showed lower medians but mixed individual pairs. Do not attribute the host's reduction in
+character main time to block size. Every run had 120 characters or 300 agents with 299–300 moving.
+
+With both players rebuilt against v1.2.0, the gate ran three full alternating rounds on the
+desktop using the existing rival releases. The character case passed. `tools/speed-gate --round
+characters --no-build` reported 2.58× at load 4.47–6.80. Main p50 was 0.1964, 0.1973 and
+0.1961 ms, versus Unity 0.5075 ms and Godot 1.710 ms median. GPU medians were 0.2479 ms
+here, 0.6538 ms in Unity and 0.5900 ms in Godot. The default host runs the app on its own
+thread. These times measure main thread work, not total latency to presentation.
+
+`tools/speed-gate --round agents --no-build` missed at 1.13×, load 2.62–5.52. Main p50
+was 0.3264, 0.3170 and 0.3253 ms versus Unity 0.6684 ms and Godot 0.3670 ms median.
+These rounds used the lane before the subsequent quit callback and particle merges.
+
+After integrating the particle jobs on the same pool, a fresh native build of the cases
+passed `test/particles/speed/replay.py`. Uploads for 100,000 particles matched bit for bit
+across CPU affinities. The interface of `parallel` is unchanged.

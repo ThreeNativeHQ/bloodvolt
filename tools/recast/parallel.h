@@ -22,7 +22,9 @@ inline int parallelWorkers() {
 }
 
 struct Pool {
-    static const int BLOCK = 8;
+    static const int BLOCK = 4;
+    // All parallel<F> instantiations share the same threads and semaphores.
+    pthread_once_t once = PTHREAD_ONCE_INIT;
     int size = 1;
     sem_t start[8], done;
     void (*run)(void*, int) = nullptr;
@@ -53,9 +55,8 @@ inline void startPool() {
     }
 }
 template<class F> void parallel(int count, F f) {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
-    pthread_once(&once, startPool);
     Pool& p = pool();
+    pthread_once(&p.once, startPool);
     if (p.size == 1 || count <= Pool::BLOCK) { f(0, count, 0); return; }
     std::atomic<int> next{0};
     auto body = [&](int w) {
