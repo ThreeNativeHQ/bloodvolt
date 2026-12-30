@@ -23,7 +23,7 @@ ThreeBlood delivers key, pointer and wheel records with each frame. From 1.1.0 i
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 012` — Evidence: open, 2 members wait, see "Open members" below. 36 members are skipped, each with a reason.
+- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 012` — Evidence: open, 3 members wait, see "Open members" below. 35 members are skipped, each with a reason.
 - [x] AC-2 [local] A recorded key and mouse script gives the Unity values of `GetKey`, `GetKeyDown`, `GetAxis` and `GetAxisRaw` for 300 frames. — proof: `node test/input.mjs` — Evidence: 330 key and mouse frames and 20 touch frames equal Unity.
 - [x] AC-3 [local] Browser and Linux give the same input log for the same events. — proof: `node test/input.mjs` — Evidence: the browser and the Linux host wrote the same for each of 106 events.
 
@@ -73,7 +73,8 @@ Lane 006b added `Display.colorBuffer`, `Display.depthBuffer` and `Screen.SetMSAA
 
 ### Open members
 
-- **More in the adapter record, in ThreeBlood 1.1.2:** `SystemInfo.computeSubGroupSize`, `graphicsDeviceID`. The monitor name of record 29 comes with it. `graphicsMemorySize` is skipped, with its reason in `api/unity/checked/012.txt`.
+- **More in the adapter record, in ThreeBlood 1.1.2:** `SystemInfo.computeSubGroupSize`, `graphicsDeviceID`. The monitor name of record 29 comes with it. 
+- **`SystemInfo.graphicsMemorySize` waits.** WebGPU and `wgpu` do not tell the size. Linux publishes it in sysfs only for `amdgpu` (`mem_info_vram_total`), and no sysfs file gives it for the NVIDIA card of this PC. Unity answers 8438 MB here, for a card of 8192 MiB.
 
 ## Execution Phases
 

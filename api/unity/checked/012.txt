@@ -144,4 +144,3 @@ differs SystemInfo.SupportsTypedUAVShaderLoadStoreOnGraphicsFormat: the engine h
 differs SystemInfo.GetGraphicsFormat: Video is R8G8B8A8_SRGB, because the engine has no video format
 differs SystemInfo.GetRenderTextureSupportedMSAASampleCount: 1 or 4, the sample counts of WebGPU
 differs SystemInfo.batteryLevel: always -1, as Unity says when it knows no battery
-skip SystemInfo.graphicsMemorySize: WebGPU and wgpu do not tell the size. Linux publishes it in sysfs only for amdgpu (mem_info_vram_total), and nothing publishes it for the NVIDIA card of this PC, so no value can be compared with Unity, which answers 8438 MB here for a card of 8192 MiB.
