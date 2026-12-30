@@ -1,0 +1,221 @@
+#!/bin/sh
+# tools/package <version>   Builds .package/unityengine-<version>-linux-x64.tar.xz
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+[ $# -eq 1 ] || { echo "usage: tools/package <version>" >&2; exit 2; }
+version=$1
+pkg=$root/.package
+stage=$pkg/stage/unityengine-$version
+out=$pkg/unityengine-$version-linux-x64.tar.xz
+llvm=$pkg/cache/llvm.tar.xz
+toolchain=$pkg/toolchain
+sysroot=$pkg/sysroot
+three=$(cd "$root/.tools/threeblood" && pwd -P)
+pinned=$three/.tools/blood-037eb2aa20363c98c916fedfe5dfd4d4d20b1e56
+mkdir -p "$pkg/cache/debs" "$pkg/stage" "$pkg/work"
+
+if [ ! -f "$llvm" ]; then
+    curl -fsSL --retry 3 https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-Linux-X64.tar.xz -o "$llvm"
+fi
+echo '18d3b71c62d87d2593e10fb8043b2c7484f3467fd2628c0055ff4629bfe48d78  '"$llvm" | sha256sum -c --quiet
+if [ ! -x "$toolchain/bin/clang-23" ] || [ ! -x "$toolchain/bin/lld" ] || [ ! -x "$toolchain/bin/llvm-ar" ]; then
+    rm -rf "$toolchain"
+    mkdir -p "$toolchain"
+    tar -xJf "$llvm" -C "$toolchain" --strip-components=1 \
+        LLVM-23.1.7-Linux-X64/bin/clang-23 LLVM-23.1.7-Linux-X64/bin/lld LLVM-23.1.7-Linux-X64/bin/llvm-ar \
+        LLVM-23.1.7-Linux-X64/lib/clang/23/include
+    strip "$toolchain/bin/clang-23" "$toolchain/bin/lld" "$toolchain/bin/llvm-ar"
+fi
+if [ ! -d "$toolchain/lib/clang/23/include" ]; then
+    tar -xJf "$llvm" -C "$toolchain" --strip-components=1 LLVM-23.1.7-Linux-X64/lib/clang/23/include
+fi
+ln -sf clang-23 "$toolchain/bin/clang"
+ln -sf clang-23 "$toolchain/bin/clang++"
+ln -sf lld "$toolchain/bin/ld.lld"
+ln -sf lld "$toolchain/bin/wasm-ld"
+printf '%s\n' '--sysroot=<CFGDIR>/../../sysroot' > "$toolchain/bin/x86_64-unknown-linux-gnu.cfg"
+
+if [ ! -f "$sysroot/usr/include/stdio.h" ] || [ ! -f "$sysroot/usr/share/doc/gcc-10-base/copyright" ]; then
+    rm -rf "$sysroot"
+    mkdir -p "$sysroot"
+    deb() {
+        file=$1
+        path=$2
+        sha=$3
+        if [ ! -f "$pkg/cache/debs/$file" ]; then
+            curl -fsSL --retry 3 "https://deb.debian.org/debian/$path" -o "$pkg/cache/debs/$file"
+        fi
+        echo "$sha  $pkg/cache/debs/$file" | sha256sum -c --quiet
+        dpkg-deb -x "$pkg/cache/debs/$file" "$sysroot"
+    }
+    deb libc6_2.31-13+deb11u11_amd64.deb pool/main/g/glibc/libc6_2.31-13+deb11u11_amd64.deb 05f7264da867b37f4c5ce49266b558ea1e81e05a9464f623152fca70f3550282
+    deb libc6-dev_2.31-13+deb11u11_amd64.deb pool/main/g/glibc/libc6-dev_2.31-13+deb11u11_amd64.deb e7f7b45d9c5cfcf37609f0b6efd3c645272c812144703af89dfd32218fcb0fd3
+    deb linux-libc-dev_5.10.223-1_amd64.deb pool/main/l/linux/linux-libc-dev_5.10.223-1_amd64.deb e3be603bd12377bb90fcfb0f2048ca3a81c886e49d6f09945b82159d1c54f7b2
+    deb libcrypt-dev_4.4.18-4_amd64.deb pool/main/libx/libxcrypt/libcrypt-dev_4.4.18-4_amd64.deb 8b04bf00b8c43360d9ba3adec209db290168ba3526d4aef3175fb84372b1bebf
+    deb libcrypt1_4.4.18-4_amd64.deb pool/main/libx/libxcrypt/libcrypt1_4.4.18-4_amd64.deb f617952df0c57b4ee039448e3941bccd3f97bfff71e9b0f87ca6dae15cb3f5ef
+    deb libgcc-10-dev_10.2.1-6_amd64.deb pool/main/g/gcc-10/libgcc-10-dev_10.2.1-6_amd64.deb 3b711374092b84e732c4e73cf33e02cff02e34a5f105eb6467de8d9038e4cd9d
+    deb libgcc-s1_10.2.1-6_amd64.deb pool/main/g/gcc-10/libgcc-s1_10.2.1-6_amd64.deb e478f2709d8474165bb664de42e16950c391f30eaa55bc9b3573281d83a29daf
+    deb libstdc++-10-dev_10.2.1-6_amd64.deb pool/main/g/gcc-10/libstdc++-10-dev_10.2.1-6_amd64.deb 20b1f56863dcc5f187d6cb53b2aa6149bd013be4ec67e10c2c31a22fda619a01
+    deb libstdc++6_10.2.1-6_amd64.deb pool/main/g/gcc-10/libstdc++6_10.2.1-6_amd64.deb 5c155c58935870bf3b4bfe769116841c0d286a74f59eccfd5645693ac23f06b1
+    deb gcc-10-base_10.2.1-6_amd64.deb pool/main/g/gcc-10/gcc-10-base_10.2.1-6_amd64.deb be65535e94f95fbf04b104e8ab36790476f063374430f7dfc6c516cbe2d2cd1e
+fi
+# lld resolves an absolute symlink on the host, not inside --sysroot.
+find "$sysroot" -type l | while IFS= read -r link; do
+    target=$(readlink "$link")
+    case "$target" in
+        /*)
+            real=$(readlink -f "$sysroot$target")
+            if [ -e "$real" ]; then
+                ln -sfn "$(realpath --relative-to="$(dirname "$link")" "$real")" "$link"
+            fi ;;
+    esac
+done
+
+rm -rf "$stage"
+mkdir -p "$stage"
+git -C "$root" archive HEAD | tar -x -C "$stage"
+rsync -a --exclude='.cache' "$root/tools/" "$stage/tools/"
+mkdir -p "$stage/.tools/threeblood/tools/runtime" "$stage/.tools/threeblood/.tools/$(basename "$pinned")"
+cp -a "$three/src" "$stage/.tools/threeblood/"
+cp -a "$three/LICENSE" "$stage/.tools/threeblood/"
+cp -a "$three/tools/runtime/state.blood" "$stage/.tools/threeblood/tools/runtime/"
+cp -a "$three/.tools/blood" "$three/.tools/LICENSE" "$three/.tools/THIRD-PARTY-NOTICES.md" "$three/.tools/UNICODE-LICENSE.txt" "$stage/.tools/threeblood/.tools/"
+for dir in std compiler pkg; do
+    cp -a "$pinned/$dir" "$stage/.tools/threeblood/.tools/$(basename "$pinned")/"
+done
+cp -a "$pinned/LICENSE" "$pinned/UNICODE-LICENSE.txt" "$stage/.tools/threeblood/.tools/$(basename "$pinned")/"
+mkdir -p "$stage/.tools/threeblood/host"
+cp -a "$three/host/web" "$stage/.tools/threeblood/host/"
+cp -a "$toolchain" "$stage/toolchain"
+cp -a "$sysroot" "$stage/sysroot"
+export PATH="$stage/toolchain/bin:$PATH"
+export BLOOD_CC="$stage/toolchain/bin/clang-23"
+export BLOOD_WASM_LD="$stage/toolchain/bin/wasm-ld"
+
+# The prebuilt page comes from a full web build of the smallest game.
+page=$pkg/work/page
+rm -rf "$page"
+mkdir -p "$page"
+( cd "$page" && "$stage/tools/web/build" "$stage/examples/hello" )
+mkdir -p "$stage/prebuilt/page"
+cp -a "$page/dist/." "$stage/prebuilt/page/"
+rm -f "$stage/prebuilt/page/app.wasm"
+
+# Keep only the files that tools/libraries adds to a workspace.
+gen=$pkg/work/gen
+for target in wasm linux; do
+    rm -rf "$gen"
+    mkdir -p "$gen/ref" "$gen/full"
+    "$stage/tools/workspace" "$gen/ref"
+    "$stage/tools/workspace" "$gen/full"
+    if [ "$target" = wasm ]; then
+        WEB_SOLVER=1 "$stage/tools/libraries" "$gen/full" --target wasm32-unknown-unknown
+    else
+        "$stage/tools/libraries" "$gen/full" --release --emit cdylib
+    fi
+    mkdir -p "$stage/prebuilt/$target"
+    rsync -a --compare-dest="$gen/ref/" "$gen/full/" "$stage/prebuilt/$target/"
+done
+
+host=$pkg/host/threeblood-host
+if [ ! -x "$host" ]; then
+    "$root/tools/package-host" "$host"
+fi
+mkdir -p "$stage/prebuilt/host"
+cp -a "$host" "$stage/prebuilt/host/threeblood-host"
+cp -a "$stage/tools/recast/LICENSE-Recast" "$stage/tools/box3d/LICENSE-Box3D" \
+    "$stage/tools/codecs/LICENSE-stb" "$stage/tools/codecs/LICENSE-Wuffs" \
+    "$stage/tools/meshopt/LICENSE-meshoptimizer" "$stage/prebuilt/host/"
+
+mkdir -p "$stage/licenses"
+if [ ! -f "$pkg/cache/LLVM-LICENSE.TXT" ]; then
+    curl -fsSL --retry 3 https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-23.1.7/LICENSE.TXT -o "$pkg/cache/LLVM-LICENSE.TXT"
+fi
+if [ ! -f "$pkg/cache/dr_libs-LICENSE" ]; then
+    curl -fsSL --retry 3 https://raw.githubusercontent.com/mackron/dr_libs/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/LICENSE -o "$pkg/cache/dr_libs-LICENSE"
+fi
+if [ ! -f "$pkg/cache/wasi-libc-licenses.txt" ]; then
+    rm -f "$pkg/cache/wasi-libc-licenses.txt"
+    for name in LICENSE LICENSE-APACHE-LLVM LICENSE-APACHE LICENSE-MIT; do
+        curl -fsSL --retry 3 "https://raw.githubusercontent.com/WebAssembly/wasi-libc/main/$name" >> "$pkg/cache/wasi-libc-licenses.txt"
+        printf '\n\n' >> "$pkg/cache/wasi-libc-licenses.txt"
+    done
+fi
+cp "$pkg/cache/LLVM-LICENSE.TXT" "$stage/licenses/LLVM.txt"
+cp "$three/.tools/LICENSE" "$stage/licenses/Blood.txt"
+cp "$three/.tools/THIRD-PARTY-NOTICES.md" "$stage/licenses/Blood-third-party-notices.txt"
+cp "$three/.tools/UNICODE-LICENSE.txt" "$stage/licenses/Blood-Unicode.txt"
+cp "$three/LICENSE" "$stage/licenses/ThreeBlood.txt"
+cp "$three/src/core/LICENSE-three" "$stage/licenses/three.js.txt"
+cp "$stage/tools/box3d/LICENSE-Box3D" "$stage/licenses/Box3D.txt"
+cp "$stage/tools/recast/LICENSE-Recast" "$stage/licenses/Recast.txt"
+cp "$stage/tools/codecs/LICENSE-stb" "$stage/licenses/stb.txt"
+cp "$stage/tools/codecs/LICENSE-Wuffs" "$stage/licenses/Wuffs.txt"
+cp "$pkg/cache/dr_libs-LICENSE" "$stage/licenses/dr_libs.txt"
+cp "$stage/tools/meshopt/LICENSE-meshoptimizer" "$stage/licenses/meshoptimizer.txt"
+cp "$pkg/cache/wasi-libc-licenses.txt" "$stage/licenses/wasi-libc.txt"
+cp "$sysroot/usr/share/doc/libc6/copyright" "$stage/licenses/glibc.txt"
+cp "$sysroot/usr/share/doc/gcc-10-base/copyright" "$stage/licenses/libgcc.txt"
+cargo metadata --format-version 1 --locked --filter-platform x86_64-unknown-linux-gnu \
+    --manifest-path "$three/host/native/Cargo.toml" > "$pkg/cargo-metadata.json"
+node --input-type=commonjs -e '
+const m = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))
+for (const p of m.packages.filter(p => p.source).sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version)))
+  console.log(`${p.name} ${p.version} ${p.license || "-"}`)
+' "$pkg/cargo-metadata.json" | sort -u > "$stage/licenses/crates.txt"
+
+# Remove build-only files, caches and files that a game build does not read.
+rm -rf "$stage/.tools/threeblood/host"
+rm -rf "$stage/.tools/threeblood/.tools/$(basename "$pinned")/compiler" "$stage/.tools/threeblood/.tools/$(basename "$pinned")/pkg"
+rm -rf "$stage"/tools/*/.cache
+for entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do
+    [ -e "$entry" ] || continue
+    case "${entry##*/}" in
+        src|tools|examples|docs|LICENSE|prebuilt|toolchain|sysroot|licenses|.blood|.tools) ;;
+        *) rm -rf "$entry" ;;
+    esac
+done
+find "$stage/docs" -mindepth 1 -maxdepth 1 ! -name language.md ! -name threeblood.md -exec rm -rf {} +
+find "$stage/examples" -mindepth 1 -maxdepth 1 ! -name ring -exec rm -rf {} +
+
+min=$pkg/work/sysroot-min
+rm -rf "$min"
+mkdir -p "$min"
+for file in \
+    lib/x86_64-linux-gnu/ld-2.31.so \
+    lib/x86_64-linux-gnu/libc-2.31.so \
+    lib/x86_64-linux-gnu/libc.so.6 \
+    lib/x86_64-linux-gnu/libdl-2.31.so \
+    lib/x86_64-linux-gnu/libdl.so.2 \
+    lib/x86_64-linux-gnu/libgcc_s.so.1 \
+    lib/x86_64-linux-gnu/libm-2.31.so \
+    lib/x86_64-linux-gnu/libm.so.6 \
+    lib/x86_64-linux-gnu/libmvec-2.31.so \
+    lib/x86_64-linux-gnu/libmvec.so.1 \
+    lib/x86_64-linux-gnu/libpthread-2.31.so \
+    lib/x86_64-linux-gnu/libpthread.so.0 \
+    lib64/ld-linux-x86-64.so.2 \
+    usr/lib/gcc/x86_64-linux-gnu/10/crtbegin.o \
+    usr/lib/gcc/x86_64-linux-gnu/10/crtbeginS.o \
+    usr/lib/gcc/x86_64-linux-gnu/10/crtend.o \
+    usr/lib/gcc/x86_64-linux-gnu/10/crtendS.o \
+    usr/lib/gcc/x86_64-linux-gnu/10/libgcc.a \
+    usr/lib/gcc/x86_64-linux-gnu/10/libgcc_s.so \
+    usr/lib/x86_64-linux-gnu/crti.o \
+    usr/lib/x86_64-linux-gnu/crtn.o \
+    usr/lib/x86_64-linux-gnu/libc.so \
+    usr/lib/x86_64-linux-gnu/libc_nonshared.a \
+    usr/lib/x86_64-linux-gnu/libdl.so \
+    usr/lib/x86_64-linux-gnu/libm.so \
+    usr/lib/x86_64-linux-gnu/libpthread.so; do
+    mkdir -p "$min/$(dirname "$file")"
+    cp -a "$sysroot/$file" "$min/$file"
+done
+rm -rf "$stage/sysroot"
+mv "$min" "$stage/sysroot"
+
+rm -f "$out"
+tar -C "$pkg/stage" -cf - "unityengine-$version" | xz -T0 -6 > "$out"
+size=$(stat -c %s "$out")
+[ "$size" -le $((250 * 1024 * 1024)) ] || { echo "error: archive is larger than 250 MB: $size bytes" >&2; exit 1; }
+echo "package: $out ($size bytes)"

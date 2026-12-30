@@ -9,11 +9,16 @@ trap 'rm -rf "${work:?}"' EXIT
 mkdir -p "$2"
 "$root/tools/workspace" "$work" "$1"
 "$root/tools/lower/build" "$work" game web.root --release --emit cdylib -o app.so
-host=$(cd "$root/.tools/threeblood" && pwd -P)/host/native
-CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-8} cargo build --release --manifest-path "$host/Cargo.toml"
+if [ -d "$root/prebuilt/host" ]; then
+    cp "$root/prebuilt/host/threeblood-host" "$2/threeblood-host"
+    cp "$root/prebuilt/host"/LICENSE-* "$2/"
+else
+    host=$(cd "$root/.tools/threeblood" && pwd -P)/host/native
+    CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-8} cargo build --release --manifest-path "$host/Cargo.toml"
+    cp "$host/target/release/threeblood-host" "$2/threeblood-host"
+    cp "$root/tools/recast/LICENSE-Recast" "$2/"
+    cp "$root/tools/box3d/LICENSE-Box3D" "$2/"
+    cp "$root"/tools/codecs/LICENSE-* "$root"/tools/meshopt/LICENSE-* "$2/"
+fi
 cp "$work/app.so" "$2/app.so"
-cp "$host/target/release/threeblood-host" "$2/threeblood-host"
 if [ -d "$1/assets" ]; then cp -R "$1/assets" "$2/"; fi
-cp "$root/tools/recast/LICENSE-Recast" "$2/"
-cp "$root/tools/box3d/LICENSE-Box3D" "$2/"
-cp "$root"/tools/codecs/LICENSE-* "$root"/tools/meshopt/LICENSE-* "$2/"

@@ -22,16 +22,11 @@ if [ ! -x "$lower" ]; then
     mv "$lower.$$" "$lower"
 fi
 cd "$1"
-"$root/tools/box3d/build" "$PWD" "$@"
-"$root/tools/recast/build" "$PWD" "$@"
-"$root/tools/codecs/build" "$PWD" "$@"
-"$root/tools/meshopt/build" "$PWD" "$@"
-"$root/tools/platform/build" "$PWD" "$@"
+"$root/tools/libraries" "$PWD" "$@"
 app=$2
 shift 2
 engine=$(find threeblood src -name "*.blood" ! -name package.blood | sort)
 files=$(find "$app" -name '*.blood' ! -name package.blood | sort)
-node "$root/tools/lower/hierarchy.mjs" > hierarchy.txt
 "$lower" rewrite $engine -- $files >&2
 # The workspace is temporary, so its compiler store is too. In ~/.cache/blood each build leaves 80 MB that no prune counts.
 # One compiler or Unity run at a time on this PC, with a low priority: several at once slow every lane and spoil speed numbers.
