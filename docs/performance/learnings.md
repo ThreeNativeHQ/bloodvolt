@@ -961,6 +961,62 @@ win. The second set lost its first pair and depth eight regressed in four
 of six pairs. Keep the original setter and the benchmark unchanged.
 
 
+## GPU pass checkpoint (ua026k, 2026-12-30)
+
+ThreeBlood v1.2.2, RTX 2080, Vulkan. Diagnostic runs under load, ineligible for the quiet gate. A temporary native host recorded render pass beginning and end timestamps and the whole encoder interval. One second settle and three seconds measured, retaining the last three quarters of five-pass samples. Independent medians in µs exclude gaps between passes from the individual columns.
+
+| Case | Load 1/5/15 | Samples | Whole | Cascade 1 | 2 | 3 | 4 | Color and resolve |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Game | 9.75/7.55/6.66 | 5945 | 353.44 | 7.94 | 5.92 | 5.06 | 4.26 | 296.83 |
+| Stress | 9.85/7.60/6.68 | 1242 | 1266.40 | 77.82 | 219.47 | 214.94 | 212.93 | 504.51 |
+| Game repeat | 11.70/8.03/6.82 | 7011 | 352.26 | 8.19 | 4.86 | 6.14 | 4.35 | 294.50 |
+| Stress repeat | 11.17/7.98/6.81 | 1635 | 1292.38 | 86.37 | 225.28 | 217.06 | 214.88 | 507.90 |
+
+Color alone exceeds half the recorded Unity game frame. In stress the last three cascades together cost more than color. Fragment costs, pictures and alternating pairs remain open. No renderer change.
+
+
+## GPU fragment and base costs (ua026k, 2026-12-30)
+
+Diagnostic ablations on the same probe host, RTX 2080 Vulkan, stress at 1280×720 and game at 1920×1080, 4× MSAA. For each arm the probe substituted WGSL modules with the same source hash. Load was 9 to 34 through the series, so these numbers choose levers and decide nothing for the quiet gate. Medians in µs of the retained last three quarters; the game columns are whole then color, the stress columns whole, cascades 1 to 4, then color.
+
+| Game arm | Whole | Color | Removed |
+|---|---:|---:|---|
+| Baseline | 344–353 | 287–297 | — |
+| Lit fragment returns 0.5 | 196.9 | 137.2 | lit fragment work |
+| Lit vertex at clip (2, 2, 2, 1) | 180–188 | 111–116 | lit raster and fragments |
+| Shadow samples return 1.0 | 303.1 | 242.1 | 5-tap filter and cascade selection |
+| Light loop breaks at once | 235.6 | 174.5 | direct light |
+| Ambient and sky reflection zero | 314.3 | 256.2 | indirect |
+| Non-skinned lit fragment 0.5 | 205.1 | 143.4 | most of the lit fragment |
+| Textured fragment 0.5 | 354.3 | — | none |
+| Skybox fragment 0.5 | 350.2 | — | none |
+
+The game color splits into 112 µs base (draws, vertex, resolve, tone map) and about 150 µs lit fragments, of which the light loop is 114: 47 for the five shadow samples and their coordinates, 67 for the BRDF and light setup, and 33 for ambient harmonics and the sky reflection.
+
+| Stress arm | Whole | Cascade 1 | 2 | 3 | 4 | Color |
+|---|---:|---:|---:|---:|---:|---:|
+| Baseline | 1220–1266 | 74–86 | 208–225 | 206–217 | 205–215 | 487–508 |
+| Lit fragment returns 0.5 | 1157.6 | — | — | — | — | 401.2 |
+| Lit vertex at clip (2, 2, 2, 1) | 1095–1097 | — | — | — | — | 362.5–362.8 |
+| Skinned lit vertex empty | 1146.5 | — | — | — | — | 372.8 |
+| No depth paste | 1190.9 | 59.5 | 199.9 | 203.7 | 200.8 | 492.6 |
+| Skinned depth position constant | 880.1 | 47.8 | 96.3 | 98.2 | 102.9 | 498.4 |
+| Same, no paste | 820.8 | 31.2 | 84.5 | 84.5 | 84.5 | 501.2 |
+| Skinned depth vertex empty, no paste | 806.9 | 30.8 | 84.3 | 84.3 | 84.3 | 489.0 |
+| Skinned depth bones identity | — | 47.4 | 200–219 | — | — | — |
+| Skinned lit vertex bones identity | — | — | — | — | — | 475.9 |
+
+The stress color splits into 362 µs base and 126 µs lit raster and fragments (90 of that shading). The base holds the 608 color draws, among them 600 props with one material each, the vertex work of 915K skinned and 1.26M instanced vertices, resolve and tone map. Each of the last three cascades holds about 60 to 70 µs of depth paste and 84 µs of vertex fetch and raster that remain with an empty skinned vertex shader and no paste.
+
+### Rejected trials
+
+- **Back faces skipped in the light loop.** The engine's hooked lighting model folds `reached` to true. Forcing `v531 > 0.0` in the lit modules gave alternating medians game color 292.9 and 295.3 → 284.7 and 292.8, stress color 495.6 and 501.4 → 498.6 and 490.9. Not a consistent win. Reject.
+- **Singleton cascade specialisation.** Folding the light kind, cascade count, shadow and hemisphere branches to constants made game color 330–332 against 289–295. Slower. Reject.
+- **Skinning as four dot products.** No change in stress whole, 1267 µs. Reject.
+- **Picture-pass culling by posed bounds.** In a temporary ThreeBlood worktree the picture pass also culled skinned casters against the posed sphere that `signCasters` keeps (only for frustum-culled casters, so the skinned test expectation for `frustumCulled = false` stayed). It changes nothing in either speed case: the engine's rig import and draw paths set `frustumCulled = false`, and the stress orbit camera at 70 m and 60° shows the whole crowd, all 120 walkers in color. Captures at 4, 10 and 20 s stayed byte-identical for game and stress. Shadow, skinned, crowd, instances, animation, lights and render passed on Debian. `test/stress.mjs` failed its 600-frame memory-growth check on the laptop the same way on v1.2.2; its pictures matched 99.99–100%. No ThreeBlood change and no commit.
+
+Both boxes stay open. In the game, reaching 0.25 ms needs about 40% of the lit fragment or part of the base: the five shadow samples cost 47 µs, and a coarse shadow mip that proves all five samples equal would need a pass per cascade that costs more than it saves at four cascades; resolve and tone map are already separate hardware and screen passes. In stress, culling and skinning no longer reach the target: the next lever is the 600 individual prop draws, which need per-instance material data in ThreeBlood, or fewer repeated walker draws in the four shadow maps.
+
 ## Particles on the graphics card (ua014i, 2026-12-30)
 
 A compute pass moves, ages, sizes and colors the particles. The CPU uploads each birth once and keeps one clock for each lifetime cohort. The draw is indirect. This is the complete path that the [rejected vertex trial](#measured-pairs-coordinator-2026-12-30) asked for.
@@ -990,3 +1046,32 @@ What made it work:
 3. Lifetimes in birth order need no compaction: the oldest particles leave the ring at one end. Random lifetimes break this order and stay on the CPU.
 4. A variable (`toVar`) outside a `tsl.Fn` in a position node gave an empty picture and no error in the test. Use plain nodes there.
 5. Nothing draws a system on a server or behind the camera, so its steps wait for a reader. In batches of 32 one frame of single-thread Wasm took 19 ms. Batches of eight take 7 ms at most, with a mean of 0.80 ms for each step at load 13 (1.85 ms before, on the desktop). Judge this case by its mean and maximum: the median counts only the recorded steps.
+
+
+## Shadow cascade caster culling (ua026k, 2026-12-30)
+
+ThreeBlood v1.2.2 culls rigid casters with the outline planes of each cascade, the edges around the visible slice seen along the light, and skinned casters with the view frustum alone. In ThreeBlood branch `gpu-cascades` every cascade also keeps its receiver band: the six planes of the camera frustum slice from `start` to `end` of the shadow depth range, widened by the normal bias, the filter radius in texels and twice the near plane. A caster's bounding sphere is swept along the light for `t >= 0` against those planes and drawn only when the sweep meets the band; the sweep covers the depth bias, which moves the receiver along the light. Rigid and skinned casters use the same test.
+
+Shadow draws per frame in the stress probe, RTX 2080 Vulkan, 1280×720:
+
+| Arm | Cascade 1 | 2 | 3 | 4 | Color |
+|---|---|---|---|---|---|
+| v1.2.2 | 3 draws, 87 instances, 1,772,979 indices | 3, 241, 4,947,843 | 3, 241, 4,947,843 | 3, 241, 4,947,843 | 608, 15,081, 6,209,046 |
+| cascade cull | 1, 1, 3 | 3, 33, 659,715 | 3, 229, 4,700,451 | 3, 241, 4,947,843 | same |
+
+Pass timestamp p10 in µs, three alternating probe pairs, base then cull, load 19 to 26. The third pair ran in a load spike that also lowered the GPU clock, seen as cascade 4 at 269 µs against 205:
+
+| Pair | Arm | Whole | Cascade 1 | Cascade 2 | Cascade 3 | Cascade 4 | Color |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 1 | base | 1216.5 | 71.6 | 205.2 | 208.1 | 205.5 | 487.6 |
+| 1 | cull | 1011.7 | 38.7 | 42.6 | 199.4 | 205.9 | 487.8 |
+| 2 | base | 1221.3 | 72.7 | 205.7 | 208.9 | 206.3 | 489.5 |
+| 2 | cull | 1028.8 | 43.0 | 46.9 | 200.2 | 206.8 | 489.7 |
+| 3 | base | 1613.9 | 109.1 | 287.0 | 274.0 | 269.2 | 629.5 |
+| 3 | cull | 1306.3 | 49.2 | 55.3 | 258.9 | 268.1 | 630.8 |
+
+Whole falls 16 to 19% in all three pairs, cascade 1 by 41 to 55%, cascade 2 by 77 to 81% and cascade 3 by 4 to 6%; cascade 4 draws the same and color stays. An earlier p50 sample of six alternating pairs through desk.sh at load 35 to 60 gave main 3.031 → 2.264 ms, gpu 1.395 → 1.006 ms and frame 3.124 → 2.297 ms; not a gate number.
+
+Captures frozen at 10 s are byte-identical on both arms for game (35cfae2d8dec1dece1b1755bfe4f82a0) and stress (aaf6f85390196d4898f3dd6b3b953e7e). Pictures: `test/lights/pictures.blood` case 100 puts a rigid caster behind the camera under a low sun so its shadow lands in a near cascade; with the sweep replaced by a test of the sphere alone the picture falls to 96.76%. The skinned test places an animated mannequin behind the view; the first two cascades cull it and the third draws it (cascade shadow draws [0, 0, 2], 22 pixels differ), and the test fails when the skinned cull is removed.
+
+CPU cost of the cull: the Debian laptop never came quiet, other jobs kept it at load 8 to 44. Three alternating pairs through pairs-speed gave app-thread main 7.939 → 8.072 ms, burdened by the load; four pairs of the per-frame CpuTime p10 gave 5.986 → 5.359 ms; the lowest frame over the runs was 3.758 ms base against 3.734 ms cull. No added cost appears above the noise; the test replaces the outline loop the rigid casters already ran.
