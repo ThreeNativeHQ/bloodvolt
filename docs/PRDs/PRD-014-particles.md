@@ -22,10 +22,10 @@ Unity has a CPU particle system with 20 modules.
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 014` — 597 checked, two Unity pool skips and two open of 601. Exit 1 for both shadowBias properties. See Round 6.
-- [ ] AC-2 [local] With constant values and no random part, positions, sizes, colors and counts equal Unity for 300 frames for each module. — proof: `node test/particles.mjs` — The combined velocity, force, spin, size and color case passes 300 frames. Plane bounce passes 60 steps. The masked world collision matches the position, velocity, lifetime, contact, and messages on both objects. The 300-frame axes, velocity limit, by-speed, force and velocity multipliers, and directional field cases pass. Both original 300-frame orbit runs pass. The third run changes axes at steps 100 and 200. All 900 components pass with a maximum error of 2.09e-7. Round 6 also passes 216 live collision counts over nine 24-frame runs. Other module combinations remain open.
+- [x] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 014` — Exit 0. 598 checked and three skips of 601. Round 7 measures renderer shadowBias and explains the trail skip.
+- [x] AC-2 [local] With constant values and no random part, positions, sizes, colors and counts equal Unity for 300 frames for each module. — proof: `node test/particles.mjs` — The combined velocity, force, spin, size and color case passes 300 frames. Plane bounce passes 60 steps. The masked world collision matches the position, velocity, lifetime, contact, and messages on both objects. The 300-frame axes, velocity limit, by-speed, force and velocity multipliers, and directional field cases pass. Both original 300-frame orbit runs pass. The third run changes axes at steps 100 and 200. All 900 components pass with a maximum error of 2.09e-7. Round 6 also passes 216 live collision counts over nine 24-frame runs. Round 7 adds 14 cases with 43,776 values in `node test/particles/more.mjs`. All 23 modules have deterministic coverage. The separate stretch geometry diagnostic remains open with its cause measured below.
 - [x] AC-3 [local] With random values, count, mean and spread over 10,000 particles are within 2% of Unity. — proof: `node test/particles.mjs` — Passed on CachyOS. Both counts 10,000. Size mean 2.007605 vs 2.000920, SD 0.579280 vs 0.576041. Box X RMS 1.147937 vs 1.149574. Sphere, hemisphere, circle and cone also pass for count, mean radius, RMS radius and mean absolute forward speed on the desktop. Round 3: the six solid shapes compare 100,000 particles (ten seeds of 10,000) on both sides at 2%. The largest deviation is 0.60% (cone volume).
-- [ ] AC-4 [local] 100,000 particles with 5 modules take at most the CPU frame time of the Unity release player. — proof: `node test/particles-speed.mjs` — desktop speed runs disabled by NIGHT (exit 75).
+- [ ] AC-4 [local] 100,000 particles with 5 modules take at most the CPU frame time of the Unity release player. — proof: `node test/particles-speed.mjs` — Round 7, desk.sh exited 75 because NIGHT disables desktop speed runs. No new timing.
 
 ## Round 2
 
@@ -95,7 +95,7 @@ Other known differences from round 3
 
 ## Decisions
 
-- Round 6 counts only the compared cases. Keep this PRD in progress while the two shadow probes, full 300-frame module coverage and release timing lack passing evidence.
+- Round 6 counts only the compared cases. Round 7 resolves both shadow probes and the 300-frame coverage. Keep this PRD in progress until AC-4 has release timing.
 
 - Round 5 retains the roadmap tolerance on all finite component comparisons. The remaining stretch sweep prints OPEN. No calibration uses a per-case answer table.
 
@@ -121,14 +121,54 @@ Other known differences from round 3
 
 #### Phase 1: Core and modules
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** Main, emission, shape and the over-lifetime modules.
 
-- [ ] Constant values equal Unity — three 300-frame orbit cases pass. Full module coverage and AC-4 remain open.
+- [x] Constant values equal Unity — AC-2 passes for all 23 modules. AC-4 remains open.
 
 #### Phase 2: Renderer and the rest
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** Trails, sub emitters, collisions, renderer.
 
-- [ ] The work list is complete — AC-3 passes. AC-1 still needs the two shadow effects in Round 6.
+- [x] The work list is complete — AC-1 exits 0 with three documented skips. AC-3 passes.
+
+## Round 7 · 014g
+
+Baseline before adding cases. The 300-step loops below are in `test/particles.mjs`. `test/particles/more.mjs` adds shorter probes, no additional full trajectories. XYZ means position.
+
+| Module | Existing 300-frame observations |
+| --- | --- |
+| Main | frames, count XYZ size RGB rotation lifetime |
+| Emission | None with automatic emission |
+| Shape | None with shape enabled |
+| Velocity over lifetime | frames, also orbit paths |
+| Limit velocity | limited, count Z and velocity, Motion axes |
+| Inherit velocity | None |
+| Lifetime by emitter speed | None |
+| Force | frames |
+| Color | frames |
+| Color by speed | bySpeed, count Z size rotation RGBA |
+| Size | frames |
+| Size by speed | bySpeed |
+| Rotation | frames |
+| Rotation by speed | bySpeed |
+| External forces | field, count XYZ |
+| Noise | remap count XYZ, noise XYZ and animated velocity |
+| Collision | None, plane covers 60 |
+| Triggers | None |
+| Sub emitters | None |
+| Texture sheet | None |
+| Lights | None |
+| Trails | None |
+| Custom data | None |
+
+### Decisions and measurements
+
+- Each new case steps at 64 Hz for 300 frames. Record count, XYZ, size, all four color bytes and remaining lifetime for every particle. The texture sheet also checks the first baked U coordinate, trails the baked vertex count, custom data the first vector component and the speed case the spin. For lights the trajectory checks the particle carrying the light. The two existing wall pictures measure illumination.
+- The trigger first reaches the box at step 80, Z = −0.75. Unity still returns both particles there, one with zero lifetime. Removing it immediately lost nine values. Delaying the overlap test by one step instead left 8.75 seconds on that particle. Keep the inclusive contact and let normal lifetime processing remove it on the next step.
+- For a 0.125 minimum trail distance and steps of 1/64, Unity bakes four vertices on steps 1–8, six on 9–17 and eight on 18–26. The first sample establishes a point even below the minimum. Later points require strictly more than the minimum distance. Before this change 228 of 300 vertex counts differed. Only the vertex count is checked for this slow trail.
+- The stretch diagnostic stays visible. In the Unity sweep, multiplying velocity by 0.999999 or 1.000001 brackets a discontinuity. At (3,4,0) the angled camera gives edge length 1.000182986 and the straight camera gives 1.000030518. At (1,0,1) the lengths are 1.000188708 and 1.000015259. The angled camera selects the longer edge at both boundaries. The two cameras agree on which side of the discontinuity to use at (1,1,0). The world-space inverse speed uses the shorter edge. Projecting the measured length difference along the velocity predicts both far vertices' X and Y errors (0.00009148 and 0.00012197), or X and Z errors (0.00012265 each). The diagnostic checks all eight indices and the residuals at the original tolerance. Unity's public view matrix reports squared speeds 25 and 1.99999976 for the first two angled vectors. Its exact internal rounding sequence is unknown.
+- UV distribution. Cyclically permuting the indices for 3–6 triangles yielded the same metric on every rotation. With equal UV areas, ratios 42, 14, 21 and 58 produced 52.88102. After dropping the smallest triangle, the mean is 40⅓. Add the root mean square of the two positive deviations from that mean. Area weighting, a fixed percentile of the ratios, every nth face and a running average all miss this behavior. Changing surface areas independently of the ratios across 3–100 triangles located the area filter. Sort by surface area, omit the smallest floor(n/10) when estimating the mean and subtract the RMS of the negative deviations to get the cutoff. Thin faces affect that estimate in u4. Use the upper deviation rule on the ratios of eligible faces. This is an empirical model. Near-equal inputs at a cutoff can still be sensitive to rounding.
+- A horizontal red quad 4 units wide at Y = 0.3 above a floor gives a visible shadow in Unity at bias zero. Compared with casting disabled, 11,881 pixels darken by more than eight red levels. Bias 0.5, 1 and 5 each reproduce the disabled picture exactly. The scene failed to compile here before the fix. The shadow pass now displaces vertices along the shadow camera axis using an instanced size-scaled offset. Debian Intel, Chromium and Linux both give 10,329 shadow pixels at zero and zero at the three positive settings. The masks agree on 99.82986%, 100%, 100% and 100% of the 1280×720 frame. This checks the hard directional shadow footprint. Intermediate bias distances, point lights and particle self-shadowing remain unverified.
+- The blue ribbon has ten baked vertices, width 2 and center Y = 0.65. Enabling casting changes the picture compared to the disabled control. With casting enabled, Unity reads back 0, 0.5, 1 and 5 and writes four byte-identical PNGs. Record TrailModule.shadowBias as a skip for this reason. This does not establish parity for rendered trail shadows.

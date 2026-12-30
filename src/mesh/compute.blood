@@ -94,9 +94,11 @@ fn computeTangents(mut s: MeshState) {
     }
 }
 
-// The largest ratio of surface area to UV area over the triangles.
+@derive(Copy) struct MeshDensity { area:f32, ratio:f32 }
+
+// The oracle uses the lower spread of face areas, then the upper spread of the surviving ratios.
 fn uvMetric(s: MeshState, channel: u64, threshold: f32) -> f32 {
-    let best = 0.0f32
+    let faces: Vec<MeshDensity> = []
     let k = 4 + channel
     if s.channels[k].dimension == 0 { return 1.0f32 }
     for sub: u64 in 0..s.subs.len() {
@@ -117,12 +119,43 @@ fn uvMetric(s: MeshState, channel: u64, threshold: f32) -> f32 {
             let x = dot(ab, ab)
             let y = dot(ac, ac)
             let z = dot(bc, bc)
-            if square < 0.0075961235f32 * std.f32.max(x*y, std.f32.max(x*z, y*z)) { continue }
-            let ratio = std.f32.sqrt(square) * 0.5f32 / area
-            if ratio > 0.001f32 { best = std.f32.max(best, ratio) }
+            let surface = std.f32.sqrt(square) * 0.5f32
+            let ratio = if square < 0.0075961235f32 * std.f32.max(x*y, std.f32.max(x*z, y*z)) { 0.0f32 } else { surface / area }
+            faces.push(MeshDensity { area:surface, ratio })
         }
     }
-    if best == 0.0f32 { 1.0f32 } else { best }
+    if faces.len()==0 { return 1.0f32 }
+    // Trim the smallest tenth before estimating the cutoff. Thin faces still inform it.
+    let first = faces.len()/10
+    if first>0 {
+        std.slice.sort_by(mut faces, { (a:MeshDensity,b:MeshDensity) -> Ordering =>
+            if a.area<b.area { Ordering.Less } else if a.area>b.area { Ordering.Greater } else { Ordering.Equal }
+        })
+    }
+    let mean = 0.0f64
+    for i:u64 in first..faces.len() { mean+=faces[i].area.to_f64() }
+    mean/=(faces.len()-first).to_f64()
+    let sum = 0.0f64
+    let count = 0u64
+    for i:u64 in first..faces.len() {
+        let delta=mean-faces[i].area.to_f64()
+        if delta>0.0f64 { sum+=delta*delta; count+=1 }
+    }
+    let cutoff=(mean-std.f64.sqrt(sum/std.num.max(count,1u64).to_f64())).to_f32()
+    mean=0.0f64
+    count=0
+    for f in faces {
+        if f.area>=cutoff && f.ratio>0.001f32 { mean+=f.ratio.to_f64(); count+=1 }
+    }
+    if count==0 { return 1.0f32 }
+    mean/=count.to_f64()
+    sum=0.0f64
+    count=0
+    for f in faces {
+        let delta=f.ratio.to_f64()-mean
+        if f.area>=cutoff && delta>0.0f64 { sum+=delta*delta; count+=1 }
+    }
+    (mean+std.f64.sqrt(sum/std.num.max(count,1u64).to_f64())).to_f32()
 }
 
 struct CombinePart { source: u64, instance: CombineInstance, first: u64, count: u64, base: u64 }

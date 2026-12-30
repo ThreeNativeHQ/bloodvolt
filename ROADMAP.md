@@ -62,7 +62,7 @@ graph LR
 | 2 | [004 Scripts and time](docs/PRDs/done/PRD-004-scripts.md) | 002, 003 | Astra medium | `src/scripting/` |
 | 2 | [021 Script speed](docs/PRDs/done/PRD-021-script-speed.md) | 004, 020 | Astra medium | `tools/lower/`, `src/scripting/` |
 | 2 | [006 Cameras, materials, drawing](docs/PRDs/PRD-006-render.md) | 003, 005 | Astra medium | `src/render/` |
-| 2 | [008 Meshes and lines](docs/PRDs/PRD-008-mesh.md) | 003, 005 | Sonnet high | `src/mesh/` |
+| 2 | [008 Meshes and lines](docs/PRDs/done/PRD-008-mesh.md) | 003, 005 | Sonnet high | `src/mesh/` |
 | 2 | [010 Physics](docs/PRDs/PRD-010-physics.md) | 003, 005 | Astra medium | `src/physics/` |
 | 3 | [022 Physics speed](docs/PRDs/done/PRD-022-physics-speed.md) | 010 | Astra medium | `src/physics/` |
 | 3 | [024 ThreeBlood access](docs/PRDs/done/PRD-024-threeblood-access.md) | 006, 007 | Sonnet high | `src/bridge.blood` |
@@ -93,7 +93,7 @@ Finished open-source libraries, linked and not rewritten. Each one is pinned to 
 | stb_image_write | MIT or public domain | `EncodeToJPG` | PRD-009 | Done |
 | stb_dxt | MIT or public domain | `Texture2D.Compress` | PRD-009 | Done |
 | [stb_vorbis](https://github.com/nothings/stb), [dr_libs](https://github.com/mackron/dr_libs) | MIT-0 or public domain | Read OGG, WAV, AIFF, MP3 and FLAC in `Resources` | [PRD-015](docs/PRDs/done/PRD-015-assets.md) | Done |
-| [meshoptimizer](https://github.com/zeux/meshoptimizer) | MIT | `Mesh.Optimize`, `OptimizeIndexBuffers`, `OptimizeReorderVertexBuffer` | [PRD-008](docs/PRDs/PRD-008-mesh.md) | In work |
+| [meshoptimizer](https://github.com/zeux/meshoptimizer) | MIT | `Mesh.Optimize`, `OptimizeIndexBuffers`, `OptimizeReorderVertexBuffer` | [PRD-008](docs/PRDs/done/PRD-008-mesh.md) | Done |
 | [ACL](https://github.com/nfrechette/acl) | MIT | Compressed animation clips | [PRD-011](docs/PRDs/PRD-011-animation.md) | Planned, stays only if it wins its test |
 | [Yoga](https://github.com/facebook/yoga) | MIT | UI Toolkit layout | After v1 | – |
 | [Box2D](https://github.com/erincatto/box2d) | MIT | Physics 2D | After v1, after a test against Unity | – |

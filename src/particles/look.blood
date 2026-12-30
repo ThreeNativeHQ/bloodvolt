@@ -9,6 +9,8 @@ namespace UnityEngine
     allowRoll:bool=true
     instancing:bool=false
     sortingFudge:f32=0.0
+    shadowCastingMode:i32=0
+    shadowBias:f32=0.0
     cameraVelocityScale:f32=0.0
     maskInteraction:i32=0
     applyActiveColorSpace:bool=true
@@ -109,3 +111,14 @@ pub fn ParticleSystemRenderer.maskInteraction(r:ParticleSystemRenderer) -> i32 {
 pub fn ParticleSystemRenderer.setMaskInteraction(r:ParticleSystemRenderer,value:i32) { r.system().data().edit { d => d.look.maskInteraction=value; d.dirty=true } }
 pub fn ParticleSystemRenderer.applyActiveColorSpace(r:ParticleSystemRenderer) -> bool { r.system().data().edit { d => d.look.applyActiveColorSpace } }
 pub fn ParticleSystemRenderer.setApplyActiveColorSpace(r:ParticleSystemRenderer,value:bool) { r.system().data().edit { d => d.look.applyActiveColorSpace=value; d.dirty=true } }
+
+pub fn ParticleSystemRenderer.shadowCastingMode(r:ParticleSystemRenderer) -> i32 { r.system().data().edit { d => d.look.shadowCastingMode } }
+pub fn ParticleSystemRenderer.setShadowCastingMode(r:ParticleSystemRenderer,value:i32) {
+    r.system().data().edit { d =>
+        if d.look.shadowCastingMode!=value { d.look.shadowCastingMode=value; d.capacity=0; d.dirty=true }
+    }
+}
+pub fn ParticleSystemRenderer.shadowBias(r:ParticleSystemRenderer) -> f32 { r.system().data().edit { d => d.look.shadowBias } }
+pub fn ParticleSystemRenderer.setShadowBias(r:ParticleSystemRenderer,value:f32) {
+    r.system().data().edit { d => d.look.shadowBias=value; d.dirty=true }
+}

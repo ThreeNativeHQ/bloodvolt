@@ -56,11 +56,12 @@ pub fn particleFrame(dt:f32) {
 @derive(Copy) struct ParticleBatch {
     node:three.Object3D
     tiles:Option<three.BufferAttribute> = .None
-    atlas:Option<three.Material> = .None
+    ownedMaterial:Option<three.Material> = .None
+    offsets:Option<three.BufferAttribute> = .None
     used:u32=0
 }
 fn ParticleBatch.dispose(batch:ParticleBatch) {
-    if batch.atlas is .Some(material) { material.dispose() }
+    if batch.ownedMaterial is .Some(material) { material.dispose() }
     let _=batch.node.removeFromParent()
     batch.node.dispose()
 }
@@ -103,7 +104,7 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                 for group:u64 in 0..groups {
                     let geo=if d.mode==ParticleSystemRenderMode.Mesh && d.meshes.len()>0 { d.meshes[group].geometry() } else { three.PlaneGeometry.new() }
                     let tiles:Option<three.BufferAttribute> = .None
-                    let atlas:Option<three.Material> = .None
+                    let ownedMaterial:Option<three.Material> = .None
                     let drawMaterial=d.material.node()
                     if tiled && d.material.mainTexture().node() is .Some(texture) {
                         let data:Vec<f32> = [0.0f32 for k:i32 in 0..d.capacity*4]
@@ -115,14 +116,26 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                         drawMaterial.setMap(.None)
                         drawMaterial.setColorNode(.Some(tsl.texture(texture,uv)))
                         tiles=.Some(attr)
-                        atlas=.Some(drawMaterial)
+                        ownedMaterial=.Some(drawMaterial)
+                    }
+                    let offsets:Option<three.BufferAttribute> = .None
+                    if d.look.shadowCastingMode!=0 {
+                        if ownedMaterial is .None { drawMaterial=drawMaterial.duplicate(); ownedMaterial=.Some(drawMaterial) }
+                        if d.look.shadowCastingMode==Rendering.ShadowCastingMode.TwoSided { drawMaterial.setShadowSide(.Some(three.DoubleSide)) }
+                        // Move only shadow vertices along the light camera's forward axis.
+                        let data:Vec<f32> = [0.0f32 for k:i32 in 0..d.capacity]
+                        let attr=three.InstancedBufferAttribute.new(move data,1.0)
+                        let ray=tsl.cameraWorldMatrix().mul(tsl.vec4(0.0f64,tsl.float(0.0f64),tsl.float(-1.0f64),tsl.float(0.0f64))).xyz()
+                        drawMaterial.setCastShadowPositionNode(.Some(tsl.positionLocal.add(ray.mul(tsl.instancedBufferAttribute(attr)))))
+                        offsets=.Some(attr)
                     }
                     // A flat sprite needs only one pass for both faces.
                     if d.mode!=ParticleSystemRenderMode.Mesh && drawMaterial.transparent() && drawMaterial.side()==three.DoubleSide { drawMaterial.setForceSinglePass(true) }
                     let node=three.InstancedMesh.new(geo,drawMaterial,d.capacity.to_u32())
+                    node.setCastShadow(d.look.shadowCastingMode!=0)
                     node.setFrustumCulled(false)
                     let _=scene.add(node)
-                    d.batches.push(ParticleBatch { node,tiles,atlas })
+                    d.batches.push(ParticleBatch { node,tiles,ownedMaterial,offsets })
                 }
             }
             if d.batches.len()>0 {
@@ -145,6 +158,7 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                     let pos=pose.position
                     let rot=pose.rotation
                     let size=pose.size
+                    if d.batches[group].offsets is .Some(attr) { let _=attr.setX(slot.to_f64(),(size.x*d.look.shadowBias).to_f64()) }
                     if pose.stretch is .Some(axes) {
                         let x=axes.x; let y=axes.y; let z=Vector3.Cross(x,y).normalized()
                         let _=mat.set(x.x.to_f64(),y.x.to_f64(),-z.x.to_f64(),pos.x.to_f64(),
@@ -165,6 +179,7 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                     let used=if groups==1 { count.to_u32() } else { batch.used }
                     if node.count()!=used { node.setCount(used) }
                     if batch.tiles is .Some(attr) { let _=attr.setNeedsUpdate(true) }
+                    if batch.offsets is .Some(attr) { let _=attr.setNeedsUpdate(true) }
                     node.instanceMatrix().setNeedsUpdate(true)
                     if node.instanceColor() is .Some(colors) { colors.setNeedsUpdate(true) }
                 }

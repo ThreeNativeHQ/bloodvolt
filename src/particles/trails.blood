@@ -69,7 +69,12 @@ fn particleExpire(mut d:ParticleData,dt:f32) {
 fn particleTrace(mut d:ParticleData,mut q:ParticleSystem_Particle,t:f32,r:f32) {
     if d.config.trailRatio<=0.0f32 || (d.config.trailRatio<1.0f32 && r>=d.config.trailRatio) { return }
     let at=particleTracePoint(d,q.position)
-    if Vector3.Distance(q.anchor,at)<d.config.minDistance { return }
+    // Keep the birth point if the first step is too short to commit a new point.
+    if d.config.minDistance>0.0f32 && Vector3.Distance(q.anchor,at)<=d.config.minDistance {
+        if q.tracing { return }
+        at=q.anchor
+    }
+    q.tracing=true
     let life=q.startLifetime*d.config.trailLife.Evaluate(t,r)
     let size=particleSize(q,d.config)
     if d.config.trailSizeAffectsLifetime { life*=size }

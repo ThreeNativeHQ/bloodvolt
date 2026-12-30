@@ -26,9 +26,6 @@ export function build() {
   } finally { rmSync(work, { recursive: true, force: true }) }
 }
 
-// Unity 6000.7 gives no plain function for the UV distribution metric of these meshes: it is an open member.
-const OPEN = { meshes: ['u4', 'u5', 'u6', 'u7', 'u8', 'u9'] }
-
 // AC-5, CPU side: after the first change, a change of 100,000 vertices allocates nothing.
 function allocates(bytes) {
   const app = new WebAssembly.Instance(countAllocations(bytes)).exports
@@ -82,14 +79,13 @@ export function compare(module, name, golden) {
   if (process.env.MESH_DUMP) console.log(name, JSON.stringify(writes[Object.keys(golden).indexOf(process.env.MESH_DUMP)]?.map(x => +x.toFixed(3))), JSON.stringify(flat(golden[process.env.MESH_DUMP] ?? 0).map(x => +x.toFixed(3))))
   Object.entries(golden).forEach(([key, unity], k) => {
     const want = flat(unity), got = writes[k] ?? []
-    if (OPEN[name]?.includes(key)) return
     values += want.length
     const bad = want.findIndex((v, i) => name === 'meshBuffers' ? got[i] !== v : !same(got[i], v))
     if (bad >= 0 || got.length !== want.length) failures.push(`${key}: value ${bad}, Unity ${want[bad]}, got ${got[bad]} (${got.length}/${want.length}) near ${got.slice(Math.max(0, bad - 4), bad + 4).map(x => +x.toFixed(4))} want ${want.slice(Math.max(0, bad - 4), bad + 4).map(x => +x.toFixed(4))}`)
   })
   console.log(failures.slice(0, 30).join('\n'))
   assert.equal(failures.length, 0, `${failures.length} of ${Object.keys(golden).length} results of ${name} differ from Unity`)
-  console.log(`${name}: ${Object.keys(golden).length - (OPEN[name]?.length ?? 0)} of ${Object.keys(golden).length} results, ${values} values equal to Unity`)
+  console.log(`${name}: ${Object.keys(golden).length} of ${Object.keys(golden).length} results, ${values} values equal to Unity`)
 }
 
 if (import.meta.url === new URL(process.argv[1], 'file:').href) {

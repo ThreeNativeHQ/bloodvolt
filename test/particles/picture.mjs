@@ -13,8 +13,9 @@ try {
   console.log({load:loadavg()})
   const failures=[]
   await browser(join(root, 'dist'), async page => {
-    for (const [i,scene] of ['quads','trail','sheet','Stretch','HorizontalBillboard','VerticalBillboard','Mesh','twoMaterials','lamps','meshChoice','lampScale','more/activeSpace','more/rawSpace','more/insideMask','more/outsideMask','finish/near','finish/far','finish/still','finish/moving','finish/ordinary','finish/instanced','finish/groupsTrue'].entries()) {
-      if(process.argv.length>2 && !process.argv.slice(2).includes(scene)) continue
+    const controls=new Map()
+    for (const [i,scene] of ['quads','trail','sheet','Stretch','HorizontalBillboard','VerticalBillboard','Mesh','twoMaterials','lamps','meshChoice','lampScale','more/activeSpace','more/rawSpace','more/insideMask','more/outsideMask','finish/near','finish/far','finish/still','finish/moving','finish/ordinary','finish/instanced','finish/groupsTrue','probe/quad-1','probe/quad0','probe/quad0.5','probe/quad1','probe/quad5'].entries()) {
+      if(process.argv.length>2 && !process.argv.slice(2).includes(scene) && !(i===22 && process.argv.some(arg=>arg.startsWith('probe/')))) continue
       if (i) {
         await page.evaluate(i=>sessionStorage.scene=i,i)
         await page.reload()
@@ -42,11 +43,12 @@ try {
       },time))
       // scenes/main.blood sets maskInteraction on the same red quad. With no SpriteMask, only Outside draws it.
       const draws=i===15||i===16||i===21?2:scene==='more/insideMask'?0:(scene==='twoMaterials'||scene==='meshChoice')?2:1
-      if(frames.at(-1)[i===19||i===20?2:i>=11?1:0]!==draws) failures.push({scene,draws:frames})
+      if(i<22 && frames.at(-1)[i===19||i===20?2:i>=11?1:0]!==draws) failures.push({scene,draws:frames})
       const web = (await page.locator('canvas').screenshot()).toString('base64')
       const reference=readFileSync('test/golden/particles/'+scene+'.png').toString('base64')
       for(const [name,image] of [['browser',web],['Linux',readFileSync(png).toString('base64')]]){
-        const [match,green,samples]=await page.evaluate(async ([a,b,w,h])=>{
+        if(i===22) { controls.set(name,[reference,image]);continue }
+        const [match,green,samples]=await page.evaluate(async ([a,b,w,h,control])=>{
           async function pixels(s){
             const bitmap=await createImageBitmap(await (await fetch('data:image/png;base64,'+s)).blob())
             const ctx=new OffscreenCanvas(w,h).getContext('2d')
@@ -55,12 +57,29 @@ try {
             return ctx.getImageData(0,0,w,h).data
           }
           const x=await pixels(a),y=await pixels(b)
+          // Compare shadow coverage against the same scene with casting disabled.
+          if(control) {
+            const [u,v]=await Promise.all(control.map(pixels))
+            let same=0,unity=0,player=0
+            for(let i=0;i<x.length;i+=4) {
+              const a=u[i]-x[i]>8,b=v[i]-y[i]>8
+              if(a===b) same++
+              if(a) unity++
+              if(b) player++
+            }
+            return [same/(w*h),0,[unity,player]]
+          }
           let same=0,green=0
           for(let i=0;i<x.length;i+=4)if([0,1,2].every(j=>Math.abs(x[i+j]-y[i+j])<=8))same++
           for(let i=0;i<y.length;i+=4) if(y[i+1]>240 && y[i]<12 && y[i+2]<12) green++
           return [same/(w*h),green,[x,y].map(data=>[380,640,820].map(col=>Array.from(data.slice((360*w+col)*4,(360*w+col)*4+3))))]
-        },[reference,image,1280,720])
+        },[reference,image,1280,720,controls.get(name)])
         console.log(scene,name,match)
+        if(i>22) {
+          console.log('shadow pixels',samples)
+          assert.equal(samples[0]>0,i===23)
+          assert.equal(samples[1]>0,i===23,name+' ParticleSystemRenderer.shadowBias '+scene)
+        }
         if(scene==='lamps'||scene==='lampScale') {
           // scenes/main.blood sets lights.enabled with ratio 1. Three particles share
           // one point light template, capped at two by maxLights. The wall measures

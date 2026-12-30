@@ -27,6 +27,36 @@ pub fn RuntimeInitializeOnLoadMethod() {
     material.color=UnityEngine.Color.red()
     r.sharedMaterial=material
     let scene=(three.time()/1000.0).to_i32()
+    if scene>=22 {
+        c.transform.position=Vector3.new(0,6,-4)
+        c.transform.rotation=Quaternion.Euler(56.309933f32,0,0)
+        c.orthographicSize=3.0
+        let lamp=GameObject.new("Sun").AddComponent<Light>()
+        lamp.type=UnityEngine.LightType.Directional
+        lamp.shadows=UnityEngine.LightShadows.Hard
+        lamp.transform.rotation=Quaternion.Euler(45,60,0)
+        lamp.shadowBias=0.001
+        lamp.shadowNormalBias=0.0
+        let floor=GameObject.CreatePrimitive(UnityEngine.PrimitiveType.Cube)
+        floor.transform.position=Vector3.new(0,-0.05,0)
+        floor.transform.localScale=Vector3.new(14,0.1,14)
+        let ground=floor.GetComponent<MeshRenderer>()
+        ground.sharedMaterial=UnityEngine.Material.new(UnityEngine.Shader.Find("Standard"))
+        let lit=UnityEngine.Material.new(UnityEngine.Shader.Find("Particles/Standard Surface"))
+        lit.color=UnityEngine.Color.red()
+        r.sharedMaterial=lit
+        r.maxParticleSize=2.0
+        r.renderMode=ParticleSystemRenderMode.HorizontalBillboard
+        size.enabled=false
+        m.startSize=4.0f32
+        r.shadowCastingMode=if scene==22 { UnityEngine.Rendering.ShadowCastingMode.Off } else { UnityEngine.Rendering.ShadowCastingMode.TwoSided }
+        let biases=[0.0f32,0.0,0.5,1.0,5.0]
+        r.shadowBias=biases[(scene-22).to_u64()]
+        let ep=UnityEngine.ParticleSystem_EmitParams.new()
+        ep.position=Vector3.new(0,0.3,0)
+        p.Emit(ep,1)
+        return
+    }
     if scene==21 {
         r.sharedMaterial=UnityEngine.Material.new(UnityEngine.Shader.Find("Sprites/Default"))
         let child=GameObject.new("Ribbon").AddComponent<ParticleSystem>()

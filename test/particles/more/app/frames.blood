@@ -1,0 +1,182 @@
+namespace game
+
+fn frames(name:str) -> u64 {
+    let o=Out.new(300*20)
+    let g=rig()
+    let p=g.p
+    g.cam.transform.position=v3(0,0,-6)
+    g.cam.transform.rotation=Quaternion.identity
+    g.r.trailMaterial=g.r.sharedMaterial
+    let m=p.main
+    m.startSpeed=1.0f32
+    m.startSize=0.5f32
+    m.startColor=UnityEngine.Color.cyan()
+    let target=p
+    if name=="bySpeed" {
+        let limit=p.limitVelocityOverLifetime
+        limit.enabled=true
+        limit.limit=0.5f32
+        limit.dampen=1.0
+        let size=p.sizeBySpeed
+        size.enabled=true
+        size.size=2.0f32
+        let tint=p.colorBySpeed
+        tint.enabled=true
+        tint.color=UnityEngine.Color.green()
+        let spin=p.rotationBySpeed
+        spin.enabled=true
+        spin.z=0.25f32
+    }
+    if name=="wind" {
+        let field=GameObject.new("Wind").AddComponent<ParticleSystemForceField>()
+        field.endRange=50.0
+        field.gravity=0.0f32
+        field.directionX=1.0f32
+        let ext=p.externalForces
+        ext.enabled=true
+        ext.influenceFilter=ParticleSystemGameObjectFilter.List
+        ext.AddInfluence(field)
+    }
+    if name=="noise" {
+        let noise=p.noise
+        noise.enabled=true
+        noise.damping=false
+        noise.strength=1.0f32
+        noise.remapEnabled=true
+        noise.remap=0.25f32
+    }
+    if name=="shape" {
+        let sh=p.shape
+        sh.enabled=true
+        sh.shapeType=ParticleSystemShapeType.SingleSidedEdge
+        sh.radiusMode=ParticleSystemShapeMultiModeValue.Loop
+        sh.radius=2.0
+    }
+    if name=="inherit" || name=="lifetime" {
+        m.simulationSpace=ParticleSystemSimulationSpace.World
+        m.emitterVelocityMode=ParticleSystemEmitterVelocityMode.Custom
+        m.emitterVelocity=v3(4,0,0)
+        if name=="inherit" {
+            let iv=p.inheritVelocity
+            iv.enabled=true
+            iv.mode=ParticleSystemInheritVelocityMode.Initial
+            iv.curve=0.5f32
+        } else {
+            let life=p.lifetimeByEmitterSpeed
+            life.enabled=true
+            life.range=Vector2.new(0,8)
+            life.curve=0.5f32
+        }
+    }
+    if name=="sheet" {
+        let s=p.textureSheetAnimation
+        s.enabled=true
+        s.numTilesX=4
+        s.frameOverTime=0.5f32
+    }
+    if name=="lights" {
+        let l=p.lights
+        l.enabled=true
+        l.light=GameObject.new("Lamp").AddComponent<Light>()
+        l.ratio=1.0
+        l.maxLights=1
+    }
+    if name=="trails" {
+        let t=p.trails
+        t.enabled=true
+        t.ratio=1.0
+        t.minVertexDistance=0.125
+        t.lifetime=1.0f32
+    }
+    let stream=ParticleSystemCustomData.Custom1
+    if name=="custom" {
+        let c=p.customData
+        c.enabled=true
+        c.SetMode(stream,ParticleSystemCustomDataMode.Vector)
+        c.SetVectorComponentCount(stream,1)
+        c.SetVector(stream,0,UnityEngine.ParticleSystem_MinMaxCurve.new(3.0))
+    }
+    if name=="emission" {
+        let em=p.emission
+        em.enabled=true
+        em.rateOverTime=0.0f32
+        em.SetBursts([UnityEngine.ParticleSystem_Burst.new(0.25,1)])
+        p.Play(false)
+    } else if name=="collision" {
+        let c=p.collision
+        c.enabled=true
+        c.type=ParticleSystemCollisionType.Planes
+        c.AddPlane(GameObject.new("Floor").transform)
+        c.bounce=1.0f32
+        c.dampen=0.0f32
+        c.lifetimeLoss=0.0f32
+        p.Emit(params(Vector3.up,v3(0,-2,0)),1)
+    } else if name=="trigger" {
+        let box=GameObject.new("Box").AddComponent<BoxCollider>()
+        UnityEngine.Physics.SyncTransforms()
+        let t=p.trigger
+        t.enabled=true
+        t.inside=ParticleSystemOverlapAction.Kill
+        t.AddCollider(UnityEngine.Component { id:box.id })
+        let ep=UnityEngine.ParticleSystem_EmitParams.new()
+        ep.position=v3(0,0,-2)
+        p.Emit(ep,1)
+        ep.position=v3(2,0,0)
+        p.Emit(ep,1)
+    } else if name=="sub" {
+        target=quiet("Child")
+        target.transform.SetParent(p.transform)
+        let ce=target.emission
+        ce.enabled=true
+        ce.rateOverTime=0.0f32
+        ce.SetBursts([UnityEngine.ParticleSystem_Burst.new(0.0,1)])
+        let sub=p.subEmitters
+        sub.enabled=true
+        sub.AddSubEmitter(target,ParticleSystemSubEmitterType.Birth,ParticleSystemSubEmitterProperties.InheritSize)
+        p.Play(false)
+        p.Emit(1)
+    } else { p.Emit(1) }
+    let particles=[UnityEngine.ParticleSystem_Particle {};8]
+    let data:Vec<UnityEngine.Vector4> = []
+    for i:i32 in 0..300 {
+        p.Simulate(1.0f32/64.0f32,name=="sub",false,false)
+        let count=target.GetParticles(mut particles)
+        put(mut o,count.to_f32())
+        for j:u64 in 0..count.to_u64() {
+            let q=particles[j]
+            vector(mut o,q.position)
+            put(mut o,q.GetCurrentSize(target))
+            let c=q.GetCurrentColor(target)
+            put(mut o,c.r.to_f32()); put(mut o,c.g.to_f32()); put(mut o,c.b.to_f32()); put(mut o,c.a.to_f32())
+            put(mut o,q.remainingLifetime)
+        }
+        if name=="bySpeed" { put(mut o,particles[0].rotation) }
+        if name=="sheet" {
+            g.r.BakeMesh(g.mesh,g.cam,ParticleSystemBakeMeshOptions.Default)
+            put(mut o,g.mesh.uv()[0].x)
+        }
+        if name=="trails" {
+            g.r.BakeTrailsMesh(g.mesh,g.cam,ParticleSystemBakeMeshOptions.Default)
+            put(mut o,g.mesh.vertexCount().to_f32())
+        }
+        if name=="custom" {
+            let _=p.GetCustomParticleData(mut data,stream)
+            put(mut o,data[0].x)
+        }
+    }
+    done(o)
+}
+@export("emission300") pub fn emission300() -> u64 { frames("emission") }
+@export("shape300") pub fn shape300() -> u64 { frames("shape") }
+@export("inherit300") pub fn inherit300() -> u64 { frames("inherit") }
+@export("lifetime300") pub fn lifetime300() -> u64 { frames("lifetime") }
+@export("collision300") pub fn collision300() -> u64 { frames("collision") }
+@export("trigger300") pub fn trigger300() -> u64 { frames("trigger") }
+@export("sub300") pub fn sub300() -> u64 { frames("sub") }
+@export("sheet300") pub fn sheet300() -> u64 { frames("sheet") }
+@export("lights300") pub fn lights300() -> u64 { frames("lights") }
+@export("trails300") pub fn trails300() -> u64 { frames("trails") }
+@export("custom300") pub fn custom300() -> u64 { frames("custom") }
+@export("bySpeed300") pub fn bySpeed300() -> u64 { frames("bySpeed") }
+@export("noise300") pub fn noise300() -> u64 { frames("noise") }
+@export("wind300") pub fn wind300() -> u64 { frames("wind") }

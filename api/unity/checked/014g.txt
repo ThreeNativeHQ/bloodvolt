@@ -1,0 +1,2 @@
+test/particles/picture.mjs: ParticleSystemRenderer.shadowBias
+skip ParticleSystem.TrailModule.shadowBias: Unity 6000.7 casts a visible ribbon shadow on the nearby floor, but biases 0, 0.5, 1 and 5 produce byte-identical pictures in test/golden/particles/probe.

@@ -9,6 +9,7 @@ pub fn ParticleSystemForceField.new() -> ParticleSystemForceField { ParticleSyst
     axisOfRotation:Vector3=Vector3 {}
     meshIndex:i32=0
     inside:bool=false
+    tracing:bool=false
     dimensions:Option<Vector2> = .None
     tilt:Vector2=Vector2 {}
     spinXY:Vector2=Vector2 {}
@@ -670,7 +671,8 @@ fn particleStep(mut d:ParticleData,delta:f32) {
                 if d.subs[k].kind==ParticleSystemSubEmitterType.Birth { particleTrigger(mut d,k,q,dt) }
             }
         }
-        if c.triggerEnabled && particleInside(mut d,mut q,dst) { continue }
+        // Trigger kills remain visible with zero lifetime until the next simulation step.
+        if c.triggerEnabled && particleInside(mut d,mut q,dst) { q.remainingLifetime=0.0f32 }
         if c.trails && c.trail.mode==ParticleSystemTrailMode.PerParticle { particleTrace(mut d,mut q,t,r) }
         d.live[dst]=q
         if dst!=i { for k:u64 in 0..2 { if i<d.custom[k].len() { d.custom[k][dst]=d.custom[k][i] } } }

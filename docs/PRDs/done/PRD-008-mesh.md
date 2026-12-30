@@ -1,12 +1,12 @@
 # PRD-008 — Meshes, primitives, lines and trails
 
-**Status:** IN PROGRESS. AC-1 is open: 3 members wait or differ.
+**Status:** DONE
 **Priority:** P0 — Drawing and physics need mesh data.
 **Complexity:** 5 (MEDIUM)
 **Owner:** João
 **Depends on:** PRD-003, PRD-005
-**Lane:** Sonnet 5.6 high. Follow the [lane rules](../../ROADMAP.md#lane-rules).
-**Work list:** [every member, with its Unity parameters](../api/PRD-008.md)
+**Lane:** Sonnet 5.6 high. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
+**Work list:** [every member, with its Unity parameters](../../api/PRD-008.md)
 
 ## Context
 
@@ -23,16 +23,16 @@ ThreeBlood has `BufferGeometry`. Unity has `Mesh` with its own data model, windi
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 008` — Evidence: open. 2026-12-30: 233 of 236 members accounted for, 3 are open ([Open members](#open-members)). No call form is missing. The command exits 1.
+- [x] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 008` — 2026-12-30, ua014g. Exit 0, all 236 accounted for.
 - [x] AC-2 [local] The primitives have the vertices, normals, tangents, UVs, indices and bounds of Unity. — proof: `node test/mesh.mjs` — Evidence: 2026-12-29: the six primitives equal Unity (`pSphere` to `plQuad`).
-- [x] AC-3 [local] Recalculated normals, tangents and bounds, and combined meshes, equal Unity for 10 meshes. — proof: `node test/mesh.mjs` — Evidence: 2026-12-29: 10 recalculated meshes (`m0` to `m9`) and 10 combined meshes (`c0` to `c9`) equal Unity. The UV distribution metric is not part of this criterion and differs on 6 meshes.
+- [x] AC-3 [local] Recalculated normals, tangents and bounds, and combined meshes, equal Unity for 10 meshes. — proof: `node test/mesh.mjs` — Evidence: 2026-12-29: 10 recalculated meshes (`m0` to `m9`) and 10 combined meshes (`c0` to `c9`) equal Unity. All ten UV distribution results also pass on Debian Intel, 133/133 mesh results and 39,871 values in total.
 - [x] AC-4 [local] `BakeMesh` of lines and trails has the Unity vertices for 10 shapes. — proof: `node test/mesh.mjs` — Evidence: 2026-12-29: 71 of 71 line and trail cases, 7,651 values, equal Unity.
 - [x] AC-5 [local] A mesh with 100,000 vertices that changes each frame uploads its bytes once and allocates nothing. — proof: `node test/mesh.mjs` — Evidence: 2026-12-29: 10 changes of 100,000 vertices make 0 allocations. In Chrome with WebGPU, each frame writes 2,400,000 vertex bytes once and makes no new buffer.
 
 ## Decisions
 
 - 2026-12-30 (ua006d). The Unity 6000.7 mesh buffer case and Node Wasm agree on 10 rows (177 values). Compare the target bits of both mesh properties and the returned views, one/two/four-bone data, inclusive sparse ranges, default and explicit shape order, and vertex offsets plus deltas. The fixture uses one frame per shape. Multiple frames, empty ranges, arbitrary weight truncation and device-side mutation of a mesh view remain unverified. Unity rejected Unlimited on the four-bone mesh. This engine returns an invalid handle for unsupported layouts.
-- For the UV metric, a separate oracle probe with equal UV areas and ascending surface ratios 1 through 5 returned 4.618034 in both orders. Ratios 1 through 12 returned 9.791288. Neither the maximum nor a single mean plus standard deviation fits the existing ten meshes. Keep the six mismatches visible in the test totals and the three APIs open.
+- 2026-12-30 (ua014g). The 3–6 triangle cases in `test/particles/probe/unity` rotate the triangle order. All rotations agree. A sweep of 3–100 triangles separates surface area from UV area. Estimate a minimum area by dropping the smallest tenth, computing mean area and subtracting the RMS deviation below the mean. For eligible triangles return the mean surface-to-UV ratio plus the RMS deviation above that mean. All 36 permutation values and all 66 earlier simple-mesh values pass in `node test/particles/more.mjs`. The six failures u4–u9 now pass at the original tolerance.
 
 - The six primitives are byte tables in `src/mesh/shapes.blood`, not formulas. `node test/mesh/primitives.mjs` makes them from the Unity results, so they are exact.
 - A conversion writes only the changed channels. A channel with the same size is written in place, in full. Part ranges of one channel are not uploaded.
@@ -58,12 +58,6 @@ Two results differ from Unity, because Unity gives wrong values:
 - `GetIndices(list, submesh, meshLod)`: Unity gives the list the size of level 0 and logs an error. The engine gives the indices of the level.
 - A write after a smaller `lodCount`: Unity reads old data. The engine does not.
 
-## Open members
-
-| Members | Reason |
-|---|---|
-| `GetUVDistributionMetric`, `RecalculateUVDistributionMetric`, `RecalculateUVDistributionMetrics` | Unity gives a value that depends on the triangle order, with no public formula. The engine gives the largest ratio, without thin triangles (angles below 5 degrees) and ratios below 0.001. The 66 values of `test/particles/more.mjs` for simple meshes are equal. 6 of 10 larger meshes in `test/mesh.mjs` differ (u4 to u9), so the members stay open. |
-
 ## Open differences
 
 - `BakeMesh` with `useTransform` true on a trail with rotation and scale differs from Unity.
@@ -81,7 +75,7 @@ Two results differ from Unity, because Unity gives wrong values:
 
 #### Phase 2: Lines and trails
 
-**Status:** IN PROGRESS. 3 members are open.
+**Status:** DONE
 **Implementation:** `LineRenderer` and `TrailRenderer`.
 
-- [ ] The work list is complete — covers AC-1, AC-4.
+- [x] The work list is complete — covers AC-1, AC-4.
