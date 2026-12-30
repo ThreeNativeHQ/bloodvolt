@@ -29,6 +29,11 @@ lib=ctypes.CDLL('./physics.so')
 ${code}
 `],{cwd:work,maxBuffer:4<<20})
     return Buffer.concat([replay(`
+lib.setup(1)
+for i in range(500):
+    lib.step()
+    sys.stdout.buffer.write((1000-lib.sleeping()).to_bytes(2,'little'))
+`),replay(`
 out=(ctypes.c_float*319)()
 lib.impacts()
 for i in range(1,501):

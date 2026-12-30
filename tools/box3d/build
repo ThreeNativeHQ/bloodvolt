@@ -23,7 +23,16 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
         git -C .cache/source checkout -q FETCH_HEAD
     fi
     [[ $(git -C .cache/source rev-parse HEAD) == "$rev" ]]
+    # Unity reports sleep on the first step after the 0.4 s wake counter expires.
+    # Blood has already integrated gravity, forces and damping. After saving hit
+    # velocities only bodies with gyroscopic torque need the substep update.
+    solver=.cache/source/src/solver.c
+    sed 's/body->sleepTime < B3_TIME_TO_SLEEP/body->sleepTime < 0.4f + timeStep/
+         /\/\/ Damping math/i\        if ( !( sim->flags & b3_enableGyroscopicTorque ) ) continue;
+        ' "$solver" > "$dir/solver.c"
     sources=(.cache/source/src/*.c)
+    sources=("${sources[@]/$solver/$dir\/solver.c}")
+    flags+=(-I.cache/source/src)
     if [[ $target == wasm ]]; then
         if [[ ! -f .cache/sdk ]]; then
             curl -fsSL --retry 3 https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sysroot-35.0%2Bm.tar.gz -o .cache/download

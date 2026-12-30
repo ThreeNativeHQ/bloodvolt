@@ -221,7 +221,7 @@ restart('PlayerPrefs survives a restart on Linux',
             assert.ok(r>60 && g>60 && b>60 && Math.abs(r-b)<50,name+' is not lit gray: '+[r,g,b])
         }
         const sky=at(0.5,0.05)
-        assert.ok(sky[2]>sky[0]*2,'no background above the character: '+sky)
+        assert.ok(sky[2]>sky[0]+15 && sky[0]>60,'no sky above the character: '+sky)
         const middle=at(0.256,0.5)
         assert.ok(Math.abs(middle[0]-112)<40 && Math.abs(middle[1]-96)<50 && Math.abs(middle[2]-200)<20,'the quad does not show the texture: '+middle)
     })

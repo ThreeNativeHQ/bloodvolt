@@ -29,7 +29,7 @@ CASES = {
     "transforms1": ("10,000 transforms at depth 1: set every localPosition, then read every position", "script", ("player", "server")),
     "transforms8": ("10,000 transforms in chains of 8: set every localPosition, then read every position", "script", ("player", "server")),
     "updates": ("10,000 scripts with `Update`", "main", ("player", "server")),
-    "boxes": ("1,000 falling boxes, one `Physics.Simulate(0.02f)`, steps 1 to 500", "script", ("player", "server")),
+    "boxes": ("1,000 falling boxes with sleep disabled, one `Physics.Simulate(0.02f)`, steps 1 to 500", "script", ("player", "server")),
     "cubes": ("10,000 moving cubes, one instanced material", "main", ("player",)),
     "characters": ("120 animated characters", "main", ("player",)),
     "particles": ("100,000 particles, 5 modules", "main", ("player",)),
@@ -49,7 +49,7 @@ NUMBERS = {name: i for i, name in enumerate(("empty", "transforms1", "transforms
 # The same work: counts, sizes and end state. The order of the keys is the order of Bench.Value in main.blood.
 EXPECT = {
     "empty": {}, "transforms1": {"transforms": 10000, "depth": 1, "sum": 1}, "transforms8": {"transforms": 10000, "depth": 8, "sum": 1},
-    "updates": {"scripts": 10000, "called": 1}, "boxes": {"bodies": 1000, "top": 9.5}, "cubes": {"cubes": 10000},
+    "updates": {"scripts": 10000, "called": 1}, "boxes": {"bodies": 1000, "top": 9.5, "awake": 1000}, "cubes": {"cubes": 10000},
     "characters": {"characters": 120}, "particles": {"particles": 100000}, "agents": {"agents": 300, "moving": 300}, "stress": BUILT,
     "game": {"width": 1920, "height": 1080, "lost": 0},
 }
@@ -376,7 +376,11 @@ def picture(engine):
 
 def rows(name, player, engine="unity"):
     found = sorted(glob.glob(os.path.join(ROWS, f"{engine}-{player}-{name}-*.json")))
-    return [json.load(open(path)) for path in found]
+    data = [json.load(open(path)) for path in found]
+    # Earlier boxes rows did not measure awake bodies and cannot establish equal work.
+    if name == "boxes":
+        return [r for r in data if r["built"].get("awake") == EXPECT[name]["awake"]]
+    return data
 
 
 def median(values):

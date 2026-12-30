@@ -63,9 +63,32 @@ function motion(){
 // Run independent replay checks even when the engines differ on an impact.
 const differences=[]
 const ramp=[]
+const awake=new Uint16Array(500)
 try { impacts(module,golden,ramp) } catch(err) {
   if(!(err instanceof assert.AssertionError))throw err
   differences.push(err.actual)
+}
+{
+  const e=new WebAssembly.Instance(module).exports
+  e.__wasm_call_ctors()
+  e.setup(1)
+  for(let i=0;i<awake.length;i++){e.step(); awake[i]=1000-e.sleeping()}
+  const work=counts=>counts.reduce((sum,n)=>sum+n,0)
+  const settled=counts=>counts.findIndex(n=>n<500)+1
+  console.log({awake:awake.filter((_,i)=>i%50===49),work:work(awake),settled:settled(awake)})
+  // Different contact islands settle together. Compare total work and the main
+  // island's transition within one measured wake interval.
+  const interval=golden.sleepStep[0]
+  assert.ok(Math.abs(settled(awake)-settled(golden.awake))<=interval,'pile sleep time')
+  assert.ok(Math.abs(work(awake)-work(golden.awake))<=1000*interval,'awake body-steps')
+  assert.equal(awake.at(-1),golden.awake.at(-1))
+}
+{
+  const e=new WebAssembly.Instance(module).exports
+  e.__wasm_call_ctors()
+  const n=golden.sleepStep.length, ptr=e.blood_alloc(n*4,16)
+  e.sleepSteps(ptr,n)
+  assert.deepEqual([...new Int32Array(e.memory.buffer,ptr,n)],golden.sleepStep)
 }
 const history=motion()
 assert.deepEqual(history,motion())
@@ -89,7 +112,7 @@ for(let i=500;i<=2000;i++){
   for(let j=19;j<276;j+=4) assert.equal(history[i][j],1,`step ${i} body ${(j-3)/4}`)
 }
 
-const expected=Buffer.concat([...ramp,...history.filter(Boolean).map(row=>Buffer.from(row.buffer))])
+const expected=Buffer.concat([Buffer.from(awake.buffer),...ramp,...history.filter(Boolean).map(row=>Buffer.from(row.buffer))])
 for(let run=0;run<2;run++) assert.ok((await linux()).equals(expected),'native replay differs from Wasm')
 console.log('Linux replay matched twice')
 const chrome=await chromium.launch()
@@ -98,7 +121,12 @@ try {
   for(let run=0;run<2;run++){
     const encoded=await page.evaluate(async code=>{
       const module=await WebAssembly.compile(Uint8Array.from(atob(code),c=>c.charCodeAt(0)))
-      const rows=[]
+      const pile=new WebAssembly.Instance(module).exports
+      pile.__wasm_call_ctors()
+      pile.setup(1)
+      const awake=new Uint16Array(500)
+      for(let i=0;i<awake.length;i++){pile.step(); awake[i]=1000-pile.sleeping()}
+      const rows=[String.fromCharCode(...new Uint8Array(awake.buffer))]
       const impact=new WebAssembly.Instance(module).exports
       impact.__wasm_call_ctors()
       const ptr=impact.blood_alloc(319*4,16)

@@ -153,6 +153,7 @@ static func boxes(root: Node) -> Dictionary:
 		var z := i / 10 % 10
 		var body := RigidBody3D.new()
 		body.mass = 1.0
+		body.can_sleep = false
 		body.physics_material_override = surface
 		# Each layer is shifted, so the stacks fall over.
 		body.position = Vector3((x - 4.5) * 1.2 + (y % 3) * 0.3, 1 + y * 1.4, -((z - 4.5) * 1.2 + (y % 2) * 0.3))
@@ -164,10 +165,13 @@ static func boxes(root: Node) -> Dictionary:
 		bodies.append(body)
 	var built := func():
 		var top := 0.0
+		var awake := 0
 		for body in bodies:
+			if not PhysicsServer3D.body_get_state(body.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING):
+				awake += 1
 			var at: Transform3D = PhysicsServer3D.body_get_state(body.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM)
 			top = maxf(top, at.origin.y)
-		return {"bodies": bodies.size(), "top": snappedf(top, 0.01)}
+		return {"bodies": bodies.size(), "awake": awake, "top": snappedf(top, 0.01)}
 	return {"frames": 500, "measure": func(): PhysicsServer3D.set_active(true), "built": built}
 
 

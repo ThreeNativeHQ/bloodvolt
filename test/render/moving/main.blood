@@ -2,6 +2,7 @@ namespace moving
 pub fn root() {}
 pub struct Moving { component:Component,items:Vec<Transform> = Vec.new(),frame:u64=0 }
 pub fn RuntimeInitializeOnLoadMethod() {
+    QualitySettings.vSyncCount=0
     let driver=GameObject.new().AddComponent<Moving>()
     let m=Material.new(Shader.Find("Unlit/Color"))
     for i:u64 in 0..10000 {

@@ -92,7 +92,10 @@ fn physicsPackRows(mut w:PhysicsWorld,step:f32) {
         if step>0.0f32 && b.active && !b.asleep && !b.isKinematic { physicsAccelerate(mut b,step,w.gravity) }
         if step>0.0f32 { b.incoming=b.linearVelocity; b.incomingSpin=b.angularVelocity }
         let kind=if !b.active {0i32} else if b.isKinematic {1i32} else {2i32}
-        w.rows.push(PhysicsRow {p:b.position,q:b.rotation,v:if b.isKinematic {Vector3.zero()} else {b.linearVelocity},w:if b.isKinematic {Vector3.zero()} else {b.angularVelocity},asleep:physicsFlag(b.asleep),still,kind,bullet:physicsFlag(b.collisionDetectionMode!=.Discrete),locks:b.constraints,mass:b.mass,sleepSpeed:Mathf.Sqrt(if b.useGravity {4.0f32*b.sleepThreshold} else {2.0f32*b.sleepThreshold})})
+        // Box3D tests peak point speed. Allow contact jitter under gravity.
+        // In free flight the oracle sleeps at 0.01 m/s but stays awake at 0.015.
+        let sleepSpeed=Mathf.Sqrt(2.0f32*b.sleepThreshold)*(if b.useGravity {1.1f32} else {0.125f32})
+        w.rows.push(PhysicsRow {p:b.position,q:b.rotation,v:if b.isKinematic {Vector3.zero()} else {b.linearVelocity},w:if b.isKinematic {Vector3.zero()} else {b.angularVelocity},asleep:physicsFlag(b.asleep),still,kind,bullet:physicsFlag(b.collisionDetectionMode!=.Discrete),locks:b.constraints,mass:b.mass,sleepSpeed})
     }
     for i:u64 in 0..w.fixtures.len() {
         // Unity reports CCD modification at the swept contact before Box3D resolves it.
@@ -167,14 +170,13 @@ fn physicsSubmit(mut w:PhysicsWorld,step:f32) -> u64 {
     result
 }
 fn physicsSolveStep(mut w:PhysicsWorld,step:f32) {
-    let result=physicsSubmit(mut w,step)
-    w.pending=std.web.load<u64>(result)
-    w.eventAddress=std.web.load<u64>(result+8)
+    w.pending=physicsSubmit(mut w,step)
     // Only contact streams need full Collision values during Simulate.
     if w.streams { physicsReadEvents(mut w) }
 }
 fn physicsReadEvents(mut w:PhysicsWorld) {
-    let at=w.eventAddress
+    if w.pending==0 { return }
+    let at=std.box3d.contacts()
     let count=w.pending
     w.pending=0
     for i:u64 in 0..count {

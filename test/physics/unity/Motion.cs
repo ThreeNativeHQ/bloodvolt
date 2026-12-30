@@ -50,11 +50,34 @@ public static class Motion {
             bodies.Add(Body(new Vector3((x-4.5f)*1.2f+(y%3)*.3f,1+y*1.4f,(z-4.5f)*1.2f+(y%2)*.3f)));
         }
         Physics.SyncTransforms();
-        for(int i=0;i<500;i++) Physics.Simulate(.02f);
+        var awake=new int[500];
+        for(int i=0;i<awake.Length;i++) {
+            Physics.Simulate(.02f);
+            foreach(var b in bodies) if(!b.IsSleeping()) awake[i]++;
+        }
+        o.Write("awake",awake);
         float top=0;
         foreach(var b in bodies) {top=Mathf.Max(top,b.position.y); Object.Destroy(b.gameObject);}
         o.Write("top",top);
         Object.Destroy(floor.gameObject);
+        yield return null;
+        var speeds=new[]{0f,.01f,.015f,.02f,.025f,.03f,.035f,.04f,.045f,.05f,.09f,.1f,.11f,0f};
+        var sleep=new int[speeds.Length];
+        bodies.Clear();
+        for(int i=0;i<speeds.Length;i++) {
+            var b=Body(Vector3.right*(i*3));
+            b.useGravity=false;
+            b.linearVelocity=Vector3.up*speeds[i];
+            if(i==speeds.Length-1) b.sleepThreshold=0;
+            bodies.Add(b);
+        }
+        Physics.SyncTransforms();
+        for(int i=1;i<=80;i++) {
+            Physics.Simulate(.02f);
+            for(int j=0;j<bodies.Count;j++) if(sleep[j]==0 && bodies[j].IsSleeping()) sleep[j]=i;
+        }
+        o.Write("sleepStep",sleep);
+        foreach(var b in bodies) Object.Destroy(b.gameObject);
         Physics.simulationMode=mode;
         yield return null;
     }

@@ -57,6 +57,48 @@ Box3D is version 0.1.0 and its author calls it alpha. Pin the commit.
 - Box3D over PhysX: 1.5 times faster in Wasm and plain C, which Blood links directly. PhysX is the engine of Unity, but C++ needs a C++ runtime in the module.
 - Box3D over Rapier: 1.8 times faster in Wasm in this test, and the pile comes to rest closer to Unity.
 
+## Round 5 — compare the same awake work
+
+- [x] The Unity oracle counted awake bodies after each of 500 steps. Its main island fell asleep at step 494, versus step 266 here before the change. Total awake body-steps were 472,126 versus 265,223. Both reached zero by step 500, so the last count alone missed the problem. The old 3.38× figure compares different work.
+- [x] The new test failed at `pile sleep time` and passed after calibration. Step 492 versus 494, 479,661 versus 472,126 awake body-steps (+1.60%), zero left awake. A transition means the first step with fewer than half awake. Allow a single measured wake interval (21 steps) for different contact islands and the equivalent in total work. The 14 isolated boxes must match exact sleep steps. All earlier limits stay in force.
+- [x] Use the [mass-normalized threshold](https://docs.unity3d.com/ja/current/ScriptReference/Rigidbody-sleepThreshold.html) to derive speed. Box3D checks peak point velocity. For the default threshold, contact jitter under gravity needed 0.11 m/s with damping ratio 2.1. Using 0.1 alone kept 949 bodies awake at the end. A free box slept at 0.01 m/s and stayed awake at 0.015, so use the midpoint. Use the first step after the 0.4 s [wake counter](https://docs.nvidia.com/gameworks/content/gameworkslibrary/physx/guide/Manual/RigidBodyDynamics.html) as observed. This is a measured approximation for other shapes and time steps.
+- [x] Keep default sleeping in the oracle and parity tests. Disable automatic sleep for the timed boxes only, using zero threshold in the two Unity API players and can_sleep=false in Godot. Require exactly 1,000 awake in the final row and exclude old rows without the count. `node test/speed.mjs round` failed on 999 awake before the change and passed afterward.
+
+### Awake-only profile
+
+CachyOS laptop, two Box3D workers, 500 steps at 0.02 s. A temporary release build of the physics test used zero sleep thresholds, asserted 1,000 awake after every step and timed the bridge with CLOCK_MONOTONIC. Box3D's own profile supplied the constraint split. Values are separate medians in microseconds, so columns need not add up.
+
+| Stage | Initial, load 2.20 / 1.88 / 2.16 | Final, load 2.80 / 1.89 / 1.84 |
+|---|---:|---:|
+| Blood and host | 307 | 315 |
+| Bridge input | 38 | 39 |
+| b3World_Step | 1,547 | 1,536 |
+| ↳ Constraints | 1,297 | 1,274 |
+| Bridge output | 205 | 80 |
+| Full step | 2,106 | 1,974 |
+
+The two changes were to skip redundant force integration for bodies without gyroscopic torque after saving hit velocities, and defer contact point extraction until a reader needs it. Blood already applies gravity, damping and forces. The solver shortcut depends on continuing to apply them there. A transform sync preserves pending contacts before it can invalidate the manifolds. Most of the measured gain came from bridge output. The small solver difference also includes the damping change and is too small to attribute confidently.
+
+### Timed players with sleep disabled
+
+- [x] All nine headless rows ended with exactly 1,000 bodies awake. The Unity server build used IL2CPP. Godot used its Linux release export. The engine ran the real benchmark application. The default-sleep test also replayed all 500 awake counts twice each on Linux and Chromium, byte for byte against Node.
+- [ ] PRD-026 boxes. **1.14× Unity, short of 2×**. The 1.1676 ms goal is below the measured cost of Box3D alone. The result supersedes the earlier 3.38× comparison. The fixed PRD-023 Linux limits also remain open.
+
+CachyOS laptop i5-7300U, CPUs 0–3, each player in turn for three rounds, 500 steps each. The final run used the same release binaries as the preceding attempt with a stricter pre-run load limit of 0.85. Observed load 0.67–1.02. All spreads were below 5%. Times in ms.
+
+| Player | Three p50 samples | Median p50 | Median p95 | Top m |
+|---|---|---:|---:|---:|
+| Unity | 2.3352, 2.3320, 2.3381 | 2.3352 | 2.5827 | 9.53 |
+| Godot | 6.242, 6.246, 6.251 | 6.246 | 6.914 | 9.41 |
+| This engine | 2.0900, 2.0285, 2.0422 | 2.0422 | 2.1996 | 9.54548 |
+
+Exclude the pre-optimization 1.07× attempt at load 1.04–1.52 (49.5% spread) and the first optimized 1.12× attempt at load 1.07–1.57 (72.2% spread). The stage profile above is the evidence for the cost reduction.
+
+### Fixed budgets with default sleep
+
+- [x] Warm allocations and memory growth were both zero. Linux and Wasm reached 9.54552 m versus 9.53651 m in Unity, within 0.02 m.
+- [ ] `node test/physics-speed.mjs` exited 1 at the sleeping p95 of 0.02234 ms (limit 0.020). Linux median/p95 were 1.9377/2.1584 ms (limits 0.972/1.153). Wasm median/p95 were 4.4018/4.8347 ms (median limit 1.9). The 5,000-box Wasm run measured 18.7448/25.9293 ms. CachyOS load was 1.66/1.57/1.70 at the native check and 1.61/1.56/1.70 at the Wasm check.
+
 ## Round 4 decisions and measurements
 
 - [x] Bounce. The Unity Editor ran all 10 cases again under Xvfb and produced the same golden file. Step 42 ended at 0.45663 m. With gravity the incoming speed was 8.4366 m/s. Both solvers rebounded at 6.32745 m/s. Unity advanced to 0.58318 m on step 43, while Box3D reached 0.49566 m because it had already integrated the contact correction. Use the pre-step position plus the solved velocity times the full step along the hit normal. Keep tangential motion and the configured threshold. The previous offset experiment counted the contact correction twice.

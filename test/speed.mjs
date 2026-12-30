@@ -47,10 +47,12 @@ assert gate.factor('game') == (4.0, True, '')
 assert gate.players('godot', 'game') == () and gate.players('blood', 'game') == ('player',)
 
 nobody = {key: value for key, value in gate.BUILT.items() if key != 'crowd'}
-gate.same_work('godot', 'boxes', {'bodies': 1000, 'top': 9.41})
+gate.same_work('godot', 'boxes', {'bodies': 1000, 'top': 9.41, 'awake': 1000})
 # Unity emits and expires at the limit, and its count can be one short at the moment of the report.
 gate.same_work('unity', 'particles', {'particles': 99999})
-for engine, name, built in (('blood', 'particles', {'particles': 99000}), ('blood', 'agents', {'agents': 300, 'moving': 0}),
+for engine, name, built in (('blood', 'boxes', {'bodies': 1000, 'top': 9.53, 'awake': 999}),
+                            ('unity', 'boxes', {'bodies': 1000, 'top': 9.53}),
+                            ('blood', 'particles', {'particles': 99000}), ('blood', 'agents', {'agents': 300, 'moving': 0}),
                             ('godot', 'cubes', {'cubes': 9999}), ('godot', 'stress', {'trees': 4000}), ('blood', 'stress', nobody)):
     try:
         gate.same_work(engine, name, built)

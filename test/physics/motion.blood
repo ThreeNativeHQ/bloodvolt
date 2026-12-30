@@ -76,3 +76,22 @@ pub fn sleeping() -> i32 {
     for i:u64 in 0..1000 { if at(i).IsSleeping() { count+=1 } }
     count
 }
+
+@export("sleepSteps")
+pub fn sleepSteps(mut out:[i32]) {
+    let speeds=[0.0f32,0.01f32,0.015f32,0.02f32,0.025f32,0.03f32,0.035f32,0.04f32,0.045f32,0.05f32,0.09f32,0.1f32,0.11f32,0.0f32]
+    for i:u64 in 0..speeds.len() {
+        let b=body(Vector3.right*(i.to_f32()*3.0f32))
+        b.useGravity=false
+        b.linearVelocity=Vector3.up*speeds[i]
+        if i==speeds.len()-1 { b.sleepThreshold=0.0f32 }
+        out[i]=0
+    }
+    Physics.SyncTransforms()
+    for frame:i32 in 1..81 {
+        step()
+        for i:u64 in 0..speeds.len() {
+            if out[i]==0 && at(i).IsSleeping() { out[i]=frame }
+        }
+    }
+}

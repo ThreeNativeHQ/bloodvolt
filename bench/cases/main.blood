@@ -20,6 +20,7 @@ const PARTICLES: i32 = 8
 const AGENTS: i32 = 9
 
 pub fn RuntimeInitializeOnLoadMethod() {
+    QualitySettings.vSyncCount = 0
     if HOST_CASE >= 0 { build(HOST_CASE, true) }
 }
 
@@ -103,6 +104,11 @@ fn Bench.Value(this: Bench, index: u32) -> f64 {
     }
     if kind == BOXES {
         if index == 0 { return this.bodies.len().to_f64() }
+        if index == 2 {
+            let awake: i32 = 0
+            for body in this.bodies { if !body.IsSleeping() { awake += 1 } }
+            return awake.to_f64()
+        }
         let top: f32 = 0.0
         for i: u64 in 0..this.bodies.len() { top = Mathf.Max(top, this.bodies[i].position.y) }
         return top.to_f64()
@@ -337,7 +343,9 @@ fn boxes(mut driver: Bench) {
         box.AddComponent<MeshFilter>().sharedMesh = mesh
         box.AddComponent<MeshRenderer>().sharedMaterial = standard()
         let _ = box.AddComponent<BoxCollider>()
-        driver.bodies.push(box.AddComponent<Rigidbody>())
+        let body = box.AddComponent<Rigidbody>()
+        body.sleepThreshold = 0.0f32
+        driver.bodies.push(body)
     }
 }
 

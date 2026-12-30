@@ -325,10 +325,10 @@ typedef struct {
     bool held; // from before a rebuild of the world, not found again yet
 } Pair;
 static Pair *pairs;
-static int active;
+static int active, held, pending;
 static void touch(int a, int b, int kind, b3ContactId id) {
     // A pair that was there before a rebuild stays: it does not enter again.
-    for (int i = 0; i < active; i++)
+    for (int i = 0; i < held; i++)
         if (pairs[i].held && ((pairs[i].a == a && pairs[i].b == b) || (pairs[i].a == b && pairs[i].b == a))) {
             pairs[i].id = id;
             pairs[i].held = false;
@@ -389,12 +389,30 @@ static int collect(b3ContactEvents c) {
         e->normal = (b3Vec3){0};
         if (p.kind == 3 || p.kind == 6)
             continue;
+        // Preserve the pre-step center for the contact anchors until the first read.
+        e->points[0].p = previous[fixtures[p.a].body].p;
+        p.kind = p.kind < 3 ? 2 : 5;
+        pairs[active++] = p;
+    }
+    held = 0;
+    pending = sent;
+    return sent;
+}
+
+// Each non-exit event retains its pair in order. Most steps have no listeners.
+uint64_t physics_contacts(void) {
+    int next = 0;
+    for (int i = 0; i < pending; i++) {
+        Event *e = events + i;
+        if (e->kind == 3 || e->kind == 6)
+            continue;
+        Pair p = pairs[next++];
         if (p.kind <= 2 && b3Contact_IsValid(p.id)) {
             b3ContactData data = b3Contact_GetData(p.id);
             if (data.manifoldCount) {
                 const b3Manifold *m = data.manifolds;
                 e->normal = b3MulSV(-1, m->normal);
-                b3Vec3 center = previous[fixtures[p.a].body].p;
+                b3Vec3 center = e->points[0].p;
                 for (int j = 0; j < m->pointCount && j < 4; j++) {
                     e->points[j].p = b3Add(center, m->points[j].anchorA);
                     e->points[j].gap = m->points[j].separation;
@@ -402,10 +420,9 @@ static int collect(b3ContactEvents c) {
                 }
             }
         }
-        p.kind = p.kind < 3 ? 2 : 5;
-        pairs[active++] = p;
     }
-    return sent;
+    pending = 0;
+    return (uintptr_t)events;
 }
 
 static void *copy(void *old, const void *src, size_t bytes) {
@@ -416,6 +433,9 @@ static void *copy(void *old, const void *src, size_t bytes) {
 }
 uint64_t physics_step(uint64_t bp, uint64_t n, uint64_t sp, uint64_t m, uint64_t jp, uint64_t k, uint64_t ip,
                       uint64_t l, float dt, float threshold, int passes) {
+    // SyncTransforms may rebuild the world while the previous events are still readable.
+    if (dt == 0 && pending)
+        physics_contacts();
     Body *b = (Body *)(uintptr_t)bp;
     Shape *s = (Shape *)(uintptr_t)sp;
     Joint *j = (Joint *)(uintptr_t)jp;
@@ -439,7 +459,8 @@ uint64_t physics_step(uint64_t bp, uint64_t n, uint64_t sp, uint64_t m, uint64_t
         ns = m;
         nj = k;
         ni = l;
-        for (int i = 0; i < active; i++)
+        held = active;
+        for (int i = 0; i < held; i++)
             pairs[i].held = true;
         previous = copy(previous, b, n * sizeof(Body));
         fixtures = copy(fixtures, s, m * sizeof(Shape));
@@ -453,7 +474,7 @@ uint64_t physics_step(uint64_t bp, uint64_t n, uint64_t sp, uint64_t m, uint64_t
         d.hitEventThreshold = threshold;
         d.restitutionThreshold = threshold;
         d.restitutionIterations = 1;
-        d.contactDampingRatio = 2;
+        d.contactDampingRatio = 2.1f;
         d.contactHertz = 50;
         d.frictionCallback = friction;
         d.restitutionCallback = bounce;
@@ -472,6 +493,7 @@ uint64_t physics_step(uint64_t bp, uint64_t n, uint64_t sp, uint64_t m, uint64_t
             def.isAwake = !b[i].asleep;
             def.fixedRotation = (b[i].locks & 112) == 112;
             def.angularDamping = 0;
+            def.enableSleep = b[i].sleepSpeed > 0;
             def.sleepThreshold = b[i].sleepSpeed;
             ids[i] = b3CreateBody(world, &def);
         }
@@ -556,10 +578,7 @@ uint64_t physics_step(uint64_t bp, uint64_t n, uint64_t sp, uint64_t m, uint64_t
         b[i].w = b3Body_GetAngularVelocity(ids[i]);
         previous[i] = b[i];
     }
-    static uint64_t result[2];
-    result[0] = count;
-    result[1] = (uintptr_t)events;
-    return (uintptr_t)result;
+    return count;
 }
 
 typedef struct {

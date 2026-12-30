@@ -79,7 +79,6 @@ struct PhysicsWorld {
     counts:[i32;3]=[0i32;3]
     callbacks:[Option<fn(PhysicsScene,mut Collision) -> ()>;3]=[.None;3]
     pending:u64=0
-    eventAddress:u64=0
     controllers:Vec<u64> = []
     streams:bool=false
     events:Vec<PhysicsEvent> = []

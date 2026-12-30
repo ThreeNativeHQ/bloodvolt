@@ -114,15 +114,21 @@ public static class Cases {
             box.AddComponent<MeshFilter>().sharedMesh = mesh;
             box.AddComponent<MeshRenderer>().sharedMaterial = Mat("cube");
             box.AddComponent<BoxCollider>();
-            bodies.Add(box.AddComponent<Rigidbody>());
+            var body = box.AddComponent<Rigidbody>();
+            body.sleepThreshold = 0;
+            bodies.Add(body);
         }
         return new Case {
             frames = 500,
             step = frame => Physics.Simulate(0.02f),
             built = () => {
                 float top = 0;
-                foreach (var body in bodies) top = Mathf.Max(top, body.position.y);
-                return "{\"bodies\":" + bodies.Count + ",\"top\":" + top.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "}";
+                int awake = 0;
+                foreach (var body in bodies) {
+                    top = Mathf.Max(top, body.position.y);
+                    if (!body.IsSleeping()) awake++;
+                }
+                return "{\"bodies\":" + bodies.Count + ",\"awake\":" + awake + ",\"top\":" + top.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "}";
             }
         };
     }
