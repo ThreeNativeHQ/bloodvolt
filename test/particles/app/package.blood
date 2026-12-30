@@ -4,5 +4,5 @@ Package {
     entry: "game.root"
     deps: [Dep { name: "UnityEngine", caps: [] }, Dep { name: "threeblood", caps: [] }]
     caps: []
-    ffi: Ffi { symbols: ["sample","populate","step","control","profileCase","axes","bySpeed","streams","worldCase","restore","wind","gate","ranges","bakeCase","subEvents","orbitCase","limited","shapes","combined","effects","sorted","noiseCase","hits","extra","lamps","solids","textures","details","meshChoice","triggerEvents","motion","overrides3d"] }
+    ffi: Ffi { symbols: ["sample","populate","snapshot","step","control","profileCase","axes","bySpeed","streams","worldCase","restore","wind","gate","ranges","bakeCase","subEvents","orbitCase","limited","shapes","combined","effects","sorted","noiseCase","hits","extra","lamps","solids","textures","details","meshChoice","triggerEvents","motion","overrides3d"] }
 }

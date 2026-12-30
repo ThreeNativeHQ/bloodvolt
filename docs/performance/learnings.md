@@ -349,6 +349,56 @@ The ordinary host timer, one second settling and two seconds sampling per start,
 
 **Rejected** the second prototype, moving the sky after opaque draws and enabling its depth test globally. An opaque material can disable depth writes. Its pixels would still have clear depth and the sky could overwrite them. A camera can also load existing depth. The prototype built, but these cases invalidate the change. Cancelled its queued comparison during the desktop reservation. No timing or picture claim for it. The remaining main geometry and sky already cost about 0.251 ms together before resolve, leaving 0.010 ms of the provisional frame budget for everything else.
 
+## PRD-014h · Particle frame, 2026-12-30
+
+Early profile before the v1.1.9 rebuild. Debian laptop, release `bench/cases/drive.py` case 8, 100,000 live particles at every readback. The driver builds the frame and drops the commands. These are CPU profiles, excluding host submission. `perf record -e cycles:u` was denied (perf_event_paranoid 3). A temporary CLOCK_MONOTONIC probe timed each region. Columns in ms show the last complete 100-frame mean after warm-up. Main p50/p95 are from the whole measured interval.
+
+| Change | Load 1/5/15 | Emission and setup | Simulation | Sort | Instances | Upload copy | Main p50 / p95 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 5.11/5.93/6.37 | .001 | 2.234 | .0001 | 12.949 | 1.168 | 16.427 / 17.852 |
+| Parallel billboards | 4.10/5.11/6.02 | .001 | 2.335 | .0001 | .737 | 1.205 | 4.232 / 4.553 |
+| Parallel constant motion | 6.50/5.79/5.85 | .001 | .458 | .0001 | .805 | 1.349 | 2.582 / 3.534 |
+| Right-size attributes | 4.74/5.33/5.67 | .001 | .348 | .0001 | .657 | .660 | 1.696 / 2.479 |
+
+The existing simulation-only profile toggles modules cumulatively. Median ms over 50 steps after ten warm steps per configuration, on Debian at 3.44/5.44/6.20 before and 4.98/5.48/5.75 after. Size and color are sampled at readback or draw. Sorting is disabled in case 8.
+
+| Motion | +velocity | +force | +spin | +size | +color |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.831 | 2.385 | 2.656 | 2.567 | 2.563 | 2.574 |
+| .134 | .123 | .121 | .133 | .129 | .140 |
+
+1. Split independent view billboards into ranges of 128 on the existing crowd pool. Reuse exact consecutive age samples for deterministic gradients and curves. Cache the composed basis until scale or angles change. Keep per-seed sampling for random modes. Avoid a quantized table that could change color bytes. Before resizing, all 20 frames of matrix and RGB uploads matched the old bytes with one and multiple workers.
+2. Transform constant motion once per step. SIMD advances XYZ and spin together, including on single-thread Wasm. Compact each range independently and close gaps in order. Random force, callbacks and other dependent work keep the ordered loop. The packed particle records stay authoritative for same-frame readback.
+3. Reject doubling the batch at the configured limit. It uploaded 12,800,000 matrix bytes and 2,400,000 color bytes per frame. The same 100,000 instances now upload 6,400,000 and 1,200,000. Keep the frame snapshot because a later camera can change the source before the host consumes it. The renderer still copies these bytes.
+
+The supplied quiet desktop round at 7728e50 measured 23.2 ms main here, 4.95 ms in Unity and 0.09 ms in Godot. GPU time was 1.26 ms here and 2.05 ms in Unity. Godot simulates on the GPU. Its 0.09 ms CPU result is out of reach for this CPU simulation with synchronous script readback.
+
+### Matched ThreeBlood v1.1.9 builds
+
+Rebuilt a056d39 and 6ac5357 at 07:28:03 and 07:28:27 MST with ThreeBlood 35630211. Same host, Ryzen 5900X cores 0–5 and 12–17, RTX 2080 Vulkan, 1280×720, case 8 through desk.sh. Alternating runs with three seconds of settling and five measured. All times in ms.
+
+| Pair | Start load A / B | Main A p50 / p95 | Main B p50 / p95 | GPU A / B p50 |
+| --- | --- | --- | --- | --- |
+| 1 | 7.11 / 5.68 | 19.345 / 19.795 | 2.158 / 2.640 | 1.184 / .309 |
+| 2 | 4.90 / 3.96 | 19.510 / 20.812 | 2.129 / 2.645 | 1.252 / .328 |
+| 3 | 4.16 / 3.46 | 20.427 / 20.572 | 2.134 / 2.591 | 1.251 / .290 |
+
+All three B medians beat 2.4 ms. A exceeded 5% spread, so the paired ratio is provisional. Over 20 frames at 60 Hz, both arms produced identical bytes for all 100,000 live matrices and colors. Since v1.1.8 only the first upload includes unused capacity. The smaller batch saves 7.6 MB on that first frame. Steady-state uploads are 7.6 MB on both arms.
+
+The separate synchronous simulation gate still fails on Wasm. On the same CPU set, Unity release p50/p95 was .4082/.4391 ms at load 5.00/3.91/5.19, native .1381/.1515 at 4.76/3.88/5.17 and Wasm 1.8468/2.1119 at 4.54/3.85/5.15. Wasm motion alone took 1.8734 ms, then 1.8565 with velocity, 1.8548 with force, 1.8587 with spin and 1.8552 with size. The single-thread loop still reads and writes a full particle record.
+
+### Matched ThreeBlood v1.2.0 builds
+
+Built a056d39 at 07:35:21 MST and 6c69618 at 07:35:49 with ThreeBlood b85f7311. Rebuilt the native host from that tag. All six captures reported two threads with `STRESS_THREADS` unset. Same desktop, CPU set, viewport, timing windows and case as the v1.1.9 pairs. The 20-frame live matrix and RGB digest matched across arms.
+
+| Pair | Start load A / B | Main A p50 / p95 ms | Main B p50 / p95 ms | GPU A / B p50 ms |
+| --- | --- | --- | --- | --- |
+| 1 | 5.21 / 4.34 | 18.955 / 19.277 | 2.790 / 3.710 | 1.249 / .303 |
+| 2 | 4.03 / 3.35 | 18.901 / 19.326 | 2.748 / 3.699 | 1.243 / .338 |
+| 3 | 3.26 / 2.75 | 19.018 / 19.544 | 2.787 / 3.721 | 1.231 / .549 |
+
+The median of the three main-thread p50s fell from 18.955 to 2.787 ms (6.8×). Both arms stayed within 2% spread. The default threaded host misses the 2.4 ms target by 0.387 ms. Keep the earlier single-threaded host results separate.
+
 ## Stress scene, main thread instructions, 2026-12-30 (CPU lane, 0d79f4d)
 
 500 frames of the `stress` case on the desktop: 6,653 M instructions for the process, 86% on the main thread (about

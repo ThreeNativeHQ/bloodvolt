@@ -1,3 +1,4 @@
+import {countAllocations} from "./math/allocations.mjs"
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {mkdtempSync, readFileSync, rmSync} from 'node:fs'
@@ -120,4 +121,11 @@ try {
     compare("changing-axis positions",axes,golden.orbitAxes)
     compare("sprite tiles",motion.slice(4825),golden.spriteTiles)
     assert.deepEqual(failures,[])
+    const probe=new WebAssembly.Instance(countAllocations(readFileSync(file))).exports
+    const id=probe.populate()
+    for(let i=0;i<10;i++) assert.equal(probe.step(id),100000)
+    const before=probe.allocations.value
+    for(let i=0;i<60;i++) assert.equal(probe.step(id),100000)
+    assert.equal(probe.allocations.value,before,"allocations after warm-up")
+    console.log("100000 particles, 60 steps, zero allocations")
 } finally { rmSync(dir,{recursive:true,force:true}) }

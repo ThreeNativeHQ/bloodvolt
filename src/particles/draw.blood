@@ -100,7 +100,8 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                 for batch in d.batches { batch.dispose() }
                 d.batches.clear()
                 if d.material.id==0 { d.material=Material.new(Shader.Find("Unlit/Color")) }
-                d.capacity=std.num.max(d.config.mainMaxParticles,count.to_i32()*2)
+                // Reserve the live limit once. Shared trail segments may need extra slots.
+                d.capacity=if count.to_i32()>d.config.mainMaxParticles { count.to_i32()*2 } else { d.config.mainMaxParticles }
                 for group:u64 in 0..groups {
                     let geo=if d.mode==ParticleSystemRenderMode.Mesh && d.meshes.len()>0 { d.meshes[group].geometry() } else { three.PlaneGeometry.new() }
                     let tiles:Option<three.BufferAttribute> = .None
@@ -144,7 +145,8 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                 d.lastCamera=cameraPosition
                 d.lastVelocity=view.velocity
                 let mat=three.Matrix4.new()
-                for j:u64 in 0..d.live.len() {
+                let drawn=particleBillboards(mut d,view,matrix)
+                for j:u64 in drawn..d.live.len() {
                     let q=d.live[particleIndex(d,j)]
                     let group=q.meshIndex.to_u64()%groups
                     let node=d.batches[group].node

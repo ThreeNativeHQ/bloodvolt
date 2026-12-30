@@ -115,3 +115,19 @@ fn setup(count:i32) -> ParticleSystem {
     size.enabled=modules>=4
     color.enabled=modules>=5
 }
+// Pack the changing fields without struct padding. Include seeds to check particle order.
+@export("snapshot") pub fn snapshot(id:u64) -> u64 {
+    let p=UnityEngine.ParticleSystem { id }
+    let values=[UnityEngine.ParticleSystem_Particle {} for i:i32 in 0..100000]
+    assert p.GetParticles(mut values)==100000
+    let start=std.web.cells<f32>(1200000)
+    let at=start
+    for q in values {
+        put(mut at,q.position.x); put(mut at,q.position.y); put(mut at,q.position.z)
+        put(mut at,q.velocity.x); put(mut at,q.velocity.y); put(mut at,q.velocity.z)
+        put(mut at,q.animatedVelocity.x); put(mut at,q.animatedVelocity.y); put(mut at,q.animatedVelocity.z)
+        put(mut at,q.remainingLifetime); put(mut at,q.rotation)
+        std.web.store<u32>(at,q.randomSeed); at+=4
+    }
+    start
+}

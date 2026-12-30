@@ -1,0 +1,169 @@
+namespace UnityEngine
+
+// The pool claims eight jobs at a time. Keep each claim smaller than the per-core cache.
+@derive(Copy) struct ParticleJob { state:u64, first:u64, end:u64, motion:bool }
+fn particleDispatch(mut d:ParticleData,state:u64,motion:bool) {
+    d.jobs.clear()
+    let first=0u64
+    while first<d.live.len() {
+        let end=std.num.min(first+128,d.live.len())
+        d.jobs.push(ParticleJob { state,first,end,motion })
+        first=end
+    }
+    std.nav.particles(std.web.address(d.jobs.view_of()),d.jobs.len(),std.mem.size_of<ParticleJob>())
+}
+
+@derive(Copy) struct ParticleView {
+    live:u64, node:three.Object3D, config:ParticleConfig, look:ParticleLook
+    eye:ParticleEye, world:Matrix4x4, basis:Quaternion, pivot:Vector3
+}
+fn particleBillboards(mut d:ParticleData,eye:ParticleEye,world:Matrix4x4) -> u64 {
+    if d.mode!=ParticleSystemRenderMode.Billboard || d.sortMode!=ParticleSystemSortMode.None ||
+        d.look.alignment!=ParticleSystemRenderSpace.View || d.live.len()==0 ||
+        d.batches[0].tiles is .Some(_) || d.batches[0].offsets is .Some(_) { return 0 }
+    let node=d.batches[0].node
+    // setColorAt lazily creates the attribute. Finish that before workers write disjoint slots.
+    if node.instanceColor() is .None { let _=node.setColorAt(0,three.Color.new(1.0,1.0,1.0)) }
+    let basis=particleBasis(d,eye,Vector3 {},Vector3 {})
+    let view=std.platform.Held<ParticleView> { value:ParticleView {
+        live:std.web.address(d.live.view_of()),node,config:d.config,look:d.look,eye,world,basis,pivot:d.pivot
+    } }
+    particleDispatch(mut d,view.at(),false)
+    d.live.len()
+}
+
+pub fn particleRunJob(at:u64) {
+    let job=std.web.load<ParticleJob>(at)
+    if job.motion { particleMoveRange(at,job); return }
+    let v=std.web.load<ParticleView>(job.state)
+    let c=v.config
+    let sizeMode=c.sizeOverLifetimeSize.mode
+    let tintMode=c.colorOverLifetimeColor.mode
+    // A burst often shares a single age. Reuse exact samples only for seed-independent curves.
+    let sharedSize=!c.sizeBySpeedEnabled && !c.sizeOverLifetimeSeparateAxes &&
+        (sizeMode==ParticleSystemCurveMode.Constant || sizeMode==ParticleSystemCurveMode.Curve)
+    let sharedTint=!c.colorBySpeedEnabled && (tintMode==ParticleSystemGradientMode.Color || tintMode==ParticleSystemGradientMode.Gradient)
+    let age=0.0f32
+    let factor=1.0f32
+    let previous=Color32 {}
+    let col=Color {}
+    let mat=three.Matrix4.new()
+    let lastSize=Vector3 {}
+    let lastAngles=Vector3 {}
+    let offset=Vector3 {}
+    for i:u64 in job.first..job.end {
+        let q=std.web.load<ParticleSystem_Particle>(v.live+i*std.mem.size_of<ParticleSystem_Particle>())
+        let t=particleAge(q)
+        let sample=i==job.first || t!=age
+        age=t
+        if !sharedTint || sample || !previous.Equals(q.startColor) {
+            previous=q.startColor
+            col=Color32.op_Implicit__Color32(particleColor(q,c))
+            if v.look.applyActiveColorSpace { col=col.linear() }
+        }
+        let _=v.node.setColorAt(i.to_u32(),three.Color.new(col.r.to_f64(),col.g.to_f64(),col.b.to_f64()))
+        let pos=v.world.MultiplyPoint3x4(q.position)
+        let size=q.startSize3D()
+        if sharedSize {
+            if c.sizeOverLifetimeEnabled {
+                if sample { factor=c.sizeOverLifetimeSize.Evaluate(t) }
+                size=Vector3.op_Multiply(size,factor)
+            }
+        } else { size=particleSize3D(q,c) }
+        if c.noise.enabled { size=Vector3.op_Multiply(size,1.0f32+q.noiseSize) }
+        size=Vector3.Scale(size,v.eye.scale)
+        size=Vector3.op_Multiply(size,particleLimit(v.look,v.eye,pos,size.x))
+        let angles=q.rotation3D()
+        if i==job.first || !lastSize.Equals(size) || !lastAngles.Equals(angles) {
+            lastSize=size
+            lastAngles=angles
+            let rot=Quaternion.op_Multiply(v.basis,Quaternion.Euler(angles.x,angles.y,-angles.z))
+            offset=Quaternion.op_Multiply__Vector3(rot,Vector3.Scale(v.pivot,size))
+            let _=mat.compose(three.Vector3.new(),three.Quaternion.new(-rot.x.to_f64(),-rot.y.to_f64(),rot.z.to_f64(),rot.w.to_f64()),three.Vector3.new(size.x.to_f64(),size.y.to_f64(),size.z.to_f64()))
+        }
+        pos=Vector3.op_Addition(pos,offset)
+        let _=mat.setPosition(pos.x.to_f64(),pos.y.to_f64(),-pos.z.to_f64())
+        let _=v.node.setMatrixAt(i.to_u32(),mat)
+    }
+}
+
+// Constant forces and velocities can be transformed once per step. Leave time-dependent
+// modules, random draws and callbacks in the ordered loop.
+@derive(Copy) struct ParticleMotion {
+    live:u64, dt:f32, travel:f32, gravity:Vector3, force:Vector3, animated:Vector3
+    forceEnabled:bool, spinEnabled:bool, spin:f32
+}
+fn particleMotion(mut d:ParticleData,dt:f32,basis:Quaternion,gravity:Vector3) -> bool {
+    let c=d.config
+    let constant=ParticleSystemCurveMode.Constant
+    if c.mainRingBufferMode!=ParticleSystemRingBufferMode.Disabled || c.mainGravityModifier.mode!=constant ||
+        c.externalEnabled || c.limitVelocityOverLifetimeEnabled || c.inheritVelocityEnabled || c.noise.enabled ||
+        c.collisionEnabled || c.rotationBySpeedEnabled || c.subEnabled || c.triggerEnabled || c.trails ||
+        d.custom[0].len()!=0 || d.custom[1].len()!=0 { return false }
+    let force=Vector3 {}
+    if c.forceOverLifetimeEnabled {
+        if c.forceRandomized || c.forceOverLifetimeX.mode!=constant || c.forceOverLifetimeY.mode!=constant || c.forceOverLifetimeZ.mode!=constant { return false }
+        force=Vector3.new(c.forceOverLifetimeX.constantMax,c.forceOverLifetimeY.constantMax,c.forceOverLifetimeZ.constantMax)
+        if c.forceSpace!=c.mainSimulationSpace { force=Quaternion.op_Multiply__Vector3(basis,force) }
+    }
+    let animated=Vector3 {}
+    let travel=dt
+    if c.velocityOverLifetimeEnabled {
+        if c.velocityOverLifetimeX.mode!=constant || c.velocityOverLifetimeY.mode!=constant || c.velocityOverLifetimeZ.mode!=constant ||
+            c.velocityOverLifetimeSpeedModifier.mode!=constant || c.velocityOrbitalX.mode!=constant || c.velocityOrbitalY.mode!=constant ||
+            c.velocityOrbitalZ.mode!=constant || c.velocityRadial.mode!=constant || c.velocityOrbitalX.constantMax!=0.0f32 ||
+            c.velocityOrbitalY.constantMax!=0.0f32 || c.velocityOrbitalZ.constantMax!=0.0f32 || c.velocityRadial.constantMax!=0.0f32 { return false }
+        animated=Vector3.new(c.velocityOverLifetimeX.constantMax,c.velocityOverLifetimeY.constantMax,c.velocityOverLifetimeZ.constantMax)
+        if c.velocitySpace!=c.mainSimulationSpace { animated=Quaternion.op_Multiply__Vector3(basis,animated) }
+        travel*=c.velocityOverLifetimeSpeedModifier.constantMax
+    }
+    if c.rotationOverLifetimeEnabled && (c.rotationOverLifetimeSeparateAxes || c.rotationOverLifetimeZ.mode!=constant) { return false }
+    let motion=std.platform.Held<ParticleMotion> { value:ParticleMotion {
+        live:std.web.address(d.live.view_of()),dt,travel,animated,
+        gravity:Vector3.op_Multiply(gravity,c.mainGravityModifier.constantMax*dt),
+        force:Vector3.op_Multiply(force,dt),forceEnabled:c.forceOverLifetimeEnabled,
+        spinEnabled:c.rotationOverLifetimeEnabled,spin:c.rotationOverLifetimeZ.constantMax*dt*57.29578f32
+    } }
+    particleDispatch(mut d,motion.at(),true)
+    // Workers compact only inside their range. Close the gaps in birth order after the join.
+    let dst=0u64
+    for job in d.jobs {
+        let kept=job.end-job.first
+        if dst!=job.first && kept!=0 { d.live.copy_within(dst,job.first,kept) }
+        dst+=kept
+    }
+    d.live.truncate(dst)
+    if dst==0 { d.draining=false }
+    true
+}
+
+fn particleMoveRange(at:u64,job:ParticleJob) {
+    let m=std.web.load<ParticleMotion>(job.state)
+    let stride=std.mem.size_of<ParticleSystem_Particle>()
+    let step=std.simd.f32x4.from_array([m.travel,m.travel,m.travel,m.dt])
+    let dst=job.first
+    for i:u64 in job.first..job.end {
+        let q=std.web.load<ParticleSystem_Particle>(m.live+i*stride)
+        if q.retired && q.remainingLifetime<=0.0f32 { continue }
+        q.remainingLifetime-=m.dt
+        if q.retired { q.remainingLifetime=Mathf.Max(0.0f32,q.remainingLifetime) }
+        else if q.remainingLifetime<=0.000001f32 { continue }
+        q.velocity=Vector3.op_Addition(q.velocity,m.gravity)
+        if m.forceEnabled { q.velocity=Vector3.op_Addition(q.velocity,m.force) }
+        q.animatedVelocity=m.animated
+        let v=q.totalVelocity()
+        let speed=std.simd.f32x4.from_array([v.x,v.y,v.z,q.angularVelocity])
+        let pos=std.simd.f32x4.from_array([q.position.x,q.position.y,q.position.z,q.rotation])
+        let next=std.simd.f32x4.to_array(pos+speed*step)
+        q.position=Vector3.new(next[0],next[1],next[2])
+        q.rotation=next[3]
+        q.tilt.x+=q.spinXY.x*m.dt
+        q.tilt.y+=q.spinXY.y*m.dt
+        if m.spinEnabled { q.rotation+=m.spin }
+        std.web.store<ParticleSystem_Particle>(m.live+dst*stride,q)
+        dst+=1
+    }
+    let result=job
+    result.end=dst
+    std.web.store<ParticleJob>(at,result)
+}

@@ -34,6 +34,7 @@ try {
     execFileSync('cp',['-R','test/particles/app',join(work,'app')])
     execFileSync('sed',['-i','s/\\] }/, "app"] }/',join(work,'workspace.blood')])
     execFileSync('tools/lower/build',[work,'app','game.root','--release','--emit','cdylib','-o','speed.so'],{stdio:'inherit'})
+    execFileSync("python3",["test/particles/speed/replay.py",join(work,"speed.so")],{stdio:"inherit"})
     const native=stats('Linux ms',JSON.parse(execFileSync('python3',['test/particles/speed/native.py',join(work,'speed.so')],{encoding:'utf8'})))
     const file=join(dir,'particles.wasm')
     execFileSync('tools/runtime/build',['test/particles/app','game.root',file],{stdio:'inherit'})

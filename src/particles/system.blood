@@ -60,6 +60,7 @@ pub fn ParticleSystem_EmitParams.ResetStartLifetime(mut e:ParticleSystem_EmitPar
 pub fn ParticleSystem_EmitParams.ResetStartColor(mut e:ParticleSystem_EmitParams) { e.tint=.None }
 
 struct ParticleData {
+    jobs:Vec<ParticleJob> = []
     bakeMesh:Option<Mesh> = .None
     lamps:Vec<Light> = []
     vertexStreams:Vec<ParticleSystemVertexStream> = [ParticleSystemVertexStream.Position,ParticleSystemVertexStream.Normal,ParticleSystemVertexStream.Color,ParticleSystemVertexStream.UV]
@@ -568,6 +569,7 @@ fn particleStep(mut d:ParticleData,delta:f32) {
         gravity=Quaternion.op_Multiply__Vector3(Quaternion.Inverse(Component { id:d.owner }.transform().rotation()),gravity)
         if scale.x!=0.0f32 && scale.y!=0.0f32 && scale.z!=0.0f32 { gravity=Vector3.new(gravity.x/scale.x,gravity.y/scale.y,gravity.z/scale.z) }
     }
+    if distanceStart==distanceEnd && particleMotion(mut d,stepTime,basis,gravity) { return }
     let dst=0u64
     for i:u64 in 0..d.live.len() {
         let q=d.live[i]

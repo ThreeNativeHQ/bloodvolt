@@ -5,6 +5,7 @@ pub extern service Engine {
     fn free(id:u64) = "nav_free";
     fn rigs(jobs:u64,count:u64,stride:u64,run:std.ffi.CFn<fn(u64)>) = "nav_rigs";
     @c_symbol("nav_rig_job") fn rigJob() -> std.ffi.CFn<fn(u64)>;
+    @c_symbol("particle_job") fn particleJob() -> std.ffi.CFn<fn(u64)>;
     fn build(bounds:u64,vertices:u64,count:i32,indices:u64,n:i32,areas:u64,volumes:u64,numVolumes:i32) -> u64 = "nav_build";
     fn query(id:u64,kind:i32,mask:i32,input:u64,output:u64) -> i32 = "nav_query";
     fn obstacle(id:u64,old:i32,shape:i32,input:u64) -> i32 = "nav_obstacle";
@@ -39,4 +40,8 @@ pub fn link(id:u64,key:i32,input:u64,area:i32,both:i32) -> i32 {
 }
 pub fn triangles(id:u64,vertices:u64,areas:u64) -> i32 {
     provide { std.Unsafe } { provide { Engine } { Engine.triangles(id,vertices,areas) } }
+}
+@c_fn("particle_job") fn particleJob(at:u64) { UnityEngine.particleRunJob(at) }
+pub fn particles(jobs:u64,count:u64,stride:u64) {
+    provide { std.Unsafe } { provide { Engine } { Engine.rigs(jobs,count,stride,Engine.particleJob()) } }
 }
