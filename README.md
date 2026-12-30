@@ -79,12 +79,12 @@ One box is one type, one cell is one public member, and an enum is one cell. Gre
 | [Meshes and lines](docs/api/PRD-008.md) | 209 of 236 | In work |
 | [Textures and sprites](docs/api/PRD-009.md) | 255 of 268 | Call forms open |
 | [Lights and shadows](docs/api/PRD-007.md) | 125 of 134 | In work |
-| [Cameras, materials, drawing](docs/api/PRD-006.md) | 375 of 665 | In work, one material for each mesh |
+| [Cameras, materials, drawing](docs/api/PRD-006.md) | 482 of 653 | In work |
 | [Animation](docs/api/PRD-011.md) | 213 of 215 | [Speed open](docs/PRDs/PRD-011-animation.md), 2 members wait for 006 |
 | [Sound](docs/api/PRD-013.md) | 83 of 146 | Echo, reverb, distortion and pan open |
 | [Input, screen, system](docs/api/PRD-012.md) | 312 of 348 | Mouse lock, gamepads and full screen open |
 | [Particles](docs/api/PRD-014.md) | 299 of 601 | In work |
-| [Navigation](docs/api/PRD-017.md) | 80 of 172 | In work |
+| [Navigation](docs/api/PRD-017.md) | 167 of 172 | [Speed open](docs/PRDs/PRD-017-navigation.md) |
 | Assets | 0 | In work |
 
 - Math, objects, scripts and physics have every C# form of each call, for example `transform.Rotate(0, 90, 0)`. Some meshes, textures and materials forms are [still missing](docs/PRDs/PRD-025-call-forms.md). A member counts as checked only when all its forms exist.
