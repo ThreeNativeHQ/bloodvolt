@@ -23,6 +23,7 @@ pub fn Player.frame(mut player: Player, time: f64) {
     scriptFrame(dt.to_f32())
     applicationBeforeRender()
     updateTransforms()
+    particleFrame(Time.deltaTime())
     textureSpriteFrame(player.scene)
     renderQueues()
     lightFrame(mut player)
@@ -67,6 +68,7 @@ fn renderCamera(mut player:Player,c:Camera) {
         renderClear(c,mut renderer)
     }
     ribbonsDraw(c)
+    particleDraw(player.scene,c)
     let node=c.drawNode()
     // The callbacks see the target of this camera: a pipeline of the game draws into it too.
     if !bridgeBefore(c) { player.renderer.edit { renderer => renderer.render(player.scene,node) } }

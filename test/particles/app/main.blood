@@ -1,0 +1,117 @@
+namespace game
+pub fn root() {}
+fn put(mut at:u64,value:f32) { std.web.store<f32>(at,value); at+=4 }
+fn curve(v:f32) -> UnityEngine.ParticleSystem_MinMaxCurve { UnityEngine.ParticleSystem_MinMaxCurve.new(v) }
+fn setup(count:i32) -> ParticleSystem {
+    let p=GameObject.new("Emitter").AddComponent<ParticleSystem>()
+    p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+    p.randomSeed=42u32
+    let m=p.main
+    m.maxParticles=count
+    m.startLifetime=10.0f32
+    m.startSpeed=2.0f32
+    m.startSize=2.0f32
+    m.startColor=UnityEngine.Color.yellow()
+    let shape=p.shape
+    shape.enabled=false
+    let emission=p.emission
+    emission.enabled=false
+    let velocity=p.velocityOverLifetime
+    velocity.enabled=true
+    velocity.x=1.0f32
+    let size=p.sizeOverLifetime
+    size.enabled=true
+    size.size=0.5f32
+    let color=p.colorOverLifetime
+    color.enabled=true
+    color.color=UnityEngine.Color.red()
+    let spin=p.rotationOverLifetime
+    spin.enabled=true
+    spin.z=1.0f32
+    let force=p.forceOverLifetime
+    force.enabled=true
+    force.y=2.0f32
+    p
+}
+@export("sample") pub fn sample() -> u64 {
+    let p=setup(10000)
+    let start=std.web.cells<f32>(3424)
+    let at=start
+    p.Emit(1)
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    for i:i32 in 0..300 {
+        p.Simulate(1.0f32/60.0f32,false,false,false)
+        put(mut at,p.GetParticles(mut a).to_f32())
+        let q=a[0]
+        put(mut at,q.position.x)
+        put(mut at,q.position.y)
+        put(mut at,q.position.z)
+        put(mut at,q.GetCurrentSize(p))
+        let c=q.GetCurrentColor(p)
+        put(mut at,c.r.to_f32()/255.0f32)
+        put(mut at,c.g.to_f32()/255.0f32)
+        put(mut at,c.b.to_f32()/255.0f32)
+        put(mut at,q.rotation)
+        put(mut at,q.remainingLifetime)
+    }
+    p.Clear()
+    let m=p.main
+    m.startSize=UnityEngine.ParticleSystem_MinMaxCurve.new__Single_Single(1.0,3.0)
+    m.startSpeed=0.0f32
+    let shape=p.shape
+    shape.enabled=true
+    shape.shapeType=ParticleSystemShapeType.Box
+    shape.scale=Vector3.new(4.0,1.0,1.0)
+    p.Emit(10000)
+    let sum=0.0
+    let squares=0.0
+    let x2=0.0
+    for i:i32 in 0..10000 {
+        let n=p.GetParticles(mut a,1,i)
+        assert n==1
+        let s=a[0].startSize.to_f64()
+        let x=a[0].position.x.to_f64()
+        sum+=s
+        squares+=s*s
+        x2+=x*x
+    }
+    let mean=sum/10000.0
+    put(mut at,p.particleCount().to_f32())
+    put(mut at,mean.to_f32())
+    put(mut at,std.f64.sqrt(squares/10000.0-mean*mean).to_f32())
+    put(mut at,std.f64.sqrt(x2/10000.0).to_f32())
+    p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let emission=p.emission
+    emission.enabled=true
+    emission.rateOverTime=10.0f32
+    p.Simulate(1.0,false,true,false)
+    put(mut at,p.particleCount().to_f32())
+    particleEnums(mut at)
+    curves(mut at)
+    collisionCase(mut at)
+    bursts(mut at)
+    start
+}
+@export("populate") pub fn populate() -> u64 {
+    let p=setup(100000)
+    p.Emit(100000)
+    p.id
+}
+@export("step") pub fn step(id:u64) -> i32 {
+    let p=UnityEngine.ParticleSystem { id }
+    p.Simulate(1.0f32/60.0f32,false,false,false)
+    p.particleCount()
+}
+@export("profileCase") pub fn profileCase(id:u64,modules:i32) {
+    let p=UnityEngine.ParticleSystem { id }
+    let velocity=p.velocityOverLifetime
+    let force=p.forceOverLifetime
+    let rotation=p.rotationOverLifetime
+    let size=p.sizeOverLifetime
+    let color=p.colorOverLifetime
+    velocity.enabled=modules>=1
+    force.enabled=modules>=2
+    rotation.enabled=modules>=3
+    size.enabled=modules>=4
+    color.enabled=modules>=5
+}

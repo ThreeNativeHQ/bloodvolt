@@ -1,0 +1,84 @@
+namespace UnityEngine
+
+@derive(Copy) struct ParticlePose { position:Vector3, rotation:Quaternion, size:Vector3 }
+fn particleBasis(mode:ParticleSystemRenderMode,eye:Quaternion) -> Quaternion {
+    if mode==ParticleSystemRenderMode.HorizontalBillboard { return Quaternion.Euler(90.0,0.0,0.0) }
+    if mode==ParticleSystemRenderMode.VerticalBillboard { return Quaternion.Euler(0.0,eye.eulerAngles().y,0.0) }
+    if mode==ParticleSystemRenderMode.Mesh { return Quaternion.identity() }
+    eye
+}
+fn particlePose(d:ParticleData,q:ParticleSystem_Particle,basis:Quaternion,matrix:Matrix4x4) -> ParticlePose {
+    let pos=matrix.MultiplyPoint3x4(q.position)
+    let size=particleSize3D(q,d.config)
+    // Axis-locked billboards use size as the diagonal in the Unity bake.
+    if d.mode==ParticleSystemRenderMode.HorizontalBillboard || d.mode==ParticleSystemRenderMode.VerticalBillboard { size=Vector3.op_Multiply(size,0.70710678f32) }
+    let rot=Quaternion.op_Multiply(basis,Quaternion.Euler(q.tilt.x,q.tilt.y,-q.rotation))
+    if d.mode==ParticleSystemRenderMode.Stretch {
+        let v=matrix.MultiplyVector(q.totalVelocity())
+        size.y=size.y*d.lengthScale+v.magnitude()*d.velocityScale
+        if v.sqrMagnitude()>0.0f32 {
+            rot=Quaternion.FromToRotation(Vector3.up(),v)
+            pos=Vector3.op_Subtraction(pos,Vector3.op_Multiply(v.normalized(),size.y*0.5f32))
+        }
+    }
+    pos=Vector3.op_Addition(pos,Quaternion.op_Multiply__Vector3(rot,Vector3.Scale(d.pivot,size)))
+    ParticlePose { position:pos,rotation:rot,size }
+}
+pub fn ParticleSystemRenderer.pivot(r:ParticleSystemRenderer) -> Vector3 { r.system().data().edit { d => d.pivot } }
+pub fn ParticleSystemRenderer.setPivot(r:ParticleSystemRenderer,value:Vector3) { r.system().data().edit { d => d.pivot=value; d.dirty=true } }
+pub fn ParticleSystemRenderer.lengthScale(r:ParticleSystemRenderer) -> f32 { r.system().data().edit { d => d.lengthScale } }
+pub fn ParticleSystemRenderer.setLengthScale(r:ParticleSystemRenderer,value:f32) { r.system().data().edit { d => d.lengthScale=value; d.dirty=true } }
+pub fn ParticleSystemRenderer.velocityScale(r:ParticleSystemRenderer) -> f32 { r.system().data().edit { d => d.velocityScale } }
+pub fn ParticleSystemRenderer.setVelocityScale(r:ParticleSystemRenderer,value:f32) { r.system().data().edit { d => d.velocityScale=value; d.dirty=true } }
+pub fn ParticleSystemRenderer.BakeMesh(r:ParticleSystemRenderer,mesh:Mesh,options:ParticleSystemBakeMeshOptions=ParticleSystemBakeMeshOptions.Default) {
+    r.BakeMesh__Mesh_Camera_ParticleSystemBakeMeshOptions(mesh,Camera.main(),options)
+}
+pub fn ParticleSystemRenderer.BakeMesh__Mesh_Camera_ParticleSystemBakeMeshOptions(r:ParticleSystemRenderer,mesh:Mesh,camera:Camera,options:ParticleSystemBakeMeshOptions=ParticleSystemBakeMeshOptions.Default) {
+    let eye=if camera.id!=0 { Component { id:camera.id }.transform().rotation() } else { Quaternion.identity() }
+    let tr=Component { id:r.id }.transform()
+    let matrix=Matrix4x4.identity()
+    if options==ParticleSystemBakeMeshOptions.BakePosition { matrix=Matrix4x4.TRS(tr.position(),Quaternion.identity(),Vector3.one()) }
+    if options==ParticleSystemBakeMeshOptions.BakeRotationAndScale { matrix=Matrix4x4.TRS(Vector3.zero(),tr.rotation(),tr.lossyScale()) }
+    mesh.Clear()
+    r.system().data().edit { d =>
+        if d.mode==ParticleSystemRenderMode.None { return }
+        let basis=particleBasis(d.mode,eye)
+        let points:Vec<Vector3> = []
+        let indices:Vec<i32> = []
+        let uv:Vec<Vector2> = []
+        let colors:Vec<Color32> = []
+        let vertices:Vec<Vector3> = []
+        let faces:Vec<i32> = []
+        let tex:Vec<Vector2> = []
+        if d.mode==ParticleSystemRenderMode.Mesh && d.mesh is .Some(source) {
+            vertices=source.vertices()
+            faces=source.triangles()
+            tex=source.uv()
+        } else {
+            for i:i32 in 0..4 {
+                let x=(i%2).to_f32()
+                let y=(i/2).to_f32()
+                vertices.push(Vector3.new(x-0.5f32,y-0.5f32,0.0))
+                tex.push(Vector2.new(x,y))
+            }
+            for index in [0i32,2,1,1,2,3] { faces.push(index) }
+        }
+        for q in d.live {
+            let pose=particlePose(d,q,basis,matrix)
+            let base=points.len().to_i32()
+            let color=particleColor(q,d.config)
+            for j:u64 in 0..vertices.len() {
+                let v=Vector3.Scale(vertices[j],pose.size)
+                points.push(Vector3.op_Addition(pose.position,Quaternion.op_Multiply__Vector3(pose.rotation,v)))
+                if j<tex.len() { uv.push(tex[j]) }
+                colors.push(color)
+            }
+            for index in faces { indices.push(base+index) }
+        }
+        mesh.setVertices(points.view_of())
+        mesh.setTriangles(indices.view_of())
+        mesh.setColors32(colors.view_of())
+        if uv.len()==points.len() { mesh.setUv(uv.view_of()) }
+        mesh.RecalculateBounds()
+    }
+}

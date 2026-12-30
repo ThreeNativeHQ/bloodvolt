@@ -161,6 +161,7 @@ pub fn GameObject.new(name:str="New Game Object") -> GameObject {
 }
 pub fn GameObject.AddComponent(g:GameObject,componentType:u64) -> Component {
     assert componentType>1
+    if componentType==74 || componentType==75 || componentType==76 { particleColumns() }
     if componentType==17 || componentType==18 || componentType==87 { animationColumns() }
     if componentType==36 || componentType==66 || componentType==71 || componentType==72 || componentType==94 { let _=renderState() }
     if componentType==69 || componentType==101 { ribbonColumns() }
@@ -173,6 +174,7 @@ pub fn GameObject.AddComponent(g:GameObject,componentType:u64) -> Component {
     }
     if componentType==87 { std.web.store<RenderBinding>(componentData(part),RenderBinding { shared:Material {} }) }
     physicsAttach(part,componentType)
+    if componentType==74 { let _=g.AddComponent(76) }
     if componentType==67 { Light { id:part.id }.Reset() }
     if componentType==82 { lightProbeAdded(part.id) }
     if componentType==36 { std.web.store<RenderCamera>(componentData(part),RenderCamera {}) }

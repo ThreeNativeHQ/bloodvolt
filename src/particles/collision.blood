@@ -1,0 +1,50 @@
+namespace UnityEngine
+pub fn ParticleSystem_CollisionModule.planeCount(m:ParticleSystem_CollisionModule) -> i32 { m.ps.data().edit { d => d.planes.len().to_i32() } }
+pub fn ParticleSystem_CollisionModule.AddPlane(m:ParticleSystem_CollisionModule,transform:Transform) { m.ps.data().edit { d => d.planes.push(transform) } }
+pub fn ParticleSystem_CollisionModule.SetPlane(m:ParticleSystem_CollisionModule,index:i32,transform:Transform) { m.ps.data().edit { d => d.planes[index.to_u64()]=transform } }
+pub fn ParticleSystem_CollisionModule.GetPlane(m:ParticleSystem_CollisionModule,index:i32) -> Transform { m.ps.data().edit { d => d.planes[index.to_u64()] } }
+pub fn ParticleSystem_CollisionModule.RemovePlane(m:ParticleSystem_CollisionModule,index:i32) {
+    m.ps.data().edit { d => let _=d.planes.remove(index.to_u64()) ?? return }
+}
+pub fn ParticleSystem_CollisionModule.RemovePlane__Transform(m:ParticleSystem_CollisionModule,transform:Transform) {
+    m.ps.data().edit { d =>
+        for i:u64 in 0..d.planes.len() {
+            if d.planes[i].id==transform.id { let _=d.planes.remove(i) ?? return; break }
+        }
+    }
+}
+fn particleCollision(d:ParticleData,mut q:ParticleSystem_Particle,previous:Vector3,t:f32,r:f32) -> bool {
+    let c=d.config
+    let emitter=Component { id:d.owner }.transform()
+    let radius=particleSize(q,c)*c.collisionRadiusScale*0.5f32
+    let pos=emitter.TransformPoint(q.position)
+    let v=emitter.TransformVector(q.totalVelocity())
+    let normal=Vector3 {}
+    if c.collisionType==ParticleSystemCollisionType.World {
+        let from=emitter.TransformPoint(previous)
+        let step=Vector3.op_Subtraction(pos,from)
+        let hit=RaycastHit {}
+        if !Physics.SphereCast__RaycastHit(from,radius,step,mut hit,step.magnitude()) { return false }
+        normal=hit.normal
+        pos=Vector3.op_Addition(hit.point,Vector3.op_Multiply(normal,radius))
+    } else {
+        for tr in d.planes {
+            if !alive(tr.id) { continue }
+            let plane=Plane.new(tr.up(),tr.position())
+            let depth=radius-plane.GetDistanceToPoint(pos)
+            if depth>0.0f32 && Vector3.Dot(v,plane.normal)<0.0f32 {
+                normal=plane.normal
+                pos=Vector3.op_Addition(pos,Vector3.op_Multiply(normal,depth*(1.0f32+c.collisionBounce.Evaluate(t,r))))
+                break
+            }
+        }
+        if normal.Equals(Vector3 {}) { return false }
+    }
+    let speed=Vector3.Dot(v,normal)
+    let tangent=Vector3.op_Subtraction(v,Vector3.op_Multiply(normal,speed))
+    let result=Vector3.op_Subtraction(Vector3.op_Multiply(tangent,1.0f32-c.collisionDampen.Evaluate(t,r)),Vector3.op_Multiply(normal,speed*c.collisionBounce.Evaluate(t,r)))
+    q.position=emitter.InverseTransformPoint(pos)
+    q.velocity=Vector3.op_Subtraction(emitter.InverseTransformVector(result),q.animatedVelocity)
+    q.remainingLifetime-=q.startLifetime*c.collisionLifetimeLoss.Evaluate(t,r)
+    true
+}

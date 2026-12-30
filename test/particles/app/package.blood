@@ -1,0 +1,8 @@
+Package {
+    name: "game"
+    src: "."
+    entry: "game.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }, Dep { name: "threeblood", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["sample","populate","step","control","profileCase","axes","bySpeed","streams","worldCase","restore","wind","gate","ranges","bakeCase","subEvents","orbitCase","limited","shapes","combined","overrides3d"] }
+}

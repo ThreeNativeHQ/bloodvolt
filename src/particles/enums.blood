@@ -1,0 +1,87 @@
+namespace UnityEngine
+@derive(Copy,Eq) pub enum ParticleSystemAnimationMode { Grid, Sprites }
+pub fn ParticleSystemAnimationMode.value(v:ParticleSystemAnimationMode) -> i32 { match v { .Grid => 0, .Sprites => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemAnimationRowMode { Custom, MeshIndex, Random }
+pub fn ParticleSystemAnimationRowMode.value(v:ParticleSystemAnimationRowMode) -> i32 { match v { .Custom => 0, .MeshIndex => 2, .Random => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemAnimationTimeMode { FPS, Lifetime, Speed }
+pub fn ParticleSystemAnimationTimeMode.value(v:ParticleSystemAnimationTimeMode) -> i32 { match v { .FPS => 2, .Lifetime => 0, .Speed => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemAnimationType { SingleRow, WholeSheet }
+pub fn ParticleSystemAnimationType.value(v:ParticleSystemAnimationType) -> i32 { match v { .SingleRow => 1, .WholeSheet => 0 } }
+@derive(Copy,Eq) pub enum ParticleSystemBakeMeshOptions { BakePosition, BakeRotationAndScale, Default }
+pub fn ParticleSystemBakeMeshOptions.value(v:ParticleSystemBakeMeshOptions) -> i32 { match v { .BakePosition => 2, .BakeRotationAndScale => 1, .Default => 0 } }
+@derive(Copy,Eq) pub enum ParticleSystemBakeTextureOptions { BakePosition, BakeRotationAndScale, Default, IncludeParticleIndices, PerParticle, PerVertex }
+pub fn ParticleSystemBakeTextureOptions.value(v:ParticleSystemBakeTextureOptions) -> i32 { match v { .BakePosition => 2, .BakeRotationAndScale => 1, .Default => 4, .IncludeParticleIndices => 16, .PerParticle => 8, .PerVertex => 4 } }
+@derive(Copy,Eq) pub enum ParticleSystemColliderQueryMode { All, Disabled, One }
+pub fn ParticleSystemColliderQueryMode.value(v:ParticleSystemColliderQueryMode) -> i32 { match v { .All => 2, .Disabled => 0, .One => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemCollisionMode { Collision2D, Collision3D }
+pub fn ParticleSystemCollisionMode.value(v:ParticleSystemCollisionMode) -> i32 { match v { .Collision2D => 1, .Collision3D => 0 } }
+@derive(Copy,Eq) pub enum ParticleSystemCollisionQuality { High, Low, Medium }
+pub fn ParticleSystemCollisionQuality.value(v:ParticleSystemCollisionQuality) -> i32 { match v { .High => 0, .Low => 2, .Medium => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemCollisionType { Planes, World }
+pub fn ParticleSystemCollisionType.value(v:ParticleSystemCollisionType) -> i32 { match v { .Planes => 0, .World => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemCullingMode { AlwaysSimulate, Automatic, Pause, PauseAndCatchup }
+pub fn ParticleSystemCullingMode.value(v:ParticleSystemCullingMode) -> i32 { match v { .AlwaysSimulate => 3, .Automatic => 0, .Pause => 2, .PauseAndCatchup => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemCurveMode { Constant, Curve, TwoConstants, TwoCurves }
+pub fn ParticleSystemCurveMode.value(v:ParticleSystemCurveMode) -> i32 { match v { .Constant => 0, .Curve => 1, .TwoConstants => 3, .TwoCurves => 2 } }
+@derive(Copy,Eq) pub enum ParticleSystemCustomData { Custom1, Custom2 }
+pub fn ParticleSystemCustomData.value(v:ParticleSystemCustomData) -> i32 { match v { .Custom1 => 0, .Custom2 => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemCustomDataMode { Color, Disabled, Vector }
+pub fn ParticleSystemCustomDataMode.value(v:ParticleSystemCustomDataMode) -> i32 { match v { .Color => 2, .Disabled => 0, .Vector => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemEmitterVelocityMode { Custom, Rigidbody, Transform }
+pub fn ParticleSystemEmitterVelocityMode.value(v:ParticleSystemEmitterVelocityMode) -> i32 { match v { .Custom => 2, .Rigidbody => 1, .Transform => 0 } }
+@derive(Copy,Eq) pub enum ParticleSystemForceFieldShape { Box, Cylinder, Hemisphere, Sphere }
+pub fn ParticleSystemForceFieldShape.value(v:ParticleSystemForceFieldShape) -> i32 { match v { .Box => 3, .Cylinder => 2, .Hemisphere => 1, .Sphere => 0 } }
+@derive(Copy,Eq) pub enum ParticleSystemGameObjectFilter { LayerMask, LayerMaskAndList, List }
+pub fn ParticleSystemGameObjectFilter.value(v:ParticleSystemGameObjectFilter) -> i32 { match v { .LayerMask => 0, .LayerMaskAndList => 2, .List => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemGradientMode { Color, Gradient, RandomColor, TwoColors, TwoGradients }
+pub fn ParticleSystemGradientMode.value(v:ParticleSystemGradientMode) -> i32 { match v { .Color => 0, .Gradient => 1, .RandomColor => 4, .TwoColors => 2, .TwoGradients => 3 } }
+@derive(Copy,Eq) pub enum ParticleSystemGravitySource { Physics2D, Physics3D }
+pub fn ParticleSystemGravitySource.value(v:ParticleSystemGravitySource) -> i32 { match v { .Physics2D => 1, .Physics3D => 0 } }
+@derive(Copy,Eq) pub enum ParticleSystemInheritVelocityMode { Current, Initial }
+pub fn ParticleSystemInheritVelocityMode.value(v:ParticleSystemInheritVelocityMode) -> i32 { match v { .Current => 1, .Initial => 0 } }
+@derive(Copy,Eq) pub enum ParticleSystemMeshDistribution { NonUniformRandom, UniformRandom }
+pub fn ParticleSystemMeshDistribution.value(v:ParticleSystemMeshDistribution) -> i32 { match v { .NonUniformRandom => 1, .UniformRandom => 0 } }
+@derive(Copy,Eq) pub enum ParticleSystemMeshShapeType { Edge, Triangle, Vertex }
+pub fn ParticleSystemMeshShapeType.value(v:ParticleSystemMeshShapeType) -> i32 { match v { .Edge => 1, .Triangle => 2, .Vertex => 0 } }
+@derive(Copy,Eq) pub enum ParticleSystemNoiseQuality { High, Low, Medium }
+pub fn ParticleSystemNoiseQuality.value(v:ParticleSystemNoiseQuality) -> i32 { match v { .High => 2, .Low => 0, .Medium => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemOverlapAction { Callback, Ignore, Kill }
+pub fn ParticleSystemOverlapAction.value(v:ParticleSystemOverlapAction) -> i32 { match v { .Callback => 2, .Ignore => 0, .Kill => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemRenderMode { Billboard, HorizontalBillboard, Mesh, None, Stretch, VerticalBillboard }
+pub fn ParticleSystemRenderMode.value(v:ParticleSystemRenderMode) -> i32 { match v { .Billboard => 0, .HorizontalBillboard => 2, .Mesh => 4, .None => 5, .Stretch => 1, .VerticalBillboard => 3 } }
+@derive(Copy,Eq) pub enum ParticleSystemRenderSpace { Facing, Local, Velocity, View, World }
+pub fn ParticleSystemRenderSpace.value(v:ParticleSystemRenderSpace) -> i32 { match v { .Facing => 3, .Local => 2, .Velocity => 4, .View => 0, .World => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemRingBufferMode { Disabled, LoopUntilReplaced, PauseUntilReplaced }
+pub fn ParticleSystemRingBufferMode.value(v:ParticleSystemRingBufferMode) -> i32 { match v { .Disabled => 0, .LoopUntilReplaced => 2, .PauseUntilReplaced => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemScalingMode { Hierarchy, Local, Shape }
+pub fn ParticleSystemScalingMode.value(v:ParticleSystemScalingMode) -> i32 { match v { .Hierarchy => 0, .Local => 1, .Shape => 2 } }
+@derive(Copy,Eq) pub enum ParticleSystemShapeMultiModeValue { BurstSpread, Loop, PingPong, Random }
+pub fn ParticleSystemShapeMultiModeValue.value(v:ParticleSystemShapeMultiModeValue) -> i32 { match v { .BurstSpread => 3, .Loop => 1, .PingPong => 2, .Random => 0 } }
+@derive(Copy,Eq) pub enum ParticleSystemShapeTextureChannel { Alpha, Blue, Green, Red }
+pub fn ParticleSystemShapeTextureChannel.value(v:ParticleSystemShapeTextureChannel) -> i32 { match v { .Alpha => 3, .Blue => 2, .Green => 1, .Red => 0 } }
+@derive(Copy,Eq) pub enum ParticleSystemShapeType { Box, BoxEdge, BoxShell, Circle, Cone, ConeVolume, Donut, Hemisphere, Mesh, MeshRenderer, Rectangle, SingleSidedEdge, SkinnedMeshRenderer, Sphere, Sprite, SpriteRenderer }
+pub fn ParticleSystemShapeType.value(v:ParticleSystemShapeType) -> i32 { match v { .Box => 5, .BoxEdge => 16, .BoxShell => 15, .Circle => 10, .Cone => 4, .ConeVolume => 8, .Donut => 17, .Hemisphere => 2, .Mesh => 6, .MeshRenderer => 13, .Rectangle => 18, .SingleSidedEdge => 12, .SkinnedMeshRenderer => 14, .Sphere => 0, .Sprite => 19, .SpriteRenderer => 20 } }
+@derive(Copy,Eq) pub enum ParticleSystemSimulationSpace { Custom, Local, World }
+pub fn ParticleSystemSimulationSpace.value(v:ParticleSystemSimulationSpace) -> i32 { match v { .Custom => 2, .Local => 0, .World => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemSortMode { Depth, DepthReverse, Distance, DistanceReverse, None, OldestInFront, YoungestInFront }
+pub fn ParticleSystemSortMode.value(v:ParticleSystemSortMode) -> i32 { match v { .Depth => 4, .DepthReverse => 6, .Distance => 1, .DistanceReverse => 5, .None => 0, .OldestInFront => 2, .YoungestInFront => 3 } }
+@derive(Copy,Eq) pub enum ParticleSystemStopAction { Callback, Destroy, Disable, None }
+pub fn ParticleSystemStopAction.value(v:ParticleSystemStopAction) -> i32 { match v { .Callback => 3, .Destroy => 2, .Disable => 1, .None => 0 } }
+@derive(Copy,Eq) pub enum ParticleSystemStopBehavior { StopEmitting, StopEmittingAndClear }
+pub fn ParticleSystemStopBehavior.value(v:ParticleSystemStopBehavior) -> i32 { match v { .StopEmitting => 1, .StopEmittingAndClear => 0 } }
+@derive(Copy,Eq) pub enum ParticleSystemSubEmitterProperties { InheritColor, InheritDuration, InheritEverything, InheritLifetime, InheritNothing, InheritRotation, InheritSize }
+pub fn ParticleSystemSubEmitterProperties.value(v:ParticleSystemSubEmitterProperties) -> i32 { match v { .InheritColor => 1, .InheritDuration => 16, .InheritEverything => 31, .InheritLifetime => 8, .InheritNothing => 0, .InheritRotation => 4, .InheritSize => 2 } }
+@derive(Copy,Eq) pub enum ParticleSystemSubEmitterType { Birth, Collision, Death, Manual, Trigger }
+pub fn ParticleSystemSubEmitterType.value(v:ParticleSystemSubEmitterType) -> i32 { match v { .Birth => 0, .Collision => 1, .Death => 2, .Manual => 4, .Trigger => 3 } }
+@derive(Copy,Eq) pub enum ParticleSystemTrailMode { PerParticle, Ribbon }
+pub fn ParticleSystemTrailMode.value(v:ParticleSystemTrailMode) -> i32 { match v { .PerParticle => 0, .Ribbon => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemTrailTextureMode { DistributePerSegment, RepeatPerSegment, Static, Stretch, Tile }
+pub fn ParticleSystemTrailTextureMode.value(v:ParticleSystemTrailTextureMode) -> i32 { match v { .DistributePerSegment => 2, .RepeatPerSegment => 3, .Static => 4, .Stretch => 0, .Tile => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemTriggerEventType { Enter, Exit, Inside, Outside }
+pub fn ParticleSystemTriggerEventType.value(v:ParticleSystemTriggerEventType) -> i32 { match v { .Enter => 2, .Exit => 3, .Inside => 0, .Outside => 1 } }
+@derive(Copy,Eq) pub enum ParticleSystemVertexStream { AgePercent, AnimBlend, AnimFrame, Center, Color, ColorPackedAsTwoFloats, Custom1X, Custom1XY, Custom1XYZ, Custom1XYZW, Custom2X, Custom2XY, Custom2XYZ, Custom2XYZW, InvStartLifetime, MeshAxisOfRotation, MeshIndex, NextTrailCenter, NoiseImpulseX, NoiseImpulseXY, NoiseImpulseXYZ, NoiseSumX, NoiseSumXY, NoiseSumXYZ, Normal, ParticleIndex, PercentageAlongTrail, Position, PreviousTrailCenter, Rotation, Rotation3D, RotationSpeed, RotationSpeed3D, SizeX, SizeXY, SizeXYZ, Speed, StableRandomX, StableRandomXY, StableRandomXYZ, StableRandomXYZW, Tangent, TrailWidth, UV, UV2, UV3, UV4, VaryingRandomX, VaryingRandomXY, VaryingRandomXYZ, VaryingRandomXYZW, Velocity, VertexID }
+pub fn ParticleSystemVertexStream.value(v:ParticleSystemVertexStream) -> i32 { match v { .AgePercent => 21, .AnimBlend => 8, .AnimFrame => 9, .Center => 10, .Color => 3, .ColorPackedAsTwoFloats => 47, .Custom1X => 31, .Custom1XY => 32, .Custom1XYZ => 33, .Custom1XYZW => 34, .Custom2X => 35, .Custom2XY => 36, .Custom2XYZ => 37, .Custom2XYZW => 38, .InvStartLifetime => 22, .MeshAxisOfRotation => 48, .MeshIndex => 45, .NextTrailCenter => 49, .NoiseImpulseX => 42, .NoiseImpulseXY => 43, .NoiseImpulseXYZ => 44, .NoiseSumX => 39, .NoiseSumXY => 40, .NoiseSumXYZ => 41, .Normal => 1, .ParticleIndex => 46, .PercentageAlongTrail => 51, .Position => 0, .PreviousTrailCenter => 50, .Rotation => 15, .Rotation3D => 16, .RotationSpeed => 17, .RotationSpeed3D => 18, .SizeX => 12, .SizeXY => 13, .SizeXYZ => 14, .Speed => 20, .StableRandomX => 23, .StableRandomXY => 24, .StableRandomXYZ => 25, .StableRandomXYZW => 26, .Tangent => 2, .TrailWidth => 52, .UV => 4, .UV2 => 5, .UV3 => 6, .UV4 => 7, .VaryingRandomX => 27, .VaryingRandomXY => 28, .VaryingRandomXYZ => 29, .VaryingRandomXYZW => 30, .Velocity => 19, .VertexID => 11 } }
+
+namespace UnityEngine.Rendering
+@derive(Copy,Eq) pub enum UVChannelFlags { UV0, UV1, UV2, UV3 }
+pub fn UVChannelFlags.value(v:UVChannelFlags) -> i32 { match v { .UV0 => 1, .UV1 => 2, .UV2 => 4, .UV3 => 8 } }

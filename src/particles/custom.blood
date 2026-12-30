@@ -1,0 +1,68 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct ParticleSystem_CustomDataModule { priv ps:ParticleSystem }
+@derive(Copy) struct ParticleStream {
+    mode:ParticleSystemCustomDataMode=ParticleSystemCustomDataMode.Disabled
+    count:i32=1
+    components:[ParticleSystem_MinMaxCurve;4]=[ParticleSystem_MinMaxCurve {};4]
+    gradient:ParticleSystem_MinMaxGradient=ParticleSystem_MinMaxGradient {}
+}
+pub fn ParticleSystem.customData(p:ParticleSystem) -> ParticleSystem_CustomDataModule { ParticleSystem_CustomDataModule { ps:p } }
+pub fn ParticleSystem_CustomDataModule.enabled(m:ParticleSystem_CustomDataModule) -> bool { m.ps.data().edit { d => d.customEnabled } }
+pub fn ParticleSystem_CustomDataModule.setEnabled(m:ParticleSystem_CustomDataModule,value:bool) { m.ps.data().edit { d => d.customEnabled=value } }
+pub fn ParticleSystem_CustomDataModule.GetMode(m:ParticleSystem_CustomDataModule,stream:ParticleSystemCustomData) -> ParticleSystemCustomDataMode {
+    m.ps.data().edit { d => d.streams[stream.value().to_u64()].mode }
+}
+pub fn ParticleSystem_CustomDataModule.SetMode(m:ParticleSystem_CustomDataModule,stream:ParticleSystemCustomData,mode:ParticleSystemCustomDataMode) {
+    m.ps.data().edit { d => d.streams[stream.value().to_u64()].mode=mode }
+}
+pub fn ParticleSystem_CustomDataModule.GetVectorComponentCount(m:ParticleSystem_CustomDataModule,stream:ParticleSystemCustomData) -> i32 {
+    m.ps.data().edit { d => d.streams[stream.value().to_u64()].count }
+}
+pub fn ParticleSystem_CustomDataModule.SetVectorComponentCount(m:ParticleSystem_CustomDataModule,stream:ParticleSystemCustomData,count:i32) {
+    assert count>=1 && count<=4
+    m.ps.data().edit { d => d.streams[stream.value().to_u64()].count=count }
+}
+pub fn ParticleSystem_CustomDataModule.GetVector(m:ParticleSystem_CustomDataModule,stream:ParticleSystemCustomData,component:i32) -> ParticleSystem_MinMaxCurve {
+    m.ps.data().edit { d => d.streams[stream.value().to_u64()].components[component.to_u64()] }
+}
+pub fn ParticleSystem_CustomDataModule.SetVector(m:ParticleSystem_CustomDataModule,stream:ParticleSystemCustomData,component:i32,curve:ParticleSystem_MinMaxCurve) {
+    m.ps.data().edit { d => d.streams[stream.value().to_u64()].components[component.to_u64()]=curve }
+}
+pub fn ParticleSystem_CustomDataModule.GetColor(m:ParticleSystem_CustomDataModule,stream:ParticleSystemCustomData) -> ParticleSystem_MinMaxGradient {
+    m.ps.data().edit { d => d.streams[stream.value().to_u64()].gradient }
+}
+pub fn ParticleSystem_CustomDataModule.SetColor(m:ParticleSystem_CustomDataModule,stream:ParticleSystemCustomData,gradient:ParticleSystem_MinMaxGradient) {
+    m.ps.data().edit { d => d.streams[stream.value().to_u64()].gradient=gradient }
+}
+pub fn ParticleSystem.SetCustomParticleData(p:ParticleSystem,customData:[Vector4],streamIndex:ParticleSystemCustomData) {
+    let index=streamIndex.value().to_u64()
+    p.data().edit { d =>
+        let n=std.num.min(d.live.len(),customData.len())
+        d.custom[index].clear()
+        for i:u64 in 0..n { d.custom[index].push(customData[i]) }
+    }
+}
+pub fn ParticleSystem.GetCustomParticleData(p:ParticleSystem,mut customData:Vec<Vector4>,streamIndex:ParticleSystemCustomData) -> i32 {
+    let index=streamIndex.value().to_u64()
+    customData.clear()
+    p.data().edit { d =>
+        let stream=d.streams[index]
+        if !d.customEnabled || stream.mode==ParticleSystemCustomDataMode.Disabled {
+            for v in d.custom[index] { customData.push(v) }
+        } else {
+            for q in d.live {
+                let t=particleAge(q)
+                let r=q.randomSeed.to_f32()/4294967296.0f32
+                let v=Vector4 {}
+                if stream.mode==ParticleSystemCustomDataMode.Color {
+                    v=Color.op_Implicit(stream.gradient.Evaluate(t,r))
+                } else {
+                    for j:i32 in 0..stream.count { v.set_Item(j,stream.components[j.to_u64()].Evaluate(t,r)) }
+                }
+                customData.push(v)
+            }
+        }
+        customData.len().to_i32()
+    }
+}

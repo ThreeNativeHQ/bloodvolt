@@ -1,0 +1,203 @@
+namespace game
+fn rgba(mut at:u64,c:UnityEngine.Color) {
+    put(mut at,c.r)
+    put(mut at,c.g)
+    put(mut at,c.b)
+    put(mut at,c.a)
+}
+fn curves(mut at:u64) {
+    let linear=UnityEngine.AnimationCurve.Linear(0.0,0.0,1.0,1.0)
+    let reverse=UnityEngine.AnimationCurve.Linear(0.0,1.0,1.0,0.0)
+    let grad=UnityEngine.Gradient.new()
+    let red=UnityEngine.Color.red()
+    let blue=UnityEngine.Color.blue()
+    grad.SetKeys([GradientColorKey.new(red,0.0),GradientColorKey.new(blue,1.0)],[GradientAlphaKey.new(1.0,0.0),GradientAlphaKey.new(1.0,1.0)])
+    put(mut at,curve(3.0).Evaluate(0.25))
+    put(mut at,UnityEngine.ParticleSystem_MinMaxCurve.new__Single_Single(1.0,5.0).Evaluate(0.25,0.75))
+    put(mut at,UnityEngine.ParticleSystem_MinMaxCurve.new__Single_AnimationCurve(2.0,linear).Evaluate(0.25))
+    put(mut at,UnityEngine.ParticleSystem_MinMaxCurve.new__Single_AnimationCurve_AnimationCurve(2.0,linear,reverse).Evaluate(0.25,0.75))
+    rgba(mut at,UnityEngine.ParticleSystem_MinMaxGradient.new(red).Evaluate(0.25))
+    rgba(mut at,UnityEngine.ParticleSystem_MinMaxGradient.new__Color_Color(red,blue).Evaluate(0.25,0.75))
+    let random=UnityEngine.ParticleSystem_MinMaxGradient.new__Gradient(grad)
+    rgba(mut at,random.Evaluate(0.25))
+    rgba(mut at,UnityEngine.ParticleSystem_MinMaxGradient.new__Gradient_Gradient(grad,UnityEngine.Gradient.new()).Evaluate(0.25,0.75))
+    random.mode=ParticleSystemGradientMode.RandomColor
+    rgba(mut at,random.Evaluate(0.25,0.75))
+}
+fn collisionCase(mut at:u64) {
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let emission=p.emission
+    emission.enabled=false
+    let shape=p.shape
+    shape.enabled=false
+    let m=p.main
+    m.startSize=0.5f32
+    let plane=GameObject.new("Plane").transform()
+    let collision=p.collision
+    collision.enabled=true
+    collision.type=ParticleSystemCollisionType.Planes
+    collision.AddPlane(plane)
+    collision.radiusScale=1.0
+    collision.bounce=1.0f32
+    collision.dampen=0.0f32
+    collision.lifetimeLoss=0.0f32
+    let e=UnityEngine.ParticleSystem_EmitParams.new()
+    e.setPosition(Vector3.up())
+    e.setVelocity(Vector3.new(0.0f32,-2.0f32,0.0f32))
+    e.setStartSize(0.5)
+    p.Emit(e,1)
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    for i:i32 in 0..60 {
+        p.Simulate(1.0f32/60.0f32,false,false,false)
+        put(mut at,p.GetParticles(mut a).to_f32())
+        put(mut at,a[0].position.y)
+        put(mut at,a[0].velocity.y)
+    }
+}
+fn bursts(mut at:u64) {
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let emission=p.emission
+    emission.rateOverTime=0.0f32
+    let burst=UnityEngine.ParticleSystem_Burst.new__Single_Int16_Int16(0.0,3,3,2,0.5)
+    emission.SetBursts([burst])
+    p.Simulate(0.1,false,true,false)
+    put(mut at,emission.burstCount().to_f32())
+    put(mut at,p.particleCount().to_f32())
+    p.Simulate(0.5,false,false,false)
+    put(mut at,p.particleCount().to_f32())
+    p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+    emission.enabled=false
+    let child=GameObject.new().AddComponent<ParticleSystem>()
+    child.transform.SetParent(p.transform)
+    child.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let ce=child.emission
+    ce.rateOverTime=0.0f32
+    ce.SetBursts([UnityEngine.ParticleSystem_Burst.new(0.0,2)])
+    let sub=p.subEmitters
+    sub.enabled=true
+    sub.AddSubEmitter(child,ParticleSystemSubEmitterType.Manual,ParticleSystemSubEmitterProperties.InheritNothing)
+    p.Play(false)
+    p.Emit(3)
+    p.TriggerSubEmitter(0)
+    p.Simulate(0.01,true,false,false)
+    put(mut at,sub.subEmittersCount().to_f32())
+    put(mut at,sub.GetSubEmitterEmitProbability(0))
+    put(mut at,child.particleCount().to_f32())
+}
+@export("ranges") pub fn ranges() -> u64 {
+    let start=std.web.cells<f32>(33)
+    let at=start
+    let linear=UnityEngine.AnimationCurve.Linear(0.0,0.0,1.0,1.0)
+    let reverse=UnityEngine.AnimationCurve.Linear(0.0,1.0,1.0,0.0)
+    let grad=UnityEngine.Gradient.new()
+    grad.SetKeys([GradientColorKey.new(UnityEngine.Color.red(),0.0),GradientColorKey.new(UnityEngine.Color.blue(),1.0)],[GradientAlphaKey.new(1.0,0.0),GradientAlphaKey.new(1.0,1.0)])
+    let constant=UnityEngine.ParticleSystem_MinMaxCurve.op_Implicit(3.0)
+    let solid=UnityEngine.ParticleSystem_MinMaxGradient.op_Implicit(UnityEngine.Color.green())
+    let ramp=UnityEngine.ParticleSystem_MinMaxGradient.op_Implicit__Gradient(grad)
+    let pair=UnityEngine.ParticleSystem_MinMaxCurve.new__Single_Single(1.0,5.0)
+    let curves=UnityEngine.ParticleSystem_MinMaxCurve.new__Single_AnimationCurve_AnimationCurve(2.0,linear,reverse)
+    let colors=UnityEngine.ParticleSystem_MinMaxGradient.new__Color_Color(UnityEngine.Color.red(),UnityEngine.Color.blue())
+    let gradients=UnityEngine.ParticleSystem_MinMaxGradient.new__Gradient_Gradient(grad,UnityEngine.Gradient.new())
+    put(mut at,constant.constant())
+    put(mut at,pair.constantMin)
+    put(mut at,pair.constantMax)
+    put(mut at,pair.mode.value().to_f32())
+    put(mut at,curves.curveMultiplier)
+    put(mut at,curves.curveMin.Evaluate(0.25))
+    put(mut at,curves.curveMax.Evaluate(0.25))
+    put(mut at,curves.curve().Evaluate(0.25))
+    rgba(mut at,solid.color())
+    rgba(mut at,colors.colorMin)
+    rgba(mut at,colors.colorMax)
+    put(mut at,colors.mode.value().to_f32())
+    rgba(mut at,ramp.gradient().Evaluate(0.25))
+    rgba(mut at,gradients.gradientMin.Evaluate(0.25))
+    rgba(mut at,gradients.gradientMax.Evaluate(0.25))
+    start
+}
+@export("subEvents") pub fn subEvents() -> u64 {
+    let start=std.web.cells<f32>(11)
+    let at=start
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    let em=p.emission
+    em.enabled=false
+    let child=GameObject.new().AddComponent<ParticleSystem>()
+    child.transform.SetParent(p.transform)
+    p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let ce=child.emission
+    ce.rateOverTime=0.0f32
+    ce.SetBursts([UnityEngine.ParticleSystem_Burst.new(0.0,2)])
+    let sub=p.subEmitters
+    sub.enabled=true
+    sub.AddSubEmitter(child,ParticleSystemSubEmitterType.Manual,ParticleSystemSubEmitterProperties.InheritNothing)
+    for eventType in [ParticleSystemSubEmitterType.Birth,ParticleSystemSubEmitterType.Death] {
+        sub.SetSubEmitterType(0,eventType)
+        sub.SetSubEmitterProperties(0,ParticleSystemSubEmitterProperties.InheritSize)
+        sub.SetSubEmitterEmitProbability(0,1.0)
+        p.Play(false)
+        let e=UnityEngine.ParticleSystem_EmitParams.new()
+        e.setStartSize(3.0)
+        e.setStartLifetime(0.1)
+        p.Emit(e,2)
+        p.Simulate(0.05,true,false,false)
+        put(mut at,child.particleCount().to_f32())
+        p.Simulate(0.1,true,false,false)
+        put(mut at,child.particleCount().to_f32())
+        put(mut at,sub.GetSubEmitterType(0).value().to_f32())
+        put(mut at,sub.GetSubEmitterProperties(0).value().to_f32())
+        flag(mut at,sub.GetSubEmitterSystem(0).id==child.id)
+        p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+    }
+    sub.RemoveSubEmitter(0)
+    put(mut at,sub.subEmittersCount().to_f32())
+    start
+}
+
+@export("shapes") pub fn shapes() -> u64 {
+    let start=std.web.cells<f32>(19)
+    let at=start
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let collision=p.collision
+    collision.type=ParticleSystemCollisionType.Planes
+    collision.AddPlane(GameObject.new().transform())
+    let other=GameObject.new().transform()
+    collision.SetPlane(0,other)
+    put(mut at,collision.planeCount().to_f32())
+    flag(mut at,collision.GetPlane(0).id==other.id)
+    collision.RemovePlane(other)
+    put(mut at,collision.planeCount().to_f32())
+    p.randomSeed=42u32
+    let m=p.main
+    m.maxParticles=10000
+    m.startSpeed=1.0f32
+    let s=p.shape
+    s.enabled=true
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    for kind in [ParticleSystemShapeType.Sphere,ParticleSystemShapeType.Hemisphere,ParticleSystemShapeType.Circle,ParticleSystemShapeType.Cone] {
+        p.Clear()
+        s.shapeType=kind
+        s.radius=2.0
+        s.radiusThickness=1.0
+        s.angle=30.0
+        s.position=Vector3.right()
+        p.Emit(10000)
+        let dist=0.0
+        let dist2=0.0
+        let forward=0.0
+        for i:i32 in 0..10000 {
+            assert p.GetParticles(mut a,1,i)==1
+            let v=UnityEngine.Vector3.op_Subtraction(a[0].position,Vector3.right())
+            dist+=v.magnitude().to_f64()
+            dist2+=v.sqrMagnitude().to_f64()
+            forward+=UnityEngine.Mathf.Abs(a[0].velocity.z).to_f64()
+        }
+        put(mut at,p.particleCount().to_f32())
+        put(mut at,(dist/10000.0).to_f32())
+        put(mut at,std.f64.sqrt(dist2/10000.0).to_f32())
+        put(mut at,(forward/10000.0).to_f32())
+    }
+    start
+}

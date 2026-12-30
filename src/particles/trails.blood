@@ -1,0 +1,100 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct ParticleSystem_TrailModule { priv ps:ParticleSystem }
+pub fn ParticleSystem.trails(p:ParticleSystem) -> ParticleSystem_TrailModule { ParticleSystem_TrailModule { ps:p } }
+pub fn ParticleSystem_TrailModule.enabled(m:ParticleSystem_TrailModule) -> bool { m.ps.data().edit { d => d.config.trails } }
+pub fn ParticleSystem_TrailModule.setEnabled(m:ParticleSystem_TrailModule,value:bool) {
+    m.ps.data().edit { d => d.config.trails=value; d.dirty=true; if !value { d.segments.clear() } }
+}
+pub fn ParticleSystem_TrailModule.minVertexDistance(m:ParticleSystem_TrailModule) -> f32 { m.ps.data().edit { d => d.config.minDistance } }
+pub fn ParticleSystem_TrailModule.setMinVertexDistance(m:ParticleSystem_TrailModule,value:f32) { m.ps.data().edit { d => d.config.minDistance=value } }
+pub fn ParticleSystem_TrailModule.lifetime(m:ParticleSystem_TrailModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.trailLife } }
+pub fn ParticleSystem_TrailModule.setLifetime<T:ParticleCurveValue>(m:ParticleSystem_TrailModule,value:T) { m.ps.data().edit { d => d.config.trailLife=value.particleCurve() } }
+pub fn ParticleSystem_TrailModule.widthOverTrail(m:ParticleSystem_TrailModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.trailWidth } }
+pub fn ParticleSystem_TrailModule.setWidthOverTrail<T:ParticleCurveValue>(m:ParticleSystem_TrailModule,value:T) { m.ps.data().edit { d => d.config.trailWidth=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystemRenderer.trailMaterial(r:ParticleSystemRenderer) -> Material { r.system().data().edit { d => d.trailMaterial } }
+pub fn ParticleSystemRenderer.setTrailMaterial(r:ParticleSystemRenderer,value:Material) { r.system().data().edit { d => d.trailMaterial=value; d.dirty=true } }
+
+@derive(Copy) struct ParticleSegment {
+    start:Vector3
+    end:Vector3
+    width:f32
+    life:f32
+    age:f32=0.0
+    color:Color32
+}
+fn particleExpire(mut d:ParticleData,dt:f32) {
+    let dst=0u64
+    for i:u64 in 0..d.segments.len() {
+        let s=d.segments[i]
+        s.age+=dt
+        if s.age<s.life { d.segments[dst]=s; dst+=1 }
+    }
+    d.segments.truncate(dst)
+    d.dirty=true
+}
+fn particleTrace(mut d:ParticleData,mut q:ParticleSystem_Particle,t:f32,r:f32) {
+    if Vector3.Distance(q.anchor,q.position)<d.config.minDistance { return }
+    let life=q.startLifetime*d.config.trailLife.Evaluate(t,r)
+    let width=particleSize(q,d.config)
+    let color=particleColor(q,d.config)
+    d.segments.push(ParticleSegment { start:q.anchor,end:q.position,life,width,color })
+    q.anchor=q.position
+}
+fn particleStrip(d:ParticleData,node:three.Object3D,matrix:Matrix4x4,eye:Quaternion) {
+    let mat=three.Matrix4.new()
+    for j:u64 in 0..d.segments.len() {
+        let s=d.segments[j]
+        let a=matrix.MultiplyPoint3x4(s.start)
+        let b=matrix.MultiplyPoint3x4(s.end)
+        let v=Vector3.op_Subtraction(b,a)
+        let pos=Vector3.Lerp(a,b,0.5)
+        let width=s.width*d.config.trailWidth.Evaluate(s.age/s.life)
+        let local=Quaternion.op_Multiply__Vector3(Quaternion.Inverse(eye),v)
+        let rot=Quaternion.op_Multiply(eye,Quaternion.FromToRotation(Vector3.right(),local))
+        let _=mat.compose(three.Vector3.new(pos.x.to_f64(),pos.y.to_f64(),-pos.z.to_f64()),three.Quaternion.new(-rot.x.to_f64(),-rot.y.to_f64(),rot.z.to_f64(),rot.w.to_f64()),three.Vector3.new(v.magnitude().to_f64(),width.to_f64(),1.0))
+        let index=(d.live.len()+j).to_u32()
+        let _=node.setMatrixAt(index,mat)
+        let col=Color32.op_Implicit__Color32(s.color).linear()
+        let _=node.setColorAt(index,three.Color.new(col.r.to_f64(),col.g.to_f64(),col.b.to_f64()))
+    }
+}
+
+pub struct ParticleSystem_Trails {
+    priv segments:Vec<ParticleSegment> = []
+}
+pub fn ParticleSystem_Trails.new() -> ParticleSystem_Trails { ParticleSystem_Trails {} }
+pub fn ParticleSystem.GetTrails(p:ParticleSystem) -> ParticleSystem_Trails {
+    let result=ParticleSystem_Trails {}
+    p.GetTrails__Trails(mut result)
+    result
+}
+pub fn ParticleSystem.GetTrails__Trails(p:ParticleSystem,mut trailData:ParticleSystem_Trails) {
+    trailData.segments.clear()
+    p.data().edit { d => for s in d.segments { trailData.segments.push(s) } }
+}
+pub fn ParticleSystem.SetParticlesAndTrails(p:ParticleSystem,particles:[ParticleSystem_Particle],trailData:ParticleSystem_Trails,size:i32= -1,offset:i32=0) {
+    p.SetParticles(particles,size,offset)
+    p.data().edit { d =>
+        d.segments.clear()
+        for s in trailData.segments { d.segments.push(s) }
+    }
+}
+@derive(Copy) pub struct ParticleSystem_PlaybackState {
+    priv time:f32
+    priv carry:f32
+    priv rng:u32
+    priv lastPosition:Option<Vector3>
+}
+pub fn ParticleSystem.GetPlaybackState(p:ParticleSystem) -> ParticleSystem_PlaybackState {
+    p.data().edit { d => ParticleSystem_PlaybackState { time:d.time,carry:d.carry,rng:d.rng,lastPosition:d.lastPosition } }
+}
+pub fn ParticleSystem.SetPlaybackState(p:ParticleSystem,playbackState:ParticleSystem_PlaybackState) {
+    p.data().edit { d =>
+        d.time=playbackState.time
+        d.carry=playbackState.carry
+        d.rng=playbackState.rng
+        d.lastPosition=playbackState.lastPosition
+        d.dirty=true
+    }
+}

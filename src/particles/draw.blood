@@ -1,0 +1,89 @@
+namespace UnityEngine
+
+fn ParticleSystemRenderer.system(r:ParticleSystemRenderer) -> ParticleSystem {
+    ParticleSystem { id:Component { id:r.id }.GetComponent(74).id }
+}
+pub fn ParticleSystemRenderer.renderMode(r:ParticleSystemRenderer) -> ParticleSystemRenderMode { r.system().data().edit { d => d.mode } }
+pub fn ParticleSystemRenderer.setRenderMode(r:ParticleSystemRenderer,value:ParticleSystemRenderMode) {
+    r.system().data().edit { d => if d.mode!=value { d.mode=value; d.capacity=0; d.dirty=true } }
+}
+pub fn ParticleSystemRenderer.sharedMaterial(r:ParticleSystemRenderer) -> Material { r.system().data().edit { d => d.material } }
+pub fn ParticleSystemRenderer.setSharedMaterial(r:ParticleSystemRenderer,value:Material) {
+    r.system().data().edit { d => d.material=value; d.dirty=true }
+}
+pub fn ParticleSystemRenderer.mesh(r:ParticleSystemRenderer) -> Mesh {
+    r.system().data().edit { d => if d.mesh is .Some(m) { m } else { Mesh {} } }
+}
+pub fn ParticleSystemRenderer.setMesh(r:ParticleSystemRenderer,value:Mesh) {
+    r.system().data().edit { d => d.mesh=.Some(value); d.capacity=0; d.dirty=true }
+}
+fn particleFrame(dt:f32) {
+    if stateRoot(14)==0 { return }
+    for i:u64 in 0..componentCount(74) {
+        let part=componentAt(74,i)
+        if !part.gameObject().activeInHierarchy() { continue }
+        let notify=ParticleSystem { id:part.id }.data().edit { d =>
+            if d.config.mainEmitterVelocityMode==ParticleSystemEmitterVelocityMode.Transform && dt>0.0f32 {
+                let pos=part.transform().position()
+                if d.lastPosition is .Some(old) { d.config.mainEmitterVelocity=Vector3.op_Multiply(Vector3.op_Subtraction(pos,old),1.0f32/dt) }
+                d.lastPosition=.Some(pos)
+            }
+            if d.playing || (!d.paused && (d.live.len()>0 || d.segments.len()>0)) { particleStep(mut d,dt) }
+            d.notify
+        }
+        if notify { part.gameObject().SendMessage("OnParticleTrigger",0,SendMessageOptions.DontRequireReceiver) }
+    }
+}
+fn particleDraw(scene:three.Object3D,camera:Camera) {
+    if stateRoot(14)==0 { return }
+    let eye=Component { id:camera.id }.transform().rotation()
+    for i:u64 in 0..componentCount(74) {
+        let part=componentAt(74,i)
+        let active=part.gameObject().activeInHierarchy()
+        ParticleSystem { id:part.id }.data().edit { d =>
+            let matrix=Matrix4x4.identity()
+            if d.config.mainSimulationSpace==ParticleSystemSimulationSpace.Local { matrix=part.transform().localToWorldMatrix() }
+            if d.config.mainSimulationSpace==ParticleSystemSimulationSpace.Custom && alive(d.config.mainCustomSimulationSpace.id) { matrix=d.config.mainCustomSimulationSpace.localToWorldMatrix() }
+            let count=d.live.len()+d.segments.len()
+            if !active || count==0 || d.mode==ParticleSystemRenderMode.None {
+                if d.node is .Some(old) { old.setVisible(false) }
+                return
+            }
+            if d.node is .Some(old) { old.setVisible(true) }
+            if !d.dirty && d.lastEye.Equals(eye) && d.lastWorld.Equals(matrix) { return }
+            if d.capacity<count.to_i32() {
+                if d.node is .Some(old) { let _=old.removeFromParent(); old.dispose() }
+                let geo=if d.mode==ParticleSystemRenderMode.Mesh && d.mesh is .Some(m) { m.geometry() } else { three.PlaneGeometry.new() }
+                if d.material.id==0 { d.material=Material.new(Shader.Find("Unlit/Color")) }
+                d.capacity=std.num.max(d.config.mainMaxParticles,count.to_i32()*2)
+                let node=three.InstancedMesh.new(geo,d.material.node(),d.capacity.to_u32())
+                node.setFrustumCulled(false)
+                let _=scene.add(node)
+                d.node=.Some(node)
+            }
+            if d.node is .Some(node) {
+                if node.material()!=d.material.node() { node.setMaterial(d.material.node()) }
+                if node.count()!=count.to_u32() { node.setCount(count.to_u32()) }
+                let basis=particleBasis(d.mode,eye)
+                let mat=three.Matrix4.new()
+                for j:u64 in 0..d.live.len() {
+                    let q=d.live[j]
+                    let pose=particlePose(d,q,basis,matrix)
+                    let pos=pose.position
+                    let rot=pose.rotation
+                    let size=pose.size
+                    let _=mat.compose(three.Vector3.new(pos.x.to_f64(),pos.y.to_f64(),-pos.z.to_f64()),three.Quaternion.new(-rot.x.to_f64(),-rot.y.to_f64(),rot.z.to_f64(),rot.w.to_f64()),three.Vector3.new(size.x.to_f64(),size.y.to_f64(),size.z.to_f64()))
+                    let _=node.setMatrixAt(j.to_u32(),mat)
+                    let col=Color32.op_Implicit__Color32(particleColor(q,d.config)).linear()
+                    let _=node.setColorAt(j.to_u32(),three.Color.new(col.r.to_f64(),col.g.to_f64(),col.b.to_f64()))
+                }
+                if d.segments.len()>0 { particleStrip(d,node,matrix,eye) }
+                node.instanceMatrix().setNeedsUpdate(true)
+                if node.instanceColor() is .Some(colors) { colors.setNeedsUpdate(true) }
+                d.lastWorld=matrix
+                d.lastEye=eye
+                d.dirty=false
+            }
+        }
+    }
+}

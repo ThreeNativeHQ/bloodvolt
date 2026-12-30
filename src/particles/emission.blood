@@ -1,0 +1,69 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct ParticleSystem_Burst {
+    time:f32=0.0
+    count:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve {}
+    cycleCount:i32=1
+    repeatInterval:f32=0.0
+    probability:f32=1.0
+}
+pub fn ParticleSystem_Burst.new(_time:f32,_count:i16) -> ParticleSystem_Burst {
+    ParticleSystem_Burst { time:_time,count:ParticleSystem_MinMaxCurve.new(_count.to_f32()) }
+}
+pub fn ParticleSystem_Burst.new__Single_Int16_Int16(_time:f32,_minCount:i16,_maxCount:i16,_cycleCount:i32=1,_repeatInterval:f32=0.0) -> ParticleSystem_Burst {
+    ParticleSystem_Burst { time:_time,count:ParticleSystem_MinMaxCurve.new__Single_Single(_minCount.to_f32(),_maxCount.to_f32()),cycleCount:_cycleCount,repeatInterval:_repeatInterval }
+}
+pub fn ParticleSystem_Burst.new__Single_MinMaxCurve(_time:f32,_count:ParticleSystem_MinMaxCurve,_cycleCount:i32=1,_repeatInterval:f32=0.0) -> ParticleSystem_Burst {
+    ParticleSystem_Burst { time:_time,count:_count,cycleCount:_cycleCount,repeatInterval:_repeatInterval }
+}
+pub fn ParticleSystem_Burst.minCount(b:ParticleSystem_Burst) -> i16 { b.count.constantMin.to_i16() }
+pub fn ParticleSystem_Burst.maxCount(b:ParticleSystem_Burst) -> i16 { b.count.constantMax.to_i16() }
+pub fn ParticleSystem_Burst.setMinCount(mut b:ParticleSystem_Burst,value:i16) { b.count.constantMin=value.to_f32() }
+pub fn ParticleSystem_Burst.setMaxCount(mut b:ParticleSystem_Burst,value:i16) { b.count.constantMax=value.to_f32() }
+pub fn ParticleSystem_EmissionModule.burstCount(m:ParticleSystem_EmissionModule) -> i32 { m.ps.data().edit { d => d.bursts.len().to_i32() } }
+pub fn ParticleSystem_EmissionModule.setBurstCount(m:ParticleSystem_EmissionModule,value:i32) {
+    m.ps.data().edit { d =>
+        if value<0 { return }
+        while d.bursts.len()<value.to_u64() { d.bursts.push(ParticleSystem_Burst {}) }
+        d.bursts.truncate(value.to_u64())
+    }
+}
+pub fn ParticleSystem_EmissionModule.SetBurst(m:ParticleSystem_EmissionModule,index:i32,burst:ParticleSystem_Burst) {
+    m.ps.data().edit { d => d.bursts[index.to_u64()]=burst }
+}
+pub fn ParticleSystem_EmissionModule.GetBurst(m:ParticleSystem_EmissionModule,index:i32) -> ParticleSystem_Burst {
+    m.ps.data().edit { d => d.bursts[index.to_u64()] }
+}
+pub fn ParticleSystem_EmissionModule.SetBursts(m:ParticleSystem_EmissionModule,bursts:[ParticleSystem_Burst],size:i32= -1) {
+    m.ps.data().edit { d =>
+        d.bursts.clear()
+        for i:u64 in 0..bursts.len() {
+            if size>=0 && i>=size.to_u64() { break }
+            d.bursts.push(bursts[i])
+        }
+    }
+}
+pub fn ParticleSystem_EmissionModule.GetBursts(m:ParticleSystem_EmissionModule,mut bursts:[ParticleSystem_Burst]) -> i32 {
+    m.ps.data().edit { d =>
+        let i=0u64
+        while i<bursts.len() && i<d.bursts.len() { bursts[i]=d.bursts[i]; i+=1 }
+        i.to_i32()
+    }
+}
+fn particleBursts(mut d:ParticleData,start:f32,end:f32,e:ParticleSystem_EmitParams) {
+    for i:u64 in 0..d.bursts.len() {
+        let b=d.bursts[i]
+        let cycle=0i32
+        if b.repeatInterval>0.0f32 && start>b.time { cycle=Mathf.CeilToInt((start-b.time)/b.repeatInterval) }
+        while b.cycleCount==0 || cycle<b.cycleCount {
+            let at=b.time+cycle.to_f32()*b.repeatInterval
+            if at>=end { break }
+            if at>=start && particleRandom(mut d.rng)<b.probability {
+                let count=b.count.Evaluate(at/d.config.mainDuration,particleRandom(mut d.rng)).to_i32()
+                particleBirth(mut d,e,count)
+            }
+            if b.repeatInterval<=0.0f32 { break }
+            cycle+=1
+        }
+    }
+}

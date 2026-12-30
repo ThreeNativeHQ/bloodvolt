@@ -1,0 +1,57 @@
+namespace scenes
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {
+    let c=GameObject.new().AddComponent<Camera>()
+    c.transform.position=Vector3.new(0.0f32,0.0f32,-5.0f32)
+    c.backgroundColor=UnityEngine.Color.black()
+    c.clearFlags=CameraClearFlags.SolidColor
+    c.orthographic=true
+    c.orthographicSize=2.0
+    let g=GameObject.new("Emitter")
+    let p=g.AddComponent<ParticleSystem>()
+    p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let m=p.main
+    m.startLifetime=10.0f32
+    m.startSpeed=0.0f32
+    m.startSize=2.0f32
+    let shape=p.shape
+    shape.enabled=false
+    let em=p.emission
+    em.enabled=false
+    let size=p.sizeOverLifetime
+    size.enabled=true
+    size.size=0.5f32
+    let r=g.GetComponent<ParticleSystemRenderer>()
+    r.renderMode=ParticleSystemRenderMode.Billboard
+    let material=UnityEngine.Material.new(UnityEngine.Shader.Find("Unlit/Color"))
+    material.color=UnityEngine.Color.red()
+    r.sharedMaterial=material
+    if three.time()>=1000.0 {
+        m.startLifetime=3.0f32
+        m.startSize=0.4f32
+        size.enabled=false
+        let trails=p.trails
+        trails.enabled=true
+        trails.lifetime=1.0f32
+        trails.minVertexDistance=0.01
+        trails.widthOverTrail=1.0f32
+        r.trailMaterial=material
+        let e=UnityEngine.ParticleSystem_EmitParams.new()
+        e.setPosition(Vector3.left())
+        e.setVelocity(Vector3.new(2.0,0.0,0.0))
+        p.Emit(e,1)
+        for j:i32 in 0..60 { p.Simulate(1.0f32/60.0f32,false,false,false) }
+        let a=[UnityEngine.ParticleSystem_Particle {}]
+        let snapshot=p.GetTrails()
+        let n=p.GetParticles(mut a)
+        p.Clear(false)
+        p.SetParticlesAndTrails(a,snapshot,n,0)
+        return
+    }
+    for i:i32 in -1..2 {
+        let params=UnityEngine.ParticleSystem_EmitParams.new()
+        params.setPosition(Vector3.new(i.to_f32()*1.5f32,i.to_f32()*0.5f32,0.0f32))
+        p.Emit(params,1)
+    }
+    p.Simulate(0.01f32,false,false,false)
+}

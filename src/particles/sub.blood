@@ -1,0 +1,74 @@
+namespace UnityEngine
+@derive(Copy) struct ParticleSub {
+    system:ParticleSystem
+    kind:ParticleSystemSubEmitterType
+    properties:ParticleSystemSubEmitterProperties
+    probability:f32
+}
+@derive(Copy) pub struct ParticleSystem_SubEmittersModule { priv ps:ParticleSystem }
+pub fn ParticleSystem.subEmitters(p:ParticleSystem) -> ParticleSystem_SubEmittersModule { ParticleSystem_SubEmittersModule { ps:p } }
+pub fn ParticleSystem_SubEmittersModule.enabled(m:ParticleSystem_SubEmittersModule) -> bool { m.ps.data().edit { d => d.config.subEnabled } }
+pub fn ParticleSystem_SubEmittersModule.setEnabled(m:ParticleSystem_SubEmittersModule,value:bool) { m.ps.data().edit { d => d.config.subEnabled=value } }
+pub fn ParticleSystem_SubEmittersModule.subEmittersCount(m:ParticleSystem_SubEmittersModule) -> i32 { m.ps.data().edit { d => d.subs.len().to_i32() } }
+pub fn ParticleSystem_SubEmittersModule.AddSubEmitter(m:ParticleSystem_SubEmittersModule,subEmitter:ParticleSystem,type:ParticleSystemSubEmitterType,properties:ParticleSystemSubEmitterProperties,emitProbability:f32=1.0) {
+    if subEmitter.id==m.ps.id { return }
+    subEmitter.data().edit { d => d.isSub=true }
+    m.ps.data().edit { d => d.subs.push(ParticleSub { system:subEmitter,kind:type,properties,probability:emitProbability }) }
+}
+pub fn ParticleSystem_SubEmittersModule.RemoveSubEmitter(m:ParticleSystem_SubEmittersModule,index:i32) {
+    m.ps.data().edit { d => let _=d.subs.remove(index.to_u64()) ?? return }
+}
+pub fn ParticleSystem_SubEmittersModule.RemoveSubEmitter__ParticleSystem(m:ParticleSystem_SubEmittersModule,subEmitter:ParticleSystem) {
+    m.ps.data().edit { d =>
+        for i:u64 in 0..d.subs.len() {
+            if d.subs[i].system.id==subEmitter.id { let _=d.subs.remove(i) ?? return; break }
+        }
+    }
+}
+fn particleTrigger(mut d:ParticleData,index:u64,q:ParticleSystem_Particle) {
+    if !d.config.subEnabled || index>=d.subs.len() { return }
+    let sub=d.subs[index]
+    if sub.system.id==d.owner || !alive(sub.system.id) || particleRandom(mut d.rng)>=sub.probability { return }
+    let parent=Component { id:d.owner }.transform()
+    let target=Component { id:sub.system.id }.transform()
+    // The transform hierarchy rules out a cycle of birth events.
+    if !target.IsChildOf(parent) { return }
+    let worldPos=if d.config.mainSimulationSpace==ParticleSystemSimulationSpace.Local { parent.TransformPoint(q.position) } else { q.position }
+    let pos=if sub.system.main().simulationSpace()==ParticleSystemSimulationSpace.Local { target.InverseTransformPoint(worldPos) } else { worldPos }
+    let e=ParticleSystem_EmitParams { pos:.Some(pos) }
+    let props=sub.properties
+    let all=props==ParticleSystemSubEmitterProperties.InheritEverything
+    if all || props==ParticleSystemSubEmitterProperties.InheritColor { e.tint=.Some(particleColor(q,d.config)) }
+    if all || props==ParticleSystemSubEmitterProperties.InheritSize { e.size=.Some(particleSize(q,d.config)) }
+    if all || props==ParticleSystemSubEmitterProperties.InheritRotation { e.spin=.Some(q.rotation) }
+    if all || props==ParticleSystemSubEmitterProperties.InheritLifetime { e.lifetime=.Some(q.remainingLifetime) }
+    sub.system.data().edit { child => particleBursts(mut child,0.0,0.000001,e) }
+}
+pub fn ParticleSystem.TriggerSubEmitter(p:ParticleSystem,subEmitterIndex:i32) {
+    p.data().edit { d =>
+        for i:u64 in 0..d.live.len() {
+            let q=d.live[i]
+            particleTrigger(mut d,subEmitterIndex.to_u64(),q)
+        }
+    }
+}
+pub fn ParticleSystem.TriggerSubEmitter__Int32_Particle(p:ParticleSystem,subEmitterIndex:i32,mut particle:ParticleSystem_Particle) {
+    p.data().edit { d => particleTrigger(mut d,subEmitterIndex.to_u64(),particle) }
+}
+pub fn ParticleSystem.TriggerSubEmitter__Int32_List(p:ParticleSystem,subEmitterIndex:i32,particles:[ParticleSystem_Particle]) {
+    p.data().edit { d => for q in particles { particleTrigger(mut d,subEmitterIndex.to_u64(),q) } }
+}
+pub fn ParticleSystem_SubEmittersModule.GetSubEmitterSystem(m:ParticleSystem_SubEmittersModule,index:i32) -> ParticleSystem { m.ps.data().edit { d => d.subs[index.to_u64()].system } }
+pub fn ParticleSystem_SubEmittersModule.SetSubEmitterSystem(m:ParticleSystem_SubEmittersModule,index:i32,subEmitter:ParticleSystem) { m.ps.data().edit { d => d.subs[index.to_u64()].system=subEmitter } }
+pub fn ParticleSystem_SubEmittersModule.GetSubEmitterType(m:ParticleSystem_SubEmittersModule,index:i32) -> ParticleSystemSubEmitterType { m.ps.data().edit { d => d.subs[index.to_u64()].kind } }
+pub fn ParticleSystem_SubEmittersModule.SetSubEmitterType(m:ParticleSystem_SubEmittersModule,index:i32,type:ParticleSystemSubEmitterType) { m.ps.data().edit { d => d.subs[index.to_u64()].kind=type } }
+pub fn ParticleSystem_SubEmittersModule.GetSubEmitterProperties(m:ParticleSystem_SubEmittersModule,index:i32) -> ParticleSystemSubEmitterProperties { m.ps.data().edit { d => d.subs[index.to_u64()].properties } }
+pub fn ParticleSystem_SubEmittersModule.SetSubEmitterProperties(m:ParticleSystem_SubEmittersModule,index:i32,properties:ParticleSystemSubEmitterProperties) { m.ps.data().edit { d => d.subs[index.to_u64()].properties=properties } }
+pub fn ParticleSystem_SubEmittersModule.GetSubEmitterEmitProbability(m:ParticleSystem_SubEmittersModule,index:i32) -> f32 { m.ps.data().edit { d => d.subs[index.to_u64()].probability } }
+pub fn ParticleSystem_SubEmittersModule.SetSubEmitterEmitProbability(m:ParticleSystem_SubEmittersModule,index:i32,emitProbability:f32) { m.ps.data().edit { d => d.subs[index.to_u64()].probability=emitProbability } }
+fn particleEvent(mut d:ParticleData,kind:ParticleSystemSubEmitterType,q:ParticleSystem_Particle) {
+    if !d.config.subEnabled { return }
+    for index:u64 in 0..d.subs.len() {
+        if d.subs[index].kind==kind { particleTrigger(mut d,index,q) }
+    }
+}

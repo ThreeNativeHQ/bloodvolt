@@ -1,0 +1,7 @@
+Package {
+    name: "scenes"
+    src: "."
+    entry: "scenes.root"
+    deps: [Dep { name: "threeblood", caps: [] }, Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+}

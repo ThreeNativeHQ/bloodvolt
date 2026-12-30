@@ -1,0 +1,138 @@
+namespace UnityEngine
+@derive(Copy) pub struct ParticleSystemForceField { id:u64=0 }
+@derive(Copy) pub struct ParticleSystem_ExternalForcesModule { priv ps:ParticleSystem }
+pub fn ParticleSystem.externalForces(p:ParticleSystem) -> ParticleSystem_ExternalForcesModule { ParticleSystem_ExternalForcesModule { ps:p } }
+fn ParticleSystemForceField.data(f:ParticleSystemForceField) -> std.web.Ref<ParticleField> {
+    let base=componentData(Component { id:f.id })
+    if std.web.load<u64>(base)==0 {
+        std.web.store<ParticleField>(base+8,ParticleField {})
+        std.web.store<u64>(base,1)
+    }
+    std.web.Ref.from_id<ParticleField>(base+8)
+}
+pub fn ParticleSystemForceField.FindAll() -> Vec<ParticleSystemForceField> {
+    let result:Vec<ParticleSystemForceField> = []
+    if stateRoot(14)==0 { return result }
+    for i:u64 in 0..componentCount(75) {
+        let part=componentAt(75,i)
+        if (Behaviour { id:part.id }).isActiveAndEnabled() { result.push(ParticleSystemForceField { id:part.id }) }
+    }
+    result
+}
+pub fn ParticleSystem_ExternalForcesModule.multiplier(m:ParticleSystem_ExternalForcesModule) -> f32 { particleMultiplier(m.multiplierCurve()) }
+pub fn ParticleSystem_ExternalForcesModule.setMultiplier(m:ParticleSystem_ExternalForcesModule,value:f32) { m.setMultiplierCurve(particleScaleCurve(m.multiplierCurve(),value)) }
+pub fn ParticleSystem_ExternalForcesModule.influenceCount(m:ParticleSystem_ExternalForcesModule) -> i32 { m.ps.data().edit { d => d.fields.len().to_i32() } }
+pub fn ParticleSystem_ExternalForcesModule.GetInfluence(m:ParticleSystem_ExternalForcesModule,index:i32) -> ParticleSystemForceField { m.ps.data().edit { d => d.fields[index.to_u64()] } }
+pub fn ParticleSystem_ExternalForcesModule.AddInfluence(m:ParticleSystem_ExternalForcesModule,field:ParticleSystemForceField) { m.ps.data().edit { d => d.fields.push(field) } }
+pub fn ParticleSystem_ExternalForcesModule.SetInfluence(m:ParticleSystem_ExternalForcesModule,index:i32,field:ParticleSystemForceField) { m.ps.data().edit { d => d.fields[index.to_u64()]=field } }
+pub fn ParticleSystem_ExternalForcesModule.RemoveAllInfluences(m:ParticleSystem_ExternalForcesModule) { m.ps.data().edit { d => d.fields.clear() } }
+pub fn ParticleSystem_ExternalForcesModule.RemoveInfluence(m:ParticleSystem_ExternalForcesModule,index:i32) {
+    m.ps.data().edit { d => let _=d.fields.remove(index.to_u64()) ?? return }
+}
+pub fn ParticleSystem_ExternalForcesModule.RemoveInfluence__ParticleSystemForceField(m:ParticleSystem_ExternalForcesModule,field:ParticleSystemForceField) {
+    m.ps.data().edit { d =>
+        for i:u64 in 0..d.fields.len() { if d.fields[i].id==field.id { let _=d.fields.remove(i) ?? return; break } }
+    }
+}
+fn particleAffected(d:ParticleData,id:u64) -> bool {
+    if d.config.filter!=ParticleSystemGameObjectFilter.List {
+        let layer=Component { id }.gameObject().layer()
+        if (d.config.mask.value & (1i32<<layer))!=0 { return true }
+    }
+    if d.config.filter!=ParticleSystemGameObjectFilter.LayerMask {
+        for f in d.fields { if f.id==id { return true } }
+    }
+    false
+}
+pub fn ParticleSystem_ExternalForcesModule.IsAffectedBy(m:ParticleSystem_ExternalForcesModule,field:ParticleSystemForceField) -> bool {
+    m.ps.data().edit { d => particleAffected(d,field.id) }
+}
+// Resolve handles once per step, outside the particle loop.
+fn particleFields(mut d:ParticleData) {
+    d.activeFields.clear()
+    let emitter=Component { id:d.owner }.transform()
+    for i:u64 in 0..componentCount(75) {
+        let part=componentAt(75,i)
+        if !(Behaviour { id:part.id }).isActiveAndEnabled() || !particleAffected(d,part.id) { continue }
+        let tr=part.transform()
+        let field=ParticleSystemForceField { id:part.id }.data().edit { data => data }
+        field.center=tr.position()
+        field.orientation=tr.rotation()
+        if d.config.mainSimulationSpace==ParticleSystemSimulationSpace.Local {
+            field.center=emitter.InverseTransformPoint(field.center)
+            field.orientation=Quaternion.op_Multiply(Quaternion.Inverse(emitter.rotation()),field.orientation)
+        }
+        d.activeFields.push(field)
+    }
+}
+fn particleWind(d:ParticleData,mut q:ParticleSystem_Particle,t:f32,r:f32,dt:f32) {
+    let strength=d.config.strength.Evaluate(t,r)*dt
+    for f in d.activeFields {
+        let offset=Vector3.op_Subtraction(f.center,q.position)
+        let local=Quaternion.op_Multiply__Vector3(Quaternion.Inverse(f.orientation),offset)
+        let dist=offset.magnitude()
+        if f.shape==ParticleSystemForceFieldShape.Box { dist=Mathf.Max(Mathf.Abs(local.x),Mathf.Max(Mathf.Abs(local.y),Mathf.Abs(local.z))) }
+        if f.shape==ParticleSystemForceFieldShape.Hemisphere && local.z>0.0f32 { continue }
+        if f.shape==ParticleSystemForceFieldShape.Cylinder {
+            if Mathf.Abs(local.z)>f.length*0.5f32 { continue }
+            dist=Mathf.Sqrt(local.x*local.x+local.y*local.y)
+        }
+        if dist>f.endRange || dist<f.startRange { continue }
+        let x=Mathf.InverseLerp(f.startRange,f.endRange,dist)
+        let dir=Vector3.new(f.directionX.Evaluate(x,r),f.directionY.Evaluate(x,r),f.directionZ.Evaluate(x,r))
+        let force=Quaternion.op_Multiply__Vector3(f.orientation,dir)
+        force=Vector3.op_Addition(force,Vector3.op_Multiply(offset.normalized(),f.gravity.Evaluate(x,r)*(dist-f.gravityFocus)))
+        let drag=f.drag.Evaluate(x,r)
+        if f.multiplyDragByParticleSize { drag*=particleSize(q,d.config) }
+        if f.multiplyDragByParticleVelocity { drag*=q.velocity.magnitude() }
+        q.velocity=Vector3.op_Addition(Vector3.op_Multiply(q.velocity,Mathf.Max(0.0,1.0f32-drag*strength)),Vector3.op_Multiply(force,strength))
+    }
+}
+@derive(Copy) struct ParticleField {
+    center:Vector3=Vector3 {}
+    orientation:Quaternion=Quaternion.identity()
+    shape:ParticleSystemForceFieldShape=ParticleSystemForceFieldShape.Sphere
+    length:f32=1.0
+    startRange:f32=0.0
+    endRange:f32=1.0
+    multiplyDragByParticleSize:bool=false
+    multiplyDragByParticleVelocity:bool=false
+    gravityFocus:f32=0.0
+    directionX:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    directionY:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    directionZ:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    gravity:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    drag:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+}
+pub fn ParticleSystemForceField.shape(m:ParticleSystemForceField) -> ParticleSystemForceFieldShape { m.data().edit { d => d.shape } }
+pub fn ParticleSystemForceField.setShape(m:ParticleSystemForceField,value:ParticleSystemForceFieldShape) { m.data().edit { d => d.shape=value } }
+pub fn ParticleSystemForceField.length(m:ParticleSystemForceField) -> f32 { m.data().edit { d => d.length } }
+pub fn ParticleSystemForceField.setLength(m:ParticleSystemForceField,value:f32) { m.data().edit { d => d.length=value } }
+pub fn ParticleSystemForceField.startRange(m:ParticleSystemForceField) -> f32 { m.data().edit { d => d.startRange } }
+pub fn ParticleSystemForceField.setStartRange(m:ParticleSystemForceField,value:f32) { m.data().edit { d => d.startRange=value } }
+pub fn ParticleSystemForceField.endRange(m:ParticleSystemForceField) -> f32 { m.data().edit { d => d.endRange } }
+pub fn ParticleSystemForceField.setEndRange(m:ParticleSystemForceField,value:f32) { m.data().edit { d => d.endRange=value } }
+pub fn ParticleSystemForceField.multiplyDragByParticleSize(m:ParticleSystemForceField) -> bool { m.data().edit { d => d.multiplyDragByParticleSize } }
+pub fn ParticleSystemForceField.setMultiplyDragByParticleSize(m:ParticleSystemForceField,value:bool) { m.data().edit { d => d.multiplyDragByParticleSize=value } }
+pub fn ParticleSystemForceField.multiplyDragByParticleVelocity(m:ParticleSystemForceField) -> bool { m.data().edit { d => d.multiplyDragByParticleVelocity } }
+pub fn ParticleSystemForceField.setMultiplyDragByParticleVelocity(m:ParticleSystemForceField,value:bool) { m.data().edit { d => d.multiplyDragByParticleVelocity=value } }
+pub fn ParticleSystemForceField.gravityFocus(m:ParticleSystemForceField) -> f32 { m.data().edit { d => d.gravityFocus } }
+pub fn ParticleSystemForceField.setGravityFocus(m:ParticleSystemForceField,value:f32) { m.data().edit { d => d.gravityFocus=value } }
+pub fn ParticleSystemForceField.directionX(m:ParticleSystemForceField) -> ParticleSystem_MinMaxCurve { m.data().edit { d => d.directionX } }
+pub fn ParticleSystemForceField.setDirectionX<T:ParticleCurveValue>(m:ParticleSystemForceField,value:T) { m.data().edit { d => d.directionX=value.particleCurve() } }
+pub fn ParticleSystemForceField.directionY(m:ParticleSystemForceField) -> ParticleSystem_MinMaxCurve { m.data().edit { d => d.directionY } }
+pub fn ParticleSystemForceField.setDirectionY<T:ParticleCurveValue>(m:ParticleSystemForceField,value:T) { m.data().edit { d => d.directionY=value.particleCurve() } }
+pub fn ParticleSystemForceField.directionZ(m:ParticleSystemForceField) -> ParticleSystem_MinMaxCurve { m.data().edit { d => d.directionZ } }
+pub fn ParticleSystemForceField.setDirectionZ<T:ParticleCurveValue>(m:ParticleSystemForceField,value:T) { m.data().edit { d => d.directionZ=value.particleCurve() } }
+pub fn ParticleSystemForceField.gravity(m:ParticleSystemForceField) -> ParticleSystem_MinMaxCurve { m.data().edit { d => d.gravity } }
+pub fn ParticleSystemForceField.setGravity<T:ParticleCurveValue>(m:ParticleSystemForceField,value:T) { m.data().edit { d => d.gravity=value.particleCurve() } }
+pub fn ParticleSystemForceField.drag(m:ParticleSystemForceField) -> ParticleSystem_MinMaxCurve { m.data().edit { d => d.drag } }
+pub fn ParticleSystemForceField.setDrag<T:ParticleCurveValue>(m:ParticleSystemForceField,value:T) { m.data().edit { d => d.drag=value.particleCurve() } }
+pub fn ParticleSystem_ExternalForcesModule.enabled(m:ParticleSystem_ExternalForcesModule) -> bool { m.ps.data().edit { d => d.config.externalEnabled } }
+pub fn ParticleSystem_ExternalForcesModule.setEnabled(m:ParticleSystem_ExternalForcesModule,value:bool) { m.ps.data().edit { d => d.config.externalEnabled=value } }
+pub fn ParticleSystem_ExternalForcesModule.influenceFilter(m:ParticleSystem_ExternalForcesModule) -> ParticleSystemGameObjectFilter { m.ps.data().edit { d => d.config.filter } }
+pub fn ParticleSystem_ExternalForcesModule.setInfluenceFilter(m:ParticleSystem_ExternalForcesModule,value:ParticleSystemGameObjectFilter) { m.ps.data().edit { d => d.config.filter=value } }
+pub fn ParticleSystem_ExternalForcesModule.influenceMask(m:ParticleSystem_ExternalForcesModule) -> LayerMask { m.ps.data().edit { d => d.config.mask } }
+pub fn ParticleSystem_ExternalForcesModule.setInfluenceMask(m:ParticleSystem_ExternalForcesModule,value:LayerMask) { m.ps.data().edit { d => d.config.mask=value } }
+pub fn ParticleSystem_ExternalForcesModule.multiplierCurve(m:ParticleSystem_ExternalForcesModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.strength } }
+pub fn ParticleSystem_ExternalForcesModule.setMultiplierCurve<T:ParticleCurveValue>(m:ParticleSystem_ExternalForcesModule,value:T) { m.ps.data().edit { d => d.config.strength=value.particleCurve() } }

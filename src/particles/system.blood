@@ -1,0 +1,416 @@
+namespace UnityEngine
+@derive(Copy) pub struct ParticleSystem { id:u64=0 }
+@derive(Copy) pub struct ParticleSystemRenderer { id:u64=0 }
+@derive(Copy) pub struct ParticleSystem_Particle {
+    inside:bool=false
+    dimensions:Option<Vector2> = .None
+    tilt:Vector2=Vector2 {}
+    spinXY:Vector2=Vector2 {}
+    anchor:Vector3=Vector3 {}
+    position:Vector3=Vector3 {}
+    velocity:Vector3=Vector3 {}
+    animatedVelocity:Vector3=Vector3 {}
+    startLifetime:f32=0.0
+    remainingLifetime:f32=0.0
+    startSize:f32=0.0
+    startColor:Color32=Color32 {}
+    rotation:f32=0.0
+    angularVelocity:f32=0.0
+    randomSeed:u32=0
+}
+@derive(Copy) pub struct ParticleSystem_EmitParams {
+    applyShapeToPosition:bool=false
+    priv dimensions:Option<Vector2> = .None
+    priv tilt:Option<Vector2> = .None
+    priv spinXY:Option<Vector2> = .None
+    priv pos:Option<Vector3> = .None
+    priv vel:Option<Vector3> = .None
+    priv size:Option<f32> = .None
+    priv lifetime:Option<f32> = .None
+    priv spin:Option<f32> = .None
+    priv omega:Option<f32> = .None
+    priv seed:Option<u32> = .None
+    priv tint:Option<Color32> = .None
+}
+pub fn ParticleSystem_EmitParams.new() -> ParticleSystem_EmitParams { ParticleSystem_EmitParams {} }
+pub fn ParticleSystem_EmitParams.setPosition(mut e:ParticleSystem_EmitParams,value:Vector3) { e.pos=.Some(value) }
+pub fn ParticleSystem_EmitParams.setVelocity(mut e:ParticleSystem_EmitParams,value:Vector3) { e.vel=.Some(value) }
+pub fn ParticleSystem_EmitParams.setStartSize(mut e:ParticleSystem_EmitParams,value:f32) { e.size=.Some(value); e.dimensions=.None }
+pub fn ParticleSystem_EmitParams.setStartLifetime(mut e:ParticleSystem_EmitParams,value:f32) { e.lifetime=.Some(value) }
+pub fn ParticleSystem_EmitParams.setStartColor(mut e:ParticleSystem_EmitParams,value:Color32) { e.tint=.Some(value) }
+pub fn ParticleSystem_EmitParams.ResetPosition(mut e:ParticleSystem_EmitParams) { e.pos=.None }
+pub fn ParticleSystem_EmitParams.ResetVelocity(mut e:ParticleSystem_EmitParams) { e.vel=.None }
+pub fn ParticleSystem_EmitParams.ResetStartSize(mut e:ParticleSystem_EmitParams) { e.size=.None; e.dimensions=.None }
+pub fn ParticleSystem_EmitParams.ResetStartLifetime(mut e:ParticleSystem_EmitParams) { e.lifetime=.None }
+pub fn ParticleSystem_EmitParams.ResetStartColor(mut e:ParticleSystem_EmitParams) { e.tint=.None }
+
+struct ParticleData {
+    colliders:Vec<Component> = []
+    events:[Vec<u64>;4]=[[],[],[],[]]
+    notify:bool=false
+    fields:Vec<ParticleSystemForceField> = []
+    activeFields:Vec<ParticleField> = []
+    streams:[ParticleStream;2]=[ParticleStream {};2]
+    custom:[Vec<Vector4>;2]=[[],[]]
+    customEnabled:bool=false
+    segments:Vec<ParticleSegment> = []
+    trailMaterial:Material=Material {}
+    config:ParticleConfig=ParticleConfig {}
+    subs:Vec<ParticleSub> = []
+    bursts:Vec<ParticleSystem_Burst> = []
+    planes:Vec<Transform> = []
+    owner:u64=0
+    live:Vec<ParticleSystem_Particle> = []
+    seed:u32=1
+    rng:u32=1
+    time:f32=0.0
+    carry:f32=0.0
+    lastPosition:Option<Vector3> = .None
+    isSub:bool=false
+    playing:bool=true
+    draining:bool=false
+    paused:bool=false
+    dirty:bool=true
+    node:Option<three.Object3D> = .None
+    capacity:i32=0
+    pivot:Vector3=Vector3 {}
+    lengthScale:f32=2.0
+    velocityScale:f32=0.0
+    mode:ParticleSystemRenderMode=ParticleSystemRenderMode.Billboard
+    material:Material=Material {}
+    mesh:Option<Mesh> = .None
+    lastEye:Quaternion=Quaternion {}
+    lastWorld:Matrix4x4=Matrix4x4 {}
+}
+fn particleColumns() {
+    if stateRoot(14)!=0 { return }
+    registerComponent(74,8+(std.mem.size_of<ParticleData>()+7)/8*8,.Some(particleDrop),.Some(particleCopy))
+    registerComponent(75,8+(std.mem.size_of<ParticleField>()+7)/8*8)
+    registerComponent(76,(std.mem.size_of<RenderBinding>()+7)/8*8)
+    setStateRoot(14,1)
+}
+fn particleDrop(base:u64) {
+    if std.web.load<u64>(base)!=0 {
+        let d=std.web.load<ParticleData>(base+8)
+        if d.node is .Some(mesh) { let _=mesh.removeFromParent(); mesh.dispose() }
+    }
+}
+fn particleCopy(src:u64,dst:u64) {
+    if std.web.load<u64>(src)==0 { return }
+    std.web.Ref.from_id<ParticleData>(src+8).edit { d =>
+        std.web.store<ParticleData>(dst+8,ParticleData { colliders:d.colliders.clone(),fields:d.fields.clone(),subs:d.subs.clone(),bursts:d.bursts.clone(),planes:d.planes.clone(),config:d.config,seed:d.seed,rng:d.seed })
+    }
+    std.web.store<u64>(dst,1)
+}
+fn ParticleSystem.data(p:ParticleSystem) -> std.web.Ref<ParticleData> {
+    let base=componentData(Component { id:p.id })
+    if std.web.load<u64>(base)==0 {
+        std.web.store<ParticleData>(base+8,ParticleData {})
+        std.web.store<u64>(base,1)
+    }
+    let row=std.web.Ref.from_id<ParticleData>(base+8)
+    row.edit { d => d.owner=p.id }
+    row
+}
+pub fn ParticleSystem.particleCount(p:ParticleSystem) -> i32 { p.data().edit { d => d.live.len().to_i32() } }
+pub fn ParticleSystem.isPlaying(p:ParticleSystem) -> bool { p.data().edit { d => d.playing || (d.draining && !d.paused && d.live.len()>0) } }
+pub fn ParticleSystem.isPaused(p:ParticleSystem) -> bool { p.data().edit { d => d.paused } }
+pub fn ParticleSystem.isStopped(p:ParticleSystem) -> bool { !p.isPlaying() && !p.isPaused() }
+pub fn ParticleSystem.isEmitting(p:ParticleSystem) -> bool { p.data().edit { d => d.playing && d.config.emissionEnabled } }
+fn ParticleSystem.children(p:ParticleSystem) -> Vec<Component> {
+    let parent=Component { id:p.id }
+    if parent.transform().childCount()==0 { return [] }
+    parent.GetComponentsInChildren(74)
+}
+pub fn ParticleSystem.IsAlive(p:ParticleSystem,withChildren:bool=true) -> bool {
+    if withChildren { for part in p.children() { if part.id!=p.id { if (ParticleSystem { id:part.id }).IsAlive(false) { return true } } } }
+    p.isPlaying() || p.particleCount()>0 }
+pub fn ParticleSystem.time(p:ParticleSystem) -> f32 { p.data().edit { d => d.time } }
+pub fn ParticleSystem.setTime(p:ParticleSystem,value:f32) { p.data().edit { d => d.time=value } }
+pub fn ParticleSystem.randomSeed(p:ParticleSystem) -> u32 { p.data().edit { d => d.seed } }
+pub fn ParticleSystem.setRandomSeed(p:ParticleSystem,value:u32) { p.data().edit { d => d.seed=value; d.rng=value } }
+pub fn ParticleSystem.Play(p:ParticleSystem,withChildren:bool=true) {
+    if withChildren { for part in p.children() { if part.id!=p.id { ParticleSystem { id:part.id }.Play(false) } } }
+    p.data().edit { d => d.playing=true; d.draining=false; d.paused=false } }
+pub fn ParticleSystem.Pause(p:ParticleSystem,withChildren:bool=true) {
+    if withChildren { for part in p.children() { if part.id!=p.id { ParticleSystem { id:part.id }.Pause(false) } } }
+    p.data().edit { d => d.playing=false; d.paused=true } }
+pub fn ParticleSystem.Clear(p:ParticleSystem,withChildren:bool=true) {
+    if withChildren { for part in p.children() { if part.id!=p.id { ParticleSystem { id:part.id }.Clear(false) } } }
+    p.data().edit { d => d.draining=false; d.live.clear(); d.segments.clear(); d.custom[0].clear(); d.custom[1].clear(); d.dirty=true } }
+pub fn ParticleSystem.Stop(p:ParticleSystem,withChildren:bool=true,stopBehavior:ParticleSystemStopBehavior=ParticleSystemStopBehavior.StopEmitting) {
+    if withChildren { for part in p.children() { if part.id!=p.id { ParticleSystem { id:part.id }.Stop(false,stopBehavior) } } }
+    p.data().edit { d => d.draining=stopBehavior==ParticleSystemStopBehavior.StopEmitting && d.live.len()>0; d.playing=false; d.paused=false; d.time=0.0; d.carry=0.0 }
+    if stopBehavior==ParticleSystemStopBehavior.StopEmittingAndClear { p.Clear(false) }
+}
+pub fn ParticleSystem.GetParticles(p:ParticleSystem,mut particles:[ParticleSystem_Particle],size:i32=-1,offset:i32=0) -> i32 {
+    p.data().edit { d =>
+        let n=0i32
+        if offset>=0 {
+            while n.to_u64()<particles.len() && (size<0 || n<size) && (offset+n).to_u64()<d.live.len() {
+                particles[n.to_u64()]=d.live[(offset+n).to_u64()]
+                n+=1
+            }
+        }
+        n
+    }
+}
+pub fn ParticleSystem.SetParticles(p:ParticleSystem,particles:[ParticleSystem_Particle],size:i32=-1,offset:i32=0) {
+    p.data().edit { d =>
+        if offset<0 { return }
+        if offset==0 { d.live.clear() }
+        for i:u64 in 0..particles.len() {
+            let j=offset.to_u64()+i
+            if (size>=0 && i>=size.to_u64()) || j>d.live.len() || j.to_i32()>=d.config.mainMaxParticles { break }
+            if j==d.live.len() { d.live.push(particles[i]) } else { d.live[j]=particles[i] }
+        }
+        d.dirty=true
+    }
+}
+
+@overflow(wrap) fn particleRandom(mut state:u32) -> f32 {
+    state=state*1664525u32+1013904223u32
+    (state>>8).to_f32()/16777216.0f32
+}
+fn particleBirth(mut d:ParticleData,e:ParticleSystem_EmitParams,count:i32) {
+    let c=d.config
+    let t=d.time/c.mainDuration
+    let emitter=Component { id:d.owner }.transform()
+    for i:i32 in 0..count {
+        if d.live.len().to_i32()>=c.mainMaxParticles { break }
+        let q=ParticleSystem_Particle {}
+        let dir=Vector3.forward()
+        if c.shapeEnabled {
+            let a=particleRandom(mut d.rng)
+            let b=particleRandom(mut d.rng)
+            let z=particleRandom(mut d.rng)
+            if c.shapeShapeType==ParticleSystemShapeType.Box {
+                q.position=Vector3.new(a-0.5f32,b-0.5f32,z-0.5f32)
+            } else {
+                let phi=a*6.2831853f32
+                let x=Mathf.Cos(phi)
+                let y=Mathf.Sin(phi)
+                // Interpolate area for discs and volume for spherical shells.
+                let inner=1.0f32-c.shapeRadiusThickness
+                let r=Mathf.Sqrt(Mathf.Lerp(inner*inner,1.0,b))
+                if c.shapeShapeType==ParticleSystemShapeType.Sphere || c.shapeShapeType==ParticleSystemShapeType.Hemisphere {
+                    let h=if c.shapeShapeType==ParticleSystemShapeType.Sphere { 2.0f32*z-1.0f32 } else { z }
+                    let w=Mathf.Sqrt(1.0f32-h*h)
+                    dir=Vector3.new(w*x,w*y,h)
+                    let radius=Mathf.Pow(Mathf.Lerp(inner*inner*inner,1.0,b),1.0f32/3.0f32)
+                    q.position=Vector3.op_Multiply(dir,c.shapeRadius*radius)
+                } else {
+                    let angle=if c.shapeShapeType==ParticleSystemShapeType.Circle { 1.5707963f32 } else { r*c.shapeAngle*0.017453293f32 }
+                    dir=Vector3.new(x*Mathf.Sin(angle),y*Mathf.Sin(angle),Mathf.Cos(angle))
+                    q.position=Vector3.new(x*r*c.shapeRadius,y*r*c.shapeRadius,0.0)
+                }
+            }
+            q.position=Vector3.op_Addition(c.shapePosition,Vector3.Scale(q.position,c.shapeScale))
+        }
+        q.velocity=Vector3.op_Multiply(dir,c.mainStartSpeed.Evaluate(t,particleRandom(mut d.rng)))
+        q.startLifetime=c.mainStartLifetime.Evaluate(t,particleRandom(mut d.rng))
+        q.startSize=c.mainStartSize.Evaluate(t,particleRandom(mut d.rng))
+        q.startColor=Color32.op_Implicit(c.mainStartColor.Evaluate(t,particleRandom(mut d.rng)))
+        q.rotation=c.mainStartRotation.Evaluate(t,particleRandom(mut d.rng))*57.29578f32
+        if c.mainStartSize3D {
+            q.dimensions=.Some(Vector2.new(c.mainStartSizeY.Evaluate(t,particleRandom(mut d.rng)),c.mainStartSizeZ.Evaluate(t,particleRandom(mut d.rng))))
+        }
+        if c.mainStartRotation3D {
+            q.tilt=Vector2.new(c.mainStartRotationX.Evaluate(t,particleRandom(mut d.rng))*57.29578f32,c.mainStartRotationY.Evaluate(t,particleRandom(mut d.rng))*57.29578f32)
+        }
+        q.randomSeed=d.rng
+        if c.mainSimulationSpace!=ParticleSystemSimulationSpace.Local {
+            q.position=emitter.TransformPoint(q.position)
+            q.velocity=emitter.TransformDirection(q.velocity)
+            let space=c.mainCustomSimulationSpace
+            if c.mainSimulationSpace==ParticleSystemSimulationSpace.Custom && alive(space.id) {
+                q.position=space.InverseTransformPoint(q.position)
+                q.velocity=space.InverseTransformDirection(q.velocity)
+            }
+        }
+        if c.lifetimeByEmitterSpeedEnabled {
+            let range=c.lifetimeByEmitterSpeedRange
+            let fraction=Mathf.InverseLerp(range.x,range.y,c.mainEmitterVelocity.magnitude())
+            q.startLifetime*=c.lifetimeByEmitterSpeedCurve.Evaluate(fraction,particleRandom(mut d.rng))
+        }
+        if c.inheritVelocityEnabled && c.inheritVelocityMode==ParticleSystemInheritVelocityMode.Initial {
+            q.velocity=Vector3.op_Addition(q.velocity,Vector3.op_Multiply(c.mainEmitterVelocity,c.inheritVelocityCurve.Evaluate(0.0)))
+        }
+        if e.pos is .Some(pos) { q.position=if e.applyShapeToPosition { Vector3.op_Addition(pos,q.position) } else { pos } }
+        if e.vel is .Some(vel) { q.velocity=vel }
+        if e.lifetime is .Some(life) { q.startLifetime=life }
+        if e.size is .Some(size) { q.startSize=size; q.dimensions=e.dimensions }
+        if e.tint is .Some(tint) { q.startColor=tint }
+        if e.spin is .Some(value) { q.rotation=value; q.tilt=if e.tilt is .Some(pair) { pair } else { Vector2 {} } }
+        if e.omega is .Some(value) { q.angularVelocity=value; q.spinXY=if e.spinXY is .Some(pair) { pair } else { Vector2 {} } }
+        if e.seed is .Some(value) { q.randomSeed=value }
+        q.anchor=q.position
+        q.remainingLifetime=q.startLifetime
+        d.live.push(q)
+        if c.subEnabled { particleEvent(mut d,ParticleSystemSubEmitterType.Birth,q) }
+        d.dirty=true
+    }
+}
+pub fn ParticleSystem.Emit(p:ParticleSystem,count:i32) { p.Emit__EmitParams_Int32(ParticleSystem_EmitParams {},count) }
+pub fn ParticleSystem.Emit__EmitParams_Int32(p:ParticleSystem,emitParams:ParticleSystem_EmitParams,count:i32) {
+    p.data().edit { d => particleBirth(mut d,emitParams,count) }
+}
+fn particleAge(q:ParticleSystem_Particle) -> f32 { 1.0f32-q.remainingLifetime/q.startLifetime }
+fn particleSpeed(q:ParticleSystem_Particle,range:Vector2) -> f32 {
+    Mathf.InverseLerp(range.x,range.y,q.totalVelocity().magnitude())
+}
+fn particleSize(q:ParticleSystem_Particle,c:ParticleConfig) -> f32 { particleSize3D(q,c).x }
+fn particleColor(q:ParticleSystem_Particle,c:ParticleConfig) -> Color32 {
+    if !c.colorOverLifetimeEnabled && !c.colorBySpeedEnabled { return q.startColor }
+    let r=q.randomSeed.to_f32()/4294967296.0f32
+    let col=Color32.op_Implicit__Color32(q.startColor)
+    if c.colorOverLifetimeEnabled { col=Color.op_Multiply(col,c.colorOverLifetimeColor.Evaluate(particleAge(q),r)) }
+    if c.colorBySpeedEnabled { col=Color.op_Multiply(col,c.colorBySpeedColor.Evaluate(particleSpeed(q,c.colorBySpeedRange),r)) }
+    Color32.op_Implicit(col)
+}
+pub fn ParticleSystem_Particle.GetCurrentSize(q:ParticleSystem_Particle,system:ParticleSystem) -> f32 { system.data().edit { d => particleSize(q,d.config) } }
+pub fn ParticleSystem_Particle.GetCurrentColor(q:ParticleSystem_Particle,system:ParticleSystem) -> Color32 { system.data().edit { d => particleColor(q,d.config) } }
+pub fn ParticleSystem_Particle.totalVelocity(q:ParticleSystem_Particle) -> Vector3 { Vector3.op_Addition(q.velocity,q.animatedVelocity) }
+fn particleStep(mut d:ParticleData,delta:f32) {
+    let c=d.config
+    let dt=delta*c.mainSimulationSpeed
+    if !d.isSub && (d.playing || d.paused) && c.emissionEnabled && (c.mainLoop || d.time<c.mainDuration) {
+        let start=d.time
+        particleBursts(mut d,start,start+dt,ParticleSystem_EmitParams {})
+        d.carry+=dt*c.emissionRateOverTime.Evaluate(d.time/c.mainDuration)
+        // Unity defers a birth exactly on the right endpoint.
+        let n=Mathf.CeilToInt(d.carry)-1
+        if n>0 { d.carry-=n.to_f32(); particleBirth(mut d,ParticleSystem_EmitParams {},n) }
+    }
+    d.time+=dt
+    if c.mainLoop && c.mainDuration>0.0f32 && d.time>=c.mainDuration { d.time-=c.mainDuration }
+    if d.segments.len()>0 { particleExpire(mut d,dt) }
+    if d.notify { for k:u64 in 0..4 { d.events[k].clear() }; d.notify=false }
+    if d.live.len()==0 { return }
+    d.dirty=true
+    let basis=Quaternion.identity()
+    if (c.forceOverLifetimeEnabled && c.forceSpace!=c.mainSimulationSpace) || (c.velocityOverLifetimeEnabled && c.velocitySpace!=c.mainSimulationSpace) {
+        basis=Component { id:d.owner }.transform().rotation()
+        if c.mainSimulationSpace==ParticleSystemSimulationSpace.Local { basis=Quaternion.Inverse(basis) }
+    }
+    if c.externalEnabled { particleFields(mut d) }
+    let dst=0u64
+    for i:u64 in 0..d.live.len() {
+        let q=d.live[i]
+        q.remainingLifetime-=dt
+        if q.remainingLifetime<=0.0f32 {
+            if c.subEnabled { particleEvent(mut d,ParticleSystemSubEmitterType.Death,q) }
+            continue
+        }
+        let t=particleAge(q)
+        let r=q.randomSeed.to_f32()/4294967296.0f32
+        q.velocity.y-=9.81f32*c.mainGravityModifier.Evaluate(t,r)*dt
+        if c.forceOverLifetimeEnabled {
+            let random=if c.forceRandomized { particleRandom(mut d.rng) } else { r }
+            let f=Vector3.new(c.forceOverLifetimeX.Evaluate(t,random),c.forceOverLifetimeY.Evaluate(t,random),c.forceOverLifetimeZ.Evaluate(t,random))
+            if c.forceSpace!=c.mainSimulationSpace { f=Quaternion.op_Multiply__Vector3(basis,f) }
+            q.velocity=Vector3.op_Addition(q.velocity,Vector3.op_Multiply(f,dt))
+        }
+        if c.externalEnabled { particleWind(d,mut q,t,r,dt) }
+        if c.limitVelocityOverLifetimeEnabled {
+            let speed=q.velocity.magnitude()
+            let limit=c.limitVelocityOverLifetimeLimit.Evaluate(t,r)
+            if speed>limit && speed>0.0f32 { q.velocity=Vector3.op_Multiply(q.velocity,Mathf.Lerp(1.0,limit/speed,c.limitVelocityOverLifetimeDampen)) }
+        }
+        q.animatedVelocity=Vector3 {}
+        if c.velocityOverLifetimeEnabled {
+            q.animatedVelocity=Vector3.new(c.velocityOverLifetimeX.Evaluate(t,r),c.velocityOverLifetimeY.Evaluate(t,r),c.velocityOverLifetimeZ.Evaluate(t,r))
+            if c.velocitySpace!=c.mainSimulationSpace { q.animatedVelocity=Quaternion.op_Multiply__Vector3(basis,q.animatedVelocity) }
+            let omega=Vector3.new(c.velocityOrbitalX.Evaluate(t,r),c.velocityOrbitalY.Evaluate(t,r),c.velocityOrbitalZ.Evaluate(t,r))
+            let radial=c.velocityRadial.Evaluate(t,r)
+            if dt>0.0f32 && (omega.sqrMagnitude()>0.0f32 || radial!=0.0f32) {
+                let origin=Vector3.new(c.velocityOrbitalOffsetX.Evaluate(t,r),c.velocityOrbitalOffsetY.Evaluate(t,r),c.velocityOrbitalOffsetZ.Evaluate(t,r))
+                let arm=Vector3.op_Subtraction(q.position,origin)
+                let rotation=Quaternion.Euler__Vector3(Vector3.op_Multiply(omega,dt*57.29578f32))
+                let rotated=Quaternion.op_Multiply__Vector3(rotation,arm)
+                let angular=Vector3.op_Multiply(Vector3.op_Subtraction(rotated,arm),1.0f32/dt)
+                q.animatedVelocity=Vector3.op_Addition(q.animatedVelocity,Vector3.op_Addition(angular,Vector3.op_Multiply(rotated.normalized(),radial)))
+            }
+        }
+        if c.inheritVelocityEnabled && c.inheritVelocityMode==ParticleSystemInheritVelocityMode.Current {
+            q.animatedVelocity=Vector3.op_Addition(q.animatedVelocity,Vector3.op_Multiply(c.mainEmitterVelocity,c.inheritVelocityCurve.Evaluate(t,r)))
+        }
+        let previous=q.position
+        // Unity applies the speed modifier to travel, leaving totalVelocity unchanged.
+        let travel=if c.velocityOverLifetimeEnabled { dt*c.velocityOverLifetimeSpeedModifier.Evaluate(t,r) } else { dt }
+        q.position=Vector3.op_Addition(q.position,Vector3.op_Multiply(q.totalVelocity(),travel))
+        if c.collisionEnabled && particleCollision(d,mut q,previous,t,r) {
+            if c.subEnabled { particleEvent(mut d,ParticleSystemSubEmitterType.Collision,q) }
+            if q.remainingLifetime<=0.0f32 { continue }
+        }
+        q.tilt.x+=q.spinXY.x*dt
+        q.tilt.y+=q.spinXY.y*dt
+        if c.rotationOverLifetimeEnabled && c.rotationOverLifetimeSeparateAxes {
+            q.tilt.x+=c.rotationOverLifetimeX.Evaluate(t,r)*dt*57.29578f32
+            q.tilt.y+=c.rotationOverLifetimeY.Evaluate(t,r)*dt*57.29578f32
+        }
+        q.rotation+=q.angularVelocity*dt
+        if c.rotationOverLifetimeEnabled { q.rotation+=c.rotationOverLifetimeZ.Evaluate(t,r)*dt*57.29578f32 }
+        if c.rotationBySpeedEnabled { q.rotation+=c.rotationBySpeedZ.Evaluate(particleSpeed(q,c.rotationBySpeedRange),r)*dt*57.29578f32 }
+        if c.triggerEnabled && particleInside(mut d,mut q,dst) { continue }
+        if c.trails { particleTrace(mut d,mut q,t,r) }
+        d.live[dst]=q
+        if dst!=i { for k:u64 in 0..2 { if i<d.custom[k].len() { d.custom[k][dst]=d.custom[k][i] } } }
+        dst+=1
+    }
+    d.live.truncate(dst)
+    if dst==0 { d.draining=false }
+    for k:u64 in 0..2 { if dst<d.custom[k].len() { d.custom[k].truncate(dst) } }
+}
+pub fn ParticleSystem.Simulate(p:ParticleSystem,t:f32,withChildren:bool=true,restart:bool=true,fixedTimeStep:bool=true) {
+    if withChildren { for part in p.children() { if part.id!=p.id { ParticleSystem { id:part.id }.Simulate(t,false,restart,fixedTimeStep) } } }
+    p.data().edit { d =>
+        if restart { d.live.clear(); d.segments.clear(); d.custom[0].clear(); d.custom[1].clear(); d.time=0.0; d.carry=0.0; d.rng=d.seed; d.dirty=true }
+        d.paused=true
+        let left=t
+        if fixedTimeStep { while left>0.02f32 { particleStep(mut d,0.02); left-=0.02f32 } }
+        if left>0.0f32 { particleStep(mut d,left) }
+        d.playing=false
+        d.paused=true
+    }
+}
+pub fn ParticleSystem_EmitParams.position(e:ParticleSystem_EmitParams) -> Vector3 { if e.pos is .Some(v) { v } else { Vector3 {} } }
+pub fn ParticleSystem_EmitParams.velocity(e:ParticleSystem_EmitParams) -> Vector3 { if e.vel is .Some(v) { v } else { Vector3 {} } }
+pub fn ParticleSystem_EmitParams.startSize(e:ParticleSystem_EmitParams) -> f32 { if e.size is .Some(v) { v } else { 0.0f32 } }
+pub fn ParticleSystem_EmitParams.startLifetime(e:ParticleSystem_EmitParams) -> f32 { if e.lifetime is .Some(v) { v } else { 0.0f32 } }
+pub fn ParticleSystem_EmitParams.startColor(e:ParticleSystem_EmitParams) -> Color32 { if e.tint is .Some(v) { v } else { Color32 {} } }
+pub fn ParticleSystem_EmitParams.setRotation(mut e:ParticleSystem_EmitParams,value:f32) { e.spin=.Some(value); e.tilt=.None }
+pub fn ParticleSystem_EmitParams.ResetRotation(mut e:ParticleSystem_EmitParams) { e.spin=.None; e.tilt=.None }
+pub fn ParticleSystem_EmitParams.rotation(e:ParticleSystem_EmitParams) -> f32 { if e.spin is .Some(v) { v } else { 0.0f32 } }
+pub fn ParticleSystem_EmitParams.setAngularVelocity(mut e:ParticleSystem_EmitParams,value:f32) { e.omega=.Some(value); e.spinXY=.None }
+pub fn ParticleSystem_EmitParams.ResetAngularVelocity(mut e:ParticleSystem_EmitParams) { e.omega=.None; e.spinXY=.None }
+pub fn ParticleSystem_EmitParams.angularVelocity(e:ParticleSystem_EmitParams) -> f32 { if e.omega is .Some(v) { v } else { 0.0f32 } }
+pub fn ParticleSystem_EmitParams.setRandomSeed(mut e:ParticleSystem_EmitParams,value:u32) { e.seed=.Some(value) }
+pub fn ParticleSystem_EmitParams.ResetRandomSeed(mut e:ParticleSystem_EmitParams) { e.seed=.None }
+pub fn ParticleSystem_EmitParams.randomSeed(e:ParticleSystem_EmitParams) -> u32 { if e.seed is .Some(v) { v } else { 0u32 } }
+pub fn ParticleSystem_Particle.startSize3D(q:ParticleSystem_Particle) -> Vector3 {
+    if q.dimensions is .Some(yz) { return Vector3.new(q.startSize,yz.x,yz.y) }
+    Vector3.new(q.startSize,q.startSize,q.startSize)
+}
+pub fn ParticleSystem_Particle.setStartSize3D(mut q:ParticleSystem_Particle,value:Vector3) { q.startSize=value.x; q.dimensions=.Some(Vector2.new(value.y,value.z)) }
+pub fn ParticleSystem_Particle.rotation3D(q:ParticleSystem_Particle) -> Vector3 { Vector3.new(q.tilt.x,q.tilt.y,q.rotation) }
+pub fn ParticleSystem_Particle.setRotation3D(mut q:ParticleSystem_Particle,value:Vector3) { q.rotation=value.z; q.tilt=Vector2.new(value.x,value.y) }
+pub fn ParticleSystem_Particle.angularVelocity3D(q:ParticleSystem_Particle) -> Vector3 { Vector3.new(q.spinXY.x,q.spinXY.y,q.angularVelocity) }
+pub fn ParticleSystem_Particle.setAngularVelocity3D(mut q:ParticleSystem_Particle,value:Vector3) { q.angularVelocity=value.z; q.spinXY=Vector2.new(value.x,value.y) }
+fn particleSize3D(q:ParticleSystem_Particle,c:ParticleConfig) -> Vector3 {
+    let v=q.startSize3D()
+    if c.sizeBySpeedEnabled { v=Vector3.op_Multiply(v,c.sizeBySpeedSize.Evaluate(particleSpeed(q,c.sizeBySpeedRange),q.randomSeed.to_f32()/4294967296.0f32)) }
+    if !c.sizeOverLifetimeEnabled { return v }
+    let t=particleAge(q)
+    let r=q.randomSeed.to_f32()/4294967296.0f32
+    let x=c.sizeOverLifetimeSize.Evaluate(t,r)
+    if !c.sizeOverLifetimeSeparateAxes { return Vector3.op_Multiply(v,x) }
+    Vector3.new(v.x*x,v.y*c.sizeOverLifetimeY.Evaluate(t,r),v.z*c.sizeOverLifetimeZ.Evaluate(t,r))
+}
+pub fn ParticleSystem_Particle.GetCurrentSize3D(q:ParticleSystem_Particle,system:ParticleSystem) -> Vector3 { system.data().edit { d => particleSize3D(q,d.config) } }
+pub fn ParticleSystem_EmitParams.setStartSize3D(mut e:ParticleSystem_EmitParams,value:Vector3) { e.size=.Some(value.x); e.dimensions=.Some(Vector2.new(value.y,value.z)) }
+pub fn ParticleSystem_EmitParams.startSize3D(e:ParticleSystem_EmitParams) -> Vector3 { let s=e.startSize(); if e.dimensions is .Some(v) { return Vector3.new(s,v.x,v.y) }; Vector3.new(s,s,s) }
+pub fn ParticleSystem_EmitParams.setRotation3D(mut e:ParticleSystem_EmitParams,value:Vector3) { e.spin=.Some(value.z); e.tilt=.Some(Vector2.new(value.x,value.y)) }
+pub fn ParticleSystem_EmitParams.rotation3D(e:ParticleSystem_EmitParams) -> Vector3 { let s=e.rotation(); if e.tilt is .Some(v) { return Vector3.new(v.x,v.y,s) }; Vector3.new(0.0,0.0,s) }
+pub fn ParticleSystem_EmitParams.setAngularVelocity3D(mut e:ParticleSystem_EmitParams,value:Vector3) { e.omega=.Some(value.z); e.spinXY=.Some(Vector2.new(value.x,value.y)) }
+pub fn ParticleSystem_EmitParams.angularVelocity3D(e:ParticleSystem_EmitParams) -> Vector3 { let s=e.angularVelocity(); if e.spinXY is .Some(v) { return Vector3.new(v.x,v.y,s) }; Vector3.new(0.0,0.0,s) }

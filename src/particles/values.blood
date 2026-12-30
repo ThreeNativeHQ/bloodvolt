@@ -1,0 +1,86 @@
+namespace UnityEngine
+
+@derive(Copy) pub struct ParticleSystem_MinMaxCurve {
+    mode:ParticleSystemCurveMode=ParticleSystemCurveMode.Constant
+    constantMin:f32=0.0
+    constantMax:f32=0.0
+    curveMultiplier:f32=1.0
+    curveMin:AnimationCurve=AnimationCurve {}
+    curveMax:AnimationCurve=AnimationCurve {}
+}
+pub fn ParticleSystem_MinMaxCurve.new(constant:f32) -> ParticleSystem_MinMaxCurve { ParticleSystem_MinMaxCurve { constantMax:constant } }
+pub fn ParticleSystem_MinMaxCurve.new__Single_Single(min:f32,max:f32) -> ParticleSystem_MinMaxCurve {
+    ParticleSystem_MinMaxCurve { mode:ParticleSystemCurveMode.TwoConstants,constantMin:min,constantMax:max }
+}
+pub fn ParticleSystem_MinMaxCurve.new__Single_AnimationCurve(multiplier:f32,curve:AnimationCurve) -> ParticleSystem_MinMaxCurve {
+    ParticleSystem_MinMaxCurve { mode:ParticleSystemCurveMode.Curve,curveMultiplier:multiplier,curveMax:curve }
+}
+pub fn ParticleSystem_MinMaxCurve.new__Single_AnimationCurve_AnimationCurve(multiplier:f32,min:AnimationCurve,max:AnimationCurve) -> ParticleSystem_MinMaxCurve {
+    ParticleSystem_MinMaxCurve { mode:ParticleSystemCurveMode.TwoCurves,curveMultiplier:multiplier,curveMin:min,curveMax:max }
+}
+pub fn ParticleSystem_MinMaxCurve.constant(c:ParticleSystem_MinMaxCurve) -> f32 { c.constantMax }
+pub fn ParticleSystem_MinMaxCurve.setConstant(mut c:ParticleSystem_MinMaxCurve,value:f32) { c.constantMax=value }
+pub fn ParticleSystem_MinMaxCurve.curve(c:ParticleSystem_MinMaxCurve) -> AnimationCurve { c.curveMax }
+pub fn ParticleSystem_MinMaxCurve.setCurve(mut c:ParticleSystem_MinMaxCurve,value:AnimationCurve) { c.curveMax=value }
+pub fn ParticleSystem_MinMaxCurve.Evaluate(c:ParticleSystem_MinMaxCurve,time:f32,lerpFactor:f32=1.0) -> f32 {
+    if c.mode==ParticleSystemCurveMode.Constant { return c.constantMax }
+    if c.mode==ParticleSystemCurveMode.TwoConstants { return Mathf.Lerp(c.constantMin,c.constantMax,lerpFactor) }
+    let high=c.curveMax.Evaluate(time)
+    if c.mode==ParticleSystemCurveMode.Curve { return high*c.curveMultiplier }
+    Mathf.Lerp(c.curveMin.Evaluate(time),high,lerpFactor)*c.curveMultiplier
+}
+
+@derive(Copy) pub struct ParticleSystem_MinMaxGradient {
+    mode:ParticleSystemGradientMode=ParticleSystemGradientMode.Color
+    colorMin:Color=Color {}
+    colorMax:Color=Color.white()
+    gradientMin:Gradient=Gradient {}
+    gradientMax:Gradient=Gradient {}
+}
+pub fn ParticleSystem_MinMaxGradient.new(color:Color) -> ParticleSystem_MinMaxGradient { ParticleSystem_MinMaxGradient { colorMax:color } }
+pub fn ParticleSystem_MinMaxGradient.new__Gradient(gradient:Gradient) -> ParticleSystem_MinMaxGradient {
+    ParticleSystem_MinMaxGradient { mode:ParticleSystemGradientMode.Gradient,gradientMax:gradient }
+}
+pub fn ParticleSystem_MinMaxGradient.new__Color_Color(min:Color,max:Color) -> ParticleSystem_MinMaxGradient {
+    ParticleSystem_MinMaxGradient { mode:ParticleSystemGradientMode.TwoColors,colorMin:min,colorMax:max }
+}
+pub fn ParticleSystem_MinMaxGradient.new__Gradient_Gradient(min:Gradient,max:Gradient) -> ParticleSystem_MinMaxGradient {
+    ParticleSystem_MinMaxGradient { mode:ParticleSystemGradientMode.TwoGradients,gradientMin:min,gradientMax:max }
+}
+pub fn ParticleSystem_MinMaxGradient.color(c:ParticleSystem_MinMaxGradient) -> Color { c.colorMax }
+pub fn ParticleSystem_MinMaxGradient.setColor(mut c:ParticleSystem_MinMaxGradient,value:Color) { c.colorMax=value }
+pub fn ParticleSystem_MinMaxGradient.gradient(c:ParticleSystem_MinMaxGradient) -> Gradient { c.gradientMax }
+pub fn ParticleSystem_MinMaxGradient.setGradient(mut c:ParticleSystem_MinMaxGradient,value:Gradient) { c.gradientMax=value }
+pub fn ParticleSystem_MinMaxGradient.Evaluate(c:ParticleSystem_MinMaxGradient,time:f32,lerpFactor:f32=1.0) -> Color {
+    if c.mode==ParticleSystemGradientMode.Color { return c.colorMax }
+    if c.mode==ParticleSystemGradientMode.TwoColors { return Color.Lerp(c.colorMin,c.colorMax,lerpFactor) }
+    if c.mode==ParticleSystemGradientMode.RandomColor { return c.gradientMax.Evaluate(lerpFactor) }
+    let high=c.gradientMax.Evaluate(time)
+    if c.mode==ParticleSystemGradientMode.Gradient { return high }
+    Color.Lerp(c.gradientMin.Evaluate(time),high,lerpFactor)
+}
+fn particleMultiplier(c:ParticleSystem_MinMaxCurve) -> f32 {
+    if c.mode==ParticleSystemCurveMode.Constant || c.mode==ParticleSystemCurveMode.TwoConstants { c.constantMax } else { c.curveMultiplier }
+}
+fn particleScaleCurve(c:ParticleSystem_MinMaxCurve,value:f32) -> ParticleSystem_MinMaxCurve {
+    let next=c
+    if c.mode==ParticleSystemCurveMode.Constant || c.mode==ParticleSystemCurveMode.TwoConstants {
+        if c.constantMax!=0.0f32 { next.constantMin*=value/c.constantMax }
+        next.constantMax=value
+    } else { next.curveMultiplier=value }
+    next
+}
+pub fn ParticleSystem_MinMaxCurve.op_Implicit(constant:f32) -> ParticleSystem_MinMaxCurve { ParticleSystem_MinMaxCurve.new(constant) }
+pub fn ParticleSystem_MinMaxGradient.op_Implicit(color:Color) -> ParticleSystem_MinMaxGradient { ParticleSystem_MinMaxGradient.new(color) }
+pub fn ParticleSystem_MinMaxGradient.op_Implicit__Gradient(gradient:Gradient) -> ParticleSystem_MinMaxGradient { ParticleSystem_MinMaxGradient.new__Gradient(gradient) }
+
+// A property setter has one name after lowering. Accept Unity's implicit conversions here.
+pub trait ParticleCurveValue { fn particleCurve(value:Self) -> ParticleSystem_MinMaxCurve }
+impl ParticleCurveValue for ParticleSystem_MinMaxCurve { fn particleCurve(value:Self) -> ParticleSystem_MinMaxCurve { value } }
+impl ParticleCurveValue for f32 { fn particleCurve(value:Self) -> ParticleSystem_MinMaxCurve { ParticleSystem_MinMaxCurve.new(value) } }
+impl ParticleCurveValue for f64 { fn particleCurve(value:Self) -> ParticleSystem_MinMaxCurve { ParticleSystem_MinMaxCurve.new(value.to_f32()) } }
+impl ParticleCurveValue for i32 { fn particleCurve(value:Self) -> ParticleSystem_MinMaxCurve { ParticleSystem_MinMaxCurve.new(value.to_f32()) } }
+pub trait ParticleColorValue { fn particleGradient(value:Self) -> ParticleSystem_MinMaxGradient }
+impl ParticleColorValue for ParticleSystem_MinMaxGradient { fn particleGradient(value:Self) -> ParticleSystem_MinMaxGradient { value } }
+impl ParticleColorValue for Color { fn particleGradient(value:Self) -> ParticleSystem_MinMaxGradient { ParticleSystem_MinMaxGradient.new(value) } }
+impl ParticleColorValue for Gradient { fn particleGradient(value:Self) -> ParticleSystem_MinMaxGradient { ParticleSystem_MinMaxGradient.new__Gradient(value) } }

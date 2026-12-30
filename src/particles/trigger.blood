@@ -1,0 +1,68 @@
+namespace UnityEngine
+@derive(Copy) pub struct ParticleSystem_TriggerModule { priv ps:ParticleSystem }
+pub fn ParticleSystem.trigger(p:ParticleSystem) -> ParticleSystem_TriggerModule { ParticleSystem_TriggerModule { ps:p } }
+pub fn ParticleSystem_TriggerModule.AddCollider(m:ParticleSystem_TriggerModule,collider:Component) { m.ps.data().edit { d => d.colliders.push(collider) } }
+pub fn ParticleSystem_TriggerModule.SetCollider(m:ParticleSystem_TriggerModule,index:i32,collider:Component) { m.ps.data().edit { d => d.colliders[index.to_u64()]=collider } }
+pub fn ParticleSystem_TriggerModule.GetCollider(m:ParticleSystem_TriggerModule,index:i32) -> Component { m.ps.data().edit { d => d.colliders[index.to_u64()] } }
+pub fn ParticleSystem_TriggerModule.colliderCount(m:ParticleSystem_TriggerModule) -> i32 { m.ps.data().edit { d => d.colliders.len().to_i32() } }
+pub fn ParticleSystem_TriggerModule.RemoveCollider(m:ParticleSystem_TriggerModule,index:i32) {
+    m.ps.data().edit { d => let _=d.colliders.remove(index.to_u64()) ?? return }
+}
+pub fn ParticleSystem_TriggerModule.RemoveCollider__Component(m:ParticleSystem_TriggerModule,collider:Component) {
+    m.ps.data().edit { d =>
+        for i:u64 in 0..d.colliders.len() { if d.colliders[i].id==collider.id { let _=d.colliders.remove(i) ?? return; break } }
+    }
+}
+pub struct ParticlePhysicsExtensions {}
+pub fn ParticlePhysicsExtensions.GetSafeTriggerParticlesSize(ps:ParticleSystem,type:ParticleSystemTriggerEventType) -> i32 {
+    ps.data().edit { d => d.events[type.value().to_u64()].len().to_i32() }
+}
+pub fn ParticlePhysicsExtensions.GetTriggerParticles(ps:ParticleSystem,type:ParticleSystemTriggerEventType,mut particles:Vec<ParticleSystem_Particle>) -> i32 {
+    particles.clear()
+    ps.data().edit { d =>
+        for i in d.events[type.value().to_u64()] { if i<d.live.len() { particles.push(d.live[i]) } }
+    }
+    particles.len().to_i32()
+}
+pub fn ParticlePhysicsExtensions.SetTriggerParticles(ps:ParticleSystem,type:ParticleSystemTriggerEventType,particles:[ParticleSystem_Particle],offset:i32=0,count:i32= -1) {
+    ps.data().edit { d =>
+        let j=offset.to_u64()
+        for i in d.events[type.value().to_u64()] {
+            if j>=particles.len() || (count>=0 && j.to_i32()-offset>=count) { break }
+            if i<d.live.len() { d.live[i]=particles[j]; d.dirty=true }
+            j+=1
+        }
+    }
+}
+fn particleInside(mut d:ParticleData,mut q:ParticleSystem_Particle,dst:u64) -> bool {
+    let c=d.config
+    let pos=q.position
+    if c.mainSimulationSpace==ParticleSystemSimulationSpace.Local { pos=Component { id:d.owner }.transform().TransformPoint(pos) }
+    let radius=particleSize(q,c)*0.5f32*c.triggerRadiusScale
+    let overlap=false
+    for part in d.colliders {
+        if !alive(part.id) { continue }
+        let collider=Collider { id:part.id }
+        if Vector3.Distance(pos,collider.ClosestPoint(pos))<=radius { overlap=true; break }
+    }
+    let stay=if overlap { 0u64 } else { 1u64 }
+    let edge=stay+2
+    let changed=q.inside!=overlap
+    q.inside=overlap
+    if c.actions[stay]==ParticleSystemOverlapAction.Kill || (changed && c.actions[edge]==ParticleSystemOverlapAction.Kill) { return true }
+    if c.actions[stay]==ParticleSystemOverlapAction.Callback { d.events[stay].push(dst); d.notify=true }
+    if changed && c.actions[edge]==ParticleSystemOverlapAction.Callback { d.events[edge].push(dst); d.notify=true }
+    false
+}
+pub fn ParticleSystem_TriggerModule.enabled(m:ParticleSystem_TriggerModule) -> bool { m.ps.data().edit { d => d.config.triggerEnabled } }
+pub fn ParticleSystem_TriggerModule.setEnabled(m:ParticleSystem_TriggerModule,value:bool) { m.ps.data().edit { d => d.config.triggerEnabled=value } }
+pub fn ParticleSystem_TriggerModule.radiusScale(m:ParticleSystem_TriggerModule) -> f32 { m.ps.data().edit { d => d.config.triggerRadiusScale } }
+pub fn ParticleSystem_TriggerModule.setRadiusScale(m:ParticleSystem_TriggerModule,value:f32) { m.ps.data().edit { d => d.config.triggerRadiusScale=value } }
+pub fn ParticleSystem_TriggerModule.inside(m:ParticleSystem_TriggerModule) -> ParticleSystemOverlapAction { m.ps.data().edit { d => d.config.actions[0] } }
+pub fn ParticleSystem_TriggerModule.setInside(m:ParticleSystem_TriggerModule,value:ParticleSystemOverlapAction) { m.ps.data().edit { d => d.config.actions[0]=value } }
+pub fn ParticleSystem_TriggerModule.outside(m:ParticleSystem_TriggerModule) -> ParticleSystemOverlapAction { m.ps.data().edit { d => d.config.actions[1] } }
+pub fn ParticleSystem_TriggerModule.setOutside(m:ParticleSystem_TriggerModule,value:ParticleSystemOverlapAction) { m.ps.data().edit { d => d.config.actions[1]=value } }
+pub fn ParticleSystem_TriggerModule.enter(m:ParticleSystem_TriggerModule) -> ParticleSystemOverlapAction { m.ps.data().edit { d => d.config.actions[2] } }
+pub fn ParticleSystem_TriggerModule.setEnter(m:ParticleSystem_TriggerModule,value:ParticleSystemOverlapAction) { m.ps.data().edit { d => d.config.actions[2]=value } }
+pub fn ParticleSystem_TriggerModule.exit(m:ParticleSystem_TriggerModule) -> ParticleSystemOverlapAction { m.ps.data().edit { d => d.config.actions[3] } }
+pub fn ParticleSystem_TriggerModule.setExit(m:ParticleSystem_TriggerModule,value:ParticleSystemOverlapAction) { m.ps.data().edit { d => d.config.actions[3]=value } }

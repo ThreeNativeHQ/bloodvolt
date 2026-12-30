@@ -1,0 +1,577 @@
+namespace game
+fn flag(mut at:u64,v:bool) { put(mut at,if v { 1.0f32 } else { 0.0f32 }) }
+fn state(mut at:u64,p:ParticleSystem) {
+    flag(mut at,p.isPlaying())
+    flag(mut at,p.isEmitting())
+    flag(mut at,p.isPaused())
+    flag(mut at,p.isStopped())
+    flag(mut at,p.IsAlive(false))
+    put(mut at,p.particleCount().to_f32())
+}
+fn vector(mut at:u64,v:Vector3) { put(mut at,v.x); put(mut at,v.y); put(mut at,v.z) }
+@export("control") pub fn control() -> u64 {
+    let start=std.web.cells<f32>(71)
+    let at=start
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let shape=p.shape
+    shape.enabled=false
+    state(mut at,p)
+    p.Play(false)
+    state(mut at,p)
+    p.Emit(2)
+    state(mut at,p)
+    p.Pause(false)
+    state(mut at,p)
+    p.Play(false)
+    state(mut at,p)
+    p.Stop(false)
+    state(mut at,p)
+    p.Clear(false)
+    state(mut at,p)
+    let emission=p.emission
+    emission.enabled=false
+    let e=UnityEngine.ParticleSystem_EmitParams.new()
+    e.setPosition(Vector3.new(1.0,2.0,3.0))
+    e.setVelocity(Vector3.new(3.0,2.0,1.0))
+    e.setStartColor(UnityEngine.Color32.new(0,255,0,255))
+    e.setStartSize(2.0)
+    e.setStartLifetime(4.0)
+    e.setRotation(30.0)
+    e.setAngularVelocity(20.0)
+    e.setRandomSeed(17u32)
+    p.Emit(e,1)
+    p.Simulate(0.25,false,false,false)
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    let _=p.GetParticles(mut a)
+    let q=a[0]
+    vector(mut at,q.position)
+    vector(mut at,q.velocity)
+    put(mut at,q.startSize)
+    put(mut at,q.startLifetime)
+    put(mut at,q.remainingLifetime)
+    put(mut at,q.rotation)
+    put(mut at,q.angularVelocity)
+    put(mut at,q.randomSeed.to_f32())
+    rgba(mut at,UnityEngine.Color32.op_Implicit__Color32(q.startColor))
+    vector(mut at,q.totalVelocity())
+    vector(mut at,q.animatedVelocity)
+    a[0].position=Vector3.left()
+    a[0].velocity=Vector3.up()
+    p.SetParticles(a,1)
+    p.Simulate(0.25,false,false,false)
+    let _=p.GetParticles(mut a)
+    vector(mut at,a[0].position)
+    vector(mut at,a[0].velocity)
+    put(mut at,a[0].remainingLifetime)
+    start
+}
+@export("axes") pub fn axes() -> u64 {
+    let start=std.web.cells<f32>(3900)
+    let at=start
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let shape=p.shape
+    shape.enabled=false
+    let em=p.emission
+    em.enabled=false
+    let m=p.main
+    m.startSize3D=true
+    m.startSizeX=2.0f32
+    m.startSizeY=3.0f32
+    m.startSizeZ=4.0f32
+    m.startRotation3D=true
+    m.startRotationX=0.1f32
+    m.startRotationY=0.2f32
+    m.startRotationZ=0.3f32
+    m.startSpeed=2.0f32
+    m.gravityModifier=0.5f32
+    m.simulationSpeed=2.0
+    m.startLifetime=10.0f32
+    let sizes=p.sizeOverLifetime
+    sizes.enabled=true
+    sizes.separateAxes=true
+    sizes.x=2.0f32
+    sizes.y=0.5f32
+    sizes.z=3.0f32
+    let spins=p.rotationOverLifetime
+    spins.enabled=true
+    spins.separateAxes=true
+    spins.x=1.0f32
+    spins.y=2.0f32
+    spins.z=3.0f32
+    p.Emit(1)
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    for i:i32 in 0..300 {
+        if i==150 {
+            sizes.xMultiplier=1.0
+            sizes.yMultiplier=2.0
+            sizes.zMultiplier=1.0
+            spins.xMultiplier=2.0
+            spins.yMultiplier=1.0
+            spins.zMultiplier=2.0
+            m.gravityModifierMultiplier=1.0
+        }
+        p.Simulate(1.0f32/120.0f32,false,false,false)
+        put(mut at,p.GetParticles(mut a).to_f32())
+        let q=a[0]
+        vector(mut at,q.position)
+        vector(mut at,q.startSize3D())
+        vector(mut at,q.GetCurrentSize3D(p))
+        vector(mut at,q.rotation3D())
+    }
+    start
+}
+@export("bySpeed") pub fn bySpeed() -> u64 {
+    let start=std.web.cells<f32>(2400)
+    let at=start
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let shape=p.shape
+    shape.enabled=false
+    let em=p.emission
+    em.enabled=false
+    let m=p.main
+    m.startSize=2.0f32
+    m.startSpeed=2.0f32
+    m.startLifetime=10.0f32
+    let linear=UnityEngine.AnimationCurve.Linear(0.0,0.0,1.0,1.0)
+    let grad=UnityEngine.Gradient.new()
+    grad.SetKeys([GradientColorKey.new(UnityEngine.Color.red(),0.0),GradientColorKey.new(UnityEngine.Color.blue(),1.0)],[GradientAlphaKey.new(1.0,0.0),GradientAlphaKey.new(1.0,1.0)])
+    let sizes=p.sizeBySpeed
+    sizes.enabled=true
+    sizes.range=Vector2.new(1.0,5.0)
+    sizes.size=UnityEngine.ParticleSystem_MinMaxCurve.new__Single_AnimationCurve(2.0,linear)
+    let spins=p.rotationBySpeed
+    spins.enabled=true
+    spins.range=Vector2.new(1.0,3.0)
+    spins.z=UnityEngine.ParticleSystem_MinMaxCurve.new__Single_AnimationCurve(2.0,linear)
+    let color=p.colorBySpeed
+    color.enabled=true
+    color.range=Vector2.new(0.0,4.0)
+    color.color=grad
+    p.Emit(1)
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    for i:i32 in 0..300 {
+        p.Simulate(1.0f32/60.0f32,false,false,false)
+        put(mut at,p.GetParticles(mut a).to_f32())
+        let q=a[0]
+        put(mut at,q.position.z)
+        put(mut at,q.GetCurrentSize(p))
+        put(mut at,q.rotation)
+        let c=q.GetCurrentColor(p)
+        put(mut at,c.r.to_f32())
+        put(mut at,c.g.to_f32())
+        put(mut at,c.b.to_f32())
+        put(mut at,c.a.to_f32())
+    }
+    start
+}
+fn four(mut at:u64,v:Vector4) {
+    put(mut at,v.x)
+    put(mut at,v.y)
+    put(mut at,v.z)
+    put(mut at,v.w)
+}
+@export("streams") pub fn streams() -> u64 {
+    let start=std.web.cells<f32>(20)
+    let at=start
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    let emission=p.emission
+    emission.enabled=false
+    let custom=p.customData
+    let one=ParticleSystemCustomData.Custom1
+    let two=ParticleSystemCustomData.Custom2
+    custom.enabled=true
+    custom.SetMode(one,ParticleSystemCustomDataMode.Vector)
+    custom.SetVectorComponentCount(one,4)
+    custom.SetMode(two,ParticleSystemCustomDataMode.Color)
+    custom.SetColor(two,UnityEngine.ParticleSystem_MinMaxGradient.new(UnityEngine.Color.red()))
+    for k:i32 in 0..4 { custom.SetVector(one,k,curve((k+1).to_f32())) }
+    p.Emit(1)
+    p.Simulate(0.01,false,false,false)
+    let output:Vec<UnityEngine.Vector4> = []
+    put(mut at,p.GetCustomParticleData(mut output,one).to_f32())
+    four(mut at,output[0])
+    put(mut at,custom.GetMode(one).value().to_f32())
+    put(mut at,custom.GetVectorComponentCount(one).to_f32())
+    put(mut at,custom.GetVector(one,2).constant())
+    let _=p.GetCustomParticleData(mut output,two)
+    four(mut at,output[0])
+    rgba(mut at,custom.GetColor(two).color())
+    custom.enabled=false
+    output.clear()
+    output.push(Vector4.new(3.0,4.0,5.0,6.0))
+    p.SetCustomParticleData(output.view_of(),one)
+    let _=p.GetCustomParticleData(mut output,one)
+    four(mut at,output[0])
+    start
+}
+@export("worldCase") pub fn worldCase() -> u64 {
+    let start=std.web.cells<f32>(9)
+    let at=start
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+    p.transform.position=Vector3.new(3.0,2.0,1.0)
+    let m=p.main
+    m.simulationSpace=ParticleSystemSimulationSpace.World
+    m.startSpeedMultiplier=2.0
+    m.startSizeMultiplier=3.0
+    m.startLifetimeMultiplier=8.0
+    m.startRotationMultiplier=0.25
+    m.emitterVelocityMode=ParticleSystemEmitterVelocityMode.Custom
+    m.emitterVelocity=Vector3.new(4.0,0.0,0.0)
+    let inherited=p.inheritVelocity
+    inherited.enabled=true
+    inherited.mode=ParticleSystemInheritVelocityMode.Initial
+    inherited.curve=0.5f32
+    let life=p.lifetimeByEmitterSpeed
+    life.enabled=true
+    life.range=Vector2.new(0.0,8.0)
+    life.curve=UnityEngine.ParticleSystem_MinMaxCurve.new__Single_AnimationCurve(1.0,UnityEngine.AnimationCurve.Linear(0.0,0.0,1.0,1.0))
+    let shape=p.shape
+    shape.enabled=false
+    let emission=p.emission
+    emission.enabled=false
+    p.Emit(1)
+    p.transform.position=Vector3.zero()
+    p.Simulate(0.25,false,false,false)
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    let _=p.GetParticles(mut a)
+    vector(mut at,a[0].position)
+    vector(mut at,a[0].velocity)
+    put(mut at,a[0].startSize)
+    put(mut at,a[0].startLifetime)
+    put(mut at,a[0].rotation)
+    start
+}
+@export("restore") pub fn restore() -> u64 {
+    let start=std.web.cells<f32>(2)
+    let at=start
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let shape=p.shape
+    shape.enabled=false
+    let em=p.emission
+    em.enabled=false
+    let m=p.main
+    m.startLifetime=3.0f32
+    m.startSize=0.4f32
+    let trails=p.trails
+    trails.enabled=true
+    trails.lifetime=1.0f32
+    trails.minVertexDistance=0.01
+    let e=UnityEngine.ParticleSystem_EmitParams.new()
+    e.setPosition(Vector3.left())
+    e.setVelocity(Vector3.new(2.0,0.0,0.0))
+    p.Emit(e,1)
+    for j:i32 in 0..60 { p.Simulate(1.0f32/60.0f32,false,false,false) }
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    let playback=p.GetPlaybackState()
+    let snapshot=p.GetTrails()
+    let n=p.GetParticles(mut a)
+    p.Simulate(0.1,false,false,false)
+    p.Clear(false)
+    p.SetPlaybackState(playback)
+    p.SetParticlesAndTrails(a,snapshot,n,0)
+    put(mut at,p.particleCount().to_f32())
+    put(mut at,p.time())
+    start
+}
+@export("wind") pub fn wind() -> u64 {
+    let start=std.web.cells<f32>(1205)
+    let at=start
+    let field=GameObject.new().AddComponent<ParticleSystemForceField>()
+    field.shape=ParticleSystemForceFieldShape.Sphere
+    field.endRange=50.0
+    field.gravity=0.0f32
+    field.directionX=1.0f32
+    field.directionY=2.0f32
+    field.directionZ=-1.0f32
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let m=p.main
+    m.startSpeed=0.0f32
+    m.startLifetime=10.0f32
+    let shape=p.shape
+    shape.enabled=false
+    let em=p.emission
+    em.enabled=false
+    let ext=p.externalForces
+    ext.enabled=true
+    ext.influenceFilter=ParticleSystemGameObjectFilter.List
+    ext.AddInfluence(field)
+    ext.multiplier=0.5
+    p.Emit(1)
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    for i:i32 in 0..300 {
+        p.Simulate(1.0f32/60.0f32,false,false,false)
+        put(mut at,p.GetParticles(mut a).to_f32())
+        vector(mut at,a[0].position)
+    }
+    put(mut at,ext.influenceCount().to_f32())
+    flag(mut at,ext.IsAffectedBy(field))
+    flag(mut at,ext.GetInfluence(0).id==field.id)
+    put(mut at,UnityEngine.ParticleSystemForceField.FindAll().len().to_f32())
+    ext.RemoveInfluence(field)
+    put(mut at,ext.influenceCount().to_f32())
+    start
+}
+@export("gate") pub fn gate() -> u64 {
+    let start=std.web.cells<f32>(5)
+    let at=start
+    let box=GameObject.new().AddComponent<BoxCollider>()
+    let obstacle=UnityEngine.Component { id:box.id }
+    Physics.SyncTransforms()
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let m=p.main
+    m.startSpeed=0.0f32
+    let em=p.emission
+    em.enabled=false
+    let shape=p.shape
+    shape.enabled=false
+    let gate=p.trigger
+    gate.enabled=true
+    gate.inside=ParticleSystemOverlapAction.Kill
+    gate.enter=ParticleSystemOverlapAction.Kill
+    gate.AddCollider(obstacle)
+    gate.radiusScale=1.0
+    let e=UnityEngine.ParticleSystem_EmitParams.new()
+    e.setPosition(Vector3.zero())
+    p.Emit(e,2)
+    e.setPosition(Vector3.new(5.0,0.0,0.0))
+    p.Emit(e,3)
+    p.Simulate(0.1,false,false,false)
+    p.Simulate(0.1,false,false,false)
+    let a=[UnityEngine.ParticleSystem_Particle {};5]
+    put(mut at,gate.colliderCount().to_f32())
+    flag(mut at,gate.GetCollider(0).id==obstacle.id)
+    put(mut at,p.GetParticles(mut a).to_f32())
+    put(mut at,a[0].position.x)
+    gate.RemoveCollider(0)
+    put(mut at,gate.colliderCount().to_f32())
+    start
+}
+fn bake(mut at:u64,r:ParticleSystemRenderer,c:Camera,mesh:UnityEngine.Mesh) {
+    r.BakeMesh(mesh,c,ParticleSystemBakeMeshOptions.Default)
+    vector(mut at,mesh.bounds().center)
+    vector(mut at,mesh.bounds().size())
+}
+@export("bakeCase") pub fn bakeCase() -> u64 {
+    let start=std.web.cells<f32>(26)
+    let at=start
+    let c=GameObject.new().AddComponent<Camera>()
+    c.transform.position=Vector3.new(0.0f32,0.0f32,-5.0f32)
+    c.orthographic=true
+    c.orthographicSize=2.0
+    let g=GameObject.new()
+    let p=g.AddComponent<ParticleSystem>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let shape=p.shape
+    shape.enabled=false
+    let em=p.emission
+    em.enabled=false
+    let m=p.main
+    m.startSpeed=0.0f32
+    let r=g.GetComponent<ParticleSystemRenderer>()
+    for i:i32 in -1..2 {
+        let e=UnityEngine.ParticleSystem_EmitParams.new()
+        e.setPosition(Vector3.new(i.to_f32()*1.5f32,i.to_f32()*0.5f32,0.0))
+        p.Emit(e,1)
+    }
+    p.Simulate(0.01,false,false,false)
+    let mesh=UnityEngine.Mesh.new()
+    r.BakeMesh(mesh,c,ParticleSystemBakeMeshOptions.Default)
+    put(mut at,mesh.vertexCount().to_f32())
+    put(mut at,mesh.triangles().len().to_f32())
+    vector(mut at,mesh.bounds().center)
+    vector(mut at,mesh.bounds().size())
+    r.pivot=Vector3.new(0.25,0.5,0.0)
+    bake(mut at,r,c,mesh)
+    r.pivot=Vector3.zero()
+    r.renderMode=ParticleSystemRenderMode.HorizontalBillboard
+    bake(mut at,r,c,mesh)
+    r.renderMode=ParticleSystemRenderMode.VerticalBillboard
+    bake(mut at,r,c,mesh)
+    start
+}
+@export("orbitCase") pub fn orbitCase(hz:f32) -> u64 {
+    let start=std.web.cells<f32>(900)
+    let at=start
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let m=p.main
+    m.startSpeed=0.0f32
+    m.startLifetime=10.0f32
+    let shape=p.shape
+    shape.enabled=false
+    let em=p.emission
+    em.enabled=false
+    let v=p.velocityOverLifetime
+    v.enabled=true
+    v.space=ParticleSystemSimulationSpace.Local
+    v.orbitalZ=1.0f32
+    v.orbitalOffsetX=0.5f32
+    v.radial=0.25f32
+    let e=UnityEngine.ParticleSystem_EmitParams.new()
+    e.setPosition(Vector3.right())
+    p.Emit(e,1)
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    for i:i32 in 0..300 {
+        p.Simulate(1.0f32/hz,false,false,false)
+        put(mut at,p.GetParticles(mut a).to_f32())
+        put(mut at,a[0].position.x)
+        put(mut at,a[0].position.y)
+    }
+    start
+}
+fn emitSample(mut at:u64,p:ParticleSystem,e:UnityEngine.ParticleSystem_EmitParams) -> UnityEngine.ParticleSystem_Particle {
+    p.Emit(e,1)
+    p.Simulate(0.25,false,false,false)
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    let _=p.GetParticles(mut a)
+    let q=a[0]
+    vector(mut at,q.startSize3D())
+    vector(mut at,q.rotation3D())
+    vector(mut at,q.angularVelocity3D())
+    vector(mut at,q.position)
+    put(mut at,q.remainingLifetime)
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    q
+}
+@export("overrides3d") pub fn overrides3d() -> u64 {
+    let start=std.web.cells<f32>(52)
+    let at=start
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let shape=p.shape
+    shape.enabled=false
+    let em=p.emission
+    em.enabled=false
+    let m=p.main
+    m.startSize=0.4f32
+    m.startLifetime=3.0f32
+    m.startSize3D=true
+    m.startSizeY=1.0f32
+    m.startSizeZ=1.0f32
+    let e=UnityEngine.ParticleSystem_EmitParams.new()
+    e.startSize3D=Vector3.new(1.0,2.0,3.0)
+    e.rotation3D=Vector3.new(5.0,10.0,15.0)
+    e.angularVelocity3D=Vector3.new(10.0,20.0,30.0)
+    e.position=Vector3.up()
+    e.velocity=Vector3.right()
+    e.startLifetime=2.0
+    e.startColor=UnityEngine.Color32.new(0,255,255,255)
+    e.randomSeed=23u32
+    vector(mut at,e.startSize3D())
+    vector(mut at,e.rotation3D())
+    vector(mut at,e.angularVelocity3D())
+    vector(mut at,e.position())
+    vector(mut at,e.velocity())
+    put(mut at,e.startLifetime())
+    rgba(mut at,UnityEngine.Color32.op_Implicit__Color32(e.startColor()))
+    put(mut at,e.randomSeed().to_f32())
+    let _=emitSample(mut at,p,e)
+    e.ResetPosition()
+    e.ResetVelocity()
+    e.ResetAngularVelocity()
+    e.ResetRotation()
+    e.ResetStartSize()
+    e.ResetStartLifetime()
+    e.ResetStartColor()
+    e.ResetRandomSeed()
+    let q=emitSample(mut at,p,e)
+    rgba(mut at,UnityEngine.Color32.op_Implicit__Color32(q.startColor))
+    flag(mut at,q.randomSeed==23u32)
+    start
+}
+
+@export("limited") pub fn limited() -> u64 {
+    let start=std.web.cells<f32>(908)
+    let at=start
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let m=p.main
+    m.startLifetime=10.0f32
+    m.startSpeed=8.0f32
+    let shape=p.shape
+    shape.enabled=false
+    let em=p.emission
+    em.enabled=false
+    let cap=p.limitVelocityOverLifetime
+    cap.enabled=true
+    cap.limit=3.0f32
+    cap.limitMultiplier=2.0f32
+    cap.dampen=1.0
+    p.Emit(1)
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    for i:i32 in 0..300 {
+        p.Simulate(1.0f32/60.0f32,false,false,false)
+        put(mut at,p.GetParticles(mut a).to_f32())
+        put(mut at,a[0].position.z)
+        put(mut at,a[0].velocity.z)
+    }
+    em.SetBursts([UnityEngine.ParticleSystem_Burst.new__Single_Int16_Int16(0.0,3,3,2,0.5)])
+    let copy=[UnityEngine.ParticleSystem_Burst {}]
+    put(mut at,em.GetBursts(mut copy).to_f32())
+    let b=em.GetBurst(0)
+    put(mut at,b.minCount().to_f32())
+    put(mut at,b.maxCount().to_f32())
+    put(mut at,copy[0].cycleCount.to_f32())
+    put(mut at,copy[0].repeatInterval)
+    put(mut at,copy[0].time)
+    put(mut at,copy[0].probability)
+    put(mut at,copy[0].count.Evaluate(0.0))
+    start
+}
+
+@export("combined") pub fn combined() -> u64 {
+    let start=std.web.cells<f32>(2400)
+    let at=start
+    let p=GameObject.new().AddComponent<ParticleSystem>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    let s=p.shape
+    s.enabled=false
+    let em=p.emission
+    em.enabled=false
+    let m=p.main
+    m.startSpeed=0.0f32
+    m.startLifetime=10.0f32
+    let cv=p.velocityOverLifetime
+    cv.enabled=true
+    cv.space=ParticleSystemSimulationSpace.Local
+    cv.x=1.0f32
+    cv.y=2.0f32
+    cv.z=3.0f32
+    cv.speedModifier=2.0f32
+    let cf=p.forceOverLifetime
+    cf.enabled=true
+    cf.space=ParticleSystemSimulationSpace.Local
+    cf.x=2.0f32
+    cf.y=3.0f32
+    cf.z=1.0f32
+    let sizes=p.sizeOverLifetime
+    sizes.enabled=true
+    sizes.size=1.0f32
+    p.Emit(1)
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    for i:i32 in 0..300 {
+        if i==150 {
+            cv.xMultiplier=2.0
+            cv.yMultiplier=3.0
+            cv.zMultiplier=4.0
+            cf.xMultiplier=4.0
+            cf.yMultiplier=1.0
+            cf.zMultiplier=2.0
+            cv.speedModifierMultiplier=1.0
+            sizes.sizeMultiplier=2.0
+        }
+        p.Simulate(1.0f32/60.0f32,false,false,false)
+        put(mut at,p.GetParticles(mut a).to_f32())
+        put(mut at,a[0].GetCurrentSize(p))
+        vector(mut at,a[0].position)
+        vector(mut at,a[0].totalVelocity())
+    }
+    start
+}
