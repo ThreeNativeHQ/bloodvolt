@@ -98,6 +98,8 @@ pub fn ParticleSystem_LimitVelocityOverLifetimeModule.enabled(m:ParticleSystem_L
 pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setEnabled(m:ParticleSystem_LimitVelocityOverLifetimeModule,value:bool) { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeEnabled=value; d.dirty=true } }
 pub fn ParticleSystem_LimitVelocityOverLifetimeModule.limit(m:ParticleSystem_LimitVelocityOverLifetimeModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeLimit } }
 pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setLimit<T:ParticleCurveValue>(m:ParticleSystem_LimitVelocityOverLifetimeModule,value:T) { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeLimit=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.space(m:ParticleSystem_LimitVelocityOverLifetimeModule) -> ParticleSystemSimulationSpace { m.ps.data().edit { d => d.config.limitSpace } }
+pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setSpace(m:ParticleSystem_LimitVelocityOverLifetimeModule,value:ParticleSystemSimulationSpace) { m.ps.data().edit { d => d.config.limitSpace=value } }
 pub fn ParticleSystem_LimitVelocityOverLifetimeModule.dampen(m:ParticleSystem_LimitVelocityOverLifetimeModule) -> f32 { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeDampen } }
 pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setDampen(m:ParticleSystem_LimitVelocityOverLifetimeModule,value:f32) { m.ps.data().edit { d => d.config.limitVelocityOverLifetimeDampen=value; d.dirty=true } }
 
@@ -220,6 +222,10 @@ pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setDampen(m:ParticleSystem
     shapeAngle:f32=25.0
     shapeScale:Vector3=Vector3.one()
     shapePosition:Vector3=Vector3{}
+    source:ParticleSource=ParticleSource {}
+    life:ParticleLife=ParticleLife {}
+    trail:ParticleTrailStyle=ParticleTrailStyle {}
+    push:ParticlePush=ParticlePush {}
     velocityOverLifetimeEnabled:bool=false
     velocityOverLifetimeX:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
     velocityOverLifetimeY:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
@@ -238,6 +244,7 @@ pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setDampen(m:ParticleSystem
     limitVelocityOverLifetimeEnabled:bool=false
     limitVelocityOverLifetimeLimit:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
     limitVelocityOverLifetimeDampen:f32=1.0
+    limitSpace:ParticleSystemSimulationSpace=ParticleSystemSimulationSpace.Local
 }
 
 @derive(Copy) pub struct ParticleSystem_CollisionModule { priv ps:ParticleSystem }

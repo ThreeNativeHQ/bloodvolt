@@ -1,0 +1,48 @@
+namespace game
+@export("scaling") pub fn scaling() -> u64 {
+    let o=Out.new(256)
+    let parent=GameObject.new("Parent").transform
+    parent.localScale=v3(2.0,2.0,2.0)
+    parent.position=v3(1.0,0.0,0.0)
+    parent.rotation=Quaternion.Euler(0.0,0.0,30.0)
+    let p=quiet("Child")
+    p.transform.SetParent(parent,false)
+    p.transform.localScale=v3(3.0,3.0,3.0)
+    p.transform.localPosition=v3(0.0,1.0,0.0)
+    p.transform.localRotation=Quaternion.Euler(0.0,0.0,15.0)
+    let main=p.main
+    main.startLifetime=100.0f32
+    main.startSpeed=1.0f32
+    main.gravityModifier=1.0f32
+    let shape=p.shape
+    shape.enabled=true
+    shape.shapeType=UnityEngine.ParticleSystemShapeType.SingleSidedEdge
+    shape.radius=1.0f32
+    shape.radiusMode=UnityEngine.ParticleSystemShapeMultiModeValue.BurstSpread
+    shape.position=v3(0.0,0.5,0.0)
+    let r=p.gameObject.GetComponent<ParticleSystemRenderer>()
+    r.maxParticleSize=100.0f32
+    let cam=GameObject.new("Eye").AddComponent<Camera>()
+    cam.transform.position=v3(0.0,0.0,-20.0)
+    cam.orthographic=true
+    cam.orthographicSize=20.0f32
+    cam.aspect=1.0f32
+    let mesh=UnityEngine.Mesh.new()
+    let a=[UnityEngine.ParticleSystem_Particle {} for i:i32 in 0..4]
+    for space in [UnityEngine.ParticleSystemSimulationSpace.Local,UnityEngine.ParticleSystemSimulationSpace.World] {
+        for mode in [UnityEngine.ParticleSystemScalingMode.Hierarchy,UnityEngine.ParticleSystemScalingMode.Local,UnityEngine.ParticleSystemScalingMode.Shape] {
+            main.simulationSpace=space
+            main.scalingMode=mode
+            p.Clear()
+            p.Emit(2)
+            p.Simulate(0.25f32,false,false,false)
+            let _=p.GetParticles(mut a)
+            for i:u64 in 0..2 { vector(mut o,a[i].position); vector(mut o,a[i].velocity) }
+            r.BakeMesh(mesh,cam,UnityEngine.ParticleSystemBakeMeshOptions.Default)
+            for v in mesh.vertices() { vector(mut o,v) }
+        }
+    }
+    UnityEngine.Object.DestroyImmediate(parent.gameObject)
+    UnityEngine.Object.DestroyImmediate(cam.gameObject)
+    done(o)
+}

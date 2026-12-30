@@ -83,31 +83,124 @@ pub fn ParticleSystem_NoiseModule.setRemap<T:ParticleCurveValue>(m:ParticleSyste
 pub fn ParticleSystem_NoiseModule.remapMultiplier(m:ParticleSystem_NoiseModule) -> f32 { particleMultiplier(m.remap()) }
 pub fn ParticleSystem_NoiseModule.setRemapMultiplier(m:ParticleSystem_NoiseModule,value:f32) { m.setRemap(particleScaleCurve(m.remap(),value)) }
 
-// Curl of three planar scalar potentials. Lower qualities reuse potential samples.
-fn particleGradient(x:f32,y:f32) -> Vector2 {
-    let h=0.01f32
-    Vector2.new((Mathf.PerlinNoise(x+h,y)-Mathf.PerlinNoise(x-h,y))/(2.0f32*h),(Mathf.PerlinNoise(x,y+h)-Mathf.PerlinNoise(x,y-h))/(2.0f32*h))
+// The noise value is half of the field that the oracle measured, to 2e-4 on 4000 points in all qualities.
+// remap sees this half. The field is the curl of three
+// gradient noise potentials with the reference permutation of Perlin. Low is 1D noise, Medium 2D, High 3D.
+// The seed gives one offset of the field: three draws of a xorshift128 stream as UnityEngine.Random runs it.
+@overflow(wrap) fn particleNoiseOffset(seed:u32) -> Vector3 {
+    let a=seed
+    let b=1812433253u32*a+1u32
+    let c=1812433253u32*b+1u32
+    let e=1812433253u32*c+1u32
+    let draws=[0.0f32,0.0,0.0]
+    for i:u64 in 0..3 {
+        let t=a^(a<<11u32)
+        a=b; b=c; c=e
+        e=e^(e>>19u32)^t^(t>>8u32)
+        draws[i]=(e&8388607u32).to_f32()/8388607.0f32*100.0f32
+    }
+    Vector3.new(100.0f32+draws[0],draws[1],draws[2])
 }
-fn particleCurl(n:ParticleNoise,pos:Vector3,scroll:f32) -> Vector3 {
+@inline fn particleFade(t:f32) -> f32 { t*t*t*(t*(t*6.0f32-15.0f32)+10.0f32) }
+@inline fn particleFadeSlope(t:f32) -> f32 { 30.0f32*t*t*(t-1.0f32)*(t-1.0f32) }
+fn particleSlope1(x:f32) -> f32 {
+    let low=Mathf.Floor(x)
+    let u=x-low
+    let i=low.to_i32()
+    let a=if (noisePermutation(i)&1)==0 { 1.0f32 } else { -1.0f32 }
+    let b=if (noisePermutation(i+1)&1)==0 { 1.0f32 } else { -1.0f32 }
+    Mathf.LerpUnclamped(a,b,particleFade(u))+particleFadeSlope(u)*(b*(u-1.0f32)-a*u)
+}
+fn particleGradient2(hash:i32) -> Vector2 {
+    let low=hash&7
+    let root=1.41421356f32
+    if low<2 { return Vector2.new(if low==0 { root } else { -root },0.0) }
+    if low<4 { return Vector2.new(0.0,if low==2 { root } else { -root }) }
+    Vector2.new(if (low&1)==0 { 1.0f32 } else { -1.0f32 },if low<6 { 1.0f32 } else { -1.0f32 })
+}
+fn particleSlope2(x:f32,y:f32) -> Vector2 {
+    let lx=Mathf.Floor(x); let ly=Mathf.Floor(y)
+    let u=x-lx; let v=y-ly
+    let a=noisePermutation(lx.to_i32()); let b=noisePermutation(lx.to_i32()+1)
+    let j=ly.to_i32()
+    let g00=particleGradient2(noisePermutation(a+j)); let g10=particleGradient2(noisePermutation(b+j))
+    let g01=particleGradient2(noisePermutation(a+j+1)); let g11=particleGradient2(noisePermutation(b+j+1))
+    let d00=g00.x*u+g00.y*v; let d10=g10.x*(u-1.0f32)+g10.y*v
+    let d01=g01.x*u+g01.y*(v-1.0f32); let d11=g11.x*(u-1.0f32)+g11.y*(v-1.0f32)
+    let s=particleFade(u); let t=particleFade(v)
+    Vector2.new(
+        Mathf.LerpUnclamped(Mathf.LerpUnclamped(g00.x,g10.x,s),Mathf.LerpUnclamped(g01.x,g11.x,s),t)+particleFadeSlope(u)*Mathf.LerpUnclamped(d10-d00,d11-d01,t),
+        Mathf.LerpUnclamped(Mathf.LerpUnclamped(g00.y,g10.y,s),Mathf.LerpUnclamped(g01.y,g11.y,s),t)+particleFadeSlope(v)*(Mathf.LerpUnclamped(d01,d11,s)-Mathf.LerpUnclamped(d00,d10,s)))
+}
+// The twelve edge directions of improved noise, four of them twice.
+fn particleGradient3(hash:i32) -> Vector3 {
+    let h=hash&15
+    let a=if (h&1)==0 { 1.0f32 } else { -1.0f32 }
+    let b=if (h&2)==0 { 1.0f32 } else { -1.0f32 }
+    if h<4 { return Vector3.new(a,b,0.0) }
+    if h==12 { return Vector3.new(1.0,1.0,0.0) }
+    if h==13 { return Vector3.new(-1.0,1.0,0.0) }
+    if h==14 { return Vector3.new(0.0,-1.0,1.0) }
+    if h==15 { return Vector3.new(0.0,-1.0,-1.0) }
+    if h<8 { return Vector3.new(a,0.0,b) }
+    Vector3.new(0.0,a,b)
+}
+fn particleSlope3(x:f32,y:f32,z:f32) -> Vector3 {
+    let lx=Mathf.Floor(x); let ly=Mathf.Floor(y); let lz=Mathf.Floor(z)
+    let u=x-lx; let v=y-ly; let w=z-lz
+    let i=lx.to_i32(); let j=ly.to_i32(); let k=lz.to_i32()
+    let a=noisePermutation(i)+j; let b=noisePermutation(i+1)+j
+    let aa=noisePermutation(a)+k; let ab=noisePermutation(a+1)+k
+    let ba=noisePermutation(b)+k; let bb=noisePermutation(b+1)+k
+    let g000=particleGradient3(noisePermutation(aa)); let g100=particleGradient3(noisePermutation(ba))
+    let g010=particleGradient3(noisePermutation(ab)); let g110=particleGradient3(noisePermutation(bb))
+    let g001=particleGradient3(noisePermutation(aa+1)); let g101=particleGradient3(noisePermutation(ba+1))
+    let g011=particleGradient3(noisePermutation(ab+1)); let g111=particleGradient3(noisePermutation(bb+1))
+    let d000=Vector3.Dot(g000,Vector3.new(u,v,w)); let d100=Vector3.Dot(g100,Vector3.new(u-1.0f32,v,w))
+    let d010=Vector3.Dot(g010,Vector3.new(u,v-1.0f32,w)); let d110=Vector3.Dot(g110,Vector3.new(u-1.0f32,v-1.0f32,w))
+    let d001=Vector3.Dot(g001,Vector3.new(u,v,w-1.0f32)); let d101=Vector3.Dot(g101,Vector3.new(u-1.0f32,v,w-1.0f32))
+    let d011=Vector3.Dot(g011,Vector3.new(u,v-1.0f32,w-1.0f32)); let d111=Vector3.Dot(g111,Vector3.new(u-1.0f32,v-1.0f32,w-1.0f32))
+    let s=particleFade(u); let t=particleFade(v); let r=particleFade(w)
+    // The blend of the corner gradients, then the slope of each fade times the difference across its axis.
+    let near=Vector3.LerpUnclamped(Vector3.LerpUnclamped(g000,g100,s),Vector3.LerpUnclamped(g010,g110,s),t)
+    let far=Vector3.LerpUnclamped(Vector3.LerpUnclamped(g001,g101,s),Vector3.LerpUnclamped(g011,g111,s),t)
+    let blend=Vector3.LerpUnclamped(near,far,r)
+    let dx=Mathf.LerpUnclamped(Mathf.LerpUnclamped(d100-d000,d110-d010,t),Mathf.LerpUnclamped(d101-d001,d111-d011,t),r)
+    let dy=Mathf.LerpUnclamped(Mathf.LerpUnclamped(d010-d000,d110-d100,s),Mathf.LerpUnclamped(d011-d001,d111-d101,s),r)
+    let dz=Mathf.LerpUnclamped(Mathf.LerpUnclamped(d001,d101,s),Mathf.LerpUnclamped(d011,d111,s),t)-Mathf.LerpUnclamped(Mathf.LerpUnclamped(d000,d100,s),Mathf.LerpUnclamped(d010,d110,s),t)
+    Vector3.new(blend.x+particleFadeSlope(u)*dx,blend.y+particleFadeSlope(v)*dy,blend.z+particleFadeSlope(w)*dz)
+}
+// High shifts one potential by 100 units of space, so the shift grows with the frequency.
+fn particleCurlAt(quality:ParticleSystemNoiseQuality,c:Vector3,frequency:f32) -> Vector3 {
+    if quality==ParticleSystemNoiseQuality.Low {
+        return Vector3.new(particleSlope1(c.y),particleSlope1(c.z),particleSlope1(c.x))
+    }
+    if quality==ParticleSystemNoiseQuality.Medium {
+        let px=particleSlope2(c.z,c.y); let py=particleSlope2(c.x,c.z); let pz=particleSlope2(c.y,c.x)
+        return Vector3.new(0.5f32*(pz.x-py.y),0.5f32*(px.x-pz.y),0.5f32*(py.x-px.y))
+    }
+    let px=particleSlope3(c.z,c.y,c.x-100.0f32*frequency); let py=particleSlope3(c.x,c.z,c.y); let pz=particleSlope3(c.y,c.x,c.z)
+    Vector3.new(0.5f32*(pz.x-py.y),0.5f32*(px.x-pz.y),0.5f32*(py.x-px.y))
+}
+// Each octave is finer by octaveScale and weighs octaveMultiplier, so its slope grows by both.
+fn particleCurl(n:ParticleNoise,pos:Vector3,offset:Vector3,scroll:f32) -> Vector3 {
+    let base=Vector3.op_Addition(pos,Vector3.op_Addition(offset,Vector3.new(scroll,scroll,scroll)))
     let sum=Vector3 {}
     let frequency=n.frequency
     let amplitude=1.0f32
+    let rise=1.0f32
+    let total=0.0f32
     for i:i32 in 0..n.octaveCount {
-        let x=pos.x*frequency+scroll+11.0f32
-        let y=pos.y*frequency+scroll+37.0f32
-        let z=pos.z*frequency+scroll+73.0f32
-        let a=particleGradient(y,z)
-        let b=if n.quality==ParticleSystemNoiseQuality.Low { a } else { particleGradient(z,x) }
-        let c=if n.quality==ParticleSystemNoiseQuality.High { particleGradient(x,y) } else { a }
-        let curl=Vector3.new(c.y-b.x,a.y-c.x,b.y-a.x)
-        sum=Vector3.op_Addition(sum,Vector3.op_Multiply(curl,amplitude))
+        sum=Vector3.op_Addition(sum,Vector3.op_Multiply(particleCurlAt(n.quality,Vector3.op_Multiply(base,frequency),frequency),amplitude*rise))
+        total+=amplitude
         amplitude*=n.octaveMultiplier
         frequency*=n.octaveScale
+        rise*=n.octaveScale
     }
-    sum
+    if total>0.0f32 { Vector3.op_Multiply(sum,1.0f32/total) } else { sum }
 }
-fn particleTurbulence(n:ParticleNoise,mut q:ParticleSystem_Particle,t:f32,r:f32,scroll:f32,dt:f32) {
-    let v=particleCurl(n,q.position,scroll)
+fn particleTurbulence(n:ParticleNoise,mut q:ParticleSystem_Particle,t:f32,r:f32,offset:Vector3,scroll:f32,dt:f32) {
+    let v=particleCurl(n,q.position,offset,scroll)
     if n.remapEnabled {
         let y=if n.separateAxes { n.remapY } else { n.remapX }
         let z=if n.separateAxes { n.remapZ } else { n.remapX }

@@ -144,11 +144,16 @@ static class Extra {
         s.rotation=Vector3.zero;s.arc=360;s.arcMode=ParticleSystemShapeMultiModeValue.Random;
         s.radiusThickness=1;s.boxThickness=Vector3.zero;s.length=2;s.donutRadius=.25f;
         foreach(var kind in new[]{ParticleSystemShapeType.BoxShell,ParticleSystemShapeType.BoxEdge,ParticleSystemShapeType.Rectangle,ParticleSystemShapeType.SingleSidedEdge,ParticleSystemShapeType.Donut,ParticleSystemShapeType.ConeVolume}){
-            p.Clear();s.shapeType=kind;
-            p.Emit(10000);
-            int count=p.GetParticles(batch);
+            // Ten seeds of 10,000: one standard deviation of one seed is near 1% of a mean.
+            int count=0;
             double rad=0,z=0,forward=0;
-            foreach(var q in batch){rad+=q.position.sqrMagnitude;z+=Mathf.Abs(q.position.z);forward+=Mathf.Abs(q.velocity.z);}
+            for(uint seed=0;seed<10;seed++) {
+                p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear);s.shapeType=kind;
+                p.randomSeed=42+seed;
+                p.Emit(10000);
+                int n=p.GetParticles(batch);count+=n;
+                for(int i=0;i<n;i++){var q=batch[i];rad+=q.position.sqrMagnitude;z+=Mathf.Abs(q.position.z);forward+=Mathf.Abs(q.velocity.z);}
+            }
             dist.AddRange(new[]{(float)count,(float)(rad/count),(float)(z/count),(float)(forward/count)});
         }
         o.Write("solids",dist.ToArray());

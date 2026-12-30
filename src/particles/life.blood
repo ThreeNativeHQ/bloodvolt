@@ -1,0 +1,145 @@
+namespace UnityEngine
+
+// What the player does with a system over frames: activation, prewarm, the frame clock, culling and the stop action.
+@derive(Copy) struct ParticleLife {
+    playOnAwake:bool=true
+    prewarm:bool=false
+    useUnscaledTime:bool=false
+    stopAction:ParticleSystemStopAction=ParticleSystemStopAction.None
+    cullingMode:ParticleSystemCullingMode=ParticleSystemCullingMode.Automatic
+    scalingMode:ParticleSystemScalingMode=ParticleSystemScalingMode.Local
+}
+pub fn ParticleSystem_MainModule.playOnAwake(m:ParticleSystem_MainModule) -> bool { m.ps.data().edit { d => d.config.life.playOnAwake } }
+pub fn ParticleSystem_MainModule.setPlayOnAwake(m:ParticleSystem_MainModule,value:bool) { m.ps.data().edit { d => d.config.life.playOnAwake=value } }
+pub fn ParticleSystem_MainModule.prewarm(m:ParticleSystem_MainModule) -> bool { m.ps.data().edit { d => d.config.life.prewarm } }
+pub fn ParticleSystem_MainModule.setPrewarm(m:ParticleSystem_MainModule,value:bool) { m.ps.data().edit { d => d.config.life.prewarm=value } }
+pub fn ParticleSystem_MainModule.useUnscaledTime(m:ParticleSystem_MainModule) -> bool { m.ps.data().edit { d => d.config.life.useUnscaledTime } }
+pub fn ParticleSystem_MainModule.setUseUnscaledTime(m:ParticleSystem_MainModule,value:bool) { m.ps.data().edit { d => d.config.life.useUnscaledTime=value } }
+pub fn ParticleSystem_MainModule.stopAction(m:ParticleSystem_MainModule) -> ParticleSystemStopAction { m.ps.data().edit { d => d.config.life.stopAction } }
+pub fn ParticleSystem_MainModule.setStopAction(m:ParticleSystem_MainModule,value:ParticleSystemStopAction) { m.ps.data().edit { d => d.config.life.stopAction=value } }
+pub fn ParticleSystem_MainModule.scalingMode(m:ParticleSystem_MainModule) -> ParticleSystemScalingMode { m.ps.data().edit { d => d.config.life.scalingMode } }
+pub fn ParticleSystem_MainModule.setScalingMode(m:ParticleSystem_MainModule,value:ParticleSystemScalingMode) { m.ps.data().edit { d => d.config.life.scalingMode=value; d.dirty=true } }
+// The part of the transform's scale that moves and sizes particles. Shape mode gives it to the shape only.
+fn particleScale(d:ParticleData) -> Vector3 {
+    let tr=Component { id:d.owner }.transform()
+    match d.config.life.scalingMode {
+        .Hierarchy => tr.lossyScale()
+        .Local => tr.localScale()
+        .Shape => Vector3.one()
+    }
+}
+// From the space of a local simulation to the world.
+fn particleLocalMatrix(d:ParticleData) -> Matrix4x4 {
+    let tr=Component { id:d.owner }.transform()
+    if d.config.life.scalingMode==ParticleSystemScalingMode.Hierarchy { return tr.localToWorldMatrix() }
+    Matrix4x4.TRS(tr.position(),tr.rotation(),particleScale(d))
+}
+pub fn ParticleSystem_MainModule.cullingMode(m:ParticleSystem_MainModule) -> ParticleSystemCullingMode { m.ps.data().edit { d => d.config.life.cullingMode } }
+pub fn ParticleSystem_MainModule.setCullingMode(m:ParticleSystem_MainModule,value:ParticleSystemCullingMode) { m.ps.data().edit { d => d.config.life.cullingMode=value } }
+// One loop ahead, as if the system had run already.
+fn particlePrewarm(mut d:ParticleData) {
+    if !d.config.life.prewarm || !d.config.mainLoop || d.time!=0.0f32 || d.elapsed!=0.0f32 || d.live.len()>0 || d.config.mainSimulationSpeed<=0.0f32 { return }
+    // Unity reports the float sum of steps of 0.005 as the time of one turn: just short of the loop.
+    let left=0.0f32
+    for i:i32 in 0..Mathf.RoundToInt(d.config.mainDuration/d.config.mainSimulationSpeed/0.005f32) { left+=0.005f32 }
+    // Binary fractions add up without error, so a birth falls at its exact time.
+    while left>0.0f32 {
+        let step=Mathf.Min(left,0.015625f32)
+        particleStep(mut d,step)
+        left-=step
+    }
+}
+// Called when a system first has data and each time its GameObject changes.
+fn particleActivate(mut d:ParticleData,active:bool) {
+    if active==d.shown { return }
+    d.shown=active
+    d.playing=active && d.config.life.playOnAwake
+    d.paused=false
+    d.draining=false
+    d.live.clear()
+    d.segments.clear()
+    d.custom[0].clear()
+    d.custom[1].clear()
+    d.time=0.0; d.elapsed=0.0; d.shapePhase=0.0; d.scroll=0.0; d.distanceOrigin=.None; d.distanceCarry=0.0; d.carry=0.0
+    d.skipped=0.0
+    d.dirty=true
+}
+fn particleToggled(id:u64) {
+    if stateRoot(14)==0 { return }
+    for i:u64 in 0..componentCount(74) {
+        let part=componentAt(74,i)
+        let active=part.gameObject().activeInHierarchy()
+        ParticleSystem { id:part.id }.data().edit { d => particleActivate(mut d,active) }
+    }
+}
+// A system is in view when the box around its particles is not wholly outside one side of a camera.
+// ponytail: the box of the live particles, not Unity's procedural bounds.
+fn particleSeen(d:ParticleData) -> bool {
+    let tr=Component { id:d.owner }.transform()
+    let local=d.config.mainSimulationSpace==ParticleSystemSimulationSpace.Local
+    let low=tr.position()
+    let high=low
+    let pad=0.5f32
+    for i:u64 in 0..d.live.len() {
+        let p=if local { tr.TransformPoint(d.live[i].position) } else { d.live[i].position }
+        low=Vector3.Min(low,p)
+        high=Vector3.Max(high,p)
+        pad=Mathf.Max(pad,d.live[i].startSize*0.5f32)
+    }
+    for camera in Camera.allCameras() {
+        let outside=63i32
+        for i:i32 in 0..8 {
+            let corner=Vector3.new(if (i&1)!=0 { high.x+pad } else { low.x-pad },if (i&2)!=0 { high.y+pad } else { low.y-pad },if (i&4)!=0 { high.z+pad } else { low.z-pad })
+            let v=camera.WorldToViewportPoint(corner)
+            let side=0i32
+            if v.z<camera.nearClipPlane() { side|=16 }
+            if v.z>camera.farClipPlane() { side|=32 }
+            // Behind the camera the projected x and y turn over.
+            if v.z>0.0f32 {
+                if v.x<0.0f32 { side|=1 }
+                if v.x>1.0f32 { side|=2 }
+                if v.y<0.0f32 { side|=4 }
+                if v.y>1.0f32 { side|=8 }
+            }
+            outside&=side
+        }
+        if outside==0 { return true }
+    }
+    false
+}
+// The seconds that this frame advances the system, after culling.
+fn particleClock(mut d:ParticleData,dt:f32) -> f32 {
+    let step=if d.config.life.useUnscaledTime { Time.unscaledDeltaTime() } else { dt }
+    let mode=d.config.life.cullingMode
+    if mode==ParticleSystemCullingMode.Automatic && !d.config.mainLoop { return step }
+    if mode==ParticleSystemCullingMode.AlwaysSimulate { return step }
+    // The first frame always runs: it gives the system its bounds.
+    if d.elapsed>0.0f32 && !particleSeen(d) {
+        if mode==ParticleSystemCullingMode.PauseAndCatchup { d.skipped+=step }
+        return 0.0f32
+    }
+    let total=step+d.skipped
+    d.skipped=0.0
+    total
+}
+// True once when a system that was running has nothing left to do.
+fn particleEnded(mut d:ParticleData) -> bool {
+    if d.live.len()>0 || d.segments.len()>0 { d.ran=true; return false }
+    let emitting=d.playing && (d.config.mainLoop || d.time<d.config.mainDuration)
+    if emitting { d.ran=true; return false }
+    if d.paused || !d.ran { return false }
+    d.ran=false
+    d.playing=false
+    d.draining=false
+    true
+}
+fn particleStopAction(ps:ParticleSystem) {
+    let action=ps.data().edit { d => d.config.life.stopAction }
+    let go=Component { id:ps.id }.gameObject()
+    match action {
+        .None => {}
+        .Disable => go.SetActive(false)
+        .Destroy => Object.DestroyImmediate(Object { id:go.id })
+        .Callback => go.SendMessage("OnParticleSystemStopped",0,SendMessageOptions.DontRequireReceiver)
+    }
+}

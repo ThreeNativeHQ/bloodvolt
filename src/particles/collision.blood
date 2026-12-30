@@ -13,6 +13,24 @@ pub fn ParticleSystem_CollisionModule.RemovePlane__Transform(m:ParticleSystem_Co
         }
     }
 }
+// What a particle does to a body that can move.
+@derive(Copy) struct ParticlePush {
+    dynamic:bool=true
+    force:f32=0.0
+    byAngle:bool=false
+    bySize:bool=false
+    bySpeed:bool=false
+}
+pub fn ParticleSystem_CollisionModule.enableDynamicColliders(m:ParticleSystem_CollisionModule) -> bool { m.ps.data().edit { d => d.config.push.dynamic } }
+pub fn ParticleSystem_CollisionModule.setEnableDynamicColliders(m:ParticleSystem_CollisionModule,value:bool) { m.ps.data().edit { d => d.config.push.dynamic=value } }
+pub fn ParticleSystem_CollisionModule.colliderForce(m:ParticleSystem_CollisionModule) -> f32 { m.ps.data().edit { d => d.config.push.force } }
+pub fn ParticleSystem_CollisionModule.setColliderForce(m:ParticleSystem_CollisionModule,value:f32) { m.ps.data().edit { d => d.config.push.force=value } }
+pub fn ParticleSystem_CollisionModule.multiplyColliderForceByCollisionAngle(m:ParticleSystem_CollisionModule) -> bool { m.ps.data().edit { d => d.config.push.byAngle } }
+pub fn ParticleSystem_CollisionModule.setMultiplyColliderForceByCollisionAngle(m:ParticleSystem_CollisionModule,value:bool) { m.ps.data().edit { d => d.config.push.byAngle=value } }
+pub fn ParticleSystem_CollisionModule.multiplyColliderForceByParticleSize(m:ParticleSystem_CollisionModule) -> bool { m.ps.data().edit { d => d.config.push.bySize } }
+pub fn ParticleSystem_CollisionModule.setMultiplyColliderForceByParticleSize(m:ParticleSystem_CollisionModule,value:bool) { m.ps.data().edit { d => d.config.push.bySize=value } }
+pub fn ParticleSystem_CollisionModule.multiplyColliderForceByParticleSpeed(m:ParticleSystem_CollisionModule) -> bool { m.ps.data().edit { d => d.config.push.bySpeed } }
+pub fn ParticleSystem_CollisionModule.setMultiplyColliderForceByParticleSpeed(m:ParticleSystem_CollisionModule,value:bool) { m.ps.data().edit { d => d.config.push.bySpeed=value } }
 fn particleCollision(mut d:ParticleData,mut q:ParticleSystem_Particle,previous:Vector3,t:f32,r:f32) -> bool {
     let c=d.config
     let emitter=Component { id:d.owner }.transform()
@@ -23,6 +41,8 @@ fn particleCollision(mut d:ParticleData,mut q:ParticleSystem_Particle,previous:V
     let v=if world { q.totalVelocity() } else { emitter.TransformVector(q.totalVelocity()) }
     let normal=Vector3 {}
     let after=0.0f32
+    let body=Rigidbody {}
+    let contact=Vector3 {}
     if c.collisionType==ParticleSystemCollisionType.World {
         let from=if world { previous } else { emitter.TransformPoint(previous) }
         let step=Vector3.op_Subtraction(pos,from)
@@ -39,6 +59,13 @@ fn particleCollision(mut d:ParticleData,mut q:ParticleSystem_Particle,previous:V
             normal=Vector3.op_Subtraction(from,hit.point).normalized()
         }
         if Vector3.Dot(v,normal)>=0.0f32 { return false }
+        let owner=hit.collider.attachedRigidbody()
+        if owner.id!=0 && !owner.isKinematic() {
+            // ponytail: a static collider behind an ignored body is missed for this step. SphereCastAll if it matters.
+            if !c.push.dynamic { return false }
+            body=owner
+            contact=hit.point
+        }
         let distance=Mathf.Max(0.0,hit.distance-skin)
         pos=Vector3.op_Addition(from,Vector3.op_Multiply(step.normalized(),distance))
         if v.sqrMagnitude()>0.0f32 { after=Mathf.Max(0.0,length-distance)/v.magnitude() }
@@ -61,6 +88,14 @@ fn particleCollision(mut d:ParticleData,mut q:ParticleSystem_Particle,previous:V
     let incoming=v.magnitude()
     if incoming<c.minKillSpeed || incoming>c.maxKillSpeed { q.remainingLifetime=0.0; return true }
     let speed=Vector3.Dot(v,normal)
+    if body.id!=0 && c.push.force!=0.0f32 && incoming>0.0f32 {
+        let amount=c.push.force
+        // The volume of the particle's ball, its speed and the cosine of the hit. Measured.
+        if c.push.bySize { let half=particleSize(q,c)*0.5f32; amount*=4.1887902f32*half*half*half }
+        if c.push.bySpeed { amount*=incoming }
+        if c.push.byAngle { amount*=Mathf.Abs(speed)/incoming }
+        body.AddForceAtPosition(Vector3.op_Multiply(v,amount/incoming),contact)
+    }
     let tangent=Vector3.op_Subtraction(v,Vector3.op_Multiply(normal,speed))
     let reflected=Vector3.op_Subtraction(tangent,Vector3.op_Multiply(normal,speed*c.collisionBounce.Evaluate(t,r)))
     let result=Vector3.op_Multiply(reflected,1.0f32-c.collisionDampen.Evaluate(t,r))

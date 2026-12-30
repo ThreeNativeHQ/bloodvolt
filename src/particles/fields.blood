@@ -65,6 +65,7 @@ fn particleFields(mut d:ParticleData) {
         d.activeFields.push(field)
     }
 }
+fn particleVoxel(at:f32,size:i32) -> i32 { std.num.min(size-1,std.num.max(0i32,((at+0.5f32)*size.to_f32()).to_i32())) }
 fn particleWind(d:ParticleData,mut q:ParticleSystem_Particle,t:f32,r:f32,dt:f32) {
     let strength=d.config.strength.Evaluate(t,r)*dt
     for f in d.activeFields {
@@ -74,18 +75,43 @@ fn particleWind(d:ParticleData,mut q:ParticleSystem_Particle,t:f32,r:f32,dt:f32)
         if f.shape==ParticleSystemForceFieldShape.Box { dist=Mathf.Max(Mathf.Abs(local.x),Mathf.Max(Mathf.Abs(local.y),Mathf.Abs(local.z))) }
         if f.shape==ParticleSystemForceFieldShape.Hemisphere && local.z>0.0f32 { continue }
         if f.shape==ParticleSystemForceFieldShape.Cylinder {
-            if Mathf.Abs(local.z)>f.length*0.5f32 { continue }
-            dist=Mathf.Sqrt(local.x*local.x+local.y*local.y)
+            if Mathf.Abs(local.y)>f.length*0.5f32 { continue }
+            dist=Mathf.Sqrt(local.x*local.x+local.z*local.z)
         }
         if dist>f.endRange || dist<f.startRange { continue }
         let x=Mathf.InverseLerp(f.startRange,f.endRange,dist)
         let dir=Vector3.new(f.directionX.Evaluate(x,r),f.directionY.Evaluate(x,r),f.directionZ.Evaluate(x,r))
         let force=Quaternion.op_Multiply__Vector3(f.orientation,dir)
-        force=Vector3.op_Addition(force,Vector3.op_Multiply(offset.normalized(),f.gravity.Evaluate(x,r)*(dist-f.gravityFocus)))
+        // Gravity 1 pulls with 30 units for each second, toward the shell at gravityFocus of the range. Measured.
+        let shell=f.gravityFocus*f.endRange
+        let pull=30.0f32*f.gravity.Evaluate(x,r)*(if offset.magnitude()<shell { -1.0f32 } else { 1.0f32 })
+        force=Vector3.op_Addition(force,Vector3.op_Multiply(offset.normalized(),pull))
+        q.velocity=Vector3.op_Addition(q.velocity,Vector3.op_Multiply(force,strength))
+        // Drag takes speed away. The two multipliers are the area of the particle and the speed squared.
         let drag=f.drag.Evaluate(x,r)
-        if f.multiplyDragByParticleSize { drag*=particleSize(q,d.config) }
-        if f.multiplyDragByParticleVelocity { drag*=q.velocity.magnitude() }
-        q.velocity=Vector3.op_Addition(Vector3.op_Multiply(q.velocity,Mathf.Max(0.0,1.0f32-drag*strength)),Vector3.op_Multiply(force,strength))
+        let speed=q.velocity.magnitude()
+        if drag!=0.0f32 && speed>0.0f32 {
+            if f.multiplyDragByParticleSize { let size=particleSize(q,d.config); drag*=0.7853982f32*size*size }
+            if f.multiplyDragByParticleVelocity { drag*=speed*speed }
+            q.velocity=Vector3.op_Multiply(q.velocity,Mathf.Max(0.0f32,speed-drag*strength)/speed)
+        }
+        // A vortex and a vector field each blend the velocity toward their own.
+        let attraction=f.rotationAttraction.Evaluate(x,r)
+        if attraction!=0.0f32 {
+            let up=Quaternion.op_Multiply__Vector3(f.orientation,Vector3.up())
+            let target=Vector3.op_Multiply(Vector3.Cross(up,Vector3.op_UnaryNegation(offset)).normalized(),f.rotationSpeed.Evaluate(x,r))
+            q.velocity=Vector3.Lerp(q.velocity,target,attraction*30.0f32*dt)
+        }
+        let follow=f.vectorFieldAttraction.Evaluate(x,r)
+        if follow!=0.0f32 && f.vectorField.id!=0 && f.endRange>0.0f32 {
+            // The field fills the range. Unity takes the nearest voxel.
+            let at=Vector3.op_Multiply(Quaternion.op_Multiply__Vector3(Quaternion.Inverse(f.orientation),Vector3.op_UnaryNegation(offset)),0.5f32/f.endRange)
+            let tex=f.vectorField
+            let size=textureLevel(tex.id,0)
+            let color=tex.GetPixel(particleVoxel(at.x,size[0]),particleVoxel(at.y,size[1]),particleVoxel(at.z,size[2]))
+            let target=Vector3.op_Multiply(Quaternion.op_Multiply__Vector3(f.orientation,Vector3.new(color.r,color.g,color.b)),f.vectorFieldSpeed.Evaluate(x,r))
+            q.velocity=Vector3.Lerp(q.velocity,target,follow*30.0f32*dt)
+        }
     }
 }
 @derive(Copy) struct ParticleField {
@@ -95,13 +121,18 @@ fn particleWind(d:ParticleData,mut q:ParticleSystem_Particle,t:f32,r:f32,dt:f32)
     length:f32=1.0
     startRange:f32=0.0
     endRange:f32=1.0
-    multiplyDragByParticleSize:bool=false
-    multiplyDragByParticleVelocity:bool=false
+    multiplyDragByParticleSize:bool=true
+    multiplyDragByParticleVelocity:bool=true
+    vectorField:Texture3D=Texture3D {}
+    vectorFieldSpeed:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
+    vectorFieldAttraction:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
     gravityFocus:f32=0.0
     directionX:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
     directionY:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
     directionZ:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
-    gravity:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    gravity:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
+    rotationSpeed:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    rotationAttraction:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
     drag:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
 }
 pub fn ParticleSystemForceField.shape(m:ParticleSystemForceField) -> ParticleSystemForceFieldShape { m.data().edit { d => d.shape } }
@@ -128,6 +159,16 @@ pub fn ParticleSystemForceField.gravity(m:ParticleSystemForceField) -> ParticleS
 pub fn ParticleSystemForceField.setGravity<T:ParticleCurveValue>(m:ParticleSystemForceField,value:T) { m.data().edit { d => d.gravity=value.particleCurve() } }
 pub fn ParticleSystemForceField.drag(m:ParticleSystemForceField) -> ParticleSystem_MinMaxCurve { m.data().edit { d => d.drag } }
 pub fn ParticleSystemForceField.setDrag<T:ParticleCurveValue>(m:ParticleSystemForceField,value:T) { m.data().edit { d => d.drag=value.particleCurve() } }
+pub fn ParticleSystemForceField.rotationSpeed(m:ParticleSystemForceField) -> ParticleSystem_MinMaxCurve { m.data().edit { d => d.rotationSpeed } }
+pub fn ParticleSystemForceField.setRotationSpeed<T:ParticleCurveValue>(m:ParticleSystemForceField,value:T) { m.data().edit { d => d.rotationSpeed=value.particleCurve() } }
+pub fn ParticleSystemForceField.rotationAttraction(m:ParticleSystemForceField) -> ParticleSystem_MinMaxCurve { m.data().edit { d => d.rotationAttraction } }
+pub fn ParticleSystemForceField.setRotationAttraction<T:ParticleCurveValue>(m:ParticleSystemForceField,value:T) { m.data().edit { d => d.rotationAttraction=value.particleCurve() } }
+pub fn ParticleSystemForceField.vectorFieldSpeed(m:ParticleSystemForceField) -> ParticleSystem_MinMaxCurve { m.data().edit { d => d.vectorFieldSpeed } }
+pub fn ParticleSystemForceField.setVectorFieldSpeed<T:ParticleCurveValue>(m:ParticleSystemForceField,value:T) { m.data().edit { d => d.vectorFieldSpeed=value.particleCurve() } }
+pub fn ParticleSystemForceField.vectorFieldAttraction(m:ParticleSystemForceField) -> ParticleSystem_MinMaxCurve { m.data().edit { d => d.vectorFieldAttraction } }
+pub fn ParticleSystemForceField.setVectorFieldAttraction<T:ParticleCurveValue>(m:ParticleSystemForceField,value:T) { m.data().edit { d => d.vectorFieldAttraction=value.particleCurve() } }
+pub fn ParticleSystemForceField.vectorField(m:ParticleSystemForceField) -> Texture3D { m.data().edit { d => d.vectorField } }
+pub fn ParticleSystemForceField.setVectorField(m:ParticleSystemForceField,value:Texture3D) { m.data().edit { d => d.vectorField=value } }
 pub fn ParticleSystem_ExternalForcesModule.enabled(m:ParticleSystem_ExternalForcesModule) -> bool { m.ps.data().edit { d => d.config.externalEnabled } }
 pub fn ParticleSystem_ExternalForcesModule.setEnabled(m:ParticleSystem_ExternalForcesModule,value:bool) { m.ps.data().edit { d => d.config.externalEnabled=value } }
 pub fn ParticleSystem_ExternalForcesModule.influenceFilter(m:ParticleSystem_ExternalForcesModule) -> ParticleSystemGameObjectFilter { m.ps.data().edit { d => d.config.filter } }

@@ -1,0 +1,86 @@
+namespace UnityEngine
+
+// How the renderer turns, limits and mirrors each particle.
+@derive(Copy) struct ParticleLook {
+    minParticleSize:f32=0.0
+    maxParticleSize:f32=0.5
+    alignment:ParticleSystemRenderSpace=ParticleSystemRenderSpace.View
+    flip:Vector3=Vector3 {}
+    allowRoll:bool=true
+    cameraVelocityScale:f32=0.0
+    normalDirection:f32=1.0
+}
+pub fn ParticleSystemRenderer.minParticleSize(r:ParticleSystemRenderer) -> f32 { r.system().data().edit { d => d.look.minParticleSize } }
+pub fn ParticleSystemRenderer.setMinParticleSize(r:ParticleSystemRenderer,value:f32) { r.system().data().edit { d => d.look.minParticleSize=value; d.dirty=true } }
+pub fn ParticleSystemRenderer.maxParticleSize(r:ParticleSystemRenderer) -> f32 { r.system().data().edit { d => d.look.maxParticleSize } }
+pub fn ParticleSystemRenderer.setMaxParticleSize(r:ParticleSystemRenderer,value:f32) { r.system().data().edit { d => d.look.maxParticleSize=value; d.dirty=true } }
+pub fn ParticleSystemRenderer.alignment(r:ParticleSystemRenderer) -> ParticleSystemRenderSpace { r.system().data().edit { d => d.look.alignment } }
+pub fn ParticleSystemRenderer.setAlignment(r:ParticleSystemRenderer,value:ParticleSystemRenderSpace) { r.system().data().edit { d => d.look.alignment=value; d.dirty=true } }
+pub fn ParticleSystemRenderer.flip(r:ParticleSystemRenderer) -> Vector3 { r.system().data().edit { d => d.look.flip } }
+pub fn ParticleSystemRenderer.setFlip(r:ParticleSystemRenderer,value:Vector3) { r.system().data().edit { d => d.look.flip=value; d.dirty=true } }
+pub fn ParticleSystemRenderer.allowRoll(r:ParticleSystemRenderer) -> bool { r.system().data().edit { d => d.look.allowRoll } }
+pub fn ParticleSystemRenderer.setAllowRoll(r:ParticleSystemRenderer,value:bool) { r.system().data().edit { d => d.look.allowRoll=value; d.dirty=true } }
+pub fn ParticleSystemRenderer.cameraVelocityScale(r:ParticleSystemRenderer) -> f32 { r.system().data().edit { d => d.look.cameraVelocityScale } }
+pub fn ParticleSystemRenderer.setCameraVelocityScale(r:ParticleSystemRenderer,value:f32) { r.system().data().edit { d => d.look.cameraVelocityScale=value; d.dirty=true } }
+pub fn ParticleSystemRenderer.normalDirection(r:ParticleSystemRenderer) -> f32 { r.system().data().edit { d => d.look.normalDirection } }
+pub fn ParticleSystemRenderer.setNormalDirection(r:ParticleSystemRenderer,value:f32) { r.system().data().edit { d => d.look.normalDirection=value; d.dirty=true } }
+// What particlePose needs from the camera.
+@derive(Copy) struct ParticleEye {
+    rotation:Quaternion=Quaternion.identity()
+    position:Vector3=Vector3 {}
+    velocity:Vector3=Vector3 {}
+    orthographic:bool=false
+    // The width of the view at depth one, or at any depth for an orthographic camera.
+    width:f32=0.0
+    // particleScale of the system that draws.
+    scale:Vector3=Vector3.new(1.0,1.0,1.0)
+}
+fn particleEye(camera:Camera) -> ParticleEye {
+    if camera.id==0 { return ParticleEye {} }
+    let tr=Component { id:camera.id }.transform()
+    let orthographic=camera.orthographic()
+    let height=if orthographic { 2.0f32*camera.orthographicSize() } else { 2.0f32*Mathf.Tan(camera.fieldOfView()*0.5f32*0.017453293f32) }
+    ParticleEye { rotation:tr.rotation(),position:tr.position(),velocity:camera.velocity(),orthographic,width:height*camera.aspect() }
+}
+// The factor that brings a billboard inside the size limits, as fractions of the view.
+// The normal of a billboard corner leans from the camera-facing normal outwards as normalDirection falls.
+fn particleNormal(rotation:Quaternion,x:f32,y:f32,normalDirection:f32) -> Vector3 {
+    let lean=0.70710678f32*Mathf.Cos(normalDirection*1.5707963f32)
+    let planar=Vector3.new(x,y,0.0).normalized()
+    Quaternion.op_Multiply__Vector3(rotation,Vector3.new(planar.x*lean,planar.y*lean,lean-1.0f32))
+}
+fn particleLimit(look:ParticleLook,eye:ParticleEye,position:Vector3,size:f32) -> f32 {
+    if eye.width<=0.0f32 || size<=0.0f32 { return 1.0f32 }
+    let view=eye.width
+    if !eye.orthographic { view*=Vector3.Dot(Quaternion.op_Multiply__Vector3(eye.rotation,Vector3.forward()),Vector3.op_Subtraction(position,eye.position)) }
+    if view<=0.0f32 { return 1.0f32 }
+    Mathf.Max(Mathf.Min(size,look.maxParticleSize*view),look.minParticleSize*view)/size
+}
+// The frame of a billboard. owner is the transform of the system.
+fn particleBasis(d:ParticleData,eye:ParticleEye,position:Vector3,velocity:Vector3) -> Quaternion {
+    let mode=d.mode
+    if mode==ParticleSystemRenderMode.HorizontalBillboard { return Quaternion.Euler(90.0,0.0,0.0) }
+    if mode==ParticleSystemRenderMode.VerticalBillboard { return Quaternion.Euler(0.0,eye.rotation.eulerAngles().y,0.0) }
+    let align=d.look.alignment
+    if align==ParticleSystemRenderSpace.World { return Quaternion.identity() }
+    if align==ParticleSystemRenderSpace.Local { return Component { id:d.owner }.transform().rotation() }
+    if mode==ParticleSystemRenderMode.Mesh { return Quaternion.identity() }
+    if align==ParticleSystemRenderSpace.Velocity && velocity.sqrMagnitude()>0.0f32 { return Quaternion.LookRotation(velocity,Vector3.forward()) }
+    let rotation=if align==ParticleSystemRenderSpace.Facing {
+        Quaternion.LookRotation(Vector3.op_Subtraction(position,eye.position),Quaternion.op_Multiply__Vector3(eye.rotation,Vector3.up()))
+    } else { eye.rotation }
+    if d.look.allowRoll { return rotation }
+    Quaternion.op_Multiply(rotation,Quaternion.Euler(0.0,0.0,-eye.rotation.eulerAngles().z))
+}
+// True when this particle mirrors its texture: a fixed share of the particles, by seed.
+fn particleFlips(chance:f32,seed:u32,salt:u32) -> bool {
+    if chance<=0.0f32 { return false }
+    let state=seed^salt
+    particleRandom(mut state)<chance
+}
+fn particleMirror(look:ParticleLook,q:ParticleSystem_Particle,tile:Vector4) -> Vector4 {
+    let t=tile
+    if particleFlips(look.flip.x,q.randomSeed,0x5f3759dfu32) { t.z+=t.x; t.x= -t.x }
+    if particleFlips(look.flip.y,q.randomSeed,0x2545f491u32) { t.w+=t.y; t.y= -t.y }
+    t
+}

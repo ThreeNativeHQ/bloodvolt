@@ -1,0 +1,146 @@
+namespace UnityEngine
+
+// The shape controls that need a source object or that turn the particle.
+@derive(Copy) struct ParticleSource {
+    alignToDirection:bool=false
+    meshMaterialIndex:i32=0
+    useMeshMaterialIndex:bool=false
+    meshSpawnSpread:f32=0.0
+    meshSpawnSpeed:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(1.0)
+    meshRenderer:MeshRenderer=MeshRenderer {}
+    skinnedMeshRenderer:SkinnedMeshRenderer=SkinnedMeshRenderer {}
+    sprite:Sprite=Sprite {}
+    spriteRenderer:SpriteRenderer=SpriteRenderer {}
+}
+pub fn ParticleSystem_ShapeModule.alignToDirection(m:ParticleSystem_ShapeModule) -> bool { m.ps.data().edit { d => d.config.source.alignToDirection } }
+pub fn ParticleSystem_ShapeModule.setAlignToDirection(m:ParticleSystem_ShapeModule,value:bool) { m.ps.data().edit { d => d.config.source.alignToDirection=value } }
+pub fn ParticleSystem_ShapeModule.meshMaterialIndex(m:ParticleSystem_ShapeModule) -> i32 { m.ps.data().edit { d => d.config.source.meshMaterialIndex } }
+pub fn ParticleSystem_ShapeModule.setMeshMaterialIndex(m:ParticleSystem_ShapeModule,value:i32) { m.ps.data().edit { d => d.config.source.meshMaterialIndex=value } }
+pub fn ParticleSystem_ShapeModule.useMeshMaterialIndex(m:ParticleSystem_ShapeModule) -> bool { m.ps.data().edit { d => d.config.source.useMeshMaterialIndex } }
+pub fn ParticleSystem_ShapeModule.setUseMeshMaterialIndex(m:ParticleSystem_ShapeModule,value:bool) { m.ps.data().edit { d => d.config.source.useMeshMaterialIndex=value } }
+pub fn ParticleSystem_ShapeModule.meshSpawnSpread(m:ParticleSystem_ShapeModule) -> f32 { m.ps.data().edit { d => d.config.source.meshSpawnSpread } }
+pub fn ParticleSystem_ShapeModule.setMeshSpawnSpread(m:ParticleSystem_ShapeModule,value:f32) { m.ps.data().edit { d => d.config.source.meshSpawnSpread=value } }
+pub fn ParticleSystem_ShapeModule.meshSpawnSpeed(m:ParticleSystem_ShapeModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.source.meshSpawnSpeed } }
+pub fn ParticleSystem_ShapeModule.setMeshSpawnSpeed<T:ParticleCurveValue>(m:ParticleSystem_ShapeModule,value:T) { m.ps.data().edit { d => d.config.source.meshSpawnSpeed=value.particleCurve() } }
+pub fn ParticleSystem_ShapeModule.meshSpawnSpeedMultiplier(m:ParticleSystem_ShapeModule) -> f32 { particleMultiplier(m.meshSpawnSpeed()) }
+pub fn ParticleSystem_ShapeModule.setMeshSpawnSpeedMultiplier(m:ParticleSystem_ShapeModule,value:f32) { m.setMeshSpawnSpeed(particleScaleCurve(m.meshSpawnSpeed(),value)) }
+pub fn ParticleSystem_ShapeModule.meshRenderer(m:ParticleSystem_ShapeModule) -> MeshRenderer { m.ps.data().edit { d => d.config.source.meshRenderer } }
+pub fn ParticleSystem_ShapeModule.setMeshRenderer(m:ParticleSystem_ShapeModule,value:MeshRenderer) { m.ps.data().edit { d => d.config.source.meshRenderer=value } }
+pub fn ParticleSystem_ShapeModule.skinnedMeshRenderer(m:ParticleSystem_ShapeModule) -> SkinnedMeshRenderer { m.ps.data().edit { d => d.config.source.skinnedMeshRenderer } }
+pub fn ParticleSystem_ShapeModule.setSkinnedMeshRenderer(m:ParticleSystem_ShapeModule,value:SkinnedMeshRenderer) { m.ps.data().edit { d => d.config.source.skinnedMeshRenderer=value } }
+pub fn ParticleSystem_ShapeModule.sprite(m:ParticleSystem_ShapeModule) -> Sprite { m.ps.data().edit { d => d.config.source.sprite } }
+pub fn ParticleSystem_ShapeModule.setSprite(m:ParticleSystem_ShapeModule,value:Sprite) { m.ps.data().edit { d => d.config.source.sprite=value } }
+pub fn ParticleSystem_ShapeModule.spriteRenderer(m:ParticleSystem_ShapeModule) -> SpriteRenderer { m.ps.data().edit { d => d.config.source.spriteRenderer } }
+pub fn ParticleSystem_ShapeModule.setSpriteRenderer(m:ParticleSystem_ShapeModule,value:SpriteRenderer) { m.ps.data().edit { d => d.config.source.spriteRenderer=value } }
+
+struct ParticleGeometry {
+    vertices:Vec<Vector3> = []
+    normals:Vec<Vector3> = []
+    colors:Vec<Color32> = []
+    uvs:Vec<Vector2> = []
+    faces:Vec<i32> = []
+}
+fn particleMeshShape(kind:ParticleSystemShapeType) -> bool {
+    kind==ParticleSystemShapeType.Mesh || kind==ParticleSystemShapeType.MeshRenderer || kind==ParticleSystemShapeType.SkinnedMeshRenderer ||
+        kind==ParticleSystemShapeType.Sprite || kind==ParticleSystemShapeType.SpriteRenderer
+}
+// A renderer as the shape gives its scale. A mesh on bones gives none.
+fn particlePlace(mut g:ParticleGeometry,source:u64) {
+    let scale=Component { id:source }.transform().lossyScale()
+    for i:u64 in 0..g.vertices.len() { g.vertices[i]=Vector3.Scale(g.vertices[i],scale) }
+    for i:u64 in 0..g.normals.len() { g.normals[i]=Vector3.Scale(g.normals[i],scale).normalized() }
+}
+// The renderer that is the shape, or zero. In a world simulation its place and turn replace the emitter's.
+fn particleSourceObject(c:ParticleConfig) -> u64 {
+    if !c.shapeEnabled { return 0u64 }
+    let s=c.source
+    let id=match c.shapeShapeType {
+        .MeshRenderer => s.meshRenderer.id
+        .SkinnedMeshRenderer => s.skinnedMeshRenderer.id
+        .SpriteRenderer => s.spriteRenderer.id
+        _ => 0u64
+    }
+    if id!=0 && alive(id) { id } else { 0u64 }
+}
+// A moving place walks the edges. Each triangle takes a share of the walk by its area, then its three
+// edges take a third each. Measured.
+struct ParticleEdge { corner:u64, share:f32 }
+fn particleArea(g:ParticleGeometry,triangle:u64) -> f32 {
+    let a=g.vertices[g.faces[triangle].to_u64()]
+    let b=g.vertices[g.faces[triangle+1].to_u64()]
+    let c=g.vertices[g.faces[triangle+2].to_u64()]
+    Vector3.Cross(Vector3.op_Subtraction(b,a),Vector3.op_Subtraction(c,a)).magnitude()
+}
+fn particleEdge(g:ParticleGeometry,phase:f32) -> ParticleEdge {
+    let total=0.0f32
+    for t:u64 in 0..g.faces.len()/3 { total+=particleArea(g,t*3) }
+    // A whole turn that rounds to just under one starts again.
+    let left=if phase>0.99999f32 { 0.0f32 } else { phase }
+    let triangle=0u64
+    // Each triangle takes its share of the turn, as a fraction of the whole area.
+    let share=particleArea(g,0)/total
+    while left>=share && triangle+3<g.faces.len() { left-=share; triangle+=3; share=particleArea(g,triangle)/total }
+    let along=if share>0.0f32 { Mathf.Clamp01(left/share)*3.0f32 } else { 0.0f32 }
+    let edge=std.num.min(2u64,along.to_u64())
+    ParticleEdge { corner:triangle+edge,share:along-edge.to_f32() }
+}
+fn particleSpriteGeometry(mut g:ParticleGeometry,sprite:Sprite) {
+    if sprite.id==0 { return }
+    for v in sprite.vertices() { g.vertices.push(Vector3.new(v.x,v.y,0.0)) }
+    for i in sprite.triangles() { g.faces.push(i.to_i32()) }
+}
+fn particleGeometry(c:ParticleConfig) -> ParticleGeometry {
+    let g=ParticleGeometry {}
+    let kind=c.shapeShapeType
+    if !c.shapeEnabled || !particleMeshShape(kind) { return g }
+    let s=c.source
+    if kind==ParticleSystemShapeType.Sprite { particleSpriteGeometry(mut g,s.sprite) }
+    if kind==ParticleSystemShapeType.SpriteRenderer && alive(s.spriteRenderer.id) {
+        particleSpriteGeometry(mut g,s.spriteRenderer.sprite())
+        particlePlace(mut g,s.spriteRenderer.id)
+    }
+    let mesh=Mesh.none()
+    let placed=0u64
+    if kind==ParticleSystemShapeType.Mesh { if c.solid.mesh is .Some(source) { mesh=source } }
+    if kind==ParticleSystemShapeType.MeshRenderer && alive(s.meshRenderer.id) {
+        let filter=Component { id:s.meshRenderer.id }.gameObject().GetComponent(71)
+        if filter.id!=0 { mesh=MeshFilter { id:filter.id }.sharedMesh() }
+        placed=s.meshRenderer.id
+    }
+    if kind==ParticleSystemShapeType.SkinnedMeshRenderer && alive(s.skinnedMeshRenderer.id) {
+        mesh=s.skinnedMeshRenderer.sharedMesh()
+    }
+    if mesh.id==0 {
+        if c.solid.meshShapeType==ParticleSystemMeshShapeType.Vertex { g.faces.clear() }
+        return g
+    }
+    g.vertices=mesh.vertices()
+    if c.shapeTexture.id!=0 { mesh.GetUVs(c.shapeTextureUVChannel,mut g.uvs) }
+    g.normals=mesh.normals()
+    if c.solid.useMeshColors { g.colors=mesh.colors32() }
+    if s.useMeshMaterialIndex {
+        // Only the corners of one submesh take births.
+        g.faces=mesh.GetTriangles(s.meshMaterialIndex)
+        let used=[false for i:u64 in 0..g.vertices.len()]
+        for i in g.faces { used[i.to_u64()]=true }
+        let index=[0i32 for i:u64 in 0..g.vertices.len()]
+        let n=0u64
+        for i:u64 in 0..g.vertices.len() {
+            if !used[i] { continue }
+            index[i]=n.to_i32()
+            g.vertices[n]=g.vertices[i]
+            if i<g.normals.len() { g.normals[n]=g.normals[i] }
+            if i<g.colors.len() { g.colors[n]=g.colors[i] }
+            if i<g.uvs.len() { g.uvs[n]=g.uvs[i] }
+            n+=1
+        }
+        g.vertices.truncate(n)
+        g.normals.truncate(n)
+        g.colors.truncate(n)
+        g.uvs.truncate(n)
+        for i:u64 in 0..g.faces.len() { g.faces[i]=index[g.faces[i].to_u64()] }
+    } else if c.solid.meshShapeType!=ParticleSystemMeshShapeType.Vertex { g.faces=mesh.triangles() }
+    if c.solid.meshShapeType==ParticleSystemMeshShapeType.Vertex { g.faces.clear() }
+    if placed!=0 { particlePlace(mut g,placed) }
+    g
+}

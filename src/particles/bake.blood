@@ -1,22 +1,21 @@
 namespace UnityEngine
 
 @derive(Copy) struct ParticlePose { position:Vector3, rotation:Quaternion, size:Vector3 }
-fn particleBasis(mode:ParticleSystemRenderMode,eye:Quaternion) -> Quaternion {
-    if mode==ParticleSystemRenderMode.HorizontalBillboard { return Quaternion.Euler(90.0,0.0,0.0) }
-    if mode==ParticleSystemRenderMode.VerticalBillboard { return Quaternion.Euler(0.0,eye.eulerAngles().y,0.0) }
-    if mode==ParticleSystemRenderMode.Mesh { return Quaternion.identity() }
-    eye
-}
-fn particlePose(d:ParticleData,q:ParticleSystem_Particle,basis:Quaternion,matrix:Matrix4x4) -> ParticlePose {
+fn particlePose(d:ParticleData,q:ParticleSystem_Particle,eye:ParticleEye,matrix:Matrix4x4) -> ParticlePose {
     let pos=matrix.MultiplyPoint3x4(q.position)
     let size=particleSize3D(q,d.config)
     if d.config.noise.enabled { size=Vector3.op_Multiply(size,1.0f32+q.noiseSize) }
     // Axis-locked billboards use size as the diagonal in the Unity bake.
     if d.mode==ParticleSystemRenderMode.HorizontalBillboard || d.mode==ParticleSystemRenderMode.VerticalBillboard { size=Vector3.op_Multiply(size,0.70710678f32) }
-    let rot=Quaternion.op_Multiply(basis,Quaternion.Euler(q.tilt.x,q.tilt.y,-q.rotation))
-    if d.mode==ParticleSystemRenderMode.Mesh && q.axisOfRotation.sqrMagnitude()>0.0f32 { rot=Quaternion.AngleAxis(q.rotation,q.axisOfRotation) }
+    let velocity=matrix.MultiplyVector(q.totalVelocity())
+    size=Vector3.Scale(size,eye.scale)
+    if d.mode!=ParticleSystemRenderMode.Mesh {
+        size=Vector3.op_Multiply(size,particleLimit(d.look,eye,pos,size.x))
+    }
+    let rot=Quaternion.op_Multiply(particleBasis(d,eye,pos,velocity),Quaternion.Euler(q.tilt.x,q.tilt.y,-q.rotation))
+    if d.mode==ParticleSystemRenderMode.Mesh && q.axisOfRotation.sqrMagnitude()>0.0f32 && !q.axisOfRotation.Equals(Vector3.forward()) { rot=Quaternion.AngleAxis(q.rotation,q.axisOfRotation) }
     if d.mode==ParticleSystemRenderMode.Stretch {
-        let v=matrix.MultiplyVector(q.totalVelocity())
+        let v=Vector3.op_Subtraction(velocity,Vector3.op_Multiply(eye.velocity,d.look.cameraVelocityScale))
         size.y=size.y*d.lengthScale+v.magnitude()*d.velocityScale
         if v.sqrMagnitude()>0.0f32 {
             rot=Quaternion.FromToRotation(Vector3.up(),v)
@@ -36,8 +35,7 @@ pub fn ParticleSystemRenderer.BakeMesh(r:ParticleSystemRenderer,mesh:Mesh,option
     r.BakeMesh__Mesh_Camera_ParticleSystemBakeMeshOptions(mesh,Camera.main(),options)
 }
 pub fn ParticleSystemRenderer.BakeMesh__Mesh_Camera_ParticleSystemBakeMeshOptions(r:ParticleSystemRenderer,mesh:Mesh,camera:Camera,options:ParticleSystemBakeMeshOptions=ParticleSystemBakeMeshOptions.Default) {
-    let eye=if camera.id!=0 { Component { id:camera.id }.transform().rotation() } else { Quaternion.identity() }
-    let cameraPosition=if camera.id!=0 { Component { id:camera.id }.transform().position() } else { Vector3 {} }
+    let eye=particleEye(camera)
     let tr=Component { id:r.id }.transform()
     let matrix=Matrix4x4.identity()
     if options==ParticleSystemBakeMeshOptions.BakePosition { matrix=Matrix4x4.TRS(tr.position(),Quaternion.identity(),Vector3.one()) }
@@ -45,11 +43,12 @@ pub fn ParticleSystemRenderer.BakeMesh__Mesh_Camera_ParticleSystemBakeMeshOption
     mesh.Clear()
     r.system().data().edit { d =>
         if d.mode==ParticleSystemRenderMode.None { return }
-        let basis=particleBasis(d.mode,eye)
+        eye.scale=particleScale(d)
         let points:Vec<Vector3> = []
         let indices:Vec<i32> = []
         let uv:Vec<Vector2> = []
         let colors:Vec<Color32> = []
+        let normals:Vec<Vector3> = []
         let vertices:Vec<Vector3> = []
         let faces:Vec<i32> = []
         let tex:Vec<Vector2> = []
@@ -64,7 +63,7 @@ pub fn ParticleSystemRenderer.BakeMesh__Mesh_Camera_ParticleSystemBakeMeshOption
             }
             for index in [0i32,1,2,0,2,3] { faces.push(index) }
         }
-        particleOrder(mut d,matrix,eye,cameraPosition,camera.id!=0 && camera.orthographic())
+        particleOrder(mut d,matrix,eye.rotation,eye.position,eye.orthographic)
         for i:u64 in 0..d.live.len() {
             let q=d.live[particleIndex(d,i)]
             if useMeshes && q.meshIndex!=selected {
@@ -74,11 +73,12 @@ pub fn ParticleSystemRenderer.BakeMesh__Mesh_Camera_ParticleSystemBakeMeshOption
                 tex=source.uv()
                 selected=q.meshIndex
             }
-            let pose=particlePose(d,q,basis,matrix)
+            let pose=particlePose(d,q,eye,matrix)
             let base=points.len().to_i32()
             let color=particleColor(q,d.config)
-            let tile=particleTile(d.config.textureSheetAnimation,d.sprites.view_of(),q)
+            let tile=particleMirror(d.look,q,particleTile(d.config.textureSheetAnimation,d.sprites.view_of(),q))
             for j:u64 in 0..vertices.len() {
+                if d.mode!=ParticleSystemRenderMode.Mesh { normals.push(particleNormal(pose.rotation,vertices[j].x,vertices[j].y,d.look.normalDirection)) }
                 let v=Vector3.Scale(vertices[j],pose.size)
                 points.push(Vector3.op_Addition(pose.position,Quaternion.op_Multiply__Vector3(pose.rotation,v)))
                 if j<tex.len() { uv.push(Vector2.new(tex[j].x*tile.x+tile.z,tex[j].y*tile.y+tile.w)) }
@@ -89,7 +89,9 @@ pub fn ParticleSystemRenderer.BakeMesh__Mesh_Camera_ParticleSystemBakeMeshOption
         mesh.setVertices(points.view_of())
         mesh.setTriangles(indices.view_of())
         if particleHas(d.vertexStreams.view_of(),ParticleSystemVertexStream.Color) { mesh.setColors32(colors.view_of()) }
-        if particleHas(d.vertexStreams.view_of(),ParticleSystemVertexStream.Normal) { mesh.RecalculateNormals() }
+        if particleHas(d.vertexStreams.view_of(),ParticleSystemVertexStream.Normal) {
+            if normals.len()==points.len() { mesh.setNormals(normals.view_of()) } else { mesh.RecalculateNormals() }
+        }
         if particleHas(d.vertexStreams.view_of(),ParticleSystemVertexStream.UV) && uv.len()==points.len() { mesh.setUv(uv.view_of()) }
         mesh.RecalculateBounds()
     }

@@ -1,0 +1,259 @@
+namespace game
+fn order(a:f32,b:f32) -> Ordering {
+    let x=Mathf.Round(a*1000.0f32); let y=Mathf.Round(b*1000.0f32)
+    if x<y { Ordering.Less } else if x>y { Ordering.Greater } else { Ordering.Equal }
+}
+fn key(v:Vector3,w:Vector3) -> Ordering {
+    let k=order(v.x,w.x)
+    if k!=Ordering.Equal { return k }
+    let l=order(v.y,w.y)
+    if l!=Ordering.Equal { return l }
+    order(v.z,w.z)
+}
+// The particles of one Emit, in the order of their positions.
+fn reset(p:ParticleSystem) {
+    p.Simulate(0.01f32,false,false,false)
+    p.Stop(false,UnityEngine.ParticleSystemStopBehavior.StopEmittingAndClear)
+}
+fn dump(mut o:Out,p:ParticleSystem,n:i32,rotations:bool) {
+    // The spawn position over vertices continues from one Emit to the next. A Stop puts it back.
+    reset(p)
+    p.Clear()
+    p.Emit(n)
+    let a=[UnityEngine.ParticleSystem_Particle {} for i:i32 in 0..16]
+    let count=p.GetParticles(mut a)
+    let list:Vec<UnityEngine.ParticleSystem_Particle> = []
+    for i:u64 in 0..count.to_u64() { list.push(a[i]) }
+    std.slice.sort_by(mut list,{ (x:UnityEngine.ParticleSystem_Particle,y:UnityEngine.ParticleSystem_Particle) -> Ordering => key(x.position,y.position) })
+    put(mut o,count.to_f32())
+    for q in list {
+        vector(mut o,q.position)
+        vector(mut o,q.velocity)
+        if rotations { vector(mut o,q.rotation3D) }
+    }
+}
+fn shapeMesh() -> UnityEngine.Mesh {
+    let mesh=UnityEngine.Mesh.new()
+    mesh.vertices=[v3(1.0,0.0,0.0),v3(0.0,1.0,0.0),v3(0.0,0.0,1.0),v3(-1.0,-1.0,0.0),v3(2.0,1.0,1.0),v3(0.0,-2.0,1.0)]
+    mesh.normals=[Vector3.right,Vector3.up,Vector3.forward,v3(-1.0,-1.0,0.0).normalized,v3(1.0,1.0,1.0).normalized,Vector3.down]
+    mesh.subMeshCount=2
+    mesh.SetTriangles([0i32,1,2],0)
+    mesh.SetTriangles([3i32,4,5],1)
+    mesh
+}
+fn shapeSystem() -> ParticleSystem {
+    let p=quiet("Shapes")
+    let main=p.main
+    main.startSpeed=2.0f32
+    let shape=p.shape
+    shape.enabled=true
+    shape.shapeType=ParticleSystemShapeType.Mesh
+    shape.mesh=shapeMesh()
+    shape.meshShapeType=ParticleSystemMeshShapeType.Vertex
+    shape.meshSpawnMode=ParticleSystemShapeMultiModeValue.BurstSpread
+    p
+}
+@export("aligned") pub fn aligned() -> u64 {
+    let o=Out.new(128)
+    let p=shapeSystem()
+    let shape=p.shape
+    shape.alignToDirection=true
+    let main=p.main
+    main.startRotation=0.5f32
+    dump(mut o,p,6,true)
+    UnityEngine.Object.DestroyImmediate(p.gameObject)
+    done(o)
+}
+@export("material") pub fn material() -> u64 {
+    let o=Out.new(128)
+    let p=shapeSystem()
+    let shape=p.shape
+    let points=shapeMesh().vertices
+    let a=[UnityEngine.ParticleSystem_Particle {} for i:i32 in 0..256]
+    // Which vertices take births under each submesh choice.
+    for k:i32 in 0..3 {
+        let index=1-k
+        shape.useMeshMaterialIndex=index>=0
+        shape.meshMaterialIndex=Mathf.Max(0i32,index)
+        p.Clear()
+        p.Emit(200)
+        let count=p.GetParticles(mut a)
+        put(mut o,count.to_f32())
+        for v in points {
+            let seen=false
+            for i:u64 in 0..count.to_u64() { if Vector3.op_Subtraction(a[i].position,v).sqrMagnitude<0.000001f32 { seen=true } }
+            flag(mut o,seen)
+        }
+    }
+    UnityEngine.Object.DestroyImmediate(p.gameObject)
+    done(o)
+}
+@export("spawnSpeed") pub fn spawnSpeed() -> u64 {
+    let o=Out.new(256)
+    let p=shapeSystem()
+    let shape=p.shape
+    // One particle at a time: the spawn position walks the vertices whatever the speed says.
+    for k:i32 in 0..4 {
+        shape.meshSpawnMode=if k<2 { ParticleSystemShapeMultiModeValue.Loop } else { ParticleSystemShapeMultiModeValue.PingPong }
+        shape.meshSpawnSpeed=if k%2==0 { 0.0f32 } else { 5.0f32 }
+        reset(p)
+        for j:i32 in 0..14 {
+            p.Clear()
+            p.Emit(1)
+            vector(mut o,one(p).position)
+            p.Simulate(0.29,false,false,false)
+        }
+    }
+    UnityEngine.Object.DestroyImmediate(p.gameObject)
+    done(o)
+}
+@export("meshRenderer") pub fn meshRenderer() -> u64 {
+    let o=Out.new(128)
+    let p=shapeSystem()
+    let source=GameObject.new("Source")
+    source.transform.position=v3(3.0,-1.0,2.0)
+    source.transform.rotation=Quaternion.Euler(0.0,90.0,0.0)
+    source.transform.localScale=v3(2.0,1.0,1.0)
+    source.AddComponent<MeshFilter>().sharedMesh=shapeMesh()
+    let renderer=source.AddComponent<MeshRenderer>()
+    p.transform.position=v3(1.0,0.0,0.0)
+    let shape=p.shape
+    shape.meshSpawnMode=UnityEngine.ParticleSystemShapeMultiModeValue.BurstSpread
+    shape.shapeType=ParticleSystemShapeType.MeshRenderer
+    shape.meshRenderer=renderer
+    dump(mut o,p,6,false)
+    let main=p.main
+    main.simulationSpace=UnityEngine.ParticleSystemSimulationSpace.World
+    dump(mut o,p,6,false)
+    UnityEngine.Object.DestroyImmediate(source)
+    UnityEngine.Object.DestroyImmediate(p.gameObject)
+    done(o)
+}
+@export("skinned") pub fn skinned() -> u64 {
+    let o=Out.new(128)
+    let p=shapeSystem()
+    p.transform.position=v3(1.0,0.0,0.0)
+    let skin=GameObject.new("Skin")
+    skin.transform.position=v3(-2.0,1.0,0.0)
+    skin.transform.rotation=Quaternion.Euler(90.0,0.0,0.0)
+    let skinned=skin.AddComponent<SkinnedMeshRenderer>()
+    skinned.sharedMesh=shapeMesh()
+    let shape=p.shape
+    shape.meshSpawnMode=UnityEngine.ParticleSystemShapeMultiModeValue.BurstSpread
+    shape.shapeType=ParticleSystemShapeType.SkinnedMeshRenderer
+    shape.skinnedMeshRenderer=skinned
+    dump(mut o,p,6,false)
+    let main=p.main
+    main.simulationSpace=UnityEngine.ParticleSystemSimulationSpace.World
+    dump(mut o,p,6,false)
+    UnityEngine.Object.DestroyImmediate(skin)
+    UnityEngine.Object.DestroyImmediate(p.gameObject)
+    done(o)
+}
+fn atlasSprite() -> Sprite {
+    let atlas=UnityEngine.Texture2D.new(32,16)
+    Sprite.Create(atlas,UnityEngine.Rect.new(0.0,0.0,16.0,8.0),Vector2.new(0.25,0.5),8.0,0u32,UnityEngine.SpriteMeshType.FullRect)
+}
+@export("sprite") pub fn sprite() -> u64 {
+    let o=Out.new(64)
+    let p=shapeSystem()
+    p.transform.position=v3(1.0,0.0,0.0)
+    let art=atlasSprite()
+    put(mut o,art.vertices().len().to_f32())
+    let shape=p.shape
+    shape.meshSpawnMode=UnityEngine.ParticleSystemShapeMultiModeValue.BurstSpread
+    shape.shapeType=ParticleSystemShapeType.Sprite
+    shape.sprite=art
+    dump(mut o,p,4,false)
+    UnityEngine.Object.DestroyImmediate(p.gameObject)
+    done(o)
+}
+@export("spriteRenderer") pub fn spriteRenderer() -> u64 {
+    let o=Out.new(64)
+    let p=shapeSystem()
+    p.transform.position=v3(1.0,0.0,0.0)
+    let holder=GameObject.new("Holder")
+    holder.transform.position=v3(0.0,2.0,0.0)
+    holder.transform.rotation=Quaternion.Euler(0.0,0.0,90.0)
+    let sr=holder.AddComponent<SpriteRenderer>()
+    sr.sprite=atlasSprite()
+    let shape=p.shape
+    shape.meshSpawnMode=UnityEngine.ParticleSystemShapeMultiModeValue.BurstSpread
+    shape.shapeType=ParticleSystemShapeType.SpriteRenderer
+    shape.spriteRenderer=sr
+    dump(mut o,p,4,false)
+    UnityEngine.Object.DestroyImmediate(holder)
+    UnityEngine.Object.DestroyImmediate(p.gameObject)
+    done(o)
+}
+// Ten seeds of 10,000: the mean of all of them. Double sums, so the sum adds no error of its own.
+fn stats(mut o:Out,p:ParticleSystem,mut a:[UnityEngine.ParticleSystem_Particle]) {
+    let sum=[0.0f64 for i:i32 in 0..8]
+    let c=0i32
+    for seed:u32 in 0u32..10u32 {
+        p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+        p.randomSeed=42u32+seed
+        p.Emit(10000)
+        let got=p.GetParticles(mut a)
+        c+=got
+        for i:u64 in 0..got.to_u64() {
+            let x=a[i].position
+            let v=a[i].velocity
+            let row=[Mathf.Abs(x.x),Mathf.Abs(x.y),Mathf.Abs(x.z),Mathf.Abs(v.x),Mathf.Abs(v.y),Mathf.Abs(v.z),x.magnitude,Vector3.Dot(x.normalized,v.normalized)]
+            for k:u64 in 0..8 { sum[k]+=row[k].to_f64() }
+        }
+    }
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    p.randomSeed=42u32
+    put(mut o,c.to_f32())
+    for k:u64 in 0..8 { put(mut o,(sum[k]/c.to_f64()).to_f32()) }
+}
+@export("directions") pub fn directions() -> u64 {
+    let o=Out.new(128)
+    let p=shapeSystem()
+    let a=[UnityEngine.ParticleSystem_Particle {} for i:i32 in 0..10000]
+    let shape=p.shape
+    shape.shapeType=ParticleSystemShapeType.SingleSidedEdge
+    shape.radius=1.0
+    for k in [0.5f32,1.0] { shape.randomDirectionAmount=k; stats(mut o,p,mut a) }
+    shape.randomDirectionAmount=0.0
+    for k in [0.5f32,1.0] { shape.sphericalDirectionAmount=k; stats(mut o,p,mut a) }
+    shape.sphericalDirectionAmount=0.0
+    for k in [0.5f32,2.0] { shape.randomPositionAmount=k; stats(mut o,p,mut a) }
+    UnityEngine.Object.DestroyImmediate(p.gameObject)
+    done(o)
+}
+@export("thickness") pub fn thickness() -> u64 {
+    let o=Out.new(128)
+    let p=shapeSystem()
+    let a=[UnityEngine.ParticleSystem_Particle {} for i:i32 in 0..10000]
+    let shape=p.shape
+    shape.shapeType=ParticleSystemShapeType.BoxShell
+    shape.scale=v3(2.0,2.0,2.0)
+    for t in [v3(0.0,0.0,0.0),v3(0.5,0.5,0.5),v3(1.0,0.2,0.0)] { shape.boxThickness=t; stats(mut o,p,mut a) }
+    shape.shapeType=ParticleSystemShapeType.BoxEdge
+    for t in [v3(0.0,0.0,0.0),v3(0.5,0.5,0.5)] { shape.boxThickness=t; stats(mut o,p,mut a) }
+    UnityEngine.Object.DestroyImmediate(p.gameObject)
+    done(o)
+}
+@export("edgeSpeed") pub fn edgeSpeed() -> u64 {
+    let o=Out.new(128)
+    let p=shapeSystem()
+    let shape=p.shape
+    shape.shapeType=ParticleSystemShapeType.Mesh
+    shape.meshShapeType=UnityEngine.ParticleSystemMeshShapeType.Edge
+    shape.meshSpawnMode=ParticleSystemShapeMultiModeValue.Loop
+    for speed in [0.5f32,2.0f32] {
+        shape.meshSpawnSpeedMultiplier=speed
+        shape.meshSpawnSpread=if speed>1.0f32 { 0.17f32 } else { 0.0f32 }
+        reset(p)
+        for i:i32 in 0..10 {
+            p.Simulate(0.125f32,false,i==0,false)
+            p.Clear()
+            p.Emit(1)
+            vector(mut o,one(p).position)
+        }
+    }
+    UnityEngine.Object.DestroyImmediate(p.gameObject)
+    done(o)
+}

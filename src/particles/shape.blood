@@ -58,14 +58,27 @@ fn particleShapePhase(mode:ParticleSystemShapeMultiModeValue,a:f32,i:i32,count:i
     let phase=match mode {
         .Random => a
         .BurstSpread => i.to_f32()/count.to_f32()
-        .Loop => Mathf.Repeat(phaseTime,1.0)
-        .PingPong => Mathf.PingPong(phaseTime,1.0)
+        .Loop => phaseTime
+        .PingPong => phaseTime
     }
-    if spread>0.0f32 { Mathf.Floor(phase/spread)*spread } else { phase }
+    // The spread steps the whole travel, then the place wraps. Measured.
+    let stepped=if spread>0.0f32 { Mathf.Floor(phase/spread)*spread } else { phase }
+    match mode {
+        .Loop => Mathf.Repeat(stepped,1.0)
+        .PingPong => Mathf.PingPong(stepped,1.0)
+        _ => stepped
+    }
 }
-fn particleBoxFace(mut position:Vector3,mut state:u32,axis:i32,thickness:Vector3) {
-    let side=if position.get_Item(axis)<0.0f32 { -0.5f32 } else { 0.5f32 }
-    position.set_Item(axis,side*(1.0f32-particleRandom(mut state)*thickness.get_Item(axis)))
+fn particleBoxFace(mut position:Vector3,axis:i32) {
+    position.set_Item(axis,if position.get_Item(axis)<0.0f32 { -0.5f32 } else { 0.5f32 })
+}
+// Box thickness pulls every axis toward the low corner by a random share. Measured: not toward the center.
+fn particleBoxThickness(mut position:Vector3,mut state:u32,thickness:Vector3) {
+    for axis:i32 in 0..3 {
+        let share=thickness.get_Item(axis)
+        if share==0.0f32 { continue }
+        position.set_Item(axis,(position.get_Item(axis)+0.5f32)*(1.0f32-particleRandom(mut state)*share)-0.5f32)
+    }
 }
 fn particleSphere(mut state:u32) -> Vector3 {
     let a=particleRandom(mut state)*6.2831853f32

@@ -12,9 +12,34 @@ pub fn ParticleSystem_TrailModule.lifetime(m:ParticleSystem_TrailModule) -> Part
 pub fn ParticleSystem_TrailModule.setLifetime<T:ParticleCurveValue>(m:ParticleSystem_TrailModule,value:T) { m.ps.data().edit { d => d.config.trailLife=value.particleCurve() } }
 pub fn ParticleSystem_TrailModule.widthOverTrail(m:ParticleSystem_TrailModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.trailWidth } }
 pub fn ParticleSystem_TrailModule.setWidthOverTrail<T:ParticleCurveValue>(m:ParticleSystem_TrailModule,value:T) { m.ps.data().edit { d => d.config.trailWidth=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_TrailModule.mode(m:ParticleSystem_TrailModule) -> ParticleSystemTrailMode { m.ps.data().edit { d => d.config.trail.mode } }
+pub fn ParticleSystem_TrailModule.setMode(m:ParticleSystem_TrailModule,value:ParticleSystemTrailMode) { m.ps.data().edit { d => d.config.trail.mode=value; d.segments.clear(); d.dirty=true } }
+pub fn ParticleSystem_TrailModule.textureMode(m:ParticleSystem_TrailModule) -> ParticleSystemTrailTextureMode { m.ps.data().edit { d => d.config.trail.textureMode } }
+pub fn ParticleSystem_TrailModule.setTextureMode(m:ParticleSystem_TrailModule,value:ParticleSystemTrailTextureMode) { m.ps.data().edit { d => d.config.trail.textureMode=value; d.segments.clear(); d.dirty=true } }
+pub fn ParticleSystem_TrailModule.textureScale(m:ParticleSystem_TrailModule) -> Vector2 { m.ps.data().edit { d => d.config.trail.textureScale } }
+pub fn ParticleSystem_TrailModule.setTextureScale(m:ParticleSystem_TrailModule,value:Vector2) { m.ps.data().edit { d => d.config.trail.textureScale=value; d.segments.clear(); d.dirty=true } }
+pub fn ParticleSystem_TrailModule.worldSpace(m:ParticleSystem_TrailModule) -> bool { m.ps.data().edit { d => d.config.trail.worldSpace } }
+pub fn ParticleSystem_TrailModule.setWorldSpace(m:ParticleSystem_TrailModule,value:bool) { m.ps.data().edit { d => d.config.trail.worldSpace=value; d.segments.clear(); d.dirty=true } }
+pub fn ParticleSystem_TrailModule.ribbonCount(m:ParticleSystem_TrailModule) -> i32 { m.ps.data().edit { d => d.config.trail.ribbonCount } }
+pub fn ParticleSystem_TrailModule.setRibbonCount(m:ParticleSystem_TrailModule,value:i32) { m.ps.data().edit { d => d.config.trail.ribbonCount=value; d.segments.clear(); d.dirty=true } }
+pub fn ParticleSystem_TrailModule.attachRibbonsToTransform(m:ParticleSystem_TrailModule) -> bool { m.ps.data().edit { d => d.config.trail.attachRibbonsToTransform } }
+pub fn ParticleSystem_TrailModule.setAttachRibbonsToTransform(m:ParticleSystem_TrailModule,value:bool) { m.ps.data().edit { d => d.config.trail.attachRibbonsToTransform=value; d.segments.clear(); d.dirty=true } }
 pub fn ParticleSystemRenderer.trailMaterial(r:ParticleSystemRenderer) -> Material { r.system().data().edit { d => d.trailMaterial } }
 pub fn ParticleSystemRenderer.setTrailMaterial(r:ParticleSystemRenderer,value:Material) { r.system().data().edit { d => d.trailMaterial=value; d.dirty=true } }
 
+@derive(Copy) struct ParticleTrailStyle {
+    mode:ParticleSystemTrailMode=ParticleSystemTrailMode.PerParticle
+    textureMode:ParticleSystemTrailTextureMode=ParticleSystemTrailTextureMode.Stretch
+    textureScale:Vector2=Vector2.new(1.0,1.0)
+    worldSpace:bool=false
+    ribbonCount:i32=1
+    attachRibbonsToTransform:bool=false
+}
+// World trails only differ from local ones when the particles themselves are local.
+fn particleWorldTrails(c:ParticleConfig) -> bool { c.trail.worldSpace && c.mainSimulationSpace==ParticleSystemSimulationSpace.Local }
+fn particleTracePoint(d:ParticleData,position:Vector3) -> Vector3 {
+    if particleWorldTrails(d.config) { Component { id:d.owner }.transform().TransformPoint(position) } else { position }
+}
 @derive(Copy) struct ParticleSegment {
     trailID:u64
     start:Vector3
@@ -37,7 +62,8 @@ fn particleExpire(mut d:ParticleData,dt:f32) {
 }
 fn particleTrace(mut d:ParticleData,mut q:ParticleSystem_Particle,t:f32,r:f32) {
     if d.config.trailRatio<=0.0f32 || (d.config.trailRatio<1.0f32 && r>=d.config.trailRatio) { return }
-    if Vector3.Distance(q.anchor,q.position)<d.config.minDistance { return }
+    let at=particleTracePoint(d,q.position)
+    if Vector3.Distance(q.anchor,at)<d.config.minDistance { return }
     let life=q.startLifetime*d.config.trailLife.Evaluate(t,r)
     let size=particleSize(q,d.config)
     if d.config.trailSizeAffectsLifetime { life*=size }
@@ -45,8 +71,8 @@ fn particleTrace(mut d:ParticleData,mut q:ParticleSystem_Particle,t:f32,r:f32) {
     let shade=d.config.trailColorOverLifetime.Evaluate(t,r)
     if d.config.trailInheritParticleColor { shade=Color.op_Multiply(shade,Color32.op_Implicit__Color32(particleColor(q,d.config))) }
     let color=Color32.op_Implicit(shade)
-    d.segments.push(ParticleSegment { trailID:q.trailID,start:q.anchor,end:q.position,life,width,color })
-    q.anchor=q.position
+    d.segments.push(ParticleSegment { trailID:q.trailID,start:q.anchor,end:at,life,width,color })
+    q.anchor=at
 }
 fn particleTrailColor(s:ParticleSegment,c:ParticleConfig) -> Color {
     Color.op_Multiply(Color32.op_Implicit__Color32(s.color),c.trailColorOverTrail.Evaluate(s.age/s.life))
@@ -67,6 +93,71 @@ fn particleStrip(d:ParticleData,node:three.Object3D,matrix:Matrix4x4,eye:Quatern
         let _=node.setMatrixAt(index,mat)
         let col=particleTrailColor(s,d.config).linear()
         let _=node.setColorAt(index,three.Color.new(col.r.to_f64(),col.g.to_f64(),col.b.to_f64()))
+    }
+}
+
+// The points of every strip in writing order: end is the point, end minus start the direction there.
+struct ParticleStrips { points:Vec<ParticleSegment> = [], ends:Vec<u64> = [] }
+fn particleTrails(d:ParticleData) -> ParticleStrips {
+    // Segments are appended in simulation order. Group by particle for a continuous strip.
+    let segments=d.segments.clone()
+    std.slice.sort_by(mut segments,{ (a:ParticleSegment,b:ParticleSegment) -> Ordering =>
+        if a.trailID!=b.trailID { a.trailID.cmp(b.trailID) }
+        else if a.age>b.age { Ordering.Less } else if a.age<b.age { Ordering.Greater } else { Ordering.Equal }
+    })
+    let strips=ParticleStrips {}
+    let begin=0u64
+    while begin<segments.len() {
+        let end=begin+1
+        while end<segments.len() && segments[end].trailID==segments[begin].trailID { end+=1 }
+        // Newest first, with the head twice.
+        strips.points.push(segments[end-1])
+        for j:u64 in begin..end { strips.points.push(segments[end-1-(j-begin)]) }
+        strips.ends.push(strips.points.len())
+        begin=end
+    }
+    strips
+}
+// A ribbon joins living particles, oldest first. Particles take the ribbons in turn.
+fn particleRibbons(d:ParticleData) -> ParticleStrips {
+    let strips=ParticleStrips {}
+    let style=d.config.trail
+    let count=std.num.max(1i32,style.ribbonCount).to_u64()
+    let origin=if d.config.mainSimulationSpace==ParticleSystemSimulationSpace.Local { Vector3 {} } else { Component { id:d.owner }.transform().position() }
+    for ribbon:u64 in 0..count {
+        let at:Vec<Vector3> = []
+        let width:Vec<f32> = []
+        let color:Vec<Color32> = []
+        let i=ribbon
+        while i<d.live.len() {
+            let q=d.live[i]
+            at.push(q.position)
+            width.push(if d.config.trailSizeAffectsWidth { particleSize(q,d.config) } else { 1.0f32 })
+            color.push(if d.config.trailInheritParticleColor { particleColor(q,d.config) } else { Color32.op_Implicit(Color.white()) })
+            i+=count
+        }
+        if style.attachRibbonsToTransform && at.len()>0 {
+            at.push(origin)
+            width.push(width[width.len()-1])
+            color.push(color[color.len()-1])
+        }
+        if at.len()<2 { continue }
+        for j:u64 in 0..at.len() {
+            let start=if j==0 { Vector3.op_Subtraction(Vector3.op_Multiply(at[0],2.0),at[1]) } else { at[j-1] }
+            strips.points.push(ParticleSegment { trailID:ribbon,start,end:at[j],width:width[j],life:1.0,age:j.to_f32()/(at.len()-1).to_f32(),color:color[j] })
+        }
+        strips.ends.push(strips.points.len())
+    }
+    strips
+}
+// The drawn quads of the ribbons are segments between neighbor points.
+fn particleTie(mut d:ParticleData) {
+    d.segments.clear()
+    let strips=particleRibbons(d)
+    let begin=0u64
+    for end in strips.ends {
+        for j:u64 in begin+1..end { d.segments.push(strips.points[j]) }
+        begin=end
     }
 }
 
@@ -91,7 +182,7 @@ pub fn ParticleSystem.SetParticlesAndTrails(p:ParticleSystem,particles:[Particle
     }
 }
 @derive(Copy) pub struct ParticleSystem_PlaybackState {
-    priv shapePhase:f32
+    priv shapePhase:f64
     priv distanceCarry:f32
     priv distanceOrigin:Option<Vector3>
     priv elapsed:f32
@@ -130,32 +221,42 @@ pub fn ParticleSystemRenderer.BakeTrailsMesh__Mesh_Camera_ParticleSystemBakeMesh
     if options==ParticleSystemBakeMeshOptions.BakeRotationAndScale { matrix=Matrix4x4.TRS(Vector3.zero(),tr.rotation(),tr.lossyScale()) }
     mesh.Clear()
     r.system().data().edit { d =>
+        // World trails hold world points already.
+        if particleWorldTrails(d.config) { matrix=Matrix4x4.identity() }
         let points:Vec<Vector3> = []
         let indices:Vec<i32> = []
         let uv:Vec<Vector2> = []
         let colors:Vec<Color32> = []
-        // Segments are appended in simulation order. Group by particle for a continuous strip.
-        let segments=d.segments.clone()
-        std.slice.sort_by(mut segments,{ (a:ParticleSegment,b:ParticleSegment) -> Ordering =>
-            if a.trailID!=b.trailID { a.trailID.cmp(b.trailID) }
-            else if a.age>b.age { Ordering.Less } else if a.age<b.age { Ordering.Greater } else { Ordering.Equal }
-        })
+        let strips=if d.config.trail.mode==ParticleSystemTrailMode.Ribbon { particleRibbons(d) } else { particleTrails(d) }
         let begin=0u64
-        while begin<segments.len() {
-            let end=begin+1
-            while end<segments.len() && segments[end].trailID==segments[begin].trailID { end+=1 }
-            for j:u64 in begin..end+1 {
-                let s=segments[end-1-(if j==begin { 0u64 } else { j-begin-1 })]
+        let style=d.config.trail
+        for end in strips.ends {
+            let total=0.0f32
+            for j:u64 in begin+1..end { total+=Vector3.Distance(matrix.MultiplyPoint3x4(strips.points[j-1].end),matrix.MultiplyPoint3x4(strips.points[j].end)) }
+            let along=0.0f32
+            for j:u64 in begin..end {
+                let s=strips.points[j]
                 let v=Vector3.op_Subtraction(s.end,s.start)
                 let width=s.width*d.config.trailWidth.Evaluate(s.age/s.life)
-                let side=Vector3.op_Multiply(Vector3.Cross(eye,matrix.MultiplyVector(v)).normalized(),width*0.5f32)
+                // Unity starts a ribbon on the other side of the path than a trail.
+                let half=if d.config.trail.mode==ParticleSystemTrailMode.Ribbon { -0.5f32 } else { 0.5f32 }
+                let side=Vector3.op_Multiply(Vector3.Cross(eye,matrix.MultiplyVector(v)).normalized(),width*half)
                 let pos=matrix.MultiplyPoint3x4(s.end)
+                if j>begin { along+=Vector3.Distance(matrix.MultiplyPoint3x4(strips.points[j-1].end),pos) }
                 let k=points.len().to_i32()
                 points.push(Vector3.op_Subtraction(pos,side))
                 points.push(Vector3.op_Addition(pos,side))
-                let u=if j==begin { 0.0f32 } else { (j-begin-1).to_f32()/std.num.max(1u64,end-begin-1).to_f32() }
-                uv.push(Vector2.new(u,1.0))
-                uv.push(Vector2.new(u,0.0))
+                let count=(end-begin).to_i32()
+                let index=(j-begin).to_i32()
+                let u=match style.textureMode {
+                    .Stretch => if total>0.0f32 { along/total } else { 0.0f32 }
+                    .Tile => along
+                    .DistributePerSegment => index.to_f32()/std.num.max(1i32,count-1).to_f32()
+                    .RepeatPerSegment => index.to_f32()
+                    .Static => along-total
+                }*style.textureScale.x
+                uv.push(Vector2.new(u,0.5f32+style.textureScale.y*0.5f32))
+                uv.push(Vector2.new(u,0.5f32-style.textureScale.y*0.5f32))
                 let tint=Color32.op_Implicit(particleTrailColor(s,d.config))
                 colors.push(tint)
                 colors.push(tint)

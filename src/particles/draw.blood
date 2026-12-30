@@ -17,11 +17,15 @@ pub fn ParticleSystemRenderer.mesh(r:ParticleSystemRenderer) -> Mesh {
 pub fn ParticleSystemRenderer.setMesh(r:ParticleSystemRenderer,value:Mesh) {
     r.SetMeshes([value])
 }
-fn particleFrame(dt:f32) {
+pub fn particleFrame(dt:f32) {
     if stateRoot(14)==0 { return }
+    let finished:Vec<ParticleSystem> = []
     for i:u64 in 0..componentCount(74) {
         let part=componentAt(74,i)
-        if !part.gameObject().activeInHierarchy() { continue }
+        let active=part.gameObject().activeInHierarchy()
+        let ended=false
+        ParticleSystem { id:part.id }.data().edit { d => particleActivate(mut d,active) }
+        if !active { continue }
         let notify=ParticleSystem { id:part.id }.data().edit { d =>
             d.hits.clear()
             if d.config.mainEmitterVelocityMode==ParticleSystemEmitterVelocityMode.Transform && dt>0.0f32 {
@@ -29,13 +33,21 @@ fn particleFrame(dt:f32) {
                 if d.lastPosition is .Some(old) { d.config.mainEmitterVelocity=Vector3.op_Multiply(Vector3.op_Subtraction(pos,old),1.0f32/dt) }
                 d.lastPosition=.Some(pos)
             }
-            if d.playing || (!d.paused && (d.live.len()>0 || d.segments.len()>0)) { particleStep(mut d,dt) }
+            if d.playing || (!d.paused && (d.live.len()>0 || d.segments.len()>0)) {
+                if d.playing && d.elapsed==0.0f32 && d.time==0.0f32 { particlePrewarm(mut d) }
+                let step=particleClock(mut d,dt)
+                if step>0.0f32 { particleStep(mut d,step) }
+                ended=particleEnded(mut d)
+            }
             if (d.config.lights.enabled || d.lamps.len()>0) && d.dirty { particleLamps(mut d) }
             d.notify
         }
         particleMessages(ParticleSystem { id:part.id })
         if notify && alive(part.id) { particleNotify(ParticleSystem { id:part.id }) }
+        if ended { finished.push(ParticleSystem { id:part.id }) }
     }
+    // A stop action can destroy its system, so it runs after the walk over the systems.
+    for p in finished { if alive(p.id) { particleStopAction(p) } }
 }
 @derive(Copy) struct ParticleBatch {
     node:three.Object3D
@@ -50,15 +62,17 @@ fn ParticleBatch.dispose(batch:ParticleBatch) {
 }
 fn particleDraw(scene:three.Object3D,camera:Camera) {
     if stateRoot(14)==0 { return }
-    let eye=Component { id:camera.id }.transform().rotation()
-    let cameraPosition=Component { id:camera.id }.transform().position()
+    let view=particleEye(camera)
+    let eye=view.rotation
+    let cameraPosition=view.position
     for i:u64 in 0..componentCount(74) {
         let part=componentAt(74,i)
         let active=part.gameObject().activeInHierarchy()
         ParticleSystem { id:part.id }.data().edit { d =>
             let matrix=Matrix4x4.identity()
-            if d.config.mainSimulationSpace==ParticleSystemSimulationSpace.Local { matrix=part.transform().localToWorldMatrix() }
+            if d.config.mainSimulationSpace==ParticleSystemSimulationSpace.Local { matrix=particleLocalMatrix(d) }
             if d.config.mainSimulationSpace==ParticleSystemSimulationSpace.Custom && alive(d.config.mainCustomSimulationSpace.id) { matrix=d.config.mainCustomSimulationSpace.localToWorldMatrix() }
+            let trailMatrix=if particleWorldTrails(d.config) { Matrix4x4.identity() } else { matrix }
             let split=d.segments.len()>0 && (d.mode==ParticleSystemRenderMode.Mesh || (d.trailMaterial.id!=0 && d.trailMaterial.id!=d.material.id))
             let count=if split { d.live.len() } else { d.live.len()+d.segments.len() }
             if d.trailNode is .Some(strip) { strip.setVisible(active && split && d.mode!=ParticleSystemRenderMode.None) }
@@ -67,9 +81,12 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                 return
             }
             for batch in d.batches { batch.node.setVisible(true) }
-            if !d.dirty && d.lastEye.Equals(eye) && d.lastWorld.Equals(matrix) && (d.sortMode==ParticleSystemSortMode.None || d.lastCamera.Equals(cameraPosition)) { return }
+            view.scale=particleScale(d)
+            // The size limits and the facing alignment change with the camera's place.
+            let placed=d.sortMode!=ParticleSystemSortMode.None || d.look.alignment==ParticleSystemRenderSpace.Facing || d.look.maxParticleSize<1.0f32 || d.look.minParticleSize>0.0f32
+            if !d.dirty && d.lastEye.Equals(eye) && d.lastWorld.Equals(matrix) && (!placed || d.lastCamera.Equals(cameraPosition)) { return }
             let sheet=d.config.textureSheetAnimation
-            let tiled=sheet.enabled && d.material.id!=0 && d.material.mainTexture().id!=0
+            let tiled=(sheet.enabled || d.look.flip.x>0.0f32 || d.look.flip.y>0.0f32) && d.material.id!=0 && d.material.mainTexture().id!=0
             let groups=if d.mode==ParticleSystemRenderMode.Mesh { std.num.max(1u64,d.meshes.len()) } else { 1u64 }
             if d.capacity<count.to_i32() || d.batches.len()!=groups || tiled!=(d.batches[0].tiles is .Some(_)) {
                 for batch in d.batches { batch.dispose() }
@@ -103,7 +120,6 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                 for k:u64 in 0..groups { d.batches[k].used=0 }
                 particleOrder(mut d,matrix,eye,cameraPosition,camera.orthographic())
                 d.lastCamera=cameraPosition
-                let basis=particleBasis(d.mode,eye)
                 let mat=three.Matrix4.new()
                 for j:u64 in 0..d.live.len() {
                     let q=d.live[particleIndex(d,j)]
@@ -112,10 +128,10 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                     let slot=d.batches[group].used
                     d.batches[group].used+=1
                     if d.batches[group].tiles is .Some(attr) {
-                        let tile=particleTile(sheet,d.sprites.view_of(),q)
+                        let tile=particleMirror(d.look,q,particleTile(sheet,d.sprites.view_of(),q))
                         let _=attr.setXYZW(slot.to_f64(),tile.x.to_f64(),tile.y.to_f64(),tile.z.to_f64(),tile.w.to_f64())
                     }
-                    let pose=particlePose(d,q,basis,matrix)
+                    let pose=particlePose(d,q,view,matrix)
                     let pos=pose.position
                     let rot=pose.rotation
                     let size=pose.size
@@ -124,7 +140,7 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                     let col=Color32.op_Implicit__Color32(particleColor(q,d.config)).linear()
                     let _=node.setColorAt(slot,three.Color.new(col.r.to_f64(),col.g.to_f64(),col.b.to_f64()))
                 }
-                if !split && d.segments.len()>0 { particleStrip(d,d.batches[0].node,matrix,eye,d.live.len()) }
+                if !split && d.segments.len()>0 { particleStrip(d,d.batches[0].node,trailMatrix,eye,d.live.len()) }
                 for batch in d.batches {
                     let node=batch.node
                     let used=if groups==1 { count.to_u32() } else { batch.used }
@@ -151,7 +167,7 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                 if d.trailNode is .Some(strip) {
                     if strip.material()!=material.node() { strip.setMaterial(material.node()) }
                     strip.setCount(n.to_u32())
-                    particleStrip(d,strip,matrix,eye,0)
+                    particleStrip(d,strip,trailMatrix,eye,0)
                     strip.instanceMatrix().setNeedsUpdate(true)
                     if strip.instanceColor() is .Some(colors) { colors.setNeedsUpdate(true) }
                 }

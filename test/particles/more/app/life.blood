@@ -1,0 +1,140 @@
+namespace game
+// One frame of the player: scripts, then particles, at 1/60 s of real time.
+fn frame() {
+    UnityEngine.scriptFrame(1.0f32/60.0f32)
+    UnityEngine.updateTransforms()
+    UnityEngine.particleFrame(UnityEngine.Time.deltaTime())
+}
+fn make(name:str,active:bool) -> ParticleSystem {
+    let g=GameObject.new(name)
+    g.SetActive(false)
+    let p=g.AddComponent<ParticleSystem>()
+    p.useAutoRandomSeed=false
+    p.randomSeed=42u32
+    let main=p.main
+    main.startLifetime=0.1f32
+    main.startSpeed=0.0f32
+    main.duration=0.2
+    main.loop=false
+    main.cullingMode=UnityEngine.ParticleSystemCullingMode.AlwaysSimulate
+    let shape=p.shape
+    shape.enabled=false
+    let em=p.emission
+    em.rateOverTime=0.0f32
+    em.SetBursts([UnityEngine.ParticleSystem_Burst.new(0.0,3)])
+    if active { g.SetActive(true) }
+    p
+}
+fn state(mut o:Out,p:ParticleSystem) {
+    let alive=UnityEngine.alive(p.id)
+    flag(mut o,!alive)
+    if !alive { put(mut o,0.0); put(mut o,0.0); put(mut o,0.0); return }
+    flag(mut o,p.gameObject.activeSelf)
+    flag(mut o,p.isPlaying)
+    put(mut o,p.particleCount.to_f32())
+}
+@export("awake") pub fn awake() -> u64 {
+    let o=Out.new(64)
+    for play in [true,false] {
+        let p=make("Awake",false)
+        let main=p.main
+        main.playOnAwake=play
+        main.loop=true
+        main.duration=1.0
+        main.startLifetime=10.0f32
+        p.gameObject.SetActive(true)
+        state(mut o,p)
+        frame()
+        frame()
+        state(mut o,p)
+        p.gameObject.SetActive(false)
+        p.gameObject.SetActive(true)
+        state(mut o,p)
+        frame()
+        state(mut o,p)
+        UnityEngine.Object.DestroyImmediate(p.gameObject)
+    }
+    done(o)
+}
+@export("prewarm") pub fn prewarm() -> u64 {
+    let o=Out.new(32)
+    let a=[UnityEngine.ParticleSystem_Particle {};64]
+    for prewarmed in [false,true] {
+        let p=make("Prewarm",true)
+        p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+        let main=p.main
+        main.duration=1.0
+        main.loop=true
+        main.startLifetime=1.0f32
+        main.prewarm=prewarmed
+        let em=p.emission
+        em.rateOverTime=16.0f32
+        let none:[UnityEngine.ParticleSystem_Burst;0]=[]
+        em.SetBursts(none)
+        p.Play()
+        for k:i32 in 0..3 {
+            if k>0 { frame() }
+            put(mut o,p.particleCount.to_f32())
+            put(mut o,p.time)
+        }
+        let n=p.GetParticles(mut a)
+        let least=10.0f32
+        let most=0.0f32
+        for i:u64 in 0..n.to_u64() {
+            least=Mathf.Min(least,a[i].remainingLifetime)
+            most=Mathf.Max(most,a[i].remainingLifetime)
+        }
+        put(mut o,least)
+        put(mut o,most)
+        UnityEngine.Object.DestroyImmediate(p.gameObject)
+    }
+    done(o)
+}
+fn stopped(c:UnityEngine.Component,value:u64) {
+    let ptr=UnityEngine.componentData(c)
+    std.web.store<u64>(ptr,std.web.load<u64>(ptr)+1)
+}
+@export("stopAction") pub fn stopAction() -> u64 {
+    let o=Out.new(512)
+    UnityEngine.registerComponent(219,16)
+    UnityEngine.registerMessage(219,"OnParticleSystemStopped",stopped)
+    for action in [ParticleSystemStopAction.None,ParticleSystemStopAction.Disable,ParticleSystemStopAction.Destroy,ParticleSystemStopAction.Callback] {
+        let p=make("Stop",false)
+        let main=p.main
+        main.stopAction=action
+        let probe=p.gameObject.AddComponent(219)
+        p.gameObject.SetActive(true)
+        for i:i32 in 0..24 {
+            frame()
+            state(mut o,p)
+            put(mut o,if UnityEngine.alive(probe.id) { std.web.load<u64>(UnityEngine.componentData(probe)).to_f32() } else { -1.0f32 })
+        }
+        if UnityEngine.alive(p.id) { UnityEngine.Object.DestroyImmediate(p.gameObject) }
+    }
+    done(o)
+}
+@export("unscaled") pub fn unscaled() -> u64 {
+    let o=Out.new(32)
+    UnityEngine.Time.timeScale=0.0
+    let scaled=make("Scaled",true)
+    let fast=make("Unscaled",true)
+    let um=fast.main
+    um.useUnscaledTime=true
+    for p in [scaled,fast] {
+        p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+        let main=p.main
+        main.loop=true
+        main.duration=10.0
+        p.Play()
+    }
+    let first=0.0f32
+    let second=0.0f32
+    for i:i32 in 0..8 {
+        frame()
+        if i>0 { flag(mut o,scaled.time>first); flag(mut o,fast.time>second) }
+        first=scaled.time
+        second=fast.time
+    }
+    UnityEngine.Time.timeScale=1.0
+    done(o)
+}

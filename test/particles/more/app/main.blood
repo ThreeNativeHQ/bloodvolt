@@ -1,0 +1,38 @@
+// The cases of test/particles/more/unity, one export for each value that Unity wrote.
+// An export returns a count, then that many numbers.
+namespace game
+pub fn root() {}
+struct Out { base:u64, at:u64 }
+fn Out.new(n:u64) -> Out { let base=std.web.cells<f32>(n+1); Out { base,at:base+4 } }
+fn put(mut o:Out,value:f32) { std.web.store<f32>(o.at,value); o.at+=4 }
+fn vector(mut o:Out,v:Vector3) { put(mut o,v.x); put(mut o,v.y); put(mut o,v.z) }
+fn flag(mut o:Out,v:bool) { put(mut o,if v { 1.0f32 } else { 0.0f32 }) }
+fn done(o:Out) -> u64 { std.web.store<f32>(o.base,((o.at-o.base)/4-1).to_f32()); o.base }
+fn v3(x:f32,y:f32,z:f32) -> Vector3 { Vector3.new(x,y,z) }
+fn quiet(name:str) -> ParticleSystem {
+    let p=GameObject.new(name).AddComponent<ParticleSystem>()
+    p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+    p.useAutoRandomSeed=false
+    p.randomSeed=42u32
+    let main=p.main
+    main.startLifetime=10.0f32
+    main.startSpeed=0.0f32
+    main.startSize=1.0f32
+    main.maxParticles=10000
+    let shape=p.shape
+    shape.enabled=false
+    let em=p.emission
+    em.enabled=false
+    p
+}
+fn params(position:Vector3,velocity:Vector3) -> UnityEngine.ParticleSystem_EmitParams {
+    let ep=UnityEngine.ParticleSystem_EmitParams.new()
+    ep.position=position
+    ep.velocity=velocity
+    ep
+}
+fn one(p:ParticleSystem) -> UnityEngine.ParticleSystem_Particle {
+    let a=[UnityEngine.ParticleSystem_Particle {}]
+    let _=p.GetParticles(mut a)
+    a[0]
+}

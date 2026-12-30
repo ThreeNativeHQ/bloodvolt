@@ -1,0 +1,8 @@
+Package {
+    name: "game"
+    src: "."
+    entry: "game.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }, Dep { name: "threeblood", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["fields","limitSpace","radial","fieldSpin","vectorField","randomForce","emitParticle","bodies","noiseQuality","noiseOctaves","noiseScroll","noiseSize","culling","awake","prewarm","stopAction","unscaled","aligned","material","spawnSpeed","edgeSpeed","meshRenderer","skinned","sprite","spriteRenderer","directions","thickness","sizeLimits","alignment","roll","flip","normals","trailTexture","trailSpace","ribbons","ribbonBend","scaling"] }
+}

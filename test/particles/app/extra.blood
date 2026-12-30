@@ -166,23 +166,29 @@ namespace game
     s.boxThickness=Vector3.zero()
     s.length=2.0
     s.donutRadius=0.25
+    let batch=[UnityEngine.ParticleSystem_Particle {} for i:i32 in 0..10000]
     for kind in [ParticleSystemShapeType.BoxShell,ParticleSystemShapeType.BoxEdge,ParticleSystemShapeType.Rectangle,ParticleSystemShapeType.SingleSidedEdge,ParticleSystemShapeType.Donut,ParticleSystemShapeType.ConeVolume] {
-        p.Clear()
-        s.shapeType=kind
-        p.Emit(10000)
+        let count=0i32
         let rad=0.0
         let z=0.0
         let forward=0.0
-        for i:i32 in 0..10000 {
-            assert p.GetParticles(mut a,1,i)==1
-            rad+=a[0].position.sqrMagnitude().to_f64()
-            z+=UnityEngine.Mathf.Abs(a[0].position.z).to_f64()
-            forward+=UnityEngine.Mathf.Abs(a[0].velocity.z).to_f64()
+        for seed:u32 in 0u32..10u32 {
+            p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+            s.shapeType=kind
+            p.randomSeed=42u32+seed
+            p.Emit(10000)
+            let n=p.GetParticles(mut batch)
+            count+=n
+            for i:u64 in 0..n.to_u64() {
+                rad+=batch[i].position.sqrMagnitude().to_f64()
+                z+=UnityEngine.Mathf.Abs(batch[i].position.z).to_f64()
+                forward+=UnityEngine.Mathf.Abs(batch[i].velocity.z).to_f64()
+            }
         }
-        put(mut at,p.particleCount().to_f32())
-        put(mut at,(rad/10000.0).to_f32())
-        put(mut at,(z/10000.0).to_f32())
-        put(mut at,(forward/10000.0).to_f32())
+        put(mut at,count.to_f32())
+        put(mut at,(rad/count.to_f64()).to_f32())
+        put(mut at,(z/count.to_f64()).to_f32())
+        put(mut at,(forward/count.to_f64()).to_f32())
     }
     start
 }

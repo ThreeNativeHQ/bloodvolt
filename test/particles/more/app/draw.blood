@@ -1,0 +1,237 @@
+namespace game
+fn bake(mut o:Out,r:ParticleSystemRenderer,mesh:UnityEngine.Mesh,cam:Camera) {
+    r.BakeMesh(mesh,cam,ParticleSystemBakeMeshOptions.Default)
+    put(mut o,mesh.vertexCount().to_f32())
+    for v in mesh.vertices() { vector(mut o,v) }
+    for u in mesh.uv() { put(mut o,u.x); put(mut o,u.y) }
+}
+fn single(p:ParticleSystem,size:f32,position:Vector3) {
+    p.Clear()
+    let main=p.main
+    main.startSize=size
+    let ep=params(position,v3(1.0,2.0,0.5))
+    ep.rotation=30.0
+    p.Emit(ep,1)
+}
+struct Rig { p:ParticleSystem, r:ParticleSystemRenderer, cam:Camera, mesh:UnityEngine.Mesh }
+fn rig() -> Rig {
+    let p=quiet("Draw")
+    let main=p.main
+    main.maxParticles=100
+    let r=p.gameObject.GetComponent<ParticleSystemRenderer>()
+    r.sharedMaterial=UnityEngine.Material.new(UnityEngine.Shader.Find("Unlit/Color"))
+    let cam=GameObject.new("Eye").AddComponent<Camera>()
+    cam.transform.position=v3(1.0,2.0,-6.0)
+    cam.transform.rotation=Quaternion.Euler(10.0f32,-15.0f32,25.0f32)
+    cam.aspect=16.0f32/9.0f32
+    cam.fieldOfView=60.0
+    Rig { p,r,cam,mesh:UnityEngine.Mesh.new() }
+}
+fn drop(g:Rig) {
+    UnityEngine.Object.DestroyImmediate(g.p.gameObject)
+    UnityEngine.Object.DestroyImmediate(g.cam.gameObject)
+}
+@export("sizeLimits") pub fn sizeLimits() -> u64 {
+    let o=Out.new(256)
+    let g=rig()
+    let r=g.r
+    for ortho in [false,true] {
+        g.cam.orthographic=ortho
+        g.cam.orthographicSize=4.0
+        r.maxParticleSize=0.5
+        single(g.p,10.0,v3(0.5,0.5,0.0))
+        bake(mut o,r,g.mesh,g.cam)
+        r.maxParticleSize=0.1
+        single(g.p,10.0,v3(0.5,0.5,0.0))
+        bake(mut o,r,g.mesh,g.cam)
+        r.maxParticleSize=0.1
+        single(g.p,10.0,v3(0.5,0.5,6.0))
+        bake(mut o,r,g.mesh,g.cam)
+        r.minParticleSize=0.05
+        r.maxParticleSize=0.5
+        single(g.p,0.01,v3(0.5,0.5,0.0))
+        bake(mut o,r,g.mesh,g.cam)
+        r.minParticleSize=0.0
+        r.maxParticleSize=10.0
+    }
+    g.cam.orthographic=false
+    g.cam.aspect=0.5
+    r.maxParticleSize=0.5
+    single(g.p,10.0,v3(0.5,0.5,0.0))
+    bake(mut o,r,g.mesh,g.cam)
+    drop(g)
+    done(o)
+}
+@export("alignment") pub fn alignment() -> u64 {
+    let o=Out.new(256)
+    let g=rig()
+    g.p.transform.rotation=Quaternion.Euler(20.0,30.0,40.0)
+    g.r.maxParticleSize=10.0
+    for align in [ParticleSystemRenderSpace.View,ParticleSystemRenderSpace.World,ParticleSystemRenderSpace.Local,ParticleSystemRenderSpace.Facing,ParticleSystemRenderSpace.Velocity] {
+        g.r.alignment=align
+        single(g.p,1.0,v3(0.5,0.5,0.0))
+        bake(mut o,g.r,g.mesh,g.cam)
+    }
+    drop(g)
+    done(o)
+}
+@export("roll") pub fn roll() -> u64 {
+    let o=Out.new(64)
+    let g=rig()
+    g.r.maxParticleSize=10.0
+    g.r.allowRoll=false
+    single(g.p,1.0,v3(0.5,0.5,0.0))
+    bake(mut o,g.r,g.mesh,g.cam)
+    g.r.alignment=ParticleSystemRenderSpace.Facing
+    bake(mut o,g.r,g.mesh,g.cam)
+    drop(g)
+    done(o)
+}
+@export("flip") pub fn flip() -> u64 {
+    let o=Out.new(128)
+    let g=rig()
+    g.r.maxParticleSize=10.0
+    for axis in [v3(1.0,0.0,0.0),v3(0.0,1.0,0.0),v3(0.0,0.0,1.0)] {
+        g.r.flip=axis
+        single(g.p,1.0,v3(0.5,0.5,0.0))
+        bake(mut o,g.r,g.mesh,g.cam)
+    }
+    g.r.flip=v3(0.5,0.0,0.0)
+    // Ten seeds of 4,000: the share of all of them.
+    let main=g.p.main
+    main.startSize=1.0f32
+    main.maxParticles=4000
+    let ep=UnityEngine.ParticleSystem_EmitParams.new()
+    ep.position=Vector3.zero
+    let flipped=0i32
+    for seed:u32 in 0u32..10u32 {
+        g.p.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+        g.p.randomSeed=42u32+seed
+        g.p.Emit(ep,4000)
+        g.r.BakeMesh(g.mesh,g.cam,ParticleSystemBakeMeshOptions.Default)
+        let uvs=g.mesh.uv()
+        let vs=g.mesh.vertices()
+        for i:u64 in 0..4000 {
+            if Vector3.Dot(Vector3.op_Subtraction(vs[i*4+1],vs[i*4]),g.cam.transform.right)*(uvs[i*4+1].x-uvs[i*4].x)<0.0f32 { flipped+=1 }
+        }
+    }
+    put(mut o,flipped.to_f32())
+    drop(g)
+    done(o)
+}
+fn strip(mut o:Out,g:Rig) {
+    g.r.BakeTrailsMesh(g.mesh,g.cam,ParticleSystemBakeMeshOptions.Default)
+    put(mut o,g.mesh.vertexCount().to_f32())
+    for v in g.mesh.vertices() { vector(mut o,v) }
+    for u in g.mesh.uv() { put(mut o,u.x); put(mut o,u.y) }
+}
+fn tails() -> Rig {
+    let g=rig()
+    let main=g.p.main
+    main.startSize=0.5f32
+    g.cam.transform.position=v3(0.0,0.0,-8.0)
+    g.cam.transform.rotation=Quaternion.identity
+    let trail=g.p.trails
+    trail.enabled=true
+    trail.lifetime=1.0f32
+    trail.minVertexDistance=0.0
+    trail.dieWithParticles=true
+    g
+}
+fn fly(g:Rig) {
+    g.p.Clear()
+    g.p.Emit(params(v3(-1.0,0.0,0.0),v3(8.0,4.0,0.0)),1)
+    let force=g.p.forceOverLifetime
+    force.enabled=true
+    force.space=ParticleSystemSimulationSpace.Local
+    force.x=-32.0f32
+    force.y=-16.0f32
+    force.z=0.0f32
+    for i:i32 in 0..6 { g.p.Simulate(if i<3 { 0.03125f32 } else { 0.015625f32 },false,false,false) }
+    force.enabled=false
+}
+@export("normals") pub fn normals() -> u64 {
+    let o=Out.new(64)
+    let g=rig()
+    let r=g.r
+    r.SetActiveVertexStreams([UnityEngine.ParticleSystemVertexStream.Position,UnityEngine.ParticleSystemVertexStream.Normal,UnityEngine.ParticleSystemVertexStream.UV])
+    for k in [1.0f32,0.5f32,0.0f32] {
+        r.normalDirection=k
+        single(g.p,1.0,v3(0.5,0.5,0.0))
+        r.BakeMesh(g.mesh,g.cam,ParticleSystemBakeMeshOptions.Default)
+        for v in g.mesh.normals() { vector(mut o,v) }
+    }
+    drop(g)
+    done(o)
+}
+@export("trailTexture") pub fn trailTexture() -> u64 {
+    let o=Out.new(1024)
+    let g=tails()
+    let trail=g.p.trails
+    for mode in [ParticleSystemTrailTextureMode.Stretch,ParticleSystemTrailTextureMode.Tile,ParticleSystemTrailTextureMode.DistributePerSegment,ParticleSystemTrailTextureMode.RepeatPerSegment,ParticleSystemTrailTextureMode.Static] {
+        trail.textureMode=mode
+        fly(g)
+        strip(mut o,g)
+    }
+    trail.textureMode=ParticleSystemTrailTextureMode.Tile
+    trail.textureScale=Vector2.new(2.0,0.5)
+    fly(g)
+    strip(mut o,g)
+    drop(g)
+    done(o)
+}
+@export("trailSpace") pub fn trailSpace() -> u64 {
+    let o=Out.new(512)
+    let g=tails()
+    let trail=g.p.trails
+    for world in [false,true] {
+        trail.worldSpace=world
+        g.p.transform.position=Vector3.zero
+        g.p.Clear()
+        g.p.Emit(params(Vector3.zero,v3(0.0,4.0,0.0)),1)
+        for i:i32 in 0..4 {
+            g.p.transform.position=v3((i+1).to_f32()*0.5f32,0.0,0.0)
+            // One substep for each call, so the world points stay on one line.
+            g.p.Simulate(0.015625,false,false,false)
+        }
+        strip(mut o,g)
+    }
+    drop(g)
+    done(o)
+}
+@export("ribbons") pub fn ribbons() -> u64 {
+    let o=Out.new(1024)
+    let g=tails()
+    let trail=g.p.trails
+    trail.mode=ParticleSystemTrailMode.Ribbon
+    // Uneven places on one line through the emitter.
+    for n in [1i32,2,3] {
+        trail.ribbonCount=n
+        g.p.Clear()
+        for x in [-3.0f32,-2.7,-2.2,-1.7,-1.3,-1.0] {
+            g.p.Emit(params(v3(x,x*0.5f32,0.0),Vector3.zero),1)
+            g.p.Simulate(0.03125,false,false,false)
+        }
+        strip(mut o,g)
+    }
+    trail.ribbonCount=1
+    trail.attachRibbonsToTransform=true
+    g.p.transform.position=v3(0.0,-1.0,0.0)
+    g.p.Simulate(0.03125,false,false,false)
+    strip(mut o,g)
+    drop(g)
+    done(o)
+}
+@export("ribbonBend") pub fn ribbonBend() -> u64 {
+    let o=Out.new(256)
+    let g=tails()
+    let trail=g.p.trails
+    trail.mode=ParticleSystemTrailMode.Ribbon
+    for i:i32 in 0..6 {
+        g.p.Emit(params(v3(i.to_f32()*0.5f32-1.0f32,(i%2).to_f32()*0.5f32+i.to_f32()*0.1f32,0.0),Vector3.zero),1)
+        g.p.Simulate(0.03125,false,false,false)
+    }
+    strip(mut o,g)
+    drop(g)
+    done(o)
+}
