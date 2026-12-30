@@ -62,7 +62,7 @@ Two results differ from Unity, because Unity gives wrong values:
 
 | Members | Reason |
 |---|---|
-| `GetUVDistributionMetric`, `RecalculateUVDistributionMetric`, `RecalculateUVDistributionMetrics` | Unity gives a value that depends on the triangle order, with no public formula. The engine gives the largest ratio. 6 of 10 meshes differ. |
+| `GetUVDistributionMetric`, `RecalculateUVDistributionMetric`, `RecalculateUVDistributionMetrics` | Unity gives a value that depends on the triangle order, with no public formula. The engine gives the largest ratio, without thin triangles (angles below 5 degrees) and ratios below 0.001. The 66 values of `test/particles/more.mjs` for simple meshes are equal. 6 of 10 larger meshes in `test/mesh.mjs` differ (u4 to u9), so the members stay open. |
 
 ## Open differences
 
