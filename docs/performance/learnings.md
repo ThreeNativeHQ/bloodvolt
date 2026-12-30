@@ -621,3 +621,20 @@ These rounds used the lane before the subsequent quit callback and particle merg
 After integrating the particle jobs on the same pool, a fresh native build of the cases
 passed `test/particles/speed/replay.py`. Uploads for 100,000 particles matched bit for bit
 across CPU affinities. The interface of `parallel` is unchanged.
+
+## Two browser compiler levers without a gain, 2026-12-30 (rejected)
+
+Small laptop (4 threads, load below 1), headless Chromium, `bench/cases/web.mjs`, alternating runs, main thread p50 in ms.
+
+| Lever | Case | Before | After |
+|---|---|---|---|
+| `wasm-opt -O3` (binaryen 134) on the finished `app.wasm`, 11% smaller file, 108 s more build time | `agents` | 3.50, 3.52, 3.46 | 3.35, 3.33, 3.42 |
+| | `boxes` (script) | 5.25, 6.06, 6.06 | 5.98, 6.00, 5.97 |
+| | `transforms8` (script) | 0.870, 0.865, 0.880 | 0.880, 0.875, 0.880 |
+| | `cubes` | 4.83, 5.08, 4.73 | 5.10, 5.08, 5.05 |
+| | `characters` | 2.84, 2.88, 2.91 | 2.83, 3.03, 2.84 |
+| | `particles` (before PRD-014h) | 47.7, 47.7, 47.5 | 46.8, 47.7, 46.5 |
+| `-msimd128` for Detour and Recast | `agents` | 3.36, 3.32, 3.37, 3.37 | 3.35, 3.36, 3.33, 3.36 |
+
+The best gain is 4% in one case and three cases lose. Do not add either.
+The browser build runs on one thread. The rivals in the table are native programs with several threads.
