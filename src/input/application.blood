@@ -143,7 +143,8 @@ pub fn Application.logMessageReceivedThreaded(value:fn(str,str,LogType) -> ()) {
 // The listeners run outside the edit of the state, so that each can use Input and Application. The engine has no
 // script stack trace to give.
 pub fn applicationLog(kind:LogType,message:str) {
-    std.platform.log(message)
+    // The numbers of LogType in Unity.
+    std.platform.log(match kind { .Error => 0, .Assert => 1, .Warning => 2, .Log => 3, .Exception => 4 },message)
     if stateRoot(12)==0 { return }
     let listeners=inputState().edit { s => s.app.logs.clone() }
     for call in listeners { call(message.clone(),"",kind) }

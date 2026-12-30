@@ -13,6 +13,13 @@ pub fn Shader.Find(name:str) -> Shader {
     else if name=="Unlit/Transparent" { Shader { id:6 } }
     else { Shader {} }
 }
+const SHADER_NAMES:[str;7]=["","Unlit/Color","Standard","Legacy Shaders/Diffuse","Sprites/Default","Unlit/Texture","Unlit/Transparent"]
+pub fn Shader.name(s:Shader) -> str { SHADER_NAMES[s.id].clone() }
+// A material has the name of its shader until something gives it another one.
+pub fn Material.name(m:Material) -> str {
+    renderState().edit { s => s.names.get_cloned(m.id) } ?? m.shader().name()
+}
+pub fn Material.setName(m:Material,value:str) { renderState().edit { s => s.names.insert(m.id,value.clone()) } }
 pub fn Material.new(shader:Shader) -> Material {
     assert shader.id!=0
     let node=if shader.id==2 { three.MeshStandardNodeMaterial.new() }
@@ -145,6 +152,13 @@ pub fn Material.new__Material(source:Material) -> Material {
     if source.shader().id==0 { return Material.fromNode(source.row().node) }
     let m=Material.new(source.shader())
     m.CopyPropertiesFromMaterial(source)
+    m.setName(source.name())
+    m
+}
+// The own copy that Renderer.material makes.
+fn Material.instance(source:Material) -> Material {
+    let m=Material.new__Material(source)
+    m.setName("${source.name()} (Instance)")
     m
 }
 pub fn Material.CopyPropertiesFromMaterial(m:Material,mat:Material) {
@@ -183,7 +197,7 @@ pub fn Renderer.setSharedMaterial(r:Renderer,value:Material) {
 pub fn Renderer.material(r:Renderer) -> Material {
     let b=r.binding()
     if b.own.id==0 {
-        b.own=Material.new__Material(b.shared)
+        b.own=b.shared.instance()
         b.shared=b.own
         r.apply(b)
     }

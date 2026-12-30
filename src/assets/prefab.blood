@@ -60,6 +60,7 @@ fn assetsMaterial(source:three.Material,mut shared:assetsShared) -> Material {
     let color=source.color()
     row.color=Color.new(color.r().to_f32(),color.g().to_f32(),color.b().to_f32(),source.opacity().to_f32()).gamma()
     made.save(row)
+    if source.name()!="" { made.setName(source.name()) }
     shared.sources.push(source)
     shared.materials.push(made)
     made

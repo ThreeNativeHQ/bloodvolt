@@ -53,7 +53,7 @@ pub fn Renderer.GetMaterials(r:Renderer,mut m:Vec<Material>) {
             if !s.owned {
                 for i:u64 in 0..s.extra.len() {
                     let old=s.extra[i]
-                    if old.id!=0 { s.extra[i]=Material.new__Material(old) }
+                    if old.id!=0 { s.extra[i]=old.instance() }
                 }
                 s.owned=true
             }

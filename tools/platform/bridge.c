@@ -1,5 +1,5 @@
 // What the Linux player asks the system for Application and SystemInfo, its log output and its exit. A browser build
-// has no imports, so each call gives nothing there.
+// has no imports, so most calls give nothing there. Its log lines wait in a buffer that tools/web/log.js empties.
 #define _GNU_SOURCE // dladdr
 #include <stddef.h>
 #include <stdint.h>
@@ -9,9 +9,20 @@
 // text: 0 operating system, 1 host name, 2 processor, 3 its maker, 4 machine id, 5 folder of the app,
 // 6 folder of the settings of the user, 7 temporary folder, 8 locale.
 #ifdef __wasm__
-int64_t platform_number(int32_t kind) { return kind == 0 ? 17 : kind == 3 ? 2 : 0; }
+// The bytes in use, the lines that did not fit, then for each line its LogType, its length and its text, in whole words.
+static uint32_t lines[2 + (1 << 14)];
+// number 5: the address of the lines.
+int64_t platform_number(int32_t kind) { return kind == 0 ? 17 : kind == 3 ? 2 : kind == 5 ? (intptr_t)lines : 0; }
 uint64_t platform_text(int32_t kind, uint8_t *out, size_t cap) { return 0; }
-void platform_log(const uint8_t *text, size_t length) {}
+void platform_log(int32_t kind, const uint8_t *text, size_t length) {
+    size_t words = 2 + (length + 3) / 4, at = lines[0] / 4;
+    if (length > sizeof lines || at + words > (1 << 14)) { lines[1]++; return; }
+    uint32_t *line = lines + 2 + at;
+    line[0] = kind;
+    line[1] = length;
+    for (size_t i = 0; i < length; i++) ((uint8_t *)(line + 2))[i] = text[i];
+    lines[0] += words * 4;
+}
 void platform_quit(int32_t code) {}
 #else
 #include <dlfcn.h>
@@ -109,7 +120,7 @@ uint64_t platform_text(int32_t kind, uint8_t *out, size_t cap) {
     return length;
 }
 
-void platform_log(const uint8_t *text, size_t length) { fprintf(stderr, "%.*s\n", (int)length, (const char *)text); }
+void platform_log(int32_t kind, const uint8_t *text, size_t length) { fprintf(stderr, "%.*s\n", (int)length, (const char *)text); }
 
 // The host has no call that closes its window, so the process ends here. _exit skips the handlers of the GPU driver,
 // which do not expect an exit from inside a frame.

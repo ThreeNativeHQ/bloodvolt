@@ -65,8 +65,9 @@ pub fn GameObject.FindGameObjectsWithTag__String_List(tag:str,mut results:Vec<Ga
 pub fn Object.FindObjectsByType(type:u64,findObjectsInactive:FindObjectsInactive=FindObjectsInactive.Exclude) -> Vec<Object> {
     world().edit { w =>
         let out:Vec<Object> = []
-        if type<w.columns.len() {
-            for id in w.columns[type].ids {
+        for k:u64 in 0..w.columns.len() {
+            if !isKind(k,type) { continue }
+            for id in w.columns[k].ids {
                 if findObjectsInactive==FindObjectsInactive.Include || active(w,ownerOf(w,id)) { out.push(Object { id }) }
             }
         }
@@ -91,7 +92,7 @@ pub fn Object.FindFirstObjectByType(type:u64,findObjectsInactive:FindObjectsInac
 fn gather(w:World,id:u64,kind:u64,up:bool,down:bool,include:bool,mut out:Vec<Component>) {
     let i=idx(id)
     if include || active(w,id) {
-        for part in w.slots[i].parts { if kind==0 || w.slots[idx(part)].kind==kind || (kind==84 && (w.slots[idx(part)].kind==72 || w.slots[idx(part)].kind==87)) { out.push(Component { id:part }) } }
+        for part in w.slots[i].parts { if kind==0 || isKind(w.slots[idx(part)].kind,kind) { out.push(Component { id:part }) } }
     }
     let p=w.slots[i].parent
     if up && p!=0 { gather(w,p,kind,true,false,include,mut out) }

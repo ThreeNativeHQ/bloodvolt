@@ -106,6 +106,8 @@ pub fn PlayerPrefs.Save() {
     for i:u64 in 0..product.len { name.push(product.byte(i)) }
     std.prefs.write(name.view_of(),data.view_of())
 }
+// The lines of Debug.Log that the browser page writes to its console, see tools/platform/bridge.c.
+pub fn assetsLogBlock() -> u64 { std.platform.number(5).to_u64() }
 // Three words that stay at one address: a count of saves, the address of the bytes and their length.
 pub fn assetsPrefsBlock() -> u64 {
     assetState().edit { s =>

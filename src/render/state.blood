@@ -13,6 +13,7 @@ struct RenderState {
     materials:Vec<RenderMaterial> = []
     primitives:Vec<Mesh> = Vec.filled(6,Mesh {})
     fallback:Material=Material {}
+    names:Map<u64,str> = Map.new()
     keywords:Vec<Vec<str>> = []
     queueDirty:bool=false
     shadowFade:Option<tsl.FnNode> = .None
@@ -46,7 +47,9 @@ fn renderState() -> std.web.Ref<RenderState> {
         let state=RenderState { callbacks:std.web.Ref.new(RenderCallbacks {}).id() }
         state.maxLOD[0]=2147483647
         setStateRoot(6,std.web.Ref.new(move state).id())
-        let m=Material.new(Shader.Find("Unlit/Color"))
+        // The material of a new primitive. Unity shades it with the lights of the scene.
+        let m=Material.new(Shader.Find("Standard"))
+        m.setName("Default-Material")
         renderState().edit { s => s.fallback=m }
     }
     std.web.Ref.from_id<RenderState>(stateRoot(6))

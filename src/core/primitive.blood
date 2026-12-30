@@ -11,7 +11,14 @@ pub fn GameObject.CreatePrimitive(type:PrimitiveType) -> GameObject {
     let name="$type"
     let g=GameObject.new(name[14..name.len()].clone())
     let m=renderState().edit { s => s.fallback }
-    MeshRenderer.attach(g,primitiveMesh(type),m)
+    let mesh=primitiveMesh(type)
+    MeshRenderer.attach(g,mesh,m)
+    match type {
+        .Cube => { let _=g.AddComponent(33) }
+        .Sphere => { let _=g.AddComponent(90) }
+        .Capsule | .Cylinder => { CapsuleCollider { id:g.AddComponent(40).id }.setHeight(2.0f32) }
+        .Plane | .Quad => { MeshCollider { id:g.AddComponent(70).id }.setSharedMesh(mesh) }
+    }
     g
 }
 pub fn setPrimitiveColor(g:GameObject,color:u32) {

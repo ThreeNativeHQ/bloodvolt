@@ -6,6 +6,7 @@ pub fn RuntimeInitializeOnLoadMethod() {
     let m=Material.new(Shader.Find("Unlit/Color"))
     for i:u64 in 0..10000 {
         let go=GameObject.CreatePrimitive(PrimitiveType.Cube)
+        Object.Destroy(go.GetComponent<Collider>())
         let r=go.GetComponent<MeshRenderer>()
         r.sharedMaterial=m
         driver.items.Add(go.transform)

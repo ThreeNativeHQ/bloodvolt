@@ -76,17 +76,16 @@ One box is one type, one cell is one public member, and an enum is one cell. Gre
 | [Scripts and time](docs/api/PRD-004.md) | 158 of 158 | Done |
 | [Math](docs/api/PRD-005.md) | 754 of 754 | [Speed work open](docs/PRDs/PRD-005-math.md) |
 | [Physics](docs/api/PRD-010.md) | 367 of 367 | [Speed, bounce and ramp open](docs/PRDs/PRD-023-box3d.md) |
-| [Meshes and lines](docs/api/PRD-008.md) | 209 of 236 | In work |
-| [Textures and sprites](docs/api/PRD-009.md) | 255 of 268 | Call forms open |
-| [Lights and shadows](docs/api/PRD-007.md) | 125 of 134 | In work |
+| [Meshes and lines](docs/api/PRD-008.md) | 226 of 236 | Rest needs work on another area |
+| [Textures and sprites](docs/api/PRD-009.md) | 268 of 268 | Done |
+| [Lights and shadows](docs/api/PRD-007.md) | 134 of 134 | [Done](docs/PRDs/done/PRD-007-lights.md) |
 | [Cameras, materials, drawing](docs/api/PRD-006.md) | 482 of 653 | In work |
-| [Animation](docs/api/PRD-011.md) | 213 of 215 | [Speed open](docs/PRDs/PRD-011-animation.md), 2 members wait for 006 |
+| [Animation](docs/api/PRD-011.md) | 213 of 215 | [Speed open](docs/PRDs/PRD-011-animation.md) |
 | [Sound](docs/api/PRD-013.md) | 83 of 146 | Echo, reverb, distortion and pan open |
 | [Input, screen, system](docs/api/PRD-012.md) | 312 of 348 | Mouse lock, gamepads and full screen open |
 | [Particles](docs/api/PRD-014.md) | 503 of 601 | In work |
 | [Assets and saved data](docs/api/PRD-015.md) | 33 of 33 | [Done](docs/PRDs/done/PRD-015-assets.md) |
 | [Navigation](docs/api/PRD-017.md) | 167 of 172 | [Speed open](docs/PRDs/PRD-017-navigation.md) |
-| Assets | 0 | In work |
 
 - Math, objects, scripts and physics have every C# form of each call, for example `transform.Rotate(0, 90, 0)`. Some meshes, textures and materials forms are [still missing](docs/PRDs/PRD-025-call-forms.md). A member counts as checked only when all its forms exist.
 - For a hole in the Unity API, a game can use every part of ThreeBlood in the same file: [how to](docs/threeblood.md).

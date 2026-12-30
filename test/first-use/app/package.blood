@@ -1,0 +1,7 @@
+Package {
+    name: "firstuse"
+    src: "."
+    entry: "firstuse.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+}

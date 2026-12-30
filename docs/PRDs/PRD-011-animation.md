@@ -27,7 +27,7 @@ ThreeBlood has a fused pass that samples and skins 120 characters in one go. Uni
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 011` — Evidence: 2 left (exit 1). GetVertexBuffer and GetPreviousVertexBuffer on SkinnedMeshRenderer need GraphicsBuffer from PRD-006.
+- [x] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 011` — Evidence (2026-12-29): complete, exit 0.
 - [x] AC-2 [local] Poses of 6 clips, blends and layers equal Unity at 60 times within 1e-4. — proof: `node test/animation.mjs` — Passed 1,260 position coordinates in release Wasm (six clips plus a layered blend at 60 times, absolute tolerance 1e-4). Five weighted samples passed too, including the flat-end case at 0.000125 s.
 - [x] AC-3 [local] The state log of an `Animator` with 8 states and 14 transitions equals Unity for 600 frames. — proof: `node test/animation.mjs` — All 2,400 values matched exactly at 60 Hz, including the integer parameter, current and next state hashes and transition flag.
 - [ ] AC-4 [local] 120 animated characters take at most half the CPU frame time of the Unity release player. — proof: `node test/animation-speed.mjs` — Missed the provisional 0.277 ms median target. The full player path took 0.669 ms on Linux and 1.410 ms in Wasm at load 63.57 / 63.84 / 48.46. See the CPU profile below.

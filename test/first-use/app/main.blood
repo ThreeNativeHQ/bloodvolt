@@ -1,0 +1,79 @@
+// The scene of test/first-use/unity/FirstUse.cs. Each result goes out through Debug.Log, which the test also checks.
+namespace firstuse
+pub fn root() {}
+fn n(v:f32) -> str {
+    let k=(v*1000.0f32).round()/1000.0f32
+    if k==0.0f32 { "0" } else if k==k.round() { "${k.to_i32()}" } else { "$k" }
+}
+fn word(same:bool,name:str) -> str { if same { name.clone() } else { "wrong" } }
+fn v3(v:Vector3) -> str { "${n(v.x)} ${n(v.y)} ${n(v.z)}" }
+pub fn RuntimeInitializeOnLoadMethod() {
+    for type in [PrimitiveType.Sphere,PrimitiveType.Capsule,PrimitiveType.Cylinder,PrimitiveType.Cube,PrimitiveType.Plane,PrimitiveType.Quad] {
+        let g=GameObject.CreatePrimitive(type)
+        let size=match type {
+            .Sphere => { let c=g.GetComponent<SphereCollider>(); "SphereCollider ${n(c.radius())} ${v3(c.center())}" }
+            .Capsule | .Cylinder => { let c=g.GetComponent<CapsuleCollider>(); "CapsuleCollider ${n(c.radius())} ${n(c.height())} ${c.direction()} ${v3(c.center())}" }
+            .Cube => { let c=g.GetComponent<BoxCollider>(); "BoxCollider ${v3(c.size())} ${v3(c.center())}" }
+            .Plane | .Quad => { let c=g.GetComponent<MeshCollider>(); "MeshCollider ${if c.convex() { "True" } else { "False" }} ${if c.sharedMesh().id==g.GetComponent<MeshFilter>().sharedMesh().id { "True" } else { "False" }}" }
+        }
+        let c=g.GetComponent<Collider>()
+        Debug.Log("${g.name()}|$size|${g.GetComponent<MeshRenderer>().sharedMaterial().shader().name()}|${if c.isTrigger() { "True" } else { "False" }}|${v3(c.bounds().size())}")
+        g.SetActive(false)
+    }
+    let made=Material.new(Shader.Find("Unlit/Color"))
+    let made2=Material.new(made)
+    let part=GameObject.CreatePrimitive(PrimitiveType.Cube)
+    let first=part.GetComponent<MeshRenderer>().sharedMaterial().name()
+    let own=part.GetComponent<MeshRenderer>().material().name()
+    made.name="mine"
+    let copy=Material.new(made)
+    part.GetComponent<MeshRenderer>().sharedMaterial=made
+    let own2=part.GetComponent<MeshRenderer>().material().name()
+    Debug.Log("names|$first|$own|${Material.new(Shader.Find("Standard")).name()}|${made2.name()}|${made.name()}|${copy.name()}|$own2|${made.shader().name()}")
+    part.transform().setPosition(Vector3.new(5.0,0.0,0.0))
+    part.transform().setLocalScale(Vector3.new(1.0,2.0,3.0))
+    let before=part.GetComponent<BoxCollider>().bounds()
+    Physics.SyncTransforms()
+    let after=part.GetComponent<BoxCollider>().bounds()
+    Debug.Log("bounds|${v3(before.center)}|${v3(before.size)}|${v3(after.center)}|${v3(after.size)}")
+    part.SetActive(false)
+    let kit=GameObject.new()
+    let sphere=kit.AddComponent<SphereCollider>()
+    let light=kit.AddComponent<Light>()
+    let _=kit.AddComponent<BoxCollider>()
+    let line=kit.AddComponent<LineRenderer>()
+    let hinge=kit.AddComponent<HingeJoint>()
+    let child=GameObject.new()
+    child.transform().setParent(kit.transform())
+    let _=child.AddComponent<CapsuleCollider>()
+    let _=child.AddComponent<TrailRenderer>()
+    let nothing=child.GetComponent<Joint>().id==0
+    Debug.Log("bases|${word(kit.GetComponent<Collider>().id==sphere.id,"SphereCollider")}|${word(kit.GetComponent<Behaviour>().id==light.id,"Light")}|${word(kit.GetComponent<Renderer>().id==line.id,"LineRenderer")}|${word(kit.GetComponent<Joint>().id==hinge.id,"HingeJoint")}|${kit.GetComponents<Collider>().len()}|${kit.GetComponentsInChildren<Collider>().len()}|${kit.GetComponentsInChildren<Renderer>().len()}|${word(child.GetComponentInParent<Joint>().id==hinge.id,"HingeJoint")}|${Object.FindObjectsByType<Joint>().len()}|${word(nothing,"True")}")
+    kit.SetActive(false)
+    Physics.simulationMode=SimulationMode.Script
+    let floor=GameObject.CreatePrimitive(PrimitiveType.Plane)
+    floor.transform().setPosition(Vector3.new(0.0,-1.0f32,6.0))
+    let cube=GameObject.CreatePrimitive(PrimitiveType.Cube)
+    cube.transform().setPosition(Vector3.new(-1.5f32,1.0,6.0))
+    let _=cube.AddComponent<Rigidbody>()
+    let ball=GameObject.CreatePrimitive(PrimitiveType.Sphere)
+    ball.transform().setPosition(Vector3.new(0.0,2.0,6.0))
+    let _=ball.AddComponent<Rigidbody>()
+    let pillar=GameObject.CreatePrimitive(PrimitiveType.Cylinder)
+    pillar.transform().setPosition(Vector3.new(1.5,0.0,6.0))
+    for i in 0..200 { Physics.Simulate(0.02f32) }
+    Debug.Log("rest|${v3(cube.transform().position())}|${v3(ball.transform().position())}")
+    let camera=GameObject.new().AddComponent<Camera>()
+    camera.setAllowHDR(false)
+    camera.setClearFlags(CameraClearFlags.SolidColor)
+    camera.setBackgroundColor(Color.new(49.0f32/255.0f32,77.0f32/255.0f32,121.0f32/255.0f32,1.0f32))
+    camera.transform().setPosition(Vector3.new(0.0,1.0,0.0))
+    let sun=GameObject.new().AddComponent<Light>()
+    sun.type=LightType.Directional
+    sun.transform().setRotation(Quaternion.Euler(50.0,-30.0f32,0.0))
+    RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Flat)
+    RenderSettings.setAmbientLight(Color.new(0.2,0.2,0.2))
+    RenderSettings.setReflectionIntensity(0.0)
+    Debug.LogWarning("a warning")
+    Debug.LogError("an error")
+}

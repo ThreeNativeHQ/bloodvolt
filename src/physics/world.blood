@@ -151,6 +151,7 @@ fn physicsAttach(c:Component,k:u64) {
         w.dormant=false
         if k==42 { w.controllers.push(w.fixtures.len()) }
         w.fixtures.push(PhysicsFixture {id:c.id,kind:k,height:if k==42 {2.0f32} else {1.0f32},contactOffset:w.defaultContactOffset})
+        physicsReshape(mut w,c.id)
     }
 }
 fn physicsIndex(id:u64) -> u64 { std.web.load<u64>(componentData(Component {id})) }
@@ -163,6 +164,12 @@ fn PhysicsFixture.pose(f:PhysicsFixture,pos:Vector3,q:Quaternion,scale:Vector3) 
     let r=f.radius*Mathf.Max(s.get_Item((f.direction+1)%3),s.get_Item((f.direction+2)%3))
     let arm=physicsMul(physicsRot(q,physicsAxis(f.direction)),Mathf.Max(0.0f32,f.height*0.5f32*s.get_Item(f.direction)-r))
     PhysicsShape {c,r,arm}
+}
+// Collider.bounds is right before the first step and after a new size, and a later move waits for the next sync.
+fn physicsReshape(mut w:PhysicsWorld,id:u64) {
+    let i=physicsIndex(id)
+    let t=Component {id}.transform()
+    w.fixtures[i].shape=w.fixtures[i].pose(t.position(),t.rotation(),t.lossyScale())
 }
 fn physicsSync(mut w:PhysicsWorld) {
     for b in mut w.bodies {
@@ -224,21 +231,21 @@ pub fn Physics.ClosestPoint(point:Vector3,collider:Collider,position:Vector3,rot
     physicsWorld().edit { w => w.fixtures[physicsIndex(collider.id)].pose(position,rotation,Component {id:collider.id}.transform().lossyScale()).closest(point) }
 }
 pub fn BoxCollider.center(c:BoxCollider) -> Vector3 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].center } }
-pub fn BoxCollider.setCenter(c:BoxCollider,value:Vector3) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].center=value } }
+pub fn BoxCollider.setCenter(c:BoxCollider,value:Vector3) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].center=value; physicsReshape(mut w,c.id) } }
 pub fn BoxCollider.size(c:BoxCollider) -> Vector3 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].size } }
-pub fn BoxCollider.setSize(c:BoxCollider,value:Vector3) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].size=value } }
+pub fn BoxCollider.setSize(c:BoxCollider,value:Vector3) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].size=value; physicsReshape(mut w,c.id) } }
 pub fn SphereCollider.center(c:SphereCollider) -> Vector3 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].center } }
-pub fn SphereCollider.setCenter(c:SphereCollider,value:Vector3) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].center=value } }
+pub fn SphereCollider.setCenter(c:SphereCollider,value:Vector3) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].center=value; physicsReshape(mut w,c.id) } }
 pub fn SphereCollider.radius(c:SphereCollider) -> f32 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].radius } }
-pub fn SphereCollider.setRadius(c:SphereCollider,value:f32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].radius=value } }
+pub fn SphereCollider.setRadius(c:SphereCollider,value:f32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].radius=value; physicsReshape(mut w,c.id) } }
 pub fn CapsuleCollider.center(c:CapsuleCollider) -> Vector3 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].center } }
-pub fn CapsuleCollider.setCenter(c:CapsuleCollider,value:Vector3) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].center=value } }
+pub fn CapsuleCollider.setCenter(c:CapsuleCollider,value:Vector3) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].center=value; physicsReshape(mut w,c.id) } }
 pub fn CapsuleCollider.radius(c:CapsuleCollider) -> f32 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].radius } }
-pub fn CapsuleCollider.setRadius(c:CapsuleCollider,value:f32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].radius=value } }
+pub fn CapsuleCollider.setRadius(c:CapsuleCollider,value:f32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].radius=value; physicsReshape(mut w,c.id) } }
 pub fn CapsuleCollider.direction(c:CapsuleCollider) -> i32 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].direction } }
-pub fn CapsuleCollider.setDirection(c:CapsuleCollider,value:i32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].direction=value } }
+pub fn CapsuleCollider.setDirection(c:CapsuleCollider,value:i32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].direction=value; physicsReshape(mut w,c.id) } }
 pub fn CapsuleCollider.height(c:CapsuleCollider) -> f32 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].height } }
-pub fn CapsuleCollider.setHeight(c:CapsuleCollider,value:f32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].height=value } }
+pub fn CapsuleCollider.setHeight(c:CapsuleCollider,value:f32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].height=value; physicsReshape(mut w,c.id) } }
 pub fn Collider.isTrigger(c:Collider) -> bool { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].isTrigger } }
 pub fn Collider.setIsTrigger(c:Collider,value:bool) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].isTrigger=value } }
 pub fn Collider.enabled(c:Collider) -> bool { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].enabled } }

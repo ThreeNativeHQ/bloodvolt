@@ -1,15 +1,17 @@
-// node tools/web/hook.mjs <dist/app.js>   Connects PlayerPrefs to the ThreeBlood web host. It stops the build when the
+// node tools/web/hook.mjs <dist/app.js>   Connects PlayerPrefs and Debug.Log to the ThreeBlood web host. It stops the build when the
 // host no longer has one of these lines.
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const file = process.argv[2]
 let text = readFileSync(file, 'utf8')
-for (const [line, added] of [
-  ['  wasm.seed_math(seed[0], seed[1], seed[2], seed[3])\n', '  const saved = prefs(wasm)\n'],
-  ['      const count = wasm.frame(app, time, output, capacity)\n', '      saved()\n'],
-  ['      wasm.dispose(app)\n', '      saved()\n'],
+for (const [line, after] of [
+  ['  wasm.seed_math(seed[0], seed[1], seed[2], seed[3])\n', line => line + '  const saved = prefs(wasm), logged = log(wasm)\n'],
+  // The lines before a crash also reach the console.
+  ['  } else app = wasm.start(width, height, time)\n', () => '  } else try { app = wasm.start(width, height, time) } finally { logged() }\n'],
+  ['      const count = wasm.frame(app, time, output, capacity)\n', () => '      let count\n      try { count = wasm.frame(app, time, output, capacity) } finally { logged() }\n      saved()\n'],
+  ['      wasm.dispose(app)\n', line => line + '      saved()\n      logged()\n'],
 ]) {
   if (text.split(line).length !== 2) throw Error('The web host changed: ' + line.trim())
-  text = text.replace(line, () => line + added)
+  text = text.replace(line, () => after(line))
 }
-writeFileSync(file, "import { prefs } from './prefs.js'\n" + text)
+writeFileSync(file, "import { log } from './log.js'\nimport { prefs } from './prefs.js'\n" + text)

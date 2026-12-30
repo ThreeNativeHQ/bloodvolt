@@ -1,0 +1,11 @@
+{
+"Sphere":["MeshFilter MeshRenderer SphereCollider Transform","0.5 0 0 0","Standard","False","1 1 1"],
+"Capsule":["CapsuleCollider MeshFilter MeshRenderer Transform","0.5 2 1 0 0 0","Standard","False","1 2 1"],
+"Cylinder":["CapsuleCollider MeshFilter MeshRenderer Transform","0.5 2 1 0 0 0","Standard","False","1 2 1"],
+"Cube":["BoxCollider MeshFilter MeshRenderer Transform","1 1 1 0 0 0","Standard","False","1 1 1"],
+"Plane":["MeshCollider MeshFilter MeshRenderer Transform","False True","Standard","False","10 0 10"],
+"Quad":["MeshCollider MeshFilter MeshRenderer Transform","False True","Standard","False","1 1 0"],
+"names":["Default-Material","Default-Material (Instance)","Standard","Unlit/Color","mine","mine","mine (Instance)","Unlit/Color","mine (UnityEngine.Material)"],
+"bounds":["0 0 0","1 1 1","5 0 0","1 2 3"],
+"rest":["-1.5 -0.5 6","0 -0.5 6"]
+}

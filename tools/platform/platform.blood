@@ -5,10 +5,15 @@ namespace std.platform
 pub extern service Platform {
     fn number(kind:i32) -> i64 = "platform_number";
     fn text(kind:i32,mut out:[u8]) -> u64 = "platform_text";
-    fn log(text:[u8]) = "platform_log";
+    fn log(kind:i32,text:[u8]) = "platform_log";
     fn quit(code:i32) = "platform_quit";
 }
 pub fn number(kind:i32) -> i64 { provide { std.Unsafe } { provide { Platform } { Platform.number(kind) } } }
 pub fn text(kind:i32,mut out:[u8]) -> u64 { provide { std.Unsafe } { provide { Platform } { Platform.text(kind,mut out) } } }
-pub fn log(text:str) { let bytes:[u8]=text; provide { std.Unsafe } { provide { Platform } { Platform.log(bytes) } } }
+pub fn log(kind:i32,text:str) { let bytes:[u8]=text; provide { std.Unsafe } { provide { Platform } { Platform.log(kind,bytes) } } }
 pub fn quit(code:i32) { provide { std.Unsafe } { provide { Platform } { Platform.quit(code) } } }
+// A value whose fields code can read and write as SIMD values at one address. Linux code stops at a SIMD address that
+// is not a multiple of 16.
+@align(16) pub struct Held<T> { pub value: T }
+priv fn address<T>(held: Held<T>) -> u64 = @intrinsic("atomic_addr")
+@inline(always) pub fn Held.at<T>(held: Held<T>) -> u64 { address<T>(held) }

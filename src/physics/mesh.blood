@@ -10,7 +10,7 @@ pub fn MeshCollider.new() -> MeshCollider { MeshCollider {} }
 pub fn MeshCollider.convex(c:MeshCollider) -> bool { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].convex } }
 pub fn MeshCollider.setConvex(c:MeshCollider,value:bool) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].convex=value; w.dormant=false } }
 pub fn MeshCollider.sharedMesh(c:MeshCollider) -> Mesh { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].sharedMesh } }
-pub fn MeshCollider.setSharedMesh(c:MeshCollider,value:Mesh) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].sharedMesh=value; w.fixtures[physicsIndex(c.id)].heightField=0; w.dormant=false } }
+pub fn MeshCollider.setSharedMesh(c:MeshCollider,value:Mesh) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].sharedMesh=value; w.fixtures[physicsIndex(c.id)].heightField=0; w.dormant=false; physicsReshape(mut w,c.id) } }
 pub fn MeshCollider.cookingOptions(c:MeshCollider) -> i32 { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].cookingOptions } }
 pub fn MeshCollider.setCookingOptions(c:MeshCollider,value:i32) { physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].cookingOptions=value; w.dormant=false } }
 @derive(Copy) struct PhysicsCooked { id:u64,convex:bool,options:i32,handle:u64 }

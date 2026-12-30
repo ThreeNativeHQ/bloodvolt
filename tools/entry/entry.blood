@@ -43,6 +43,9 @@ pub fn prefs_load(data: [u8]) { UnityEngine.assetsPrefsLoad(data) }
 @export("prefs_block")
 pub fn prefs_block() -> u64 { UnityEngine.assetsPrefsBlock() }
 
+@export("log_block")
+pub fn log_block() -> u64 { UnityEngine.assetsLogBlock() }
+
 @export("dispose")
 pub fn dispose(app: u64) {
     UnityEngine.assetsQuit()
