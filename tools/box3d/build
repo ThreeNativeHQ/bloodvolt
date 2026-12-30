@@ -13,6 +13,10 @@ if [[ "$*" == *wasm32* ]]; then
     flags=(--target=wasm32-wasip1 --sysroot=.cache/wasi-sysroot-35.0+m -msimd128 -D__SSE__ -D__SSE2__ -D__EMSCRIPTEN__ -isystem compat)
     libs='"box3d", "wasic"'
 fi
+if [[ -n ${WEB_SOLVER:-} ]]; then
+    target=workers
+    flags+=(--target=wasm32-wasip1-threads -matomics -mbulk-memory -pthread -U__SIZEOF_INT128__)
+fi
 dir=.cache/$target
 mkdir -p "$dir"
 key=$(cat build shim.c compat/*.h | sha256sum)
@@ -33,7 +37,7 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     sources=(.cache/source/src/*.c)
     sources=("${sources[@]/$solver/$dir\/solver.c}")
     flags+=(-I.cache/source/src)
-    if [[ $target == wasm ]]; then
+    if [[ $target != linux ]]; then
         if [[ ! -f .cache/sdk ]]; then
             curl -fsSL --retry 3 https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sysroot-35.0%2Bm.tar.gz -o .cache/download
             mv .cache/{download,sdk}
@@ -42,15 +46,23 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
         tar xf .cache/sdk -C .cache
         cp .cache/wasi-*/lib/wasm32-wasip1/libc.a "$dir/libwasic.a"
         llvm-ar d "$dir/libwasic.a" dlmalloc.c.obj _Exit.c.obj nanosleep.c.obj usleep.c.obj clock_nanosleep.c.obj
-        sources+=(shim.c)
+        if [[ $target == wasm ]]; then sources+=(shim.c); fi
     fi
     printf '%s\n' "${sources[@]}" | xargs -P6 -I% bash -c 'clang -O3 -DNDEBUG -std=gnu17 -ffp-contract=off -I.cache/source/include "$@" -c % -o "$0/$(basename %).o"' "$dir" "${flags[@]}"
     echo "$key" > "$dir/key"
 fi
 clang -O3 -DNDEBUG -ffp-contract=off -I.cache/source/include "${flags[@]}" -c bridge.c -o "$dir/bridge.o"
 mkdir -p "$1/box/lib"
-llvm-ar rcs "$1/box/lib/libbox3d.a" "$dir"/*.o
-if [[ $target == wasm ]]; then cp "$dir/libwasic.a" "$1/box/lib/"; fi
+if [[ $target == workers ]]; then
+    clang -O3 -I.cache/source/include "${flags[@]}" -c jobs.c -o "$dir/jobs.o"
+    llvm-ar rcs "$1/physics.a" "$dir"/*.o
+    clang --target=wasm32 -O3 -c shim.c -o "$1/box/shim.o"
+    clang --target=wasm32 -O3 -c imports.c -o "$1/box/imports.o"
+    llvm-ar rcs "$1/box/lib/libbox3d.a" "$1/box/imports.o" "$1/box/shim.o"
+else
+    llvm-ar rcs "$1/box/lib/libbox3d.a" "$dir"/*.o
+fi
+if [[ $target != linux ]]; then cp "$dir/libwasic.a" "$1/box/lib/"; fi
 cp main.blood "$1/box"
 sed "s/LIBS/$libs/" package.blood > "$1/box/package.blood"
 ../link-c "$1" box3d.blood

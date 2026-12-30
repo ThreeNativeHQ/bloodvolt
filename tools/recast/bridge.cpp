@@ -573,6 +573,9 @@ extern "C" void nav_step(uint64_t id,float dt,float prediction,int iterations) {
         a->params.maxSpeed=speed;
     }
     s.crowd.update(dt,nullptr);
+#ifdef __wasm_atomics__
+    parkWorkers();
+#endif
     s.crowd.bodies=0;
     for(int i=0;i<s.crowd.getAgentCount();i++) {
         auto& anim=s.crowd.traversal(i);

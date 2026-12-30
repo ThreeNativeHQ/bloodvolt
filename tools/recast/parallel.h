@@ -1,9 +1,36 @@
 #pragma once
 // parallel(count, f) runs f(begin, end, worker) over the agents of a loop of the crowd (crowd.patch). Each such
 // loop reads no state that it writes, so the result is the same for every count of threads. The threads stay
-// and sleep between loops. Include the caller and use up to 12 logical CPUs on Linux.
-// The browser build has no threads.
-#ifdef __wasm__
+// and sleep between steps. Include the caller, up to 8 workers on web and 12 on Linux.
+#ifdef __wasm_atomics__
+extern "C" {
+    extern int workerCount;
+    void parkWorkers();
+    void *submit(void (*run)(void *), void *data);
+    void finish(void *, void *);
+}
+inline int parallelWorkers() { return workerCount; }
+template<class F> void parallel(int count, F f) {
+    if (workerCount == 1 || count <= 4) { f(0, count, 0); return; }
+    int next = 0;
+    struct Task { F *body; int *next; int count, index; } tasks[8];
+    void *handles[8];
+    auto run = [](void *arg) {
+        auto& t = *static_cast<Task*>(arg);
+        for (;;) {
+            int i = __atomic_fetch_add(t.next, 4, __ATOMIC_RELAXED);
+            if (i >= t.count) return;
+            (*t.body)(i, i+4 < t.count ? i+4 : t.count, t.index);
+        }
+    };
+    for (int i = workerCount-1; i >= 0; --i) {
+        tasks[i] = {&f, &next, count, i};
+        if (i) handles[i] = submit(run, &tasks[i]);
+    }
+    run(tasks);
+    for (int i = 1; i < workerCount; ++i) finish(handles[i], nullptr);
+}
+#elif defined(__wasm__)
 inline int parallelWorkers() { return 1; }
 template<class F> void parallel(int count, F f) { f(0, count, 0); }
 #else

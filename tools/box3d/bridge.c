@@ -89,9 +89,20 @@ static void give(void *p, size_t size) {
 }
 
 // Unity steps PhysX on its job workers, and Box3D gives the same result with each count. One worker for
-// each core that the process may use, at most 8. The browser build has no threads.
+// each core that the process may use, at most 8. The web host supplies its count.
+#ifdef __wasm_atomics__
+extern int workerCount;
+void parkWorkers(void);
+void *submit(void (*run)(void *), void *data);
+void finish(void *, void *);
+static void *enqueue(b3TaskCallback *run, void *data, void *context, b3TaskType type) {
+    return submit(run, data);
+}
+#endif
 static int workers(void) {
-#ifdef __wasm__
+#ifdef __wasm_atomics__
+    return workerCount;
+#elif defined(__wasm__)
     return 1;
 #else
     cpu_set_t set;
@@ -491,6 +502,12 @@ uint64_t physics_step(uint64_t bp, uint64_t n, uint64_t sp, uint64_t m, uint64_t
         b3WorldDef d = b3DefaultWorldDef();
         d.gravity = (b3Vec3){0}; // Unity integrates gravity once before the substeps.
         d.workerCount = workers();
+#ifdef __wasm_atomics__
+        if (d.workerCount > 1) {
+            d.enqueueTask = enqueue;
+            d.finishTask = finish;
+        }
+#endif
         d.isotropicInertiaTolerance = 1;
         d.hitEventThreshold = threshold;
         d.restitutionThreshold = threshold;
@@ -564,6 +581,9 @@ uint64_t physics_step(uint64_t bp, uint64_t n, uint64_t sp, uint64_t m, uint64_t
         return 0;
     b3SetAllocator(take, give);
     b3World_Step(world, dt, passes);
+#ifdef __wasm_atomics__
+    parkWorkers();
+#endif
     for (int i = 0; i < k; i++) {
         b3JointId id = jointIds[i];
         if (!b3Joint_IsValid(id))
@@ -696,3 +716,9 @@ int physics_query(uint64_t input, uint64_t output, uint64_t size) {
         b3World_CastShape(world, q.center, &proxy, v, filter, cast, &r);
     return r.count;
 }
+
+#ifdef __wasm_atomics__
+// Byte strides used by the two-memory adapter in tools/web/solver.js.
+_Static_assert(sizeof(Body)==80 && sizeof(Shape)==104 && sizeof(Joint)==152 && sizeof(Ignore)==8, "step ABI");
+_Static_assert(sizeof(Event)==92 && sizeof(Query)==84 && sizeof(Hit)==36, "query ABI");
+#endif

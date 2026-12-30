@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 const file = process.argv[2]
 let text = readFileSync(file, 'utf8')
 for (const [line, after] of [
+  ["  if (WebAssembly.Module.imports(module).length) throw Error('Unexpected Wasm import')\n  const wasm = named((await WebAssembly.instantiate(module)).exports)\n", () => '  const wasm = named(await instantiate(module))\n'],
   ['  wasm.seed_math(seed[0], seed[1], seed[2], seed[3])\n', line => line + '  const saved = prefs(wasm), logged = log(wasm)\n'],
   // The lines before a crash also reach the console.
   ['  } else app = wasm.start(width, height, time)\n', () => '  } else try { app = wasm.start(width, height, time) } finally { logged() }\n'],
@@ -14,4 +15,4 @@ for (const [line, after] of [
   if (text.split(line).length !== 2) throw Error('The web host changed: ' + line.trim())
   text = text.replace(line, () => after(line))
 }
-writeFileSync(file, "import { log } from './log.js'\nimport { prefs } from './prefs.js'\n" + text)
+writeFileSync(file, "import { instantiate } from './solver.js'\nimport { log } from './log.js'\nimport { prefs } from './prefs.js'\n" + text)

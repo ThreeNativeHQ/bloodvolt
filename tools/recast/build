@@ -14,6 +14,10 @@ if [[ "$*" == *wasm32* ]]; then
     flags=(--target=wasm32-wasip1 --sysroot=../box3d/.cache/wasi-sysroot-35.0+m -Icompat)
     libs='"recast", "wasic"'
 fi
+if [[ -n ${WEB_SOLVER:-} ]]; then
+    target=workers
+    flags+=(--target=wasm32-wasip1-threads -matomics -mbulk-memory -pthread)
+fi
 dir=.cache/$target
 mkdir -p "$dir" "$1/navigationlib/lib"
 flags+=(-O3 -DNDEBUG -DDT_VIRTUAL_QUERYFILTER -ffp-contract=off -fno-rtti -fno-threadsafe-statics -fno-exceptions -std=c++17 -I"$dir" -I. -I"$src"/Recast/Include)
@@ -50,7 +54,7 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
          /int nside = 0;/,/for (int i = 0; i < m_nsegments;/c\    int nside = m_ncircles;\n    packed.sample(vcand, vel, nside, side, tmin);\n    if (tmin < tThresold) return minPenalty;\n    for (int i = 0; i < m_nsegments; ++i)
         ' "$src/DetourCrowd/Source/DetourObstacleAvoidance.cpp" > "$dir/DetourObstacleAvoidance.cpp"
     simd=()
-    if [[ $target == wasm ]]; then simd=(-msimd128); fi
+    if [[ $target != linux ]]; then simd=(-msimd128); fi
     clang++ "${flags[@]}" "${simd[@]}" -c "$dir/DetourObstacleAvoidance.cpp" -o "$dir/DetourObstacleAvoidance.cpp.o"
     printf '%s\n' "$src"/{Recast,Detour,DetourCrowd,DetourTileCache}/Source/*.cpp |
         sed "/DetourObstacleAvoidance.cpp/d; s|^.*Source/DetourCrowd.cpp$|$dir/DetourCrowd.cpp|" |
@@ -58,7 +62,13 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     echo "$key" > "$dir/key"
 fi
 clang++ "${flags[@]}" -c bridge.cpp -o "$dir/bridge.o"
-llvm-ar rcs "$1/navigationlib/lib/librecast.a" "$dir"/*.o
+if [[ $target == workers ]]; then
+    llvm-ar rcs "$1/navigation.a" "$dir"/*.o
+    clang --target=wasm32 -O3 -DNAVIGATION -c ../box3d/imports.c -o "$1/navigationlib/imports.o"
+    llvm-ar rcs "$1/navigationlib/lib/librecast.a" "$1/navigationlib/imports.o"
+else
+    llvm-ar rcs "$1/navigationlib/lib/librecast.a" "$dir"/*.o
+fi
 echo 'namespace navigationlib' > "$1/navigationlib/main.blood"
 sed "s/LIBS/$libs/;s/name: \"box\"/name: \"navigationlib\"/" ../box3d/package.blood > "$1/navigationlib/package.blood"
 ../link-c "$1" nav.blood
