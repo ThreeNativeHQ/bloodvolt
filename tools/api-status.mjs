@@ -84,7 +84,8 @@ const integerEnums = new Set()
 function blood() {
   const has = new Map()
   const files = readdirSync('src', { recursive: true }).filter(f => f.endsWith('.blood') && !f.endsWith('package.blood'))
-  for (const f of files) for (const part of readFileSync('src/' + f, 'utf8').split(/^(?=namespace )/m)) {
+  // A member that is a keyword is declared as Type.r#name.
+  for (const f of files) for (const part of readFileSync('src/' + f, 'utf8').replaceAll('.r#', '.').split(/^(?=namespace )/m)) {
     const space = part.match(/^namespace UnityEngine\.?([\w.]*)/)?.[1] ?? ''
     const at = name => (space ? space + '.' : '') + name
     for (const m of part.matchAll(/^(?:@\w+(?:\([^)]*\))? )*pub fn (?:r#)?([\w.]+)(?:<([^>]*)>)?\(([^\n]*)/gm)) {

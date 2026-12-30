@@ -1,0 +1,110 @@
+// The audio enums with the numbers of Unity (test/golden/audio). Integer constants, as the texture enums are.
+namespace UnityEngine
+
+pub struct AudioClipLoadType {}
+pub const AudioClipLoadType.DecompressOnLoad:i32 = 0
+pub const AudioClipLoadType.CompressedInMemory:i32 = 1
+pub const AudioClipLoadType.Streaming:i32 = 2
+
+pub struct AudioCompressionFormat {}
+pub const AudioCompressionFormat.PCM:i32 = 0
+pub const AudioCompressionFormat.Vorbis:i32 = 1
+pub const AudioCompressionFormat.ADPCM:i32 = 2
+pub const AudioCompressionFormat.MP3:i32 = 3
+pub const AudioCompressionFormat.VAG:i32 = 4
+pub const AudioCompressionFormat.HEVAG:i32 = 5
+pub const AudioCompressionFormat.XMA:i32 = 6
+pub const AudioCompressionFormat.AAC:i32 = 7
+pub const AudioCompressionFormat.GCADPCM:i32 = 8
+pub const AudioCompressionFormat.ATRAC9:i32 = 9
+
+pub struct AudioDataLoadState {}
+pub const AudioDataLoadState.Unloaded:i32 = 0
+pub const AudioDataLoadState.Loading:i32 = 1
+pub const AudioDataLoadState.Loaded:i32 = 2
+pub const AudioDataLoadState.Failed:i32 = 3
+
+pub struct AudioReverbPreset {}
+pub const AudioReverbPreset.Off:i32 = 0
+pub const AudioReverbPreset.Generic:i32 = 1
+pub const AudioReverbPreset.PaddedCell:i32 = 2
+pub const AudioReverbPreset.Room:i32 = 3
+pub const AudioReverbPreset.Bathroom:i32 = 4
+pub const AudioReverbPreset.Livingroom:i32 = 5
+pub const AudioReverbPreset.Stoneroom:i32 = 6
+pub const AudioReverbPreset.Auditorium:i32 = 7
+pub const AudioReverbPreset.Concerthall:i32 = 8
+pub const AudioReverbPreset.Cave:i32 = 9
+pub const AudioReverbPreset.Arena:i32 = 10
+pub const AudioReverbPreset.Hangar:i32 = 11
+pub const AudioReverbPreset.CarpetedHallway:i32 = 12
+pub const AudioReverbPreset.Hallway:i32 = 13
+pub const AudioReverbPreset.StoneCorridor:i32 = 14
+pub const AudioReverbPreset.Alley:i32 = 15
+pub const AudioReverbPreset.Forest:i32 = 16
+pub const AudioReverbPreset.City:i32 = 17
+pub const AudioReverbPreset.Mountains:i32 = 18
+pub const AudioReverbPreset.Quarry:i32 = 19
+pub const AudioReverbPreset.Plain:i32 = 20
+pub const AudioReverbPreset.ParkingLot:i32 = 21
+pub const AudioReverbPreset.SewerPipe:i32 = 22
+pub const AudioReverbPreset.Underwater:i32 = 23
+pub const AudioReverbPreset.Drugged:i32 = 24
+pub const AudioReverbPreset.Dizzy:i32 = 25
+pub const AudioReverbPreset.Psychotic:i32 = 26
+pub const AudioReverbPreset.User:i32 = 27
+
+pub struct AudioRolloffMode {}
+pub const AudioRolloffMode.Logarithmic:i32 = 0
+pub const AudioRolloffMode.Linear:i32 = 1
+pub const AudioRolloffMode.Custom:i32 = 2
+
+pub struct AudioSourceCurveType {}
+pub const AudioSourceCurveType.CustomRolloff:i32 = 0
+pub const AudioSourceCurveType.SpatialBlend:i32 = 1
+pub const AudioSourceCurveType.ReverbZoneMix:i32 = 2
+pub const AudioSourceCurveType.Spread:i32 = 3
+
+pub struct AudioSpatialExperience {}
+pub const AudioSpatialExperience.Bypassed:i32 = 0
+pub const AudioSpatialExperience.HeadTracked:i32 = 1
+pub const AudioSpatialExperience.Fixed:i32 = 2
+
+pub struct AudioSpeakerMode {}
+pub const AudioSpeakerMode.Raw:i32 = 0
+pub const AudioSpeakerMode.Mono:i32 = 1
+pub const AudioSpeakerMode.Stereo:i32 = 2
+pub const AudioSpeakerMode.Quad:i32 = 3
+pub const AudioSpeakerMode.Surround:i32 = 4
+pub const AudioSpeakerMode.Mode5point1:i32 = 5
+pub const AudioSpeakerMode.Mode7point1:i32 = 6
+pub const AudioSpeakerMode.Prologic:i32 = 7
+pub const AudioSpeakerMode.Mode7point1point4:i32 = 13
+
+pub struct AudioType {}
+pub const AudioType.UNKNOWN:i32 = 0
+pub const AudioType.ACC:i32 = 1
+pub const AudioType.AIFF:i32 = 2
+pub const AudioType.IT:i32 = 10
+pub const AudioType.MOD:i32 = 12
+pub const AudioType.MPEG:i32 = 13
+pub const AudioType.OGGVORBIS:i32 = 14
+pub const AudioType.S3M:i32 = 17
+pub const AudioType.WAV:i32 = 20
+pub const AudioType.XM:i32 = 21
+pub const AudioType.XMA:i32 = 22
+pub const AudioType.VAG:i32 = 23
+pub const AudioType.AUDIOQUEUE:i32 = 24
+
+pub struct AudioVelocityUpdateMode {}
+pub const AudioVelocityUpdateMode.Auto:i32 = 0
+pub const AudioVelocityUpdateMode.Fixed:i32 = 1
+pub const AudioVelocityUpdateMode.Dynamic:i32 = 2
+
+pub struct FFTWindow {}
+pub const FFTWindow.Rectangular:i32 = 0
+pub const FFTWindow.Triangle:i32 = 1
+pub const FFTWindow.Hamming:i32 = 2
+pub const FFTWindow.Hanning:i32 = 3
+pub const FFTWindow.Blackman:i32 = 4
+pub const FFTWindow.BlackmanHarris:i32 = 5

@@ -1,0 +1,92 @@
+// AudioClip. A handle is the row number plus one, so zero is null.
+namespace UnityEngine
+
+@derive(Copy) pub struct AudioClip { id:u64=0 }
+
+pub fn AudioClip.op_Equality(x:AudioClip,y:AudioClip) -> bool { x.id==y.id }
+pub fn AudioClip.op_Inequality(x:AudioClip,y:AudioClip) -> bool { x.id!=y.id }
+fn audioClipRow(c:AudioClip) -> u64 {
+    let n=audioState().edit { s => s.clips.len() }
+    if c.id==0 || c.id>n { std.web.stale() }
+    c.id-1
+}
+fn audioMake(name:str,lengthSamples:i32,channels:i32,frequency:i32,stream:bool,reader:Option<fn(mut [f32])>,setPosition:Option<fn(i32)>) -> AudioClip {
+    assert lengthSamples>0 && channels>0 && channels<=8 && frequency>0
+    let row=ClipRow { name:name.clone(),samples:lengthSamples.to_u64(),channels:channels.to_u64(),frequency,stream,reader,setPosition }
+    row.data=Vec.filled(row.samples*row.channels,0.0f32)
+    let c=AudioClip { id:audioState().edit { s => s.clips.push(row.clone()); s.clips.len() } }
+    // A clip that is not a stream reads all its data at once.
+    if !stream { audioFill(c) }
+    c
+}
+pub fn AudioClip.Create(name:str,lengthSamples:i32,channels:i32,frequency:i32,stream:bool) -> AudioClip {
+    audioMake(name,lengthSamples,channels,frequency,stream,.None,.None)
+}
+pub fn AudioClip.Create__String_Int32_Int32_Int32_Boolean_PCMReaderCallback(name:str,lengthSamples:i32,channels:i32,frequency:i32,stream:bool,pcmreadercallback:fn(mut [f32])) -> AudioClip {
+    audioMake(name,lengthSamples,channels,frequency,stream,.Some(pcmreadercallback),.None)
+}
+pub fn AudioClip.Create__String_Int32_Int32_Int32_Boolean_PCMReaderCallback_PCMSetPositionCallback(name:str,lengthSamples:i32,channels:i32,frequency:i32,stream:bool,pcmreadercallback:fn(mut [f32]),pcmsetpositioncallback:fn(i32)) -> AudioClip {
+    audioMake(name,lengthSamples,channels,frequency,stream,.Some(pcmreadercallback),.Some(pcmsetpositioncallback))
+}
+// Asks the callbacks of a clip for its data. A stream asks when it first plays, all at once.
+// ponytail: the whole stream is read ahead; read blocks while it plays when a game generates endless sound.
+fn audioFill(c:AudioClip) {
+    let i=audioClipRow(c)
+    let (reader,setPosition,filled,length)=audioState().edit { s => (s.clips[i].reader,s.clips[i].setPosition,s.clips[i].filled,s.clips[i].data.len()) }
+    if filled { return }
+    audioState().edit { s => s.clips[i].filled=true }
+    if setPosition is .Some(call) { call(0) }
+    if reader is .Some(call) {
+        // The callback can use audio itself, so it fills a copy.
+        let data:Vec<f32> = Vec.filled(length,0.0f32)
+        call(mut data.slice_mut(0,length))
+        audioState().edit { s => s.clips[i].data=data.clone() }
+    }
+}
+pub fn AudioClip.name(c:AudioClip) -> str { let i=audioClipRow(c); audioState().edit { s => s.clips[i].name.clone() } }
+pub fn AudioClip.setName(c:AudioClip,value:str) { let i=audioClipRow(c); audioState().edit { s => s.clips[i].name=value.clone() } }
+pub fn AudioClip.samples(c:AudioClip) -> i32 { let i=audioClipRow(c); audioState().edit { s => s.clips[i].samples.to_i32() } }
+pub fn AudioClip.channels(c:AudioClip) -> i32 { let i=audioClipRow(c); audioState().edit { s => s.clips[i].channels.to_i32() } }
+pub fn AudioClip.frequency(c:AudioClip) -> i32 { let i=audioClipRow(c); audioState().edit { s => s.clips[i].frequency } }
+// Unity measures the length in whole milliseconds.
+pub fn AudioClip.length(c:AudioClip) -> f32 {
+    let i=audioClipRow(c)
+    let ms=audioState().edit { s => s.clips[i].samples*1000/s.clips[i].frequency.to_u64() }
+    ms.to_f32()/1000.0f32
+}
+pub fn AudioClip.ambisonic(c:AudioClip) -> bool { let _=audioClipRow(c); false }
+pub fn AudioClip.loadInBackground(c:AudioClip) -> bool { let _=audioClipRow(c); false }
+pub fn AudioClip.preloadAudioData(c:AudioClip) -> bool { let _=audioClipRow(c); true }
+pub fn AudioClip.loadType(c:AudioClip) -> i32 { let _=audioClipRow(c); AudioClipLoadType.DecompressOnLoad }
+// A clip from code is always loaded.
+pub fn AudioClip.loadState(c:AudioClip) -> i32 { let _=audioClipRow(c); AudioDataLoadState.Loaded }
+pub fn AudioClip.LoadAudioData(c:AudioClip) -> bool { let _=audioClipRow(c); true }
+pub fn AudioClip.UnloadAudioData(c:AudioClip) -> bool { let _=audioClipRow(c); true }
+// The data is interleaved and starts at a sample, and wraps at the end of the clip.
+pub fn AudioClip.GetData(c:AudioClip,mut data:[f32],offsetSamples:i32) -> bool {
+    let i=audioClipRow(c)
+    audioState().edit { s =>
+        let total=s.clips[i].data.len()
+        if s.clips[i].stream { return false }
+        let first=offsetSamples.to_u64()*s.clips[i].channels
+        for k:u64 in 0..std.num.min(data.len,total) { data[k]=s.clips[i].data[(first+k)%total] }
+        true
+    }
+}
+pub fn AudioClip.SetData(c:AudioClip,data:[f32],offsetSamples:i32) -> bool {
+    let i=audioClipRow(c)
+    let old=audioState().edit { s =>
+        let total=s.clips[i].data.len()
+        if s.clips[i].stream { return (0u32,0u32,false) }
+        let first=offsetSamples.to_u64()*s.clips[i].channels
+        for k:u64 in 0..std.num.min(data.len,total) { s.clips[i].data[(first+k)%total]=data[k] }
+        let old=(s.clips[i].forward,s.clips[i].backward,true)
+        s.clips[i].forward=0
+        s.clips[i].backward=0
+        old
+    }
+    // The host keeps an old buffer while a voice plays it.
+    if old.0!=0 { three.gpu.audioDestroy(4,old.0) }
+    if old.1!=0 { three.gpu.audioDestroy(4,old.1) }
+    old.2
+}

@@ -1,0 +1,77 @@
+// The same placements as test/audio/unity/Factors.cs and Doppler.cs. Node passes the inputs of each row.
+namespace audiocase
+
+pub struct StageStatics { ears:u64=0, voice:u64=0 }
+pub struct Stage { component:Component }
+fn curve() -> AnimationCurve {
+    let c=AnimationCurve.new()
+    let _=c.AddKey(Keyframe.new(0,1))
+    let _=c.AddKey(Keyframe.new(0.2f32,0.6f32))
+    let _=c.AddKey(Keyframe.new(0.5f32,0.2f32))
+    let _=c.AddKey(Keyframe.new(1,0))
+    c
+}
+fn ears() -> Transform { Transform { id:Stage.ears } }
+fn voice() -> AudioSource { AudioSource { id:Stage.voice } }
+@export("positionsSetup") pub fn positionsSetup() {
+    RuntimeInitializeOnLoadMethod()
+    Stage.ears=listener().transform.id
+    let s=source(dc([1.0f32]))
+    Stage.voice=s.id
+    s.Play()
+}
+fn pair(v:Vector2) -> u64 { packed(v2(v)) }
+fn mode(value:i32) -> i32 { if value==0 { AudioRolloffMode.Logarithmic } else if value==1 { AudioRolloffMode.Linear } else { AudioRolloffMode.Custom } }
+@export("factor") pub fn factor(lpx:f32,lpy:f32,lpz:f32,lex:f32,ley:f32,lez:f32,spx:f32,spy:f32,spz:f32,rolloff:i32,min:f32,max:f32,volume:f32,blend:f32,pan:f32,spread:f32) -> u64 {
+    let s=voice()
+    ears().SetPositionAndRotation(Vector3.new(lpx,lpy,lpz),Quaternion.Euler(lex,ley,lez))
+    s.transform.position=Vector3.new(spx,spy,spz)
+    s.rolloffMode=mode(rolloff)
+    if rolloff==2 { s.SetCustomCurve(AudioSourceCurveType.CustomRolloff,curve()) }
+    s.minDistance=min; s.maxDistance=max; s.volume=volume
+    s.spatialBlend=blend; s.panStereo=pan; s.spread=spread
+    pair(UnityEngine.audioGains(s,1,1))
+}
+@export("stereo") pub fn stereo(blend:f32,pan:f32,azimuth:f32) -> u64 {
+    let s=voice()
+    s.clip=dc([0.8f32,0.2f32])
+    s.Play()
+    ears().SetPositionAndRotation(Vector3.new(0,0,0),Quaternion.identity)
+    s.rolloffMode=AudioRolloffMode.Logarithmic; s.minDistance=1; s.maxDistance=500; s.volume=1; s.spread=0
+    s.spatialBlend=blend; s.panStereo=pan
+    let angle=azimuth*0.017453292f32
+    s.transform.position=Vector3.new(std.f32.sin(angle),0,std.f32.cos(angle))
+    pair(UnityEngine.audioGains(s,0.8f32,0.2f32))
+}
+@export("curves") pub fn curves(spreadCurve:i32,rolloff:i32,d:f32) -> u64 {
+    let s=voice()
+    s.clip=dc([1.0f32])
+    s.Play()
+    ears().SetPositionAndRotation(Vector3.new(0,0,0),Quaternion.identity)
+    s.volume=1; s.panStereo=0; s.minDistance=1; s.maxDistance=20
+    s.SetCustomCurve(AudioSourceCurveType.CustomRolloff,curve())
+    s.SetCustomCurve(AudioSourceCurveType.SpatialBlend,AnimationCurve.Linear(0,0,1,1))
+    s.SetCustomCurve(AudioSourceCurveType.Spread,if spreadCurve==1 { AnimationCurve.Linear(0,0,1,1) } else { AnimationCurve.Constant(0,1,0) })
+    s.rolloffMode=mode(rolloff)
+    s.transform.position=Vector3.new(d,0,0)
+    let g=UnityEngine.audioGains(s,1,1)
+    packed(floats([g.x,g.y,s.spatialBlend,s.spread]))
+}
+@export("doppler") pub fn doppler(spx:f32,spy:f32,spz:f32,svx:f32,svy:f32,svz:f32,lvx:f32,lvy:f32,lvz:f32,level:f32,pitch:f32,blend:f32) -> f32 {
+    let s=voice()
+    let dt=1.0f32/60.0f32
+    s.transform.position=Vector3.new(spx,spy,spz)
+    ears().position=Vector3.new(0,0,0)
+    s.dopplerLevel=level; s.pitch=pitch; s.spatialBlend=blend
+    for i:u64 in 0..10 { UnityEngine.scriptFrame(dt) }
+    // Unity measured the mean frequency of the last 14336 samples, which are 18 frames.
+    let sum=0.0f32
+    for i:i32 in 1..41 {
+        let t=i.to_f32()*dt
+        ears().position=Vector3.new(lvx*t,lvy*t,lvz*t)
+        s.transform.position=Vector3.new(spx+svx*t,spy+svy*t,spz+svz*t)
+        UnityEngine.scriptFrame(dt)
+        if i>22 { sum+=UnityEngine.audioPitch(s) }
+    }
+    sum/18.0f32*440.0f32
+}

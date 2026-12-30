@@ -1,0 +1,76 @@
+// The same calls as test/audio/unity/Playback.cs. Node gives the time step of each frame from the golden rows.
+namespace audiocase
+
+pub struct Run { component:Component }
+pub struct RunStatics { steps:u64=0, next:u64=0, voice:u64=0, start:f64=0 }
+
+@export("steps") pub fn steps(count:u32) -> u64 { RuntimeInitializeOnLoadMethod(); Run.steps=std.web.cells<f32>(count.to_u64()); Run.next=0; Run.steps }
+fn advance() {
+    let dt=std.web.load<f32>(Run.steps+Run.next*4)
+    Run.next+=1
+    UnityEngine.scriptFrame(dt)
+}
+fn log(mut rows:Vec<str>,what:str) {
+    let s=AudioSource { id:Run.voice }
+    rows.push(list([q(what),n(if s.isPlaying { 1 } else { 0 }),f(s.time),n(s.timeSamples),"${AudioSettings.dspTime-Run.start}"]))
+}
+fn frames(mut rows:Vec<str>,count:u64,what:str) {
+    for i:u64 in 0..count { advance(); log(mut rows,"$what+${i+1}") }
+}
+
+@export("script") pub fn script() -> u64 {
+    let rows:Vec<str> = []
+    let _=listener()
+    let s=source(sine(440,0.5f32,24000),false)
+    Run.voice=s.id
+    Run.start=AudioSettings.dspTime
+    log(mut rows,"new")
+    s.Play(); log(mut rows,"Play"); frames(mut rows,5,"Play")
+    s.Pause(); log(mut rows,"Pause"); frames(mut rows,3,"Pause")
+    s.UnPause(); log(mut rows,"UnPause"); frames(mut rows,4,"UnPause")
+    s.time=0.2f32; log(mut rows,"time=0.2"); frames(mut rows,3,"time")
+    s.timeSamples=20000; log(mut rows,"timeSamples=20000"); frames(mut rows,8,"end")
+    s.Play(); log(mut rows,"Play2"); frames(mut rows,3,"Play2")
+    s.Play(); log(mut rows,"Play3"); frames(mut rows,3,"Play3")
+    s.Stop(); log(mut rows,"Stop"); frames(mut rows,2,"Stop")
+    s.UnPause(); log(mut rows,"UnPauseStopped"); frames(mut rows,2,"UnPauseStopped")
+    s.time=0.1f32; log(mut rows,"timeStopped"); s.Play(); log(mut rows,"PlayAt"); frames(mut rows,3,"PlayAt")
+    s.Stop(); s.PlayDelayed(0.1f32); log(mut rows,"PlayDelayed"); frames(mut rows,10,"PlayDelayed")
+    s.Stop(); s.PlayScheduled(AudioSettings.dspTime+0.1); log(mut rows,"PlayScheduled"); frames(mut rows,10,"PlayScheduled")
+    s.SetScheduledEndTime(AudioSettings.dspTime+0.05); log(mut rows,"SetScheduledEndTime"); frames(mut rows,8,"Scheduled")
+    s.loop=true; s.pitch=2; s.Play(); log(mut rows,"loop2x"); frames(mut rows,20,"loop2x")
+    s.loop=false; s.pitch=0.5f32; log(mut rows,"half"); frames(mut rows,4,"half")
+    s.pitch=0; log(mut rows,"zero"); frames(mut rows,3,"zero")
+    s.pitch=-1; s.timeSamples=3000; log(mut rows,"back"); frames(mut rows,6,"back")
+    s.pitch=1; s.Stop(); s.mute=true; s.Play(); log(mut rows,"mute"); frames(mut rows,3,"mute")
+    s.mute=false; AudioListener.pause=true; log(mut rows,"listenerPause"); frames(mut rows,3,"listenerPause")
+    AudioListener.pause=false; log(mut rows,"listenerResume"); frames(mut rows,3,"listenerResume")
+    s.enabled=false; log(mut rows,"disabled"); frames(mut rows,2,"disabled")
+    s.enabled=true; log(mut rows,"enabled"); frames(mut rows,2,"enabled")
+    s.gameObject.SetActive(false); log(mut rows,"inactive"); s.gameObject.SetActive(true); log(mut rows,"active"); frames(mut rows,2,"active")
+    s.Stop(); Time.timeScale=0; s.Play(); log(mut rows,"timeScale0"); frames(mut rows,4,"timeScale0"); Time.timeScale=1
+    s.Stop(); s.PlayOneShot(s.clip,0.5f32); log(mut rows,"OneShot"); frames(mut rows,3,"OneShot")
+    packed(list(rows.view_of()))
+}
+@export("awake") pub fn awake() -> u64 {
+    let rows:Vec<str> = []
+    let _=listener()
+    let shortClip=sine(440,0.5f32,4800)
+    let a=GameObject.new("awake").AddComponent<AudioSource>()
+    a.clip=shortClip; a.loop=true
+    Run.voice=a.id
+    Run.start=AudioSettings.dspTime
+    log(mut rows,"added"); frames(mut rows,2,"added")
+    a.enabled=false; a.enabled=true; log(mut rows,"reenabled"); frames(mut rows,3,"reenabled")
+    a.gameObject.SetActive(false); log(mut rows,"off"); a.gameObject.SetActive(true); log(mut rows,"on"); frames(mut rows,3,"on")
+    let copy=Object.Instantiate(a.gameObject).GetComponent<AudioSource>()
+    Run.voice=copy.id
+    log(mut rows,"copy"); frames(mut rows,3,"copy")
+    a.Stop(); copy.Stop(); Run.voice=a.id; a.loop=false; a.PlayOneShot(shortClip); log(mut rows,"shot"); frames(mut rows,10,"shot")
+    a.Play(); log(mut rows,"short"); frames(mut rows,10,"short")
+    a.Play(); frames(mut rows,2,"again"); a.clip=sine(880,0.5f32,9600); log(mut rows,"newClip"); frames(mut rows,3,"newClip")
+    a.clip=null; log(mut rows,"nullClip"); a.Play(); log(mut rows,"playNull"); frames(mut rows,2,"playNull")
+    a.clip=shortClip; a.Play(48000); log(mut rows,"playDelayedSamples"); frames(mut rows,3,"delayedSamples")
+    a.Stop(); a.loop=true; a.pitch=-1; a.Play(); log(mut rows,"playBack"); frames(mut rows,8,"playBack")
+    packed(list(rows.view_of()))
+}

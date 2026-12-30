@@ -1,0 +1,70 @@
+// The same calls as test/audio/unity/Controls.cs. Node gives the time step of each scheduled frame.
+namespace audiocase
+
+fn changed(device:bool) { Probe.asked=if device { 2 } else { 1 } }
+
+// b is a source here, so the bool helper has its own name.
+fn truth(v:bool) -> str { b(v) }
+
+@export("controls") pub fn controls() -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    let out:Vec<str> = []
+    let _=listener()
+    let a=source(sine(440)); a.ignoreListenerPause=true; a.Play()
+    let b=source(sine(440)); b.Play()
+    for i:u64 in 0..5 { step() }
+    AudioListener.pause=true
+    let a0=a.timeSamples
+    let b0=b.timeSamples
+    for i:u64 in 0..5 { step() }
+    put(mut out,"ignorePause",[truth(a.isPlaying),truth(b.isPlaying),truth(a.timeSamples>a0),truth(b.timeSamples>b0)])
+    AudioListener.pause=false; a.Stop(); b.Stop()
+
+    let v=source(dc([0.5f32])); v.Play()
+    AudioListener.volume=0.25f32
+    let heard=UnityEngine.audioGains(v,0.5f32,0.5f32).x
+    v.ignoreListenerVolume=true
+    put(mut out,"ignoreVolume",[f(heard),f(UnityEngine.audioGains(v,0.5f32,0.5f32).x)])
+    AudioListener.volume=1; v.mute=true
+    put(mut out,"mute",[f(UnityEngine.audioGains(v,0.5f32,0.5f32).x)])
+    v.Stop()
+
+    let s=source(sine(440),false)
+    let other=sine(880)
+    s.resource=other
+    put(mut out,"resource",[truth(s.clip==other),truth(s.resource==other)])
+    let got:f32=0
+    let other1:f32=0
+    let set=s.SetSpatializerFloat(0,1)
+    let read=s.GetSpatializerFloat(0,mut got)
+    let ambisonic=s.SetAmbisonicDecoderFloat(0,1)
+    let readAmbisonic=s.GetAmbisonicDecoderFloat(0,mut other1)
+    put(mut out,"spatializer",[truth(set),truth(read),f(got),truth(ambisonic),truth(readAmbisonic),f(other1)])
+    AudioSettings.SetSpatializerPluginName("")
+    put(mut out,"pluginName",[q(AudioSettings.GetSpatializerPluginName())])
+
+    AudioSettings.OnAudioConfigurationChanged(changed)
+    let cfg=AudioSettings.GetConfiguration(); cfg.numRealVoices=16; cfg.numVirtualVoices=64
+    let reset=AudioSettings.Reset(cfg)
+    let after=AudioSettings.GetConfiguration()
+    put(mut out,"reset",[truth(reset),if Probe.asked==0 { "[]" } else { "[${truth(Probe.asked==2)}]" },n(after.numRealVoices),n(after.numVirtualVoices),n(after.sampleRate),n(after.dspBufferSize),n(after.speakerMode)])
+    object(out.view_of())
+}
+
+// PlayScheduled at `first`, then SetScheduledStartTime at `second` after `wait` frames. The rows come after that.
+@export("scheduled") pub fn scheduled(first:f64,second:f64,wait:u32,count:u32) -> u64 {
+    let rows:Vec<str> = []
+    let _=listener()
+    let s=source(sine(440),false)
+    let start=AudioSettings.dspTime
+    s.PlayScheduled(start+first)
+    for i:u32 in 0..wait { advance() }
+    s.SetScheduledStartTime(start+second)
+    for i:u32 in 0..count {
+        advance()
+        rows.push(list([n(if s.isPlaying { 1 } else { 0 }),n(s.timeSamples),"${AudioSettings.dspTime-start}"]))
+    }
+    packed(list(rows.view_of()))
+}
+// Unity throws for a name that no plugin has, so this call stops the app.
+@export("badPlugin") pub fn badPlugin() { AudioSettings.SetSpatializerPluginName("none") }

@@ -1,0 +1,114 @@
+// The audio of the engine: clips, listener settings and the voices that the ThreeBlood host plays. A source holds
+// its whole playback state in its component row, on the clock of Unity: blocks of 1024 samples at 48 kHz. Once per
+// frame audioFrame (mix.blood) makes the host match that state. The host only gets buffers, one gain per voice, a rate
+// and biquad filters.
+namespace UnityEngine
+
+// The component numbers of tools/lower/hierarchy.mjs.
+const AUDIO_CHORUS: u64 = 22
+const AUDIO_DISTORTION: u64 = 23
+const AUDIO_ECHO: u64 = 24
+const AUDIO_HIGHPASS: u64 = 25
+const AUDIO_LISTENER_KIND: u64 = 26
+const AUDIO_LOWPASS: u64 = 27
+const AUDIO_REVERB: u64 = 28
+const AUDIO_ZONE: u64 = 29
+const AUDIO_SOURCE: u64 = 30
+
+const AUDIO_RATE: f64 = 48000.0
+const AUDIO_BLOCK: f64 = 1024.0
+
+struct ClipRow {
+    name:str = ""
+    data:Vec<f32> = []
+    samples:u64 = 0
+    channels:u64 = 1
+    frequency:i32 = 48000
+    stream:bool = false
+    reader:Option<fn(mut [f32])> = .None
+    setPosition:Option<fn(i32)> = .None
+    filled:bool = false
+    // Host buffers of the mono mix, forward and backwards. 0 means not made.
+    forward:u32 = 0
+    backward:u32 = 0
+}
+// One host voice. owner is the source. shot is 0 for its clip and the number of a PlayOneShot otherwise.
+@derive(Copy) struct Voice {
+    owner:u64
+    shot:u64
+    audio:u32
+    source:u32 = 0
+    generation:u64 = 0
+    buffer:u32 = 0
+    rate:f32 = 1.0
+    gain:f32 = 1.0
+    looping:bool = false
+    // The filters that the host has: low pass and high pass of the source and of the listener.
+    filters:[f32;8] = [0.0;8]
+    nodes:[u32;6] = [0;6]
+}
+@derive(Copy) struct Shot { owner:u64, number:u64, clip:u64, volume:f32, start:f64, base:f64, step:f64, paused:bool }
+struct AudioState {
+    clips:Vec<ClipRow> = []
+    registered:bool = false
+    // The sources that play, are paused or just ended.
+    active:Vec<u64> = []
+    shots:Vec<Shot> = []
+    voices:Vec<Voice> = []
+    shotCount:u64 = 0
+    hostId:u32 = 1073741824
+    context:u32 = 0
+    hostListener:u32 = 0
+    volume:f32 = 1.0
+    paused:bool = false
+    // A clone of a source waits for the next frame to start on its own.
+    cloned:bool = false
+    spatialExperience:i32=AudioSpatialExperience.Bypassed,
+    listener:u64 = 0
+    listenerPosition:Vector3 = Vector3 {}
+    listenerVelocity:Vector3 = Vector3 {}
+    speakerMode:i32 = 2
+    sampleRate:i32 = 48000
+    realVoices:i32 = 32
+    virtualVoices:i32 = 512
+    changed:Vec<fn(bool) -> ()> = []
+}
+fn audioState() -> std.web.Ref<AudioState> {
+    if stateRoot(13)==0 { setStateRoot(13,std.web.Ref.new(AudioState {}).id()) }
+    std.web.Ref.from_id<AudioState>(stateRoot(13))
+}
+// The samples that the mixer of Unity has made when the clock of the game is at this time.
+fn audioClock() -> f64 { std.f64.floor((clock().elapsed*AUDIO_RATE+0.5)/AUDIO_BLOCK)*AUDIO_BLOCK }
+
+// Makes the columns of the audio components. AddComponent calls it before the first audio component.
+fn audioRegister() {
+    if (audioState().edit { s => s.registered }) { return }
+    audioState().edit { s => s.registered=true }
+    registerComponent(AUDIO_CHORUS,(std.mem.size_of<AudioChorusRow>()+7)/8*8)
+    registerComponent(AUDIO_DISTORTION,(std.mem.size_of<AudioDistortionRow>()+7)/8*8)
+    registerComponent(AUDIO_ECHO,(std.mem.size_of<AudioEchoRow>()+7)/8*8)
+    registerComponent(AUDIO_HIGHPASS,(std.mem.size_of<AudioHighPassRow>()+7)/8*8)
+    registerComponent(AUDIO_LISTENER_KIND,8)
+    registerComponent(AUDIO_LOWPASS,(std.mem.size_of<AudioLowPassRow>()+7)/8*8)
+    registerComponent(AUDIO_REVERB,(std.mem.size_of<AudioReverbRow>()+7)/8*8)
+    registerComponent(AUDIO_ZONE,(std.mem.size_of<AudioZoneRow>()+7)/8*8)
+    registerComponent(AUDIO_SOURCE,(std.mem.size_of<AudioSourceRow>()+7)/8*8,.Some(audioDropSource),.Some(audioCloneSource))
+}
+// The frame step sees a destroyed source by its id, so nothing is done here.
+fn audioDropSource(row:u64) {}
+fn audioCloneSource(from:u64,to:u64) {
+    for i:u64 in 0..(std.mem.size_of<AudioSourceRow>()+7)/8 { std.web.store<u64>(to+i*8,std.web.load<u64>(from+i*8)) }
+    audioState().edit { s => s.cloned=true }
+}
+// The values of a new audio component.
+fn audioAdded(part:Component,kind:u64) {
+    let at=componentData(part)
+    if kind==AUDIO_SOURCE { std.web.store<AudioSourceRow>(at,AudioSourceRow { id:part.id,wasActive:(Behaviour { id:part.id }).isActiveAndEnabled() }) }
+    else if kind==AUDIO_LOWPASS { std.web.store<AudioLowPassRow>(at,AudioLowPassRow {}) }
+    else if kind==AUDIO_HIGHPASS { std.web.store<AudioHighPassRow>(at,AudioHighPassRow {}) }
+    else if kind==AUDIO_ECHO { std.web.store<AudioEchoRow>(at,AudioEchoRow {}) }
+    else if kind==AUDIO_DISTORTION { std.web.store<AudioDistortionRow>(at,AudioDistortionRow {}) }
+    else if kind==AUDIO_CHORUS { std.web.store<AudioChorusRow>(at,AudioChorusRow {}) }
+    else if kind==AUDIO_REVERB { std.web.store<AudioReverbRow>(at,AudioReverbRow {}) }
+    else if kind==AUDIO_ZONE { std.web.store<AudioZoneRow>(at,AudioZoneRow {}) }
+}

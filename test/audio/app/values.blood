@@ -1,0 +1,165 @@
+// The same calls as test/audio/unity/Values.cs.
+namespace audiocase
+
+pub struct Probe { component:Component }
+pub struct ProbeStatics { asked:i32=0, moved:i32=-1 }
+
+fn step() { UnityEngine.scriptFrame(0.02f32) }
+fn dc(channels:[f32]) -> AudioClip {
+    let count=channels.len().to_i32()
+    let data:Vec<f32> = []
+    for i:u64 in 0..48000*channels.len() { data.push(channels[i%channels.len()]) }
+    let clip=AudioClip.Create("dc",48000,count,48000,false)
+    clip.SetData(data.view_of(),0)
+    clip
+}
+fn sine(hz:f32,amplitude:f32=0.5,length:i32=48000,rate:i32=48000) -> AudioClip {
+    let data:Vec<f32> = []
+    for i:i32 in 0..length { data.push(amplitude*std.f64.sin(6.283185307179586*hz.to_f64()*i.to_f64()/rate.to_f64()).to_f32()) }
+    let clip=AudioClip.Create("sine",length,1,rate,false)
+    clip.SetData(data.view_of(),0)
+    clip
+}
+fn listener() -> AudioListener { GameObject.new("listener").AddComponent<AudioListener>() }
+fn source(clip:AudioClip,looping:bool=true) -> AudioSource {
+    let s=GameObject.new("source").AddComponent<AudioSource>()
+    s.playOnAwake=false
+    s.clip=clip
+    s.loop=looping
+    s.dopplerLevel=0
+    s
+}
+fn ramp(count:i32) -> Vec<f32> {
+    let a:Vec<f32> = []
+    for i:i32 in 0..count { a.push(i.to_f32()) }
+    a
+}
+fn zeros(count:i32) -> Vec<f32> {
+    let a:Vec<f32> = []
+    for i:i32 in 0..count { a.push(0.0f32) }
+    a
+}
+fn readData(mut out:Vec<str>,key:str,clip:AudioClip,count:i32,offset:i32,withResult:bool) {
+    let data=zeros(count)
+    let ok=clip.GetData(mut data.slice_mut(0,data.len()),offset)
+    if withResult { put(mut out,key,[b(ok),floats(data.view_of())]) } else { put(mut out,key,[floats(data.view_of())]) }
+}
+fn keys(curve:AnimationCurve) -> str {
+    let rows:Vec<str> = []
+    for k in curve.keys { rows.push(floats([k.time,k.value,k.inTangent,k.outTangent])) }
+    list(rows.view_of())
+}
+
+fn quarter(mut data:[f32]) { for i:u64 in 0..data.len { data[i]=0.25f32 } }
+fn seek(at:i32) {}
+fn counting(mut data:[f32]) {
+    for i:u64 in 0..data.len { data[i]=(Probe.asked+i.to_i32()).to_f32() }
+    Probe.asked+=data.len.to_i32()
+}
+fn moved(at:i32) { Probe.moved=at }
+
+@export("values") pub fn values() -> u64 {
+    // Sets up the statics of the scripts, as a player does at its start.
+    RuntimeInitializeOnLoadMethod()
+    let out:Vec<str> = []
+    enums(mut out)
+    let ears=listener()
+    put(mut out,"listener",[f(AudioListener.volume),b(AudioListener.pause),n(ears.velocityUpdateMode)])
+    AudioListener.volume=2; put(mut out,"listenerVolumeHigh",[f(AudioListener.volume)])
+    AudioListener.volume=-1; put(mut out,"listenerVolumeLow",[f(AudioListener.volume)])
+    AudioListener.volume=1
+
+    let s=GameObject.new("g").AddComponent<AudioSource>()
+    put(mut out,"source",[f(s.volume),f(s.pitch),b(s.loop),b(s.mute),b(s.playOnAwake),f(s.spatialBlend),f(s.panStereo),f(s.spread),f(s.dopplerLevel),f(s.minDistance),f(s.maxDistance),
+        n(s.rolloffMode),n(s.priority),f(s.reverbZoneMix),b(s.bypassEffects),b(s.bypassListenerEffects),b(s.bypassReverbZones),b(s.ignoreListenerPause),
+        b(s.ignoreListenerVolume),b(s.spatialize),b(s.spatializePostEffects),n(s.velocityUpdateMode),b(s.isPlaying),b(s.isVirtual),f(s.time),n(s.timeSamples),b(s.clip==null),b(s.resource==null)])
+    let clamps:Vec<str> = []
+    for v in [-1000.0f32,-2.0f32,0.25f32,2.0f32,1000.0f32] {
+        s.volume=v; s.pitch=v; s.spatialBlend=v; s.panStereo=v; s.spread=v; s.dopplerLevel=v; s.reverbZoneMix=v; s.priority=v.to_i32()
+        s.minDistance=1; s.maxDistance=500
+        s.minDistance=v
+        let low=s.minDistance
+        let high=s.maxDistance
+        s.minDistance=1; s.maxDistance=v
+        clamps.push(list([f(v),f(s.volume),f(s.pitch),f(s.spatialBlend),f(s.panStereo),f(s.spread),f(s.dopplerLevel),f(s.reverbZoneMix),n(s.priority),f(low),f(high),f(s.minDistance),f(s.maxDistance)]))
+    }
+    put(mut out,"clamps",clamps.view_of())
+    s.minDistance=1; s.maxDistance=500
+    let types=[AudioSourceCurveType.CustomRolloff,AudioSourceCurveType.SpatialBlend,AudioSourceCurveType.ReverbZoneMix,AudioSourceCurveType.Spread]
+    let names=["CustomRolloff","SpatialBlend","ReverbZoneMix","Spread"]
+    for i:u64 in 0..4 {
+        let fresh=GameObject.new("c").AddComponent<AudioSource>()
+        fresh.spatialBlend=0.5f32; fresh.spread=90; fresh.reverbZoneMix=0.75f32
+        let name=names[i]
+        out.push("\"curve.$name\":${keys(fresh.GetCustomCurve(types[i]))}")
+    }
+    let custom=GameObject.new("c2").AddComponent<AudioSource>()
+    custom.SetCustomCurve(AudioSourceCurveType.SpatialBlend,AnimationCurve.Linear(0,0.25f32,1,1))
+    custom.SetCustomCurve(AudioSourceCurveType.CustomRolloff,curve())
+    put(mut out,"afterSetCurve",[n(custom.rolloffMode),f(custom.spatialBlend),f(custom.GetCustomCurve(AudioSourceCurveType.SpatialBlend).Evaluate(0.5f32))])
+
+    let clip=AudioClip.Create("made",10,2,22050,false)
+    put(mut out,"clip",[q(clip.name),n(clip.samples),n(clip.channels),n(clip.frequency),f(clip.length),b(clip.ambisonic),b(clip.loadInBackground),n(clip.loadState),n(clip.loadType),b(clip.preloadAudioData)])
+    readData(out,"clip.zero",clip,20,0,true)
+    put(mut out,"clip.set",[b(clip.SetData(ramp(20).view_of(),0))])
+    readData(out,"clip.get",clip,20,0,false)
+    readData(out,"clip.getAt",clip,6,8,true)
+    put(mut out,"clip.setAt",[b(clip.SetData([100.0f32,101.0f32,102.0f32,103.0f32,104.0f32,105.0f32],8))])
+    readData(out,"clip.after",clip,20,0,false)
+    readData(out,"clip.getLong",clip,30,0,true)
+    put(mut out,"clip.setLong",[b(clip.SetData(ramp(30).view_of(),0))])
+    readData(out,"clip.afterLong",clip,20,0,false)
+    let loaded=clip.LoadAudioData()
+    let after=clip.loadState
+    put(mut out,"clip.load",[b(loaded),n(after),b(clip.UnloadAudioData()),n(clip.loadState)])
+    readData(out,"clip.unloaded",clip,20,0,false)
+    let stream=AudioClip.Create("stream",8,1,8000,true,quarter,seek)
+    let eight=zeros(8)
+    let got=stream.GetData(mut eight.slice_mut(0,8),0)
+    put(mut out,"stream",[n(stream.loadType),n(stream.loadState),b(got),floats(eight.view_of())])
+    let reader=AudioClip.Create("reader",6000,1,8000,false,counting,moved)
+    let six=zeros(6)
+    reader.GetData(mut six.slice_mut(0,6),0)
+    put(mut out,"reader",[n(Probe.asked),n(Probe.moved),floats(six.view_of()),n(reader.loadType)])
+
+    let cfg=AudioSettings.GetConfiguration()
+    put(mut out,"config",[n(cfg.speakerMode),n(cfg.dspBufferSize),n(cfg.sampleRate),n(cfg.numRealVoices),n(cfg.numVirtualVoices)])
+    let length:i32=0
+    let count:i32=0
+    AudioSettings.GetDSPBufferSize(mut length,mut count)
+    let plugins:Vec<str> = []
+    for name in AudioSettings.GetSpatializerPluginNames() { plugins.push(q(name)) }
+    put(mut out,"settings",[n(length),n(count),n(AudioSettings.outputSampleRate),n(AudioSettings.speakerMode),n(AudioSettings.driverCapabilities),
+        q(AudioSettings.GetSpatializerPluginName()),list(plugins.view_of()),n(AudioSettings.audioSpatialExperience)])
+    let channels:Vec<str> = []
+    for mode:i32 in [0i32,1,2,3,4,5,6,7,13] {
+        // Unity throws for Raw.
+        channels.push(list([n(mode),n(if mode==0 { -1 } else { AudioExtensions.ChannelCount(mode) })]))
+    }
+    put(mut out,"channelCount",channels.view_of())
+
+    let half=dc([0.5f32])
+    AudioSource.PlayClipAtPoint(half,Vector3.new(0,0,2),0.5f32)
+    let shot=GameObject.Find("One shot audio")
+    let a=shot.GetComponent<AudioSource>()
+    put(mut out,"atPoint",[v3(shot.transform.position),f(a.volume),f(a.spatialBlend),b(a.isPlaying),b(a.clip==half),b(a.loop),f(a.minDistance),f(a.maxDistance),n(a.rolloffMode)])
+    for i:u64 in 0..8 { step() }
+    put(mut out,"atPointLevel",[v2(UnityEngine.audioGains(a,0.5f32,0.5f32))])
+    for i:u64 in 0..62 { step() }
+    put(mut out,"atPointGone",[b(GameObject.Find("One shot audio")==null)])
+
+    let many:Vec<AudioSource> = []
+    let tone=sine(440,0.01f32)
+    for i:i32 in 0..36 {
+        let m=source(tone)
+        m.priority=if i==35 { 0 } else if i==0 { 200 } else { 128 }
+        m.volume=if i==1 { 0.1f32 } else { 1.0f32 }
+        m.Play()
+        many.push(m)
+    }
+    for i:u64 in 0..5 { step() }
+    let virtuals:Vec<str> = []
+    for i:u64 in 0..36 { virtuals.push(n(if many[i].isVirtual { 1 } else { 0 })) }
+    put(mut out,"virtual",virtuals.view_of())
+    object(out.view_of())
+}

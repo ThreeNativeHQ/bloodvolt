@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 const api = JSON.parse(readFileSync(new URL('../../api/unity/api.json', import.meta.url)))
 const parents = new Map(api.filter(t => /^UnityEngine\.\w+$/.test(t.name) && t.kind === 'class')
   .map(t => [t.name.slice(12), t.base]))
+// api.json has no AudioResource, the base of AudioClip.
+parents.set('AudioResource', 'Object')
 function derives(type, base) {
   const seen = new Set()
   while (type && !seen.has(type)) {

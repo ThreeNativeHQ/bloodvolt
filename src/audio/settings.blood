@@ -1,0 +1,53 @@
+// AudioSettings, AudioConfiguration and AudioExtensions, with the values of the Unity player (test/golden/audio).
+namespace UnityEngine
+
+pub struct AudioSettings {}
+pub struct AudioExtensions {}
+@derive(Copy) pub struct AudioConfiguration {
+    speakerMode:i32=2
+    dspBufferSize:i32=1024
+    sampleRate:i32=48000
+    numRealVoices:i32=32
+    numVirtualVoices:i32=512
+}
+pub fn AudioSettings.GetConfiguration() -> AudioConfiguration {
+    audioState().edit { s => AudioConfiguration { speakerMode:s.speakerMode,sampleRate:s.sampleRate,numRealVoices:s.realVoices,numVirtualVoices:s.virtualVoices } }
+}
+// The hosts mix stereo blocks of their own. The values are what a game reads back.
+pub fn AudioSettings.Reset(config:AudioConfiguration) -> bool {
+    audioState().edit { s =>
+        s.speakerMode=config.speakerMode
+        s.sampleRate=config.sampleRate
+        s.realVoices=std.num.max(config.numRealVoices,0i32)
+        s.virtualVoices=config.numVirtualVoices
+    }
+    let calls=audioState().edit { s => s.changed.clone() }
+    for call in calls { call(false) }
+    true
+}
+pub fn AudioSettings.OnAudioConfigurationChanged(call:fn(bool) -> ()) { audioState().edit { s => s.changed.push(call) } }
+pub fn AudioSettings.GetDSPBufferSize(mut bufferLength:i32,mut numBuffers:i32) { bufferLength=1024; numBuffers=4 }
+pub fn AudioSettings.outputSampleRate() -> i32 { audioState().edit { s => s.sampleRate } }
+pub fn AudioSettings.setOutputSampleRate(value:i32) { audioState().edit { s => s.sampleRate=value } }
+pub fn AudioSettings.speakerMode() -> i32 { audioState().edit { s => s.speakerMode } }
+pub fn AudioSettings.setSpeakerMode(value:i32) { audioState().edit { s => s.speakerMode=value } }
+pub fn AudioSettings.driverCapabilities() -> i32 { AudioSpeakerMode.Stereo }
+pub fn AudioSettings.dspTime() -> f64 { audioClock()/AUDIO_RATE }
+pub fn AudioSettings.audioSpatialExperience() -> i32 { audioState().edit { s => s.spatialExperience } }
+pub fn AudioSettings.setAudioSpatialExperience(value:i32) { audioState().edit { s => s.spatialExperience=value } }
+// No spatializer plugin exists here.
+pub fn AudioSettings.GetSpatializerPluginName() -> str { "" }
+pub fn AudioSettings.GetSpatializerPluginNames() -> Vec<str> { [] }
+// Unity throws for a name that no plugin has.
+pub fn AudioSettings.SetSpatializerPluginName(pluginName:str) { assert pluginName.len==0 }
+// Unity throws for Raw.
+pub fn AudioExtensions.ChannelCount(speakerMode:i32) -> i32 {
+    assert speakerMode!=AudioSpeakerMode.Raw
+    if speakerMode==AudioSpeakerMode.Mono { 1 }
+    else if speakerMode==AudioSpeakerMode.Quad { 4 }
+    else if speakerMode==AudioSpeakerMode.Surround { 5 }
+    else if speakerMode==AudioSpeakerMode.Mode5point1 { 6 }
+    else if speakerMode==AudioSpeakerMode.Mode7point1 { 8 }
+    else if speakerMode==AudioSpeakerMode.Mode7point1point4 { 12 }
+    else { 2 }
+}

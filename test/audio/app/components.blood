@@ -1,0 +1,60 @@
+// The same reads as test/audio/unity/Components.cs, and the cutoff rows of Filters.cs.
+namespace audiocase
+
+fn reverb(c:AudioReverbFilter) -> str {
+    list([n(c.reverbPreset),f(c.dryLevel),f(c.room),f(c.roomHF),f(c.roomLF),f(c.decayTime),f(c.decayHFRatio),f(c.reflectionsLevel),f(c.reflectionsDelay),
+        f(c.reverbLevel),f(c.reverbDelay),f(c.diffusion),f(c.density),f(c.hfReference),f(c.lfReference)])
+}
+fn zone(z:AudioReverbZone) -> str {
+    list([n(z.reverbPreset),f(z.minDistance),f(z.maxDistance),n(z.room),n(z.roomHF),n(z.roomLF),f(z.decayTime),f(z.decayHFRatio),n(z.reflections),
+        f(z.reflectionsDelay),n(z.reverb),f(z.reverbDelay),f(z.HFReference),f(z.LFReference),f(z.diffusion),f(z.density)])
+}
+@export("components") pub fn components() -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    let out:Vec<str> = []
+    let _=listener()
+    let go=GameObject.new("effects")
+    let _=go.AddComponent<AudioSource>()
+    let low=go.AddComponent<AudioLowPassFilter>()
+    let cutoff=f(low.cutoffFrequency)
+    out.push("\"lowPass\":[$cutoff,${f(low.lowpassResonanceQ)},${keys(low.customCutoffCurve)}]")
+    let high=go.AddComponent<AudioHighPassFilter>()
+    put(mut out,"highPass",[f(high.cutoffFrequency),f(high.highpassResonanceQ)])
+    let echo=go.AddComponent<AudioEchoFilter>()
+    put(mut out,"echo",[f(echo.delay),f(echo.decayRatio),f(echo.dryMix),f(echo.wetMix)])
+    let distortion=go.AddComponent<AudioDistortionFilter>()
+    put(mut out,"distortion",[f(distortion.distortionLevel)])
+    let chorus=go.AddComponent<AudioChorusFilter>()
+    put(mut out,"chorus",[f(chorus.dryMix),f(chorus.wetMix1),f(chorus.wetMix2),f(chorus.wetMix3),f(chorus.delay),f(chorus.rate),f(chorus.depth)])
+    let filter=go.AddComponent<AudioReverbFilter>()
+    let area=GameObject.new("zone").AddComponent<AudioReverbZone>()
+    out.push("\"reverbDefault\":${reverb(filter)}")
+    out.push("\"zoneDefault\":${zone(area)}")
+    let reverbs:Vec<str> = []
+    let zones:Vec<str> = []
+    for preset:i32 in 0..28 {
+        filter.reverbPreset=preset; reverbs.push(reverb(filter))
+        area.reverbPreset=preset; zones.push(zone(area))
+    }
+    put(mut out,"reverbPresets",reverbs.view_of())
+    put(mut out,"zonePresets",zones.view_of())
+    let lengths:Vec<str> = []
+    for c in [[12345i32,44100i32],[100i32,48000i32],[10i32,22050i32],[44101i32,44100i32]] {
+        lengths.push(list([n(c[0]),n(c[1]),f(AudioClip.Create("l",c[0],1,c[1],false).length)]))
+    }
+    put(mut out,"lengths",lengths.view_of())
+    object(out.view_of())
+}
+// The cutoff that the property reads with a custom curve, then after the property is set.
+@export("cutoff") pub fn cutoff(value:f32,d:f32,over:i32) -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    let _=listener()
+    let a=source(sine(2000,0.1f32))
+    a.spatialBlend=1; a.rolloffMode=AudioRolloffMode.Linear; a.minDistance=if over==0 { 50.0f32 } else { 60.0f32 }; a.maxDistance=100
+    a.transform.position=Vector3.new(0,0,d)
+    let c=a.gameObject.AddComponent<AudioLowPassFilter>()
+    c.customCutoffCurve=if over==0 { AnimationCurve.Linear(0,value,1,value) } else { AnimationCurve.Linear(0,0.5f32,1,0.02f32) }
+    let curved=c.cutoffFrequency
+    c.cutoffFrequency=3000
+    packed(floats([curved,c.cutoffFrequency]))
+}

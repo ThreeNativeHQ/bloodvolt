@@ -863,7 +863,7 @@ fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: bl
     if sign.contains("(") { sign = std.text.trim(std.text.replace(sign, "(", "")) }
     if t.exprs[place.index()].kind is .Field { base,name } {
         let owner=w.table.unity(w.path(t,base))
-        if owner=="UnityEngine.Time" {
+        if owner=="UnityEngine.Time" || owner=="UnityEngine.AudioListener" || owner=="UnityEngine.AudioSettings" {
             let setter="$owner.set${capital(name)}"
             if w.table.funs.get_cloned(setter) is .Some(f) {
                 let v=w.value(t,right,f.params[0].ty)

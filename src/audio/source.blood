@@ -1,0 +1,459 @@
+// AudioSource and AudioListener. The members change the row of the source. audioFrame of mix.blood plays it.
+namespace UnityEngine
+
+@derive(Copy) pub struct AudioBehaviour { id:u64=0 }
+@derive(Copy) pub struct AudioSource { id:u64=0 }
+@derive(Copy) pub struct AudioListener { id:u64=0 }
+
+// 0 stopped, 1 playing, 2 paused, 3 paused by the listener.
+@derive(Copy) struct AudioSourceRow {
+    id:u64=0
+    clip:u64=0
+    volume:f32=1.0
+    pitch:f32=1.0
+    panStereo:f32=0.0
+    spatialBlend:f32=0.0
+    spread:f32=0.0
+    dopplerLevel:f32=1.0
+    minDistance:f32=1.0
+    maxDistance:f32=500.0
+    reverbZoneMix:f32=1.0
+    priority:i32=128
+    rolloffMode:i32=AudioRolloffMode.Logarithmic
+    velocityUpdateMode:i32=AudioVelocityUpdateMode.Auto
+    r#loop:bool=false
+    mute:bool=false
+    playOnAwake:bool=true
+    bypassEffects:bool=false
+    bypassListenerEffects:bool=false
+    bypassReverbZones:bool=false
+    ignoreListenerPause:bool=false
+    ignoreListenerVolume:bool=false
+    spatialize:bool=false
+    spatializePostEffects:bool=false
+    virtualVoice:bool=false
+    // Custom curves over distance/maxDistance. Handle 0 means none.
+    rolloffCurve:AnimationCurve=AnimationCurve {}
+    blendCurve:AnimationCurve=AnimationCurve {}
+    reverbCurve:AnimationCurve=AnimationCurve {}
+    spreadCurve:AnimationCurve=AnimationCurve {}
+    hasCurve:[bool;4]=[false;4]
+    // Playback: the position is base at the clock start, and step clip samples pass each output sample.
+    state:u8=0
+    start:f64=0.0
+    base:f64=0.0
+    step:f64=0.0
+    endAt:f64=0.0
+    seek:f64=0.0
+    doneFrame:u64=0
+    // The frame of the last PlayScheduled, plus one. 0 is none.
+    scheduledIn:u64=0
+    generation:u64=0
+    wasActive:bool=false
+    awake:bool=false
+    previous:Vector3=Vector3 {}
+    velocity:Vector3=Vector3 {}
+    hasPrevious:bool=false
+}
+fn audioRow(s:AudioSource) -> AudioSourceRow {
+    let at=componentData(Component { id:s.id })
+    let row=std.web.load<AudioSourceRow>(at)
+    // A clone copies the row of its original, with no playback of its own.
+    if row.id!=s.id {
+        row.id=s.id
+        row.state=0
+        row.seek=0.0
+        row.hasPrevious=false
+        row.awake=true
+        std.web.store<AudioSourceRow>(at,row)
+    }
+    if row.doneFrame!=0 && row.doneFrame<clock().frame.to_u64() {
+        row.state=0
+        row.endAt=0.0
+        row.doneFrame=0
+        std.web.store<AudioSourceRow>(at,row)
+    }
+    row
+}
+fn audioSave(row:AudioSourceRow) { std.web.store<AudioSourceRow>(componentData(Component { id:row.id }),row) }
+fn audioActive(row:AudioSourceRow) -> bool { (Behaviour { id:row.id }).isActiveAndEnabled() }
+// The source belongs to the frame loop while it has a state.
+fn audioListen(row:AudioSourceRow) {
+    audioState().edit { s =>
+        let found=false
+        for id in s.active { if id==row.id { found=true } }
+        if !found { s.active.push(row.id) }
+    }
+}
+// Clip samples per output sample, without Doppler.
+fn audioStep(row:AudioSourceRow) -> f64 {
+    if row.clip==0 { return 0.0 }
+    row.pitch.to_f64()*(AudioClip { id:row.clip }).frequency().to_f64()/AUDIO_RATE
+}
+// The position in samples of the clip, before wrapping.
+fn audioRaw(row:AudioSourceRow,now:f64) -> f64 {
+    if row.state!=1 { return row.base }
+    let until=if row.endAt>0.0 { std.num.min(now,row.endAt) } else { now }
+    row.base+std.num.max(until-row.start,0.0)*row.step
+}
+fn audioWrap(position:f64,length:f64,looping:bool) -> f64 {
+    if !looping { return std.num.clamp(position,0.0,length) }
+    let r=position-std.f64.floor(position/length)*length
+    if r>=length { 0.0 } else { r }
+}
+fn audioFinished(row:AudioSourceRow,now:f64) -> bool {
+    if row.state!=1 { return false }
+    if row.clip==0 { return true }
+    if row.endAt>0.0 && now>=row.endAt { return true }
+    if row.r#loop { return false }
+    let raw=audioRaw(row,now)
+    let length=(AudioClip { id:row.clip }).samples().to_f64()
+    (row.step>0.0 && raw>=length) || (row.step<0.0 && raw<=0.0)
+}
+// The position that time and timeSamples report. A natural end reports the length of the clip for one frame.
+fn audioPosition(row:AudioSourceRow,now:f64) -> f64 {
+    if row.state==0 { return row.seek }
+    if row.clip==0 { return 0.0 }
+    let length=(AudioClip { id:row.clip }).samples().to_f64()
+    let ended=audioFinished(row,now) && !(row.endAt>0.0 && now>=row.endAt)
+    if ended { return length }
+    std.f64.floor(audioWrap(audioRaw(row,now),length,row.r#loop)+0.000001)
+}
+// Makes the position now the base, so that a change of the step does not move it.
+fn audioRebase(mut row:AudioSourceRow,now:f64) {
+    if row.state==1 && now>row.start { row.base=audioRaw(row,now); row.start=now }
+}
+fn audioStart(mut row:AudioSourceRow,delaySamples:f64) {
+    if row.clip==0 || !audioActive(row) { return }
+    let clip=AudioClip { id:row.clip }
+    audioFill(clip)
+    row.state=1
+    row.base=row.seek
+    row.seek=0.0
+    row.start=audioClock()+delaySamples
+    row.endAt=0.0
+    row.step=audioStep(row)
+    // A source that plays backwards starts at its end.
+    if row.step<0.0 && row.base==0.0 { row.base=clip.samples().to_f64() }
+    row.doneFrame=0
+    row.generation+=1
+    row.hasPrevious=false
+    if (audioState().edit { s => s.paused }) && !row.ignoreListenerPause { row.state=3 }
+    audioSave(row)
+    audioListen(row)
+}
+fn audioHalt(mut row:AudioSourceRow) {
+    row.state=0
+    row.seek=0.0
+    row.endAt=0.0
+    row.generation+=1
+    audioSave(row)
+    let id=row.id
+    audioState().edit { s => s.shots.retain { shot => shot.owner!=id } }
+}
+// Unity starts a source that plays on awake each time it becomes active, and stops it when it goes inactive.
+fn audioSync(s:AudioSource) -> AudioSourceRow {
+    let row=audioRow(s)
+    let active=audioActive(row)
+    if row.awake {
+        row.awake=false
+        row.wasActive=active
+        audioSave(row)
+        if active && row.playOnAwake && row.clip!=0 { audioStart(mut row,0.0) }
+    } else if row.wasActive!=active {
+        row.wasActive=active
+        audioSave(row)
+        if !active { audioHalt(mut row) }
+        else if row.playOnAwake && row.clip!=0 { audioStart(mut row,0.0) }
+    }
+    audioRow(s)
+}
+// Core calls this when a GameObject or a Behaviour switches on or off.
+fn audioToggled(id:u64) {
+    if stateRoot(13)==0 { return }
+    for i:u64 in 0..componentCount(AUDIO_SOURCE) {
+        let part=componentAt(AUDIO_SOURCE,i)
+        let _=audioSync(AudioSource { id:part.id })
+    }
+}
+
+// ---------- play controls ----------
+
+pub fn AudioSource.Play(s:AudioSource,delay:u64=0) {
+    let row=audioSync(s)
+    // The delay counts samples at 44100 Hz.
+    audioStart(mut row,delay.to_f64()*AUDIO_RATE/44100.0)
+}
+pub fn AudioSource.PlayDelayed(s:AudioSource,delay:f32) {
+    let row=audioSync(s)
+    audioStart(mut row,std.num.max(delay.to_f64(),0.0)*AUDIO_RATE)
+}
+pub fn AudioSource.PlayScheduled(s:AudioSource,time:f64) {
+    let row=audioSync(s)
+    row.scheduledIn=clock().frame.to_u64()+1
+    audioStart(mut row,std.num.max(time*AUDIO_RATE-audioClock(),0.0))
+}
+pub fn AudioSource.SetScheduledStartTime(s:AudioSource,time:f64) {
+    let row=audioSync(s)
+    // Unity ignores the call in the frame of PlayScheduled.
+    if row.state!=1 || audioClock()>=row.start || row.scheduledIn==clock().frame.to_u64()+1 { return }
+    row.start=std.num.max(time*AUDIO_RATE,audioClock())
+    row.generation+=1
+    audioSave(row)
+}
+pub fn AudioSource.SetScheduledEndTime(s:AudioSource,time:f64) {
+    let row=audioSync(s)
+    if row.state==0 { return }
+    row.endAt=time*AUDIO_RATE
+    audioSave(row)
+}
+pub fn AudioSource.PlayOneShot(s:AudioSource,clip:AudioClip,volumeScale:f32=1.0) {
+    let row=audioSync(s)
+    if clip.id==0 || !audioActive(row) { return }
+    audioFill(clip)
+    let step=row.pitch.to_f64()*clip.frequency().to_f64()/AUDIO_RATE
+    let now=audioClock()
+    let paused=(audioState().edit { s => s.paused }) && !row.ignoreListenerPause
+    let base=if step<0.0 { clip.samples().to_f64() } else { 0.0 }
+    audioState().edit { a =>
+        a.shotCount+=1
+        a.shots.push(Shot { owner:s.id,number:a.shotCount,clip:clip.id,volume:volumeScale,start:now,base,step,paused })
+    }
+}
+pub fn AudioSource.PlayClipAtPoint(clip:AudioClip,position:Vector3,volume:f32=1.0) {
+    let go=GameObject.new("One shot audio")
+    go.transform().setPosition(position)
+    let s=AudioSource { id:go.AddComponent(AUDIO_SOURCE).id }
+    s.setClip(clip)
+    s.setSpatialBlend(1.0)
+    s.setVolume(volume)
+    s.Play()
+    Object.Destroy(Object { id:go.id },clip.length()*(if Time.timeScale()<0.01f32 { 0.01f32 } else { Time.timeScale() }))
+}
+pub fn AudioSource.Pause(s:AudioSource) {
+    let row=audioSync(s)
+    if row.state==1 || row.state==3 {
+        if row.state==1 { row.base=audioRaw(row,audioClock()) }
+        row.state=2
+        row.generation+=1
+        audioSave(row)
+    }
+    audioState().edit { a => for i:u64 in 0..a.shots.len() { if a.shots[i].owner==s.id { audioShotPause(mut a.shots[i],true) } } }
+}
+pub fn AudioSource.UnPause(s:AudioSource) {
+    let row=audioSync(s)
+    if row.state==2 {
+        row.state=if (audioState().edit { a => a.paused }) && !row.ignoreListenerPause { 3u8 } else { 1u8 }
+        row.start=audioClock()
+        row.generation+=1
+        audioSave(row)
+        audioListen(row)
+    }
+    audioState().edit { a => for i:u64 in 0..a.shots.len() { if a.shots[i].owner==s.id { audioShotPause(mut a.shots[i],false) } } }
+}
+fn audioShotPause(mut shot:Shot,value:bool) {
+    if shot.paused==value { return }
+    let now=audioClock()
+    if value { shot.base+=std.num.max(now-shot.start,0.0)*shot.step }
+    shot.start=now
+    shot.paused=value
+}
+pub fn AudioSource.Stop(s:AudioSource) {
+    let row=audioSync(s)
+    audioHalt(mut row)
+}
+
+// ---------- state ----------
+
+pub fn AudioSource.isPlaying(s:AudioSource) -> bool {
+    let row=audioSync(s)
+    if (audioState().edit { a =>
+        let playing=false
+        for shot in a.shots { if shot.owner==s.id && !shot.paused { playing=true } }
+        playing
+    }) { return true }
+    row.state==1 && !audioFinished(row,audioClock())
+}
+pub fn AudioSource.isVirtual(s:AudioSource) -> bool { audioSync(s).virtualVoice }
+pub fn AudioSource.time(s:AudioSource) -> f32 {
+    let row=audioSync(s)
+    if row.state==0 || row.clip==0 { return 0.0 }
+    (audioPosition(row,audioClock())/(AudioClip { id:row.clip }).frequency().to_f64()).to_f32()
+}
+pub fn AudioSource.timeSamples(s:AudioSource) -> i32 { audioPosition(audioSync(s),audioClock()).to_i32() }
+fn audioSeek(s:AudioSource,samples:f64) {
+    let row=audioSync(s)
+    row.seek=samples
+    if row.state!=0 {
+        row.base=samples
+        row.start=audioClock()
+        row.generation+=1
+    }
+    audioSave(row)
+}
+pub fn AudioSource.setTime(s:AudioSource,value:f32) {
+    let row=audioRow(s)
+    let rate=if row.clip==0 { 0.0 } else { (AudioClip { id:row.clip }).frequency().to_f64() }
+    audioSeek(s,std.f64.floor(value.to_f64()*rate+0.5))
+}
+pub fn AudioSource.setTimeSamples(s:AudioSource,value:i32) { audioSeek(s,value.to_f64()) }
+
+// ---------- properties ----------
+
+pub fn AudioSource.clip(s:AudioSource) -> AudioClip { AudioClip { id:audioSync(s).clip } }
+pub fn AudioSource.setClip(s:AudioSource,value:AudioClip) {
+    let row=audioSync(s)
+    if row.clip==value.id { return }
+    // A new clip stops the source.
+    audioHalt(mut row)
+    row.clip=value.id
+    audioSave(row)
+}
+pub fn AudioSource.resource(s:AudioSource) -> AudioClip { s.clip() }
+pub fn AudioSource.setResource(s:AudioSource,value:AudioClip) { s.setClip(value) }
+pub fn AudioSource.volume(s:AudioSource) -> f32 { audioRow(s).volume }
+pub fn AudioSource.setVolume(s:AudioSource,value:f32) { let row=audioRow(s); row.volume=std.num.clamp(value,0.0f32,1.0f32); audioSave(row) }
+pub fn AudioSource.pitch(s:AudioSource) -> f32 { audioRow(s).pitch }
+pub fn AudioSource.setPitch(s:AudioSource,value:f32) {
+    let row=audioSync(s)
+    // Unity does not clamp the pitch.
+    let pitch=value
+    if row.pitch==pitch { return }
+    let now=audioClock()
+    audioRebase(mut row,now)
+    if (pitch<0.0)!=(row.pitch<0.0) { row.generation+=1 }
+    row.pitch=pitch
+    row.step=audioStep(row)
+    audioSave(row)
+}
+pub fn AudioSource.r#loop(s:AudioSource) -> bool { audioRow(s).loop }
+pub fn AudioSource.setLoop(s:AudioSource,value:bool) {
+    let row=audioSync(s)
+    let now=audioClock()
+    audioRebase(mut row,now)
+    // A loop that ends keeps only its position inside the clip.
+    if row.clip!=0 && row.state!=0 && row.r#loop && !value { row.base=audioWrap(row.base,(AudioClip { id:row.clip }).samples().to_f64(),true) }
+    row.r#loop=value
+    audioSave(row)
+}
+pub fn AudioSource.mute(s:AudioSource) -> bool { audioRow(s).mute }
+pub fn AudioSource.setMute(s:AudioSource,value:bool) { let row=audioRow(s); row.mute=value; audioSave(row) }
+pub fn AudioSource.playOnAwake(s:AudioSource) -> bool { audioRow(s).playOnAwake }
+pub fn AudioSource.setPlayOnAwake(s:AudioSource,value:bool) { let row=audioRow(s); row.playOnAwake=value; audioSave(row) }
+pub fn AudioSource.panStereo(s:AudioSource) -> f32 { audioRow(s).panStereo }
+pub fn AudioSource.setPanStereo(s:AudioSource,value:f32) { let row=audioRow(s); row.panStereo=std.num.clamp(value,-1.0f32,1.0f32); audioSave(row) }
+// A custom curve gives the value: the property reads its start, as in Unity.
+pub fn AudioSource.spatialBlend(s:AudioSource) -> f32 { audioRow(s).spatialBlend }
+pub fn AudioSource.setSpatialBlend(s:AudioSource,value:f32) {
+    let row=audioRow(s)
+    row.spatialBlend=std.num.clamp(value,0.0f32,1.0f32)
+    row.hasCurve[1]=false
+    audioSave(row)
+}
+pub fn AudioSource.spread(s:AudioSource) -> f32 { audioRow(s).spread }
+pub fn AudioSource.setSpread(s:AudioSource,value:f32) {
+    let row=audioRow(s)
+    row.spread=std.num.clamp(value,0.0f32,360.0f32)
+    row.hasCurve[3]=false
+    audioSave(row)
+}
+pub fn AudioSource.reverbZoneMix(s:AudioSource) -> f32 { audioRow(s).reverbZoneMix }
+pub fn AudioSource.setReverbZoneMix(s:AudioSource,value:f32) {
+    let row=audioRow(s)
+    row.reverbZoneMix=std.num.clamp(value,0.0f32,1.1f32)
+    row.hasCurve[2]=false
+    audioSave(row)
+}
+pub fn AudioSource.dopplerLevel(s:AudioSource) -> f32 { audioRow(s).dopplerLevel }
+pub fn AudioSource.setDopplerLevel(s:AudioSource,value:f32) { let row=audioRow(s); row.dopplerLevel=std.num.clamp(value,0.0f32,5.0f32); audioSave(row) }
+pub fn AudioSource.priority(s:AudioSource) -> i32 { audioRow(s).priority }
+pub fn AudioSource.setPriority(s:AudioSource,value:i32) { let row=audioRow(s); row.priority=std.num.clamp(value,0i32,256i32); audioSave(row) }
+pub fn AudioSource.minDistance(s:AudioSource) -> f32 { audioRow(s).minDistance }
+pub fn AudioSource.setMinDistance(s:AudioSource,value:f32) {
+    let row=audioRow(s)
+    row.minDistance=std.num.clamp(value,0.0f32,row.maxDistance)
+    audioSave(row)
+}
+pub fn AudioSource.maxDistance(s:AudioSource) -> f32 { audioRow(s).maxDistance }
+pub fn AudioSource.setMaxDistance(s:AudioSource,value:f32) { let row=audioRow(s); row.maxDistance=std.num.max(value,row.minDistance); audioSave(row) }
+pub fn AudioSource.rolloffMode(s:AudioSource) -> i32 { audioRow(s).rolloffMode }
+pub fn AudioSource.setRolloffMode(s:AudioSource,value:i32) { let row=audioRow(s); row.rolloffMode=value; audioSave(row) }
+pub fn AudioSource.velocityUpdateMode(s:AudioSource) -> i32 { audioRow(s).velocityUpdateMode }
+pub fn AudioSource.setVelocityUpdateMode(s:AudioSource,value:i32) { let row=audioRow(s); row.velocityUpdateMode=value; audioSave(row) }
+pub fn AudioSource.bypassEffects(s:AudioSource) -> bool { audioRow(s).bypassEffects }
+pub fn AudioSource.setBypassEffects(s:AudioSource,value:bool) { let row=audioRow(s); row.bypassEffects=value; audioSave(row) }
+pub fn AudioSource.bypassListenerEffects(s:AudioSource) -> bool { audioRow(s).bypassListenerEffects }
+pub fn AudioSource.setBypassListenerEffects(s:AudioSource,value:bool) { let row=audioRow(s); row.bypassListenerEffects=value; audioSave(row) }
+pub fn AudioSource.bypassReverbZones(s:AudioSource) -> bool { audioRow(s).bypassReverbZones }
+pub fn AudioSource.setBypassReverbZones(s:AudioSource,value:bool) { let row=audioRow(s); row.bypassReverbZones=value; audioSave(row) }
+pub fn AudioSource.ignoreListenerPause(s:AudioSource) -> bool { audioRow(s).ignoreListenerPause }
+pub fn AudioSource.setIgnoreListenerPause(s:AudioSource,value:bool) { let row=audioRow(s); row.ignoreListenerPause=value; audioSave(row) }
+pub fn AudioSource.ignoreListenerVolume(s:AudioSource) -> bool { audioRow(s).ignoreListenerVolume }
+pub fn AudioSource.setIgnoreListenerVolume(s:AudioSource,value:bool) { let row=audioRow(s); row.ignoreListenerVolume=value; audioSave(row) }
+pub fn AudioSource.spatialize(s:AudioSource) -> bool { audioRow(s).spatialize }
+pub fn AudioSource.setSpatialize(s:AudioSource,value:bool) { let row=audioRow(s); row.spatialize=value; audioSave(row) }
+pub fn AudioSource.spatializePostEffects(s:AudioSource) -> bool { audioRow(s).spatializePostEffects }
+pub fn AudioSource.setSpatializePostEffects(s:AudioSource,value:bool) { let row=audioRow(s); row.spatializePostEffects=value; audioSave(row) }
+// No spatializer or ambisonic decoder plugin exists here, so these calls fail, as in Unity without one.
+pub fn AudioSource.SetSpatializerFloat(s:AudioSource,index:i32,value:f32) -> bool { let _=audioRow(s); false }
+pub fn AudioSource.GetSpatializerFloat(s:AudioSource,index:i32,mut value:f32) -> bool { let _=audioRow(s); value=0.0; false }
+pub fn AudioSource.SetAmbisonicDecoderFloat(s:AudioSource,index:i32,value:f32) -> bool { let _=audioRow(s); false }
+pub fn AudioSource.GetAmbisonicDecoderFloat(s:AudioSource,index:i32,mut value:f32) -> bool { let _=audioRow(s); value=0.0; false }
+
+pub fn AudioSource.SetCustomCurve(s:AudioSource,r#type:i32,curve:AnimationCurve) {
+    let row=audioRow(s)
+    if r#type==AudioSourceCurveType.CustomRolloff { row.rolloffCurve=curve; row.hasCurve[0]=true }
+    else if r#type==AudioSourceCurveType.SpatialBlend { row.blendCurve=curve; row.hasCurve[1]=true; row.spatialBlend=curve.Evaluate(0.0) }
+    else if r#type==AudioSourceCurveType.ReverbZoneMix { row.reverbCurve=curve; row.hasCurve[2]=true; row.reverbZoneMix=curve.Evaluate(0.0) }
+    else { row.spreadCurve=curve; row.hasCurve[3]=true; row.spread=curve.Evaluate(0.0)*360.0f32 }
+    audioSave(row)
+}
+pub fn AudioSource.GetCustomCurve(s:AudioSource,r#type:i32) -> AnimationCurve {
+    let row=audioRow(s)
+    let i:u64=if r#type==AudioSourceCurveType.CustomRolloff { 0 } else if r#type==AudioSourceCurveType.SpatialBlend { 1 }
+        else if r#type==AudioSourceCurveType.ReverbZoneMix { 2 } else { 3 }
+    if row.hasCurve[i] { return if i==0 { row.rolloffCurve } else if i==1 { row.blendCurve } else if i==2 { row.reverbCurve } else { row.spreadCurve } }
+    let flat=AnimationCurve.new()
+    if i==0 {
+        let _=flat.AddKey__Keyframe(Keyframe.new(0.0,1.0))
+        let _=flat.AddKey__Keyframe(Keyframe.new(1.0,0.0))
+    } else {
+        let value=if i==1 { row.spatialBlend } else if i==2 { row.reverbZoneMix } else { row.spread/360.0f32 }
+        let _=flat.AddKey__Keyframe(Keyframe.new(0.0,value))
+    }
+    flat
+}
+
+// ---------- AudioListener ----------
+
+pub fn AudioListener.volume() -> f32 { audioState().edit { s => s.volume } }
+pub fn AudioListener.setVolume(value:f32) { audioState().edit { s => s.volume=value } }
+pub fn AudioListener.pause() -> bool { audioState().edit { s => s.paused } }
+pub fn AudioListener.setPause(value:bool) {
+    if (audioState().edit { s => s.paused })==value { return }
+    audioState().edit { s => s.paused=value }
+    let now=audioClock()
+    for i:u64 in 0..componentCount(AUDIO_SOURCE) {
+        let source=AudioSource { id:componentAt(AUDIO_SOURCE,i).id }
+        let row=audioSync(source)
+        if row.ignoreListenerPause { continue }
+        if value && row.state==1 { row.base=audioRaw(row,now); row.state=3 }
+        else if !value && row.state==3 { row.start=now; row.state=1 }
+        else { continue }
+        row.generation+=1
+        audioSave(row)
+    }
+    audioState().edit { s =>
+        for i:u64 in 0..s.shots.len() {
+            let row=audioRow(AudioSource { id:s.shots[i].owner })
+            if !row.ignoreListenerPause { audioShotPause(mut s.shots[i],value) }
+        }
+    }
+}
+pub fn AudioListener.velocityUpdateMode(l:AudioListener) -> i32 {
+    let at=componentData(Component { id:l.id })
+    std.web.load<i32>(at)
+}
+pub fn AudioListener.setVelocityUpdateMode(l:AudioListener,value:i32) {
+    std.web.store<i32>(componentData(Component { id:l.id }),value)
+}

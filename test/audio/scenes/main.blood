@@ -1,0 +1,90 @@
+// One second each, in the player loop: the five scenes of test/audio/unity/Scenes.cs, then filters of Filters.cs,
+// a pitch and a Doppler case. test/audio/render.mjs measures the sound of each.
+namespace audioscenes
+
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {
+    let camera=GameObject.new("camera").AddComponent<Camera>()
+    let ears=GameObject.new("listener").AddComponent<AudioListener>()
+    let _=GameObject.new("scenes").AddComponent<Scenes>()
+}
+pub struct Scenes { component:Component, mover:AudioSource=AudioSource {}, scene:i32=-1, ears:Transform=Transform {} }
+
+fn Scenes.Update(mut this:Scenes) {
+    let scene=Mathf.FloorToInt(Time.time)
+    // The source of the last scene comes to the listener at 10 m/s.
+    if this.scene==11 { this.mover.transform.position=Vector3.op_Addition(this.mover.transform.position,Vector3.new(0,0,-10.0f32*Time.deltaTime)) }
+    if scene==this.scene || scene>13 { return }
+    this.scene=scene
+    for old in Object.FindObjectsByType<AudioSource>() { Object.Destroy(old.gameObject) }
+    let ears=Object.FindAnyObjectByType<AudioListener>().transform
+    ears.position=Vector3.new(0,0,0)
+    AudioListener.volume=1
+    if scene==0 {
+        let a=this.source(sine(440)); a.volume=0.8f32; a.Play()
+        let b=this.source(sine(1000)); b.volume=0.3f32; b.Play()
+    } else if scene==1 {
+        let a=this.source(sine(440)); a.spatialBlend=1; a.transform.position=Vector3.new(0,0,4); a.Play()
+        AudioListener.volume=0.8f32
+    } else if scene==2 {
+        let a=this.source(sine(440,0.9f32)); a.spatialBlend=1; a.rolloffMode=AudioRolloffMode.Linear; a.minDistance=2; a.maxDistance=20
+        ears.position=Vector3.new(0,0,-3); a.transform.position=Vector3.new(0,0,8); a.Play()
+    } else if scene==3 {
+        let a=this.source(sine(2000,0.8f32)); a.gameObject.AddComponent<AudioLowPassFilter>().cutoffFrequency=1000; a.Play()
+        let b=this.source(sine(200,0.4f32))
+        let h=b.gameObject.AddComponent<AudioHighPassFilter>(); h.cutoffFrequency=300; h.highpassResonanceQ=2
+        b.Play()
+    } else if scene==4 {
+        let silent=AudioClip.Create("silent",48000,1,48000,false)
+        let a=this.source(silent); a.volume=0.5f32
+        let shot=sine(500); a.PlayOneShot(shot,0.6f32); a.PlayOneShot(shot)
+        let m=this.source(sine(800)); m.mute=true; m.Play()
+        let p=this.source(sine(900)); p.Play(); p.Pause()
+        let f=this.source(sine(330,0.3f32)); f.pitch=2; f.Play()
+    } else if scene<8 {
+        // The filter of the listener: on, off, and bypassed by the source.
+        let filter=if scene==5 { ears.gameObject.AddComponent<AudioLowPassFilter>() } else { ears.gameObject.GetComponent<AudioLowPassFilter>() }
+        filter.cutoffFrequency=1000
+        filter.enabled=scene!=6
+        let a=this.source(sine(2000,0.4f32)); a.bypassListenerEffects=scene==7; a.Play()
+    } else if scene==8 {
+        Object.Destroy(ears.gameObject.GetComponent<AudioLowPassFilter>())
+        let a=this.source(sine(500,0.1f32))
+        let l=a.gameObject.AddComponent<AudioLowPassFilter>(); l.cutoffFrequency=500; l.lowpassResonanceQ=3
+        a.Play()
+    } else if scene==9 {
+        let a=this.source(sine(5000,0.1f32))
+        let h=a.gameObject.AddComponent<AudioHighPassFilter>(); h.cutoffFrequency=5000; h.highpassResonanceQ=3
+        a.Play()
+    } else if scene==10 {
+        let a=this.source(sine(330)); a.pitch=2; a.Play()
+    } else if scene==12 {
+        let a=this.source(sine(2000,0.4f32))
+        a.gameObject.AddComponent<AudioLowPassFilter>().cutoffFrequency=1000
+        a.bypassEffects=true
+        a.Play()
+    } else if scene==13 {
+        // A custom cutoff curve: at half of maxDistance the value 0.26 is a cutoff of 5727 Hz.
+        let a=this.source(sine(8000,0.1f32))
+        a.spatialBlend=1; a.rolloffMode=AudioRolloffMode.Linear; a.minDistance=95; a.maxDistance=100
+        a.transform.position=Vector3.new(0,0,50)
+        a.gameObject.AddComponent<AudioLowPassFilter>().customCutoffCurve=AnimationCurve.Linear(0,0.5f32,1,0.02f32)
+        a.Play()
+    } else {
+        let a=this.source(sine(440)); a.spatialBlend=1; a.dopplerLevel=1; a.transform.position=Vector3.new(0,0,30); a.Play()
+        this.mover=a
+    }
+}
+fn Scenes.source(mut this:Scenes,clip:AudioClip) -> AudioSource {
+    let g=GameObject.new("source")
+    let s=g.AddComponent<AudioSource>()
+    s.playOnAwake=false; s.clip=clip; s.loop=true; s.dopplerLevel=0
+    s
+}
+fn sine(hz:f32,amplitude:f32=0.5) -> AudioClip {
+    let data:Vec<f32> = []
+    for i:i32 in 0..48000 { data.push(amplitude*std.f64.sin(6.283185307179586*hz.to_f64()*i.to_f64()/48000.0).to_f32()) }
+    let clip=AudioClip.Create("sine",48000,1,48000,false)
+    clip.SetData(data.view_of(),0)
+    clip
+}

@@ -1,0 +1,41 @@
+# PRD-013. Values and playback: test/audio.mjs against test/golden/audio/values.json. Rendered sound: test/audio/render.mjs.
+skip AudioBehaviour.new: A component requires a GameObject. Use AddComponent.
+skip AudioChorusFilter.new: A component requires a GameObject. Use AddComponent.
+skip AudioDistortionFilter.new: A component requires a GameObject. Use AddComponent.
+skip AudioEchoFilter.new: A component requires a GameObject. Use AddComponent.
+skip AudioHighPassFilter.new: A component requires a GameObject. Use AddComponent.
+skip AudioListener.new: A component requires a GameObject. Use AddComponent.
+skip AudioLowPassFilter.new: A component requires a GameObject. Use AddComponent.
+skip AudioReverbFilter.new: A component requires a GameObject. Use AddComponent.
+skip AudioReverbZone.new: A component requires a GameObject. Use AddComponent.
+skip AudioSource.new: A component requires a GameObject. Use AddComponent.
+skip AudioSettings.new: The class has only static members, so an instance does nothing.
+skip Microphone.new: The class has only static members, so an instance does nothing.
+skip AudioClip.CreateInstance: Scriptable processors and generators are not in PRD-013.
+skip AudioSource.generator: Scriptable processors and generators are not in PRD-013.
+skip AudioSource.generatorInstance: Scriptable processors and generators are not in PRD-013.
+skip AudioSource.GetEffectInstance: Scriptable processors and generators are not in PRD-013.
+skip AudioSource.outputAudioMixerGroup: Audio mixers are not in PRD-013.
+skip AudioSource.DisableGamepadOutput: A gamepad speaker is hardware of console platforms, which this engine does not build.
+skip AudioSource.GamepadSpeakerSupportsOutputType: A gamepad speaker is hardware of console platforms, which this engine does not build.
+skip AudioSource.PlayOnGamepad: A gamepad speaker is hardware of console platforms, which this engine does not build.
+skip AudioSource.SetGamepadSpeakerMixLevel: A gamepad speaker is hardware of console platforms, which this engine does not build.
+skip AudioSource.SetGamepadSpeakerMixLevelDefault: A gamepad speaker is hardware of console platforms, which this engine does not build.
+skip AudioSource.SetGamepadSpeakerRestrictedAudio: A gamepad speaker is hardware of console platforms, which this engine does not build.
+skip AudioSource.gamepadSpeakerOutputType: A gamepad speaker is hardware of console platforms, which this engine does not build.
+test/audio.mjs: AudioClipLoadType.values AudioCompressionFormat.values AudioDataLoadState.values AudioReverbPreset.values AudioRolloffMode.values AudioSourceCurveType.values AudioSpatialExperience.values AudioSpeakerMode.values AudioType.values AudioVelocityUpdateMode.values FFTWindow.values
+test/audio.mjs: AudioClip.Create AudioClip.GetData AudioClip.SetData AudioClip.LoadAudioData AudioClip.UnloadAudioData AudioClip.ambisonic AudioClip.channels AudioClip.frequency AudioClip.length AudioClip.loadInBackground AudioClip.loadState AudioClip.loadType AudioClip.preloadAudioData AudioClip.samples
+test/audio.mjs: AudioConfiguration.dspBufferSize AudioConfiguration.numRealVoices AudioConfiguration.numVirtualVoices AudioConfiguration.sampleRate AudioConfiguration.speakerMode AudioExtensions.ChannelCount
+test/audio.mjs: AudioSettings.GetConfiguration AudioSettings.GetDSPBufferSize AudioSettings.GetSpatializerPluginName AudioSettings.GetSpatializerPluginNames AudioSettings.driverCapabilities AudioSettings.dspTime
+test/audio.mjs: AudioSource.Play AudioSource.PlayDelayed AudioSource.PlayScheduled AudioSource.PlayOneShot AudioSource.PlayClipAtPoint AudioSource.Pause AudioSource.UnPause AudioSource.Stop AudioSource.SetScheduledEndTime AudioSource.isPlaying AudioSource.isVirtual AudioSource.time AudioSource.timeSamples AudioSource.priority AudioSource.clip AudioSource.loop AudioSource.volume AudioSource.pitch
+test/audio.mjs: AudioSource.minDistance AudioSource.maxDistance AudioSource.rolloffMode AudioSource.GetCustomCurve AudioSource.SetCustomCurve AudioSource.dopplerLevel AudioSource.playOnAwake
+differs AudioClip.Create(name:String, lengthSamples:Int32, channels:Int32, frequency:Int32, stream:Boolean, pcmreadercallback:PCMReaderCallback): PCMReaderCallback is fn(mut [f32]) and PCMSetPositionCallback is fn(i32), because Blood has function types in place of delegate types.
+differs AudioClip.Create(name:String, lengthSamples:Int32, channels:Int32, frequency:Int32, stream:Boolean, pcmreadercallback:PCMReaderCallback, pcmsetpositioncallback:PCMSetPositionCallback): PCMReaderCallback is fn(mut [f32]) and PCMSetPositionCallback is fn(i32), because Blood has function types in place of delegate types.
+skip AudioSource.spatialize: A spatializer is a native plugin of Unity, which this engine does not load.
+skip AudioSource.spatializePostEffects: A spatializer is a native plugin of Unity, which this engine does not load.
+test/audio.mjs: AudioListener.volume AudioListener.pause AudioSource.ignoreListenerPause AudioSource.ignoreListenerVolume AudioSource.mute AudioSource.resource AudioSource.SetScheduledStartTime
+test/audio.mjs: AudioSource.SetSpatializerFloat AudioSource.GetSpatializerFloat AudioSource.SetAmbisonicDecoderFloat AudioSource.GetAmbisonicDecoderFloat
+test/audio.mjs: AudioSettings.Reset AudioSettings.OnAudioConfigurationChanged AudioSettings.SetSpatializerPluginName
+# Filters and bypass: the rendered level of these calls is compared in test/audio/render.mjs.
+test/audio.mjs: AudioLowPassFilter.cutoffFrequency AudioLowPassFilter.lowpassResonanceQ AudioLowPassFilter.customCutoffCurve AudioHighPassFilter.cutoffFrequency AudioHighPassFilter.highpassResonanceQ
+test/audio.mjs: AudioSource.bypassEffects AudioSource.bypassListenerEffects
