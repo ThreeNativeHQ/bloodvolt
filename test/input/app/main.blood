@@ -29,7 +29,9 @@ pub fn RuntimeInitializeOnLoadMethod() {
     Application.wantsToQuit(onWantsToQuit)
     Application.quitting(onQuitting)
     Application.onBeforeRender(onBeforeRender)
+    Application.focusChanged(onFocus)
 }
+fn onFocus(on:bool) { mark("focusChanged ${if on { "true" } else { "false" }}") }
 fn flag(b:bool) -> f32 { if b { 1.0f32 } else { 0.0f32 } }
 fn axisNames() -> Vec<str> { ["Horizontal","Vertical","Fire1","Jump","Mouse X","Mouse Y","Mouse ScrollWheel","Submit","Cancel","Nope"] }
 fn buttonNames() -> Vec<str> { ["Fire1","Fire2","Fire3","Jump","Submit","Cancel","Nope"] }
@@ -97,13 +99,32 @@ fn writeText(address:u64,text:str) {
     std.web.store<u32>(address,text.len.to_u32())
     for i:u64 in 0..text.len { std.web.store<u8>(address+4+i,text.byte(i)) }
 }
+// The Linux host has no wasm calls, so keys drive the host steps of test/input.mjs there.
+fn hostKeys() {
+    let steps=[KeyCode.F2,KeyCode.F3,KeyCode.F4,KeyCode.F5,KeyCode.F6,KeyCode.F7,KeyCode.F8]
+    let step=1
+    for key in steps { if Input.GetKeyDown(key) { screenStep(step) }; step+=1 }
+    if Input.GetKeyDown(KeyCode.F11) { Cursor.lockState=if Cursor.lockState==CursorLockMode.Locked { CursorLockMode.None } else { CursorLockMode.Locked } }
+    if Input.GetKeyDown(KeyCode.Home) { Debug.Log("WINDOW ${windowJson()}") }
+    if Input.GetKeyDown(KeyCode.End) { Debug.Log("PAD ${padJson()}") }
+    if Cursor.lockState==CursorLockMode.Locked {
+        let x=Input.GetAxis("Mouse X")
+        let y=Input.GetAxis("Mouse Y")
+        if x!=0.0f32 || y!=0.0f32 { mark("LOOK $x $y") }
+    }
+}
 fn Recorder.Update(mut this:Recorder) {
+    hostKeys()
     let row=if Recorder.touch { touchState() } else { state() }
     let at=std.web.load<f32>(Recorder.rows).to_u64()
     let next=Recorder.rows+4+at*4
-    std.web.store<f32>(next,row.len().to_f32())
-    for i:u64 in 0..row.len() { std.web.store<f32>(next+4+i*4,row[i]) }
-    std.web.store<f32>(Recorder.rows,(at+row.len()+1).to_f32())
+    // A run of the Linux host has thousands of frames, and only a golden run reads the rows. A row past the end of the
+    // buffer would damage other objects.
+    if at+1+row.len()<100000 {
+        std.web.store<f32>(next,row.len().to_f32())
+        for i:u64 in 0..row.len() { std.web.store<f32>(next+4+i*4,row[i]) }
+        std.web.store<f32>(Recorder.rows,(at+row.len()+1).to_f32())
+    }
     record()
 }
 fn Recorder.LateUpdate(mut this:Recorder) { if Recorder.asked>0 { mark("LateUpdate") } }
@@ -338,6 +359,14 @@ pub fn op(kind:i32,value:f32) {
     else if kind==4 { Debug.Log("one"); Debug.LogWarning("two"); Debug.LogError("three") }
     else if kind==5 { Recorder.asked+=1; mark("Quit"); Application.Quit(value.to_i32()); mark("after Quit") }
     else if kind==8 { writeText(Recorder.values,valueTypes()) }
+    // What needs a host call, in the order of Host() of test/input/player/Probe.cs.
+    else if kind==10 { screenStep(value.to_i32()) }
+    else if kind==11 { writeText(Recorder.values,windowJson()) }
+    else if kind==12 { cursorStep(value.to_i32()) }
+    else if kind==13 { writeText(Recorder.values,adapterJson()) }
+    else if kind==14 { writeText(Recorder.values,padJson()) }
+    else if kind==15 { mark("state focused=${truth(Application.isFocused)} w=${truth(Input.GetKey("w"))} up=${truth(Input.GetKeyUp("w"))}") }
+    else if kind==16 { Application.OpenURL("https://example.com/a?b=1"); Application.targetFrameRate=value.to_i32() }
     else if kind==9 { wrong(value.to_i32()) }
     else if kind==7 { writeText(Recorder.values,nameCodes()) }
     else if kind==6 { Debug.Log("VALUES ${valuesJson()}"); writeText(Recorder.values,valuesJson()) }
@@ -509,4 +538,98 @@ fn valuesJson() -> str {
     let text=""
     for i:u64 in 0..out.len() { text=if i==0 { out[i].clone() } else { "$text,${out[i]}" } }
     "{$text}"
+}
+
+fn truth(value:bool) -> str { if value { "True" } else { "False" } }
+fn screenStep(step:i32) {
+    match step {
+        1 => Screen.SetResolution(320,240,FullScreenMode.Windowed)
+        2 => Screen.fullScreen=true
+        3 => Screen.fullScreenMode=FullScreenMode.Windowed
+        4 => Screen.SetResolution(500,300,true)
+        5 => Screen.SetResolution(640,360,false)
+        6 => { let _ = Screen.MoveMainWindowTo(Screen.mainWindowDisplayInfo,Vector2Int.new(30,40)) }
+        _ => Display.main.Activate()
+    }
+}
+fn resolution(r:Resolution) -> str { list(["${r.width}","${r.height}","${r.refreshRateRatio.numerator}","${r.refreshRateRatio.denominator}"]) }
+fn resolutionList(all:Vec<Resolution>) -> str {
+    let out:Vec<str> = []
+    for r in all { out.push(resolution(r)) }
+    list(out)
+}
+fn display(d:DisplayInfo) -> str {
+    list(["${d.width}","${d.height}","${d.refreshRate.numerator}","${d.refreshRate.denominator}",
+        list(["${d.workArea.x}","${d.workArea.y}","${d.workArea.width}","${d.workArea.height}"]),q(d.name.clone()),n(d.physicalDpi),resolutionList(d.resolutions.clone())])
+}
+fn windowJson() -> str {
+    let out:Vec<str> = []
+    let at=Screen.mainWindowPosition
+    let layout:Vec<DisplayInfo> = []
+    Screen.GetDisplayLayout(layout)
+    let same:Vec<DisplayInfo> = []
+    DisplayInfo.GetLayout(same)
+    let first:Vec<str> = []
+    for d in layout { first.push(display(d)) }
+    put(mut out,"size",list(["${Screen.width}","${Screen.height}"]))
+    put(mut out,"fullScreen",bit(Screen.fullScreen))
+    put(mut out,"fullScreenMode","${Screen.fullScreenMode}")
+    put(mut out,"currentResolution",resolution(Screen.currentResolution))
+    put(mut out,"resolutions",resolutionList(Screen.resolutions))
+    put(mut out,"mainWindowPosition",list(["${at.x}","${at.y}"]))
+    put(mut out,"mainWindowDisplayInfo",display(Screen.mainWindowDisplayInfo))
+    put(mut out,"layout",list(first))
+    put(mut out,"DisplayInfo.GetLayout","${same.len()}")
+    put(mut out,"system",list(["${Display.main.systemWidth}","${Display.main.systemHeight}"]))
+    object(out)
+}
+fn object(out:Vec<str>) -> str {
+    let text=""
+    for i:u64 in 0..out.len() { text=if i==0 { out[i].clone() } else { "$text,${out[i]}" } }
+    "{$text}"
+}
+// The first row of a Unity texture is the bottom one.
+fn cursorStep(step:i32) {
+    if step==0 {
+        let texture=Texture2D.new(4,3,TextureFormat.RGBA32,false)
+        let colors:Vec<Color32> = []
+        for i:i32 in 0..12 { colors.push(Color32.new((20+i*10).to_u8(),(i*3).to_u8(),200u8,if i==5 { 128u8 } else { 255u8 })) }
+        texture.SetPixels32(colors)
+        texture.Apply()
+        Cursor.SetCursor(texture,Vector2 { x:1.0,y:2.0 },CursorMode.Auto)
+    } else if step==3 { Cursor.SetCursor(null,Vector2.zero,CursorMode.Auto) }
+    else { Cursor.visible=step==2 }
+}
+fn adapterJson() -> str {
+    let out:Vec<str> = []
+    put(mut out,"graphicsDeviceName",q(SystemInfo.graphicsDeviceName))
+    put(mut out,"graphicsDeviceVendor",q(SystemInfo.graphicsDeviceVendor))
+    put(mut out,"graphicsDeviceVendorID","${SystemInfo.graphicsDeviceVendorID}")
+    put(mut out,"graphicsDeviceVersion",q(SystemInfo.graphicsDeviceVersion))
+    put(mut out,"graphicsDeviceType","${SystemInfo.graphicsDeviceType}")
+    put(mut out,"graphicsShaderLevel","${SystemInfo.graphicsShaderLevel}")
+    put(mut out,"hasTiledGPU",bit(SystemInfo.hasTiledGPU))
+    put(mut out,"hasHiddenSurfaceRemovalOnGPU",bit(SystemInfo.hasHiddenSurfaceRemovalOnGPU))
+    put(mut out,"processorFrequency","${SystemInfo.processorFrequency}")
+    object(out)
+}
+fn padJson() -> str {
+    let out:Vec<str> = []
+    let names:Vec<str> = []
+    for name in Input.GetJoystickNames() { names.push(q(name.clone())) }
+    let held:Vec<str> = []
+    let down:Vec<str> = []
+    for name in buttonNames() {
+        if Input.GetButton(name) { held.push(q(name.clone())) }
+        if Input.GetButtonDown(name) { down.push(q(name.clone())) }
+    }
+    let keys:Vec<str> = []
+    for k:i32 in KeyCode.JoystickButton0..680 { if Input.GetKey(k) { keys.push("$k") } }
+    put(mut out,"names",list(names))
+    for name in ["Horizontal","Vertical"] { put(mut out,name,list(["${Input.GetAxis(name)}","${Input.GetAxisRaw(name)}"])) }
+    put(mut out,"buttons",list(held))
+    put(mut out,"down",list(down))
+    put(mut out,"keys",list(keys))
+    put(mut out,"anyKey",bit(Input.anyKey))
+    object(out)
 }

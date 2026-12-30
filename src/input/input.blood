@@ -4,8 +4,8 @@ namespace UnityEngine
 
 // Past the last KeyCode, Joystick16Button19 and F24.
 const INPUT_KEYS:u64=680
-// The default InputManager of a new project: the key and mouse rows. Its joystick rows stay out, because the hosts
-// send no gamepad. Source 1, 2 and 3 are the mouse axes X, Y and the wheel.
+// The default InputManager of a new project. Source 1, 2 and 3 are the mouse axes X, Y and the wheel, 4 and 5 the
+// left stick of a gamepad.
 struct InputAxis {
     name:str,negative:i32=0,positive:i32=0,altNegative:i32=0,altPositive:i32=0
     gravity:f32=1000.0f32,sensitivity:f32=1000.0f32,snap:bool=false,source:u8=0u8,value:f32=0.0f32
@@ -44,6 +44,13 @@ struct InputState {
     composition:i32=0
     compositionX:f32=0.0
     compositionY:f32=0.0
+    // The pointer mode that the host has now, from record 26: 2 is a lock.
+    hostMode:u32=0u32
+    focused:bool=true
+    focusEvents:Vec<bool> = []
+    pads:Vec<Pad> = []
+    monitor:Monitor=Monitor {}
+    adapter:Adapter=Adapter {}
     app:AppState=AppState {}
 }
 struct TouchChange { id:i32,phase:i32,x:f32,y:f32,time:f64 }
@@ -68,6 +75,16 @@ fn inputDefaults() -> InputState {
     s.axes.push(InputAxis { name:"Submit",positive:KeyCode.Return })
     s.axes.push(InputAxis { name:"Submit",positive:KeyCode.KeypadEnter,altPositive:KeyCode.Space })
     s.axes.push(InputAxis { name:"Cancel",positive:KeyCode.Escape })
+    s.axes.push(InputAxis { name:"Horizontal",source:4u8 })
+    s.axes.push(InputAxis { name:"Vertical",source:5u8 })
+    s.axes.push(InputAxis { name:"Fire1",positive:KeyCode.JoystickButton0 })
+    s.axes.push(InputAxis { name:"Fire2",positive:KeyCode.JoystickButton1 })
+    s.axes.push(InputAxis { name:"Fire3",positive:KeyCode.JoystickButton2 })
+    s.axes.push(InputAxis { name:"Jump",positive:KeyCode.JoystickButton3 })
+    s.axes.push(InputAxis { name:"Submit",positive:KeyCode.JoystickButton0 })
+    s.axes.push(InputAxis { name:"Cancel",positive:KeyCode.JoystickButton1 })
+    // The answer is record 29 with the window and the monitor, again after each change.
+    three.gpu.windowReport()
     s
 }
 
@@ -128,6 +145,8 @@ fn inputPoint(s:InputState,x:f64,y:f64,width:f32,height:f32) -> (f32,f32) {
     (((x-s.left)*scaleX).to_f32(), height-1.0f32-((y-s.top)*scaleY).to_f32())
 }
 fn inputMouseTo(mut s:InputState,x:f32,y:f32) {
+    // A locked pointer has no position. Its movement is record 25.
+    if s.hostMode==2u32 { return }
     // The Unity Linux player reports a quarter of the pixels as the movement, at every screen DPI.
     if s.moved { s.deltaX+=(x-s.mouseX)*0.25f32; s.deltaY+=(y-s.mouseY)*0.25f32 }
     s.mouseX=x
@@ -219,7 +238,16 @@ fn inputTouchMouse(mut s:InputState) {
     if (down || began) && s.held[KeyCode.Mouse0.to_u64()]==0u8 { inputPress(mut s,KeyCode.Mouse0) }
     if !down { inputRelease(mut s,KeyCode.Mouse0) }
 }
+// A lock starts in the middle of the screen, as in Unity, and the first movement after it gives no delta.
+fn inputLock(mut s:InputState,mode:u32,width:f32,height:f32) {
+    if mode==2u32 && s.hostMode!=2u32 {
+        s.mouseX=(width.to_i32()/2).to_f32()
+        s.mouseY=(height.to_i32()-1-height.to_i32()/2).to_f32()
+    } else if mode!=2u32 && s.hostMode==2u32 { s.moved=false }
+    s.hostMode=mode
+}
 fn inputAxisStep(a:InputAxis,s:InputState,dt:f32) -> f32 {
+    if a.source>=4u8 { return padStick(s,a.source) }
     if a.source!=0u8 {
         let moved=if a.source==1u8 { s.deltaX } else if a.source==2u8 { s.deltaY } else { s.scrollY }
         return moved*a.sensitivity
@@ -259,6 +287,21 @@ pub fn inputFrame(dt:f32) {
                 s.scrollX+=(inputReal(record,2)/unit).to_f32()
                 s.scrollY+=(0.0-inputReal(record,4)/unit).to_f32()
             } else if record.kind==22 || record.kind==23 { inputKeyRecord(mut s,record,record.kind==22) }
+            // As Unity under a lock: a quarter of the raw movement, y up.
+            else if record.kind==25 {
+                if s.hostMode==2u32 {
+                    s.deltaX+=(inputReal(record,0)*0.25).to_f32()
+                    s.deltaY-=(inputReal(record,2)*0.25).to_f32()
+                }
+            } else if record.kind==26 { inputLock(mut s,record.word(0),width,height) }
+            else if record.kind==27 {
+                s.focused=record.word(0)!=0u32
+                s.focusEvents.push(s.focused)
+                // As Unity, a lost focus clears the input, without a release.
+                if !s.focused { inputClear(mut s) }
+            } else if record.kind==28 { inputPadRecord(mut s,record) }
+            else if record.kind==29 { screenRecord(mut s,record) }
+            else if record.kind==30 { adapterInputRecord(mut s,record) }
             record=three.gpu.next(record)
         }
         inputTouches(mut s)
@@ -268,6 +311,7 @@ pub fn inputFrame(dt:f32) {
             s.axes[i].value=value
         }
     }
+    applicationFocusEvents()
 }
 
 pub struct Input {}
@@ -336,17 +380,18 @@ pub fn Input.GetButton(buttonName:str) -> bool { inputAny(buttonName,0) }
 pub fn Input.GetButtonDown(buttonName:str) -> bool { inputAny(buttonName,1) }
 pub fn Input.GetButtonUp(buttonName:str) -> bool { inputAny(buttonName,2) }
 pub fn Input.ResetInputAxes() {
-    inputState().edit { s =>
-        for k:u64 in 0..INPUT_KEYS { s.held[k]=0u8; s.pressed[k]=0u32; s.released[k]=0u32 }
-        for i:u64 in 0..s.axes.len() { s.axes[i].value=0.0 }
-        s.heldCount=0
-        s.anyDown=0
-        s.textLength=0
-        s.deltaX=0.0
-        s.deltaY=0.0
-        s.scrollX=0.0
-        s.scrollY=0.0
-    }
+    inputState().edit { s => inputClear(mut s) }
+}
+fn inputClear(mut s:InputState) {
+    for k:u64 in 0..INPUT_KEYS { s.held[k]=0u8; s.pressed[k]=0u32; s.released[k]=0u32 }
+    for i:u64 in 0..s.axes.len() { s.axes[i].value=0.0 }
+    s.heldCount=0
+    s.anyDown=0
+    s.textLength=0
+    s.deltaX=0.0
+    s.deltaY=0.0
+    s.scrollX=0.0
+    s.scrollY=0.0
 }
 pub fn Input.anyKey() -> bool { inputState().edit { s => s.heldCount>0 || s.anyDown==s.frame } }
 pub fn Input.anyKeyDown() -> bool { inputState().edit { s => s.anyDown==s.frame } }
@@ -423,7 +468,17 @@ pub fn Input.compositionCursorPos() -> Vector2 { inputState().edit { s => Vector
 pub fn Input.setCompositionCursorPos(value:Vector2) { inputState().edit { s => s.compositionX=value.x; s.compositionY=value.y } }
 
 // A desktop has no pen, joystick or motion sensor. Each answer is the one of the Unity Linux player.
-pub fn Input.GetJoystickNames() -> Vec<str> { Vec.new() }
+// One name for each gamepad slot, empty after the gamepad left.
+pub fn Input.GetJoystickNames() -> Vec<str> {
+    inputState().edit { s =>
+        let names:Vec<str> = []
+        // As Unity, the empty slots at the end have no name.
+        let count=0u64
+        for i:u64 in 0..s.pads.len() { if s.pads[i].connected { count=i+1 } }
+        for i:u64 in 0..count { names.push(if s.pads[i].connected { s.pads[i].name.clone() } else { "" }) }
+        names
+    }
+}
 pub fn Input.IsJoystickPreconfigured(joystickName:str) -> bool { false }
 @derive(Copy) pub struct PenData {
     position:Vector2=Vector2 {}

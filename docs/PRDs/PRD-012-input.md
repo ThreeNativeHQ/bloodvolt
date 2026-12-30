@@ -10,7 +10,7 @@
 
 ## Context
 
-ThreeBlood delivers key, pointer and wheel records with each frame. It sends no gamepad records.
+ThreeBlood delivers key, pointer and wheel records with each frame. From 1.1.0 it also has window calls, and records for pointer movement, focus, gamepads, the window and the graphics adapter.
 
 ## Solution
 
@@ -23,9 +23,9 @@ ThreeBlood delivers key, pointer and wheel records with each frame. It sends no 
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 012` — Evidence: open, 36 members wait, see "Open members" below. 35 members are skipped, each with a reason.
+- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 012` — Evidence: open, 2 members wait, see "Open members" below. 36 members are skipped, each with a reason.
 - [x] AC-2 [local] A recorded key and mouse script gives the Unity values of `GetKey`, `GetKeyDown`, `GetAxis` and `GetAxisRaw` for 300 frames. — proof: `node test/input.mjs` — Evidence: 330 key and mouse frames and 20 touch frames equal Unity.
-- [x] AC-3 [local] Browser and Linux give the same input log for the same events. — proof: `node test/input.mjs` — Evidence: the browser and the Linux host wrote the same 106 lines.
+- [x] AC-3 [local] Browser and Linux give the same input log for the same events. — proof: `node test/input.mjs` — Evidence: the browser and the Linux host wrote the same for each of 106 events.
 
 ## Decisions
 
@@ -34,15 +34,24 @@ ThreeBlood delivers key, pointer and wheel records with each frame. It sends no 
 - **Kept as Unity does it:** one change for each finger and frame, both directions held keep the axis value, `GetButtonUp` is true when one of two held keys of a button goes up.
 - **Not copied:** a release and a new press of a held key in one frame gives no `GetKeyDown` in the Unity player. The probe saw this only with XTest. The Editor also reports a mouse position of 2^30 when the last finger is canceled. The engine keeps the position of the finger.
 - **`SystemInfo`** answers what the engine and ThreeBlood decide: formats, features and the WebGPU default limits, because both hosts ask for no other. `test/input.mjs` compares each answer with the Unity Editor, and `test/input/systeminfo.json` holds those that differ. A format that is true is created, and a refused one stops.
-- **A setter with an effect** is not done while it only keeps its value: `Cursor.lockState`, `Cursor.visible`, `Application.targetFrameRate` and `Input.GetJoystickNames` stay open.
 - **Desktop setters:** `Screen.orientation`, `Screen.sleepTimeout`, `Screen.brightness`, `Input.compensateSensors` and `Application.backButtonLeavesApp` ignore a write, as the Linux player does.
 - **`Application.Quit`** takes effect at the end of the frame: `wantsToQuit`, then `quitting`. Linux ends the process with the exit code. A browser page stays and runs no more scripts.
 - **Platform values** come from `tools/platform` (C calls in the copy of `std` of a build). A browser build has no imports, so paths and names are empty or `n/a` there.
 - **`tools/lower`** lowered a property write only for `Time`, and no call on a static property. `Cursor.lockState = x`, `Input.compass.enabled = true`, `Input.location.Start()` and `Input.touches.Length` now build.
 - **`Application.backgroundLoadingPriority`** starts as `BelowNormal`. The Unity player gave `BelowNormal` in some records and `Normal` in others, so the test compares only the write and read back.
 - **`RefreshRate` 0/0** compares above every rate and equal to itself, as Unity does.
-- **`Display.main.Activate()`** is not a call without effect: the Linux player resizes its window to the monitor. It waits for a host call.
 - **Open members wait, they are not skipped.** `skip` is only for a member with no meaning here.
+- **Mouse look.** Under a lock, the movement record gives the delta: a quarter of the raw movement, y up, as the Unity player counts it. The lock starts in the middle of the screen, and the first movement after it gives no delta. A browser locks at the next click or key.
+- **Gamepads.** The default rows of a new project: the left stick with the dead value 0.19, the rest of the way counts from 0 to 1, and buttons 0 to 3. The buttons have the numbers of the Unity Linux player. The player kept the guide button held after its release, until the right stick button. The engine does not copy that.
+- **Focus.** A lost focus clears the input without a `GetKeyUp`, as Unity.
+- **Screen.** A full screen window has the size of the monitor, and the engine draws at that size. Unity keeps the asked size there and scales it up. Before the first window record, the canvas stands for the monitor.
+- **`Display.main.Activate()`** goes to full screen, as the Linux player does.
+- **`SystemInfo.graphicsShaderLevel`** is 45: WebGPU has compute shaders, and no tessellation or geometry shaders.
+- **`SystemInfo.processorFrequency`** is the top clock from sysfs. Unity gave 3600 on a CPU with a top clock of 4954, and the source of that number is unknown.
+- **AC-3 compares what each event wrote**, not frame by frame. A loaded PC can take the parts of one event, such as the two notches of a wheel click, in one frame or in two.
+- **The test app stops its frame rows at the end of their buffer.** The Linux runs have thousands of frames. Rows past the end damaged the heap, and the host then stopped with a segmentation fault: in `Player.frame`, in a callback, or in the graphics driver.
+- **A built web page keeps the keys of the game** (`tools/web/keys.js`), as `WebGLInput.captureAllKeyboardInput` of Unity: Tab, Space, the arrows, Backspace, quick find and F1 do not leave or scroll the page. Keys with Ctrl or Meta, F5, F11, F12 and the keys of a field of the page stay with the browser. Without it, Tab moved the focus to the browser, and ThreeBlood 1.1.0 then releases all keys.
+- **The gamepad in the oracle** is a virtual `/dev/uinput` pad with made up USB ids (`test/input/player/pad.py`).
 
 ### Requests for ThreeBlood
 
@@ -50,24 +59,21 @@ Each line is a Unity call that the engine cannot do today, and what both hosts n
 
 | Unity | The hosts need |
 |---|---|
-| `Cursor.lockState = CursorLockMode.Locked;` | Lock or confine the pointer (`requestPointerLock`, `set_cursor_grab`) and send the movement (`movementX`, `movementY`, raw motion). |
-| `Cursor.visible = false;` `Cursor.SetCursor(texture, hotspot, mode);` | Hide the cursor and set its picture. |
-| `Screen.SetResolution(1280, 720, FullScreenMode.FullScreenWindow);` `Screen.fullScreen = true;` `Display.main.Activate();` (the Linux player resizes to the monitor) | Resize the window or canvas and enter full screen. |
-| `Screen.currentResolution` `Screen.resolutions` `Display.main.systemWidth` `Screen.mainWindowPosition` | Report the monitor, its modes and the window position, and move the window. |
-| `Application.focusChanged += f;` | Send a focus and a blur record. Unity also releases all keys then. |
-| `Application.OpenURL("https://unity.com");` | Open an address. |
-| `Input.GetJoystickNames()` `Input.GetAxis("Horizontal")` with a gamepad | Send gamepad records. |
-| `Application.targetFrameRate = 30;` | Draw at the asked rate. |
-| `SystemInfo.graphicsDeviceName` `graphicsMemorySize` `graphicsShaderLevel` | Send an adapter record: name, vendor, version, IDs, type, memory, shader level, subgroup size, tiled or not. |
+| `SystemInfo.graphicsDeviceID` | The PCI device id in the adapter record (wgpu `AdapterInfo.device`). A browser does not show it. |
+| `SystemInfo.computeSubGroupSize` | The subgroup size in the adapter record (`subgroupMinSize`, `min_subgroup_size`). |
+| `SystemInfo.graphicsMemorySize` | The memory of the card. wgpu and WebGPU do not give it. |
 
-`Display.colorBuffer` and `Display.depthBuffer` give the screen as a render target, and no test compares that yet. `Screen.SetMSAASamples` needs a multisampled screen target in the renderer.
+The monitor record has no name, so `DisplayInfo.name` is empty on the screen of the game.
+
+**Linux mouse look is double: fixed for ThreeBlood 1.1.2, not yet in this engine.** `winit` grabs its own window, and X11 then sends each raw movement twice to that client: for the grab, and for its selection on the root. A probe counted 1 event with no grab, 2 with a grab of the own window, and 1 with a grab of the root that is confined to the window. The branch `input-fixes` of ThreeBlood makes that grab. `test/input.mjs` allows the copy until the pin moves: remove the allowance then.
+
+**A move without a window manager is not reported.** On a virtual display without a window manager, `windowPosition` moves the window after some size changes, but the host sends no new record 29. `Screen.mainWindowPosition` then keeps the old value. Not checked under a window manager.
+
+Lane 006b added `Display.colorBuffer`, `Display.depthBuffer` and `Screen.SetMSAASamples`, and `test/render.mjs` compares them.
 
 ### Open members
 
-- **A host call:** `Application.OpenURL`, `Application.focusChanged`, `Application.targetFrameRate`, `Cursor.lockState`, `Cursor.visible`, `Cursor.SetCursor`, `Input.GetJoystickNames`, `Display.Activate`, `Display.systemWidth`, `Display.systemHeight`, `DisplayInfo.GetLayout`, `DisplayInfo.resolutions`, `Screen.GetDisplayLayout`, `Screen.MoveMainWindowTo`, `Screen.SetResolution`, `Screen.currentResolution`, `Screen.fullScreen`, `Screen.fullScreenMode`, `Screen.mainWindowDisplayInfo`, `Screen.mainWindowPosition`, `Screen.resolutions`.
-- **The screen as a render target:** `Display.colorBuffer`, `Display.depthBuffer`, `Screen.SetMSAASamples`.
-- **The adapter record:** `SystemInfo.computeSubGroupSize`, `graphicsDeviceID`, `graphicsDeviceName`, `graphicsDeviceType`, `graphicsDeviceVendor`, `graphicsDeviceVendorID`, `graphicsDeviceVersion`, `graphicsMemorySize`, `graphicsShaderLevel`, `hasHiddenSurfaceRemovalOnGPU`, `hasTiledGPU`.
-- **A clock rate from the host:** `SystemInfo.processorFrequency`.
+- **More in the adapter record, in ThreeBlood 1.1.2:** `SystemInfo.computeSubGroupSize`, `graphicsDeviceID`. The monitor name of record 29 comes with it. `graphicsMemorySize` is skipped, with its reason in `api/unity/checked/012.txt`.
 
 ## Execution Phases
 

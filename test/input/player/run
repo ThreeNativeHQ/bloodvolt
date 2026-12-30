@@ -1,5 +1,5 @@
 #!/bin/sh
-# test/input/player/run   Writes test/golden/input/player.json from a Unity Linux player on a virtual display. Commit it,
+# test/input/player/run   Writes test/golden/input/player.json and host.json from a Unity Linux player on a virtual display. Commit it,
 # so test/input.mjs needs no Unity. Run it again only when the script or Probe.cs changes. About one minute.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -23,5 +23,11 @@ flock -o /tmp/threeblood-build.lock nice -n 15 "$unity" -batchmode -nographics -
 env -u WAYLAND_DISPLAY SDL_VIDEODRIVER=x11 LANG=C.UTF-8 LC_ALL=C.UTF-8 "$root/tools/gpu-lock" -s flock -o /tmp/threeblood-build.lock nice -n 15 timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" \
     "$project/Player/probe.x86_64" -screen-width 640 -screen-height 360 -screen-fullscreen 0 -logFile "$project/player.log" \
     -probeOut "$root/test/golden/input/player.json" -probeScript "$project/script.txt" 9>&-
+# The second pass measures what needs a host call, with a virtual gamepad on /dev/uinput.
+node -e '
+for (const [name, ...words] of JSON.parse(require("fs").readFileSync(process.argv[1]))) console.log(words.length ? name + "\t" + words.join(" ") : name)' "$here/pad.json" > "$project/pad.txt"
+env -u WAYLAND_DISPLAY SDL_VIDEODRIVER=x11 LANG=C.UTF-8 LC_ALL=C.UTF-8 "$root/tools/gpu-lock" -s flock -o /tmp/threeblood-build.lock nice -n 15 timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" \
+    "$project/Player/probe.x86_64" -screen-width 640 -screen-height 360 -screen-fullscreen 0 -logFile "$project/host.log" \
+    -probeOut "$root/test/golden/input/host.json" -probePad "$here/pad.py" -probeSteps "$project/pad.txt" 9>&-
 # The paths of the player name this checkout.
-sed -i "s|$root|<checkout>|g" "$root/test/golden/input/player.json"
+sed -i "s|$root|<checkout>|g" "$root/test/golden/input/player.json" "$root/test/golden/input/host.json"

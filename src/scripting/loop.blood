@@ -67,6 +67,8 @@ pub fn scriptFrame(dt:f32) {
     allowSceneActivation:bool=true
 }
 pub fn observeUnload(source:SceneManagement.UnloadOperation) -> AsyncOperation { AsyncOperation { source } }
+// An operation of a host call that needs no wait: no scene is left to unload.
+pub fn doneOperation() -> AsyncOperation { AsyncOperation { source:SceneManagement.UnloadOperation { scene:SceneManagement.Scene {} } } }
 pub fn AsyncOperation.isDone(op:AsyncOperation) -> bool { if op.navigation!=0 { AI.navDone(op.navigation) } else { op.source.isDone() } }
 pub fn AsyncOperation.progress(op:AsyncOperation) -> f32 { if op.isDone() { 1.0f32 } else { 0.0f32 } }
 @derive(Copy) struct Completion { op:AsyncOperation,call:fn(AsyncOperation) -> () }

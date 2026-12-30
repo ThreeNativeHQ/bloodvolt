@@ -53,6 +53,14 @@ int64_t platform_number(int32_t kind) {
         freeifaddrs(list);
         return up ? 2 : 0;
     }
+    if (kind == 4) {
+        long khz = 0;
+        FILE *file = fopen("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq", "r");
+        if (!file) return 0;
+        if (fscanf(file, "%ld", &khz) != 1) khz = 0;
+        fclose(file);
+        return khz / 1000;
+    }
     struct sysinfo info;
     return sysinfo(&info) ? 0 : (int64_t)((uint64_t)info.totalram * info.mem_unit >> 20);
 }

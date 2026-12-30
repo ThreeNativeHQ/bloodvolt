@@ -558,6 +558,24 @@ pub const HDRDisplaySupportFlags.Supported:i32=1
 
 namespace UnityEngine.Rendering
 
+pub struct GraphicsDeviceType {}
+pub const GraphicsDeviceType.Direct3D11:i32=2
+pub const GraphicsDeviceType.Direct3D12:i32=18
+pub const GraphicsDeviceType.GameCoreXboxOne:i32=24
+pub const GraphicsDeviceType.GameCoreXboxSeries:i32=25
+pub const GraphicsDeviceType.Metal:i32=16
+pub const GraphicsDeviceType.Null:i32=4
+pub const GraphicsDeviceType.OpenGLCore:i32=17
+pub const GraphicsDeviceType.OpenGLES3:i32=11
+pub const GraphicsDeviceType.PlayStation4:i32=13
+pub const GraphicsDeviceType.PlayStation5:i32=26
+pub const GraphicsDeviceType.PlayStation5NGGC:i32=27
+pub const GraphicsDeviceType.Switch:i32=22
+pub const GraphicsDeviceType.Switch2:i32=29
+pub const GraphicsDeviceType.Vulkan:i32=21
+pub const GraphicsDeviceType.WebGPU:i32=28
+pub const GraphicsDeviceType.XboxOne:i32=14
+pub const GraphicsDeviceType.XboxOneD3D12:i32=23
 pub struct RenderingThreadingMode {}
 pub const RenderingThreadingMode.Direct:i32=0
 pub const RenderingThreadingMode.LegacyJobified:i32=3

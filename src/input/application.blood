@@ -5,6 +5,7 @@ namespace UnityEngine
 struct AppState {
     rotate:u32=0u32
     lock:i32=0
+    fullMode:i32=3
     visible:bool=true
     runInBackground:bool=false
     frameRate:i32= -1
@@ -18,6 +19,7 @@ struct AppState {
     quitting:Vec<fn() -> ()> = []
     beforeRender:Vec<fn() -> ()> = []
     logs:Vec<fn(str,str,LogType) -> ()> = []
+    focus:Vec<fn(bool) -> ()> = []
 }
 
 pub struct Application {}
@@ -26,7 +28,16 @@ pub fn Application.platform() -> i32 { std.platform.number(0).to_i32() }
 pub fn Application.internetReachability() -> i32 { std.platform.number(3).to_i32() }
 pub fn Application.isEditor() -> bool { false }
 pub fn Application.isPlaying() -> bool { true }
-pub fn Application.isFocused() -> bool { true }
+pub fn Application.isFocused() -> bool { inputState().edit { s => s.focused } }
+pub fn Application.focusChanged(value:fn(bool) -> ()) { inputState().edit { s => s.app.focus.push(value) } }
+fn applicationFocusEvents() {
+    let events=inputState().edit { s => s.focusEvents.clone() }
+    if events.len()==0 { return }
+    let listeners=inputState().edit { s => s.focusEvents=Vec.new(); s.app.focus.clone() }
+    for focused in events { for call in listeners { call(focused) } }
+}
+// A browser opens the tab at the next click. Only http, https and mailto addresses open.
+pub fn Application.OpenURL(url:str) { three.gpu.openURL(url) }
 pub fn Application.isBatchMode() -> bool { false }
 pub fn Application.isMobilePlatform() -> bool { false }
 pub fn Application.isConsolePlatform() -> bool { false }
@@ -119,7 +130,10 @@ pub fn Application.systemLanguage() -> i32 {
 pub fn Application.runInBackground() -> bool { inputState().edit { s => s.app.runInBackground } }
 pub fn Application.setRunInBackground(value:bool) { inputState().edit { s => s.app.runInBackground=value } }
 pub fn Application.targetFrameRate() -> i32 { inputState().edit { s => s.app.frameRate } }
-pub fn Application.setTargetFrameRate(value:i32) { inputState().edit { s => s.app.frameRate=value } }
+pub fn Application.setTargetFrameRate(value:i32) {
+    inputState().edit { s => s.app.frameRate=value }
+    three.gpu.targetFrameRate(value)
+}
 pub fn Application.backgroundLoadingPriority() -> i32 { inputState().edit { s => s.app.priority } }
 pub fn Application.setBackgroundLoadingPriority(value:i32) { inputState().edit { s => s.app.priority=value } }
 // A desktop has no back button.

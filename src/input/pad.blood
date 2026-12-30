@@ -1,0 +1,69 @@
+namespace UnityEngine
+// Gamepads, from input record 28 with the standard layout of the Gamepad API. The buttons have the numbers of the Unity
+// Linux player, which test/input/player/Probe.cs measures with a virtual pad.
+
+struct Pad { connected:bool=false,name:str="",buttons:u32=0u32,x:f32=0.0,y:f32=0.0 }
+
+// The Unity button of each button of the standard layout. The triggers and the direction pad are axes in Unity.
+fn padButton(standard:u64) -> i32 {
+    match standard.to_i32() {
+        0 => 0
+        1 => 1
+        2 => 2
+        3 => 3
+        4 => 4
+        5 => 5
+        8 => 6
+        9 => 7
+        16 => 8
+        10 => 9
+        11 => 10
+        _ => -1
+    }
+}
+fn inputPadRecord(mut s:InputState,record:three.gpu.Record) {
+    let slot=record.word(0).to_u64()
+    if slot>=16 { return }
+    let connected=record.word(1)!=0u32
+    let axes=record.word(3).to_u64()
+    let count=record.word(4).to_u64()
+    let pressed=record.word(5)
+    while s.pads.len()<=slot { s.pads.push(Pad {}) }
+    let buttons=0u32
+    for i:u64 in 0..std.num.min(count,32) {
+        let number=padButton(i)
+        if connected && number>=0 && pressed&(1u32<<i.to_u32())!=0u32 { buttons=buttons|(1u32<<number.to_u32()) }
+    }
+    s.pads[slot].connected=connected
+    s.pads[slot].name=record.text(6+2*(axes+count))
+    s.pads[slot].buttons=buttons
+    s.pads[slot].x=if connected && axes>0 { padDead(inputReal(record,6).to_f32()) } else { 0.0f32 }
+    // The standard layout has y down.
+    s.pads[slot].y=if connected && axes>1 { padDead(-inputReal(record,8).to_f32()) } else { 0.0f32 }
+    // JoystickButtonN is the button of any gamepad, JoystickXButtonN that of one.
+    let any=0u32
+    for i:u64 in 0..s.pads.len() { any=any|s.pads[i].buttons }
+    for n:i32 in 0..20 {
+        let mask=1u32<<n.to_u32()
+        inputKey01(mut s,KeyCode.JoystickButton0+n,any&mask!=0u32)
+        inputKey01(mut s,KeyCode.Joystick1Button0+slot.to_i32()*20+n,buttons&mask!=0u32)
+    }
+}
+fn inputKey01(mut s:InputState,key:i32,down:bool) { if down { inputPress(mut s,key) } else { inputRelease(mut s,key) } }
+// The stick of the gamepad that is farthest from the middle. Source 4 is x, 5 is y.
+fn padStick(s:InputState,source:u8) -> f32 {
+    let value:f32=0.0
+    for i:u64 in 0..s.pads.len() {
+        let next=if source==4u8 { s.pads[i].x } else { s.pads[i].y }
+        if std.f32.abs(next)>std.f32.abs(value) { value=next }
+    }
+    value
+}
+// The dead value 0.19 of the joystick rows of a new project. As Unity, the rest of the way counts from 0 to 1, and
+// GetAxisRaw has it too.
+fn padDead(value:f32) -> f32 {
+    let size=std.f32.abs(value)
+    if size<=0.19f32 { return 0.0f32 }
+    let out=std.num.min((size-0.19f32)/0.81f32,1.0f32)
+    if value<0.0f32 { -out } else { out }
+}

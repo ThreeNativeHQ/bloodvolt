@@ -2,13 +2,22 @@
 <!-- The browser side of AC-3: real DOM events go through the host's input.js into the test app. No GPU. -->
 <style>body{margin:0}canvas{display:block;width:1280px;height:720px}</style>
 <canvas width="1280" height="720"></canvas>
+<script src="./keys.js"></script>
 <script type="module">
 import {input} from './input.js'
+import {screen} from './screen.js'
 import {drive} from './drive.js'
 const app = await drive(await (await fetch('./app.wasm')).arrayBuffer(), 1280, 720)
 input(document.querySelector('canvas'), app.push)
-const tick = time => { app.frame(time); requestAnimationFrame(tick) }
+// The window calls of the app run as in the host, for the pointer lock.
+const display = screen(document.querySelector('canvas'), app.push)
+const tick = time => {
+  app.frame(time)
+  for (const [code, ...words] of app.commands()) display.run(code, Uint32Array.from(words))
+  requestAnimationFrame(tick)
+}
 requestAnimationFrame(tick)
 window.log = () => app.text('events')
+window.marks = () => app.text('marks')
 window.ready = true
 </script>

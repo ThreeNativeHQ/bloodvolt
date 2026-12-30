@@ -27,13 +27,22 @@ try {
       if (host.exitCode !== null) break
       await wait(50)
     }
-    if (!test()) throw Error(what + ': ' + text.slice(-2000))
+    if (!test()) throw Error(what + ` (host exit ${host.exitCode} ${host.signalCode}): ` + text.replaceAll('FRAME\n', '').slice(-2000))
   }
+  // The log of AC-3, without the F10 that ends the app.
+  const logged = () => text.split('\n').filter(line => line.startsWith('IN ') && !line.includes(' +291'))
+  // The app writes FRAME at the start of each frame. After two more, it has the last event, also on a loaded PC.
+  const frames = () => text.split('FRAME').length
+  const processed = async () => { const seen = frames(); await until(() => frames() >= seen + 2, 'the app draws no frames') }
   await until(() => text.includes('VALUES '), 'the app did not start')
   const window = xdo('search', '--sync', '--name', 'threeblood-host').split('\n')[0]
   // Without a window manager nothing gives the window the keyboard.
   xdo('windowfocus', '--sync', window)
   await wait(1000)
+  let pad
+  // The number of log lines before the first event and after each one.
+  await processed()
+  const steps = [logged().length]
   for (const event of JSON.parse(readFileSync(list, 'utf8'))) {
     const [kind, a, b] = event
     if (kind === 'move') xdo('mousemove', '--window', window, a, b)
@@ -41,16 +50,31 @@ try {
     else if (kind === 'key') xdo(b ? 'keydown' : 'keyup', {Shift_R: 62, Control_R: 105, Alt_R: 108}[a] ?? a)
     else if (kind === 'button') xdo(b ? 'mousedown' : 'mouseup', a)
     else if (kind === 'wheel') xdo('click', a)
+    // Waits for the answer number b of the kind a, so that a slow frame never takes two questions at once.
+    else if (kind === 'until') await until(() => text.split(a + ' ').length > b, `no ${a} line ${b}`)
+    // Where X has the window now.
+    else if (kind === 'geometry') text += '\nGEOMETRY ' + xdo('getwindowgeometry', window).match(/Position: (-?\d+),(-?\d+)/).slice(1).join(' ') + '\n'
+    else if (kind === 'rel') xdo('mousemove_relative', '--', a, b)
+    // A virtual gamepad: an empty line of events adds it, "quit" removes it.
+    else if (kind === 'pad') {
+      if (!pad) { pad = spawn('python3', ['test/input/player/pad.py'], {stdio: ['pipe', 'ignore', 'inherit']}); await wait(3000) }
+      if (a) pad.stdin.write(a + '\n')
+      await wait(500)
+    }
     await wait(150)
+    await processed()
+    steps.push(logged().length)
   }
   // The app quits on F10, with the exit code 3.
   xdo('keydown', 'F10')
   const code = await Promise.race([ended, wait(15000).then(() => 'still running')])
   const lines = text.split('\n')
   console.log(JSON.stringify({
-    log: lines.filter(line => line.startsWith('IN ') && !line.includes(' +291')).join('\n') + '\n',
+    log: logged(),
+    steps,
     values: lines.find(line => line.startsWith('VALUES '))?.slice(7),
     code,
+    host: lines.map(line => line.replace(/^EVENT /, '')).filter(line => /^(WINDOW|PAD|LOOK|GEOMETRY) /.test(line)),
   }))
 } finally {
   host?.kill()

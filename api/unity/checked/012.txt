@@ -17,6 +17,23 @@ test/input.mjs: LocationInfo.altitude LocationInfo.horizontalAccuracy LocationIn
 test/input.mjs: LocationService.Start LocationService.Stop LocationService.isEnabledByUser LocationService.lastData LocationService.new LocationService.status
 test/input.mjs: PenData.contactType PenData.deltaPos PenData.penStatus PenData.position PenData.pressure PenData.tilt PenData.twist
 test/input.mjs: Touch.altitudeAngle Touch.azimuthAngle Touch.deltaPosition Touch.deltaTime Touch.fingerId Touch.maximumPossiblePressure Touch.phase Touch.position Touch.pressure Touch.radius Touch.radiusVariance Touch.rawPosition Touch.tapCount Touch.type
+test/input.mjs: Application.OpenURL Application.focusChanged Application.targetFrameRate Cursor.SetCursor Cursor.lockState Cursor.visible Display.Activate Display.systemHeight Display.systemWidth DisplayInfo.GetLayout DisplayInfo.resolutions Screen.GetDisplayLayout Screen.MoveMainWindowTo Screen.SetResolution Screen.currentResolution Screen.fullScreen Screen.fullScreenMode Screen.mainWindowDisplayInfo Screen.mainWindowPosition Screen.resolutions Input.GetJoystickNames
+test/input.mjs: SystemInfo.graphicsDeviceName SystemInfo.graphicsDeviceType SystemInfo.graphicsDeviceVendor SystemInfo.graphicsDeviceVendorID SystemInfo.graphicsDeviceVersion SystemInfo.graphicsShaderLevel SystemInfo.hasHiddenSurfaceRemovalOnGPU SystemInfo.hasTiledGPU SystemInfo.processorFrequency
+
+differs Cursor.lockState: a browser locks the pointer at the next click and cannot confine it
+differs Cursor.SetCursor: the system draws the cursor in both modes, and a browser shows up to 128 x 128 pixels
+differs Screen.SetResolution: in a full screen the engine draws at the size of the window, the hosts keep the rate of the display, and a browser tab keeps its size
+differs Screen.fullScreen: a browser goes to full screen at the next click
+differs Screen.resolutions: the modes of the monitor, where Unity also adds smaller sizes. A browser gives one mode without a rate
+differs Screen.mainWindowDisplayInfo: the hosts give no name, density or work area of the monitor
+differs Screen.MoveMainWindowTo: a browser tab cannot move
+differs Application.OpenURL: only http, https and mailto addresses, and a browser opens the tab at the next click
+differs Application.targetFrameRate: the rate of the display is the limit
+differs Input.GetJoystickNames: a browser shows a gamepad after its first button press
+differs SystemInfo.graphicsDeviceName: empty in a browser that hides it
+differs SystemInfo.graphicsDeviceVersion: the name of the API and the driver text of the host, not the API version
+differs SystemInfo.graphicsShaderLevel: 45, because WebGPU has compute shaders and no tessellation or geometry shaders
+differs SystemInfo.processorFrequency: the top clock of the first processor, and 0 in a browser. Unity gives a lower number on the desktop of the golden
 
 differs Application.productName: the name of the Blood package of the game
 differs Application.dataPath: the folder of the app, where the Linux player of Unity has <name>_Data
@@ -127,3 +144,4 @@ differs SystemInfo.SupportsTypedUAVShaderLoadStoreOnGraphicsFormat: the engine h
 differs SystemInfo.GetGraphicsFormat: Video is R8G8B8A8_SRGB, because the engine has no video format
 differs SystemInfo.GetRenderTextureSupportedMSAASampleCount: 1 or 4, the sample counts of WebGPU
 differs SystemInfo.batteryLevel: always -1, as Unity says when it knows no battery
+skip SystemInfo.graphicsMemorySize: WebGPU and wgpu do not tell the size. Linux publishes it in sysfs only for amdgpu (mem_info_vram_total), and nothing publishes it for the NVIDIA card of this PC, so no value can be compared with Unity, which answers 8438 MB here for a card of 8192 MiB.

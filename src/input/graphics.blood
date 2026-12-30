@@ -113,3 +113,77 @@ pub fn SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc:RenderTextureDes
 pub fn SystemInfo.SupportsVertexAttributeFormat(format:Rendering.VertexAttributeFormat,dimension:i32) -> bool {
     dimension>=1 && dimension<=4 && (dimension.to_u64()*formatBytes(format))%4==0
 }
+
+// The graphics adapter, from input record 30, which comes with the first frame. A browser shows no backend and can hide
+// the rest, so the texts can be empty.
+struct Adapter { name:str="",vendor:str="",backend:str="",driver:str="" }
+fn adapterInputRecord(mut s:InputState,record:three.gpu.Record) {
+    let at=0u64
+    let texts:Vec<str> = []
+    for i:i32 in 0..4 {
+        let text=record.text(at)
+        at+=1+(text.len+3)/4
+        texts.push(text)
+    }
+    s.adapter=Adapter { name:texts[0].clone(),vendor:texts[1].clone(),backend:texts[2].clone(),driver:texts[3].clone() }
+}
+fn adapter() -> Adapter { inputState().edit { s => s.adapter.clone() } }
+pub fn SystemInfo.graphicsDeviceName() -> str { adapter().name }
+// The names and the PCI numbers of the makers, as Unity writes them.
+pub fn SystemInfo.graphicsDeviceVendor() -> str {
+    let vendor=adapter().vendor
+    match vendor {
+        "nvidia" => "NVIDIA"
+        "amd" => "AMD"
+        "intel" => "Intel"
+        "arm" => "ARM"
+        "qualcomm" => "Qualcomm"
+        "apple" => "Apple"
+        "mesa" => "Mesa"
+        _ => vendor.clone()
+    }
+}
+pub fn SystemInfo.graphicsDeviceVendorID() -> i32 {
+    match adapter().vendor {
+        "nvidia" => 0x10de
+        "amd" => 0x1002
+        "intel" => 0x8086
+        "arm" => 0x13b5
+        "qualcomm" => 0x5143
+        "apple" => 0x106b
+        "mesa" => 0x10005
+        _ => 0
+    }
+}
+// A browser gives no backend: it is WebGPU there.
+pub fn SystemInfo.graphicsDeviceType() -> i32 {
+    match adapter().backend {
+        "vulkan" => Rendering.GraphicsDeviceType.Vulkan
+        "gl" => Rendering.GraphicsDeviceType.OpenGLCore
+        "metal" => Rendering.GraphicsDeviceType.Metal
+        "dx12" => Rendering.GraphicsDeviceType.Direct3D12
+        _ => Rendering.GraphicsDeviceType.WebGPU
+    }
+}
+pub fn SystemInfo.graphicsDeviceVersion() -> str {
+    let a=adapter()
+    let api=match SystemInfo.graphicsDeviceType() {
+        Rendering.GraphicsDeviceType.Vulkan => "Vulkan"
+        Rendering.GraphicsDeviceType.OpenGLCore => "OpenGL"
+        Rendering.GraphicsDeviceType.Metal => "Metal"
+        Rendering.GraphicsDeviceType.Direct3D12 => "Direct3D 12"
+        _ => "WebGPU"
+    }
+    if a.driver=="" { api } else { "$api [${a.driver}]" }
+}
+// WebGPU has compute shaders, and no tessellation or geometry shaders: 45 in the numbers of Unity.
+pub fn SystemInfo.graphicsShaderLevel() -> i32 { 45 }
+// Mobile cards draw in tiles. Apple and Imagination cards also remove hidden surfaces themselves.
+pub fn SystemInfo.hasTiledGPU() -> bool {
+    match adapter().vendor { "apple" | "arm" | "qualcomm" | "imagination" => true, _ => false }
+}
+pub fn SystemInfo.hasHiddenSurfaceRemovalOnGPU() -> bool {
+    match adapter().vendor { "apple" | "imagination" => true, _ => false }
+}
+// MHz of the first processor at its top speed. 0 in a browser.
+pub fn SystemInfo.processorFrequency() -> i32 { std.platform.number(4).to_i32() }

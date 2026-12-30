@@ -3,12 +3,13 @@
 //   AC-3: a browser and the Linux host write the same input log for the same events.
 // The Linux part opens a window on a virtual display, under tools/gpu-lock -s. Add node or browser to run one part.
 import {execFileSync} from 'node:child_process'
-import {cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {closeSync, cpSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {createServer} from 'node:http'
 import {hostname, cpus, tmpdir, totalmem} from 'node:os'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import {drive} from './input/drive.js'
+import {host} from './input/host.mjs'
 
 const root = new URL('..', import.meta.url).pathname
 process.chdir(root)
@@ -42,11 +43,22 @@ function fake(app, width, height) {
     send(target, type, {pointerId: id, pointerType: kind, button, clientX, clientY, ...modifiers()})
   return {
     pointer, canvas, window,
+    // As the hosts: after a pointer call, the mode that the window has goes back as record 26.
+    calls() {
+      for (const [code, mode] of app.commands()) {
+        if (code !== 90) continue
+        canvas.ownerDocument.pointerLockElement = mode === 2 ? canvas : null
+        app.push(26, [mode === 2 ? 2 : 0])
+      }
+    },
     event([kind, a, b]) {
       if (kind === 'key') {
         const down = b === 1
         down ? held.add(a) : held.delete(a)
         send(window, down ? 'keydown' : 'keyup', {code: code(a), key: key(a), repeat: false, ...modifiers()})
+      } else if (kind === 'rel' && canvas.ownerDocument.pointerLockElement) {
+        // A locked pointer keeps its position, and input.js sends the movement.
+        send(window, 'pointermove', {pointerId: 1, pointerType: 'mouse', button: -1, clientX: at[0], clientY: at[1], movementX: a, movementY: b, ...modifiers()})
       } else if (kind === 'move' || kind === 'rel') {
         at = kind === 'rel' ? [at[0] + a, at[1] + b] : [a, b]
         pointer(window, 'pointermove', -1)
@@ -89,7 +101,7 @@ async function node(bytes) {
   const app = await drive(bytes, script.width, script.height)
   const page = fake(app, script.width, script.height)
   let time = 0
-  const frame = () => app.frame(time += 1000 / 60)
+  const frame = () => { app.frame(time += 1000 / 60); page.calls() }
   for (let i = 0; i < 10; i++) frame()
   for (let f = 0; f < golden.frames.length; f++) {
     frame()
@@ -105,10 +117,6 @@ async function node(bytes) {
     const got = named(rows[f]), expected = named(unity)
     // Before the first event of the script the pointer of the player is outside its window.
     if (f < 2) got.mousePosition = expected.mousePosition
-    // Unity warps the pointer of a locked cursor to the middle, and no host can yet. So after the lock ends, the
-    // pointer is somewhere else until it moves, and its first movement starts there.
-    if (f === 299 || f === 300) got.mousePosition = expected.mousePosition
-    if (f === 301) got.mousePositionDelta = expected.mousePositionDelta, got['GetAxis/Raw Mouse X'] = expected['GetAxis/Raw Mouse X'], got['GetAxis/Raw Mouse Y'] = expected['GetAxis/Raw Mouse Y']
     assert.deepEqual(got, expected, 'frame ' + f)
   })
   console.log('AC-2 keys and mouse', golden.frames.length, 'frames equal Unity')
@@ -174,6 +182,7 @@ async function node(bytes) {
     assert.equal(app.text('marks'), which === 4 ? golden.values['Input.GetAccelerationEvent'] : message, 'wrong call ' + which)
   }
   console.log('value types and', touches.errors.length, 'error messages equal Unity')
+  await host(() => drive(bytes, script.width, script.height), fake, script.width, script.height)
   const refused = await drive(bytes, script.width, script.height)
   refused.frame(0)
   assert.throws(() => refused.wasm.op(9, 6), WebAssembly.RuntimeError, 'Texture2D takes a format that SystemInfo refuses')
@@ -237,6 +246,87 @@ function hostEvents() {
     ['key', 'move', 'wheel'].includes(kind) || kind === 'button' && a <= 3), ['key', 'F9', 0]].filter(([kind, a]) => a !== 'F9')
 }
 
+// What each event wrote. A loaded PC can take the parts of one event, such as the two notches of an xdotool wheel click,
+// in one frame or in two. So each event is one group: the transitions in the order of each key, the sum of the scroll,
+// the typed characters and the last position. The groups keep the order of the events.
+function byEvent(lines, steps) {
+  return [...steps.slice(1), lines.length].map((end, i) => {
+    const group = {keys: [], scroll: [0, 0], chars: [], at: ''}
+    for (const [, kind, x, y, char, key] of lines.slice(steps[i], end).join(' ').matchAll(/(scroll|at) (-?\d+) (-?\d+)|char (\d+)|([+-]\d+)/g)) {
+      if (kind === 'at') group.at = x + ' ' + y
+      else if (kind) group.scroll = [group.scroll[0] + +x, group.scroll[1] + +y]
+      else if (char) group.chars.push(+char)
+      else group.keys.push(key)
+    }
+    group.keys.sort((a, b) => Math.abs(a) - Math.abs(b))
+    return group
+  })
+}
+// An event that two frames take is the same event. Two events in the other order are not.
+assert.deepEqual(byEvent(['IN +97 scroll 0 -1', 'IN -97 scroll 0 -1 char 97'], [0]), byEvent(['IN +97 -97 scroll 0 -2 char 97'], [0]))
+assert.notDeepEqual(byEvent(['IN +97', 'IN -97'], [0, 1]), byEvent(['IN -97', 'IN +97'], [0, 1]))
+
+// The host calls in a real window of the Linux host, on a virtual display without a window manager, as Unity was
+// recorded. The gamepad is a virtual one on /dev/uinput.
+function linuxHost(dir) {
+  const unity = JSON.parse(readFileSync('test/golden/input/host.json'))
+  const tap = key => [['key', key, 1], ['key', key, 0]]
+  const pads = JSON.parse(readFileSync('test/input/player/pad.json'))
+  const padStates = ['rest', 'x 0.5', 'x 0', 'y up', 'y 0', 'a']
+  let uinput = true
+  try { closeSync(openSync('/dev/uinput', 'w')) } catch { uinput = false }
+  const events = [['move', 100, 100], ...tap('F11'), ['rel', 30, 10], ...tap('F11'), ...tap('Home'), ['until', 'WINDOW', 1]]
+  const names = Object.keys(unity.screens)
+  for (const [i, name] of names.slice(1).entries()) {
+    events.push(...tap('F' + (i + 2)), ...tap('Home'), ['until', 'WINDOW', i + 2])
+    if (name.startsWith('MoveMainWindowTo')) events.push(['geometry'])
+  }
+  if (uinput) {
+    events.push(['pad'])
+    for (const [i, name] of padStates.entries())
+      events.push(['pad', pads.find(step => step[0] === name).slice(1).join(' ')], ...tap('End'), ['until', 'PAD', i + 1], ['pad', name === 'a' ? '1 304 0' : ''])
+    events.push(['pad', 'quit'], ...tap('End'), ['until', 'PAD', padStates.length + 1])
+  }
+  const list = join(work, 'host.json')
+  writeFileSync(list, JSON.stringify(events))
+  const out = execFileSync('tools/gpu-lock', ['-s', 'node', 'test/input/native.mjs', dir, list], {maxBuffer: 1 << 24, stdio: ['ignore', 'pipe', 'inherit'], timeout: 600000})
+  const lines = JSON.parse(out.toString().trim().split('\n').at(-1)).host
+  const of = kind => lines.filter(line => line.startsWith(kind + ' ')).map(line => line.slice(kind.length + 1))
+  // A locked mouse moves the axes while the pointer stands still: a quarter of the pixels, times 0.1, as Unity.
+  const look = of('LOOK').map(line => line.split(' ').map(Number)).reduce(([x, y], [a, b]) => [x + a, y + b], [0, 0])
+  // Open, see the PRD: the Linux host of ThreeBlood 1.1.0 sends each raw movement of a grabbed X11 pointer twice.
+  const copies = Math.round(look[0] / 0.75)
+  assert.ok(copies === 1 || copies === 2, 'mouse look: ' + of('LOOK'))
+  assert.deepEqual(look.map(v => Math.round(v / copies * 1e4) / 1e4), [0.75, -0.25], 'mouse look: ' + of('LOOK'))
+  console.log(copies === 1 ? 'Linux mouse look equals Unity' : 'OPEN Linux mouse look is double: ThreeBlood sends each movement twice')
+  const windows = of('WINDOW').map(JSON.parse)
+  assert.equal(windows.length, names.length, 'window states')
+  for (const [i, name] of names.entries()) {
+    const unityState = unity.screens[name], mine = windows[i]
+    // Unity keeps the asked size in a full screen and scales it up. The engine draws at the size of the window.
+    // The window at the start has the size that each player was started with. Without a window manager the window of the
+    // host keeps its size in a full screen; test/screen.mjs of ThreeBlood checks that size under one.
+    const size = name === 'start' || unityState.fullScreen ? mine.size : unityState.size
+    assert.deepEqual([mine.size, mine.fullScreen, mine.fullScreenMode], [size, unityState.fullScreen, unityState.fullScreenMode], name)
+    assert.deepEqual(mine.currentResolution.slice(0, 2), unityState.currentResolution.slice(0, 2), name + ': monitor')
+    assert.deepEqual(mine.system, unityState.system, name + ': system size')
+  }
+  // X has the window where the call put it. Without a window manager the host does not always report a move, so
+  // Screen.mainWindowPosition is compared in test/input/host.mjs.
+  assert.deepEqual(of('GEOMETRY'), [unity.screens['MoveMainWindowTo 30 40'].mainWindowPosition.join(' ')], 'MoveMainWindowTo')
+  console.log('Linux window calls equal Unity in', names.length, 'states')
+  if (!uinput) return console.log('SKIP the Linux gamepad: no write access to /dev/uinput')
+  const rows = of('PAD').map(JSON.parse)
+  for (const [i, name] of padStates.entries()) {
+    const unityRow = unity.pad.find(row => row.step === name), mine = rows[i]
+    for (const axis of ['Horizontal', 'Vertical'])
+      assert.ok(Math.abs(mine[axis][0] - unityRow[axis][0]) < 1e-4, `${name} ${axis} ${mine[axis]} ${unityRow[axis]}`)
+    assert.deepEqual([mine.names, mine.buttons, mine.keys], [unityRow.names, unityRow.buttons, unityRow.keys], name)
+  }
+  assert.deepEqual(rows.at(-1).names, unity.pad.at(-1).names, 'removed')
+  console.log('Linux gamepad equals Unity in', padStates.length, 'states')
+}
+
 async function browser(site) {
   const {chromium} = await import('playwright')
   const server = createServer((request, response) => {
@@ -256,6 +346,9 @@ async function browser(site) {
     await page.waitForFunction(() => window.ready)
     const frames = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
     const name = {1: 'left', 2: 'middle', 3: 'right'}
+    // The number of log lines before the first event and after each one.
+    const lines = async () => (await page.evaluate(() => window.log())).split('\n').filter(Boolean)
+    const steps = [(await lines()).length]
     for (const [kind, a, b] of hostEvents()) {
       if (kind === 'move') await page.mouse.move(a, b)
       else if (kind === 'key') await page.keyboard[b ? 'down' : 'up'](code(a))
@@ -264,8 +357,36 @@ async function browser(site) {
       // real wheel gives one there, because winit drops the button events that X makes from it.
       else await page.mouse.wheel(...WHEEL[a].map(v => 2 * v))
       await frames()
+      steps.push((await lines()).length)
     }
-    return await page.evaluate(() => window.log())
+    const log = await lines()
+    // Tab stays with the game: the key is still held when the next key arrives.
+    await page.reload()
+    await page.waitForFunction(() => window.ready)
+    await page.keyboard.down('Tab')
+    await frames()
+    await page.keyboard.down('a')
+    await frames()
+    const held = await page.evaluate(() => window.log())
+    assert.ok(/\+9(?!\d)/.test(held) && /\+97(?!\d)/.test(held) && !/-9(?!\d)/.test(held), 'Tab left the page: ' + held)
+    await page.keyboard.up('a')
+    await page.keyboard.up('Tab')
+    console.log('Tab stays with the game in the browser')
+    // Mouse look on a new page: after a key the browser locks the pointer, and the axes move with it.
+    await page.reload()
+    await page.waitForFunction(() => window.ready)
+    await page.mouse.move(640, 360)
+    await frames()
+    await page.keyboard.press('F11')
+    await page.waitForFunction(() => document.pointerLockElement)
+    await frames()
+    await page.mouse.move(670, 370)
+    await frames()
+    const look = (await page.evaluate(() => window.marks())).split('\n').filter(line => line.startsWith('LOOK '))
+      .map(line => line.split(' ').slice(1).map(Number)).reduce(([x, y], [a, b]) => [x + a, y + b], [0, 0])
+    assert.deepEqual(look.map(v => Math.round(v * 1e4) / 1e4), [0.75, -0.25], 'browser mouse look: ' + look)
+    console.log('browser mouse look equals Unity')
+    return {log, steps}
   } finally {
     await chrome.close()
     server.close()
@@ -314,7 +435,7 @@ try {
   const main = join(linux, 'main.blood')
   writeFileSync(main, readFileSync(main, 'utf8')
     .replace('pub fn RuntimeInitializeOnLoadMethod() {\n', 'pub fn RuntimeInitializeOnLoadMethod() {\n    Debug.Log("VALUES ${valuesJson()}")\n')
-    .replace('fn Recorder.Update(mut this:Recorder) {\n', 'fn Recorder.Update(mut this:Recorder) {\n    if Input.GetKeyDown(KeyCode.F10) { Application.Quit(3) }\n')
+    .replace('fn Recorder.Update(mut this:Recorder) {\n', 'fn Recorder.Update(mut this:Recorder) {\n    Debug.Log("FRAME")\n    if Input.GetKeyDown(KeyCode.F10) { Application.Quit(3) }\n')
     .replace('Recorder.asked>1 }', 'true }'))
   const site = join(work, 'site')
   // The names of the golden go into the app.
@@ -330,7 +451,7 @@ try {
     forwards.push('\n@export("op") pub fn test_op(kind: i32, value: f32) { provide { std.Unsafe } { game.op(kind, value) } }\n')
     writeFileSync(entry.replace('package', 'entry'), readFileSync(entry.replace('package', 'entry'), 'utf8') + forwards.join(''))
     execFileSync('tools/lower/build', [site, 'game', 'web.root', '--release', '--emit', 'cdylib', '--target', 'wasm32-unknown-unknown', '-o', 'app.wasm'], {stdio: 'inherit'})
-    for (const file of ['test/input/page.html', 'test/input/drive.js', '.tools/threeblood/host/web/input.js']) cpSync(file, join(site, file.split('/').at(-1)))
+    for (const file of ['test/input/page.html', 'test/input/drive.js', '.tools/threeblood/host/web/input.js', '.tools/threeblood/host/web/gpu/screen.js', 'tools/web/keys.js']) cpSync(file, join(site, file.split('/').at(-1)))
   }
   if (want('node')) await node(readFileSync(join(site, 'app.wasm')))
   if (want('browser') || want('linux')) {
@@ -341,13 +462,13 @@ try {
     const native = JSON.parse(out.toString().trim().split('\n').at(-1))
     assert.equal(native.code, 3, 'Application.Quit ends the Linux app with its exit code')
     compareValues(JSON.parse(native.values))
+    if (want('linux')) linuxHost(dir)
     if (want('browser')) {
       const web = await browser(site)
-      assert.ok(web.split('\n').length > 60, 'a short browser log: ' + web)
-      // The pointer of the virtual display is in the window before the first event. A page learns it with that event.
-      const from = text => text.slice(text.indexOf('IN at 100 619'))
-      assert.equal(from(native.log), from(web), 'AC-3')
-      console.log('AC-3 browser and Linux wrote the same', web.trim().split('\n').length, 'lines')
+      assert.ok(web.log.length > 60, 'a short browser log: ' + web.log)
+      // The lines before the first event differ: a page learns where the pointer is with that event.
+      assert.deepEqual(byEvent(native.log, native.steps), byEvent(web.log, web.steps), 'AC-3')
+      console.log('AC-3 browser and Linux wrote the same for each of', web.steps.length - 1, 'events')
     }
   }
   console.log('PASS')

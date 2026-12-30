@@ -1,6 +1,6 @@
 namespace UnityEngine
-// Screen, Cursor and Display. The screen is the canvas of the player: the hosts report its size and nothing about the
-// monitor, and they have no call that changes a window or a cursor.
+// Screen, Cursor and Display. The screen is the canvas of the player. Record 29 has the window and the monitor, and the
+// window calls of ThreeBlood change them. A browser changes less: see the PRD.
 
 pub struct Screen {}
 pub fn Screen.width() -> i32 { renderState().edit { r => r.width.to_i32() } }
@@ -13,9 +13,79 @@ pub fn Screen.msaaSamples() -> i32 { renderState().edit { s => s.screenSamples }
 pub fn Screen.SetMSAASamples(numSamples:i32) { renderState().edit { s => s.screenSamples=numSamples } }
 // WebGPU resolves multisampled targets at four samples.
 pub fn Screen.currentBackbufferMSAASamples() -> i32 { if Screen.msaaSamples()>1 { 4 } else { 1 } }
-// The hosts cannot make the window full screen, so these have no setter yet.
-pub fn Screen.fullScreen() -> bool { false }
-pub fn Screen.fullScreenMode() -> i32 { FullScreenMode.Windowed }
+pub fn Screen.fullScreen() -> bool { Screen.fullScreenMode()!=FullScreenMode.Windowed }
+pub fn Screen.setFullScreen(value:bool) { Screen.setFullScreenMode(if value { FullScreenMode.FullScreenWindow } else { FullScreenMode.Windowed }) }
+pub fn Screen.fullScreenMode() -> i32 { inputState().edit { s => s.app.fullMode } }
+pub fn Screen.setFullScreenMode(value:i32) {
+    inputState().edit { s => s.app.fullMode=value }
+    three.gpu.fullScreen(value!=FullScreenMode.Windowed)
+}
+// The hosts keep the rate of the display, so the preferred rate has no effect.
+pub fn Screen.SetResolution(width:i32,height:i32,fullscreenMode:i32,preferredRefreshRate:RefreshRate) {
+    screenSize(width,height,fullscreenMode)
+}
+pub fn Screen.SetResolution__Int32_Int32_FullScreenMode(width:i32,height:i32,fullscreenMode:i32) { screenSize(width,height,fullscreenMode) }
+pub fn Screen.SetResolution__Int32_Int32_Boolean(width:i32,height:i32,fullscreen:bool) {
+    screenSize(width,height,if fullscreen { FullScreenMode.FullScreenWindow } else { FullScreenMode.Windowed })
+}
+// A full screen window has the size of the monitor.
+fn screenSize(width:i32,height:i32,mode:i32) {
+    Screen.setFullScreenMode(mode)
+    if mode==FullScreenMode.Windowed { three.gpu.windowSize(std.num.max(width,1).to_u32(),std.num.max(height,1).to_u32()) }
+}
+
+// The window and the monitor, from record 29. Before the first record, the canvas stands for the monitor.
+struct Monitor { reported:bool=false,x:i32=0,y:i32=0,full:bool=false,width:i32=0,height:i32=0,refresh:u32=0u32,modes:Vec<Resolution> = [] }
+fn screenRecord(mut s:InputState,record:three.gpu.Record) {
+    let full=record.word(4)!=0u32
+    // A user can leave the full screen with a key of the browser or of the desktop.
+    if s.monitor.full && !full { s.app.fullMode=FullScreenMode.Windowed }
+    s.monitor.reported=true
+    s.monitor.x=record.word(0).to_i32()
+    s.monitor.y=record.word(1).to_i32()
+    s.monitor.full=full
+    s.monitor.width=record.word(6).to_i32()
+    s.monitor.height=record.word(7).to_i32()
+    s.monitor.refresh=record.word(8)
+    s.monitor.modes=Vec.new()
+    for i:u64 in 0..record.word(9).to_u64() {
+        s.monitor.modes.push(Resolution { width:record.word(10+i*3).to_i32(),height:record.word(11+i*3).to_i32(),
+            refreshRateRatio:screenRate(record.word(12+i*3)) })
+    }
+}
+// The hosts give millihertz. 0 is unknown. A whole rate is written as Unity writes it, over 1.
+fn screenRate(millihertz:u32) -> RefreshRate {
+    if millihertz%1000u32==0u32 { RefreshRate { numerator:millihertz/1000u32,denominator:1u32 } }
+    else { RefreshRate { numerator:millihertz,denominator:1000u32 } }
+}
+pub fn Screen.currentResolution() -> Resolution {
+    let width=Screen.width()
+    let height=Screen.height()
+    inputState().edit { s =>
+        if !s.monitor.reported { return Resolution { width,height,refreshRateRatio:screenRate(0u32) } }
+        Resolution { width:s.monitor.width,height:s.monitor.height,refreshRateRatio:screenRate(s.monitor.refresh) }
+    }
+}
+pub fn Screen.resolutions() -> Vec<Resolution> {
+    let found=inputState().edit { s => s.monitor.modes.clone() }
+    if found.len()>0 { found } else { [Screen.currentResolution()] }
+}
+pub fn Screen.mainWindowPosition() -> Vector2Int { inputState().edit { s => Vector2Int.new(s.monitor.x,s.monitor.y) } }
+// The one monitor of the window. The hosts give no name, density or work area of it.
+pub fn Screen.mainWindowDisplayInfo() -> DisplayInfo {
+    let now=Screen.currentResolution()
+    DisplayInfo { width:now.width,height:now.height,refreshRate:now.refreshRateRatio,workArea:RectInt { x:0,y:0,width:now.width,height:now.height },
+        resolutions:Screen.resolutions() }
+}
+pub fn DisplayInfo.GetLayout(mut displayLayout:Vec<DisplayInfo>) { displayLayout.clear(); displayLayout.push(Screen.mainWindowDisplayInfo()) }
+pub fn Screen.GetDisplayLayout(mut displayLayout:Vec<DisplayInfo>) { DisplayInfo.GetLayout(mut displayLayout) }
+// The position is on the one monitor. The window has moved when the next record comes, so the operation is done.
+pub fn Screen.MoveMainWindowTo(mut display:DisplayInfo,position:Vector2Int) -> AsyncOperation {
+    three.gpu.windowPosition(position.x,position.y)
+    doneOperation()
+}
+pub fn Display.systemWidth(d:Display) -> i32 { Screen.currentResolution().width }
+pub fn Display.systemHeight(d:Display) -> i32 { Screen.currentResolution().height }
 // A desktop screen has no backlight control: Unity keeps 1 too.
 pub fn Screen.brightness() -> f32 { 1.0 }
 pub fn Screen.setBrightness(value:f32) {}
@@ -39,11 +109,33 @@ pub const SleepTimeout.NeverSleep:i32= -1
 pub const SleepTimeout.SystemSetting:i32= -2
 
 pub struct Cursor {}
-// The value reads back as in Unity. The hosts cannot lock or hide the pointer yet.
+// A browser gives a lock only after a click, and cannot confine the pointer.
 pub fn Cursor.lockState() -> i32 { inputState().edit { s => s.app.lock } }
-pub fn Cursor.setLockState(value:i32) { inputState().edit { s => s.app.lock=value } }
+pub fn Cursor.setLockState(value:i32) {
+    inputState().edit { s => s.app.lock=value }
+    three.gpu.pointerMode(if value==CursorLockMode.Locked { 2u32 } else if value==CursorLockMode.Confined { 1u32 } else { 0u32 })
+}
 pub fn Cursor.visible() -> bool { inputState().edit { s => s.app.visible } }
-pub fn Cursor.setVisible(value:bool) { inputState().edit { s => s.app.visible=value } }
+pub fn Cursor.setVisible(value:bool) {
+    inputState().edit { s => s.app.visible=value }
+    three.gpu.cursorVisible(value)
+}
+// The system draws the cursor in both modes. The hosts take rows from the top, a Unity texture has its bottom row first.
+pub fn Cursor.SetCursor(texture:Texture2D,hotspot:Vector2,cursorMode:i32) {
+    if texture.id==0 { three.gpu.cursorDefault(); return }
+    let width=(Texture { id:texture.id }).width().to_u64()
+    let height=(Texture { id:texture.id }).height().to_u64()
+    let pixels=texture.GetPixels32()
+    let bytes=Vec.with_capacity<u8>(width*height*4)
+    for row:u64 in 0..height {
+        for x:u64 in 0..width {
+            let c=pixels[(height-1-row)*width+x]
+            bytes.push(c.r); bytes.push(c.g); bytes.push(c.b); bytes.push(c.a)
+        }
+    }
+    three.gpu.cursorImage(width.to_u32(),height.to_u32(),bytes.slice(0,bytes.len()),std.num.max(hotspot.x.to_i32(),0).to_u32(),
+        std.num.max(hotspot.y.to_i32(),0).to_u32())
+}
 
 // One display: the canvas of the player.
 @derive(Copy) pub struct Display { index:u64=0 }
@@ -55,8 +147,9 @@ pub fn Display.displays() -> Vec<Display> { [Display {}] }
 // A field in Unity, so it takes a write too. The one display stays.
 pub fn Display.setDisplays(value:Vec<Display>) {}
 pub fn Display.active(d:Display) -> bool { true }
-pub fn Display.Activate(d:Display) {}
-pub fn Display.Activate__Int32_Int32_RefreshRate(d:Display,width:i32,height:i32,refreshRate:RefreshRate) {}
+// As the Linux player, the window of the one display goes to full screen. The size and rate have no effect there.
+pub fn Display.Activate(d:Display) { Screen.setFullScreenMode(FullScreenMode.FullScreenWindow) }
+pub fn Display.Activate__Int32_Int32_RefreshRate(d:Display,width:i32,height:i32,refreshRate:RefreshRate) { d.Activate() }
 pub fn Display.renderingWidth(d:Display) -> i32 { Screen.width() }
 pub fn Display.renderingHeight(d:Display) -> i32 { Screen.height() }
 pub fn Display.requiresBlitToBackbuffer(d:Display) -> bool { false }
