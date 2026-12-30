@@ -1,0 +1,10 @@
+{
+"lists":[3,5,true,2,7,4,11,0,2,8],
+"fall":["10 ball stay floor","10 floor stay ball","11 ball stay floor","11 floor stay ball","12 ball stay floor","12 floor stay ball","13 ball stay floor","13 floor stay ball","6 ball enter floor floor 1 1 ball","6 floor enter ball ball -1 -1 floor","7 ball stay floor","7 floor stay ball","8 ball stay floor","8 floor stay ball","9 ball stay floor","9 floor stay ball"],
+"zone":["1 car trigger zone","1 car inside zone","1 zone trigger hand","1 zone inside hand","2 car inside zone","2 zone inside hand","3 car inside zone","3 zone inside hand","4 car left zone","4 zone left hand"],
+"wall":["1 car enter wall wall 0 0 hand","1 wall enter car hand 0 0 wall","2 car stay wall","2 wall stay hand","3 car stay wall","3 wall stay hand","4 car exit wall","4 wall exit hand"],
+"walk":["10 hero hit post -1 1","11 hero hit post -1 1","2 gate trigger hero","2 gate inside hero","2 hero trigger gate","2 hero inside gate","3 gate inside hero","3 hero inside gate","4 gate inside hero","4 hero inside gate","5 gate inside hero","5 hero inside gate","6 gate left hero","6 hero left gate","7 hero hit post -1 1","8 hero hit post -1 1","9 hero hit post -1 1"],
+"primitives":["0100 1.00 1.00 1.00 4.60","0010 1.00 2.00 1.00 4.10","0010 1.00 2.00 1.00 4.10","1000 1.00 1.00 1.00 4.50","0001 10.00 0.00 10.00 5.00","0001 1.00 1.00 0.00 5.00","particle material"],
+"starts":["early 0S 0U 0L 1U 1L 2U 2L 3U 3L 4U","early 2S 2L 3U 3L 4U","last 0S 0U 0L 1U 1L 2U 2L 3U 3L 4U","last 2S 2L 3U 3L 4U","later 0S 0U 0L 1U 1L 2U 2L 3U 3L 4U","later 2S 2L 3U 3L 4U","fixed SU"],
+"floor":["0.6 on the floor","0.6 on the floor"]
+}

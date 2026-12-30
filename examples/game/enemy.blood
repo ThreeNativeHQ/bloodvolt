@@ -1,0 +1,46 @@
+namespace game
+
+pub struct Enemy {
+    component: Component,
+    agent: NavMeshAgent = null,
+    animator: Animator = null,
+    stunned: f32 = 0.0,
+    stopped: bool = false
+}
+
+fn Enemy.Start(mut this: Enemy) {
+    this.agent = GetComponent<NavMeshAgent>()
+    this.animator = GetComponentInChildren<Animator>()
+    this.animator.Play("Run")
+}
+
+fn Enemy.Update(mut this: Enemy) {
+    if this.stopped { return }
+    if this.stunned > 0.0 {
+        this.stunned -= Time.deltaTime
+        if this.stunned <= 0.0 {
+            this.agent.isStopped = false
+            this.animator.CrossFade("Run", 0.2)
+        }
+        return
+    }
+    let prey = GameManager.instance.player.transform.position
+    this.agent.SetDestination(prey)
+    if Vector3.Distance(transform.position, prey) < 1.1 {
+        this.animator.Play("Attack")
+        GameManager.instance.Lose()
+    }
+}
+
+// A ball hit this warden: it stands for a moment.
+fn Enemy.Stun(mut this: Enemy) {
+    if this.stopped { return }
+    this.stunned = 3.0
+    this.agent.isStopped = true
+    this.animator.CrossFade("Idle", 0.2)
+}
+
+fn Enemy.Stop(mut this: Enemy) {
+    this.stopped = true
+    this.agent.isStopped = true
+}

@@ -37,15 +37,25 @@ pub fn Collision.contacts(c:Collision) -> Vec<ContactPoint> {
     for i:i32 in 0..c.contactCount { out.push(c.GetContact(i)) }
     out
 }
-pub fn Collision.gameObject(c:Collision) -> GameObject { Component {id:c.collider.id}.gameObject() }
-pub fn Collision.thisGameObject(c:Collision) -> GameObject { Component {id:c.thisCollider.id}.gameObject() }
+// As Unity gives it: the object of the Rigidbody, or else of the collider.
+pub fn Collision.gameObject(c:Collision) -> GameObject { let body=c.rigidbody(); if body.id!=0 { Component {id:body.id}.gameObject() } else { Component {id:c.collider.id}.gameObject() } }
+pub fn Collision.thisGameObject(c:Collision) -> GameObject { let body=c.thisRigidbody(); if body.id!=0 { Component {id:body.id}.gameObject() } else { Component {id:c.thisCollider.id}.gameObject() } }
 pub fn Collision.transform(c:Collision) -> Transform { c.gameObject().transform() }
 pub fn Collision.thisTransform(c:Collision) -> Transform { c.thisGameObject().transform() }
 pub fn Collision.rigidbody(c:Collision) -> Rigidbody { c.collider.attachedRigidbody() }
 pub fn Collision.thisRigidbody(c:Collision) -> Rigidbody { c.thisCollider.attachedRigidbody() }
 pub fn Collision.body(c:Collision) -> Component { Component {id:c.rigidbody().id} }
 pub fn Collision.thisBody(c:Collision) -> Component { Component {id:c.thisRigidbody().id} }
-pub fn Collider.attachedRigidbody(c:Collider) -> Rigidbody { Rigidbody {id:Component {id:c.id}.GetComponent(85).id} }
+// The nearest Rigidbody of the collider's object or a parent.
+pub fn Collider.attachedRigidbody(c:Collider) -> Rigidbody {
+    let t=Component {id:c.id}.transform()
+    let body=t.gameObject().GetComponent(85)
+    while body.id==0 && t.parent().id!=0 {
+        t=t.parent()
+        body=t.gameObject().GetComponent(85)
+    }
+    Rigidbody {id:body.id}
+}
 pub fn RaycastHit.rigidbody(hit:RaycastHit) -> Rigidbody { hit.collider.attachedRigidbody() }
 pub fn RaycastHit.transform(hit:RaycastHit) -> Transform { Component {id:hit.collider.id}.transform() }
 pub fn RaycastHit.colliderEntityId(hit:RaycastHit) -> u64 { hit.collider.id }
@@ -62,7 +72,7 @@ fn physicsNotify(mut w:PhysicsWorld,pair:PhysicsPair,kind:i32,patch:PhysicsPatch
     let b=w.bodies[if flip { i } else { j }]
     let left=Collider {id:w.fixtures[if flip {pair.j} else {pair.i}].id}
     let right=Collider {id:w.fixtures[if flip {pair.i} else {pair.j}].id}
-    let c=Collision {thisCollider:left,collider:right,relativeVelocity:physicsSub(a.incoming,b.incoming),linearVelocity:b.incoming,angularVelocity:b.incomingSpin,thisLinearVelocity:a.incoming,thisAngularVelocity:a.incomingSpin,contactCount:patch.count.to_i32()}
+    let c=Collision {thisCollider:left,collider:right,relativeVelocity:physicsSub(b.incoming,a.incoming),linearVelocity:b.incoming,angularVelocity:b.incomingSpin,thisLinearVelocity:a.incoming,thisAngularVelocity:a.incomingSpin,contactCount:patch.count.to_i32()}
     let n=if flip {physicsNeg(patch.n)} else {patch.n}
     for k:u64 in 0..patch.count {
         let p=patch.points[k]
@@ -145,3 +155,43 @@ fn physicsEmit(mut w:PhysicsWorld,index:u64,mut collision:Collision) {
     n:Vector3=Vector3 {}
 }
 @derive(Copy) struct PhysicsPair { i:u64,j:u64 }
+
+// Unity sends a message to the object of the Rigidbody of a collider, or to the collider's object without one.
+fn physicsReceiver(collider:u64) -> u64 {
+    if !alive(collider) { return 0 }
+    let body=(Collider {id:collider}).attachedRigidbody()
+    Component { id:if body.id!=0 { body.id } else { collider } }.gameObject().id
+}
+// The same contact as the other collider sees it.
+fn physicsOther(c:Collision) -> Collision {
+    let m=c
+    m.thisCollider=c.collider
+    m.collider=c.thisCollider
+    m.relativeVelocity=physicsNeg(c.relativeVelocity)
+    m.linearVelocity=c.thisLinearVelocity
+    m.angularVelocity=c.thisAngularVelocity
+    m.thisLinearVelocity=c.linearVelocity
+    m.thisAngularVelocity=c.angularVelocity
+    for k:u64 in 0..c.contactCount.to_u64() {
+        let p=c.points[k]
+        m.points[k]=ContactPoint { point:p.point,normal:physicsNeg(p.normal),impulse:p.impulse,separation:p.separation,thisCollider:p.otherCollider,otherCollider:p.thisCollider }
+    }
+    m
+}
+// The messages of one step, to both sides of each contact (kinds 1 to 6 of PhysicsEvent).
+fn physicsSendMessages() {
+    // Without a script that hears one, the contacts of the step are not read.
+    if !scriptHears(126) { return }
+    let i=0u64
+    while i<physicsEventCount() {
+        let event=physicsEvent(i)
+        i+=1
+        if event.kind<1 || !scriptHears(1u64<<event.kind.to_u32()) { continue }
+        let c=event.collision
+        let first=physicsReceiver(c.thisCollider.id)
+        let second=physicsReceiver(c.collider.id)
+        if first==0 || second==0 { continue }
+        scriptMessage(first,event.kind,c,ControllerColliderHit {})
+        scriptMessage(second,event.kind,physicsOther(c),ControllerColliderHit {})
+    }
+}

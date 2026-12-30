@@ -41,7 +41,7 @@ fn installLoop(r#loop:LowLevel.PlayerLoopSystem) {
 fn runStage(code:u64) {
     if code==1 { completeOperations(); starts() }
     if code==2 { while fixedStep() { phase(0); animationFrame(true); physicsTick(.FixedUpdate); runRoutines(1) } }
-    if code==3 { AI.navFrame(); phase(1); physicsTick(.Update); invokes(); runRoutines(0); starts() }
+    if code==3 { starts(); AI.navFrame(); phase(1); physicsTick(.Update); invokes(); runRoutines(0); starts() }
     if code==4 { finishScripts(); animationFrame(false); phase(2); trailFrame(); audioFrame() }
 }
 pub fn scriptFrame(dt:f32) {

@@ -1,0 +1,26 @@
+namespace game
+
+pub struct Gem {
+    component: Component,
+    // The trophy of a win turns too, but nobody collects it.
+    prize: bool = false,
+    phase: f32 = 0.0
+}
+
+fn Gem.Start(mut this: Gem) {
+    if !this.prize { transform.eulerAngles = Vector3.new(45, 0, 45) }
+    this.phase = transform.position.x
+}
+
+fn Gem.Update(mut this: Gem) {
+    transform.Rotate(Vector3.up * 90.0 * Time.deltaTime, Space.World)
+    let at = transform.position
+    let height = if this.prize { at.y } else { 0.8 + Mathf.Sin(Time.time * 2.0 + this.phase) * 0.15 }
+    transform.position = Vector3.new(at.x, height, at.z)
+}
+
+fn Gem.OnTriggerEnter(this: Gem, other: Collider) {
+    if this.prize || other.GetComponent<PlayerController>() == null { return }
+    GameManager.instance.Collect(transform.position)
+    Destroy(gameObject)
+}

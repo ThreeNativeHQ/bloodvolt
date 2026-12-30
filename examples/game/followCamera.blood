@@ -1,0 +1,12 @@
+namespace game
+
+pub struct FollowCamera {
+    component: Component,
+    offset: Vector3 = Vector3 { x: 0.0, y: 8.0, z: -7.0 }
+}
+
+fn FollowCamera.LateUpdate(this: FollowCamera) {
+    let target = GameManager.instance.player.transform.position
+    transform.position = Vector3.Lerp(transform.position, target + this.offset, 6.0 * Time.deltaTime)
+    transform.LookAt(target + Vector3.up)
+}

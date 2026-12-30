@@ -42,6 +42,25 @@ Each row names a check in [the game](../test/language/game/main.blood), the [tut
 | `GetComponent<Health>().TakeDamage(10)` | Same typed script lookup and call | hp |
 | `character.Move(motion * dt)` | `this.character.Move(motion * dt)` | jump |
 
+## The sample game
+
+[examples/game](../examples/game/main.blood) has a C# twin in [examples/game/unity](../examples/game/unity/Game.cs). `node test/game.mjs twin` compares the two: the same files, classes, fields and methods, and in each method the same names, numbers and texts. These are the only differences it allows, with the ones of the table above.
+
+| C# | Blood | Where |
+|---|---|---|
+| `[RuntimeInitializeOnLoadMethod]` on a method of a static class | `pub fn RuntimeInitializeOnLoadMethod()`. Each app also has an empty `pub fn root() {}`. | main |
+| `using UnityEngine.AI;` | Omit it. AI names are bare too. | enemy |
+| `for (int i = 0; i < 5; i++)` | `for i: i32 in 0..5` | gameManager |
+| `new[] { a, b }` | `[a, b]`. A list of float literals gives the type of its first: `[45.0f32, -45.0f32]`. | gameManager |
+| `int rate = 44100;` | `let rate: i32 = 44100`. A bare integer is not an `i32`. | effects |
+| `new float[n]`, then `data[i] = x` | `let data: Vec<f32> = Vec.new()`, then `data.push(x)` in the same order | effects |
+| `new List<NavMeshBuildSource>()` | `let sources: Vec<NavMeshBuildSource> = Vec.new()` | gameManager |
+| `walking ? "Run" : "Idle"` | `if walking { "Run" } else { "Idle" }` | playerController |
+| `$"gem {score}"` | `"gem ${this.score}"` | gameManager |
+| A field default `new Vector3(0f, 8f, -7f)` | `Vector3 { x: 0.0, y: 8.0, z: -7.0 }` | followCamera |
+| A local named `move` | `move` is a keyword. Use another name, or `r#move`. | playerController |
+| `return box;` | The last expression of the function is its value. | gameManager |
+
 ## Runtime contract
 
 A script declares its owner as `component: Component`. The build inserts registration at the start of the game's `RuntimeInitializeOnLoadMethod`. It rounds each stored field up to a multiple of eight bytes and uses PRD-003's `registerComponent(typeId, stride, dropRow, cloneRow)`. Transform uses 1. The other built-in component IDs start at 16 in sorted inventory order. Script IDs follow in source order across sorted files. IDs are internal to a build.

@@ -95,6 +95,10 @@ priv fn literalType(s: str) -> str {
     if s.starts_with("0x") { "int" } else { "f64" }
 }
 
+fn isInt(ty: str) -> bool {
+    for name in ["u64", "u32", "u16", "u8", "i64", "i32", "i16", "i8"] { if ty == name { return true } }
+    false
+}
 fn isNumber(ty: str) -> bool {
     for name in ["f64", "f32", "u64", "u32", "u16", "u8", "i64", "i32", "i16", "i8"] { if ty == name { return true } }
     false
@@ -359,7 +363,9 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             let path = w.path(t, id)
             let shared = w.staticOwner(t,id)
             if shared != "" {
-                return Out { pieces: [text("${shared}__get_$name()")], ty: w.table.field("${shared}Statics",name) ?? "" }
+                let held = w.table.field("${shared}Statics",name) ?? ""
+                // A static list is a view of its cell (scripts.blood), as a list field of a script is.
+                return Out { pieces: [text("${shared}__get_$name()")], ty: if element(held) != "" { "${shared}Statics__${name}List" } else { held } }
             }
             let owner = w.unity(w.path(t,base))
             if owner != "" {
@@ -404,7 +410,8 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             let b = w.emit(t, base, "", false)
             let opened = w.open(move b, "")
             let i = w.emit(t, index, "", false)
-            let i2 = w.fit(move i, "")
+            // C# indexes a list with an int.
+            let i2 = if i.ty == "i32" { w.number(move i, "u64") } else { w.fit(move i, "") }
             // The parser moved an index with a call to a variable. Its own place is empty.
             let moved = lo(t, index) == hi(t, index)
             let method = w.table.method(opened.ty, "at")
@@ -441,6 +448,12 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             }
             if (l.ty == "f64" || l.ty == "f32") && r.ty == "int" { r = w.emit(t, rhs, l.ty, false) }
             else if (r.ty == "f64" || r.ty == "f32") && l.ty == "int" { l = w.emit(t, lhs, r.ty, false) }
+            // `6.0 * Time.deltaTime` is a float: a plain literal takes the type of the other side.
+            if l.ty == "f64" && r.ty == "f32" && l.plain && t.exprs[lhs.index()].kind is .Lit { l.ty = "f32" }
+            if r.ty == "f64" && l.ty == "f32" && r.plain && t.exprs[rhs.index()].kind is .Lit { r.ty = "f32" }
+            // As in C#, an int variable becomes a float beside a float.
+            if !logic && (l.ty == "f32" || l.ty == "f64") && isInt(r.ty) { r = w.number(move r, l.ty.clone()) }
+            else if !logic && (r.ty == "f32" || r.ty == "f64") && isInt(l.ty) { l = w.number(move l, r.ty.clone()) }
             // JavaScript adds, multiplies and divides integers as floats: in a float slot both sides become floats.
             if number != "" && !compares && !logic && (op is .Add || op is .Sub || op is .Mul || op is .Div || op is .Rem) {
                 if isNumber(l.ty) && l.ty != number { l = w.number(move l, number.clone()) }
@@ -524,6 +537,10 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
                 let ty = w.emit(t,args[0].value,"",false).ty
                 let result = w.unityCall(t,Out { pieces: Vec.new(), ty: "UnityEngine.Object" },path,args,from)
                 return handle(move result,ty)
+            }
+            // A script inherits these from Object, as in C#.
+            if (path == "Destroy" || path == "DestroyImmediate" || path == "DontDestroyOnLoad") && w.script() is .Some(_) && w.fun(path) is .None {
+                return w.unityCall(t,Out { pieces: Vec.new(), ty: "UnityEngine.Object" },path,args,from)
             }
             if w.fun(path) is .None {
                 if w.table.funs.get_cloned("UnityEngine.$path") is .Some(f) {

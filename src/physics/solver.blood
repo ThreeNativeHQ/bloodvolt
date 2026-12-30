@@ -44,6 +44,7 @@ pub fn Physics.Simulate(step:f32) {
             physicsFinish(mut w,step)
         }
     }
+    physicsSendMessages()
 }
 
 // Layout shared with tools/box3d/bridge.c.
@@ -119,7 +120,9 @@ fn physicsPackRows(mut w:PhysicsWorld,step:f32) {
         let m=w.materials[f.sharedMaterial.id]
         let s=if f.body==0 {f.shape} else {f.pose(Vector3.zero(),Quaternion.identity(),f.scale)}
         let exclude=w.ignoredLayers[f.layer.to_u64()] | f.excludeLayers.value | w.bodies[f.body].excludeLayers.value
-        w.shapes.push(PhysicsShapeRow {mesh,center:s.c,half:s.h,arm:if f.kind==70 {f.scale} else {s.arm},q:s.q,radius:s.r,friction:m.dynamicFriction,staticFriction:m.staticFriction,bounce:m.bounciness,body:f.body.to_i32(),kind:if !f.active {0i32} else if f.heightField!=0 {71i32} else if f.kind==70 && f.convex { -70i32 } else {f.kind.to_i32()},sensor:physicsFlag(f.isTrigger),layer:f.layer,exclude,mix:physicsMode(m.frictionCombine)+4*physicsMode(m.bounceCombine)})
+        // As in Unity, contacts see a CharacterController where it was before its last moves.
+        let center=if f.kind==42 {physicsSub(s.c,f.travel)} else {s.c}
+        w.shapes.push(PhysicsShapeRow {mesh,center,half:s.h,arm:if f.kind==70 {f.scale} else {s.arm},q:s.q,radius:s.r,friction:m.dynamicFriction,staticFriction:m.staticFriction,bounce:m.bounciness,body:f.body.to_i32(),kind:if !f.active {0i32} else if f.heightField!=0 {71i32} else if f.kind==70 && f.convex { -70i32 } else {f.kind.to_i32()},sensor:physicsFlag(f.isTrigger),layer:f.layer,exclude,mix:physicsMode(m.frictionCombine)+4*physicsMode(m.bounceCombine)})
     }
     for pair in w.ignored {
         if alive(pair[0]) && alive(pair[1]) { w.filters.push([physicsIndex(pair[0]).to_i32(),physicsIndex(pair[1]).to_i32()]) }

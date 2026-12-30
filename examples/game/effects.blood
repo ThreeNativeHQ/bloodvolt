@@ -1,0 +1,64 @@
+namespace game
+
+pub struct EffectsStatics { instance: Effects = null }
+
+pub struct Effects {
+    component: Component,
+    paint: Material = null,
+    coin: AudioClip = null,
+    shot: AudioClip = null,
+    hit: AudioClip = null,
+    win: AudioClip = null,
+    lose: AudioClip = null,
+    source: AudioSource = null
+}
+
+fn Effects.Awake(mut this: Effects) {
+    Effects.instance = this
+    this.paint = Material.new(Shader.Find("Sprites/Default"))
+    this.source = gameObject.AddComponent<AudioSource>()
+    this.coin = this.Tone("coin", 880.0, 1320.0, 0.15)
+    this.shot = this.Tone("shot", 500.0, 200.0, 0.12)
+    this.hit = this.Tone("hit", 180.0, 90.0, 0.2)
+    this.win = this.Tone("win", 440.0, 1760.0, 0.8)
+    this.lose = this.Tone("lose", 440.0, 55.0, 0.9)
+}
+
+// A sine tone that slides from one pitch to another and fades out.
+fn Effects.Tone(this: Effects, name: str, from: f32, to: f32, seconds: f32) -> AudioClip {
+    let rate: i32 = 44100
+    let samples = Mathf.FloorToInt(rate * seconds)
+    let data: Vec<f32> = Vec.new()
+    let phase = 0.0f32
+    for i: i32 in 0..samples {
+        let t = i / (samples * 1.0f32)
+        phase += Mathf.Lerp(from, to, t) / rate * 2.0f32 * Mathf.PI
+        data.push(Mathf.Sin(phase) * (1.0f32 - t) * 0.4f32)
+    }
+    let clip = AudioClip.Create(name, samples, 1, rate, false)
+    clip.SetData(data, 0)
+    clip
+}
+
+fn Effects.Play(this: Effects, clip: AudioClip) {
+    this.source.PlayOneShot(clip)
+}
+
+fn Effects.Burst(this: Effects, at: Vector3, color: Color, count: i32) {
+    let burst = GameObject.new("Burst")
+    burst.transform.position = at
+    let particles = burst.AddComponent<ParticleSystem>()
+    particles.Stop()
+    let main = particles.main
+    main.startColor = color
+    main.startLifetime = 0.8
+    main.startSpeed = 5.0
+    main.startSize = 0.25
+    main.gravityModifier = 1.0
+    let emission = particles.emission
+    emission.enabled = false
+    burst.GetComponent<ParticleSystemRenderer>().material = this.paint
+    particles.Emit(count)
+    particles.Play()
+    Destroy(burst, 2.0)
+}

@@ -35,7 +35,7 @@ try {
   console.log('14 Unity values match')
   const tutorial = JSON.parse(readFileSync('test/golden/language/tutorial/values.json'))
   const docs = readFileSync('docs/language.md','utf8')
-  const rows = docs.split('\n').filter(row => row.startsWith('| ')).slice(1)
+  const rows = docs.split('\n## ', 1)[0].split('\n').filter(row => row.startsWith('| ')).slice(1)
   assert.equal(rows.length,35)
   for (const row of rows) {
     for (const proof of row.split('|').at(-2).trim().split(', ')) {

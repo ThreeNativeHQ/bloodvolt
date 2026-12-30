@@ -1,0 +1,56 @@
+namespace game
+
+pub struct PlayerController {
+    component: Component,
+    speed: f32 = 5.0,
+    pushPower: f32 = 3.0,
+    controller: CharacterController = null,
+    animator: Animator = null,
+    walking: bool = false
+}
+
+fn PlayerController.Start(mut this: PlayerController) {
+    this.controller = GetComponent<CharacterController>()
+    this.animator = GetComponentInChildren<Animator>()
+    this.animator.Play("Idle")
+}
+
+fn PlayerController.Update(mut this: PlayerController) {
+    if GameManager.instance.over {
+        this.Walk(false)
+        return
+    }
+    let motion = Vector3.new(Input.GetAxisRaw("Horizontal"), 0, Input.GetAxisRaw("Vertical"))
+    if motion.sqrMagnitude > 1.0 { motion.Normalize() }
+    this.controller.Move((motion * this.speed + Vector3.down * 5.0) * Time.deltaTime)
+    if motion != Vector3.zero {
+        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(motion), 12.0 * Time.deltaTime)
+    }
+    this.Walk(motion != Vector3.zero)
+    if Input.GetKeyDown(KeyCode.Space) { this.Throw() }
+}
+
+fn PlayerController.Walk(mut this: PlayerController, now: bool) {
+    if now == this.walking { return }
+    this.walking = now
+    this.animator.CrossFade(if now { "Run" } else { "Idle" }, 0.15)
+}
+
+fn PlayerController.Throw(this: PlayerController) {
+    let ball = GameObject.CreatePrimitive(PrimitiveType.Sphere)
+    ball.transform.position = transform.position + Vector3.up * 1.0 + transform.forward * 0.9
+    ball.transform.localScale = Vector3.one * 0.45
+    ball.GetComponent<Renderer>().material.color = Color.yellow
+    let body = ball.AddComponent<Rigidbody>()
+    body.linearVelocity = transform.forward * 14.0 + Vector3.up * 1.5
+    ball.AddComponent<Ball>()
+    Destroy(ball, 3.0)
+    Effects.instance.Play(Effects.instance.shot)
+}
+
+// The player pushes the crates that it walks into, as in the CharacterController example of Unity.
+fn PlayerController.OnControllerColliderHit(this: PlayerController, hit: ControllerColliderHit) {
+    let body = hit.rigidbody
+    if body == null || body.isKinematic || hit.moveDirection.y < -0.3 { return }
+    body.linearVelocity = Vector3.new(hit.moveDirection.x, 0, hit.moveDirection.z) * this.pushPower
+}

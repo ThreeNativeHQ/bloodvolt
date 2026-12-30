@@ -7,7 +7,13 @@ fn physicsSweepBody(w:PhysicsWorld,id:u64,shape:PhysicsShape,d:Vector3,max:f32,t
         if f.id==id || physicsIgnored(w,w.fixtures[physicsIndex(id)],f) || !f.active || (f.isTrigger && (trigger==.Ignore || (trigger==.UseGlobal && !w.queriesHitTriggers))) { continue }
         let candidate=RaycastHit {collider:Collider {id:f.id}}
         if physicsCast(shape,f.shape,d,limit,mut candidate) {
-            if candidate.distance==0.0f32 && Vector3.Dot(physicsGap(shape,f.shape).normal,d)>=0.0f32 { continue }
+            if candidate.distance==0.0f32 {
+                // A sweep that starts in contact reports the reverse of its direction. A controller on a floor needs
+                // the normal of the floor, and a motion along the floor is not blocked.
+                let gap=physicsGap(shape,f.shape).normal
+                if Vector3.Dot(gap,d)>= -0.0001f32 { continue }
+                candidate.normal=gap
+            }
             hit=candidate
             limit=hit.distance
         }
@@ -93,7 +99,10 @@ pub fn ControllerColliderHit.rigidbody(h:ControllerColliderHit) -> Rigidbody { h
 pub fn CharacterController.Move(c:CharacterController,motion:Vector3) -> i32 {
     let i=physicsIndex(c.id)
     let t=Component {id:c.id}.transform()
-    physicsWorld().edit { w =>
+    // The hits of this move, for OnControllerColliderHit after it.
+    let hits=[ControllerColliderHit {};4]
+    let count=0u64
+    let flags=physicsWorld().edit { w =>
         physicsSync(mut w)
         let f=w.fixtures[i]
         let s=f.shape
@@ -112,6 +121,8 @@ pub fn CharacterController.Move(c:CharacterController,motion:Vector3) -> i32 {
             flags|=if n.y>=slope {4i32} else if n.y<= -slope {2i32} else {1i32}
             left=Vector3.ProjectOnPlane(physicsMul(d,length-travel),n)
             w.lastHit=ControllerColliderHit {collider:hit.collider,controller:c,point:hit.point,normal:n,moveDirection:d,moveLength:length}
+            hits[count]=w.lastHit
+            count+=1
         }
         let delta=physicsSub(s.c,f.shape.c)
         t.setPosition(physicsAdd(t.position(),delta))
@@ -122,6 +133,11 @@ pub fn CharacterController.Move(c:CharacterController,motion:Vector3) -> i32 {
         w.fixtures[i].collisionFlags=flags
         flags
     }
+    if count>0 && scriptHears(128) {
+        let object=Component {id:c.id}.gameObject().id
+        for k:u64 in 0..count { scriptMessage(object,7,Collision {},hits[k]) }
+    }
+    flags
 }
 pub fn CharacterController.SimpleMove(c:CharacterController,speed:Vector3) -> bool {
     let v=Vector3.new(speed.x,Mathf.Min(c.velocity().y,0.0f32)+Physics.gravity().y/60.0f32,speed.z)

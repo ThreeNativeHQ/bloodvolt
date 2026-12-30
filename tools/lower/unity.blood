@@ -12,6 +12,8 @@ fn Table.unity(d: Table, name: str) -> str {
     if name == "" { return "" }
     if name.starts_with("UnityEngine.") && d.names.contains(name) { return name.clone() }
     if d.names.contains("UnityEngine.$name") { return "UnityEngine.$name" }
+    // As with `using UnityEngine.AI;`: the AI names are bare too.
+    if d.names.contains("UnityEngine.AI.$name") { return "UnityEngine.AI.$name" }
     if name.contains(".") {
         let nested = std.text.replace(name, ".", "_")
         if d.names.contains("UnityEngine.$nested") { return "UnityEngine.$nested" }

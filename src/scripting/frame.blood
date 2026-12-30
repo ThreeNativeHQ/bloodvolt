@@ -7,6 +7,7 @@ struct Group {
     phase:fn(u64,u64) -> ()
     notify:fn(Component,u64) -> ()
     dispatch:fn(Component,str) -> ()
+    physics:Option<fn(Component,i32,Collision,ControllerColliderHit) -> ()> = .None
     active:Vec<Component> = []
     pending:Vec<Component> = []
     dirty:bool=false
@@ -24,6 +25,8 @@ struct Scripts {
     visible:bool=false
     delayed:Vec<DelayedDestroy> = []
     groups:Vec<Group> = []
+    // Bit n: a script of the game has the physics message n.
+    heard:u64=0
     destroy:Vec<Component> = []
     clock:Clock=Clock {}
     logger:Option<fn(LogType,str) -> ()> = .None
@@ -39,6 +42,30 @@ fn scripts() -> std.web.Ref<Scripts> {
 }
 pub fn registerScript(kind:u64,flags:u64,phase:fn(u64,u64) -> (),notify:fn(Component,u64) -> (),dispatch:fn(Component,str) -> ()) {
     scripts().edit { s => s.groups.push(Group { kind,flags,phase,notify,dispatch }) }
+}
+// The physics messages of one script, from tools/lower: 1-3 collision enter, stay and exit, 4-6 the same for a
+// trigger, 7 OnControllerColliderHit. `heard` has bit n for message n.
+pub fn registerPhysics(kind:u64,heard:u64,call:fn(Component,i32,Collision,ControllerColliderHit) -> ()) {
+    scripts().edit { s =>
+        s.heard|=heard
+        for i:u64 in 0..s.groups.len() { if s.groups[i].kind==kind { s.groups[i].physics=.Some(call) } }
+    }
+}
+// Does any script have one of these messages?
+pub fn scriptHears(messages:u64) -> bool { stateRoot(4)!=0 && scripts().edit { s => s.heard&messages!=0 } }
+// Gives a physics message to the scripts of a GameObject. As in Unity, a disabled script gets it too.
+pub fn scriptMessage(object:u64,message:i32,collision:Collision,hit:ControllerColliderHit) {
+    let k=0u64
+    while true {
+        // One part at a time: a message can add or destroy components.
+        let part=world().edit { w => if valid(w,object) && k<w.slots[idx(object)].parts.len() { w.slots[idx(object)].parts[k] } else { 0u64 } }
+        if part==0 { break }
+        k+=1
+        let c=Component { id:part }
+        let i=groupOf(c)
+        let call=scripts().edit { s => if i<s.groups.len() { s.groups[i].physics } else { Option.None } }
+        if call is .Some(f) && std.web.load<u64>(flags(c))&3!=0 { f(c,message,collision,hit) }
+    }
 }
 fn groupOf(c:Component) -> u64 {
     let kind=std.web.load<u32>(checkedLink(c.id,translations())+ROLE).to_u64()
@@ -196,7 +223,18 @@ fn destroyDue() {
 // Valid until the next call that can change the active list.
 pub fn scriptActive(i:u64) -> u64 { scripts().edit { s => std.web.address<Component>(s.groups[i].active.view_of()) } }
 pub fn scriptAt(i:u64,j:u64) -> Component { scripts().edit { s => s.groups[i].active[j] } }
-pub fn scriptCount(i:u64) -> u64 { scripts().edit { s => s.groups[i].active.len() } }
+// The scripts that one pass of this group runs. One that was added in the same pass is at the end of the list and
+// waits for its Start.
+pub fn scriptCount(i:u64) -> u64 {
+    scripts().edit { s =>
+        let n=s.groups[i].active.len()
+        if s.groups[i].pending.len()>0 {
+            while n>0 && s.groups[i].active[n-1].id!=0 && alive(s.groups[i].active[n-1].id) && std.web.load<u64>(flagsOf(s,i,s.groups[i].active[n-1]))&3==1 { n-=1 }
+        }
+        n
+    }
+}
+fn flagsOf(s:Scripts,i:u64,c:Component) -> u64 { componentData(c)+s.groups[i].flags }
 fn phase(event:u64) {
     let count=scripts().edit { s => s.groups.len() }
     for i:u64 in 0..count {
@@ -204,7 +242,19 @@ fn phase(event:u64) {
         run(i,event)
     }
 }
+// A Start can add scripts of a class that this pass has left. As in Unity, those start before their first Update,
+// so the passes go on until none waits.
 fn starts() {
+    while true {
+        startPass()
+        if !(scripts().edit { s => pendingStarts(s) }) { return }
+    }
+}
+fn pendingStarts(s:Scripts) -> bool {
+    for i:u64 in 0..s.groups.len() { if s.groups[i].pending.len()>0 { return true } }
+    false
+}
+fn startPass() {
     let count=scripts().edit { s => s.groups.len() }
     for i:u64 in 0..count {
         let j:u64=0

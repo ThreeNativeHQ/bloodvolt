@@ -194,7 +194,13 @@ fn physicsSync(mut w:PhysicsWorld) {
         f.layer=g.layer()
         f.scale=if t.parent().id==0 {t.localScale()} else {t.lossyScale()}
         if f.body==0 || !w.bodies[f.body].active {
+            // As in Unity, a collider belongs to the nearest Rigidbody of itself or a parent.
             let rb=g.GetComponent(85)
+            let above=t.parent()
+            while rb.id==0 && above.id!=0 {
+                rb=above.gameObject().GetComponent(85)
+                above=above.parent()
+            }
             f.body=if rb.id==0 { 0u64 } else { physicsIndex(rb.id) }
         }
         if f.body==0 { f.shape=f.pose(t.position(),t.rotation(),f.scale) }

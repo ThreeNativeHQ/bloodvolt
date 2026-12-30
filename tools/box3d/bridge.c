@@ -266,6 +266,12 @@ static void shape(int i, Shape f) {
     if (!f.kind)
         return;
     b3BodyId id = ids[f.body];
+    if (f.kind == 42 && !f.body) {
+        // A CharacterController is a kinematic capsule, as in Unity: static triggers see it.
+        b3BodyDef d = b3DefaultBodyDef();
+        d.type = b3_kinematicBody;
+        id = b3CreateBody(world, &d);
+    }
     b3ShapeDef s = b3DefaultShapeDef();
     s.userData = (void *)(uintptr_t)i;
     s.baseMaterial.friction = f.friction;
@@ -309,10 +315,18 @@ static void shape(int i, Shape f) {
 typedef struct {
     int a, b, kind;
     b3ContactId id;
+    bool held; // from before a rebuild of the world, not found again yet
 } Pair;
 static Pair *pairs;
 static int active;
 static void touch(int a, int b, int kind, b3ContactId id) {
+    // A pair that was there before a rebuild stays: it does not enter again.
+    for (int i = 0; i < active; i++)
+        if (pairs[i].held && ((pairs[i].a == a && pairs[i].b == b) || (pairs[i].a == b && pairs[i].b == a))) {
+            pairs[i].id = id;
+            pairs[i].held = false;
+            return;
+        }
     if (active >= capacity) {
         capacity = 2 * capacity + 32;
         pairs = realloc(pairs, capacity * sizeof(Pair));
@@ -340,11 +354,17 @@ static int collect(void) {
     for (int i = 0; i < s.beginCount; i++)
         touch(indexOf(s.beginEvents[i].sensorShapeId), indexOf(s.beginEvents[i].visitorShapeId), 4,
               (b3ContactId){0});
-    int count = active;
+    int count = active, sent = 0;
     active = 0;
     for (int i = 0; i < count; i++) {
         Pair p = pairs[i];
-        Event *e = events + i;
+        if (p.held) {
+            // Not found again: it ended. A collider that is gone ends without a message, as in Unity.
+            if (!fixtures[p.a].kind || !fixtures[p.b].kind)
+                continue;
+            p.kind = p.kind <= 2 ? 3 : 6;
+        }
+        Event *e = events + sent++;
         e->a = p.a;
         e->b = p.b;
         e->kind = p.kind;
@@ -368,7 +388,7 @@ static int collect(void) {
         p.kind = p.kind < 3 ? 2 : 5;
         pairs[active++] = p;
     }
-    return count;
+    return sent;
 }
 
 static void *copy(void *old, const void *src, size_t bytes) {
@@ -402,7 +422,8 @@ uint64_t physics_step(uint64_t bp, uint64_t n, uint64_t sp, uint64_t m, uint64_t
         ns = m;
         nj = k;
         ni = l;
-        active = 0;
+        for (int i = 0; i < active; i++)
+            pairs[i].held = true;
         previous = copy(previous, b, n * sizeof(Body));
         fixtures = copy(fixtures, s, m * sizeof(Shape));
         links = copy(links, j, k * sizeof(Joint));

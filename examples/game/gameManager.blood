@@ -1,0 +1,214 @@
+namespace game
+
+pub struct GameManagerStatics { instance: GameManager = null }
+
+pub struct GameManager {
+    component: Component,
+    score: i32 = 0,
+    over: bool = false,
+    level: GameObject = null,
+    hud: Transform = null,
+    player: PlayerController = null,
+    enemies: Vec<Enemy> = [],
+    dots: Vec<Renderer> = []
+}
+
+fn GameManager.Awake(mut this: GameManager) {
+    GameManager.instance = this
+    gameObject.AddComponent<Effects>()
+
+    let sun = GameObject.new("Sun").AddComponent<Light>()
+    sun.type = LightType.Directional
+    sun.shadows = LightShadows.Soft
+    sun.transform.eulerAngles = Vector3.new(50, -30, 0)
+
+    let eye = GameObject.new("Main Camera")
+    eye.tag = "MainCamera"
+    eye.AddComponent<Camera>()
+    eye.AddComponent<AudioListener>()
+    eye.AddComponent<FollowCamera>()
+    eye.transform.position = Vector3.new(0, 8, -15)
+}
+
+fn GameManager.Start(mut this: GameManager) { this.Build() }
+
+fn GameManager.Update(mut this: GameManager) {
+    if this.over && Input.GetKeyDown(KeyCode.R) { this.Restart() }
+}
+
+fn GameManager.Box(this: GameManager, name: str, at: Vector3, size: Vector3, color: Color) -> GameObject {
+    let box = GameObject.CreatePrimitive(PrimitiveType.Cube)
+    box.name = name
+    box.transform.SetParent(this.level.transform, false)
+    box.transform.position = at
+    box.transform.localScale = size
+    box.GetComponent<Renderer>().material.color = color
+    box
+}
+
+// The floor and the walls first: they are the ground of the NavMesh. The crates come after it, so that enemies
+// walk into them.
+fn GameManager.Build(mut this: GameManager) {
+    this.score = 0
+    this.over = false
+    this.level = GameObject.new("Level")
+
+    let floor = GameObject.CreatePrimitive(PrimitiveType.Plane)
+    floor.transform.SetParent(this.level.transform, false)
+    floor.transform.localScale = Vector3.new(3, 1, 3)
+    floor.GetComponent<Renderer>().material.color = Color.new(0.35, 0.55, 0.3)
+
+    let stone = Color.new(0.45, 0.45, 0.5)
+    this.Box("Wall", Vector3.new(0, 0.75, 15.5), Vector3.new(32, 1.5, 1), stone)
+    this.Box("Wall", Vector3.new(0, 0.75, -15.5), Vector3.new(32, 1.5, 1), stone)
+    this.Box("Wall", Vector3.new(15.5, 0.75, 0), Vector3.new(1, 1.5, 30), stone)
+    this.Box("Wall", Vector3.new(-15.5, 0.75, 0), Vector3.new(1, 1.5, 30), stone)
+    for at in [Vector3.new(-6, 1, -4), Vector3.new(6, 1, -4), Vector3.new(-6, 1, 6), Vector3.new(6, 1, 6)] {
+        this.Box("Pillar", at, Vector3.new(2, 2, 2), stone)
+    }
+
+    this.BuildNavMesh()
+
+    for at in [Vector3.new(-2, 0.5, 2), Vector3.new(-0.9, 0.5, 2), Vector3.new(0.2, 0.5, 2), Vector3.new(1.3, 0.5, 2), Vector3.new(-0.4, 1.55, 2), Vector3.new(0.7, 1.55, 2)] {
+        let crate = this.Box("Crate", at, Vector3.one, Color.new(0.65, 0.45, 0.2))
+        crate.AddComponent<Rigidbody>()
+    }
+
+    for at in [Vector3.new(-11, 0.8, -11), Vector3.new(11, 0.8, -11), Vector3.new(11, 0.8, 11), Vector3.new(-11, 0.8, 11), Vector3.new(0, 0.8, 9)] {
+        let gem = this.Box("Gem", at, Vector3.new(0.6, 0.6, 0.6), Color.new(0.1, 0.9, 1.0))
+        gem.GetComponent<BoxCollider>().isTrigger = true
+        gem.AddComponent<Gem>()
+    }
+
+    this.player = this.SpawnPlayer(Vector3.new(0, 0, -8))
+    this.enemies.Clear()
+    for at in [Vector3.new(-12, 0, 13), Vector3.new(12, 0, 13), Vector3.new(0, 0, 13)] {
+        this.enemies.Add(this.SpawnEnemy(at))
+    }
+    this.BuildHud()
+}
+
+fn GameManager.BuildNavMesh(this: GameManager) {
+    let bounds = Bounds.new(Vector3.zero, Vector3.new(40, 10, 40))
+    let sources: Vec<NavMeshBuildSource> = Vec.new()
+    let markups: Vec<NavMeshBuildMarkup> = Vec.new()
+    NavMeshBuilder.CollectSources(bounds, -1, NavMeshCollectGeometry.PhysicsColliders, 0, markups, sources)
+    let data = NavMeshBuilder.BuildNavMeshData(NavMesh.GetSettingsByID(0), sources, bounds, Vector3.zero, Quaternion.identity)
+    NavMesh.AddNavMeshData(data)
+}
+
+// A warden: the rig of Resources under a GameObject that walks.
+fn GameManager.SpawnWarden(this: GameManager, name: str, at: Vector3, tint: Color) -> GameObject {
+    let body = GameObject.new(name)
+    body.transform.SetParent(this.level.transform, false)
+    body.transform.position = at
+    let rig = Instantiate(Resources.Load<GameObject>("models/warden"), body.transform)
+    rig.name = "Rig"
+    rig.transform.localScale = Vector3.one * 0.8
+    for skin in rig.GetComponentsInChildren<SkinnedMeshRenderer>() {
+        skin.material.color = tint
+    }
+    body
+}
+
+fn GameManager.SpawnPlayer(this: GameManager, at: Vector3) -> PlayerController {
+    let body = this.SpawnWarden("Player", at, Color.white)
+    let controller = body.AddComponent<CharacterController>()
+    controller.center = Vector3.new(0, 0.9, 0)
+    controller.height = 1.8
+    controller.radius = 0.4
+    body.AddComponent<PlayerController>()
+}
+
+fn GameManager.SpawnEnemy(this: GameManager, at: Vector3) -> Enemy {
+    let body = this.SpawnWarden("Enemy", at, Color.new(1.0, 0.35, 0.3))
+    let shape = body.AddComponent<CapsuleCollider>()
+    shape.center = Vector3.new(0, 0.9, 0)
+    shape.height = 1.8
+    shape.radius = 0.5
+    body.AddComponent<Rigidbody>().isKinematic = true
+    let agent = body.AddComponent<NavMeshAgent>()
+    agent.speed = 2.5
+    agent.angularSpeed = 360.0
+    agent.radius = 0.5
+    body.AddComponent<Enemy>()
+}
+
+// The score is five balls over the view: dark until a gem lights one.
+fn GameManager.BuildHud(mut this: GameManager) {
+    this.hud = GameObject.new("Hud").transform
+    this.hud.SetParent(Camera.main.transform, false)
+    this.dots.Clear()
+    for i: i32 in 0..5 {
+        let dot = GameObject.CreatePrimitive(PrimitiveType.Sphere)
+        Destroy(dot.GetComponent<SphereCollider>())
+        dot.transform.SetParent(this.hud, false)
+        dot.transform.localPosition = Vector3.new((i - 2) * 0.45, 2.4, 5.0)
+        dot.transform.localScale = Vector3.one * 0.3
+        let paint = dot.GetComponent<Renderer>()
+        paint.material.color = Color.new(0.15, 0.15, 0.2)
+        this.dots.Add(paint)
+    }
+}
+
+fn GameManager.Collect(mut this: GameManager, at: Vector3) {
+    if this.over { return }
+    this.dots[this.score].material.color = Color.new(1.0, 0.8, 0.1)
+    this.score += 1
+    Effects.instance.Burst(at, Color.new(0.3, 0.9, 1.0), 30)
+    Effects.instance.Play(Effects.instance.coin)
+    Debug.Log("gem ${this.score}")
+    if this.score == 5 { this.Win() }
+}
+
+fn GameManager.Win(mut this: GameManager) {
+    this.over = true
+    for enemy in this.enemies { enemy.Stop() }
+    let gold = Color.new(1.0, 0.8, 0.1)
+    let trophy = GameObject.new("Trophy")
+    trophy.transform.SetParent(this.level.transform, false)
+    trophy.transform.position = this.player.transform.position + Vector3.up * 3.2
+    let stem = this.Box("Stem", trophy.transform.position, Vector3.new(0.25, 0.6, 0.25), gold)
+    let cup = GameObject.CreatePrimitive(PrimitiveType.Sphere)
+    cup.transform.position = trophy.transform.position + Vector3.up * 0.55
+    cup.transform.localScale = Vector3.new(0.9, 0.7, 0.9)
+    cup.GetComponent<Renderer>().material.color = gold
+    Destroy(cup.GetComponent<SphereCollider>())
+    Destroy(stem.GetComponent<BoxCollider>())
+    stem.transform.SetParent(trophy.transform, true)
+    cup.transform.SetParent(trophy.transform, true)
+    trophy.AddComponent<Gem>().prize = true
+    for i: i32 in 0..6 {
+        let around = Quaternion.Euler(0, i * 60, 0) * Vector3.forward * 2.0
+        Effects.instance.Burst(this.player.transform.position + around + Vector3.up, Color.new((i % 3) * 0.5, 0.8, ((i + 1) % 3) * 0.5), 40)
+    }
+    Effects.instance.Play(Effects.instance.win)
+    Debug.Log("win")
+}
+
+fn GameManager.Lose(mut this: GameManager) {
+    if this.over { return }
+    this.over = true
+    for enemy in this.enemies { enemy.Stop() }
+    // A red cross over the view.
+    for angle in [45.0f32, -45.0f32] {
+        let bar = GameObject.CreatePrimitive(PrimitiveType.Cube)
+        Destroy(bar.GetComponent<BoxCollider>())
+        bar.transform.SetParent(this.hud, false)
+        bar.transform.localPosition = Vector3.new(0, 0, 4)
+        bar.transform.localEulerAngles = Vector3.new(0, 0, angle)
+        bar.transform.localScale = Vector3.new(2.4, 0.3, 0.1)
+        bar.GetComponent<Renderer>().material.color = Color.red
+    }
+    Effects.instance.Burst(this.player.transform.position + Vector3.up, Color.red, 80)
+    Effects.instance.Play(Effects.instance.lose)
+    Debug.Log("lose")
+}
+
+fn GameManager.Restart(mut this: GameManager) {
+    Destroy(this.level)
+    Destroy(this.hud.gameObject)
+    NavMesh.RemoveAllNavMeshData()
+    this.Build()
+    Debug.Log("restart")
+}

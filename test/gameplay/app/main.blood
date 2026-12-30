@@ -1,0 +1,249 @@
+// The twin of test/messages/unity/Messages.cs. The log of each case is one line of text.
+namespace game
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {}
+
+pub struct Ear { component: Component }
+pub struct EarStatics { log: Vec<str> = [], step: i32 = 0 }
+fn sign(v: f32) -> i32 { if v > 0.5 { 1 } else if v < -0.5 { -1 } else { 0 } }
+fn Ear.Add(this: Ear, message: str, other: str) { Ear.log.push("${Ear.step} ${gameObject.name} $message $other") }
+fn Ear.Contact(this: Ear, message: str, c: Collision) {
+    this.Add(message, "${c.gameObject.name} ${c.collider.name} ${sign(c.GetContact(0).normal.y)} ${sign(c.relativeVelocity.y)} ${c.GetContact(0).thisCollider.name}")
+}
+fn Ear.OnCollisionEnter(this: Ear, c: Collision) { this.Contact("enter", c) }
+fn Ear.OnCollisionStay(this: Ear, c: Collision) { this.Add("stay", c.collider.name) }
+fn Ear.OnCollisionExit(this: Ear, c: Collision) { this.Add("exit", c.collider.name) }
+fn Ear.OnTriggerEnter(this: Ear, other: Collider) { this.Add("trigger", other.name) }
+fn Ear.OnTriggerStay(this: Ear, other: Collider) { this.Add("inside", other.name) }
+fn Ear.OnTriggerExit(this: Ear, other: Collider) { this.Add("left", other.name) }
+fn Ear.OnControllerColliderHit(this: Ear, hit: ControllerColliderHit) {
+    this.Add("hit", "${hit.gameObject.name} ${sign(hit.normal.x)} ${sign(hit.moveDirection.x)}")
+}
+
+fn make(name: str, at: Vector3, parent: Transform = null) -> GameObject {
+    let g = GameObject.new(name)
+    if parent != null { g.transform.SetParent(parent, false) }
+    g.transform.localPosition = at
+    g
+}
+fn box(name: str, at: Vector3, size: Vector3, trigger: bool, parent: Transform = null) -> GameObject {
+    let g = make(name, at, parent)
+    let shape = g.AddComponent<BoxCollider>()
+    shape.size = size
+    shape.isTrigger = trigger
+    g
+}
+fn body(g: GameObject, gravity: bool) -> Rigidbody {
+    let rb = g.AddComponent<Rigidbody>()
+    rb.useGravity = gravity
+    rb
+}
+// The log of a case, sorted by step and receiver. The order of one receiver stays.
+fn key(line: str) -> str {
+    let parts = line.split(" ")
+    "${parts[0]} ${parts[1]}"
+}
+fn write(mut out: str, name: str) {
+    let lines = Ear.log.ToArray()
+    std.slice.sort_by(mut lines, { (a: str, b: str) -> Ordering => key(a).cmp(key(b)) })
+    let text = ""
+    for i: u64 in 0..lines.len() { text = "$text${if i == 0 { "" } else { "|" }}${lines[i]}" }
+    out = "$out$name:$text\n"
+    Ear.log.Clear()
+}
+
+@export("run") pub fn run() -> u64 {
+    RuntimeInitializeOnLoadMethod()
+    Physics.simulationMode = SimulationMode.Script
+    let out = ""
+
+    let floor = box("floor", Vector3.new(0, -0.5, 0), Vector3.new(4, 1, 4), false)
+    floor.AddComponent<Ear>().enabled = false
+    let ball = make("ball", Vector3.new(0, 0.6, 0))
+    ball.AddComponent<SphereCollider>()
+    body(ball, true)
+    ball.AddComponent<Ear>()
+    for step: i32 in 0..14 { Ear.step = step; Physics.Simulate(0.02) }
+    write(mut out, "fall")
+    Object.DestroyImmediate(ball)
+    Object.DestroyImmediate(floor)
+
+    let zone = box("zone", Vector3.new(10, 0, 0), Vector3.one, true)
+    zone.AddComponent<Ear>()
+    let car = make("car", Vector3.new(13, 0, 0))
+    let rb = body(car, false)
+    car.AddComponent<Ear>()
+    let hand = box("hand", Vector3.zero, Vector3.one, false, car.transform)
+    hand.AddComponent<Ear>()
+    for step: i32 in 0..6 {
+        Ear.step = step
+        rb.position = Vector3.new(if step >= 1 && step < 4 { 10.5f32 } else { 13.0f32 }, 0, 0)
+        rb.linearVelocity = Vector3.zero
+        Physics.SyncTransforms()
+        Physics.Simulate(0.02)
+    }
+    write(mut out, "zone")
+
+    let wall = box("wall", Vector3.new(20, 0, 0), Vector3.one, false)
+    wall.AddComponent<Ear>()
+    for step: i32 in 0..6 {
+        Ear.step = step
+        rb.position = Vector3.new(if step >= 1 && step < 4 { 19.05f32 } else { 16.0f32 }, 0, 0)
+        rb.linearVelocity = Vector3.zero
+        Physics.SyncTransforms()
+        Physics.Simulate(0.02)
+    }
+    write(mut out, "wall")
+    Object.DestroyImmediate(car)
+    Object.DestroyImmediate(zone)
+    Object.DestroyImmediate(wall)
+
+    let gate = box("gate", Vector3.new(32, 0, 0), Vector3.one, true)
+    gate.AddComponent<Ear>()
+    let post = box("post", Vector3.new(35, 0, 0), Vector3.new(1, 4, 4), false)
+    post.AddComponent<Ear>()
+    let hero = make("hero", Vector3.new(30.1, 0, 0))
+    let controller = hero.AddComponent<CharacterController>()
+    hero.AddComponent<Ear>()
+    Physics.SyncTransforms()
+    for step: i32 in 0..12 {
+        Ear.step = step
+        controller.Move(Vector3.new(0.5, 0, 0))
+        Physics.Simulate(0.02)
+    }
+    write(mut out, "walk")
+
+    write_lists(mut out)
+    write_primitives(mut out)
+    write_floor(mut out)
+    write_starts(mut out)
+
+    let base = std.web.cells<u8>(out.len + 4)
+    std.web.store<u32>(base, out.len.to_u32())
+    for i: u64 in 0..out.len { std.web.store<u8>(base + 4 + i, out.byte(i)) }
+    base
+}
+
+pub struct Roster { component: Component }
+pub struct RosterStatics { numbers: Vec<i32> = [], total: i32 = 0 }
+fn write_lists(mut out: str) {
+    let _ = GameObject.new("roster").AddComponent<Roster>()
+    let all = ""
+    Roster.numbers.Add(3); Roster.numbers.Add(5); Roster.numbers.Add(7)
+    all = "${Roster.numbers.Count},${Roster.numbers[1]},${Roster.numbers.Contains(7)}"
+    Roster.numbers.Remove(5)
+    all = "$all,${Roster.numbers.Count},${Roster.numbers[1]}"
+    Roster.numbers[0] = 4
+    all = "$all,${Roster.numbers[0]}"
+    for n in Roster.numbers { Roster.total += n }
+    all = "$all,${Roster.total}"
+    Roster.numbers.Clear()
+    all = "$all,${Roster.numbers.Count}"
+    Roster.numbers = [9, 8]
+    all = "$all,${Roster.numbers.Count},${Roster.numbers[1]}"
+    out = "${out}lists:$all\n"
+}
+
+// The collider that CreatePrimitive adds, as test/gameplay/unity/Primitives.cs.
+fn number(v: f32) -> str {
+    let c = Mathf.RoundToInt(v * 100.0)
+    let cents = if c % 100 < 10 { "0${c % 100}" } else { "${c % 100}" }
+    "${c / 100}.$cents"
+}
+fn has(found: bool) -> i32 { if found { 1 } else { 0 } }
+fn write_primitives(mut out: str) {
+    let types = [PrimitiveType.Sphere, PrimitiveType.Capsule, PrimitiveType.Cylinder, PrimitiveType.Cube, PrimitiveType.Plane, PrimitiveType.Quad]
+    let all = ""
+    for i: i32 in 0..6 {
+        let g = GameObject.CreatePrimitive(types[i])
+        g.transform.position = Vector3.new(100 + i * 20, 0, 0)
+        Physics.SyncTransforms()
+        let size = g.GetComponent<Collider>().bounds.size
+        let from = g.transform.position + Vector3.new(0.3, 5, 0)
+        let direction = Vector3.down
+        if types[i] == PrimitiveType.Quad { from = g.transform.position + Vector3.new(0.3, 0, -5); direction = Vector3.forward }
+        let h = RaycastHit {}
+        let hit = Physics.Raycast(from, direction, h, 20.0)
+        let kinds = "${has(g.GetComponent<BoxCollider>() != null)}${has(g.GetComponent<SphereCollider>() != null)}${has(g.GetComponent<CapsuleCollider>() != null)}${has(g.GetComponent<MeshCollider>() != null)}"
+        if i > 0 { all = "$all|" }
+        all = "$all$kinds ${number(size.x)} ${number(size.y)} ${number(size.z)} ${number(if hit { h.distance } else { -1.0f32 })}"
+        Object.DestroyImmediate(g)
+    }
+    let burst = GameObject.new("burst").AddComponent<ParticleSystem>()
+    let paint = Material.new(Shader.Find("Sprites/Default"))
+    burst.GetComponent<ParticleSystemRenderer>().material = paint
+    all = "$all|${if burst.GetComponent<ParticleSystemRenderer>().sharedMaterial == paint { "particle material" } else { "other material" }}"
+    Object.DestroyImmediate(burst.gameObject)
+    out = "${out}primitives:$all\n"
+}
+
+// Scripts that another script adds, as test/gameplay/unity/Starts.cs. Early sorts before Maker and Zlast after it.
+pub struct Early { component: Component, log: str = "" }
+fn Early.Start(mut this: Early) { this.log = "${this.log} ${frames()}S" }
+fn Early.Update(mut this: Early) { this.log = "${this.log} ${frames()}U" }
+fn Early.LateUpdate(mut this: Early) { this.log = "${this.log} ${frames()}L" }
+pub struct Zlast { component: Component, log: str = "" }
+fn Zlast.Start(mut this: Zlast) { this.log = "${this.log} ${frames()}S" }
+fn Zlast.Update(mut this: Zlast) { this.log = "${this.log} ${frames()}U" }
+fn Zlast.LateUpdate(mut this: Zlast) { this.log = "${this.log} ${frames()}L" }
+pub struct Maker { component: Component, fixedOne: Early = null }
+fn frames() -> i32 { Time.frameCount - Maker.first }
+pub struct MakerStatics { later: Vec<Later> = [], first: i32 = 0, early: Vec<Early> = [], last: Vec<Zlast> = [] }
+fn Maker.FixedUpdate(mut this: Maker) { if this.fixedOne == null { this.fixedOne = GameObject.new("fixed").AddComponent<Early>() } }
+fn Maker.Add(this: Maker) {
+    Maker.early.Add(gameObject.AddComponent<Early>())
+    Maker.last.Add(gameObject.AddComponent<Zlast>())
+    Maker.later.Add(gameObject.AddComponent<Later>())
+}
+fn Maker.Start(this: Maker) { this.Add() }
+fn Maker.Update(this: Maker) {
+    if frames() == 2 { this.Add() }
+}
+// A class that runs after the one that adds it.
+pub struct Later { component: Component, log: str = "" }
+fn Later.Start(mut this: Later) { this.log = "${this.log} ${frames()}S" }
+fn Later.Update(mut this: Later) { this.log = "${this.log} ${frames()}U" }
+fn Later.LateUpdate(mut this: Later) { this.log = "${this.log} ${frames()}L" }
+fn write_starts(mut out: str) {
+    Maker.first = Time.frameCount + 1
+    let g = GameObject.new("maker")
+    g.AddComponent<Maker>()
+    for i: i32 in 0..4 { UnityEngine.scriptFrame(1.0f32 / 60.0f32) }
+    let all = ""
+    for s in Maker.early { all = "${all}early${s.log}|" }
+    for s in Maker.last { all = "${all}last${s.log}|" }
+    for s in Maker.later { all = "${all}later${s.log}|" }
+    // "<frame>S <frame>U": the letters of the first two marks.
+    let letters = ""
+    let log = GameObject.Find("fixed").GetComponent<Early>().log
+    for i: u64 in 0..log.len {
+        let c = log.byte(i)
+        if letters.len < 2 && (c == 83 || c == 85 || c == 76) { letters = "${letters}${if c == 83 { "S" } else if c == 85 { "U" } else { "L" }}" }
+    }
+    all = "${all}fixed $letters"
+    Object.DestroyImmediate(GameObject.Find("fixed"))
+    out = "${out}starts:$all\n"
+    Object.DestroyImmediate(g)
+}
+
+// A CharacterController on a floor, as test/gameplay/unity/Walk.cs.
+fn floor_walk(type: PrimitiveType, scale: Vector3, height: f32) -> str {
+    let ground = GameObject.CreatePrimitive(type)
+    ground.transform.localScale = scale
+    ground.transform.position = Vector3.new(0, height, 0)
+    let hero = GameObject.new("hero")
+    let controller = hero.AddComponent<CharacterController>()
+    controller.center = Vector3.new(0, 0.9, 0)
+    controller.height = 1.8
+    controller.radius = 0.4
+    Physics.SyncTransforms()
+    for i: i32 in 0..10 { controller.Move(Vector3.new(0.06, -0.1, 0)) }
+    let at = hero.transform.position
+    let tenths = Mathf.RoundToInt(at.x * 10.0)
+    Object.DestroyImmediate(hero)
+    Object.DestroyImmediate(ground)
+    "${tenths / 10}.${tenths % 10} ${if at.y > -0.05 && at.y < 0.15 { "on the floor" } else { "fell" }}"
+}
+fn write_floor(mut out: str) {
+    out = "${out}floor:${floor_walk(PrimitiveType.Plane, Vector3.new(3, 1, 3), 0.0f32)}|${floor_walk(PrimitiveType.Cube, Vector3.new(30, 1, 30), -0.5f32)}\n"
+}

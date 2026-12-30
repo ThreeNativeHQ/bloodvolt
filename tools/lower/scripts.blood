@@ -40,6 +40,17 @@ fn Table.scriptAccessors(mut d: Table) {
             d.funs.insert("$ty.set${capital(field.name)}", Fun { params: [receiver.clone(),field.clone()], ret: "()", generics: Vec.new() })
         }
         if d.method(ty,"OnTriggerEnter") is .Some(f) { d.funs.insert("${ty}__OnTriggerEnter",move f) }
+        if d.shapes.get_cloned("${ty}Statics") is .Some(statics) {
+            for field in statics.fields {
+                let elem = element(field.ty)
+                if elem == "" { continue }
+                let view = "${ty}Statics__${field.name}List"
+                d.items.insert(view.clone(),elem.clone())
+                d.funs.insert("$view.Count", Fun { params:[Param { name: "instance", ty: view.clone() }],ret:"i32",generics:Vec.new() })
+                d.funs.insert("$view.at", Fun { params:[Param { name: "instance", ty: view.clone() },Param { name: "index", ty: "u64" }],ret:elem.clone(),generics:Vec.new() })
+                d.funs.insert("$view.setAt", Fun { params:[Param { name: "instance", ty: view.clone() },Param { name: "index", ty: "u64" },Param { name: "value", ty: elem }],ret:"()",generics:Vec.new() })
+            }
+        }
         d.shapes.insert("${ty}__Row",move row)
         d.shapes.insert(ty.clone(),move shape)
     }
@@ -63,17 +74,37 @@ fn Table.registration(d: Table, ty: str) -> str {
         refs.push("UnityEngine.registerReference($code, $offset); ")
     }
     if d.names.contains("UnityEngine.MonoBehaviour") { refs.push("UnityEngine.registerScript($code, ${ty}__stride()-8, ${ty}__phase, ${ty}__notify, ${ty}__dispatch); ") }
+    let heard = d.physicsMessages(ty)
+    if heard != 0u64 && d.names.contains("UnityEngine.MonoBehaviour") { refs.push("UnityEngine.registerPhysics($code, ${heard}u64, ${ty}__physics); ") }
     "UnityEngine.registerComponent($code, ${ty}__stride()$hooks); $refs"
+}
+
+// The physics messages of Unity, in the order of their numbers 1 to 7.
+fn physicsNames() -> [str; 7] { ["OnCollisionEnter","OnCollisionStay","OnCollisionExit","OnTriggerEnter","OnTriggerStay","OnTriggerExit","OnControllerColliderHit"] }
+fn Table.physicsMessages(d: Table, ty: str) -> u64 {
+    let heard: u64 = 0
+    let bit: u64 = 2
+    for event in physicsNames() {
+        if d.has(ty,event) { heard += bit }
+        bit += bit
+    }
+    heard
 }
 
 // Keep the list in its column. Arguments are evaluated before borrowing it,
 // so even a push that instantiates a prefab can safely move the column.
 fn Table.listSource(d:Table,name: str, key: str, elem: str, offset: str) -> str {
     let view = "${name}__${key}List"
-    let addr = "UnityEngine.componentData(list.component) + $offset"
-    let edit = "std.web.Ref.from_id<Vec<$elem>>($addr).edit"
     let src = "@derive(Copy) pub struct $view { component: UnityEngine.Component }\n"
     src.push("pub fn $name.$key(instance: $name) -> $view { $view { component: instance.component } }\n")
+    src.push(d.listMethods(view,elem,"UnityEngine.componentData(list.component) + $offset"))
+    src
+}
+
+// `addr` is the address of the Vec, in terms of `list`.
+fn Table.listMethods(d:Table,view:str,elem:str,addr:str) -> str {
+    let edit = "std.web.Ref.from_id<Vec<$elem>>($addr).edit"
+    let src = ""
     src.push("@inline(always) pub fn $view.len(list: $view) -> u64 { $edit { v => v.len() } }\n")
     src.push("pub fn $view.Count(list:$view) -> i32 { list.len().to_i32() }\n")
     src.push("pub fn $view.Add(list:$view,item:$elem) { list.push(item) }\n")
@@ -95,6 +126,7 @@ fn Table.listSource(d:Table,name: str, key: str, elem: str, offset: str) -> str 
     src.push("pub fn $view.push(list: $view, value: $elem) { $edit { v => v.push(value.clone()) } }\n")
     // For a call that takes an array: a copy, and the copy back when the call writes to it.
     src.push("pub fn $view.toVec(list: $view) -> Vec<$elem> { $edit { v => v.clone() } }\n")
+    src.push("pub fn $view.ToArray(list: $view) -> Vec<$elem> { list.toVec() }\n")
     src.push("pub fn $view.fill(list: $view, values: Vec<$elem>) { $edit { v => v.clear(); for x in values { v.push(x.clone()) } } }\n")
     src
 }
@@ -178,6 +210,18 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
             src.push("if method==\"$method\" { x.$method(); return }; ")
         }
         src.push("}\n")
+        if d.physicsMessages(ty) != 0u64 {
+            src.push("pub fn ${name}__physics(c:UnityEngine.Component,message:i32,collision:UnityEngine.Collision,hit:UnityEngine.ControllerColliderHit) { let x=$ty { component:c }; ")
+            let message: i32 = 0
+            for event in physicsNames() {
+                message += 1
+                let f = d.funs.get_cloned("$ty.$event") ?? continue
+                // Unity allows a message without its parameter.
+                let arg = if f.params.len() < 2 { "" } else if message < 4 { "collision" } else if message < 7 { "collision.collider" } else { "hit" }
+                src.push("if message==$message { x.$event($arg) }; ")
+            }
+            src.push("}\n")
+        }
         src.push("pub fn ${name}__notify(c:UnityEngine.Component,event:u64) { let x=$ty { component:c }; ")
         let n:u64=0
         for event in ["Awake","OnEnable","OnDisable","OnDestroy","Start"] {
@@ -215,13 +259,32 @@ fn Table.staticSource(d: Table, ty: str, name: str, index: u64) -> str {
     let group = "${ty}Statics"
     let shape = d.shapes.get_cloned(group) ?? return ""
     let slot = "UnityEngine.stateRoot(2) + $index * 8"
-    let src = "pub fn ${name}__initStatics() { let refId = std.web.Ref.new($group {}).id(); std.web.store<u64>($slot, refId) }\n"
-    let edit = "std.web.Ref.from_id<$group>(std.web.load<u64>($slot)).edit"
+    // The slot holds a block: the statics first, then one cell for each list.
+    let block = "std.web.load<u64>($slot)"
+    let edit = "std.web.Ref.from_id<$group>(std.web.load<u64>($block)).edit"
+    let init = ""
+    let src = ""
+    let lists: u64 = 0
     for field in shape.fields {
         let key = field.name.clone()
-        src.push("pub fn ${name}__get_$key() -> ${field.ty} { $edit { state => state.$key.clone() } }\n")
-        src.push("pub fn ${name}__set_$key(value: ${field.ty}) { $edit { state => state.$key = value.clone() } }\n")
+        let elem = element(field.ty)
+        if elem == "" {
+            src.push("pub fn ${name}__get_$key() -> ${field.ty} { $edit { state => state.$key.clone() } }\n")
+            src.push("pub fn ${name}__set_$key(value: ${field.ty}) { $edit { state => state.$key = value.clone() } }\n")
+            continue
+        }
+        lists += 1
+        let view = "${group}__${key}List"
+        let cell = "$block + $lists * 8"
+        let vec = "std.web.Ref.from_id<Vec<$elem>>(std.web.load<u64>($cell)).edit"
+        init.push("let list_$key = std.web.Ref.new(statics.$key.clone()).id(); std.web.store<u64>(cells + $lists * 8, list_$key); ")
+        src.push("@derive(Copy) pub struct $view { marker: u64 = 0 }\n")
+        src.push("pub fn ${name}__get_$key() -> $view { $view {} }\n")
+        src.push("pub fn ${name}__set_$key(value: Vec<$elem>) { $vec { v => v.clear(); for x in value { v.push(x.clone()) } } }\n")
+        src.push(d.listMethods(view,elem,"std.web.load<u64>($cell)"))
     }
+    src.push("pub fn ${name}__initStatics() { let statics = $group {}; let cells = std.web.cells<u64>(${lists + 1}); $init")
+    src.push("std.web.store<u64>(cells, std.web.Ref.new(move statics).id()); std.web.store<u64>($slot, cells) }\n")
     src
 }
 

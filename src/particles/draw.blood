@@ -11,6 +11,10 @@ pub fn ParticleSystemRenderer.sharedMaterial(r:ParticleSystemRenderer) -> Materi
 pub fn ParticleSystemRenderer.setSharedMaterial(r:ParticleSystemRenderer,value:Material) {
     r.system().data().edit { d => d.material=value; d.capacity=0; d.dirty=true }
 }
+// Without these, .material reaches the mesh renderer, and a particle system has no mesh.
+// ponytail: Unity gives .material a copy for this renderer alone. Here the getter returns the shared one.
+pub fn ParticleSystemRenderer.material(r:ParticleSystemRenderer) -> Material { r.sharedMaterial() }
+pub fn ParticleSystemRenderer.setMaterial(r:ParticleSystemRenderer,value:Material) { r.setSharedMaterial(value) }
 pub fn ParticleSystemRenderer.mesh(r:ParticleSystemRenderer) -> Mesh {
     r.system().data().edit { d => if d.meshes.len()>0 { d.meshes[0] } else { Mesh.none() } }
 }

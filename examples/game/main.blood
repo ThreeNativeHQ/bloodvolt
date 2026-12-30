@@ -1,0 +1,9 @@
+// Gem Run: collect the five gems, and do not let a warden touch you. WASD or the arrows walk, Space throws a ball,
+// R starts again. Each script has its C# twin in unity/.
+namespace game
+
+pub fn root() {}
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    GameObject.new("Game").AddComponent<GameManager>()
+}

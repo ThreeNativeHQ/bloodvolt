@@ -96,6 +96,15 @@ priv fn lowerFile(mut w: Work, t: blood.Surface, end: u64) -> Vec<Piece> {
                     parts.push(Splice { lo: lo(t,id), hi: hi(t,id), pieces: move value.pieces })
                 }
             }
+            // A default value of a parameter is Unity code too: `Transform parent = null`.
+            if item.kind is .Fn { params, .. } {
+                for p in params {
+                    let .Some(id) = p.default else { continue }
+                    let ty = w.table.typeOf(t,p.ty,w.ns)
+                    let value = w.value(t,id,ty)
+                    parts.push(Splice { lo: lo(t,id), hi: hi(t,id), pieces: move value.pieces })
+                }
+            }
             let body: Option<blood.SurfaceExprId> = .None
             w.ret = "()"
             if item.kind is .Fn { body: at, .. } {
