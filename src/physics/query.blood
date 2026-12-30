@@ -37,7 +37,7 @@ fn physicsCast(shape:PhysicsShape,target:PhysicsShape,d:Vector3,limit:f32,mut hi
     false
 }
 pub fn Collider.Raycast(c:Collider,ray:Ray,mut hitInfo:RaycastHit,maxDistance:f32) -> bool {
-    let s=physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].shape }
+    let s=physicsWorld().edit { w => w.fixtures[physicsIndex(c.id)].worldShape(w) }
     hitInfo=RaycastHit {}
     if !physicsCast(PhysicsShape {c:ray.origin},s,ray.direction(),maxDistance,mut hitInfo) { return false }
     hitInfo.collider=c
@@ -56,9 +56,9 @@ fn physicsScan(mut w:PhysicsWorld,s:PhysicsShape,d:Vector3,limit:f32,mask:i32,mo
     while w.results.len()<w.fixtures.len() { w.results.push(PhysicsResult {index:0,distance:0.0f32,point:Vector3 {},normal:Vector3 {},triangle: -1}) }
     std.box3d.query(std.web.address<PhysicsRequest>(w.request.view_of()),std.web.address<PhysicsResult>(w.results.view_of()),w.results.len()).to_u64()
 }
-fn physicsResult(row:PhysicsResult,f:PhysicsFixture,s:PhysicsShape,d:Vector3,limit:f32,mut hit:RaycastHit) -> bool {
+fn physicsResult(w:PhysicsWorld,row:PhysicsResult,f:PhysicsFixture,s:PhysicsShape,d:Vector3,limit:f32,mut hit:RaycastHit) -> bool {
     // Unity rounds box sweeps differently. Refine the Box3D candidate at Unity's margin.
-    if f.kind!=70 && (s.box || s.r>0.0f32) { return physicsCast(s,f.shape,d,limit,mut hit) }
+    if f.kind!=70 && (s.box || s.r>0.0f32) { return physicsCast(s,f.worldShape(w),d,limit,mut hit) }
     if row.distance<=0.0f32 || row.distance>limit { return false }
     hit.point=row.point
     hit.distance=row.distance
@@ -85,7 +85,7 @@ fn physicsQuery(shape:PhysicsShape,direction:Vector3,limit:f32,mask:i32,trigger:
             } else {
                 if bounded && count==hits.len() { break }
                 let hit=RaycastHit {collider:c}
-                if !physicsResult(row,f,shape,d,limit,mut hit) { continue }
+                if !physicsResult(w,row,f,shape,d,limit,mut hit) { continue }
                 if bounded { hits[count]=hit } else { hits.push(hit) }
             }
             count+=1
@@ -138,7 +138,7 @@ fn physicsFirst(shape:PhysicsShape,direction:Vector3,limit:f32,mask:i32,trigger:
             let f=w.fixtures[row.index.to_u64()]
             if !f.active || (mask & (1i32<<f.layer))==0 { continue }
             if f.isTrigger && (trigger==.Ignore || (trigger==.UseGlobal && !w.queriesHitTriggers)) { continue }
-            if physicsResult(row,f,shape,d,best,mut hit) {
+            if physicsResult(w,row,f,shape,d,best,mut hit) {
                 hit.collider=Collider {id:f.id}
                 best=hit.distance
             }

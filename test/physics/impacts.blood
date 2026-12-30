@@ -41,6 +41,11 @@ pub fn poses(mut out:[f32]){
     for i:u64 in 0..29 {
         let b=at(i)
         let p=b.position
+        if i==2 {
+            let c=Collider {id:b.gameObject.GetComponent<BoxCollider>().id}
+            assert c.bounds.center.Equals(p)
+            assert b.ClosestPointOnBounds(p).Equals(p)
+        }
         let q=b.rotation
         let w=b.angularVelocity
         let k=i*11

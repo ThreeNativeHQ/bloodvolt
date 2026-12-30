@@ -34,6 +34,7 @@ fn physicsCloneFixture(from:u64,to:u64) {
         let j=std.web.load<u64>(to)
         let id=w.fixtures[j].id
         w.fixtures[j]=PhysicsFixture {id,body:0,active:false,..w.fixtures[i]}
+        physicsReshape(mut w,id)
     }
 }
 fn physicsCloneBody(from:u64,to:u64) {

@@ -102,7 +102,7 @@ fn physicsPackRows(mut w:PhysicsWorld,step:f32) {
             let velocity=w.rows[f.body].v
             let length=velocity.magnitude()*step
             if length>f.contactOffset {
-                let hit=physicsSweepBody(w,f.id,f.shape,velocity.normalized(),length,.Ignore)
+                let hit=physicsSweepBody(w,f.id,f.worldShape(w),velocity.normalized(),length,.Ignore)
                 if hit.collider.id!=0 && hit.distance>0.0f32 {
                     let data=Collision {collider:hit.collider,thisCollider:Collider {id:f.id},contactCount:1}
                     data.points[0]=ContactPoint {point:hit.point,normal:hit.normal}
@@ -118,7 +118,7 @@ fn physicsPackRows(mut w:PhysicsWorld,step:f32) {
         }
         let mesh=if f.heightField!=0 {f.heightField} else if f.kind==70 && f.active {physicsCook(mut w,f.sharedMesh,f.convex,f.cookingOptions)} else {0u64}
         let m=w.materials[f.sharedMaterial.id]
-        let s=if f.body==0 {f.shape} else {f.pose(Vector3.zero(),Quaternion.identity(),f.scale)}
+        let s=f.shape
         let exclude=w.ignoredLayers[f.layer.to_u64()] | f.excludeLayers.value | w.bodies[f.body].excludeLayers.value
         // As in Unity, contacts see a CharacterController where it was before its last moves.
         let center=if f.kind==42 {physicsSub(s.c,f.travel)} else {s.c}
@@ -213,11 +213,5 @@ fn physicsFinish(mut w:PhysicsWorld,step:f32) {
         w.bodies[i].angularVelocity=physicsConstrain(r.w,r.locks>>4)
         w.bodies[i].asleep=r.asleep!=0
         w.bodies[i].transform.SetPositionAndRotation(r.p,r.q)
-    }
-    for f in mut w.fixtures {
-        if f.active && f.body!=0 {
-            f.shape=f.pose(w.bodies[f.body].position,w.bodies[f.body].rotation,f.scale)
-            f.extent=f.shape.extent()
-        }
     }
 }

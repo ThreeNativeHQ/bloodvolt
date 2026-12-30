@@ -62,7 +62,8 @@ function motion(){
 }
 // Run independent replay checks even when the engines differ on an impact.
 const differences=[]
-try { impacts(module,golden) } catch(err) {
+const ramp=[]
+try { impacts(module,golden,ramp) } catch(err) {
   if(!(err instanceof assert.AssertionError))throw err
   differences.push(err.actual)
 }
@@ -88,7 +89,7 @@ for(let i=500;i<=2000;i++){
   for(let j=19;j<276;j+=4) assert.equal(history[i][j],1,`step ${i} body ${(j-3)/4}`)
 }
 
-const expected=Buffer.concat(history.filter(Boolean).map(row=>Buffer.from(row.buffer)))
+const expected=Buffer.concat([...ramp,...history.filter(Boolean).map(row=>Buffer.from(row.buffer))])
 for(let run=0;run<2;run++) assert.ok((await linux()).equals(expected),'native replay differs from Wasm')
 console.log('Linux replay matched twice')
 const chrome=await chromium.launch()
@@ -96,11 +97,23 @@ try {
   const page=await chrome.newPage()
   for(let run=0;run<2;run++){
     const encoded=await page.evaluate(async code=>{
-      const {instance:{exports:e}}=await WebAssembly.instantiate(Uint8Array.from(atob(code),c=>c.charCodeAt(0)))
+      const module=await WebAssembly.compile(Uint8Array.from(atob(code),c=>c.charCodeAt(0)))
+      const rows=[]
+      const impact=new WebAssembly.Instance(module).exports
+      impact.__wasm_call_ctors()
+      const ptr=impact.blood_alloc(319*4,16)
+      impact.impacts()
+      for(let i=1;i<=500;i++){
+        impact.step()
+        if(i<=20 || i===250 || i===500){
+          impact.poses(ptr,319)
+          rows.push(String.fromCharCode(...new Uint8Array(impact.memory.buffer,ptr+22*4,11*4)))
+        }
+      }
+      const e=new WebAssembly.Instance(module).exports
       e.__wasm_call_ctors()
       const at=e.blood_alloc(69*16,16)
       e.setup(0)
-      const rows=[]
       for(let i=1;i<=2000;i++){
         e.step()
         if(i<=250 || i>=500){

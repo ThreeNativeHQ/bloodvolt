@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
-export function impacts(module,golden){
+export function impacts(module,golden,replay){
   const e=new WebAssembly.Instance(module).exports
   e.__wasm_call_ctors()
   const ptr=e.blood_alloc(319*4,16)
   e.impacts()
-  const errors={}
+  const errors={}, ramp={}
   function check(key,x,limit){
+    if(['angle2','distance2','rest2'].includes(key))ramp[key]=Math.max(ramp[key]||0,x)
     if(!(x<=limit))errors[key]=Math.max(errors[key]||0,x)
   }
   for(let t=1;t<=500;t++){
@@ -14,6 +15,7 @@ export function impacts(module,golden){
     if(!ref)continue
     e.poses(ptr,319)
     const data=new Float32Array(e.memory.buffer,ptr,319)
+    replay.push(Buffer.from(data.slice(22,33).buffer))
     let fallen=0
     for(let i=0;i<29;i++){
       const [p,q,w]=ref[i], a=data.subarray(i*11,i*11+11)
@@ -41,5 +43,6 @@ export function impacts(module,golden){
     }
     if(t===500)check('fallen',Math.abs(fallen-ref.slice(9).filter(([p])=>p[1]<.5).length),0)
   }
+  console.log({ramp})
   assert.deepEqual(errors,{})
 }

@@ -6,11 +6,12 @@ fn physicsSweepBody(w:PhysicsWorld,id:u64,shape:PhysicsShape,d:Vector3,max:f32,t
     for f in w.fixtures {
         if f.id==id || physicsIgnored(w,w.fixtures[physicsIndex(id)],f) || !f.active || (f.isTrigger && (trigger==.Ignore || (trigger==.UseGlobal && !w.queriesHitTriggers))) { continue }
         let candidate=RaycastHit {collider:Collider {id:f.id}}
-        if physicsCast(shape,f.shape,d,limit,mut candidate) {
+        let target=f.worldShape(w)
+        if physicsCast(shape,target,d,limit,mut candidate) {
             if candidate.distance==0.0f32 {
                 // A sweep that starts in contact reports the reverse of its direction. A controller on a floor needs
                 // the normal of the floor, and a motion along the floor is not blocked.
-                let gap=physicsGap(shape,f.shape).normal
+                let gap=physicsGap(shape,target).normal
                 if Vector3.Dot(gap,d)>= -0.0001f32 { continue }
                 candidate.normal=gap
             }
@@ -27,7 +28,7 @@ pub fn Rigidbody.SweepTest(b:Rigidbody,direction:Vector3,mut hitInfo:RaycastHit,
         let limit=maxDistance
         for f in w.fixtures {
             if f.body!=i || !f.active { continue }
-            let hit=physicsSweepBody(w,f.id,f.shape,direction.normalized(),limit,queryTriggerInteraction)
+            let hit=physicsSweepBody(w,f.id,f.worldShape(w),direction.normalized(),limit,queryTriggerInteraction)
             if hit.collider.id!=0 { best=hit; limit=hit.distance }
         }
         best
@@ -40,10 +41,11 @@ pub fn Rigidbody.SweepTestAll(b:Rigidbody,direction:Vector3,maxDistance:f32=std.
         let results:Vec<RaycastHit> = []
         for f in w.fixtures {
             if f.body!=i || !f.active { continue }
+            let shape=f.worldShape(w)
             for g in w.fixtures {
                 if g.body==i || !g.active || (g.isTrigger && (queryTriggerInteraction==.Ignore || (queryTriggerInteraction==.UseGlobal && !w.queriesHitTriggers))) { continue }
                 let hit=RaycastHit {collider:Collider {id:g.id}}
-                if physicsCast(f.shape,g.shape,direction.normalized(),maxDistance,mut hit) { results.push(hit) }
+                if physicsCast(shape,g.worldShape(w),direction.normalized(),maxDistance,mut hit) { results.push(hit) }
             }
         }
         results
@@ -56,8 +58,10 @@ pub fn Rigidbody.ClosestPointOnBounds(b:Rigidbody,position:Vector3) -> Vector3 {
         let hi=Vector3.negativeInfinity()
         for f in w.fixtures {
             if f.body==index && f.active {
-                lo=Vector3.Min(lo,physicsSub(f.shape.c,f.extent))
-                hi=Vector3.Max(hi,physicsAdd(f.shape.c,f.extent))
+                let s=f.worldShape(w)
+                let extent=s.extent()
+                lo=Vector3.Min(lo,physicsSub(s.c,extent))
+                hi=Vector3.Max(hi,physicsAdd(s.c,extent))
             }
         }
         if lo.x>hi.x {position} else {Vector3.Max(lo,Vector3.Min(hi,position))}

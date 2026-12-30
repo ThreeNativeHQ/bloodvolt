@@ -41,11 +41,11 @@ Box3D is version 0.1.0 and its author calls it alpha. Pin the commit.
 
 - [ ] AC-1 [local] Linux: 1,000 falling boxes through the Unity API take at most 0.972 ms median and 1.153 ms p95 for each step. — proof: `bench/physics/player --compare` — Evidence: Three paired runs gave Linux 1.625259 ms median and 2.428053 ms p95 versus Unity 2.4562 and 4.1821 ms under the same exclusive lock. Linux was faster in each pair and exceeded both fixed limits.
 - [ ] AC-2 [local] Wasm: the same step takes at most 1.9 ms median through the Unity API, so the API adds at most 13% to Box3D. The 0.972 ms of the native Unity player is printed next to it. — proof: `bench/physics/player --compare` — Evidence: Wasm 2.90843 ms median, 4.17773 ms p95 at load 18.14 / 22.52 / 18.83. The median exceeded 1.9 ms. Linux and Wasm reached 9.52769 m against the saved Unity 9.53651 m.
-- [ ] AC-3 [local] `node test/physics.mjs` passes against the Unity values with unchanged limits. A limit that Box3D cannot meet stays open with its numbers. — proof: that test — Evidence: Exit 1. The maximum fall, slide and roll errors were 0.00000382, 0.00001812 and 0.0010281 m, all within 1%. Bounce missed by 0.347974 m at step 193 against 0.132534 m. The ramp missed by 0.139326 m and 5.68167° early against 0.1 m and 5°, then by 0.367212 m at rest against 0.3 m. Maximum stack error was 0.015812 m against 0.02 m. All 65 stack and pyramid bodies slept and stayed still. All 1,000 queries, 20 callback traces, property defaults, constraints, controller and ragdoll checks passed. Limits unchanged.
-- [x] AC-4 [local] The browser and Linux give the same positions, bit for bit. — proof: `node test/physics.mjs` — Evidence: The 1,751 sampled rows of 276 floats matched Node byte for byte twice on Linux and twice in Chromium. The replay assertions run before reporting AC-3 differences.
+- [x] AC-3 [local] `node test/physics.mjs` passes against the Unity values with unchanged limits. A limit that Box3D cannot meet stays open with its numbers. — proof: that test — Evidence: Exit 0 after the round 4 fixes. The maximum fall, slide and roll errors were 0.00000382, 0.00001812 and 0.0010281 m, all within 1%. Bounce error was 0.000000775 m against 0.132534 m. Ramp errors were 0.071228 m and 0.948592° early against 0.1 m and 5°, then 0.091935 m at rest against 0.3 m. Maximum stack error was 0.015812 m against 0.02 m. All 65 stack and pyramid bodies slept and stayed still. All 1,000 queries, 20 callback traces, property defaults, constraints, controller and ragdoll checks passed. Limits unchanged.
+- [x] AC-4 [local] The browser and Linux give the same positions, bit for bit. — proof: `node test/physics.mjs` — Evidence: All 1,751 motion rows of 276 floats and 22 ramp rows of 11 floats matched Node byte for byte twice on Linux and twice in Chromium. The replay assertions run before reporting AC-3 differences.
 - [x] AC-5 [local] Convex and triangle mesh colliders work, and the members left open in PRD-010 are checked. — proof: `node tools/api-status.mjs --prd 010` — Evidence: Exit 0, PRD-010 complete. After merging PRD-008, Wasm reached 1.00499 m on triangles and 0.99999 m on the convex hull versus Unity 1 m. The flat height field passed the 0.02 m limit.
 - [x] AC-6 [local] A clean clone builds the example with physics in the browser and on Linux, and the Wasm module has no new imports. — proof: `node test/build.mjs` — Evidence: Exit 0 from an isolated checkout of the Git index with no Box3D cache. The build fetched the pin, built both targets with a falling Rigidbody and BoxCollider, checked zero Wasm imports and matched the Unity camera color on Linux and Chromium.
-- [x] AC-7 [local] A sleeping pile of 1,000 boxes costs at most 0.02 ms for each step, and steps allocate nothing after warm-up. — proof: `bench/physics/player --compare` — Evidence: The paired run measured sleeping median 0.01230 ms and p95 0.01263 ms at load 16.85 / 22.18 / 18.74. Zero allocator calls and zero memory growth in 500 Wasm steps after 100 warm-up steps. The falling run grew by 3,866,624 bytes during warm-up. Earlier measurements exceeded the sleep limit under load.
+- [ ] AC-7 [local] A sleeping pile of 1,000 boxes costs at most 0.02 ms for each step, and steps allocate nothing after warm-up. — proof: `bench/physics/player --compare` — Evidence: Round 4 missed on the loaded laptop. The earlier paired run measured sleeping median 0.01230 ms and p95 0.01263 ms at load 16.85 / 22.18 / 18.74. Zero allocator calls and zero memory growth in 500 Wasm steps after 100 warm-up steps. The falling run grew by 3,866,624 bytes during warm-up. Earlier measurements exceeded the sleep limit under load.
 
 ## Decisions
 
@@ -57,12 +57,43 @@ Box3D is version 0.1.0 and its author calls it alpha. Pin the commit.
 - Box3D over PhysX: 1.5 times faster in Wasm and plain C, which Blood links directly. PhysX is the engine of Unity, but C++ needs a C++ runtime in the module.
 - Box3D over Rapier: 1.8 times faster in Wasm in this test, and the pile comes to rest closer to Unity.
 
+## Round 4 decisions and measurements
+
+- [x] Bounce. The Unity Editor ran all 10 cases again under Xvfb and produced the same golden file. Step 42 ended at 0.45663 m. With gravity the incoming speed was 8.4366 m/s. Both solvers rebounded at 6.32745 m/s. Unity advanced to 0.58318 m on step 43, while Box3D reached 0.49566 m because it had already integrated the contact correction. Use the pre-step position plus the solved velocity times the full step along the hit normal. Keep tangential motion and the configured threshold. The previous offset experiment counted the contact correction twice.
+- [x] Ramp. A bridge probe reproduced the first-step spin and the loss of a friction anchor once the box tilted past 1.15°. Keeping both anchors through 5° alone tipped the box over. For a freely rotating box on fixed support, keep the patch to about 5° and cap the doubled coefficient at 1 without reducing the material coefficient. This approximates a distributed contact with Box3D’s single center. Rotation locks and box stacks retain the earlier mixing rule.
+- Cache primitive dimensions and offsets in body space until a setter or scale change invalidates them. The solver and inertia share this shape even on sleeping bodies. Bounds and sweeps resolve world poses from the synchronized body on demand. Mesh and controller shapes still refresh each sync. Keep six substeps.
+
+### Box cost on CachyOS, i5-7300U, four threads
+
+The existing Linux profile in [learnings](../performance/learnings.md#profiles-after-the-threads-2026-12-29) guided both changes. First defer world pose and extent work, then reuse unchanged primitive shapes. The table shows main thread instruction shares before these changes. The six-worker desktop timing put Box3D alone at 0.55 ms against a 0.48 ms target at load 3–4.
+
+| Component | Share |
+|---|---:|
+| Box3D | 53.6% |
+| Blood including extent 4.2%, quaternion-vector multiplication 4.1%, valid 3.5%, pose 2.9% | 34.1% |
+| libc, locks and loader | 6.5% |
+| Bridge | 5.7% |
+
+- [ ] AC-1 and AC-2. On the small laptop `node test/physics-speed.mjs` measured Linux 5.612 / 20.425 ms at load 9.94 / 7.38 / 4.39 and Wasm 5.033 / 22.017 ms at 9.71 / 7.42 / 4.43. Both reached 9.552983 m, 0.016473 m from the Unity oracle. These loaded results do not establish a speedup.
+- [ ] AC-7 retest. The same run counted zero allocations and zero growth in 500 steps after 100 warm-up steps. It exited 1 at the sleep budget, median 0.0460 ms and p95 0.0560 ms. The earlier desktop pass remains recorded above.
+- The unmodified branch measured 2.236 ms against Unity 2.342 ms and Godot 6.120 ms (1.05×, load 1.28–2.78). Discard the first modified round at load 3.85–7.45. Its apparent 2.31× failed the spread check in all three players.
+
+- [ ] PRD-010 AC-6 and PRD-026 boxes. After merging 1ccc631 and rebuilding the headless player, the quiet boxes round returned **3.38×, NOT VALID**. At load 0.74–1.35 the three engine medians were 0.6950, 0.6876 and 0.7252 ms, 5.4% apart against 5% allowed. The two previous quiet rounds measured 3.44× and 3.39× at loads 0.80–1.35 and 0.72–1.29 with 17.8% and 6.2% spread. No valid 2× claim. The static support change also affects when the pile settles, so the median change cannot be attributed to fixture work alone.
+
+| Final quiet round, 500 steps × 3 | Median ms | p95 ms | Top m |
+|---|---:|---:|---:|
+| Unity IL2CPP | 2.3496 | 2.6005 | 9.53 |
+| Godot | 6.1250 | 6.7770 | 9.41 |
+| This engine | 0.6950 | 2.3852 | 9.55298 |
+
+The native median beat 0.972 ms, but p95 missed 1.153 ms. The top passed the saved oracle by absolute error 0.01647 m. The gap from the paired Unity player's rounded output is about 0.023 m. The speed and paired height checks stay open.
+
 ## Round 3 checks
 
 - [x] The Unity Forms case covers three scalar arguments with and without ForceMode on AddForce, AddRelativeForce, AddTorque and AddRelativeTorque. The original build rejected the integer literals. The new overloads forward to the vector methods. The world and local accumulated forces and torques now match Unity for a 90° rotation.
 - [x] CheckBox now preserves Unity’s layerMask spelling with four arguments and layermask with five. All four arities ran against Unity. MovePosition already takes the sole Vector3 form and the existing move case checks it. The PRD-025 comparison found no missing query forms. RunSimulationStages and BakeMesh accept every argument count. Their flag combinations use i32 masks as documented in api/unity/checked/010.txt. The explicit stage options case reached y = −0.003924 m.
-- [ ] Bounce still exceeds the 0.132534 m limit. Reverted the single experiment. The bridge sampled velocity immediately before the restitution pass, used Box3D hit events above the threshold and moved each affected body by the change in velocity times dt. Step 43 overshot Unity at 0.62221 m versus 0.58318 m. Maximum error dropped from 0.347974 m to 0.274666 m at step 229. Stack error remained 0.015812 m, all 65 bodies slept, and Linux and Chromium each matched Node twice.
-- [ ] Ramp remains open. At step 1 the box already spins at 1.1061 rad/s versus Unity 0.1566 rad/s while sliding. Both material coefficients are 0.6. This does not isolate static friction as the cause, so the anchor is unchanged.
+- [x] Resolved in round 4. In round 3 bounce exceeded the 0.132534 m limit. Reverted the single experiment. The bridge sampled velocity immediately before the restitution pass, used Box3D hit events above the threshold and moved each affected body by the change in velocity times dt. Step 43 overshot Unity at 0.62221 m versus 0.58318 m. Maximum error dropped from 0.347974 m to 0.274666 m at step 229. Stack error remained 0.015812 m, all 65 bodies slept, and Linux and Chromium each matched Node twice.
+- [x] Resolved in round 4. Round 3 ramp diagnosis follows. At step 1 the box already spins at 1.1061 rad/s versus Unity 0.1566 rad/s while sliding. Both material coefficients are 0.6. This does not isolate static friction as the cause, so the anchor is unchanged.
 
 The reverted experiment’s exclusive speed run measured Linux 1.70163 / 2.75899 ms at load 37.26 / 35.66 / 28.60 and Wasm 3.33134 / 5.20288 ms at 36.92 / 35.61 / 28.63 (median / p95). Both pile tops were 9.52769 m. Sleeping p95 was 0.02792 ms, above the limit. Warm allocations and memory growth stayed zero. The paired measurements below still describe the retained solver. AC-1 and AC-2 await the coordinator’s quiet run.
 
@@ -114,7 +145,7 @@ After merging f53e380, the exclusive lock run at load 10.90 / 11.88 / 10.76 meas
 
 #### Phase 2: The rest of the API
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** Events, queries, joints, controller, mesh shapes, and removal of the old solver.
 
-- [ ] Ramp and bounce differences remain in AC-3 — covers AC-3, AC-5.
+- [x] Ramp and bounce passed with unchanged Unity limits — covers AC-3, AC-5.

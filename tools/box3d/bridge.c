@@ -140,14 +140,20 @@ static float friction(float a, uint64_t x, float b, uint64_t y) {
         b = right->staticFriction;
     }
     // Unity's broad box contacts have two friction anchors. Box3D uses one center.
-    float anchors = 1;
+    float mu = mix(a, left->mix & 3, b, right->mix & 3);
     if (left->kind == 33 && right->kind == 33) {
         b3Quat q1 = b3MulQuat(previous[left->body].q, left->q);
         b3Quat q2 = b3MulQuat(previous[right->body].q, right->q);
-        if (fabsf(b3DotQuat(q1, q2)) > 0.99995f)
-            anchors = 2;
+        float alignment = fabsf(b3DotQuat(q1, q2));
+        // A free box can rock on a fixed support. Keep the patch through about
+        // five degrees of tilt, but cap the extra anchor at unit friction.
+        int body = left->body ? left->body : right->body;
+        if ((!left->body || !right->body) && !(previous[body].locks & 112))
+            return alignment > 0.999f ? fmaxf(mu, fminf(2 * mu, 1)) : mu;
+        if (alignment > 0.99995f)
+            return 2 * mu;
     }
-    return anchors * mix(a, left->mix & 3, b, right->mix & 3);
+    return mu;
 }
 static float bounce(float a, uint64_t x, float b, uint64_t y) {
     return mix(a, fixtures[x].mix >> 2, b, fixtures[y].mix >> 2);
@@ -280,6 +286,7 @@ static void shape(int i, Shape f) {
     s.isSensor = f.sensor;
     s.enableSensorEvents = true;
     s.enableContactEvents = true;
+    s.enableHitEvents = f.bounce > 0;
     s.filter.categoryBits = 1ull << f.layer;
     s.filter.maskBits = ~(uint32_t)f.exclude;
     s.enableCustomFiltering = ni > 0;
@@ -341,8 +348,18 @@ static void leave(int a, int b, int kind) {
             break;
         }
 }
-static int collect(void) {
-    b3ContactEvents c = b3World_GetContactEvents(world);
+// Box3D integrates before restitution. Unity advances along the normal with the
+// outgoing velocity for the whole step. Keep the solver's tangential motion.
+static void rebound(int i, b3Vec3 normal, float dt) {
+    if (previous[i].type != b3_dynamicBody)
+        return;
+    b3Transform t = b3Body_GetTransform(ids[i]);
+    b3Vec3 target = b3MulAdd(previous[i].p, dt, b3Body_GetLinearVelocity(ids[i]));
+    float delta = b3Dot(b3Sub(target, t.p), normal);
+    if (delta > 0)
+        b3Body_SetTransform(ids[i], b3MulAdd(t.p, delta, normal), t.q);
+}
+static int collect(b3ContactEvents c) {
     b3SensorEvents s = b3World_GetSensorEvents(world);
     for (int i = 0; i < c.endCount; i++)
         leave(indexOf(c.endEvents[i].shapeIdA), indexOf(c.endEvents[i].shapeIdB), 3);
@@ -433,6 +450,7 @@ uint64_t physics_step(uint64_t bp, uint64_t n, uint64_t sp, uint64_t m, uint64_t
         d.gravity = (b3Vec3){0}; // Unity integrates gravity once before the substeps.
         d.workerCount = workers();
         d.isotropicInertiaTolerance = 1;
+        d.hitEventThreshold = threshold;
         d.restitutionThreshold = threshold;
         d.restitutionIterations = 1;
         d.contactDampingRatio = 2;
@@ -482,6 +500,7 @@ uint64_t physics_step(uint64_t bp, uint64_t n, uint64_t sp, uint64_t m, uint64_t
         for (int i = 0; i < k; i++)
             jointIds[i] = joint(j[i]);
     } else {
+        b3World_SetHitEventThreshold(world, threshold);
         b3World_SetRestitutionThreshold(world, threshold);
         for (int i = 1; i < n; i++) {
             Body *old = previous + i;
@@ -516,12 +535,21 @@ uint64_t physics_step(uint64_t bp, uint64_t n, uint64_t sp, uint64_t m, uint64_t
                          57.29578f;
         }
     }
-    int count = collect();
+    b3ContactEvents contacts = b3World_GetContactEvents(world);
+    int count = collect(contacts);
+    for (int r = 0; r < contacts.hitCount; r++) {
+        const b3ContactHitEvent *hit = contacts.hitEvents + r;
+        int a = indexOf(hit->shapeIdA), bIndex = indexOf(hit->shapeIdB);
+        if (bounce(fixtures[a].bounce, a, fixtures[bIndex].bounce, bIndex) > 0) {
+            rebound(fixtures[a].body, b3MulSV(-1, hit->normal), dt);
+            rebound(fixtures[bIndex].body, hit->normal, dt);
+        }
+    }
     b3BodyEvents moves = b3World_GetBodyEvents(world);
     for (int r = 0; r < moves.moveCount; r++) {
         b3BodyMoveEvent *move = moves.moveEvents + r;
         int i = (uintptr_t)move->userData;
-        b[i].p = move->transform.p;
+        b[i].p = contacts.hitCount ? b3Body_GetPosition(ids[i]) : move->transform.p;
         b[i].q = move->transform.q;
         b[i].asleep = move->fellAsleep;
         b[i].v = b3Body_GetLinearVelocity(ids[i]);
