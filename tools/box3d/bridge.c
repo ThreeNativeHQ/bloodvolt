@@ -331,6 +331,8 @@ typedef struct {
 } Pair;
 static Pair *pairs;
 static int active, held, pending;
+static bool steady;
+static b3Vec3 *centers;
 static void touch(int a, int b, int kind, b3ContactId id) {
     // A pair that was there before a rebuild stays: it does not enter again.
     for (int i = 0; i < held; i++)
@@ -366,6 +368,13 @@ static void rebound(int i, b3Vec3 normal, float dt) {
 }
 static int collect(b3ContactEvents c) {
     b3SensorEvents s = b3World_GetSensorEvents(world);
+    // Without transitions all pairs stay in order. Expand events only on first read.
+    steady = centers && active > 0 && active >= nb - 1 && !held && !c.beginCount && !c.endCount && !s.beginCount && !s.endCount;
+    if (steady) {
+        for (int i = 0; i < nb; i++)
+            centers[i] = previous[i].p;
+        return pending = active;
+    }
     for (int i = 0; i < c.endCount; i++)
         leave(indexOf(c.endEvents[i].shapeIdA), indexOf(c.endEvents[i].shapeIdB), 3);
     for (int i = 0; i < s.endCount; i++)
@@ -409,6 +418,11 @@ uint64_t physics_contacts(void) {
     int next = 0;
     for (int i = 0; i < pending; i++) {
         Event *e = events + i;
+        if (steady) {
+            Pair p = pairs[i];
+            *e = (Event){.a = p.a, .b = p.b, .kind = p.kind};
+            e->points[0].p = centers[fixtures[p.a].body];
+        }
         if (e->kind == 3 || e->kind == 6)
             continue;
         Pair p = pairs[next++];
@@ -471,6 +485,8 @@ uint64_t physics_step(uint64_t bp, uint64_t n, uint64_t sp, uint64_t m, uint64_t
         fixtures = copy(fixtures, s, m * sizeof(Shape));
         links = copy(links, j, k * sizeof(Joint));
         ignored = copy(ignored, ig, l * sizeof(Ignore));
+        free(centers);
+        centers = malloc(n * sizeof(b3Vec3));
         ids = realloc(ids, n * sizeof(b3BodyId));
         b3WorldDef d = b3DefaultWorldDef();
         d.gravity = (b3Vec3){0}; // Unity integrates gravity once before the substeps.

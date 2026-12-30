@@ -5,7 +5,7 @@
  	dtObstacleAvoidanceParams m_obstacleQueryParams[DT_CROWD_MAX_OBSTAVOIDANCE_PARAMS];
  	dtObstacleAvoidanceQuery* m_obstacleQuery;
 +	// One of each query for each worker of a parallel loop. The first are m_navquery and m_obstacleQuery.
-+	static const int MAX_WORKERS = 8;
++	static const int MAX_WORKERS = 12;
 +	dtNavMeshQuery* queries[MAX_WORKERS] = {};
 +	dtObstacleAvoidanceQuery* avoiders[MAX_WORKERS] = {};
  	

@@ -18,7 +18,7 @@ dir=.cache/$target
 mkdir -p "$dir" "$1/navigationlib/lib"
 flags+=(-O3 -DNDEBUG -DDT_VIRTUAL_QUERYFILTER -ffp-contract=off -fno-rtti -fno-threadsafe-statics -fno-exceptions -std=c++17 -I"$dir" -I. -I"$src"/Recast/Include)
 for d in Detour DetourCrowd DetourTileCache; do flags+=(-I"$src/$d/Include"); done
-key=$(cat build compat/new AreaFilter.h crowd.patch parallel.h | sha256sum)
+key=$(cat build compat/new AreaFilter.h crowd.patch parallel.h samples.h | sha256sum)
 if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     if [[ ! -d $src ]]; then
         curl -fsSL --retry 3 "https://codeload.github.com/recastnavigation/recastnavigation/tar.gz/$rev" -o .cache/src.tar.gz
@@ -40,10 +40,20 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     # The per-agent loops of the crowd run on worker threads (parallel.h).
     patch -s -d "$dir" -p1 < crowd.patch
     # The side and impact penalties are nonnegative. Skip candidates that already lose.
-    sed '/float minPen = minPenalty/i\    if (!debug && vpen + vcpen >= minPenalty) return minPenalty;' \
-        "$src/DetourCrowd/Source/DetourObstacleAvoidance.cpp" > "$dir/DetourObstacleAvoidance.cpp"
+    sed 's/processSample(/processSample(const struct CircleSamples\& packed, /' \
+        "$src/DetourCrowd/Include/DetourObstacleAvoidance.h" > "$dir/DetourObstacleAvoidance.h"
+    sed '/#include "DetourObstacleAvoidance.h"/a#include "samples.h"
+         /prepare(pos, dvel);/a\    CircleSamples packed(m_circles, m_ncircles, pos, rad);
+         s/::processSample(/::processSample(const CircleSamples\& packed, /
+         s/processSample(vcand/processSample(packed, vcand/
+         /float minPen = minPenalty/i\    if (!debug \&\& vpen + vcpen >= minPenalty) return minPenalty;
+         /int nside = 0;/,/for (int i = 0; i < m_nsegments;/c\    int nside = m_ncircles;\n    packed.sample(vcand, vel, nside, side, tmin);\n    if (tmin < tThresold) return minPenalty;\n    for (int i = 0; i < m_nsegments; ++i)
+        ' "$src/DetourCrowd/Source/DetourObstacleAvoidance.cpp" > "$dir/DetourObstacleAvoidance.cpp"
+    simd=()
+    if [[ $target == wasm ]]; then simd=(-msimd128); fi
+    clang++ "${flags[@]}" "${simd[@]}" -c "$dir/DetourObstacleAvoidance.cpp" -o "$dir/DetourObstacleAvoidance.cpp.o"
     printf '%s\n' "$src"/{Recast,Detour,DetourCrowd,DetourTileCache}/Source/*.cpp |
-        sed -E "s#^.*/Source/(DetourCrowd|DetourObstacleAvoidance)\.cpp\$#$dir/\1.cpp#" |
+        sed "/DetourObstacleAvoidance.cpp/d; s|^.*Source/DetourCrowd.cpp$|$dir/DetourCrowd.cpp|" |
         xargs -P4 -I% bash -c 'clang++ "$@" -c % -o "$0/$(basename %).o"' "$dir" "${flags[@]}"
     echo "$key" > "$dir/key"
 fi

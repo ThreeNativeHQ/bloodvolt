@@ -1,0 +1,10 @@
+#!/bin/bash
+set -eu
+dir=$(mktemp -d)
+trap 'rm -r "$dir"' EXIT
+args=(-O3 -ffp-contract=off -fno-math-errno test/navigation/samples.cpp)
+clang++ "${args[@]}" -o "$dir/check"
+"$dir/check"
+clang++ "${args[@]}" --target=wasm32 -msimd128 -nostdlib -Wl,--no-entry,--export=check -o "$dir/check.wasm"
+node -e 'const m=new WebAssembly.Module(require("fs").readFileSync(process.argv[1])); require("assert").strictEqual(new WebAssembly.Instance(m).exports.check(),0)' "$dir/check.wasm"
+echo '100000 scalar samples matched on Linux and Wasm'

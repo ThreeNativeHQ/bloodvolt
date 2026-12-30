@@ -131,8 +131,10 @@ threads=len(os.listdir("/proc/self/task"))
 for i in range(120):
     lib.tick(game,out,c.c_uint64(1024))
 # Allow one pool for all four crowd loops and one for Box3D in the player loop.
-workers=max(1,min(8,len(os.sched_getaffinity(0))//2))
-assert len(os.listdir("/proc/self/task")) <= threads+2*(workers-1)
+cpus=len(os.sched_getaffinity(0))
+box=max(1,min(8,cpus//2))
+crowd=min(12,cpus)
+assert len(os.listdir("/proc/self/task")) <= threads+(box-1)+(crowd-1)
 sys.stdout.buffer.write(bytes(out)[:3600])
 `],{cwd:dir})
     assert.ok(places.equals(Buffer.from(crowd.memory.buffer,buffer,3600)),'the Linux crowd differs from the Wasm crowd')

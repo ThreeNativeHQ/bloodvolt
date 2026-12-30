@@ -24,7 +24,7 @@ pub fn events(i:i32,mut out:[f32]) -> u64 {
         Physics.SyncTransforms()
         Physics.Simulate(0.02f32)
         // Reading after a sync must still return the preceding step's contacts.
-        if i==0 && frame==1 { Physics.SyncTransforms() }
+        if i==0 && (frame==1 || frame==2) { Physics.SyncTransforms() }
         for j:u64 in 0..UnityEngine.physicsEventCount() {
             let event=UnityEngine.physicsEvent(j)
             out[count]=(frame*10+event.kind).to_f32()

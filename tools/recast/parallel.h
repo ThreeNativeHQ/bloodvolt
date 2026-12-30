@@ -1,7 +1,7 @@
 #pragma once
 // parallel(count, f) runs f(begin, end, worker) over the agents of a loop of the crowd (crowd.patch). Each such
 // loop reads no state that it writes, so the result is the same for every count of threads. The threads stay
-// and sleep between loops. One worker for each core that the process may use, at most 8, as in tools/box3d.
+// and sleep between loops. Include the caller and use up to 12 logical CPUs on Linux.
 // The browser build has no threads.
 #ifdef __wasm__
 inline int parallelWorkers() { return 1; }
@@ -14,11 +14,12 @@ template<class F> void parallel(int count, F f) { f(0, count, 0); }
 #include <semaphore.h>
 #include <stdint.h>
 
+constexpr int crowdWorkerLimit = 12;
 inline int parallelWorkers() {
     cpu_set_t set;
     if (sched_getaffinity(0, sizeof set, &set)) return 1;
-    int cores = CPU_COUNT(&set) / 2;
-    return cores < 1 ? 1 : cores > 8 ? 8 : cores;
+    int threads = CPU_COUNT(&set);
+    return threads < 1 ? 1 : threads > crowdWorkerLimit ? crowdWorkerLimit : threads;
 }
 
 struct Pool {
@@ -26,7 +27,7 @@ struct Pool {
     // All parallel<F> instantiations share the same threads and semaphores.
     pthread_once_t once = PTHREAD_ONCE_INIT;
     int size = 1;
-    sem_t start[8], done;
+    sem_t start[crowdWorkerLimit], done;
     void (*run)(void*, int) = nullptr;
     void* job = nullptr;
 };

@@ -784,3 +784,118 @@ million each time, but cycles rose in two pairs. No desktop timing result.
 The existing depth-one server rows give 0.095939 ms against Unity IL2CPP
 0.1714 ms (1.79×, loads 1.39–2.73). Several archived box and agent rows
 exceed load five. No new three-engine round qualified. Leave AC-3 open.
+
+## Linux CPU round two (ua026i, 2026-12-30)
+
+### Crowd
+
+On top of fae43d8, pack up to six Detour circles per query into groups of
+four. Keep side accumulation scalar and in insertion order. Only the avoidance
+translation unit needs Wasm SIMD. No new threads or persistent state.
+`test/navigation/samples` compares the time and side sum against the scalar
+loop for 100,000 deterministic samples per target. Both targets passed.
+`node test/navigation.mjs --native` passed, including all 300 positions
+bit for bit between Wasm and Linux after 120 frames.
+
+Repeat the fixed-frame procedure above with frame times at 60 Hz and
+`same_work` after each run. CachyOS, load 1.35–1.40 (89 °C at initial
+status), via `laptop.sh --small` and `tools/gpu-lock`. Agent main p50 in ms
+for three alternating pairs was 1.0763 → 1.0498, 1.1282 → 1.0869 and
+1.1085 → 1.0672. All 300 agents were moving. No rival timing.
+
+`queryItems` depends on the four cell bounds of the search rectangle and
+every agent footprint in the rebuilt grid. An unchanged center cell and
+previous neighbor list do not certify those inputs. A new arrival can enter
+at any edge. Keep the grid query. Detour already caches the local boundary
+until a quarter-range move or invalidation. Corner and visibility queries
+depend on the exact start point, current corridor and target. Reusing them
+by cell would change steering.
+
+Desktop SIMD pairs on CPUs 0–5 and 12–17 through `desk.sh`, load 4.36.
+Agents main p50 ms 0.4171 → 0.3898, 0.4041 → 0.4008, 0.4002 → 0.3842.
+All six runs ended with 300 moving.
+
+### Linux worker count
+
+In a temporary build of fae43d8, set both worker counts before startup,
+raise the crowd query and semaphore capacities to twelve and include the
+caller. Keep the same CPU affinity. Alternate 6, 8, 10, 12 three times per
+case. Desktop load 4.36–4.57 for the accepted rows. Drop the last five
+box measurements because load reached 5.28. Each column is p50 in ms.
+
+| Case | 6 | 8 | 10 | 12 |
+|---|---|---|---|---|
+| agents | .3945, .3964, .3797 | .3588, .3654, .3769 | .3562, .3537, .3556 | .3611, .3427, .3421 |
+| boxes | .6610, .6575 | .6713, .6783 | .6435, .6568 | .6862 |
+
+Use up to twelve logical CPUs in the Linux crowd pool. All three twelve-worker
+runs beat six with unchanged counts. Keep Box3D on physical cores. Twelve lost
+the first pair, and ten's second win was less than a microsecond. Keep both
+pools asleep between jobs. The navigation test budgets one pool of each size
+and still checks the 300 positions against Wasm after 120 frames.
+
+### Box step
+
+For 500 steps, `perf record -e instructions:u -c 40000` with symbols,
+frame submission excluded during counting. `perf report --comms python3
+--percentage relative` gives the caller's self samples only. Load 6.51.
+A separate temporary bridge used CLOCK_MONOTONIC and b3World_GetProfile
+for the shares of elapsed time inside physics_step at load 10.31. These
+shares include worker waits. They are diagnostic, not speed measurements.
+
+| Caller work | Caller instruction share | Bridge elapsed share |
+|---|---:|---:|
+| Sync bodies and fixtures, pack rows, accelerate | 5.09%, 5.67%, 1.78% | outside |
+| physics_step including its inlined loops | 8.61% | checks 0.60%, uploads 3.49% |
+| Broad-phase pairs and collision | b3CollideTask 2.54% | 1.42%, 7.91% |
+| Solve including parallel tasks | b3SolverTask 13.45%, convex solve 7.83%, push 7.11% | 82.09% |
+| Contact begin/end, event publication | included in physics_step | 0.48%, 2.35% |
+| Copy moved bodies to rows | included in physics_step | 1.49% |
+| Copy rows to engine columns and transforms | physicsFinish 3.32%, SetPositionAndRotation 0.87%, setLocalRotation 1.66% | outside |
+
+All 1,000 bodies produced moves every step. The bridge already uses the move
+list. Skipping position or velocity updates would drop real changes. Instead,
+try deferring stay events when the entire contact set persists. Preserve the
+pre-step centers so a later read can reconstruct contact anchors.
+
+CachyOS at 65 °C on admission, load 2.27–2.41, script p50 ms
+2.0584 → 2.0233, 2.0958 → 2.0266, 2.0715 → 2.0548. Each run reported
+1,000 awake and top 9.545475 m. The trial compared active pairs to all
+body rows. Exclude the static sentinel from that threshold so a single
+body on a floor also takes the path. If scratch allocation fails, use
+the original eager publication. Test reading a stay after SyncTransforms.
+
+With the sentinel excluded and the transform trial enabled, repeat on
+CachyOS at load 0.68–0.73 (47 °C at status). Boxes p50 ms 2.0697 → 2.0156,
+2.0689 → 2.0054 and 2.0545 → 2.0425. All six end states matched.
+
+### Worker count cross-check with SIMD
+
+Same desktop, alternating counts with SIMD enabled, load 2.31–3.89.
+The 12-worker crowd again beat six every time. Eight workers won this
+box series but lost the original first pair. Keep the Box3D default.
+These are fixed-frame engine trials. The coordinator owns rival rounds.
+
+| Case | 6 | 8 | 10 | 12 |
+|---|---|---|---|---|
+| agents | .3749, .3662, .3731 | .3491, .3505, .3500 | .3351, .3361, .3336 | .3299, .3273, .3278 |
+| boxes | .6463, .6661, .6382 | .6272, .6455, .6262 | .6543, .6545, .6478 | .6686, .6719, .6942 |
+
+### Transform root flags
+
+A root read returns LOCAL directly, so MOVED can remain set between
+writes. After storing LOCAL, try returning when FLAGS equals exactly
+MOVED | STALE | CHANGED. This skips a redundant store while retaining
+the slow paths when a matrix was refreshed or a script cleared hasChanged.
+The workload and all handle checks stayed unchanged.
+
+| CachyOS script p50 ms | Before | With flag check |
+|---|---|---|
+| Depth 1, load 2.27 | .1641, .1614, .1670 | .1620, .1610, .1613 |
+| Depth 8, load 2.17–2.27 | .2623, .2591, .2572 | .2601, .2660, .2657 |
+| Depth 1 with box change, load 0.73–0.75 | .1619, .1638, .1650 | .1681, .1622, .1631 |
+| Depth 8 with box change, load 0.75 | .2572, .2573, .2605 | .2603, .2581, .2556 |
+
+Reject the extra check. The first set of depth-one pairs showed a small
+win. The second set lost its first pair and depth eight regressed in four
+of six pairs. Keep the original setter and the benchmark unchanged.
