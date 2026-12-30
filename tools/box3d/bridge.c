@@ -718,7 +718,7 @@ int physics_query(uint64_t input, uint64_t output, uint64_t size) {
 }
 
 #ifdef __wasm_atomics__
-// Byte strides used by the two-memory adapter in tools/web/solver.js.
+// Packed rows shared directly with Blood.
 _Static_assert(sizeof(Body)==80 && sizeof(Shape)==104 && sizeof(Joint)==152 && sizeof(Ignore)==8, "step ABI");
 _Static_assert(sizeof(Event)==92 && sizeof(Query)==84 && sizeof(Hit)==36, "query ABI");
 #endif

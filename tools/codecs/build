@@ -15,6 +15,10 @@ if [[ "$*" == *wasm32* ]]; then
     flags=(--target=wasm32-wasip1 --sysroot=.cache/wasi-sysroot-35.0+m)
     libs='"codecs", "wasic"'
 fi
+if [[ -n ${WEB_SOLVER:-} ]]; then
+    flags+=(--target=wasm32-wasip1-threads -matomics -mbulk-memory -pthread)
+    target=workers
+fi
 dir=.cache/$target
 mkdir -p "$dir"
 fetch() { # <url> <sha256> <file>
@@ -40,11 +44,13 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
         bd569c910a7c465e481fd50af84e2871e81e2154e30ac510d98f953cc0d5a546 dr_flac.h
     fetch https://raw.githubusercontent.com/nothings/stb/2186693/stb_vorbis.c \
         97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764 stb_vorbis.c
-    if [[ $target == wasm ]]; then
+    if [[ $target != linux ]]; then
         fetch https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sysroot-35.0%2Bm.tar.gz \
             44eae14c5093874a6f1166107a78ee07422dfd054ba9be3d13763852eab2b3e5 sdk
         tar xf .cache/sdk -C .cache
-        cp .cache/wasi-*/lib/wasm32-wasip1/libc.a "$dir/libwasic.a"
+        abi=wasm32-wasip1
+        if [[ $target == workers ]]; then abi=wasm32-wasip1-threads; fi
+        cp .cache/wasi-*/lib/"$abi"/libc.a "$dir/libwasic.a"
         # The Blood runtime has the allocator. The same members as in the Box3D link, because both archives have one name.
         llvm-ar d "$dir/libwasic.a" dlmalloc.c.obj _Exit.c.obj nanosleep.c.obj usleep.c.obj clock_nanosleep.c.obj
     fi
@@ -55,7 +61,7 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
 fi
 mkdir -p "$1/codeclib/lib"
 llvm-ar rcs "$1/codeclib/lib/libcodecs.a" "$dir/bridge.o" "$dir/audio.o" "$dir/prefs.o"
-if [[ $target == wasm ]]; then cp "$dir/libwasic.a" "$1/codeclib/lib/"; fi
+if [[ $target != linux ]]; then cp "$dir/libwasic.a" "$1/codeclib/lib/"; fi
 cp main.blood "$1/codeclib/"
 sed "s/LIBS/$libs/" package.blood > "$1/codeclib/package.blood"
 ../link-c "$1" codecs.blood

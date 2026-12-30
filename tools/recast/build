@@ -62,13 +62,7 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     echo "$key" > "$dir/key"
 fi
 clang++ "${flags[@]}" -c bridge.cpp -o "$dir/bridge.o"
-if [[ $target == workers ]]; then
-    llvm-ar rcs "$1/navigation.a" "$dir"/*.o
-    clang --target=wasm32 -O3 -DNAVIGATION -c ../box3d/imports.c -o "$1/navigationlib/imports.o"
-    llvm-ar rcs "$1/navigationlib/lib/librecast.a" "$1/navigationlib/imports.o"
-else
-    llvm-ar rcs "$1/navigationlib/lib/librecast.a" "$dir"/*.o
-fi
+llvm-ar rcs "$1/navigationlib/lib/librecast.a" "$dir"/*.o
 echo 'namespace navigationlib' > "$1/navigationlib/main.blood"
 sed "s/LIBS/$libs/;s/name: \"box\"/name: \"navigationlib\"/" ../box3d/package.blood > "$1/navigationlib/package.blood"
 ../link-c "$1" nav.blood

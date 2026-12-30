@@ -10,8 +10,10 @@ typedef struct {
 } Job;
 static Job jobs[B3_MAX_TASKS];
 static atomic_uint head, tail, active;
+static atomic_int failed;
+__attribute__((export_name("pool_abort"))) void pool_abort(void) { failed = 1; }
 int workerCount = 1;
-unsigned init(int count) {
+__attribute__((export_name("pool_init"))) unsigned init(int count) {
     workerCount = count;
     return (unsigned)&tail;
 }
@@ -43,12 +45,15 @@ static void help(void) {
 
 void finish(void *handle, void *context) {
     Job *job = handle;
-    while (job->busy) help();
+    while (job->busy) {
+        if (failed) __builtin_trap();
+        help();
+    }
 }
 
 void parkWorkers(void) { active = 0; }
 
-unsigned drain(void) {
+__attribute__((export_name("pool_drain"))) unsigned drain(void) {
     unsigned end;
     do {
         end = tail;
@@ -57,12 +62,22 @@ unsigned drain(void) {
     return end;
 }
 
-// The single-page host cannot block in a Wasm futex. Retry short, contended
-// allocator and contact locks. Idle helpers sleep outside libc in helper.js.
+// The browser main thread cannot wait on a futex. Blood's pthread stubs
+// are single-threaded, so give Box3D its own short contact locks.
+int box_mutex_init(volatile int *m, void *attr) { *m = 0; return 0; }
+int box_mutex_lock(volatile int *m) {
+    while (__atomic_exchange_n(m, 1, __ATOMIC_ACQUIRE)) {}
+    return 0;
+}
+int box_mutex_unlock(volatile int *m) {
+    __atomic_store_n(m, 0, __ATOMIC_RELEASE);
+    return 0;
+}
+
 #include <time.h>
-int __wrap___wasilibc_futex_wait(volatile int *addr, int value, clockid_t clock,
-                                 const struct timespec *at, unsigned flags) {
+int __wasilibc_futex_wait(volatile int *addr, int value, clockid_t clock,
+                          const struct timespec *at, unsigned flags) {
     while (__atomic_load_n(addr, __ATOMIC_ACQUIRE) == value) {}
     return 0;
 }
-int sched_yield(void) { return 0; }
+int __wasilibc_futex_wake(volatile int *addr, int count, unsigned flags) { return 0; }

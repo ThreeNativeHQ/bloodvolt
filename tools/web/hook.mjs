@@ -15,4 +15,4 @@ for (const [line, after] of [
   if (text.split(line).length !== 2) throw Error('The web host changed: ' + line.trim())
   text = text.replace(line, () => after(line))
 }
-writeFileSync(file, "import { instantiate } from './solver.js'\nimport { log } from './log.js'\nimport { prefs } from './prefs.js'\n" + text)
+writeFileSync(file, "import { instantiate } from './threads.js'\nimport { log } from './log.js'\nimport { prefs } from './prefs.js'\n" + text)

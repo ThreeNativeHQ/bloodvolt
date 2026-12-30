@@ -1,3 +1,4 @@
+import {threaded} from './reference/threaded.mjs'
 import {execFileSync} from 'node:child_process'
 import {cpSync,mkdtempSync,readFileSync,rmSync,copyFileSync,writeFileSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -24,9 +25,30 @@ export function build(speed=false){
 }
 if(import.meta.url===new URL(process.argv[1],'file:').href){
   const unity=JSON.parse(readFileSync('test/golden/scripts/values.json'))
-  const create=build()
-  function check(name,method,...args){
-    const app=create(),ptr=Number(app[method](...args))
+  unity.systems=[...unity.loop.flatMap(n=>[...Buffer.from(n),0]),...unity.custom,...unity.pending,...unity.done,unity.complete,...unity.startup,...unity.console,...unity.frame]
+  unity.monotonic=[...unity.clocks.slice(2),...Buffer.from(unity.exception)]
+  const messages=unity.messages.map(m=>[...Buffer.from(m),0])
+  unity.misc=[
+    ...unity.list,unity.misc[0],...unity.listener.slice(0,2),...Buffer.from(unity.listener[2]),unity.listener[3],unity.off,
+    ...unity.misc.slice(1),unity.clear,...unity.linked,...unity.disposed,unity.disposedPool,unity.borrowed,unity.returned,...unity.pools,
+    ...messages.slice(0,9).flat(),...unity.filter,...messages.slice(9).flat(),...unity.ilog.slice(0,3),
+    ...unity.compare.slice(0,4),...unity.wait,...unity.reset,unity.defaultCmp,unity.empty
+  ]
+  assert.ok(unity.assert.every(Boolean))
+  const source=readFileSync('src/scripting/services.blood','utf8')
+  for(const name of ['PersistentListenerMode','UnityEventCallState','LogOption','LogType','StackTraceLogType','WaitTimeoutMode']){
+    assert.deepEqual(source.split('pub enum '+name+' { ')[1].split(' }')[0].split(', '),unity[name])
+  }
+  if(process.argv.includes('--threads')) await threaded('scripts',scripts,unity)
+  else {
+    await scripts(unity,build())
+    tutorial()
+  }
+}
+
+async function scripts(unity,create=globalThis.create) {
+  async function check(name,method,...args){
+    const app=await create(),ptr=Number(app[method](...args))
     const log=new Int32Array(app.memory.buffer,ptr)
     const expected=unity[name]
     for(let i=0;i<expected.length;i++)assert.equal(log[i+1],Number(expected[i]),name+' event '+i)
@@ -42,26 +64,11 @@ if(import.meta.url===new URL(process.argv[1],'file:').href){
     if(method==='misc')assert.equal(new Float32Array(app.memory.buffer,ptr+16000,1)[0],unity.compare[4])
     console.log(name,expected.length)
   }
-  check('life','life')
-  unity.systems=[...unity.loop.flatMap(n=>[...Buffer.from(n),0]),...unity.custom,...unity.pending,...unity.done,unity.complete,...unity.startup,...unity.console,...unity.frame]
-  check('systems','systems')
-  unity.monotonic=[...unity.clocks.slice(2),...Buffer.from(unity.exception)]
-  check('monotonic','clocks')
-  for(const scale of [0,.5,2])check('timer'+scale*10,'timer',scale)
-  const messages=unity.messages.map(m=>[...Buffer.from(m),0])
-  unity.misc=[
-    ...unity.list,unity.misc[0],...unity.listener.slice(0,2),...Buffer.from(unity.listener[2]),unity.listener[3],unity.off,
-    ...unity.misc.slice(1),unity.clear,...unity.linked,...unity.disposed,unity.disposedPool,unity.borrowed,unity.returned,...unity.pools,
-    ...messages.slice(0,9).flat(),...unity.filter,...messages.slice(9).flat(),...unity.ilog.slice(0,3),
-    ...unity.compare.slice(0,4),...unity.wait,...unity.reset,unity.defaultCmp,unity.empty
-  ]
-  assert.ok(unity.assert.every(Boolean))
-  const source=readFileSync('src/scripting/services.blood','utf8')
-  for(const name of ['PersistentListenerMode','UnityEventCallState','LogOption','LogType','StackTraceLogType','WaitTimeoutMode']){
-    assert.deepEqual(source.split('pub enum '+name+' { ')[1].split(' }')[0].split(', '),unity[name])
-  }
-  check('misc','misc')
-  tutorial()
+  await check('life','life')
+  await check('systems','systems')
+  await check('monotonic','clocks')
+  for(const scale of [0,.5,2])await check('timer'+scale*10,'timer',scale)
+  await check('misc','misc')
 }
 
 function tutorial(){

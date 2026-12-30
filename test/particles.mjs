@@ -1,3 +1,4 @@
+import {threaded} from './reference/threaded.mjs'
 import {countAllocations} from "./math/allocations.mjs"
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
@@ -5,22 +6,18 @@ import {mkdtempSync, readFileSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
-const failures=[]
-function compare(name,actual,expected) {
-    assert.equal(actual.length,expected.length,name)
-    const i=expected.findIndex((v,i)=>v==="NaN"?!Number.isNaN(actual[i]):!(Math.abs(actual[i]-v)<=1e-6+Math.abs(v)*1e-5))
-    if(i>=0) failures.push({name,i,actual:actual.slice(i,i+6),expected:expected.slice(i,i+6)})
-}
+async function particles(golden,create=globalThis.create) {
+    const e=await create()
+    const failures=[]
+    function compare(name,actual,expected) {
+        assert.equal(actual.length,expected.length,name)
+        const i=expected.findIndex((v,i)=>v==="NaN"?!Number.isNaN(actual[i]):!(Math.abs(actual[i]-v)<=1e-6+Math.abs(v)*1e-5))
+        if(i>=0) failures.push({name,i,actual:actual.slice(i,i+6),expected:expected.slice(i,i+6)})
+    }
 
-const dir=mkdtempSync(join(tmpdir(),'ua014-'))
-try {
-    const file=join(dir,'particles.wasm')
-    execFileSync('tools/runtime/build',['test/particles/app','game.root',file],{stdio:'inherit'})
-    const e=new WebAssembly.Instance(new WebAssembly.Module(readFileSync(file))).exports
     const at=Number(e.sample())
     const actual=new Float32Array(e.memory.buffer,at,3424)
     console.log('random',...actual.slice(3000,3004))
-    const golden=JSON.parse(readFileSync('test/golden/particles/values.json'))
     assert.deepEqual([...actual.slice(3005,3214)],golden.enums)
     compare('curves',actual.slice(3214,3238),golden.curves.flat())
     compare('plane',actual.slice(3238,3418),golden.plane)
@@ -121,11 +118,29 @@ try {
     compare("changing-axis positions",axes,golden.orbitAxes)
     compare("sprite tiles",motion.slice(4825),golden.spriteTiles)
     assert.deepEqual(failures,[])
-    const probe=new WebAssembly.Instance(countAllocations(readFileSync(file))).exports
-    const id=probe.populate()
-    for(let i=0;i<10;i++) assert.equal(probe.step(id),100000)
-    const before=probe.allocations.value
-    for(let i=0;i<60;i++) assert.equal(probe.step(id),100000)
-    assert.equal(probe.allocations.value,before,"allocations after warm-up")
-    console.log("100000 particles, 60 steps, zero allocations")
-} finally { rmSync(dir,{recursive:true,force:true}) }
+    if(globalThis.create) {
+        const id=e.populate()
+        for(let i=0;i<70;i++) assert.equal(e.step(id),100000)
+    }
+}
+
+const golden=JSON.parse(readFileSync('test/golden/particles/values.json'))
+if(process.argv.includes('--threads')) {
+    await threaded('particles',particles,golden)
+} else {
+    const dir=mkdtempSync(join(tmpdir(),'ua014-'))
+    try {
+        const file=join(dir,'particles.wasm')
+        execFileSync('tools/runtime/build',['test/particles/app','game.root',file],{stdio:'inherit'})
+        const e=new WebAssembly.Instance(new WebAssembly.Module(readFileSync(file))).exports
+        const create=()=>e
+        await particles(golden,create)
+        const probe=new WebAssembly.Instance(countAllocations(readFileSync(file))).exports
+        const id=probe.populate()
+        for(let i=0;i<10;i++) assert.equal(probe.step(id),100000)
+        const before=probe.allocations.value
+        for(let i=0;i<60;i++) assert.equal(probe.step(id),100000)
+        assert.equal(probe.allocations.value,before,"allocations after warm-up")
+        console.log("100000 particles, 60 steps, zero allocations")
+    } finally { rmSync(dir,{recursive:true,force:true}) }
+}
