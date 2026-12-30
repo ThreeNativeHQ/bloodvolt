@@ -51,57 +51,201 @@ namespace UnityEngine
     diffusion:f32=100.0
     density:f32=100.0
 }
-// The low and high pass of one GameObject: cutoff and Q of each, 0 when off.
-fn audioPassFilters(g:GameObject,mut out:[f32;8],at:u64) {
-    let low=g.GetComponent(AUDIO_LOWPASS)
-    if low.id!=0 && (Behaviour { id:low.id }).enabled() {
-        let row=std.web.load<AudioLowPassRow>(componentData(low))
-        out[at]=audioCutoff(row,g)
-        out[at+1]=row.lowpassResonanceQ
+// The effects of a voice are rows of 8 numbers: the kind, then its values.
+const FX_LOW: f32 = 1.0
+const FX_HIGH: f32 = 2.0
+const FX_ECHO: f32 = 3.0
+const FX_DISTORTION: f32 = 4.0
+const FX_CHORUS: f32 = 5.0
+const FX_REVERB: f32 = 6.0
+// ponytail: eight effects for each voice and one of each kind for each GameObject, more are left out.
+fn audioFx(mut out:[f32;64],mut at:u64,row:[f32;8]) {
+    if at>=8 { return }
+    for i:u64 in 0..8 { out[at*8+i]=row[i] }
+    at+=1
+}
+// Adds the enabled effects of one GameObject, in the order of its components, as Unity runs them.
+fn audioObjectFx(g:GameObject,mut out:[f32;64],mut at:u64,peak:f32) {
+    let kinds:[u64;6]=[AUDIO_LOWPASS,AUDIO_HIGHPASS,AUDIO_ECHO,AUDIO_DISTORTION,AUDIO_CHORUS,AUDIO_REVERB]
+    let parts:[u64;6]=[0;6]
+    let any=false
+    for k:u64 in 0..6 {
+        let part=g.GetComponent(kinds[k])
+        if part.id!=0 && (Behaviour { id:part.id }).enabled() { parts[k]=part.id; any=true }
     }
-    let high=g.GetComponent(AUDIO_HIGHPASS)
-    if high.id!=0 && (Behaviour { id:high.id }).enabled() {
-        let row=std.web.load<AudioHighPassRow>(componentData(high))
-        out[at+2]=row.cutoffFrequency
-        out[at+3]=row.highpassResonanceQ
+    if !any { return }
+    for i:i32 in 0..g.GetComponentCount() {
+        let part=g.GetComponentAtIndex(i)
+        for k:u64 in 0..6 {
+            if parts[k]!=part.id { continue }
+            let data=componentData(part)
+            if k==0 {
+                let row=std.web.load<AudioLowPassRow>(data)
+                audioFx(mut out,mut at,[FX_LOW,audioCutoff(row,g),row.lowpassResonanceQ,0.0,0.0,0.0,0.0,0.0])
+            } else if k==1 {
+                let row=std.web.load<AudioHighPassRow>(data)
+                audioFx(mut out,mut at,[FX_HIGH,row.cutoffFrequency,row.highpassResonanceQ,0.0,0.0,0.0,0.0,0.0])
+            } else if k==2 {
+                let row=std.web.load<AudioEchoRow>(data)
+                audioFx(mut out,mut at,[FX_ECHO,row.delay,row.decayRatio,row.dryMix,row.wetMix,0.0,0.0,0.0])
+            } else if k==3 {
+                let row=std.web.load<AudioDistortionRow>(data)
+                // Unity shapes the signal after volume and pan, the host before them, so the curve holds that gain.
+                // In steps of 0.05, so that a moving source does not make a new curve each frame.
+                let gain=std.num.max(std.f32.round(peak*20.0f32),1.0f32)/20.0f32
+                audioFx(mut out,mut at,[FX_DISTORTION,row.distortionLevel,gain,0.0,0.0,0.0,0.0,0.0])
+            } else if k==4 {
+                let row=std.web.load<AudioChorusRow>(data)
+                audioFx(mut out,mut at,[FX_CHORUS,row.dryMix,row.wetMix1,row.wetMix2,row.wetMix3,row.delay,row.rate,row.depth])
+            } else {
+                let row=std.web.load<AudioReverbRow>(data)
+                audioFx(mut out,mut at,audioReverbFx(row.dryLevel,row.room+row.reverbLevel,row.roomHF,row.decayTime,row.decayHFRatio,row.reverbDelay+row.reflectionsDelay))
+            }
+        }
     }
 }
-// The filters of a voice: those of its source, then those of the listener. Filters commute, so the filter of the
-// listener runs on each voice and not on the mix, which the host cannot do with two stages.
-fn audioFilters(row:AudioSourceRow) -> [f32;8] {
-    let out:[f32;8]=[0.0;8]
+// The effects of a voice: those of its source, then those of the listener, then the reverb zone. The linear ones
+// commute, so the listener effects run on each voice and not on the mix, which the host cannot do with two stages.
+// ponytail: a distortion on the listener shapes each voice alone, which differs when two voices play at once.
+// peak is the larger of the left and right gains of the voice.
+fn audioChain(row:AudioSourceRow,peak:f32) -> [f32;64] {
+    let out:[f32;64]=[0.0;64]
     if stateRoot(13)==0 { return out }
-    if !row.bypassEffects { audioPassFilters(Component { id:row.id }.gameObject(),mut out,0) }
-    if !row.bypassListenerEffects {
-        let pose=audioListenerPose()
-        if pose.found { audioPassFilters(pose.listener.gameObject(),mut out,4) }
-    }
+    let at:u64=0
+    if !row.bypassEffects { audioObjectFx(Component { id:row.id }.gameObject(),mut out,mut at,peak) }
+    let pose=audioListenerPose()
+    if !row.bypassListenerEffects && pose.found { audioObjectFx(pose.listener.gameObject(),mut out,mut at,peak) }
+    if !row.bypassReverbZones && pose.found && row.reverbZoneMix>0.0 { audioZoneFx(mut out,mut at,row,pose.position) }
     out
 }
-// Unity runs a low pass as two biquads with the Butterworth Q times the resonance, and a high pass as one.
-fn audioApplyFilters(context:u32,mut v:Voice,want:[f32;8]) {
+// Makes the host filters of a voice anew when its effects changed.
+fn audioApplyFx(context:u32,mut v:Voice,want:[f32;64]) {
     let same=true
-    for i:u64 in 0..8 { if v.filters[i]!=want[i] { same=false } }
+    for i:u64 in 0..64 { if v.chain[i]!=want[i] { same=false } }
     if same { return }
     let ids:Vec<u32> = []
-    for part:u64 in 0..4 {
-        let cutoff=want[part*2]
-        if cutoff<=0.0 { continue }
-        let q=std.num.max(want[part*2+1],0.001f32).to_f64()
-        let high=part%2==1
-        let stages:[f64;2]=if high { [q,0.0] } else { [q*0.541196100146197,q*1.306562964876377] }
-        for stage in stages {
-            if stage<=0.0 { continue }
+    for n:u64 in 0..8 {
+        let kind=want[n*8]
+        let a=want[n*8+1].to_f64()
+        let b=want[n*8+2].to_f64()
+        let c=want[n*8+3].to_f64()
+        let d=want[n*8+4].to_f64()
+        if kind==FX_LOW || kind==FX_HIGH {
+            let q=std.num.max(b,0.001)
+            let high=kind==FX_HIGH
+            // Unity runs a low pass as two biquads with the Butterworth Q times the resonance, and a high pass as one.
+            let stages:[f64;2]=if high { [q,0.0] } else { [q*0.541196100146197,q*1.306562964876377] }
+            for stage in stages {
+                if stage<=0.0 { continue }
+                let id=audioNextId()
+                // Web Audio takes the Q of a low and high pass in decibels.
+                three.gpu.audioFilterCreate(id,context,if high { 1u32 } else { 0u32 },a,20.0*std.f64.log10(stage))
+                ids.push(id)
+            }
+        } else if kind==FX_ECHO {
             let id=audioNextId()
-            // Web Audio takes the Q of a low and high pass in decibels.
-            three.gpu.audioFilterCreate(id,context,if high { 1u32 } else { 0u32 },cutoff.to_f64(),20.0*std.f64.log10(stage))
+            three.gpu.audioDelayCreate(id,context,a/1000.0,b,c,d)
+            ids.push(id)
+        } else if kind==FX_DISTORTION {
+            let id=audioNextId()
+            three.gpu.audioShaperCreate(id,context,audioShape(want[n*8+1],want[n*8+2]).view_of())
+            ids.push(id)
+        } else if kind==FX_CHORUS {
+            // Measured in Unity: the delay runs as A(1-cos), where A is 240 samples times the depth and at least 2.
+            // The delay value has no effect there, and only wetMix1 makes sound.
+            let rate=want[n*8+6].to_f64()
+            let depth=want[n*8+7]
+            let swing=(if depth<=0.03f32 { 2.0 } else { depth.to_f64()*240.0 })/48000.0
+            let id=audioNextId()
+            three.gpu.audioChorusCreate(id,context,swing,swing,rate,a,b,0.0,0.0)
+            ids.push(id)
+        } else if kind==FX_REVERB {
+            let response=audioResponse(context,want[n*8+3],want[n*8+4],want[n*8+5],want[n*8+6])
+            let id=audioNextId()
+            three.gpu.audioConvolverCreate(id,context,response,a,b)
             ids.push(id)
         }
     }
     three.gpu.audioSetFilters(v.audio,ids.view_of())
     for node in v.nodes { if node!=0 { three.gpu.audioDestroy(5,node) } }
-    for i:u64 in 0..6 { v.nodes[i]=if i<ids.len() { ids[i] } else { 0u32 } }
-    for i:u64 in 0..8 { v.filters[i]=want[i] }
+    for i:u64 in 0..16 { v.nodes[i]=if i<ids.len() { ids[i] } else { 0u32 } }
+    for i:u64 in 0..64 { v.chain[i]=want[i] }
+}
+// The linear gain of a level in millibels.
+fn audioDecibels(millibels:f32) -> f32 { std.f32.pow(10.0,millibels/2000.0f32) }
+// Levels are in millibels. ponytail: roomLF, reflectionsLevel, diffusion, density and the references are not used:
+// the reverb of Unity is not public, and the test compares the level and the decay time.
+fn audioReverbFx(dry:f32,wet:f32,roomHF:f32,decayTime:f32,decayHFRatio:f32,delay:f32) -> [f32;8] {
+    [FX_REVERB,audioDecibels(dry),audioDecibels(wet),std.num.clamp(decayTime,0.1f32,20.0f32),std.num.clamp(decayHFRatio,0.1f32,0.85f32),std.num.clamp(delay,0.0f32,0.4f32),audioDecibels(roomHF),0.0]
+}
+// The extra level of a zone of this weight, in millibels, as measured in Unity.
+fn audioZoneLevel(weight:f32) -> f32 { if weight>=0.8f32 { (weight-1.0f32)*6350.0f32 } else { -1270.0f32-(0.8f32-weight)*2933.0f32 } }
+// The reverb zone with the most weight at the listener: full within minDistance, none beyond maxDistance. Between
+// them Unity brings the decay time and the level down with the weight.
+// ponytail: the weight moves in steps of 0.05, so that a walking listener does not make a new reverb each frame.
+fn audioZoneFx(mut out:[f32;64],mut at:u64,row:AudioSourceRow,listener:Vector3) {
+    let best=0.0f32
+    let zone=AudioZoneRow {}
+    for i:u64 in 0..componentCount(AUDIO_ZONE) {
+        let part=componentAt(AUDIO_ZONE,i)
+        if !(Behaviour { id:part.id }).isActiveAndEnabled() { continue }
+        let data=std.web.load<AudioZoneRow>(componentData(part))
+        let distance=Vector3.op_Subtraction(part.transform().position(),listener).magnitude()
+        let weight=if distance<=data.minDistance { 1.0f32 } else if distance>=data.maxDistance { 0.0f32 } else { (data.maxDistance-distance)/(data.maxDistance-data.minDistance) }
+        if weight>best { best=weight; zone=data }
+    }
+    best=std.f32.round(best*20.0f32)/20.0f32
+    if best<=0.0 { return }
+    let level=(zone.room+zone.reverb).to_f32()+audioZoneLevel(best)
+    let fx=audioReverbFx(0.0,level,zone.roomHF.to_f32(),zone.decayTime*best,zone.decayHFRatio,zone.reverbDelay+zone.reflectionsDelay)
+    fx[2]*=std.num.min(row.reverbZoneMix,1.1f32)
+    // A zone rings on after the sound of its source ends.
+    fx[7]=1.0
+    audioFx(mut out,mut at,fx)
+}
+// The seconds for which a voice rings after its sound: the decay of its reverb zone.
+fn audioRing(chain:[f32;64]) -> f64 {
+    let ring=0.0
+    for n:u64 in 0..8 { if chain[n*8]==FX_REVERB && chain[n*8+7]>0.0 { ring=chain[n*8+3].to_f64() } }
+    ring
+}
+// The curve of the distortion over inputs from -1 to 1: (1+k)x/(1+k|x|) with k = 2L/(1-L), as Unity shapes a
+// signal of the given gain. ponytail: one curve for both channels, which is exact in the middle and at the sides.
+pub fn audioShape(level:f32,gain:f32=1.0) -> Vec<f32> {
+    let amount=std.num.clamp(level,0.0f32,0.9999f32)
+    let k=2.0f32*amount/(1.0f32-amount)
+    let curve:Vec<f32> = Vec.with_capacity<f32>(8193)
+    for i:i32 in 0..8193 {
+        let x=(i-4096).to_f32()/4096.0f32*gain
+        curve.push((1.0f32+k)*x/(1.0f32+k*std.f32.abs(x))/gain)
+    }
+    curve
+}
+// The impulse response of a reverb: noise that falls by 60 dB in the decay time, the high part in its own time.
+// Its level at the start is fitted to the levels that Unity gives the presets: the energy stays about the same for
+// each decay time, and the wet gain sets the level. One host buffer for each set of values.
+fn audioResponse(context:u32,decay:f32,hfRatio:f32,delay:f32,hf:f32) -> u32 {
+    let responses=audioState().edit { s => s.responses.clone() }
+    for r in responses { if r.decay==decay && r.hfRatio==hfRatio && r.delay==delay && r.hf==hf { return r.buffer } }
+    let start=(delay*48000.0f32).to_u64()
+    let count=(std.num.min(decay,6.0f32)*48000.0f32).to_u64()
+    let data:Vec<f32> = Vec.with_capacity<f32>(start+count)
+    for i:u64 in 0..start { data.push(0.0f32) }
+    let scale=0.02881f32/std.f32.sqrt(decay)
+    let seed=1u32
+    let low=0.0f32
+    for i:u64 in 0..count {
+        seed=seed.wrapping_mul(1664525u32).wrapping_add(1013904223u32)
+        let noise=(seed>>8).to_f32()/16777216.0f32-0.5f32
+        // One pole at 700 Hz splits the low and the high part: decayHFRatio then changes the level as in Unity.
+        low+=0.0876f32*(noise-low)
+        let t=i.to_f32()/48000.0f32
+        data.push(scale*(low*std.f32.pow(10.0,-3.0f32*t/decay)+(noise-low)*hf*std.f32.pow(10.0,-3.0f32*t/(decay*hfRatio))))
+    }
+    let id=audioNextId()
+    three.gpu.audioBufferCreate(id,context,48000.0,data.view_of())
+    audioState().edit { s => s.responses.push(AudioResponse { decay,hfRatio,delay,hf,buffer:id }) }
+    id
 }
 
 fn audioLowPassRow(c:AudioLowPassFilter) -> AudioLowPassRow { std.web.load<AudioLowPassRow>(componentData(Component { id:c.id })) }

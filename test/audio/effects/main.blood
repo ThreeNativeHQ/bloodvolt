@@ -1,0 +1,184 @@
+// The cases of test/audio/unity/Effects.cs, one after the other in the player loop. test/audio/effects.mjs finds the
+// first sound of each and compares what follows with the values of Unity.
+namespace audioeffects
+
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {
+    let camera=GameObject.new("camera").AddComponent<Camera>()
+    let ears=GameObject.new("listener").AddComponent<AudioListener>()
+    let _=GameObject.new("cases").AddComponent<Cases>()
+    pilot()
+}
+// One click each tenth of a second on the right channel, which no case reads. A gap or an added block in a recording
+// moves the clicks, so effects.mjs sees it.
+fn pilot() {
+    let data:Vec<f32> = []
+    for i:i32 in 0..4800 { data.push(if i==0 { 0.5f32 } else { 0.0f32 }) }
+    let s=GameObject.new("pilot").AddComponent<AudioSource>()
+    s.clip=clip(data); s.loop=true; s.panStereo=1; s.bypassReverbZones=true; s.bypassListenerEffects=true
+    s.Play()
+}
+pub struct Cases { component:Component, next:i32=0, at:f32=0.5f32, done:bool=false, made:Vec<GameObject> = [] }
+
+// The seconds of each case, as in effects.mjs. The first starts at 0.5 s.
+fn length(k:i32) -> f32 {
+    if k==7 || k==8 { 2.4f32 } else if k<7 { 1.4f32 } else if k<21 { 1.6f32 }
+    else if k==21 { 4.2f32 } else if k<31 { 3.8f32 } else if k==31 { 1.6f32 } else { 2.0f32 }
+}
+fn Cases.Update(mut this:Cases) {
+    let at=this.at
+    // The tone is the last case. The first call asks the host and the next frames bring its answer.
+    if this.next==33 {
+        if this.done || Time.time<at-length(32)+0.6f32 { return }
+        this.done=Time.time>at-length(32)+1.0f32
+        report(this.done)
+        return
+    }
+    // The sound of a case ends before the next one, so that the test finds the start of each. A clip of one second
+    // in a case of 1.4 s keeps a tenth of a second after it: a sound that starts late is not cut.
+    if Time.time>=at-0.3f32 && this.next>0 { this.clean() }
+    if Time.time<at { return }
+    let k=this.next
+    this.next+=1
+    this.at=at+length(k)
+    this.start(k)
+}
+fn Cases.clean(mut this:Cases) {
+    for g in this.made { Object.Destroy(g) }
+    this.made=[]
+}
+fn Cases.start(mut this:Cases,k:i32) {
+    if k==0 { this.echo(this.source(clicks(48000,48000)),100,0.5,1,1) }
+    else if k==1 { this.echo(this.source(clicks(48000,48000)),150,0.8,0.5,0.25) }
+    else if k==2 || k==3 {
+        let s=this.source(ramp())
+        if k==3 { s.panStereo=0 }
+        s.gameObject.AddComponent<AudioDistortionFilter>().distortionLevel=0.75f32
+        s.Play()
+    } else if k==4 || k==5 {
+        let s=this.source(sine(440,0.8f32))
+        if k==4 { s.gameObject.AddComponent<AudioDistortionFilter>().distortionLevel=0.9f32 }
+        s.gameObject.AddComponent<AudioLowPassFilter>().cutoffFrequency=1000
+        if k==5 { s.gameObject.AddComponent<AudioDistortionFilter>().distortionLevel=0.9f32 }
+        s.Play()
+    } else if k==6 { this.echo(this.source(clicks(4800,4800)),200,0.8,1,1) }
+    else if k==7 || k==8 {
+        let s=this.source(clicks(96000,4800))
+        let chorus=s.gameObject.AddComponent<AudioChorusFilter>()
+        chorus.dryMix=1; chorus.wetMix1=if k==7 { 0.5f32 } else { 0.0f32 }; chorus.wetMix2=if k==8 { 0.5f32 } else { 0.0f32 }
+        chorus.wetMix3=0; chorus.delay=20; chorus.rate=2; chorus.depth=0.5f32
+        s.Play()
+    } else if k<21 {
+        // 9 and 10 are presets, the others change one value of Generic.
+        let s=this.source(burst())
+        let reverb=s.gameObject.AddComponent<AudioReverbFilter>()
+        reverb.reverbPreset=if k==10 { AudioReverbPreset.Cave } else { AudioReverbPreset.Generic }
+        if k>10 { reverb.reverbPreset=AudioReverbPreset.User }
+        if k==12 { reverb.dryLevel=-600 }
+        if k==13 { reverb.room=-1600 }
+        if k==14 { reverb.reverbLevel=-400 }
+        if k==15 { reverb.roomHF=-6000 }
+        if k==16 { reverb.decayHFRatio=0.1f32 }
+        if k==17 { reverb.reverbDelay=0.1f32 }
+        if k==18 { reverb.reflectionsDelay=0.1f32 }
+        if k==19 { reverb.decayTime=0.5f32 }
+        if k==20 { reverb.decayTime=3 }
+        s.Play()
+    } else if k<32 {
+        // Zones: full, at two distances, at half mix, six changed values, and bypassed.
+        let s=this.source(burst())
+        if k==24 { s.reverbZoneMix=0.5f32 }
+        if k==31 { s.bypassReverbZones=true }
+        let zone=GameObject.new("zone").AddComponent<AudioReverbZone>()
+        zone.reverbPreset=AudioReverbPreset.Cave
+        // Weight 0.8 from distances that are not the defaults, then 0.6 with the defaults.
+        if k==22 { zone.minDistance=5; zone.maxDistance=10; zone.transform.position=Vector3.new(6,0,0) }
+        if k==23 { zone.transform.position=Vector3.new(12,0,0) }
+        if k>=25 && k<31 { zone.reverbPreset=AudioReverbPreset.User }
+        if k==25 { zone.reverb=-900 }
+        if k==26 { zone.decayTime=0.5f32 }
+        if k==27 { zone.room=-1600 }
+        if k==28 { zone.reverbDelay=0.1f32 }
+        if k==29 { zone.reflectionsDelay=0.1f32 }
+        if k==30 { zone.decayHFRatio=0.1f32 }
+        this.made.push(zone.gameObject)
+        s.Play()
+    } else {
+        this.tone()
+    }
+}
+fn Cases.source(mut this:Cases,clip:AudioClip) -> AudioSource {
+    let g=GameObject.new("source")
+    let s=g.AddComponent<AudioSource>()
+    s.playOnAwake=false; s.clip=clip; s.panStereo=-1
+    this.made.push(g)
+    s
+}
+// The last case leaves a tone for the calls that read samples.
+fn Cases.tone(mut this:Cases) {
+    let s=GameObject.new("tone").AddComponent<AudioSource>()
+    s.clip=sine(1000,0.5f32); s.loop=true; s.panStereo=-1
+    s.Play()
+}
+fn Cases.echo(mut this:Cases,s:AudioSource,delay:f32,decay:f32,dry:f32,wet:f32) {
+    let echo=s.gameObject.AddComponent<AudioEchoFilter>()
+    echo.delay=delay; echo.decayRatio=decay; echo.dryMix=dry; echo.wetMix=wet
+    s.Play()
+}
+// Reads the samples of the tone. At the end it plays what it read, so that the test hears the values: a mark, then
+// the data of the source, the data of the output and the spectra of both, 256 samples each.
+fn report(done:bool) {
+    for source in Object.FindObjectsByType<AudioSource>() {
+        if source.gameObject.name!="tone" { continue }
+        let voice:[f32;256]=[0.0;256]
+        let listener:[f32;256]=[0.0;256]
+        let bins:[f32;256]=[0.0;256]
+        source.GetOutputData(mut voice,0)
+        AudioListener.GetOutputData(mut listener,0)
+        source.GetSpectrumData(mut bins,0,FFTWindow.BlackmanHarris)
+        let mixed:[f32;256]=[0.0;256]
+        AudioListener.GetSpectrumData(mut mixed,0,FFTWindow.BlackmanHarris)
+        if !done { continue }
+        let data:Vec<f32> = []
+        data.push(0.75f32)
+        for i:u64 in 0..256 { data.push(voice[i]) }
+        for i:u64 in 0..256 { data.push(listener[i]) }
+        for i:u64 in 0..256 { data.push(bins[i]) }
+        for i:u64 in 0..256 { data.push(mixed[i]) }
+        Object.Destroy(source.gameObject)
+        let player=GameObject.new("read").AddComponent<AudioSource>()
+        player.clip=clip(data); player.panStereo=-1
+        player.Play()
+    }
+}
+fn clicks(length:i32,every:i32) -> AudioClip {
+    let data:Vec<f32> = []
+    for i:i32 in 0..length { data.push(if i>=480 && (i-480)%every==0 { 0.8f32 } else { 0.0f32 }) }
+    clip(data)
+}
+fn ramp() -> AudioClip {
+    let data:Vec<f32> = []
+    for i:i32 in 0..48000 { data.push(-1.0f32+2.0f32*i.to_f32()/47999.0f32) }
+    clip(data)
+}
+// Ten milliseconds of noise, then silence.
+fn burst() -> AudioClip {
+    let data:Vec<f32> = []
+    let x=0u32
+    for i:i32 in 0..48000 {
+        if i<480 || i>=960 { data.push(0.0f32); continue }
+        x=x.wrapping_mul(1664525u32).wrapping_add(1013904223u32)
+        data.push((x>>8).to_f32()/16777216.0f32-0.5f32)
+    }
+    clip(data)
+}
+fn sine(hz:f32,amplitude:f32) -> AudioClip {
+    let data:Vec<f32> = []
+    for i:i32 in 0..48000 { data.push(amplitude*std.f64.sin(6.283185307179586*hz.to_f64()*i.to_f64()/48000.0).to_f32()) }
+    clip(data)
+}
+fn clip(data:Vec<f32>) -> AudioClip {
+    let clip=AudioClip.Create("clip",data.len().to_i32(),1,48000,false)
+    clip.SetData(data.view_of(),0)
+    clip
+}

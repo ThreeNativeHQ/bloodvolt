@@ -79,15 +79,28 @@ fn audioMatrix(row:AudioSourceRow,place:AudioPlace,l:f32,r:f32,stereo:bool) -> V
     Vector2 { x:a*(flat.x+(space.x-flat.x)*b),y:a*(flat.y+(space.y-flat.y)*b) }
 }
 // The mono gain of the host voice: the same power as the two outputs of Unity.
-// ponytail: the ThreeBlood hosts cannot pan a voice. Send left and right when they can (PRD-013, host change 1).
-fn audioHostGain(row:AudioSourceRow,place:AudioPlace,stereo:bool) -> f32 {
-    let out=audioMatrix(row,place,1.0,1.0,stereo)
-    std.f32.sqrt((out.x*out.x+out.y*out.y)*0.5f32)
+// The gains of a voice: left from left, right from left, left from right, right from right. A mono voice has its
+// sound in both inputs, so it takes each side from its own input.
+fn audioHostMatrix(row:AudioSourceRow,place:AudioPlace,stereo:bool) -> [f32;4] {
+    let out:[f32;4]=[0.0;4]
+    if stereo {
+        let left=audioMatrix(row,place,1.0,0.0,true)
+        let right=audioMatrix(row,place,0.0,1.0,true)
+        out[0]=left.x; out[1]=left.y; out[2]=right.x; out[3]=right.y
+    } else {
+        let both=audioMatrix(row,place,1.0,1.0,false)
+        out[0]=both.x; out[3]=both.y
+    }
+    out
 }
+// The larger of the left and right gains.
+fn audioPeak(m:[f32;4]) -> f32 { std.num.max(std.f32.abs(m[0])+std.f32.abs(m[2]),std.f32.abs(m[1])+std.f32.abs(m[3])) }
+// The loudness of a voice, for the order of the real voices.
+fn audioLevel(m:[f32;4]) -> f32 { std.f32.sqrt((m[0]*m[0]+m[1]*m[1]+m[2]*m[2]+m[3]*m[3])*0.5f32) }
 // For tests: what Unity would mix of a source now, and its pitch with Doppler.
 pub fn audioGains(source:AudioSource,l:f32,r:f32) -> Vector2 {
     let row=audioSync(source)
-    audioMatrix(row,audioPlace(row,audioListenerPose()),l,r,row.clip!=0 && (AudioClip { id:row.clip }).channels()>1)
+    audioMatrix(row,audioPlace(row,audioListenerPose()),l,r,row.clip!=0 && (AudioClip { id:row.clip }).channels()==2)
 }
 pub fn audioPitch(source:AudioSource) -> f32 {
     let row=audioSync(source)
@@ -109,12 +122,13 @@ fn audioDoppler(row:AudioSourceRow,place:AudioPlace,listener:Vector3) -> f64 {
     clip:u64
     generation:u64=0
     looping:bool=false
+    matrix:[f32;4]
     gain:f32
     step:f64
     position:f64
     delay:f64=0.0
     priority:i32=128
-    filters:[f32;8]=[0.0;8]
+    chain:[f32;64]=[0.0;64]
 }
 
 fn audioFrame() {
@@ -141,10 +155,11 @@ fn audioFrame() {
         audioSave(row)
         if row.state!=1 || row.step==0.0 { continue }
         let clip=AudioClip { id:row.clip }
+        let matrix=audioHostMatrix(row,place,clip.channels()==2)
         let w=Wanted {
             owner:id,clip:row.clip,generation:row.generation,looping:row.r#loop,
-            gain:audioHostGain(row,place,clip.channels()>1),step:row.step,position:audioPosition(row,now),
-            delay:std.num.max(row.start-now,0.0),priority:row.priority,filters:audioFilters(row)
+            matrix,gain:audioLevel(matrix),step:row.step,position:audioPosition(row,now),
+            delay:std.num.max(row.start-now,0.0),priority:row.priority,chain:audioChain(row,audioPeak(matrix))
         }
         // The end of a scheduled source is up to the host.
         wanted.push(w)
@@ -152,6 +167,7 @@ fn audioFrame() {
     audioShots(mut wanted,pose,velocity,now)
     audioVirtual(mut wanted)
     audioHost(wanted.view_of(),now)
+    audioTaps()
 }
 fn audioForget(id:u64) { audioState().edit { s => s.active.retain { e => e!=id } } }
 fn audioListenerMoves(pose:AudioPose,dt:f32) -> Vector3 {
@@ -196,9 +212,10 @@ fn audioShots(mut wanted:Vec<Wanted>,pose:AudioPose,velocity:Vector3,now:f64) {
         if !audioActive(row) { continue }
         let place=audioPlace(row,pose)
         row.volume*=shot.volume
+        let matrix=audioHostMatrix(row,place,(AudioClip { id:shot.clip }).channels()==2)
         wanted.push(Wanted {
-            owner:shot.owner,shot:shot.number,clip:shot.clip,gain:audioHostGain(row,place,(AudioClip { id:shot.clip }).channels()>1),
-            step:shot.step,position:raw,priority:row.priority,filters:audioFilters(row)
+            owner:shot.owner,shot:shot.number,clip:shot.clip,matrix,gain:audioLevel(matrix),
+            step:shot.step,position:raw,priority:row.priority,chain:audioChain(row,audioPeak(matrix))
         })
     }
 }
@@ -236,25 +253,31 @@ fn audioContext() -> (u32,u32) {
     audioState().edit { s => s.context=context; s.hostListener=listener }
     (context,listener)
 }
-// The host buffer of a clip: the mean of its channels, backwards for a negative pitch.
+// The host buffer of a clip, backwards for a negative pitch.
 fn audioBuffer(context:u32,clip:u64,backward:bool) -> u32 {
     let i=audioClipRow(AudioClip { id:clip })
     let made=audioState().edit { s => if backward { s.clips[i].backward } else { s.clips[i].forward } }
     if made!=0 { return made }
-    let (mono,rate)=audioState().edit { s =>
+    let (data,rate,channels)=audioState().edit { s =>
         let ch=s.clips[i].channels
         let n=s.clips[i].samples
-        let mono:Vec<f32> = Vec.with_capacity<f32>(n)
+        let out:u64=if ch==2 { 2 } else { 1 }
+        let data:Vec<f32> = Vec.with_capacity<f32>(n*out)
         for k:u64 in 0..n {
             let at=if backward { n-1-k } else { k }
-            let sum=0.0f32
-            for c:u64 in 0..ch { sum+=s.clips[i].data[at*ch+c] }
-            mono.push(sum/ch.to_f32())
+            if out==2 {
+                data.push(s.clips[i].data[at*2])
+                data.push(s.clips[i].data[at*2+1])
+            } else {
+                let sum=0.0f32
+                for c:u64 in 0..ch { sum+=s.clips[i].data[at*ch+c] }
+                data.push(sum/ch.to_f32())
+            }
         }
-        (mono,s.clips[i].frequency)
+        (data,s.clips[i].frequency,out.to_u32())
     }
     let id=audioNextId()
-    three.gpu.audioBufferCreate(id,context,rate.to_f64(),mono.view_of())
+    three.gpu.audioBufferCreate(id,context,rate.to_f64(),data.view_of(),channels)
     audioState().edit { s => if backward { s.clips[i].backward=id } else { s.clips[i].forward=id } }
     id
 }
@@ -275,8 +298,14 @@ fn audioHost(wanted:[Wanted],now:f64) {
         let fresh=old is .None
         let v=old ?? Voice { owner:w.owner,shot:w.shot,audio:audioNextId() }
         if fresh { three.gpu.audioCreate(v.audio,listener,audioNextId(),0) }
-        if v.gain!=w.gain { three.gpu.audioSetVolume(v.audio,w.gain.to_f64()); v.gain=w.gain }
-        audioApplyFilters(context,mut v,w.filters)
+        let moved=fresh
+        for k:u64 in 0..4 { if v.matrix[k]!=w.matrix[k] { moved=true } }
+        if moved {
+            three.gpu.audioSetMatrix(v.audio,w.matrix[0].to_f64(),w.matrix[1].to_f64(),w.matrix[2].to_f64(),w.matrix[3].to_f64())
+            v.matrix=w.matrix
+        }
+        audioApplyFx(context,mut v,w.chain)
+        v.ring=audioRing(w.chain)
         if fresh || v.generation!=w.generation || v.buffer!=buffer {
             let position=audioWrap(w.position,clip.samples().to_f64(),w.looping)
             let offset=(if backward { clip.samples().to_f64()-position } else { position })/clip.frequency().to_f64()
@@ -296,10 +325,20 @@ fn audioHost(wanted:[Wanted],now:f64) {
     for v in voices {
         let kept=false
         for n in next { if n.audio==v.audio { kept=true } }
-        if !kept {
-            three.gpu.audioDestroy(2,v.audio)
-            for node in v.nodes { if node!=0 { three.gpu.audioDestroy(5,node) } }
+        if kept { continue }
+        // Its sound stops and its reverb rings on. It belongs to no source any more.
+        if v.ring>0.0 && (v.until==0.0 || now<v.until) {
+            let ringing=v
+            if ringing.until==0.0 {
+                three.gpu.audioStop(ringing.audio,0.0)
+                ringing.until=now+ringing.ring*AUDIO_RATE
+                ringing.owner=0
+            }
+            next.push(ringing)
+            continue
         }
+        three.gpu.audioDestroy(2,v.audio)
+        for node in v.nodes { if node!=0 { three.gpu.audioDestroy(5,node) } }
     }
     audioState().edit { s => s.voices=next.clone() }
 }

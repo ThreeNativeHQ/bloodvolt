@@ -14,7 +14,7 @@ fn Scenes.Update(mut this:Scenes) {
     let scene=Mathf.FloorToInt(Time.time)
     // The source of the last scene comes to the listener at 10 m/s.
     if this.scene==11 { this.mover.transform.position=Vector3.op_Addition(this.mover.transform.position,Vector3.new(0,0,-10.0f32*Time.deltaTime)) }
-    if scene==this.scene || scene>13 { return }
+    if scene==this.scene || scene>16 { return }
     this.scene=scene
     for old in Object.FindObjectsByType<AudioSource>() { Object.Destroy(old.gameObject) }
     let ears=Object.FindAnyObjectByType<AudioListener>().transform
@@ -70,6 +70,20 @@ fn Scenes.Update(mut this:Scenes) {
         a.transform.position=Vector3.new(0,0,50)
         a.gameObject.AddComponent<AudioLowPassFilter>().customCutoffCurve=AnimationCurve.Linear(0,0.5f32,1,0.02f32)
         a.Play()
+    } else if scene==14 {
+        let a=this.source(sine(440,0.4f32)); a.panStereo=-0.5f32; a.Play()
+    } else if scene==15 {
+        // Two channels of one tone: 0.4 left and 0.1 right.
+        let data:Vec<f32> = []
+        for i:i32 in 0..48000 {
+            let v=std.f64.sin(6.283185307179586*440.0*i.to_f64()/48000.0).to_f32()
+            data.push(0.4f32*v); data.push(0.1f32*v)
+        }
+        let clip=AudioClip.Create("two",48000,2,48000,false)
+        clip.SetData(data.view_of(),0)
+        let a=this.source(clip); a.panStereo=0.5f32; a.Play()
+    } else if scene==16 {
+        let a=this.source(sine(440,0.4f32)); a.spatialBlend=0.75f32; a.spread=60; a.transform.position=Vector3.new(1,0,0); a.Play()
     } else {
         let a=this.source(sine(440)); a.spatialBlend=1; a.dopplerLevel=1; a.transform.position=Vector3.new(0,0,30); a.Play()
         this.mover=a

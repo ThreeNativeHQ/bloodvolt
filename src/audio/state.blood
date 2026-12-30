@@ -30,7 +30,7 @@ struct ClipRow {
     reader:Option<fn(mut [f32])> = .None
     setPosition:Option<fn(i32)> = .None
     filled:bool = false
-    // Host buffers of the mono mix, forward and backwards. 0 means not made.
+    // Host buffers, forward and backwards. Two channels stay two, more become their mean. 0 means not made.
     forward:u32 = 0
     backward:u32 = 0
 }
@@ -43,14 +43,22 @@ struct ClipRow {
     generation:u64 = 0
     buffer:u32 = 0
     rate:f32 = 1.0
-    gain:f32 = 1.0
+    // Left from left, right from left, left from right, right from right.
+    matrix:[f32;4] = [0.0;4]
     looping:bool = false
-    // The filters that the host has: low pass and high pass of the source and of the listener.
-    filters:[f32;8] = [0.0;8]
-    nodes:[u32;6] = [0;6]
+    // The effects that the host has, see audioFx, and their host nodes.
+    chain:[f32;64] = [0.0;64]
+    // Seconds of reverb after the sound, and the audio time at which a voice that rings goes.
+    ring:f64 = 0.0
+    until:f64 = 0.0
+    nodes:[u32;16] = [0;16]
 }
 @derive(Copy) struct Shot { owner:u64, number:u64, clip:u64, volume:f32, start:f64, base:f64, step:f64, paused:bool }
+@derive(Copy) struct AudioResponse { decay:f32, hfRatio:f32, delay:f32, hf:f32, buffer:u32 }
+struct AudioTap { owner:u64, channel:u32, count:u32, idle:u32=0, kind:u32=0, host:u32=0, data:Vec<f32> = [] }
 struct AudioState {
+    taps:Vec<AudioTap> = []
+    responses:Vec<AudioResponse> = []
     clips:Vec<ClipRow> = []
     registered:bool = false
     // The sources that play, are paused or just ended.

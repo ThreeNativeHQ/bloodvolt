@@ -1,0 +1,134 @@
+// The samples that a game reads back. A call asks for them, the host sends them with the next frame input, and the
+// call returns the last ones that came: zeros at first. The spectrum is computed here, with the windows of Unity.
+namespace UnityEngine
+
+pub fn AudioSource.GetOutputData(s:AudioSource,mut samples:[f32],channel:i32) { audioRead(s.id,mut samples,channel) }
+pub fn AudioListener.GetOutputData(mut samples:[f32],channel:i32) { audioRead(0,mut samples,channel) }
+pub fn AudioSource.GetSpectrumData(s:AudioSource,mut samples:[f32],channel:i32,window:i32) { audioSpectrum(s.id,mut samples,channel,window) }
+pub fn AudioListener.GetSpectrumData(mut samples:[f32],channel:i32,window:i32) { audioSpectrum(0,mut samples,channel,window) }
+
+// Takes the records 7 of this frame: kind, id, channel, domain, count, values.
+fn audioReceive() {
+    let record=three.gpu.records()
+    while record.kind!=0 {
+        if record.kind==7 && record.words>=5 {
+            let kind=record.word(0)
+            let id=record.word(1)
+            let channel=record.word(2)
+            let count=record.word(4).to_u64()
+            audioState().edit { s =>
+                for i:u64 in 0..s.taps.len() {
+                    if s.taps[i].kind!=kind || s.taps[i].host!=id || s.taps[i].channel!=channel { continue }
+                    s.taps[i].data.clear()
+                    for k:u64 in 0..count { s.taps[i].data.push(f32.from_bits(record.word(5+k))) }
+                }
+            }
+        }
+        record=three.gpu.next(record)
+    }
+}
+// The last samples of a source, or of the output when owner is 0. Asks the host for more of them.
+fn audioRead(owner:u64,mut samples:[f32],channel:i32) {
+    audioReceive()
+    let count=samples.len.to_u32()
+    audioState().edit { s =>
+        let found=false
+        for i:u64 in 0..s.taps.len() {
+            if s.taps[i].owner!=owner || s.taps[i].channel!=channel.to_u32() { continue }
+            found=true
+            s.taps[i].count=std.num.max(s.taps[i].count,count)
+            s.taps[i].idle=0
+            // The newest sample comes last.
+            let have=s.taps[i].data.len()
+            for k:u64 in 0..samples.len {
+                let back=samples.len-k
+                samples[k]=if back<=have { s.taps[i].data[have-back] } else { 0.0f32 }
+            }
+        }
+        if !found {
+            s.taps.push(AudioTap { owner,channel:channel.to_u32(),count })
+            for k:u64 in 0..samples.len { samples[k]=0.0f32 }
+        }
+    }
+}
+// Sends the requests of this frame. A tap that nobody read for a second goes.
+fn audioTaps() {
+    if (audioState().edit { s => s.taps.len()==0 }) { return }
+    audioState().edit { s =>
+        s.taps.retain { t => t.idle<60 }
+        for i:u64 in 0..s.taps.len() {
+            let owner=s.taps[i].owner
+            let kind=if owner==0 { 1u32 } else { 2u32 }
+            let host=if owner==0 { s.hostListener } else {
+                let id=0u32
+                for v in s.voices { if v.owner==owner && (id==0 || v.shot==0) { id=v.audio } }
+                id
+            }
+            s.taps[i].kind=kind
+            s.taps[i].host=host
+            s.taps[i].idle+=1
+            if host!=0 { three.gpu.audioOutputData(kind,host,s.taps[i].channel,0u32,s.taps[i].count) }
+        }
+    }
+}
+// The magnitudes of 2N samples in N bins, from 0 Hz to half the sample rate. Unity scales each window alike: by
+// 1.25 / N, without a correction for the window.
+fn audioSpectrum(owner:u64,mut samples:[f32],channel:i32,window:i32) {
+    let n=samples.len
+    assert n>=64 && n<=8192 && (n&(n-1))==0
+    let size=n*2
+    let real:Vec<f32> = Vec.with_capacity<f32>(size)
+    for i:u64 in 0..size { real.push(0.0f32) }
+    audioRead(owner,mut real.slice_mut(0,size),channel)
+    for i:u64 in 0..size { real[i]=real[i]*audioWindow(window,i.to_f64()/size.to_f64()).to_f32() }
+    let imaginary:Vec<f32> = Vec.with_capacity<f32>(size)
+    for i:u64 in 0..size { imaginary.push(0.0f32) }
+    audioFft(mut real.slice_mut(0,size),mut imaginary.slice_mut(0,size))
+    let scale=(2.5/size.to_f64()).to_f32()
+    for i:u64 in 0..n { samples[i]=std.f32.sqrt(real[i]*real[i]+imaginary[i]*imaginary[i])*scale }
+}
+// The window at t of its length, from 0 to 1.
+fn audioWindow(window:i32,t:f64) -> f64 {
+    let a=6.283185307179586*t
+    if window==FFTWindow.Rectangular { 1.0 }
+    else if window==FFTWindow.Triangle { 1.0-std.f64.abs(t*2.0-1.0) }
+    else if window==FFTWindow.Hamming { 0.54-0.46*std.f64.cos(a) }
+    else if window==FFTWindow.Hanning { 0.5-0.5*std.f64.cos(a) }
+    else if window==FFTWindow.Blackman { 0.42-0.5*std.f64.cos(a)+0.08*std.f64.cos(2.0*a) }
+    else { 0.35875-0.48829*std.f64.cos(a)+0.14128*std.f64.cos(2.0*a)-0.01168*std.f64.cos(3.0*a) }
+}
+// An in-place radix 2 transform. The length is a power of two.
+fn audioFft(mut real:[f32],mut imaginary:[f32]) {
+    let size=real.len
+    let j:u64=0
+    for i:u64 in 1..size {
+        let bit=size>>1
+        while j&bit!=0 { j^=bit; bit>>=1 }
+        j|=bit
+        if i<j {
+            let r=real[i]; real[i]=real[j]; real[j]=r
+            let m=imaginary[i]; imaginary[i]=imaginary[j]; imaginary[j]=m
+        }
+    }
+    let half:u64=1
+    while half<size {
+        let angle=-3.141592653589793/half.to_f64()
+        let start:u64=0
+        while start<size {
+            for k:u64 in 0..half {
+                let c=std.f64.cos(angle*k.to_f64()).to_f32()
+                let s=std.f64.sin(angle*k.to_f64()).to_f32()
+                let at=start+k
+                let other=at+half
+                let r=real[other]*c-imaginary[other]*s
+                let m=real[other]*s+imaginary[other]*c
+                real[other]=real[at]-r
+                imaginary[other]=imaginary[at]-m
+                real[at]+=r
+                imaginary[at]+=m
+            }
+            start+=half*2
+        }
+        half*=2
+    }
+}

@@ -39,3 +39,9 @@ test/audio.mjs: AudioSettings.Reset AudioSettings.OnAudioConfigurationChanged Au
 # Filters and bypass: the rendered level of these calls is compared in test/audio/render.mjs.
 test/audio.mjs: AudioLowPassFilter.cutoffFrequency AudioLowPassFilter.lowpassResonanceQ AudioLowPassFilter.customCutoffCurve AudioHighPassFilter.cutoffFrequency AudioHighPassFilter.highpassResonanceQ
 test/audio.mjs: AudioSource.bypassEffects AudioSource.bypassListenerEffects
+test/audio/effects.mjs: AudioEchoFilter.delay AudioEchoFilter.decayRatio AudioEchoFilter.dryMix AudioEchoFilter.wetMix AudioDistortionFilter.distortionLevel
+test/audio/effects.mjs: AudioChorusFilter.dryMix AudioChorusFilter.wetMix1 AudioChorusFilter.rate AudioChorusFilter.depth
+test/audio/effects.mjs: AudioReverbFilter.reverbPreset AudioReverbFilter.dryLevel AudioReverbFilter.room AudioReverbFilter.reverbLevel AudioReverbFilter.decayTime AudioReverbFilter.decayHFRatio AudioReverbFilter.reverbDelay AudioReverbFilter.reflectionsDelay
+test/audio/effects.mjs: AudioReverbZone.reverbPreset AudioReverbZone.minDistance AudioReverbZone.maxDistance AudioReverbZone.room AudioReverbZone.reverb AudioReverbZone.decayTime AudioReverbZone.decayHFRatio AudioReverbZone.reflectionsDelay
+test/audio/effects.mjs: AudioSource.reverbZoneMix AudioSource.bypassReverbZones AudioSource.GetOutputData AudioSource.GetSpectrumData AudioListener.GetOutputData AudioListener.GetSpectrumData
+test/audio/render.mjs: AudioSource.panStereo AudioSource.spatialBlend AudioSource.spread
