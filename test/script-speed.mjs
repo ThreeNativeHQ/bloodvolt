@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import {execFileSync,spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {mkdirSync,mkdtempSync,readFileSync,rmSync} from 'node:fs'
-import {loadavg} from 'node:os'
+// PLAYER=<Build/bench of test/scripts/build-speed> runs on a machine without the Unity Editor.
+import {cpus,loadavg} from 'node:os'
 import {resolve} from 'node:path'
 
 mkdirSync('.blood',{recursive:true})
@@ -14,14 +15,15 @@ try {
   const mod=new WebAssembly.Module(readFileSync(file))
   assert.deepEqual(WebAssembly.Module.imports(mod),[])
   assert.equal(new WebAssembly.Instance(mod).exports.mutation(),67)
-  execFileSync('sh',['test/scripts/build-speed',resolve(dir),'bench/scripts/Driver.cs'],{stdio:'inherit'})
+  const player=process.env.PLAYER??dir+'/Build/bench'
+  if(!process.env.PLAYER) execFileSync('sh',['test/scripts/build-speed',resolve(dir),'bench/scripts/Driver.cs'],{stdio:'inherit'})
   const lock=spawn('tools/gpu-lock',['sh','-c','echo ready; cat >/dev/null'])
   await once(lock.stdout,'data')
   try {
-    execFileSync('taskset',['-apc','0-5,12-17',String(process.pid)])
+    if(cpus().length>=24) execFileSync('taskset',['-apc','0-5,12-17',String(process.pid)])
     for(const [kind,name] of ['Mover','Chaser','Spinner','Bullet','PathSum','Runner','Carousel'].entries()){
       const output=resolve(dir,name+'.bin')
-      execFileSync(dir+'/Build/bench',['-batchmode','-nographics','-logFile',resolve(dir,name+'.log')],{
+      execFileSync(player,['-batchmode','-nographics','-logFile',resolve(dir,name+'.log')],{
         timeout:60000,env:{...process.env,SCRIPT_KIND:kind,SCRIPT_OUT:output}
       })
       const data=readFileSync(output)
@@ -51,8 +53,7 @@ try {
       console.log(name,{unity,wasm,position,forward,allocs,growth,load:loadavg()})
       if(!(Math.max(position,forward)<=1e-3)) failures.push(name+' pose')
       if(allocs || growth) failures.push(name+' allocations')
-      // The two additional workloads report speed without changing the five original gates.
-      if(kind<5 && !wasm.every((ms,i)=>ms<=unity[i]/2)) failures.push(name+' speed')
+      if(!wasm.every((ms,i)=>ms<=unity[i]/2)) failures.push(name+' speed')
     }
   } finally {lock.stdin.end()}
 } finally {rmSync(dir,{recursive:true,force:true})}

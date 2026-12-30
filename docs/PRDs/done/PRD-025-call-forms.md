@@ -1,11 +1,11 @@
 # PRD-025 — Every Unity form of a call
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Priority:** P0 — Common calls such as `transform.Rotate(0, 90, 0)` do not build.
 **Complexity:** 4 (MEDIUM)
 **Owner:** João
 **Depends on:** PRD-003, PRD-004, PRD-005
-**Lane:** Sonnet 5.6 high. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** Sonnet 5.6 high. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
 
 ## Context
 
@@ -39,7 +39,7 @@ Examples: `Rotate(x, y, z)`, `Rotate(axis, angle)`, `Translate(x, y, z)`, `LookA
 - [x] AC-2 [local] No checked member of PRD-003, 004 and 005 has a missing form without a written reason. — proof: `node tools/api-status.mjs --check` — Evidence: `--check` exits 0 and PRD-003, 004 and 005 are complete (179, 158 and 754 members). 80 forms have their own `differs` or `skip` line with a reason: 15, 44 and 21.
 - [x] AC-3 [local] The added forms give the same values as Unity. — proof: `node test/forms.mjs` — Evidence: Unity matched 270 values and 41 console lines (Unity 6000.7, `test/golden/forms/values.json`).
 - [x] AC-4 [local] Integer literals are accepted for float parameters in calls with several forms. — proof: `node test/forms.mjs` — Evidence: passes with `t.Rotate(0, 90, 0)`, `t.Rotate(1.5, -90, 0)`, `t.TransformPoint(1, 2, 3)` and `Debug.Log(5)`.
-- [ ] AC-5 [local] `node test/language.mjs`, `node test/objects.mjs` and `node test/script-speed.mjs` keep their results. — proof: the three tests — Evidence: `language` passes on the laptop (3000 lines in 904 ms, limit 1000 ms, load 5.6) and `objects` passes. Open: `script-speed` at load 33 to 41 kept poses and zero allocations, but Bullet p95 was 9.82 ms against Unity 6.52 ms (limit: half of Unity). The other four gates passed. The coordinator repeats it on a quiet PC.
+- [x] AC-5 [local] `node test/language.mjs`, `node test/objects.mjs` and `node test/script-speed.mjs` keep their results. — proof: the three tests — Evidence: `language` and `objects` pass, and `PLAYER=… node test/script-speed.mjs` exited 0 three times in a row on 2026-12-29, Unity 6000.7.0f1 IL2CPP and this engine in turn on a quiet laptop (i5-7300U, load 1 to 2) ([numbers](PRD-021-script-speed.md)).
 
 ## Decisions
 
@@ -64,7 +64,7 @@ Examples: `Rotate(x, y, z)`, `Rotate(axis, angle)`, `Translate(x, y, z)`, `LookA
 
 #### Phase 2: Fill them
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** The missing forms and the literals.
 
 - [ ] The list is empty — covers AC-2, AC-3, AC-4, AC-5.

@@ -87,24 +87,24 @@ One box is one type, one cell is one public member, and an enum is one cell. Gre
 | [Assets and saved data](docs/api/PRD-015.md) | 33 of 33 | [Done](docs/PRDs/done/PRD-015-assets.md) |
 | [Navigation](docs/api/PRD-017.md) | 167 of 172 | [Speed open](docs/PRDs/PRD-017-navigation.md) |
 
-- Math, objects, scripts and physics have every C# form of each call, for example `transform.Rotate(0, 90, 0)`. Some meshes, textures and materials forms are [still missing](docs/PRDs/PRD-025-call-forms.md). A member counts as checked only when all its forms exist.
+- Math, objects, scripts and physics have every C# form of each call, for example `transform.Rotate(0, 90, 0)`. Some meshes, textures and materials forms are [still missing](docs/PRDs/done/PRD-025-call-forms.md). A member counts as checked only when all its forms exist.
 - For a hole in the Unity API, a game can use every part of ThreeBlood in the same file: [how to](docs/threeblood.md).
 
 ## Speed
 
-Scripts, 10,000 per frame, median milliseconds. Source: [PRD-021](docs/PRDs/PRD-021-script-speed.md), 2026-12-29. Unity is a 6000.7.0f1 IL2CPP server player. Blood is Wasm in Node. Both used the same CPU set on a loaded machine (load 8 to 9).
+Scripts, 10,000 per frame, median milliseconds. Source: [PRD-021](docs/PRDs/done/PRD-021-script-speed.md), 2026-12-29. Unity is a 6000.7.0f1 IL2CPP server player. Blood is Wasm in Node. Both ran in turn on a quiet laptop (i5-7300U), three times.
 
-| Script | Unity | This project |
-|---|---:|---:|
-| Mover | 0.75 | 0.08 |
-| Chaser | 1.22 | 0.25 |
-| Spinner | 1.06 | 0.32 |
-| Bullet (spawn and destroy) | 1.16 | 0.64 |
-| PathSum (list loop) | 0.92 | 0.10 |
-| Runner (tag compare, static manager) | 0.86 | 0.78 |
-| Carousel (`GetChild`, rotate children) | 2.47 | **6.86** |
+| Script | Unity | This project | Faster |
+|---|---:|---:|---:|
+| Mover | 2.16 | 0.14 | 15.5x |
+| Chaser | 2.99 | 0.43 | 6.9x |
+| Spinner | 2.70 | 0.46 | 5.9x |
+| Bullet (spawn and destroy) | 3.71 | 0.61 | 6.1x |
+| PathSum (list loop) | 2.57 | 0.28 | 9.2x |
+| Runner (tag compare, static manager) | 2.30 | 0.45 | 5.1x |
+| Carousel (`GetChild`, rotate children) | 5.78 | 1.98 | 2.9x |
 
-Physics is slower. For 1,000 falling boxes, one step takes 4.00 ms (median, Wasm) with the current solver. Unity IL2CPP (native, Linux) takes 0.97 ms. Source: [PRD-023](docs/PRDs/PRD-023-box3d.md), one thread, load 2 to 4 (load 12 for Unity). PRD-023 moves physics to [Box3D](https://github.com/erincatto/box3d). That work is not on `main` yet.
+These cases are scripts only. Physics, navigation and drawn scenes do not have this lead yet: the goal there is twice the speed of Unity and Godot ([PRD-026](docs/PRDs/PRD-026-twice-as-fast.md)).
 
 ## Quick start
 

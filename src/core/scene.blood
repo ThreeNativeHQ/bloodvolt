@@ -15,7 +15,7 @@ pub fn sceneRoots(id:u64) -> Vec<GameObject> {
     world().edit { w =>
         let result:Vec<GameObject> = []
         for child in w.slots[0].children {
-            if w.slots[idx(child)].scene==id { result.push(GameObject { id:child }) }
+            if child!=0 && w.slots[idx(child)].scene==id { result.push(GameObject { id:child }) }
         }
         move result
     }

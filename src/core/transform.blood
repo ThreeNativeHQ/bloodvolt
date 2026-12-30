@@ -103,11 +103,6 @@ pub fn Transform.lossyScale(t:Transform) -> Vector3 {
     let r=trs(Vector3 {},t.rotation(),vec(1.0,1.0,1.0))
     vec(projection(m,r,0),projection(m,r,4),projection(m,r,8))
 }
-pub fn Transform.childCount(t:Transform) -> i32 { let id=t.gameObject().id; world().edit { w => w.slots[idx(id)].children.len().to_i32() } }
-pub fn Transform.GetChild(t:Transform,index:i32) -> Transform {
-    let id=t.gameObject().id
-    world().edit { w => Transform { id:w.slots[idx(w.slots[idx(id)].children[index.to_u64()])].parts[0] } }
-}
 pub fn Transform.parent(t:Transform) -> Transform {
     let id=t.gameObject().id
     world().edit { w =>
@@ -120,7 +115,7 @@ pub fn Transform.GetSiblingIndex(t:Transform) -> i32 {
     world().edit { w =>
         let p=idx(w.slots[idx(id)].parent)
         let n:i32=0
-        for child in w.slots[p].children { if child==id { break }; if w.slots[idx(child)].scene==w.slots[idx(id)].scene { n+=1 } }
+        for child in w.slots[p].children { if child==id { break }; if child!=0 && w.slots[idx(child)].scene==w.slots[idx(id)].scene { n+=1 } }
         n
     }
 }
@@ -129,7 +124,7 @@ pub fn Transform.SetSiblingIndex(t:Transform,index:i32) {
     world().edit { w =>
         let p=idx(w.slots[idx(id)].parent)
         unlink(mut w,p,id)
-        compactChildren(mut w)
+        compactChildren(mut w,true)
         let j=w.slots[p].children.len()
         w.slots[p].children.push(id)
         while j>0 && j.to_i32()>index {
@@ -140,6 +135,7 @@ pub fn Transform.SetSiblingIndex(t:Transform,index:i32) {
         }
         w.slots[p].children[j]=id
         w.slots[idx(id)].sibling=j
+        keepChildren(w,p,0)
     }
 }
 pub fn Transform.IsChildOf(t:Transform,parent:Transform) -> bool {
@@ -265,14 +261,15 @@ pub fn Transform.Translate__Vector3_Transform(t:Transform,translation:Vector3,re
     t.setPosition(add(t.position(),if relativeTo.id==0 { translation } else { relativeTo.TransformDirection(translation) }))
 }
 pub fn Transform.Translate__Single_Single_Single_Transform(t:Transform,x:f32,y:f32,z:f32,relativeTo:Transform) { t.Translate__Vector3_Transform(vec(x,y,z),relativeTo) }
-fn axisAngle(axis:Vector3,angle:f32) -> Quaternion {
+@inline(always) fn axisAngle(axis:Vector3,angle:f32) -> Quaternion {
     let a=angle*0.00872664626
     let len=std.f32.sqrt(axis.x*axis.x+axis.y*axis.y+axis.z*axis.z)
     if len==0.0 { return Quaternion { w:1.0 } }
-    let s=std.f32.sin(a)/len
-    Quaternion { x:axis.x*s,y:axis.y*s,z:axis.z*s,w:std.f32.cos(a) }
+    let (sine,cosine)=std.f32.sin_cos(a)
+    let s=sine/len
+    Quaternion { x:axis.x*s,y:axis.y*s,z:axis.z*s,w:cosine }
 }
-fn euler(v:Vector3) -> Quaternion {
+@inline(always) fn euler(v:Vector3) -> Quaternion {
     if v.x==0.0 && v.z==0.0 { return axisAngle(Vector3 { y:1.0 },v.y) }
     if v.y==0.0 && v.z==0.0 { return axisAngle(Vector3 { x:1.0 },v.x) }
     if v.x==0.0 && v.y==0.0 { return axisAngle(Vector3 { z:1.0 },v.z) }

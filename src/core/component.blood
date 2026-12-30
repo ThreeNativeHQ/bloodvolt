@@ -24,10 +24,11 @@ struct Slot {
     fixed:bool = false
     flags:i32 = 0
 }
-struct Column { base:u64 = 0, gap:u64 = 0, dropRow:Option<fn(u64) -> ()> = .None, cloneRow:Option<fn(u64,u64) -> ()> = .None, refs:Vec<u64> = [], messages:Vec<Message> = [], stride:u64 = 0, ids:Vec<u64> = [], words:Vec<u64> = [] }
+struct Column { base:u64 = 0, gap:u64 = 0, holes:u64 = 0, dropRow:Option<fn(u64) -> ()> = .None, cloneRow:Option<fn(u64,u64) -> ()> = .None, refs:Vec<u64> = [], messages:Vec<Message> = [], stride:u64 = 0, ids:Vec<u64> = [], words:Vec<u64> = [] }
 @derive(Copy) struct Pending { id:u64, delay:f32 }
 struct PartStorage { parts:Vec<u64>, table:u64 }
 struct World {
+    rootHoles:u64 = 0
     recycled:Vec<PartStorage> = []
     events:SceneManagement.SceneEvents=SceneManagement.SceneEvents {}
     builders:Vec<SceneManagement.SceneBuilder> = []
@@ -134,7 +135,7 @@ fn allocate(mut w:World,kind:u64,owner:u64) -> u64 {
     id
 }
 // A game has a column for each type that it names. A type above the last column has no components.
-pub fn componentCount(typeId:u64) -> u64 { world().edit { w => if typeId<w.columns.len() { w.columns[typeId].ids.len() } else { 0u64 } } }
+pub fn componentCount(typeId:u64) -> u64 { world().edit { w => if typeId<w.columns.len() { w.columns[typeId].ids.len()-w.columns[typeId].holes } else { 0u64 } } }
 pub fn componentAt(typeId:u64,index:u64) -> Component { world().edit { w => Component { id:w.columns[typeId].ids[index] } } }
 @inline(always) pub fn componentData(component:Component) -> u64 {
     let at=checkedLink(component.id,translations())
@@ -296,18 +297,29 @@ fn appendChild(mut w:World,p:u64,id:u64) {
     let j=w.slots[p].children.len()
     w.slots[idx(id)].sibling=j
     w.slots[p].children.push(id)
+    keepChildren(w,p,j)
 }
 // gap is the first removed index plus one. Keep the untouched prefix in place.
 fn unlink(mut w:World,p:u64,id:u64) {
     let j=w.slots[idx(id)].sibling
     w.slots[p].children[j]=0
+    keepChildren(w,p,j)
+    if p==0 { w.rootHoles+=1 }
     if w.slots[p].gap==0 { w.parents.push(p) }
     if w.slots[p].gap==0 || j<w.slots[p].gap-1 { w.slots[p].gap=j+1 }
 }
-fn compactChildren(mut w:World) {
+// The lists of all root objects, all GameObjects and all Transforms keep their holes until a quarter of them is empty.
+// A few destroyed bullets then move no other object. Each reader of these lists skips id 0.
+fn sparse(holes:u64,length:u64) -> bool { holes*4<length }
+fn compactChildren(mut w:World,all:bool=false) {
+    let later=false
     for n:u64 in 0..w.parents.len() {
         let p=w.parents[n]
         if w.slots[p].gap==0 { continue }
+        if p==0 {
+            if !all && sparse(w.rootHoles,w.slots[0].children.len()) { later=true; continue }
+            w.rootHoles=0
+        }
         let dst=w.slots[p].gap-1
         for j:u64 in dst..w.slots[p].children.len() {
             let id=w.slots[p].children[j]
@@ -317,14 +329,19 @@ fn compactChildren(mut w:World) {
             dst+=1
         }
         w.slots[p].children.truncate(dst)
+        keepChildren(w,p,0)
         w.slots[p].gap=0
     }
     w.parents.clear()
+    if later { w.parents.push(0) }
 }
 fn compact(mut w:World) {
     compactChildren(mut w)
+    let kept:u64=0
     for n:u64 in 0..w.touched.len() {
         let k=w.touched[n]
+        if k<2 && sparse(w.columns[k].holes,w.columns[k].ids.len()) { w.touched[kept]=k; kept+=1; continue }
+        w.columns[k].holes=0
         let stride=w.columns[k].stride
         let dst=w.columns[k].gap-1
         let base=translations()
@@ -352,7 +369,7 @@ fn compact(mut w:World) {
         if k==1 { w.poses.truncate(dst) }
         w.columns[k].gap=0
     }
-    w.touched.clear()
+    w.touched.truncate(kept)
 }
 fn destroy(mut w:World,id:u64,withOwner:bool=false) {
     if !valid(w,id) { return }
@@ -390,6 +407,7 @@ fn destroy(mut w:World,id:u64,withOwner:bool=false) {
     let stride=w.columns[k].stride
     if w.columns[k].dropRow is .Some(drop) { drop(std.web.address<u64>(w.columns[k].words.view_of())+8*row*stride) }
     w.columns[k].ids[row]=0
+    w.columns[k].holes+=1
     if w.columns[k].gap==0 { w.touched.push(k) }
     if w.columns[k].gap==0 || row<w.columns[k].gap-1 { w.columns[k].gap=row+1 }
     std.web.store<u64>(at,0)

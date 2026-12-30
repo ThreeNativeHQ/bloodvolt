@@ -24,9 +24,9 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [018](PRD-018-speed.md) | Speed gate against the Unity release player | 001 | Sonnet 5.6 high |
 | [019](PRD-019-release.md) | Sample game and v1 release | 006, 007, 010, 011, 012, 015, 018 | Sonnet 5.6 high |
 | [020](done/PRD-020-object-speed.md) | Object core speed: destroy, rotate, look up | 003 | Astra 6.3 medium |
-| [021](PRD-021-script-speed.md) | Script speed: normal game scripts faster than Unity | 004, 020 | Astra 6.3 medium |
+| [021](done/PRD-021-script-speed.md) | Script speed: normal game scripts faster than Unity | 004, 020 | Astra 6.3 medium |
 | [022](done/PRD-022-physics-speed.md) | Replaced by 023 · Physics speed: one step faster than PhysX | 010 | Astra 6.3 medium |
 | [023](PRD-023-box3d.md) | Physics on Box3D, in place of our own solver | 010 | Astra 6.3 medium |
 | [024](done/PRD-024-threeblood-access.md) | Done · ThreeBlood is always available to a game | 006, 007 | Sonnet 5.6 high |
-| [025](PRD-025-call-forms.md) | Every Unity form of a call | 003, 004, 005 | Sonnet 5.6 high |
+| [025](done/PRD-025-call-forms.md) | Every Unity form of a call | 003, 004, 005 | Sonnet 5.6 high |
 | [026](PRD-026-twice-as-fast.md) | At least twice as fast as Unity and Godot | 018 | Sonnet 5.6 high, then Astra 6.3 medium |

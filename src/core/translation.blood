@@ -12,6 +12,11 @@ const FLAGS:u64=44
 const PEER:u64=48
 const ROLE:u64=60
 priv const PREV:u64=56
+// The row of a GameObject has room for its number of children and the Transforms of the first six, so that a loop with
+// GetChild reads no list of the world.
+priv const COUNT:u64=16
+priv const FIRST:u64=20
+priv const KEPT:u64=6
 priv const MOVED:u32=1
 const STALE:u32=2
 priv const CHANGED:u32=4
@@ -89,6 +94,32 @@ fn reparent(id:u64,parent:u64) {
         std.web.store<u32>(at+NEXT,next.to_u32())
         std.web.store<u32>(first,idx(id).to_u32())
     }
+}
+// Copies the children of p from index j on into its row, after a change of the list.
+fn keepChildren(w:World,p:u64,from:u64) {
+    if p==0 { return }
+    let base=translations()
+    let at=location(base,p)
+    let n=w.slots[p].children.len()
+    std.web.store<u32>(at+COUNT,n.to_u32())
+    for j:u64 in from..std.num.min(n,KEPT) {
+        let child=w.slots[p].children[j]
+        std.web.store<u32>(at+FIRST+j*4,if child==0 { 0u32 } else { idx(std.web.load<u64>(location(base,child)+PEER)).to_u32() })
+    }
+}
+@inline pub fn Transform.childCount(t:Transform) -> i32 {
+    let base=translations()
+    std.web.load<u32>(location(base,std.web.load<u64>(addressOf(t,base)+PEER))+COUNT).to_i32()
+}
+@inline pub fn Transform.GetChild(t:Transform,index:i32) -> Transform {
+    let base=translations()
+    let id=std.web.load<u64>(addressOf(t,base)+PEER)
+    let at=location(base,id)
+    if index>=0 && index<KEPT.to_i32() && index<std.web.load<u32>(at+COUNT).to_i32() {
+        let child=link(at+FIRST+index.to_u64()*4)
+        if child!=0 { return Transform { id:std.web.load<u64>(location(base,child)) } }
+    }
+    world().edit { w => Transform { id:w.slots[idx(w.slots[idx(id)].children[index.to_u64()])].parts[0] } }
 }
 fn markBranch(base:u64,at:u64) {
     let flags=std.web.load<u32>(at+FLAGS)

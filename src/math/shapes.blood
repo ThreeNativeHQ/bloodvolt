@@ -428,7 +428,7 @@ pub fn Pose.right(p: Pose) -> Vector3 { Quaternion.op_Multiply__Vector3(p.rotati
 pub fn Pose.up(p: Pose) -> Vector3 { Quaternion.op_Multiply__Vector3(p.rotation, Vector3.up()) }
 pub fn Pose.GetTransformedBy(p: Pose, lhs: Pose) -> Pose {
     Pose {
-        position: Vector3.op_Addition(lhs.position, Quaternion.op_Multiply__Vector3(lhs.rotation, p.position))
+        position: Vector3.op_Addition(lhs.position, turnExact(lhs.rotation, p.position))
         rotation: Quaternion.op_Multiply(lhs.rotation, p.rotation)
     }
 }

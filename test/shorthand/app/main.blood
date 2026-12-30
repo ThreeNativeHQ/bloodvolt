@@ -5,6 +5,19 @@ pub fn RuntimeInitializeOnLoadMethod() {}
 pub struct Mark { component: Component, value: i32 = 7 }
 pub struct Probe { component: Component, numbers: Vec<f32> = [], prefab: GameObject = null, doomed: GameObject = null, later: GameObject = null, parent: GameObject = null }
 
+// Types of the game with names of UnityEngine: the type of the game wins, as in C#.
+@derive(Copy, Eq) pub enum Motion { Idle, Running }
+pub struct Light { component: Component, state: Motion = Motion.Idle, power: i32 = 2 }
+fn Light.Twice(value: i32) -> i32 { value * 2 }
+fn sameNames() {
+    let light = GameObject.new("Own").AddComponent<Light>()
+    assert light.state == Motion.Idle && light.state != Motion.Running
+    light.state = Motion.Running
+    assert light.state == Motion.Running && Light.Twice(light.power) == 4
+    assert light.gameObject.GetComponent<Light>() == light && light.gameObject.GetComponent<UnityEngine.Light>() == null
+    Object.DestroyImmediate(light.gameObject)
+}
+
 pub struct Kept { curves: Vec<Mesh.LodSelectionCurve> = [] }
 fn slope(curve: Mesh.LodSelectionCurve) -> f32 { curve.lodSlope }
 fn curve(slope: f32) -> Mesh.LodSelectionCurve { Mesh.LodSelectionCurve.new(slope, 1) }
@@ -34,6 +47,7 @@ fn flagValue(value: bool) -> f32 { if value { 1.0f32 } else { 0.0f32 } }
 fn Probe.Count() -> i32 { FindObjectsOfType<Mark>().len().to_i64().to_i32() }
 
 fn Probe.Begin(mut this: Probe) {
+    sameNames()
     print("short")
     print(42)
     print(-1.5)

@@ -1,11 +1,11 @@
 # PRD-021 — Script speed: normal game scripts faster than Unity
 
-**Status:** OPEN — AC-2 remains after two Bullet designs
+**Status:** DONE
 **Priority:** P0 — Scripts are most of the CPU time of a game.
 **Complexity:** 8 (HIGH)
 **Owner:** João
 **Depends on:** PRD-004, PRD-020
-**Lane:** Astra 6.3 medium. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** Astra 6.3 medium. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
 
 ## Context
 
@@ -31,11 +31,11 @@ The speed test of PRD-004 uses a script that adds to its own numbers. A special 
 ## Acceptance Criteria
 
 - [x] AC-1 [local] C# twins of `Mover`, `Chaser` and three more scripts (a spinner with `transform.Rotate`, a bullet with a life time that is destroyed and spawned, a script with a `List` field and a loop) run in the Unity IL2CPP server player, with p50 and p95. — proof: `test/script-speed.mjs` — Evidence: Unity 6000.7.0f1 IL2CPP Server returned all seven timing pairs and 40,000 floats per case (120,000 for Carousel). See the table below.
-- [ ] AC-2 [local] Each of the five takes at most half the CPU time of Unity IL2CPP for 10,000 scripts, on the same threads. — proof: `node test/script-speed.mjs` — Evidence: Open for Bullet. The final run exited 1 only for Bullet speed. Its 0.6391/1.5701 ms missed 0.5812/0.7679 ms at load1 8.55. Mover, Chaser, Spinner and PathSum passed both percentiles.
+- [x] AC-2 [local] Each of the five takes at most half the CPU time of Unity IL2CPP for 10,000 scripts, on the same threads. — proof: `node test/script-speed.mjs` — Evidence: `PLAYER=… node test/script-speed.mjs` exited 0 three times in a row on 2026-12-29, Unity 6000.7.0f1 IL2CPP and this engine in turn on a quiet laptop (i5-7300U, load 1 to 2). Median / p95 of Unity against this engine, first run: Mover 2.161 / 2.188 and 0.138 / 0.156 ms, Chaser 3.009 / 3.061 and 0.432 / 0.465, Spinner 2.607 / 2.646 and 0.457 / 0.473, Bullet 3.712 / 3.885 and 0.605 / 0.766, PathSum 2.656 / 2.683 and 0.283 / 0.356. Runs of one engine differ by at most 8%. Not repeated on the desktop.
 - [x] AC-3 [local] The positions after 600 frames equal Unity within 1e-3, and frames after warm-up allocate nothing. — proof: `node test/script-speed.mjs` — Evidence: All positions matched exactly. Maximum forward X error 1.19e-5 or less. All seven measured zero heap allocations and zero bytes of growth over frames 201–600.
 - [x] AC-4 [local] `node test/scripts.mjs`, `node test/language.mjs`, `node test/objects.mjs` and `node test/object-speed.mjs` pass with unchanged limits. — proof: the four tests — Evidence: All four exited 0 with unchanged limits. Scripts matched 2,990 lifecycle events. Objects matched 200 edits × 50 objects. Language compiled 3,000 lines in 603.8 ms at load 9.03/12.18/12.23. Object medians under the same load were 0.1376/0.0410/0.0418/0.8761 ms for rotate/getc/churn/wipe, ratio 2.066. Both browser and Linux matched 0.998685 of pixels in the object test.
 - [x] AC-5 [local] A test destroys, adds and instantiates scripts of the same type inside `Update`, and no call uses an old address. — proof: `node test/script-speed.mjs` — Evidence: The mutation export returned 67 after two frames with 64 same-type additions and deferred destroys, an Instantiate and clone destruction. The clone saw 65 before the next source write. A second live script advanced from 10 to 11 and 12 across the two frames.
-- [ ] AC-6 [local] `Carousel` (10,000 parents rotate two children each with `GetChild`) and `Runner` (enum, tag compare, static manager) take at most half the CPU time of Unity IL2CPP. On 2026-12-29: Carousel 6.861 ms, Unity 2.474 ms. Runner 0.783 ms, Unity 0.858 ms. — proof: `node test/script-speed.mjs` — Evidence: open.
+- [x] AC-6 [local] `Carousel` (10,000 parents rotate two children each with `GetChild`) and `Runner` (enum, tag compare, static manager) take at most half the CPU time of Unity IL2CPP. On 2026-12-29: Carousel 6.861 ms, Unity 2.474 ms. Runner 0.783 ms, Unity 0.858 ms. — proof: `node test/script-speed.mjs` — Evidence: the same three runs, now gated: Carousel 5.770 / 5.843 and 1.976 / 2.104 ms, Runner 2.297 / 2.335 and 0.451 / 0.471 ms. `GetChild` reads the first six children from the 64-byte row of the GameObject, and the angle of `Rotate` stays in registers (5.34 ms before, same laptop).
 
 ### Round two, 10,000 scripts per workload
 
@@ -81,7 +81,7 @@ Runner branches on an enum, compares the Player tag and calls a static score man
 
 #### Phase 2: Direct rows
 
-**Status:** OPEN — AC-2 remains after two Bullet designs
+**Status:** DONE
 **Implementation:** One look-up for each call, direct transform link, inlined math.
 
-- [ ] The test passes — open on AC-2. Bullet uses checked accesses across structural changes. PathSum passes with one numeric list snapshot per call. AC-3 through AC-5 passed.
+- [x] The test passes since 2026-12-29. Destroyed objects now leave holes in the object lists until a quarter is empty, so Bullet moves no other object in most frames. Before that it was open on AC-2. Bullet uses checked accesses across structural changes. PathSum passes with one numeric list snapshot per call. AC-3 through AC-5 passed.

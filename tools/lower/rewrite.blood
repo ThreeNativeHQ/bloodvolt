@@ -361,7 +361,7 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             if shared != "" {
                 return Out { pieces: [text("${shared}__get_$name()")], ty: w.table.field("${shared}Statics",name) ?? "" }
             }
-            let owner = w.table.unity(w.path(t,base))
+            let owner = w.unity(w.path(t,base))
             if owner != "" {
                 let key = "$owner.$name"
                 if w.table.funs.get_cloned(key) is .Some(f) {
@@ -374,7 +374,7 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             if w.isNodeValue(path) { return Out { pieces: [piece(from, to), text("()")], ty: "tsl.Node" } }
             // A static property can start a chain, e.g. Vector3.up.y.
             let root = if path.starts_with("UnityEngine.") { sub(path,12,path.len) } else { path.clone() }
-            if path != "" && w.table.unity(root.split(".")[0]) == "" {
+            if path != "" && w.unity(root.split(".")[0]) == "" {
                 let known = w.table.values.get_cloned(path) ?? w.table.values.get_cloned("${w.ns}.$path") ?? functionType(w.fun(path))
                 // A constant struct: CONFIG.camera.fov.
                 if known == "" { if w.fieldOfConstant(t, base, name) is .Some(ty) { known = ty } }
@@ -871,7 +871,7 @@ fn isSwizzle(name: str) -> bool {
 // Input.compass is a static property: a call or a write on it goes to the value that it returns.
 fn Work.staticProperty(w: Work, t: blood.Surface, id: blood.SurfaceExprId) -> bool {
     if t.exprs[id.index()].kind is .Field { base, name } {
-        let owner=w.table.unity(w.path(t,base))
+        let owner=w.unity(w.path(t,base))
         if owner=="" { return false }
         if w.table.funs.get_cloned("$owner.$name") is .Some(f) { f.params.len()==0 } else { false }
     } else { false }
@@ -890,7 +890,7 @@ fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: bl
     let sign = if compound { std.text.trim(std.text.replace(sub(w.src, hi(t, place), lo(t, right)), "=", "")) } else { "" }
     if sign.contains("(") { sign = std.text.trim(std.text.replace(sign, "(", "")) }
     if t.exprs[place.index()].kind is .Field { base,name } {
-        let owner=w.table.unity(w.path(t,base))
+        let owner=w.unity(w.path(t,base))
         // A static property, such as Time.timeScale or Cursor.lockState: its setter takes the value alone.
         if owner!="" {
             let setter="$owner.set${capital(name)}"
@@ -1129,7 +1129,7 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
     let from = lo(t, id)
     let to = hi(t, id)
     let path = w.path(t, recv)
-    let unity = w.table.unity(path)
+    let unity = w.unity(path)
     if member=="Get" && types.len()==1 && args.len()==0 && unity.starts_with("UnityEngine.Pool.") {
         let ty=w.table.typeOf(t,types[0],w.ns)
         if unity=="UnityEngine.Pool.CollectionPool" {

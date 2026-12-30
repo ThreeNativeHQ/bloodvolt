@@ -41,7 +41,8 @@ pub fn Quaternion.op_Multiply(lhs: Quaternion, rhs: Quaternion) -> Quaternion {
         w: lhs.w * rhs.w - lhs.x * rhs.x - lhs.y * rhs.y - lhs.z * rhs.z
     }
 }
-pub fn Quaternion.op_Multiply__Vector3(rotation: Quaternion, point: Vector3) -> Vector3 {
+// In floats, as the release player of Unity does it. An infinite part gives NaN in this form, as there.
+@inline(always) pub fn Quaternion.op_Multiply__Vector3(rotation: Quaternion, point: Vector3) -> Vector3 {
     let x = rotation.x * 2.0f32
     let y = rotation.y * 2.0f32
     let z = rotation.z * 2.0f32
@@ -54,14 +55,33 @@ pub fn Quaternion.op_Multiply__Vector3(rotation: Quaternion, point: Vector3) -> 
     let wx = rotation.w * x
     let wy = rotation.w * y
     let wz = rotation.w * z
-    // As Unity's runtime does it: the products above are floats, the sums below are doubles.
+    Vector3 {
+        x: (1.0f32 - (yy + zz)) * point.x + (xy - wz) * point.y + (xz + wy) * point.z
+        y: (xy + wz) * point.x + (1.0f32 - (xx + zz)) * point.y + (yz - wx) * point.z
+        z: (xz - wy) * point.x + (yz + wx) * point.y + (1.0f32 - (xx + yy)) * point.z
+    }
+}
+// The same turn with sums in doubles, as in the Unity Editor. A pose whose parts cancel shows the difference.
+fn turnExact(rotation: Quaternion, point: Vector3) -> Vector3 {
+    let x = rotation.x * 2.0f32
+    let y = rotation.y * 2.0f32
+    let z = rotation.z * 2.0f32
+    let xx = (rotation.x * x).to_f64()
+    let yy = (rotation.y * y).to_f64()
+    let zz = (rotation.z * z).to_f64()
+    let xy = (rotation.x * y).to_f64()
+    let xz = (rotation.x * z).to_f64()
+    let yz = (rotation.y * z).to_f64()
+    let wx = (rotation.w * x).to_f64()
+    let wy = (rotation.w * y).to_f64()
+    let wz = (rotation.w * z).to_f64()
     let px = point.x.to_f64()
     let py = point.y.to_f64()
     let pz = point.z.to_f64()
     Vector3 {
-        x: ((1.0 - (yy.to_f64() + zz.to_f64())) * px + (xy.to_f64() - wz.to_f64()) * py + (xz.to_f64() + wy.to_f64()) * pz).to_f32()
-        y: ((xy.to_f64() + wz.to_f64()) * px + (1.0 - (xx.to_f64() + zz.to_f64())) * py + (yz.to_f64() - wx.to_f64()) * pz).to_f32()
-        z: ((xz.to_f64() - wy.to_f64()) * px + (yz.to_f64() + wx.to_f64()) * py + (1.0 - (xx.to_f64() + yy.to_f64())) * pz).to_f32()
+        x: ((1.0 - (yy + zz)) * px + (xy - wz) * py + (xz + wy) * pz).to_f32()
+        y: ((xy + wz) * px + (1.0 - (xx + zz)) * py + (yz - wx) * pz).to_f32()
+        z: ((xz - wy) * px + (yz + wx) * py + (1.0 - (xx + yy)) * pz).to_f32()
     }
 }
 

@@ -19,6 +19,12 @@ fn Table.unity(d: Table, name: str) -> str {
     ""
 }
 
+// The Unity type of a path in an expression. A type of the game with the same name wins, as in C#.
+fn Work.unity(w: Work, name: str) -> str {
+    if w.ns != "UnityEngine" && w.table.names.contains("${w.ns}.${name.split(".")[0]}") { return "" }
+    w.table.unity(name)
+}
+
 // Only qualify type tokens that survived expression rewriting. In particular, do not
 // put a generic argument back after replacing GetComponent<T> with a column lookup.
 fn Work.qualify(w: Work, t: blood.Surface, raw: Vec<Piece>) -> Vec<Piece> {

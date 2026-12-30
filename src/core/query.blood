@@ -28,6 +28,7 @@ fn searchPath(w:World,start:u64,path:str) -> u64 {
         if part=="" { continue }
         let found:u64=0
         for id in w.columns[0].ids {
+            if id==0 { continue }
             let i=idx(id)
             if (anywhere || w.slots[i].parent==parent) && w.slots[i].name==part && (start!=0 || active(w,id)) {
                 found=id
@@ -49,7 +50,7 @@ pub fn Transform.Find(t:Transform,n:str) -> Transform {
 pub fn GameObject.FindGameObjectsWithTag(tag:str) -> Vec<GameObject> {
     world().edit { w =>
         let out:Vec<GameObject> = []
-        for id in w.columns[0].ids { if w.slots[idx(id)].tag==tag && active(w,id) { out.push(GameObject { id }) } }
+        for id in w.columns[0].ids { if id!=0 && w.slots[idx(id)].tag==tag && active(w,id) { out.push(GameObject { id }) } }
         move out
     }
 }
@@ -68,6 +69,7 @@ pub fn Object.FindObjectsByType(type:u64,findObjectsInactive:FindObjectsInactive
         for k:u64 in 0..w.columns.len() {
             if !isKind(k,type) { continue }
             for id in w.columns[k].ids {
+                if id==0 { continue }
                 if findObjectsInactive==FindObjectsInactive.Include || active(w,ownerOf(w,id)) { out.push(Object { id }) }
             }
         }
