@@ -248,6 +248,33 @@ on the threads of the crowd (`nav_rigs`). The browser build has one thread and t
   and that machine gave two levels (0.76 and 1.5 ms) for both builds.
 - Unmeasured: the wall time on the desktop, which decides this case.
 
+## Browser CPU cases, first numbers, 2026-12-30 (CPU lane, commit 0e868ee)
+
+CachyOS laptop (i5-7300U, 2 cores, 4 threads). Unity IL2CPP and Godot headless native, this engine in headless
+Chromium 1260 on the Intel GPU, in turn, 3 runs each, load under 1.5. p50 ms of the number of the gate. Factor: the
+faster rival over this engine. PRD-026 AC-6 needs 1.0.
+
+| Case | Unity native | Godot native | This engine, browser | Factor |
+|---|---:|---:|---:|---|
+| transforms1 | 0.810 | 3.805 | 0.860 | 0.94× |
+| transforms8 | 0.805 | 5.135 | 0.910 | 0.88× |
+| updates | 1.223 | 1.550 | 0.675 | 1.81× |
+| boxes | 2.344 | 6.232 | 6.095 | 0.38× |
+| agents | 1.773 | 0.736 | 3.365 | 0.22× (Godot runs apart) |
+
+- `boxes` and `agents` run Box3D and Detour on one thread in the browser. The native rivals use their job threads.
+  Box3D is 86% of the `boxes` step in Wasm and already uses SIMD128. No engine lever closes 0.38×.
+- The same Wasm runs `transforms1` in 0.36 to 0.41 ms in a Node loop and 0.86 ms in Chromium, which also draws each
+  frame on the same two cores.
+
+**Lever kept: a `List` read of a handle or a number has no closure.** The lowered `at` read the Vec through
+`Ref.edit`, and the closure stayed a call for each element. It now loads the pointer and the length.
+
+- Wasm, Node, quiet laptop, three pairs: `transforms1` 0.2556 to 0.2250 ms (-12%), `transforms8` 0.3996 to
+  0.3650 ms (-9%).
+- Native, 500 frames: instructions 959.6 to 944.6 M, 1,384.0 to 1,369.6 M, cubes 3,465.6 to 3,305.6 M (-5%).
+- The Chromium rerun with the lever is not valid: another load hit the laptop during the runs.
+
 ## Sample game CPU profile, 2026-12-30 (ua026d)
 
 The unofficial 0.345 ms vs 0.522 ms p50 in the brief misses 2× (1.51×). NIGHT rules out a new Unity round. These are CPU counters only. The native player uses `game_app` at 1920×1080, 4× MSAA, default sky, muted audio and no input. VeryHigh selects 4096 for the atlas. `lightUpdate` halves the side for four directional cascades, so each is 2048². No quality change.

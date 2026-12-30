@@ -121,7 +121,12 @@ fn Table.listMethods(d:Table,view:str,elem:str,addr:str) -> str {
         src.push("pub fn $view.Remove(list:$view,item:$elem) -> bool { let i=list.IndexOf(item); if i<0 { return false }; list.RemoveAt(i); true }\n")
     }
     if (isNumber(elem) && !elem.starts_with("f")) || elem=="str" { src.push("pub fn $view.Sort(list:$view) { $edit { v => v.sort() } }\n") }
-    src.push("@inline(always) pub fn $view.at(list: $view, index: u64) -> $elem { $edit { v => v[index].clone() } }\n")
+    // A handle or a number is a plain copy: read it from the Vec {ptr,len} without a closure, which is a call for each read.
+    if compare=="v[i]==item" && !isNumber(elem) {
+        src.push("@inline(always) pub fn $view.at(list: $view, index: u64) -> $elem { $edit { v => v[index].clone() } }\n")
+    } else {
+        src.push("@inline(always) @overflow(wrap) pub fn $view.at(list: $view, index: u64) -> $elem { let vec=$addr; assert index<std.web.load<u64>(vec+8); std.web.load<$elem>(std.web.load<u64>(vec)+index*std.mem.size_of<$elem>()) }\n")
+    }
     src.push("@inline(always) pub fn $view.setAt(list: $view, index: u64, value: $elem) { $edit { v => v[index] = value.clone() } }\n")
     src.push("pub fn $view.push(list: $view, value: $elem) { $edit { v => v.push(value.clone()) } }\n")
     // For a call that takes an array: a copy, and the copy back when the call writes to it.
