@@ -23,47 +23,40 @@ The engine has no path search.
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 017` — Evidence: Round 1 checked 80 of 172. The inventory exits 1 with 92 open. The exceptions below are outstanding work.
+- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 017` — Evidence: Round 1 checked 80 of 172. Round 2 checks 167 of 172. The inventory exits 1 with five open.
 - [x] AC-2 [local] Paths on 5 levels have a length within 3% of Unity and the same status. — proof: `node test/navigation.mjs` — Evidence: Passed. Four complete paths and one partial path. Lengths in meters (Wasm / Unity) were 24 / 24, 24.573772 / 24.573772, 25.807812 / 25.807814, 27.624836 / 27.624840 and 10.5 / 10.5. Maximum relative error below 0.00002%.
-- [x] AC-3 [local] 20 agents reach their goals within 10% of the Unity time and do not overlap by more than 5 cm. — proof: `node test/navigation.mjs` — Evidence: Passed in Player.frame. All 20 transforms arrived in 394 frames versus Unity’s 373 (+5.63%). Minimum center separation 1.900 m versus 2.000 m, with 0.5 m radii. No overlap. A separate agent stopped at x = −7.133336 in both runs.
+- [x] AC-3 [local] 20 agents reach their goals within 10% of the Unity time and do not overlap by more than 5 cm. — proof: `node test/navigation.mjs` — Evidence: Five four-way crossings put all 20 agents on intersecting and opposing routes. At 60 Hz, Wasm arrived in 167 frames and Unity in 178 (6.18% faster). Minimum horizontal center spacing over every pair on every frame was 1.001 m and 1.006 m respectively, with 0.5 m radii. Turning avoidance off reduced spacing to 0.357 m and 0.355 m. The parallel regression took 383 frames against 373. The stop position matched at x = −7.133336.
 - [ ] AC-4 [local] 300 agents take at most the CPU frame time of the Unity release player. — proof: `node test/navigation.mjs` — Evidence: waits for a quiet PC. The coordinator removed the diagnostic from the desktop queue before it started. No speed result.
 
 ## Decisions
 
 - Pin Recast Navigation at `b4acaf060c35b1358733a6476f511097c87743f8`. The flat bridge links all four libraries, uses the existing Box3D WASI sysroot and ships the zlib license. Use placement new and C allocation. The native linker needed `-fno-threadsafe-statics` for Detour’s local constant. Wasm needed sized delete.
-- Keep mesh inputs in Blood. Rebuild the combined active instances on add, update and remove. Obstacle changes use DetourTileCache, with uncompressed layers to avoid a second codec. A tile layer stores dimensions in bytes, so cap the internal tile width at 255 cells. Use the default humanoid profile. The bridge currently supports 512 agents, 512 obstacles, 256 links and 16 different simultaneous crowd filter profiles. Crowd polygon flags address 16 areas, while path queries use all 32.
-- Reserve the next two component columns after the existing built-ins. Run navigation before Update. Test the real player loop with 60 Hz steps, including the transforms of 20 agents on parallel routes. Measure the closest pair on every frame. Arrival means every transform is within 25 cm of its target.
+- Keep mesh inputs in Blood. Rebuild the combined active instances on add, update and remove. Obstacle changes use DetourTileCache, with uncompressed layers to avoid a second codec. A tile layer stores dimensions in bytes, so cap the internal tile width at 255 cells. Build a separate Detour mesh and crowd per agent type. The bridge currently supports 512 agents, 512 obstacles, 256 links and 16 different simultaneous crowd filter profiles. Crowd and direct queries share 32-bit area masks and per-link cost overrides.
+- Reserve the next two component columns after the existing built-ins. Run navigation before Update. Test the real player loop with 60 Hz steps, with crossing, opposing and parallel routes. Measure the closest pair on every frame. Arrival means every transform is within 25 cm of its target.
 - Keep AC-4 open for a quiet desktop. The diagnostic uses 300 agents, 60 warm-up frames and 180 process CPU samples from Wasm and the Linux Mono release player. Run with `node test/navigation.mjs --speed` through the desktop queue.
+- Snapshot build inputs and run one queued build per frame. Cancellation before the next frame leaves active data in place. AsyncOperation uses the existing player completion queue.
+- Use the supplied polygon corridor in SetPath. A link that appears after an agent reaches a partial endpoint does not restart movement. Unity cleared hasPath at x = −2.5 with either autoRepath setting.
+- Generate links only on opted-in sources. Unity and Wasm both reported partial routes in both directions with generation off, complete routes across a gap with jumps enabled and a one-way route down a ledge.
+- Allow up to two default voxels plus rounding in the sphere, capsule and modifier wall probes. The sphere wall was at x = −3.396 versus −3.500 in Unity. Capsule and modifier walls matched at −2.500.
 
-## AC-1 exceptions
+## AC-1 remaining work
 
-The inventory tracks only compared behavior. The following members stay out of `017.txt`. These are limitations of this implementation or its tests. They are still useful in Blood, so they do not qualify for `skip`.
+| Member | Why it remains open |
+|---|---|
+| `NavMeshBuildSourceShape.values` | Mesh, Box, Sphere, Capsule and ModifierBox have bake comparisons. The Terrain case needs a TerrainData heightmap. The Terrain module is after v1 in the API inventory. |
+| `NavMeshBuildSettings.maxJobWorkers` | This player runs a bake on one thread at a frame boundary. There is no worker pool whose concurrency a game can limit. |
+| `NavMeshBuildSettings.debug` | Selecting a bake debug configuration needs an editor consumer for the intermediate geometry. The player only consumes the final tiles. |
+| `NavMeshBuildDebugSettings.flags` | Retaining selected intermediate build stages for inspection needs an editor debug-data store. The runtime frees the intermediate Recast data after each tile. |
+| `NavMeshBuildDebugFlags.values` | The individual voxel, contour, region and polygon overlays require a navigation debug view. There is no equivalent view to compare in this player. |
 
-| AI type | Members | Reason |
-|---|---|---|
-| NavMesh | CreateSettings, RemoveSettings, GetAreaNames | Only the built-in Humanoid and named default areas are modeled. The oracle checks name lookup, not the full area list or project settings edits. |
-| NavMesh | IsLinkOccupied | Only an empty link was observed. Occupancy during traversal needs a moving-agent comparison. |
-| NavMesh | avoidancePredictionTime, onPreUpdate, pathfindingIterationsPerFrame | Detour drives avoidance and work budgets internally. The pre-update callback and control of those budgets are absent. |
-| NavMeshAgent | ActivateCurrentOffMeshLink, CompleteOffMeshLink, autoTraverseOffMeshLink, currentOffMeshLinkData, nextOffMeshLinkData, isOnOffMeshLink | Crowd owns traversal. The oracle exercises link routing and the off-link state, without manual completion or a live traversal event. |
-| NavMeshAgent | SamplePathPosition, SetPath, path, isPathStale, autoRepath | The agent replans from the supplied endpoint. The stop test covers a straight path only. Retaining a supplied corridor, sampling it and tracking its invalidation remain open. |
-| NavMeshAgent | agentTypeID, navMeshOwner, updateUpAxis | The combined surface assumes Y up and a single agent profile. It does not retain an owner per polygon. |
-| NavMeshAgent | angularSpeed, autoBraking, baseOffset, height, radius, obstacleAvoidanceType, avoidancePriority | The arrival test uses default body dimensions, turn rate and braking. It does not isolate changes to them. Crowd uses one avoidance preset or none and lacks individual priorities. |
-| NavMeshAgent | destination, nextPosition, velocity | The tests compare reads during movement. Direct assignments need separate transform comparisons. |
-| NavMeshAgent, NavMeshObstacle | new | Components are attached with AddComponent. The oracle does not construct unattached components. |
-| NavMeshBuilder | Cancel, UpdateNavMeshDataAsync | Builds run synchronously. A cancellable job and completion event are absent. |
-| NavMeshBuildMarkup | applyToChildren, area, generateLinks, ignoreFromBuild, overrideArea, overrideGenerateLinks, overrideIgnore, root | The collider case collects without markup. Hierarchy conflicts and automatic link generation lack a comparison. |
-| NavMeshBuildSettings | agentClimb, agentHeight, agentRadius, agentSlope, agentTypeID | The default settings match. Mutating each setting needs separate stairs, clearance and slope cases and a second agent type. |
-| NavMeshBuildSettings | overrideTileSize, overrideVoxelSize, tileSize, voxelSize, minRegionArea, preserveTilesOutsideBounds | Internal voxel and tile dimensions have limits. Region pruning, partial rebuilds and custom resolutions lack equivalent Unity cases. |
-| NavMeshBuildSettings | ValidationReport, buildHeightMesh, debug, ledgeDropHeight, maxJobWorkers, maxJumpAcrossDistance | The synchronous layer bake lacks Unity diagnostics, detail height baking, worker selection and generated jumps. |
-| NavMeshBuildDebugSettings, NavMeshBuildDebugFlags | flags, values | Intermediate Recast debug stages are not exposed. |
-| NavMeshBuildSource | generateLinks | Only explicit links are built. |
-| NavMeshData | position, rotation, sourceBounds | Placement through AddNavMeshData is tested. Direct data edits and the exact source extent after clipping remain unverified. |
-| NavMeshHit | distance, normal, position | The tests compare query success and area masks. Voxel surface height and edge normals need coordinate comparisons. |
-| NavMeshLinkData | agentTypeID, bidirectional, costModifier, width | Only forward travel on point links with area costs is compared. Width currently affects endpoint search radius. Per-link cost overrides and other agent types are unsupported. |
-| NavMeshObstacle | carvingMoveThreshold, carvingTimeToStationary, center, height, radius, velocity | The oracle carves a stationary box immediately. It does not cover delayed carving, offsets or capsule dimensions. Moving obstacle velocity is unsupported. |
-| NavMeshQueryFilter | agentTypeID | Only the default type is routed. |
-| OffMeshLinkData | activated, endPos, linkType, owner, startPos, valid | The adapter does not expose a live off-mesh traversal record. |
-| NavMeshBuildSourceShape, NavMeshCollectGeometry, NavMeshObstacleShape, NavMeshPathStatus, ObstacleAvoidanceType, OffMeshLinkType | values | Each enum counts as one member. The oracle covers selected variants. It lacks terrain, render collection, capsule carving, invalid paths, all avoidance levels and generated link types. |
+## Round 2 evidence
+
+- `node test/navigation.mjs` runs the same 60 Hz player loop for the enemy, profile, traffic and obstacle tests. Unity 6000.7.0f1 recorded each case with `tools/oracle/run`. The stationary agent, stacked floors and no-avoidance control distinguish priority, body dimensions and avoidance effects.
+- With a broken link restored during travel, both players ended at −2.5 m with autoRepath disabled and 9 m with it enabled. Manual link activation, owner, occupancy, completion and automatic traversal matched. A supplied path retains its Detour polygon corridor.
+- Both players selected the 22.971 m alternative when the direct link cost rose. Wide links are parallel point connections spaced at most 1 m apart. The 8 m wide route measured 18.000 m versus 18.001 m. The single-point diagonal was 19.416 m versus 20.049 m. This separate link probe allows 4% and requires a shorter wide route and the correct reverse status. AC-2 retains its 3% limit.
+- Search budgets affect completion time. One iteration per frame took 18 frames versus Unity’s 68 across 100 m. At 100 iterations both took one frame. The test requires both low budgets to take more than ten times as many frames and finish within 120, since the polygon counts differ.
+- A crossing obstacle velocity changed lateral travel from 0 to 0.321 m versus Unity’s 0 to 0.500 m. At frame 75, x was −1.890 m versus −1.851 m. Capsule carving, delayed recarving and movement thresholds matched.
+- Partial updates preserve disjoint geometry outside the update bounds. Triangles straddling the boundary need to be included in the new sources. The height option projects onto the retained walkable triangles. The sampled ramp height changed from 0.639 to 0.554 m versus Unity’s 0.658 to 0.598 m.
 
 ## Execution Phases
 
@@ -79,4 +72,4 @@ The inventory tracks only compared behavior. The following members stay out of `
 **Status:** IN PROGRESS
 **Implementation:** Steering, avoidance, obstacles.
 
-- [ ] The work list is complete — 80 checked, 92 exceptions listed above. AC-3 passed. AC-4 waits for a quiet PC.
+- [ ] The work list is complete — 167 checked, five open. AC-3 passed. AC-4 waits for a quiet PC.

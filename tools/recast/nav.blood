@@ -3,17 +3,17 @@ pub extern service Engine {
     fn triangles(id:u64,vertices:u64,areas:u64) -> i32 = "nav_triangles";
     fn link(id:u64,key:i32,input:u64,area:i32,both:i32) -> i32 = "nav_link";
     fn free(id:u64) = "nav_free";
-    fn build(bounds:u64,vertices:u64,count:i32,indices:u64,n:i32,areas:u64) -> u64 = "nav_build";
+    fn build(bounds:u64,vertices:u64,count:i32,indices:u64,n:i32,areas:u64,volumes:u64,numVolumes:i32) -> u64 = "nav_build";
     fn query(id:u64,kind:i32,mask:i32,input:u64,output:u64) -> i32 = "nav_query";
     fn obstacle(id:u64,old:i32,shape:i32,input:u64) -> i32 = "nav_obstacle";
     fn agent(id:u64,slot:i32,command:i32,data:u64) -> i32 = "nav_agent";
-    fn step(id:u64,dt:f32) = "nav_step";
+    fn step(id:u64,dt:f32,prediction:f32,iterations:i32) = "nav_step";
 }
 pub fn free(id:u64) {
     provide { std.Unsafe } { provide { Engine } { Engine.free(id) } }
 }
-pub fn build(bounds:u64,vertices:u64,count:i32,indices:u64,n:i32,areas:u64) -> u64 {
-    provide { std.Unsafe } { provide { Engine } { Engine.build(bounds,vertices,count,indices,n,areas) } }
+pub fn build(bounds:u64,vertices:u64,count:i32,indices:u64,n:i32,areas:u64,volumes:u64,numVolumes:i32) -> u64 {
+    provide { std.Unsafe } { provide { Engine } { Engine.build(bounds,vertices,count,indices,n,areas,volumes,numVolumes) } }
 }
 pub fn query(id:u64,kind:i32,mask:i32,input:u64,output:u64) -> i32 {
     provide { std.Unsafe } { provide { Engine } { Engine.query(id,kind,mask,input,output) } }
@@ -24,8 +24,8 @@ pub fn obstacle(id:u64,old:i32,shape:i32,input:u64) -> i32 {
 pub fn agent(id:u64,slot:i32,command:i32,data:u64) -> i32 {
     provide { std.Unsafe } { provide { Engine } { Engine.agent(id,slot,command,data) } }
 }
-pub fn step(id:u64,dt:f32) {
-    provide { std.Unsafe } { provide { Engine } { Engine.step(id,dt) } }
+pub fn step(id:u64,dt:f32,prediction:f32,iterations:i32) {
+    provide { std.Unsafe } { provide { Engine } { Engine.step(id,dt,prediction,iterations) } }
 }
 pub fn link(id:u64,key:i32,input:u64,area:i32,both:i32) -> i32 {
     provide { std.Unsafe } { provide { Engine } { Engine.link(id,key,input,area,both) } }

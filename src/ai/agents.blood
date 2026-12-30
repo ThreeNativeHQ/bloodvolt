@@ -16,12 +16,19 @@ namespace UnityEngine.AI
     height:f32=2.0f32
     baseOffset:f32=0.0f32
     autoBraking:bool=true
+    stale:bool=false
+    autoRepath:bool=true
+    autoTraverseOffMeshLink:bool=true
+    avoidancePriority:i32=50
+    revision:u64=0
     updatePosition:bool=true
     updateRotation:bool=true
+    updateUpAxis:bool=true
     isStopped:bool=false
     hasPath:bool=false
     dirty:bool=true
     pending:bool=false
+    searching:bool=false
     destination:UnityEngine.Vector3=UnityEngine.Vector3 {}
     nextPosition:UnityEngine.Vector3=UnityEngine.Vector3 {}
     velocity:UnityEngine.Vector3=UnityEngine.Vector3 {}
@@ -36,6 +43,7 @@ namespace UnityEngine.AI
 @derive(Copy) struct ObstacleRow {
     surface:u64=0
     handle:i32=0
+    velocity:UnityEngine.Vector3=UnityEngine.Vector3 {}
     carving:bool=false
     carveOnlyStationary:bool=true
     carvingMoveThreshold:f32=0.1f32
@@ -59,7 +67,7 @@ pub fn navAttach(c:UnityEngine.Component,kind:u64) {
 }
 fn dropAgent(ptr:u64) {
     let r=std.web.load<AgentRow>(ptr)
-    if r.slot>=0 && r.surface==activeSurface() { let _=std.nav.agent(r.surface,r.slot,3,0) }
+    if r.slot>=0 && r.surface==activeSurface(r.filter.agentTypeID) { let _=std.nav.agent(r.surface,r.slot,3,0) }
 }
 fn copyAgent(from:u64,to:u64) {
     std.web.store<AgentRow>(to,AgentRow { slot:-1,surface:0,dirty:true,..std.web.load<AgentRow>(from) })
@@ -119,7 +127,7 @@ pub fn NavMeshObstacle.setSize(a:NavMeshObstacle,value:UnityEngine.Vector3) { le
 pub fn NavMeshObstacle.center(a:NavMeshObstacle) -> UnityEngine.Vector3 { a.row().center }
 pub fn NavMeshObstacle.setCenter(a:NavMeshObstacle,value:UnityEngine.Vector3) { let r=a.row(); r.center=value; r.dirty=true; a.save(r) }
 pub fn NavMeshAgent.SetDestination(a:NavMeshAgent,target:UnityEngine.Vector3) -> bool {
-    if activeSurface()==0 { return false }
+    if activeSurface(a.agentTypeID())==0 { return false }
     let r=a.row()
     r.manual=false
     r.destination=target
@@ -129,8 +137,8 @@ pub fn NavMeshAgent.SetDestination(a:NavMeshAgent,target:UnityEngine.Vector3) ->
     true
 }
 pub fn NavMeshAgent.setDestination(a:NavMeshAgent,value:UnityEngine.Vector3) { let _=a.SetDestination(value) }
-pub fn NavMeshAgent.pathPending(a:NavMeshAgent) -> bool { a.row().pending }
-pub fn NavMeshAgent.isOnNavMesh(a:NavMeshAgent) -> bool { a.row().slot>=0 && a.row().surface==activeSurface() }
+pub fn NavMeshAgent.pathPending(a:NavMeshAgent) -> bool { a.row().pending || (a.hasPath() && a.row().searching) }
+pub fn NavMeshAgent.isOnNavMesh(a:NavMeshAgent) -> bool { a.row().slot>=0 && a.row().surface==activeSurface(a.agentTypeID()) }
 pub fn NavMeshAgent.remainingDistance(a:NavMeshAgent) -> f32 {
     let r=a.row()
     if r.hasPath { UnityEngine.Vector3.Distance(r.nextPosition,r.destination) } else { 0.0f32 }
@@ -144,7 +152,7 @@ pub fn NavMeshAgent.ResetPath(a:NavMeshAgent) {
 }
 pub fn NavMeshAgent.Warp(a:NavMeshAgent,newPosition:UnityEngine.Vector3) -> bool {
     let hit=NavMeshHit {}
-    if !NavMesh.SamplePosition(newPosition,mut hit,2.0f32,-1) { return false }
+    if !NavMesh.SamplePosition__NavMeshQueryFilter(newPosition,mut hit,2.0f32,a.row().filter) { return false }
     let r=a.row()
     if a.isOnNavMesh() { let _=std.nav.agent(r.surface,r.slot,3,0) }
     r.slot=-1
@@ -181,11 +189,12 @@ fn carve(c:UnityEngine.Component,surface:u64,ptr:u64,dt:f32) {
     let r=a.row()
     let t=c.transform()
     let p=t.TransformPoint(r.center)
-    if r.surface!=surface { r.handle=0; r.surface=surface; r.dirty=true }
+    let fresh=r.surface!=surface
+    if fresh { r.handle=0; r.surface=surface; r.dirty=true }
     let scale=t.lossyScale()
     let rotation=t.rotation()
     if UnityEngine.Vector3.Distance(r.last,p)>r.carvingMoveThreshold || UnityEngine.Vector3.op_Inequality(scale,r.scale) || UnityEngine.Quaternion.op_Inequality(rotation,r.rotation) {
-        r.still=0.0f32
+        r.still=if fresh {r.carvingTimeToStationary} else {0.0f32}
         r.dirty=true
         r.last=p
         r.scale=scale
@@ -194,6 +203,14 @@ fn carve(c:UnityEngine.Component,surface:u64,ptr:u64,dt:f32) {
     r.still+=dt
     let enabled=r.carving && UnityEngine.Behaviour { id:c.id }.isActiveAndEnabled() && (!r.carveOnlyStationary || r.still>=r.carvingTimeToStationary)
     if !enabled {
+        if (UnityEngine.Behaviour { id:c.id }.isActiveAndEnabled()) {
+            let size=UnityEngine.Vector3.Scale(r.size,scale)
+            std.web.store<UnityEngine.Vector3>(ptr,p)
+            std.web.store<UnityEngine.Vector3>(ptr+12,r.velocity)
+            std.web.store<f32>(ptr+24,UnityEngine.Mathf.Max(size.x,size.z)*0.5f32)
+            std.web.store<f32>(ptr+28,size.y)
+            let _=std.nav.obstacle(surface,0,2,ptr)
+        }
         if r.handle!=0 { let _=std.nav.obstacle(surface,r.handle,0,0); r.handle=0 }
     } else if r.dirty || r.handle==0 {
         let size=UnityEngine.Vector3.Scale(r.size,scale)
@@ -217,6 +234,7 @@ fn prepare(c:UnityEngine.Component,surface:u64,ptr:u64) {
         a.save(r)
         return
     }
+    if r.hasPath && r.revision!=navRevision() && r.autoRepath { r.pending=true }
     if !r.dirty && !r.manual && !r.pending && r.slot>=0 { return }
     if r.dirty || r.slot<0 {
         if r.slot<0 { r.pending=r.hasPath }
@@ -225,7 +243,11 @@ fn prepare(c:UnityEngine.Component,surface:u64,ptr:u64) {
         std.web.store<f32>(ptr+16,r.height)
         std.web.store<f32>(ptr+20,if r.isStopped {0.0f32} else {r.speed})
         std.web.store<f32>(ptr+24,r.acceleration)
-        std.web.store<f32>(ptr+28,if r.obstacleAvoidanceType==.NoObstacleAvoidance {0.0f32} else {1.0f32})
+        let mode=r.obstacleAvoidanceType
+        std.web.store<f32>(ptr+28,if mode==.NoObstacleAvoidance {0.0f32} else if mode==.LowQualityObstacleAvoidance {1.0f32} else if mode==.MedQualityObstacleAvoidance {2.0f32} else if mode==.GoodQualityObstacleAvoidance {3.0f32} else {4.0f32})
+        std.web.store<f32>(ptr+36,r.avoidancePriority.to_f32())
+        std.web.store<f32>(ptr+176,if r.autoRepath {1.0f32} else {0.0f32})
+        std.web.store<f32>(ptr+172,if r.autoTraverseOffMeshLink {1.0f32} else {0.0f32})
         std.web.store<f32>(ptr+32,if r.autoBraking {1.0f32} else {0.0f32})
         std.web.store<i32>(ptr+40,r.filter.areaMask)
         for i:u64 in 0..32 { std.web.store<f32>(ptr+44+i*4,r.filter.costs[i]) }
@@ -239,6 +261,8 @@ fn prepare(c:UnityEngine.Component,surface:u64,ptr:u64) {
     }
     if r.pending && r.slot>=0 {
         std.web.store<UnityEngine.Vector3>(ptr,r.destination)
+        r.stale=false
+        r.revision=navRevision()
         r.hasPath=std.nav.agent(surface,r.slot,1,ptr)==1
         r.pending=false
     }
@@ -250,6 +274,7 @@ fn syncAgent(c:UnityEngine.Component,surface:u64,ptr:u64,dt:f32) {
     if r.slot<0 { return }
     let state=std.nav.agent(surface,r.slot,2,ptr)
     r.onLink=(state&3)==2
+    r.searching=(state&16)!=0
     if (state&8)!=0 { r.hasPath=false }
     r.pathStatus=if !r.hasPath { NavMeshPathStatus.PathInvalid } else if (state&4)!=0 { NavMeshPathStatus.PathPartial } else { NavMeshPathStatus.PathComplete }
     r.steeringTarget=std.web.load<UnityEngine.Vector3>(ptr+36)
@@ -258,36 +283,54 @@ fn syncAgent(c:UnityEngine.Component,surface:u64,ptr:u64,dt:f32) {
     r.nextPosition=std.web.load<UnityEngine.Vector3>(ptr)
     r.velocity=std.web.load<UnityEngine.Vector3>(ptr+12)
     r.desiredVelocity=std.web.load<UnityEngine.Vector3>(ptr+24)
+    if r.hasPath && !r.searching && !r.onLink && r.stoppingDistance==0.0f32 && UnityEngine.Vector3.Distance(r.nextPosition,r.pathEndPosition)<=UnityEngine.Mathf.Max(if r.pathStatus==.PathPartial {r.radius} else {0.05f32},dt*r.speed) {
+        let _=std.nav.agent(surface,r.slot,13,0)
+        r.nextPosition=r.pathEndPosition
+        r.velocity=UnityEngine.Vector3 {}
+        r.hasPath=false
+    }
     let t=c.transform()
     let p=r.nextPosition
     p.y+=r.baseOffset
     if r.updatePosition && UnityEngine.Vector3.op_Inequality(t.position(),p) { t.setPosition(p) }
+    if r.updateUpAxis && t.up().y<0.99999f32 {
+        let align=UnityEngine.Quaternion.FromToRotation(t.up(),UnityEngine.Vector3.up())
+        t.setRotation(UnityEngine.Quaternion.op_Multiply(align,t.rotation()))
+    }
     if r.updateRotation && r.velocity.sqrMagnitude()>0.0001f32 {
         let rotation=t.rotation()
-        let target=UnityEngine.Quaternion.LookRotation(r.velocity)
+        let target=if r.updateUpAxis { UnityEngine.Quaternion.LookRotation(r.velocity) } else { UnityEngine.Quaternion.LookRotation(UnityEngine.Vector3.ProjectOnPlane(r.velocity,t.up()),t.up()) }
         if UnityEngine.Quaternion.op_Inequality(rotation,target) {
             t.setRotation(UnityEngine.Quaternion.RotateTowards(rotation,target,r.angularSpeed*dt))
         }
     }
     // Unity starts slowing at the stopping radius and coasts while velocity decays.
-    if r.hasPath && UnityEngine.Vector3.Distance(previous,r.destination)<=UnityEngine.Mathf.Max(0.1f32,r.stoppingDistance) {
+    if r.hasPath && r.stoppingDistance>0.0f32 && UnityEngine.Vector3.Distance(previous,r.destination)<=UnityEngine.Mathf.Max(0.1f32,r.stoppingDistance) {
         let _=std.nav.agent(surface,r.slot,4,0)
         r.hasPath=false
     }
     a.save(r)
 }
 pub fn navFrame() {
-    if UnityEngine.stateRoot(17)==0 || UnityEngine.stateRoot(3)==0 { return }
+    if UnityEngine.stateRoot(17)==0 { return }
+    navPump()
+    if NavMesh.onPreUpdate() is .Some(cb) { cb() }
+    if UnityEngine.stateRoot(3)==0 { return }
     let surface=activeSurface()
-    if surface==0 { return }
     let dt=UnityEngine.Time.deltaTime()
     let ptr=navScratch()
     for i:u64 in 0..UnityEngine.componentCount(107) { carve(UnityEngine.componentAt(107,i),surface,ptr,dt) }
     let n=UnityEngine.componentCount(106)
-    if n==0 { return }
-    for i:u64 in 0..n { prepare(UnityEngine.componentAt(106,i),surface,ptr) }
-    std.nav.step(surface,dt)
-    for i:u64 in 0..n { syncAgent(UnityEngine.componentAt(106,i),surface,ptr,dt) }
+    for i:u64 in 0..n {
+        let c=UnityEngine.componentAt(106,i)
+        let id=activeSurface(NavMeshAgent { id:c.id }.agentTypeID())
+        if id!=0 { prepare(c,id,ptr) }
+    }
+    navState().edit { s => for profile in s.profiles { std.nav.step(profile.surface,dt,s.prediction,s.iterations) } }
+    for i:u64 in 0..n {
+        let c=UnityEngine.componentAt(106,i)
+        syncAgent(c,NavMeshAgent { id:c.id }.row().surface,ptr,dt)
+    }
 }
 fn navDetach() {
     for i:u64 in 0..UnityEngine.componentCount(106) {
@@ -319,18 +362,50 @@ pub fn NavMeshAgent.setVelocity(a:NavMeshAgent,value:UnityEngine.Vector3) {
 }
 pub fn NavMeshAgent.path(a:NavMeshAgent) -> NavMeshPath {
     let p=NavMeshPath.new()
-    if a.hasPath() { let _=a.CalculatePath(a.destination(),p) }
+    if a.hasPath() && a.isOnNavMesh() {
+        let n=linkID(a,12)
+        let ptr=navScratch()
+        p.result().edit { v =>
+            v.surface=a.row().surface
+            v.status=a.pathStatus()
+            for i:u64 in 0..n.to_u64() { v.points.push(std.web.load<UnityEngine.Vector3>(ptr+12*i)) }
+            let size=std.web.load<u32>(ptr+12448).to_u64()
+            for i:u64 in 0..size { v.polys.push(std.web.load<u32>(ptr+12452+i*4)) }
+        }
+    }
     p
 }
 pub fn NavMeshAgent.SetPath(a:NavMeshAgent,path:NavMeshPath) -> bool {
-    let v=path.corners()
-    if v.len()==0 { return false }
-    a.SetDestination(v[v.len()-1])
+    let surface=activeSurface(a.agentTypeID())
+    if surface==0 || path.id==0 { return false }
+    let ptr=navScratch()
+    prepare(UnityEngine.Component { id:a.id },surface,ptr)
+    let r=a.row()
+    if r.slot<0 { return false }
+    path.result().edit { v =>
+        let n=v.polys.len()
+        if n==0 || n>256 || v.surface!=surface || v.points.len()==0 { return false }
+        let target=v.points[v.points.len()-1]
+        std.web.store<UnityEngine.Vector3>(ptr,target)
+        std.web.store<f32>(ptr+12,n.to_f32())
+        for i:u64 in 0..n { std.web.store<u32>(ptr+16+i*4,v.polys[i]) }
+        std.web.store<f32>(ptr+16+n*4,if v.status==.PathPartial {1.0f32} else {0.0f32})
+        if std.nav.agent(surface,r.slot,9,ptr)==0 { return false }
+        let row=a.row()
+        row.destination=target
+        row.revision=navRevision()
+        row.hasPath=true
+        row.pending=false
+        row.pathStatus=v.status
+        a.save(row)
+        true
+    }
 }
 pub fn NavMeshAgent.setPath(a:NavMeshAgent,value:NavMeshPath) { let _=a.SetPath(value) }
 pub fn NavMeshAgent.areaMask(a:NavMeshAgent) -> i32 { a.row().filter.areaMask }
 pub fn NavMeshAgent.setAreaMask(a:NavMeshAgent,value:i32) {
     let r=a.row()
+    r.stale=r.hasPath && r.filter.areaMask!=value
     r.filter.areaMask=value
     r.dirty=true
     r.pending=r.hasPath
@@ -344,3 +419,95 @@ pub fn NavMeshAgent.SetAreaCost(a:NavMeshAgent,areaIndex:i32,areaCost:f32) {
     r.pending=r.hasPath
     a.save(r)
 }
+pub fn NavMeshAgent.autoRepath(a:NavMeshAgent) -> bool { a.row().autoRepath }
+pub fn NavMeshAgent.setAutoRepath(a:NavMeshAgent,value:bool) { let r=a.row(); r.autoRepath=value; r.dirty=true; a.save(r) }
+pub fn NavMeshAgent.autoTraverseOffMeshLink(a:NavMeshAgent) -> bool { a.row().autoTraverseOffMeshLink }
+pub fn NavMeshAgent.setAutoTraverseOffMeshLink(a:NavMeshAgent,value:bool) { let r=a.row(); r.autoTraverseOffMeshLink=value; r.dirty=true; a.save(r) }
+pub fn NavMeshAgent.avoidancePriority(a:NavMeshAgent) -> i32 { a.row().avoidancePriority }
+pub fn NavMeshAgent.setAvoidancePriority(a:NavMeshAgent,value:i32) { let r=a.row(); r.avoidancePriority=UnityEngine.Mathf.Clamp__Int32(value,0,99); r.dirty=true; a.save(r) }
+fn navRevision() -> u64 { navState().edit { s => s.revision } }
+pub fn NavMeshAgent.isPathStale(a:NavMeshAgent) -> bool { a.hasPath() && (a.row().stale || (!a.pathPending() && a.row().revision!=navRevision())) }
+pub fn NavMeshAgent.agentTypeID(a:NavMeshAgent) -> i32 { a.row().filter.agentTypeID }
+pub fn NavMeshAgent.setAgentTypeID(a:NavMeshAgent,value:i32) {
+    let r=a.row()
+    if r.filter.agentTypeID==value { return }
+    if a.isOnNavMesh() { let _=std.nav.agent(r.surface,r.slot,3,0) }
+    r.slot=-1
+    r.filter.agentTypeID=value
+    a.save(r)
+}
+@derive(Copy,Eq) pub enum OffMeshLinkType { LinkTypeManual, LinkTypeDropDown, LinkTypeJumpAcross }
+@derive(Copy) pub struct OffMeshLinkData {
+    valid:bool=false
+    activated:bool=false
+    owner:UnityEngine.Object=UnityEngine.Object {}
+    startPos:UnityEngine.Vector3=UnityEngine.Vector3 {}
+    endPos:UnityEngine.Vector3=UnityEngine.Vector3 {}
+    linkType:OffMeshLinkType = .LinkTypeManual
+}
+fn linkID(a:NavMeshAgent,cmd:i32) -> i32 {
+    if !a.isOnNavMesh() { return 0 }
+    std.nav.agent(a.row().surface,a.row().slot,cmd,navScratch())
+}
+fn agentLink(a:NavMeshAgent,cmd:i32) -> OffMeshLinkData {
+    let id=linkID(a,cmd)
+    if id==0 { return OffMeshLinkData {} }
+    let ptr=navScratch()
+    OffMeshLinkData { linkType:if id== -2 {OffMeshLinkType.LinkTypeDropDown} else if id== -1 {OffMeshLinkType.LinkTypeJumpAcross} else {OffMeshLinkType.LinkTypeManual},valid:true,activated:std.web.load<f32>(ptr+24)!=0.0f32,owner:NavMesh.GetLinkOwner(NavMeshLinkInstance { id:id.to_u64() }),startPos:std.web.load<UnityEngine.Vector3>(ptr),endPos:std.web.load<UnityEngine.Vector3>(ptr+12) }
+}
+pub fn NavMeshAgent.currentOffMeshLinkData(a:NavMeshAgent) -> OffMeshLinkData { agentLink(a,6) }
+pub fn NavMeshAgent.nextOffMeshLinkData(a:NavMeshAgent) -> OffMeshLinkData { agentLink(a,7) }
+pub fn NavMeshAgent.ActivateCurrentOffMeshLink(a:NavMeshAgent,activated:bool) {
+    let id=linkID(a,6)
+    if id==0 { return }
+    std.web.store<f32>(navScratch(),if activated {1.0f32} else {0.0f32})
+    let _=linkID(a,10)
+    if id>0 { navState().edit { s => s.links[id.to_u64()-1].active=activated } }
+}
+pub fn NavMeshAgent.CompleteOffMeshLink(a:NavMeshAgent) {
+    if !a.isOnOffMeshLink() { return }
+    let r=a.row()
+    r.nextPosition=a.currentOffMeshLinkData().endPos
+    let _=linkID(a,8)
+    r.onLink=false
+    a.save(r)
+}
+pub fn NavMeshAgent.SamplePathPosition(a:NavMeshAgent,areaMask:i32,maxDistance:f32,mut hit:NavMeshHit) -> bool {
+    hit=NavMeshHit {}
+    if !a.hasPath() { return true }
+    let ptr=navScratch()
+    std.web.store<i32>(ptr+4096,areaMask)
+    std.web.store<f32>(ptr+4100,maxDistance)
+    let result=linkID(a,11)
+    if result==0 { return true }
+    hit.position=std.web.load<UnityEngine.Vector3>(ptr)
+    hit.distance=std.web.load<f32>(ptr+12)
+    hit.mask=std.web.load<i32>(ptr+16)
+    hit.hit=result==2
+    hit.hit
+}
+
+pub fn NavMeshAgent.navMeshOwner(a:NavMeshAgent) -> UnityEngine.Object {
+    let r=a.row()
+    if !a.isOnNavMesh() { return UnityEngine.Object {} }
+    navState().edit { s =>
+        for item in s.instances {
+            if item.data.id==0 { continue }
+            let m=UnityEngine.Matrix4x4.TRS(item.position,item.rotation,UnityEngine.Vector3.one())
+            let local=m.inverse().MultiplyPoint3x4(r.nextPosition)
+            let kind=item.data.geometry().edit { g => g.agentTypeID }
+            let bounds=item.data.sourceBounds()
+            let point=UnityEngine.Vector3.new(local.x,bounds.center.y,local.z)
+            if kind==r.filter.agentTypeID && bounds.Contains(point) { return item.owner }
+        }
+        UnityEngine.Object {}
+    }
+}
+pub fn NavMeshAgent.new() -> NavMeshAgent { NavMeshAgent {} }
+pub fn NavMeshObstacle.new() -> NavMeshObstacle { NavMeshObstacle {} }
+
+pub fn NavMeshAgent.updateUpAxis(a:NavMeshAgent) -> bool { a.row().updateUpAxis }
+pub fn NavMeshAgent.setUpdateUpAxis(a:NavMeshAgent,value:bool) { let r=a.row(); r.updateUpAxis=value; a.save(r) }
+
+pub fn NavMeshObstacle.velocity(a:NavMeshObstacle) -> UnityEngine.Vector3 { a.row().velocity }
+pub fn NavMeshObstacle.setVelocity(a:NavMeshObstacle,value:UnityEngine.Vector3) { let r=a.row(); r.velocity=value; a.save(r) }

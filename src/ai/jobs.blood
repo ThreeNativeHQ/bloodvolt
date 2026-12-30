@@ -1,0 +1,42 @@
+namespace UnityEngine.AI
+
+struct BakeJob {
+    data:NavMeshData
+    settings:NavMeshBuildSettings
+    sources:Vec<NavMeshBuildSource>
+    bounds:UnityEngine.Bounds
+    done:bool=false
+}
+pub fn navDone(id:u64) -> bool { std.web.Ref.from_id<BakeJob>(id).edit { j => j.done } }
+pub fn NavMeshBuilder.UpdateNavMeshDataAsync(data:NavMeshData,buildSettings:NavMeshBuildSettings,sources:Vec<NavMeshBuildSource>,localBounds:UnityEngine.Bounds) -> UnityEngine.AsyncOperation {
+    let id=std.web.Ref.new(BakeJob { data,settings:buildSettings,sources:sources.clone(),bounds:localBounds }).id()
+    navState().edit { s => s.jobs.push(id) }
+    UnityEngine.AsyncOperation { navigation:id,source:UnityEngine.SceneManagement.UnloadOperation { scene:UnityEngine.SceneManagement.Scene {} } }
+}
+pub fn NavMeshBuilder.Cancel(data:NavMeshData) {
+    navState().edit { s =>
+        for id in s.jobs {
+            std.web.Ref.from_id<BakeJob>(id).edit { j =>
+                if j.data.id==data.id { j.done=true; j.sources.clear() }
+            }
+        }
+    }
+}
+// Drain one bake per frame so cancellation and completion have a frame boundary on Wasm.
+fn navPump() {
+    let id=navState().edit { s =>
+        if s.jobs.len()==0 { return 0u64 }
+        let first=s.jobs[0]
+        for i:u64 in 1..s.jobs.len() { s.jobs[i-1]=s.jobs[i] }
+        s.jobs.truncate(s.jobs.len()-1)
+        first
+    }
+    if id==0 { return }
+    std.web.Ref.from_id<BakeJob>(id).edit { j =>
+        if !j.done {
+            let _=NavMeshBuilder.UpdateNavMeshData(j.data,j.settings,j.sources,j.bounds)
+            j.done=true
+            j.sources.clear()
+        }
+    }
+}

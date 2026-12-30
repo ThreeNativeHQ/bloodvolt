@@ -16,7 +16,7 @@ namespace UnityEngine.AI
     active:bool=false
 }
 pub fn NavMesh.AddLink(link:NavMeshLinkData) -> NavMeshLinkInstance {
-    if activeSurface()==0 || link.agentTypeID!=0 { return NavMeshLinkInstance {} }
+    if activeSurface(link.agentTypeID)==0 { return NavMeshLinkInstance {} }
     let h=navState().edit { s =>
         s.links.push(NavLink { data:link })
         NavMeshLinkInstance { id:s.links.len() }
@@ -42,8 +42,10 @@ pub fn NavMesh.SetLinkActive(handle:NavMeshLinkInstance,value:bool) {
         std.web.store<UnityEngine.Vector3>(ptr,data.startPosition)
         std.web.store<UnityEngine.Vector3>(ptr+12,data.endPosition)
         std.web.store<f32>(ptr+24,data.width)
-        if std.nav.link(s.active,handle.id.to_i32(),if value {ptr} else {0},data.area,if data.bidirectional {1} else {0})!=0 {
+        std.web.store<f32>(ptr+28,data.costModifier)
+        if std.nav.link(navSurface(s,data.agentTypeID),handle.id.to_i32(),if value {ptr} else {0},data.area,if data.bidirectional {1} else {0})!=0 {
             s.links[handle.id-1].active=value
+            s.revision+=1
         }
     }
 }
@@ -61,13 +63,9 @@ pub fn NavMesh.SetLinkOwner(handle:NavMeshLinkInstance,owner:UnityEngine.Object)
 }
 pub fn NavMesh.IsLinkOccupied(handle:NavMeshLinkInstance) -> bool {
     if !NavMesh.IsLinkActive(handle) || UnityEngine.stateRoot(3)==0 { return false }
-    let link=navState().edit { s => s.links[handle.id-1].data }
     for i:u64 in 0..UnityEngine.componentCount(106) {
         let a=NavMeshAgent { id:UnityEngine.componentAt(106,i).id }
-        if !a.isOnOffMeshLink() { continue }
-        let p=a.nextPosition()
-        let d=UnityEngine.Vector3.Distance(link.startPosition,link.endPosition)
-        if UnityEngine.Vector3.Distance(p,link.startPosition)+UnityEngine.Vector3.Distance(p,link.endPosition)<=d+0.1f32 { return true }
+        if a.isOnOffMeshLink() && linkID(a,6)==handle.id.to_i32() { return true }
     }
     false
 }

@@ -1,3 +1,8 @@
+import {trafficCases} from './navigation/traffic.mjs'
+import {detailCases} from './navigation/details.mjs'
+import {optionCases} from './navigation/options.mjs'
+import {buildCases} from './navigation/builds.mjs'
+import {enemyCases} from './navigation/enemies.mjs'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
@@ -107,6 +112,11 @@ print(json.dumps(levels))
     assert.deepEqual(JSON.parse(native),levels)
     console.log('Linux player moved 20 transforms and matched five Wasm paths')
   }
+  buildCases(module)
+  enemyCases(module)
+  trafficCases(module)
+  optionCases(module)
+  detailCases(module)
   const unity=JSON.parse(readFileSync('test/golden/navigation/values.json'))
   function check(key,got){
     const expected=unity[key]

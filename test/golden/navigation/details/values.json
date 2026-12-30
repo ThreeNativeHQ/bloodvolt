@@ -1,0 +1,17 @@
+{
+"width0":[20.049468994140625,-1],
+"lost0":[true,-2.5,false],
+"width1":[18.001157760620117,18.001157760620117],
+"lost1":[true,9,false],
+"cost0":18,
+"cost1":22.970561981201172,
+"capsule":[true,false,true,true,false],
+"threshold":[true,false,true],
+"horizon0":[0,-2.2949986457824707],
+"horizon1":[0.13909727334976196,-2.5472702980041504],
+"budget0":68,
+"budget1":1,
+"velocity0":[0,-0.41999781131744385],
+"velocity1":[0.49969878792762756,-1.8511717319488525],
+"detached":[true,true]
+}

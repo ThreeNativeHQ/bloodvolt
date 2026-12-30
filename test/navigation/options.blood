@@ -1,0 +1,75 @@
+namespace navigation
+@export("options")
+pub fn options(stage:i32,mut out:[f32]) {
+    let b=UnityEngine.AI.NavMesh.GetSettingsByIndex(0)
+    if stage<2 {
+        let initial=b
+        b.overrideTileSize=true
+        b.tileSize=32
+        b.overrideVoxelSize=true
+        b.voxelSize=0.25f32
+        b.preserveTilesOutsideBounds=stage==1
+        let data=UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(b,[slab(-14.0f32,-0.5f32,8.0f32),slab(14.0f32,-0.5f32,8.0f32)],Bounds.new(Vector3.zero,Vector3.new(48,16,24)),Vector3.zero,Quaternion.identity)
+        let _=UnityEngine.AI.NavMesh.AddNavMeshData(data)
+        let _=UnityEngine.AI.NavMeshBuilder.UpdateNavMeshData(data,b,[slab(14.0f32,-0.5f32,6.0f32)],Bounds.new(Vector3.new(14,0,0),Vector3.new(12,10,20)))
+        out[0]=sampleFloor(-14.0f32,0.0f32,0)
+        out[1]=sampleFloor(14.0f32,0.0f32,0)
+        b=initial
+        b.minRegionArea=if stage==0 {0.0f32} else {50.0f32}
+        let island=box(-0.5f32,5.0f32,1.0f32,5.0f32)
+        island.transform=Matrix4x4.Translate(Vector3.new(8,-0.5f32,6))
+        let _=bake(b,[island])
+        out[2]=sampleFloor(8.0f32,6.0f32,0)
+        b=initial
+        b.buildHeightMesh=stage==1
+        let ramp=slab(0.0f32,-0.5f32,14.0f32)
+        ramp.transform=Matrix4x4.TRS(Vector3.new(0,-0.5f32,0),Quaternion.Euler(0,0,15),Vector3.one)
+        let _=bake(b,[ramp])
+        let hit=UnityEngine.AI.NavMeshHit {}
+        assert UnityEngine.AI.NavMesh.SamplePosition(Vector3.new(2,0,0),mut hit,2.0f32,-1)
+        out[3]=hit.position.y
+    } else if stage<4 {
+        builds(stage-1,mut out)
+        let g=GameObject.new()
+        g.transform.position=Vector3.new(-7,(stage-2).to_f32()*3.0f32,0)
+        let a=g.AddComponent<UnityEngine.AI.NavMeshAgent>()
+        a.autoTraverseOffMeshLink=false
+        a.destination=Vector3.new(7,0,0)
+    } else if stage==4 {
+        let a=enemyAt(0)
+        out[0]=bit(a.isOnOffMeshLink)
+        let d=a.currentOffMeshLinkData
+        out[1]=bit(d.linkType==UnityEngine.AI.OffMeshLinkType.LinkTypeDropDown)
+        out[2]=bit(d.linkType==UnityEngine.AI.OffMeshLinkType.LinkTypeJumpAcross)
+    } else if stage<7 {
+        let _=level(0)
+        let a=spawnEnemy(0.0f32,0.0f32)
+        a.updateUpAxis=stage==6
+        a.updateRotation=false
+        a.transform.rotation=Quaternion.Euler(0,0,45)
+        a.destination=Vector3.new(5,0,0)
+    } else if stage==7 {
+        out[0]=enemyAt(0).transform.up.y
+    } else {
+        let profile=UnityEngine.AI.NavMesh.CreateSettings()
+        let _=bake(profile,[slab(-9.0f32,-0.5f32,14.0f32),slab(9.0f32,-0.5f32,14.0f32)])
+        let filter=UnityEngine.AI.NavMeshQueryFilter { agentTypeID:profile.agentTypeID,areaMask:-1 }
+        let path=UnityEngine.AI.NavMeshPath.new()
+        for i:u64 in 0..2 {
+            if i==1 {
+                let _=UnityEngine.AI.NavMesh.AddLink(UnityEngine.AI.NavMeshLinkData { agentTypeID:profile.agentTypeID,startPosition:Vector3.new(-3,0,0),endPosition:Vector3.new(3,0,0),area:2,costModifier:-1.0f32 })
+            }
+            let _=UnityEngine.AI.NavMesh.CalculatePath__NavMeshQueryFilter(Vector3.new(-7,0,0),Vector3.new(7,0,0),filter,path)
+            out[3+i]=bit(path.status==UnityEngine.AI.NavMeshPathStatus.PathComplete)
+        }
+        UnityEngine.AI.NavMesh.RemoveAllNavMeshData()
+        let cube=GameObject.CreatePrimitive(PrimitiveType.Cube)
+        let sources:Vec<UnityEngine.AI.NavMeshBuildSource> = []
+        UnityEngine.AI.NavMeshBuilder.CollectSources__Transform(cube.transform,-1,UnityEngine.AI.NavMeshCollectGeometry.RenderMeshes,0,[],mut sources)
+        out[0]=sources.len().to_f32()
+        out[1]=bit(sources.len()>0 && sources[0].shape==UnityEngine.AI.NavMeshBuildSourceShape.Mesh)
+        let invalid=UnityEngine.AI.NavMeshPath.new()
+        let _=UnityEngine.AI.NavMesh.CalculatePath(Vector3.zero,Vector3.new(2,0,0),-1,invalid)
+        out[2]=bit(invalid.status==UnityEngine.AI.NavMeshPathStatus.PathInvalid)
+    }
+}

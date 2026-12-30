@@ -1,0 +1,15 @@
+{
+"preserve0":[false,true],
+"region0":true,
+"height0":0.65800631046295166,
+"type0":[true,"LinkTypeJumpAcross"],
+"up0":0.70710670948028564,
+"preserve1":[true,true],
+"region1":false,
+"height1":0.59819471836090088,
+"type1":[true,"LinkTypeDropDown"],
+"up1":1,
+"typed":[false,true],
+"render":[1,"Mesh"],
+"invalid":"PathInvalid"
+}

@@ -62,11 +62,12 @@ pub fn scriptFrame(dt:f32) {
 
 @derive(Copy) pub struct AsyncOperation {
     source:SceneManagement.UnloadOperation
+    navigation:u64=0
     priority:i32=0
     allowSceneActivation:bool=true
 }
 pub fn observeUnload(source:SceneManagement.UnloadOperation) -> AsyncOperation { AsyncOperation { source } }
-pub fn AsyncOperation.isDone(op:AsyncOperation) -> bool { op.source.isDone() }
+pub fn AsyncOperation.isDone(op:AsyncOperation) -> bool { if op.navigation!=0 { AI.navDone(op.navigation) } else { op.source.isDone() } }
 pub fn AsyncOperation.progress(op:AsyncOperation) -> f32 { if op.isDone() { 1.0f32 } else { 0.0f32 } }
 @derive(Copy) struct Completion { op:AsyncOperation,call:fn(AsyncOperation) -> () }
 pub fn AsyncOperation.completed(op:AsyncOperation,call:fn(AsyncOperation) -> ()) {

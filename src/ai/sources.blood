@@ -11,21 +11,21 @@ namespace UnityEngine.AI
     overrideGenerateLinks:bool=false
 }
 pub fn NavMeshBuilder.CollectSources(includedWorldBounds:UnityEngine.Bounds,includedLayerMask:i32,geometry:NavMeshCollectGeometry,defaultArea:i32,markups:Vec<NavMeshBuildMarkup>,mut results:Vec<NavMeshBuildSource>) {
-    navCollect(UnityEngine.Transform {},includedWorldBounds,includedLayerMask,geometry,defaultArea,markups,false,mut results)
+    navCollect(UnityEngine.Transform {},includedWorldBounds,includedLayerMask,geometry,defaultArea,false,markups,false,mut results)
 }
 pub fn NavMeshBuilder.CollectSources__Transform(root:UnityEngine.Transform,includedLayerMask:i32,geometry:NavMeshCollectGeometry,defaultArea:i32,markups:Vec<NavMeshBuildMarkup>,mut results:Vec<NavMeshBuildSource>) {
-    navCollect(root,UnityEngine.Bounds {},includedLayerMask,geometry,defaultArea,markups,false,mut results)
+    navCollect(root,UnityEngine.Bounds {},includedLayerMask,geometry,defaultArea,false,markups,false,mut results)
 }
 pub fn NavMeshBuilder.CollectSources__Bounds_Boolean(includedWorldBounds:UnityEngine.Bounds,includedLayerMask:i32,geometry:NavMeshCollectGeometry,defaultArea:i32,generateLinksByDefault:bool,markups:Vec<NavMeshBuildMarkup>,includeOnlyMarkedObjects:bool,mut results:Vec<NavMeshBuildSource>) {
-    navCollect(UnityEngine.Transform {},includedWorldBounds,includedLayerMask,geometry,defaultArea,markups,includeOnlyMarkedObjects,mut results)
+    navCollect(UnityEngine.Transform {},includedWorldBounds,includedLayerMask,geometry,defaultArea,generateLinksByDefault,markups,includeOnlyMarkedObjects,mut results)
 }
 pub fn NavMeshBuilder.CollectSources__Transform_Boolean(root:UnityEngine.Transform,includedLayerMask:i32,geometry:NavMeshCollectGeometry,defaultArea:i32,generateLinksByDefault:bool,markups:Vec<NavMeshBuildMarkup>,includeOnlyMarkedObjects:bool,mut results:Vec<NavMeshBuildSource>) {
-    navCollect(root,UnityEngine.Bounds {},includedLayerMask,geometry,defaultArea,markups,includeOnlyMarkedObjects,mut results)
+    navCollect(root,UnityEngine.Bounds {},includedLayerMask,geometry,defaultArea,generateLinksByDefault,markups,includeOnlyMarkedObjects,mut results)
 }
-fn navCollect(root:UnityEngine.Transform,bounds:UnityEngine.Bounds,mask:i32,geometry:NavMeshCollectGeometry,area:i32,markups:Vec<NavMeshBuildMarkup>,onlyMarked:bool,mut results:Vec<NavMeshBuildSource>) {
+fn navCollect(root:UnityEngine.Transform,bounds:UnityEngine.Bounds,mask:i32,geometry:NavMeshCollectGeometry,area:i32,generateLinks:bool,markups:Vec<NavMeshBuildMarkup>,onlyMarked:bool,mut results:Vec<NavMeshBuildSource>) {
     results.clear()
     if UnityEngine.stateRoot(3)==0 { return }
-    for kind in [33u64,70,71] {
+    for kind in [33u64,40,90,70,71] {
         if (kind==71)!=(geometry==.RenderMeshes) { continue }
         for i:u64 in 0..UnityEngine.componentCount(kind) {
             let c=UnityEngine.componentAt(kind,i)
@@ -34,12 +34,13 @@ fn navCollect(root:UnityEngine.Transform,bounds:UnityEngine.Bounds,mask:i32,geom
             if !go.activeInHierarchy() || ((mask>>go.layer())&1)==0 { continue }
             if root.id!=0 && !t.IsChildOf(root) { continue }
             if kind!=71 && !(UnityEngine.Collider { id:c.id }.enabled()) { continue }
-            let source=NavMeshBuildSource { component:c,area,transform:t.localToWorldMatrix() }
+            let source=NavMeshBuildSource { component:c,area,generateLinks,transform:t.localToWorldMatrix() }
             let marked=false
             let ignore=false
             for m in markups {
                 if m.root.id!=t.id && !(m.root.id!=0 && m.applyToChildren && t.IsChildOf(m.root)) { continue }
                 marked=true
+                if m.overrideGenerateLinks { source.generateLinks=m.generateLinks }
                 if m.overrideArea { source.area=m.area }
                 if m.overrideIgnore || m.ignoreFromBuild { ignore=m.ignoreFromBuild }
             }
@@ -50,6 +51,29 @@ fn navCollect(root:UnityEngine.Transform,bounds:UnityEngine.Bounds,mask:i32,geom
                 source.shape=.Box
                 source.size=box.size()
                 source.transform=UnityEngine.Matrix4x4.op_Multiply(source.transform,UnityEngine.Matrix4x4.Translate(box.center()))
+                local=UnityEngine.Bounds.new(UnityEngine.Vector3 {},source.size)
+            } else if kind==40 || kind==90 {
+                let center=UnityEngine.Vector3 {}
+                if kind==90 {
+                    let sphere=UnityEngine.SphereCollider { id:c.id }
+                    center=sphere.center()
+                    source.shape=.Sphere
+                    source.size=UnityEngine.Vector3.op_Multiply(UnityEngine.Vector3.one(),sphere.radius()*2.0f32)
+                } else {
+                    let capsule=UnityEngine.CapsuleCollider { id:c.id }
+                    center=capsule.center()
+                    source.shape=.Capsule
+                    let diameter=capsule.radius()*2.0f32
+                    source.size=UnityEngine.Vector3.new(diameter,capsule.height(),diameter)
+                }
+                source.transform=UnityEngine.Matrix4x4.op_Multiply(source.transform,UnityEngine.Matrix4x4.Translate(center))
+                if kind==40 {
+                    let axis=UnityEngine.CapsuleCollider { id:c.id }.direction()
+                    if axis!=1 {
+                        let q=if axis==0 { UnityEngine.Quaternion.Euler(0.0f32,0.0f32,-90.0f32) } else { UnityEngine.Quaternion.Euler(90.0f32,0.0f32,0.0f32) }
+                        source.transform=UnityEngine.Matrix4x4.op_Multiply(source.transform,UnityEngine.Matrix4x4.Rotate(q))
+                    }
+                }
                 local=UnityEngine.Bounds.new(UnityEngine.Vector3 {},source.size)
             } else {
                 let mesh=if kind==70 { UnityEngine.MeshCollider { id:c.id }.sharedMesh() } else { UnityEngine.MeshFilter { id:c.id }.sharedMesh() }

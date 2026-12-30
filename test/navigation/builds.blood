@@ -1,0 +1,166 @@
+namespace navigation
+fn slab(x:f32,y:f32,w:f32) -> UnityEngine.AI.NavMeshBuildSource {
+    let s=box(y,w,1.0f32,16.0f32)
+    s.transform=Matrix4x4.Translate(Vector3.new(x,y,0))
+    s
+}
+fn limits() -> Bounds { Bounds.new(Vector3.zero,Vector3.new(32,16,24)) }
+fn bake(b:UnityEngine.AI.NavMeshBuildSettings,s:Vec<UnityEngine.AI.NavMeshBuildSource>) -> UnityEngine.AI.NavMeshData {
+    UnityEngine.AI.NavMesh.RemoveAllNavMeshData()
+    let data=UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(b,s,limits(),Vector3.zero,Quaternion.identity)
+    let _=UnityEngine.AI.NavMesh.AddNavMeshData(data)
+    data
+}
+fn sampleFloor(x:f32,z:f32,kind:i32) -> f32 {
+    let hit=UnityEngine.AI.NavMeshHit {}
+    let filter=UnityEngine.AI.NavMeshQueryFilter { agentTypeID:kind,areaMask:-1 }
+    bit(UnityEngine.AI.NavMesh.SamplePosition__NavMeshQueryFilter(Vector3.new(x,0,z),mut hit,0.4f32,filter))
+}
+fn route(y:f32,reverse:bool) -> f32 {
+    let path=UnityEngine.AI.NavMeshPath.new()
+    let a=Vector3.new(-7,y,0)
+    let b=Vector3.new(7,0,0)
+    let _=UnityEngine.AI.NavMesh.CalculatePath(if reverse {b} else {a},if reverse {a} else {b},-1,path)
+    if path.status==UnityEngine.AI.NavMeshPathStatus.PathInvalid {2.0f32} else if path.status==UnityEngine.AI.NavMeshPathStatus.PathPartial {1.0f32} else {0.0f32}
+}
+struct BuildTest { data:UnityEngine.AI.NavMeshData, op:AsyncOperation }
+fn completedBake(op:AsyncOperation) { if op.isDone { UnityEngine.AI.NavMesh.SetAreaCost(10,3.0f32) } }
+@export("builds")
+pub fn builds(stage:i32,mut out:[f32]) {
+    let b=UnityEngine.AI.NavMesh.GetSettingsByIndex(0)
+    let floor=slab(0.0f32,-0.5f32,24.0f32)
+    if stage<3 {
+        let y=if stage==2 {3.0f32} else {0.0f32}
+        let w=if stage==2 {12.0f32} else {10.0f32}
+        let left=slab(-6.0f32,y-0.5f32,w)
+        let right=slab(6.0f32,-0.5f32,w)
+        left.generateLinks=stage!=0
+        right.generateLinks=stage==1
+        if stage==2 { b.ledgeDropHeight=4.0f32 } else { b.maxJumpAcrossDistance=5.0f32 }
+        let _=bake(b,[left,right])
+        out[0]=route(y,false)
+        out[1]=route(y,true)
+    } else if stage==3 {
+        let data=bake(b,[slab(-7.0f32,-0.5f32,8.0f32)])
+        let op=UnityEngine.AI.NavMeshBuilder.UpdateNavMeshDataAsync(data,b,[slab(7.0f32,-0.5f32,8.0f32)],limits())
+        op.completed(completedBake)
+        let state=std.web.Ref.new(BuildTest { data,op })
+        out[0]=state.id().to_f32()
+        out[1]=bit(op.isDone)
+    } else if stage>=4 && stage<7 {
+        let shape=box(0.0f32,4.0f32,6.0f32,4.0f32)
+        shape.shape=if stage==4 { UnityEngine.AI.NavMeshBuildSourceShape.Sphere } else if stage==5 { UnityEngine.AI.NavMeshBuildSourceShape.Capsule } else { UnityEngine.AI.NavMeshBuildSourceShape.ModifierBox }
+        shape.area=1
+        let _=bake(b,[floor,shape])
+        out[0]=sampleFloor(0.0f32,0.0f32,0)
+        out[1]=sampleFloor(1.0f32,0.0f32,0)
+        out[2]=sampleFloor(5.0f32,0.0f32,0)
+        let hit=UnityEngine.AI.NavMeshHit {}
+        out[3]=bit(UnityEngine.AI.NavMesh.Raycast(Vector3.new(-7,0,0),Vector3.new(7,0,0),mut hit,-1))
+        out[4]=hit.position.x
+        out[5]=hit.normal.x
+        out[6]=hit.distance
+    } else if stage==7 {
+        let root=GameObject.new()
+        let child=GameObject.new()
+        child.transform.parent=root.transform
+        let sphere=child.AddComponent<SphereCollider>()
+        sphere.radius=2.0f32
+        let capsule=child.AddComponent<CapsuleCollider>()
+        capsule.height=5.0f32
+        for j:u64 in 0..3 {
+            let m=UnityEngine.AI.NavMeshBuildMarkup { root:root.transform,applyToChildren:j!=0,overrideArea:true,area:2,overrideGenerateLinks:true,generateLinks:true,overrideIgnore:true,ignoreFromBuild:j==2 }
+            let sources:Vec<UnityEngine.AI.NavMeshBuildSource> = []
+            UnityEngine.AI.NavMeshBuilder.CollectSources__Transform_Boolean(root.transform,-1,UnityEngine.AI.NavMeshCollectGeometry.PhysicsColliders,0,false,[m],false,mut sources)
+            out[j*11]=sources.len().to_f32()
+            for s in sources {
+                let i=j*11+if s.shape==UnityEngine.AI.NavMeshBuildSourceShape.Sphere {1u64} else {6u64}
+                out[i]=s.area.to_f32()
+                out[i+1]=bit(s.generateLinks)
+                out[i+2]=s.size.x
+                out[i+3]=s.size.y
+                out[i+4]=s.size.z
+            }
+        }
+    } else if stage==8 || stage==9 {
+        let initial=b
+        b.agentHeight=if stage==8 {2.0f32} else {4.0f32}
+        let _=bake(b,[floor,slab(0.0f32,3.5f32,8.0f32)])
+        out[0]=sampleFloor(0.0f32,0.0f32,0)
+        b=initial
+        b.agentRadius=if stage==8 {0.4f32} else {2.0f32}
+        let _=bake(b,[floor])
+        out[1]=sampleFloor(11.0f32,0.0f32,0)
+        b=initial
+        b.agentClimb=if stage==8 {0.1f32} else {0.75f32}
+        let _=bake(b,[floor,slab(6.0f32,0.0f32,12.0f32)])
+        out[2]=route(0.0f32,false)
+        b=initial
+        b.agentSlope=if stage==8 {10.0f32} else {40.0f32}
+        let slope=slab(0.0f32,-0.5f32,10.0f32)
+        slope.transform=Matrix4x4.TRS(Vector3.new(0, -0.5f32,0),Quaternion.Euler(0,0,25),Vector3.one)
+        let _=bake(b,[slope])
+        out[3]=sampleFloor(0.0f32,0.0f32,0)
+        b=initial
+        b.minRegionArea=if stage==8 {0.0f32} else {50.0f32}
+        let _=bake(b,[box(-0.5f32,5.0f32,1.0f32,5.0f32)])
+        out[4]=sampleFloor(0.0f32,0.0f32,0)
+    } else if stage==10 {
+        b.overrideTileSize=true
+        b.tileSize=32
+        b.overrideVoxelSize=true
+        b.voxelSize=0.25f32
+        let data=bake(b,[floor])
+        out[0]=route(0.0f32,false)
+        out[1]=data.sourceBounds.size.x
+        out[2]=data.sourceBounds.size.z
+        UnityEngine.AI.NavMesh.RemoveAllNavMeshData()
+        data.position=Vector3.new(18,0,0)
+        data.rotation=Quaternion.Euler(0,90,0)
+        let _=UnityEngine.AI.NavMesh.AddNavMeshData(data)
+        out[3]=sampleFloor(0.0f32,0.0f32,0)
+        out[4]=sampleFloor(18.0f32,10.0f32,0)
+        out[5]=sampleFloor(28.0f32,0.0f32,0)
+        out[6]=b.ValidationReport(limits()).len().to_f32()
+        b.agentClimb=8.0f32
+        let errors=b.ValidationReport(limits())
+        out[7]=bit(errors.len()==1 && errors[0]=="Step height should be less than agent height.\nClamping step height to 2.0 internally when baking.")
+    } else if stage==11 {
+        let profile=UnityEngine.AI.NavMesh.CreateSettings()
+        profile.agentRadius=1.0f32
+        profile.agentClimb=0.5f32
+        let _=bake(profile,[slab(-7.0f32,-0.5f32,8.0f32)])
+        let data=UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(b,[slab(7.0f32,-0.5f32,8.0f32)],limits(),Vector3.zero,Quaternion.identity)
+        let instance=UnityEngine.AI.NavMesh.AddNavMeshData(data)
+        let a=spawnEnemy(7.0f32,0.0f32)
+        instance.owner=a.gameObject
+        out[0]=sampleFloor(-7.0f32,0.0f32,0)
+        out[1]=sampleFloor(7.0f32,0.0f32,0)
+        out[2]=sampleFloor(-7.0f32,0.0f32,profile.agentTypeID)
+        out[3]=sampleFloor(7.0f32,0.0f32,profile.agentTypeID)
+    } else if stage==12 {
+        let a=enemyAt(0)
+        out[0]=bit(a.navMeshOwner.id==a.gameObject.id)
+        a.agentTypeID=UnityEngine.AI.NavMesh.GetSettingsByIndex(1).agentTypeID
+        assert a.Warp(Vector3.new(-7,0,0))
+        a.destination=Vector3.new(-5,0,0)
+    } else if stage==13 {
+        let a=enemyAt(0)
+        out[0]=bit(a.isOnNavMesh)
+        out[1]=bit(a.transform.position.x> -6.0f32)
+    }
+}
+@export("jobState")
+pub fn jobState(id:u64,cancel:bool,mut out:[f32]) {
+    std.web.Ref.from_id<BuildTest>(id).edit { state =>
+        if cancel {
+            state.op=UnityEngine.AI.NavMeshBuilder.UpdateNavMeshDataAsync(state.data,UnityEngine.AI.NavMesh.GetSettingsByIndex(0),[slab(-7.0f32,-0.5f32,8.0f32)],limits())
+            UnityEngine.AI.NavMeshBuilder.Cancel(state.data)
+        }
+        out[0]=bit(UnityEngine.AI.NavMesh.GetAreaCost(10)==3.0f32)
+        out[1]=bit(state.op.isDone())
+        out[2]=state.op.progress()
+        out[3]=sampleFloor(-7.0f32,0.0f32,0)
+        out[4]=sampleFloor(7.0f32,0.0f32,0)
+    }
+}

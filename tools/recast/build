@@ -16,16 +16,29 @@ if [[ "$*" == *wasm32* ]]; then
 fi
 dir=.cache/$target
 mkdir -p "$dir" "$1/navigationlib/lib"
-flags+=(-O3 -DNDEBUG -DDT_VIRTUAL_QUERYFILTER -ffp-contract=off -fno-rtti -fno-threadsafe-statics -fno-exceptions -std=c++17 -I"$src"/Recast/Include)
+flags+=(-O3 -DNDEBUG -DDT_VIRTUAL_QUERYFILTER -ffp-contract=off -fno-rtti -fno-threadsafe-statics -fno-exceptions -std=c++17 -I"$dir" -I. -I"$src"/Recast/Include)
 for d in Detour DetourCrowd DetourTileCache; do flags+=(-I"$src/$d/Include"); done
-key=$(cat build compat/new | sha256sum)
+key=$(cat build compat/new AreaFilter.h | sha256sum)
 if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     if [[ ! -d $src ]]; then
         curl -fsSL --retry 3 "https://codeload.github.com/recastnavigation/recastnavigation/tar.gz/$rev" -o .cache/src.tar.gz
         echo 'a748a22849a1d9769b0bd677be33447f40c69459bac355d34cd102058b2645c9  .cache/src.tar.gz' | sha256sum -c --quiet
         tar xf .cache/src.tar.gz -C .cache
     fi
+    # Alter only the private build copy. Expose traversal state, priority and the sliced-search budget.
+    sed '/#include "DetourPathQueue.h"/a\#include "AreaFilter.h"
+         s/dtQueryFilter m_filters/AreaFilter m_filters/
+         /^public:/a\    dtCrowdAgentAnimation& traversal(int i) { return m_agentAnims[i]; }\n    int iterations=100;\n    int bodies=0;\n    float obstacles[512][8];
+         /unsigned char queryFilterType;/a\    unsigned char priority;
+        ' "$src/DetourCrowd/Include/DetourCrowd.h" > "$dir/DetourCrowd.h"
+    sed 's/m_pathq.update(MAX_ITERS_PER_UPDATE)/m_pathq.update(iterations)/;
+         s/updateSlicedFindPath(MAX_ITER, 0)/updateSlicedFindPath(dtMin(iterations, MAX_ITER), 0)/;
+         /const int idx1 = getAgentIndex(nei);/a\                if (!(ag->params.updateFlags \& DT_CROWD_OBSTACLE_AVOIDANCE) || !(nei->params.updateFlags \& DT_CROWD_OBSTACLE_AVOIDANCE) || ag->params.priority < nei->params.priority) continue;
+         /m_obstacleQuery->reset();/a\            for(int b=0;b<bodies;b++) { auto p=obstacles[b]; if(dtAbs(p[1]-ag->npos[1])<(ag->params.height+p[7])*.5f && dtVdist2D(ag->npos,p)<ag->params.collisionQueryRange+p[6]) m_obstacleQuery->addCircle(p,p[6],p+3,p+3); }
+         /m_obstacleQuery->addCircle/i\                if (ag->params.priority < nei->params.priority) continue;
+        ' "$src/DetourCrowd/Source/DetourCrowd.cpp" > "$dir/DetourCrowd.cpp"
     printf '%s\n' "$src"/{Recast,Detour,DetourCrowd,DetourTileCache}/Source/*.cpp |
+        sed "s|^.*Source/DetourCrowd.cpp$|$dir/DetourCrowd.cpp|" |
         xargs -P4 -I% bash -c 'clang++ "$@" -c % -o "$0/$(basename %).o"' "$dir" "${flags[@]}"
     echo "$key" > "$dir/key"
 fi

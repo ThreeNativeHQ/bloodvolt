@@ -1,0 +1,146 @@
+namespace navigation
+
+fn enemyAt(i:u64) -> UnityEngine.AI.NavMeshAgent { UnityEngine.AI.NavMeshAgent { id:UnityEngine.componentAt(106,i).id } }
+fn spawnEnemy(x:f32,z:f32) -> UnityEngine.AI.NavMeshAgent {
+    let g=GameObject.new()
+    g.transform.position=Vector3.new(x,0,z)
+    g.AddComponent<UnityEngine.AI.NavMeshAgent>()
+}
+fn beforeNavigation() { UnityEngine.AI.NavMesh.setPathfindingIterationsPerFrame(75) }
+fn bridgeGap() -> UnityEngine.AI.NavMeshLinkInstance {
+    UnityEngine.AI.NavMesh.AddLink(UnityEngine.AI.NavMeshLinkData { startPosition:Vector3.new(-3,0,0),endPosition:Vector3.new(3,0,0),bidirectional:true,costModifier:-1.0f32,area:2 })
+}
+@export("enemy")
+pub fn enemy(stage:i32,mut out:[f32]) {
+    if stage==0 {
+        let n=UnityEngine.AI.NavMesh.GetSettingsCount()
+        let custom=UnityEngine.AI.NavMesh.CreateSettings()
+        out[0]=bit(UnityEngine.AI.NavMesh.GetSettingsCount()==n+1)
+        out[1]=bit(UnityEngine.AI.NavMesh.GetSettingsByIndex(n).agentTypeID==custom.agentTypeID)
+        out[2]=bit(custom.agentTypeID!=0)
+        UnityEngine.AI.NavMesh.RemoveSettings(custom.agentTypeID)
+        out[3]=bit(UnityEngine.AI.NavMesh.GetSettingsCount()==n)
+        out[4]=UnityEngine.AI.NavMesh.GetSettingsByID(custom.agentTypeID).agentTypeID.to_f32()
+        let names=UnityEngine.AI.NavMesh.GetAreaNames()
+        out[5]=names.len().to_f32()
+        for i:u64 in 0..names.len() { out[6+i]=UnityEngine.AI.NavMesh.GetAreaFromName(names[i]).to_f32() }
+        UnityEngine.AI.NavMesh.setOnPreUpdate(.Some(beforeNavigation))
+        let a=spawnEnemy(-9.0f32,0.0f32)
+        a.agentTypeID=0
+        a.angularSpeed=30.0f32
+        a.baseOffset=1.0f32
+        a.destination=Vector3.new(8,0,0)
+    } else if stage==1 {
+        let a=enemyAt(0)
+        let p=a.transform.position
+        out[0]=bit(UnityEngine.AI.NavMesh.pathfindingIterationsPerFrame()==75)
+        out[1]=bit(p.x> -8.0f32)
+        out[2]=bit(p.y>0.9f32)
+        out[3]=bit(p.y<1.3f32)
+        out[4]=bit(a.transform.forward.x>0.3f32)
+        out[5]=bit(a.transform.forward.x<0.7f32)
+        out[6]=bit(a.isOnNavMesh)
+        let hit=UnityEngine.AI.NavMeshHit {}
+        out[7]=bit(a.SamplePathPosition(-1,2.0f32,mut hit))
+        out[8]=bit(hit.position.x>p.x+1.5f32)
+        out[9]=bit(hit.position.x<p.x+2.5f32)
+        out[10]=hit.mask.to_f32()
+        out[11]=bit(hit.hit)
+        out[12]=hit.distance
+    } else if stage==2 || stage==3 {
+        let a=spawnEnemy(-6.0f32,0.0f32)
+        a.autoBraking=stage==2
+        a.acceleration=4.0f32
+        a.destination=Vector3.zero
+    } else if stage==4 {
+        let a=spawnEnemy(-6.0f32,0.0f32)
+        a.nextPosition=Vector3.new(-5,0,0)
+    } else if stage==5 {
+        let a=enemyAt(0)
+        a.velocity=Vector3.new(3,0,0)
+    } else if stage<10 || (stage>=20 && stage<=22) {
+        let a=spawnEnemy(-4.0f32,0.0f32)
+        let b=spawnEnemy(0.0f32,0.0f32)
+        a.obstacleAvoidanceType=if stage==6 { UnityEngine.AI.ObstacleAvoidanceType.NoObstacleAvoidance } else { UnityEngine.AI.ObstacleAvoidanceType.HighQualityObstacleAvoidance }
+        if stage==20 { a.obstacleAvoidanceType=UnityEngine.AI.ObstacleAvoidanceType.LowQualityObstacleAvoidance }
+        if stage==21 { a.obstacleAvoidanceType=UnityEngine.AI.ObstacleAvoidanceType.MedQualityObstacleAvoidance }
+        if stage==22 { a.obstacleAvoidanceType=UnityEngine.AI.ObstacleAvoidanceType.GoodQualityObstacleAvoidance }
+        a.avoidancePriority=if stage==8 {1} else {90}
+        b.avoidancePriority=50
+        a.radius=if stage==9 {0.8f32} else {0.4f32}
+        b.radius=a.radius
+        a.height=1.0f32
+        b.height=1.0f32
+        b.isStopped=true
+        a.destination=Vector3.new(4,0,0)
+    } else if stage==23 {
+        out[0]=enemyAt(0).velocity.x
+        out[1]=bit(enemyAt(0).hasPath)
+    } else if stage==26 || stage==27 {
+        let a=enemyAt(0)
+        if stage==26 { a.areaMask=1 }
+        out[0]=bit(a.isPathStale)
+        out[1]=bit(a.hasPath)
+        out[2]=if a.pathStatus==UnityEngine.AI.NavMeshPathStatus.PathComplete {0.0f32} else if a.pathStatus==UnityEngine.AI.NavMeshPathStatus.PathPartial {1.0f32} else {2.0f32}
+        out[3]=a.transform.position.x
+    } else if stage<=13 || stage>=24 {
+        UnityEngine.AI.NavMesh.RemoveAllNavMeshData()
+        let left=box(-0.5f32,14.0f32,1.0f32,30.0f32)
+        let right=left
+        left.transform=Matrix4x4.Translate(Vector3.new(-9, -0.5f32,0))
+        right.transform=Matrix4x4.Translate(Vector3.new(9, -0.5f32,0))
+        let data=UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(UnityEngine.AI.NavMesh.GetSettingsByIndex(0),[left,right],Bounds.new(Vector3.zero,Vector3.new(34,8,32)),Vector3.zero,Quaternion.identity)
+        let _=UnityEngine.AI.NavMesh.AddNavMeshData(data)
+        let a=spawnEnemy(-8.0f32,0.0f32)
+        if stage>=12 {
+            if stage>=24 { let _=bridgeGap() }
+            a.autoRepath=stage==13 || stage==25
+            a.destination=Vector3.new(8,0,0)
+            return
+        }
+        let h=bridgeGap()
+        UnityEngine.AI.NavMesh.SetLinkOwner(h,a.gameObject)
+        a.autoTraverseOffMeshLink=stage==11
+        let path=UnityEngine.AI.NavMeshPath.new()
+        assert a.CalculatePath(Vector3.new(8,0,0),path)
+        if stage==10 { out[0]=bit(a.SetPath(path)) } else { a.path=path }
+    } else if stage==14 {
+        let a=enemyAt(0)
+        out[0]=bit(a.nextOffMeshLinkData.valid)
+        out[1]=bit(a.isOnOffMeshLink)
+    } else if stage==15 {
+        let a=enemyAt(0)
+        let d=a.currentOffMeshLinkData
+        let h=UnityEngine.AI.NavMeshLinkInstance { id:1 }
+        out[0]=bit(a.isOnOffMeshLink)
+        out[1]=bit(d.valid)
+        out[2]=bit(d.activated)
+        out[3]=bit(d.owner.id==a.gameObject.id)
+        out[4]=bit(d.startPos.x< -2.0f32)
+        out[5]=bit(d.endPos.x>2.0f32)
+        out[6]=bit(d.linkType!=UnityEngine.AI.OffMeshLinkType.LinkTypeManual)
+        out[7]=bit(UnityEngine.AI.NavMesh.IsLinkOccupied(h))
+        a.ActivateCurrentOffMeshLink(false)
+        out[8]=bit(a.currentOffMeshLinkData.activated)
+        out[9]=bit(UnityEngine.AI.NavMesh.IsLinkActive(h))
+        a.ActivateCurrentOffMeshLink(true)
+        a.CompleteOffMeshLink()
+    } else if stage==16 {
+        let a=enemyAt(0)
+        out[0]=bit(a.isOnOffMeshLink)
+        out[1]=bit(a.transform.position.x>2.0f32)
+        out[2]=bit(UnityEngine.AI.NavMesh.IsLinkOccupied(UnityEngine.AI.NavMeshLinkInstance { id:1 }))
+    } else if stage==17 { let _=bridgeGap() } else {
+        UnityEngine.AI.NavMesh.RemoveAllNavMeshData()
+        let data=UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(UnityEngine.AI.NavMesh.GetSettingsByIndex(0),[box(-0.5f32,32.0f32,1.0f32,30.0f32),box(3.0f32,32.0f32,1.0f32,30.0f32)],Bounds.new(Vector3.zero,Vector3.new(34,10,32)),Vector3.zero,Quaternion.identity)
+        let _=UnityEngine.AI.NavMesh.AddNavMeshData(data)
+        let a=spawnEnemy(-4.0f32,0.0f32)
+        let g=GameObject.new()
+        g.transform.position=Vector3.new(0,3.5f32,0)
+        let b=g.AddComponent<UnityEngine.AI.NavMeshAgent>()
+        b.isStopped=true
+        a.height=if stage==18 {1.0f32} else {5.0f32}
+        b.height=a.height
+        a.destination=Vector3.new(4,0,0)
+    }
+}
