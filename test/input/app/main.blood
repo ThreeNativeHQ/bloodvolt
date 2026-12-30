@@ -604,6 +604,8 @@ fn adapterJson() -> str {
     let out:Vec<str> = []
     put(mut out,"graphicsDeviceName",q(SystemInfo.graphicsDeviceName))
     put(mut out,"graphicsDeviceVendor",q(SystemInfo.graphicsDeviceVendor))
+    put(mut out,"graphicsDeviceID","${SystemInfo.graphicsDeviceID}")
+    put(mut out,"computeSubGroupSize","${SystemInfo.computeSubGroupSize}")
     put(mut out,"graphicsDeviceVendorID","${SystemInfo.graphicsDeviceVendorID}")
     put(mut out,"graphicsDeviceVersion",q(SystemInfo.graphicsDeviceVersion))
     put(mut out,"graphicsDeviceType","${SystemInfo.graphicsDeviceType}")

@@ -35,7 +35,7 @@ fn screenSize(width:i32,height:i32,mode:i32) {
 }
 
 // The window and the monitor, from record 29. Before the first record, the canvas stands for the monitor.
-struct Monitor { reported:bool=false,x:i32=0,y:i32=0,full:bool=false,width:i32=0,height:i32=0,refresh:u32=0u32,modes:Vec<Resolution> = [] }
+struct Monitor { name:str="",reported:bool=false,x:i32=0,y:i32=0,full:bool=false,width:i32=0,height:i32=0,refresh:u32=0u32,modes:Vec<Resolution> = [] }
 fn screenRecord(mut s:InputState,record:three.gpu.Record) {
     let full=record.word(4)!=0u32
     // A user can leave the full screen with a key of the browser or of the desktop.
@@ -47,6 +47,7 @@ fn screenRecord(mut s:InputState,record:three.gpu.Record) {
     s.monitor.width=record.word(6).to_i32()
     s.monitor.height=record.word(7).to_i32()
     s.monitor.refresh=record.word(8)
+    s.monitor.name=record.text(10+record.word(9).to_u64()*3)
     s.monitor.modes=Vec.new()
     for i:u64 in 0..record.word(9).to_u64() {
         s.monitor.modes.push(Resolution { width:record.word(10+i*3).to_i32(),height:record.word(11+i*3).to_i32(),
@@ -71,11 +72,11 @@ pub fn Screen.resolutions() -> Vec<Resolution> {
     if found.len()>0 { found } else { [Screen.currentResolution()] }
 }
 pub fn Screen.mainWindowPosition() -> Vector2Int { inputState().edit { s => Vector2Int.new(s.monitor.x,s.monitor.y) } }
-// The one monitor of the window. The hosts give no name, density or work area of it.
+// The one monitor of the window. The hosts give no density or work area of it.
 pub fn Screen.mainWindowDisplayInfo() -> DisplayInfo {
     let now=Screen.currentResolution()
     DisplayInfo { width:now.width,height:now.height,refreshRate:now.refreshRateRatio,workArea:RectInt { x:0,y:0,width:now.width,height:now.height },
-        resolutions:Screen.resolutions() }
+        name:inputState().edit { s => s.monitor.name.clone() },resolutions:Screen.resolutions() }
 }
 pub fn DisplayInfo.GetLayout(mut displayLayout:Vec<DisplayInfo>) { displayLayout.clear(); displayLayout.push(Screen.mainWindowDisplayInfo()) }
 pub fn Screen.GetDisplayLayout(mut displayLayout:Vec<DisplayInfo>) { DisplayInfo.GetLayout(mut displayLayout) }

@@ -31,6 +31,9 @@ fn lightBackground(scene:three.Object3D,r:RenderSettingsRow) {
     if componentCount(88)==0 { return }
     let m=Skybox { id:componentAt(88,0).id }.material()
     if m.id==0 { m=r.skybox }
+    lightSkyMaterial(scene,m,r)
+}
+fn lightSkyMaterial(scene:three.Object3D,m:Material,r:RenderSettingsRow) {
     if m.id==0 { scene.setBackgroundNode(.None); return }
     if m.GetTexture("_MainTex").node() is .Some(cube) {
         scene.setBackgroundNode(.Some(tsl.cubeTexture(cube,tsl.normalWorld)))

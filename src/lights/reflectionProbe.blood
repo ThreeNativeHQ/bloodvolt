@@ -98,6 +98,7 @@ pub fn ReflectionProbe.texture(h:ReflectionProbe) -> Texture {
 pub fn ReflectionProbe.UpdateCachedState() { lightRebuild() }
 pub fn ReflectionProbe.RenderProbe(h:ReflectionProbe,targetTexture:RenderTexture=RenderTexture {}) -> i32 {
     let r=h.read()
+    if r.mode==Rendering.ReflectionProbeMode.Realtime && !QualitySettings.realtimeReflectionProbes() { return -1 }
     r.into=targetTexture.id
     r.requested+=1
     h.save(r)
@@ -143,6 +144,7 @@ fn lightBlend(mut player:Player) {
 }
 fn lightCapture(mut player:Player) {
     lightBlend(mut player)
+    if componentCount(82)==0 || !QualitySettings.realtimeReflectionProbes() { return }
     for i:u64 in 0..componentCount(82) {
         let h=ReflectionProbe { id:componentAt(82,i).id }
         let r=h.read()
@@ -209,6 +211,7 @@ fn lightReflection(r:RenderSettingsRow) -> tsl.Node {
     for i:u64 in 0..componentCount(82) {
         let h=ReflectionProbe { id:componentAt(82,i).id }
         if !(Behaviour { id:h.id }).isActiveAndEnabled() { continue }
+        if h.mode()==Rendering.ReflectionProbeMode.Realtime && !QualitySettings.realtimeReflectionProbes() { continue }
         if h.texture().node() is .Some(map) {
             let box=h.bounds()
             let c=box.center

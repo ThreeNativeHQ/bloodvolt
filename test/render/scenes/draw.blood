@@ -42,7 +42,7 @@ fn drawFour() -> UnityEngine.Texture2D {
     t
 }
 // The materials of the callbacks live on the camera object.
-pub struct DrawKit { component:Component,a:UnityEngine.Material=UnityEngine.Material {},b:UnityEngine.Material=UnityEngine.Material {},mesh:Mesh=Mesh.none() }
+pub struct DrawKit { component:Component,source:UnityEngine.Camera=UnityEngine.Camera {},a:UnityEngine.Material=UnityEngine.Material {},b:UnityEngine.Material=UnityEngine.Material {},mesh:Mesh=Mesh.none() }
 fn drawKit() -> DrawKit { Camera.current.GetComponent<DrawKit>() }
 fn draw59(c:UnityEngine.Camera) {
     let kit=drawKit()
@@ -232,6 +232,23 @@ fn drawCube(position:Vector3,rotation:Quaternion,material:UnityEngine.Material) 
     cube.transform.rotation=rotation
     cube.GetComponent<MeshRenderer>().sharedMaterial=material
 }
+fn draw77(cam:UnityEngine.Camera) {
+    let kit=drawKit()
+    GL.ClearWithSkybox(true,kit.source)
+    GL.PushMatrix()
+    GL.LoadOrtho()
+    let old=GL.sRGBWrite
+    for j:i32 in 0..2 {
+        GL.sRGBWrite=j==1
+        assert kit.a.SetPass(0)
+        GL.Begin(UnityEngine.GL.QUADS)
+        GL.Color(Color.new(0.5f32,0.25f32,0.125f32))
+        drawQuad(0.1f32+0.5f32*j.to_f32(),0.1f32,0.3f32,0.8f32)
+        GL.End()
+    }
+    GL.sRGBWrite=old
+    GL.PopMatrix()
+}
 fn drawScene(c:UnityEngine.Camera,scene:u64) {
     c.clearFlags=CameraClearFlags.SolidColor
     c.backgroundColor=Color.black
@@ -241,6 +258,22 @@ fn drawScene(c:UnityEngine.Camera,scene:u64) {
     let turned=Quaternion.Euler(20.0f32,30.0f32,0.0f32)
     if scene>=72 && scene<=74 { drawSubmits(c,scene); return }
     if scene==76 { drawCameras(c); return }
+    if scene==77 {
+        c.orthographic=true
+        let cube=UnityEngine.Cubemap.new(4,UnityEngine.TextureFormat.RGBAHalf,false)
+        for face:i32 in 0..6 { cube.SetPixels(Vec.filled(16,UnityEngine.Color.green()).view_of(),face) }
+        cube.Apply()
+        let background=Material.new(Shader.Find("Unlit/Texture"))
+        background.SetTexture("_MainTex",UnityEngine.Texture { id:cube.id })
+        UnityEngine.RenderSettings.setSkybox(background)
+        let source=GameObject.new().AddComponent<Camera>()
+        source.enabled=false
+        source.backgroundColor=Color.new(0.25f32,0.5f32,0.75f32)
+        kit.source=source
+        kit.a=Material.new(Shader.Find("Hidden/Internal-Colored"))
+        UnityEngine.Camera.setOnPostRender(.Some(draw77))
+        return
+    }
     if scene==999 { drawForms(c); return }
     if scene>=68 {
         let work=c.gameObject.AddComponent<DrawTargets>()

@@ -294,11 +294,8 @@ function linuxHost(dir) {
   const of = kind => lines.filter(line => line.startsWith(kind + ' ')).map(line => line.slice(kind.length + 1))
   // A locked mouse moves the axes while the pointer stands still: a quarter of the pixels, times 0.1, as Unity.
   const look = of('LOOK').map(line => line.split(' ').map(Number)).reduce(([x, y], [a, b]) => [x + a, y + b], [0, 0])
-  // Open, see the PRD: the Linux host of ThreeBlood 1.1.0 sends each raw movement of a grabbed X11 pointer twice.
-  const copies = Math.round(look[0] / 0.75)
-  assert.ok(copies === 1 || copies === 2, 'mouse look: ' + of('LOOK'))
-  assert.deepEqual(look.map(v => Math.round(v / copies * 1e4) / 1e4), [0.75, -0.25], 'mouse look: ' + of('LOOK'))
-  console.log(copies === 1 ? 'Linux mouse look equals Unity' : 'OPEN Linux mouse look is double: ThreeBlood sends each movement twice')
+  assert.deepEqual(look.map(v => Math.round(v * 1e4) / 1e4), [0.75, -0.25], 'mouse look: ' + of('LOOK'))
+  console.log('Linux mouse look equals Unity')
   const windows = of('WINDOW').map(JSON.parse)
   assert.equal(windows.length, names.length, 'window states')
   for (const [i, name] of names.entries()) {

@@ -19,7 +19,7 @@ try {
   await browser(join(root, 'dist'), async page => {
     // SCENES=59,60 draws only those, for work on one part.
     const only=process.env.SCENES?.split(',').map(Number)
-    for(let i=0;i<=76;i++){
+    for(let i=0;i<=77;i++){
       if(only && !only.includes(i)) continue
       {
         await page.evaluate(i=>sessionStorage.scene=i,i)
@@ -46,7 +46,7 @@ try {
       const web = (await page.locator('canvas').screenshot()).toString('base64')
       // SHOTS=folder keeps the pictures of the native player, to look at a difference.
       if(process.env.SHOTS) copyFileSync(png,join(process.env.SHOTS,'scene'+i+'.png'))
-      const reference=readFileSync('test/golden/render/'+(i>=59?'draw/scene'+i:i>=54?'batching/scene'+i:i===20?'chart':i===28?'viewport/scene28':i===53?'cubemap/scene53':i===52?'compute/scene52':i===47?'cubemap/scene47':i===46?'blit/scene46':i===45?'compute/scene45':i>=36?'immediate/scene'+i:i>=32?'commands/'+['both','one','early','empty'][i-32]:i===31?'submit/scene31':i>=29?'drawing/scene'+i:'scene'+i)+'.png').toString('base64')
+      const reference=readFileSync('test/golden/render/'+(i===77?'qualityDraw/scene77':i>=59?'draw/scene'+i:i>=54?'batching/scene'+i:i===20?'chart':i===28?'viewport/scene28':i===53?'cubemap/scene53':i===52?'compute/scene52':i===47?'cubemap/scene47':i===46?'blit/scene46':i===45?'compute/scene45':i>=36?'immediate/scene'+i:i>=32?'commands/'+['both','one','early','empty'][i-32]:i===31?'submit/scene31':i>=29?'drawing/scene'+i:'scene'+i)+'.png').toString('base64')
       for(const [name,image] of [['browser',web],['Linux',readFileSync(png).toString('base64')]]){
         const match=await page.evaluate(async ([a,b,w,h,msaa])=>{
           async function pixels(s){

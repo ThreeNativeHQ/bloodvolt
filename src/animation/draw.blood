@@ -35,7 +35,7 @@ fn skinBuild(mut d:AnimSkin,g:GameObject,b:RenderBinding) {
         inverses.push(skinMirror(p))
     }
     let geo=mesh.geometry.duplicate()
-    skinAttributes(geo,weights.view_of(),d.quality)
+    skinAttributes(geo,weights.view_of(),d.builtQuality)
     mesh.read { s =>
         if s.shapes.len()==0 { return }
         let targets:Vec<three.BufferAttribute> = []
@@ -70,12 +70,15 @@ fn skinBuild(mut d:AnimSkin,g:GameObject,b:RenderBinding) {
 }
 fn skinFrame() {
     if stateRoot(11)==0 { return }
+    let limit=QualitySettings.skinWeights()
     for i:u64 in 0..componentCount(87) {
         let part=componentAt(87,i)
         let r=SkinnedMeshRenderer { id:part.id }
         r.record().edit { d =>
             if d.imported { if d.joints.len()>0 { syncBones(r,true) }; return }
-            if d.dirty {
+            let quality=skinQuality(d.quality,limit)
+            if d.dirty || quality!=d.builtQuality {
+                d.builtQuality=quality
                 skinBuild(mut d,part.gameObject(),Renderer { id:part.id }.binding())
                 d.dirty=false
             }

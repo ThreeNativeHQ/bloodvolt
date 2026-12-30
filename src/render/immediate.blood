@@ -22,6 +22,8 @@ pub const GL.QUADS:i32=7
     mode:i32=0
     count:u64=0
     clear:Option<three.Material> = .None
+    sky:Option<three.Object3D> = .None
+    skyMap:u64=0
 }
 // turn: the side of the material turns, for an inverted or mirrored draw under a camera that keeps the matrix.
 @derive(Copy) struct RenderView { camera:three.Object3D, turn:bool=false }
@@ -280,9 +282,13 @@ fn renderNow(mut s:RenderImmediate,slot:u64,view:RenderView) {
         if dest.id==0 { r.setViewport(rect.x.to_f64(),top.to_f64(),rect.width.to_f64(),rect.height.to_f64()) }
         let clear=r.autoClear
         r.autoClear=false
-        let _=s.scene.add(node)
-        r.render(s.scene,view.camera)
-        let _=node.removeFromParent()
+        if s.slots[slot].sky is .Some(sky) {
+            r.render(sky,view.camera)
+        } else {
+            let _=s.scene.add(node)
+            r.render(s.scene,view.camera)
+            let _=node.removeFromParent()
+        }
         r.autoClear=clear
         if dest.id==0 { r.setViewport(before.x,before.y,before.z,before.w) }
         r.setRenderTarget(previous)
@@ -293,6 +299,9 @@ fn renderNow(mut s:RenderImmediate,slot:u64,view:RenderView) {
 // A camera that the game renders by hand draws at the end of the frame, and its immediate draws follow it.
 fn renderSubmit(mut s:RenderImmediate,slot:u64,local:Matrix4x4) {
     let view=renderPlace(mut s,s.slots[slot].node,local)
+    renderSubmitView(mut s,slot,view)
+}
+fn renderSubmitView(mut s:RenderImmediate,slot:u64,view:RenderView) {
     let manual=renderState().edit { r => r.manualCall }
     if manual { s.queued.push(RenderQueued { slot,owner:s.camera,view }) }
     else { renderNow(mut s,slot,view) }
@@ -327,6 +336,24 @@ pub fn GL.End() {
         s.mode=0
         let material=renderPass(s)
         renderGeometry(mut s,mode,material)
+    }
+}
+pub fn GL.ClearWithSkybox(clearDepth:bool,camera:Camera) {
+    if clearDepth { GL.Clear(true,false,Color.black()) }
+    let local=Component { id:camera.id }.GetComponent(88)
+    let material=if local.id!=0 { Skybox { id:local.id }.material() } else { Material {} }
+    if material.id==0 { material=RenderSettings.skybox() }
+    if material.id==0 { return }
+    let map=material.GetTexture("_MainTex")
+    renderImmediate().edit { s =>
+        let i=renderSlot(mut s,3)
+        if s.slots[i].sky is .None || s.slots[i].skyMap!=map.id {
+            let sky=three.Scene.new()
+            lightSkyMaterial(sky,material,lightState().edit { l => l.settings })
+            s.slots[i].sky=.Some(sky)
+            s.slots[i].skyMap=map.id
+        }
+        renderSubmitView(mut s,i,RenderView { camera:camera.drawNode() })
     }
 }
 pub fn GL.Clear(clearDepth:bool,clearColor:bool,backgroundColor:Color,depth:f32=1.0) {

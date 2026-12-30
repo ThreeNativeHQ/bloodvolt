@@ -26,10 +26,10 @@ ThreeBlood has a fast renderer with retained draw records, instancing and node m
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 006`. Round 3 (ua006c) exits 1 with 12 members open. See the 006c results below.
-- [x] AC-2 [local] Spheres with 5 × 5 metallic and smoothness values under one directional light match Unity on 99% of the pixels within 8 levels, browser and Linux. — proof: `node test/render.mjs`. The 1280 × 720 chart matched 99.55512% of pixels on both hosts after integrating 24bc513.
-- [x] AC-3 [local] 20 scenes with cameras, viewports, layers, transparency order, property blocks and render modes match Unity on 99% of the pixels within 8 levels. — proof: `node test/render.mjs`. All 59 scenes passed in Chromium and native Linux on Debian Intel graphics at load 13.07/11.42/10.68. The lowest score was 99.55512% across 118 comparisons.
-- [ ] AC-4 [local] waits for a quiet PC. 10,000 cubes with one material, all moving, take at most half the CPU frame time of the Unity release player. — proof: `node test/render-speed.mjs`. After merging 3077726 the locked run measured 4.121 ms native median and 7.0907 ms p95 over 137 frames at load 13.33/26.11/37.39. Unity measured 3.759501 ms median and 6.788104 ms p95 over 300 frames at load 14.58/26.16/37.35. The limit was 1.8797505 ms. See the profile below.
+- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 006`. Round 4 (ua006d) exits 1 with 34 open after the skip audit. See the decisions below.
+- [x] AC-2 [local] Spheres with 5 × 5 metallic and smoothness values under one directional light match Unity on 99% of the pixels within 8 levels, browser and Linux. — proof: `node test/render.mjs`. Round 4 repeated the chart at 99.55512% on each host. The 1280 × 720 chart matched 99.55512% of pixels on both hosts after integrating 24bc513.
+- [x] AC-3 [local] 20 scenes with cameras, viewports, layers, transparency order, property blocks and render modes match Unity on 99% of the pixels within 8 levels. — proof: `node test/render.mjs`. Round 4 repeated 25 scenes (0–20, 59, 63, 67, 77) on Debian at load 5.24/5.17/5.30. All 50 comparisons passed, minimum 99.31011%, scene 77 at 100%. All 59 scenes passed in Chromium and native Linux on Debian Intel graphics at load 13.07/11.42/10.68. The lowest score was 99.55512% across 118 comparisons.
+- [ ] AC-4 [local] waits for a quiet PC. Round 4 desk.sh returned 75 under NIGHT. 10,000 cubes with one material, all moving, take at most half the CPU frame time of the Unity release player. — proof: `node test/render-speed.mjs`. After merging 3077726 the locked run measured 4.121 ms native median and 7.0907 ms p95 over 137 frames at load 13.33/26.11/37.39. Unity measured 3.759501 ms median and 6.788104 ms p95 over 300 frames at load 14.58/26.16/37.35. The limit was 1.8797505 ms. See the profile below.
 
 ## Decisions
 
@@ -80,7 +80,7 @@ ThreeBlood has a fast renderer with retained draw records, instancing and node m
 **Status:** IN PROGRESS
 **Implementation:** The rest of the work list.
 
-- [ ] The work list is complete — covers AC-1. The verified drawing paths and remaining gaps are listed below.
+- [ ] The work list is complete — covers AC-1. Round 4 checked skinWeights and ClearWithSkybox. The 34 remaining gaps are listed below.
 
 ### Round 2 handoff
 
@@ -197,3 +197,28 @@ Known limits:
 - A copy of one cube face has an unverified orientation. A copy from a render texture to a `Texture2D` asserts, because it needs a readback.
 - Manual `Camera.Render` queues its immediate draws. Materials that change before the frame ends show the last state.
 - `null` does not convert to `MaterialPropertyBlock` in a call. `tools/lower` owns that gap.
+
+### 006d decisions and verification
+
+- 2026-12-30. Use the global bone limit for Auto in BakeMesh and in the player. Keep an explicit renderer limit. Rebuild the body only when the effective limit changes or the renderer is dirty. The Unity pose for the first vertex moves from x=0 to x=1 when switching from one bone to two. Before the change the Wasm result was 1 for both.
+- Use the sky material of the supplied camera with the global sky as fallback. The immediate pass shares the light renderer's background code and the active target and viewport of GL. Scene 77 clears to a green cube and draws two identical quads with opposite sRGBWrite values. Both quads measured RGB (188,137,99) in Unity Vulkan. That shows no switch effect, so sRGBWrite stays open. Other cube orientations and changes in the procedural sun direction are unverified.
+- AC-4 remains open. The desktop gate returned 75 under NIGHT. Retain the previous measurements and profile above. The parallel PRD-026 lanes own speed work.
+
+#### Review of 006c exclusions
+
+Reopened 21 of 39 whole members. WebGPU can draw procedural geometry from vertex and index data, including indirect draws (eight Graphics members). Fragment storage bindings can implement random write targets (two members). Mesh LOD selection, particle collision budgets and realtime GI affect games. The six streaming controls and two group settings affect texture residency and sampling. These paths lack player comparisons.
+
+The remaining 18 exclusions cover Terrain (12), baked shadowmasks, fixed DPI scaling and swap-chain pretransform on mobile, two Editor operations and the absence of Integer properties in the six shaders. The separate overload review reopened five slice blits and two depth/stencil bindings. The GraphicsTexture overloads still require a type outside the v1 API.
+
+#### Quality effects still open
+
+| Setting | Missing comparison or implementation |
+|---|---|
+| vSyncCount | The host selects a present mode when creating the surface. There is no runtime swap interval command. |
+| softParticles | A depth texture and particle fade at the scene intersection are required. |
+| pixelLightCount | The forward renderer needs a per-object light ranking and vertex fallback. |
+| anisotropicFiltering | The quality setter and profile changes now update the sampler policy. The Unity and Wasm sequences both give 0, 2, 2 for the global settings. A grazing-angle picture and forced minimum remain open. |
+| realtimeReflectionProbes | Disabled probes no longer allocate an automatic target or accept a capture request. The Unity and Wasm players agree on texture availability and completion in both states. Reflected pixels after toggling still need a picture. |
+| globalTextureMipmapLimit | The imported texture path needs mip residency changes. Runtime textures alone cannot prove this. |
+| enableLODCrossFade | The LOD path selects one level. The transition requires drawing both with complementary coverage. |
+| shadowProjection and shadowNearPlaneOffset | The directional cascade fit and caster clipping need separate visible comparisons. |

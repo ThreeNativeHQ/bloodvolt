@@ -85,3 +85,72 @@ namespace rendercase
     }
     base
 }
+
+@export("qualityDraw") pub fn qualityDraw() -> u64 {
+    let r=GameObject.new().AddComponent<SkinnedMeshRenderer>()
+    let mesh=Mesh.new()
+    mesh.vertices=[Vector3.zero,Vector3.up,Vector3.right]
+    mesh.triangles=[0,1,2]
+    let w=UnityEngine.BoneWeight { weight0:0.75,weight1:0.25,boneIndex1:1 }
+    mesh.bindposes=[Matrix4x4.identity,Matrix4x4.identity]
+    mesh.boneWeights=[w,w,w]
+    r.sharedMesh=mesh
+    let second=GameObject.new().transform
+    second.position=Vector3.right*4.0f32
+    r.bones=[GameObject.new().transform,second]
+    UnityEngine.updateTransforms()
+    let baked=Mesh.new()
+    let base=std.web.cells<f32>(6)
+    let at=base
+    let saved=QualitySettings.skinWeights
+    for limit in [UnityEngine.SkinWeights.OneBone,UnityEngine.SkinWeights.TwoBones] {
+        QualitySettings.skinWeights=limit
+        r.BakeMesh(baked)
+        let vertices=baked.vertices
+        std.web.store<UnityEngine.Vector3>(at,vertices[0u64])
+        at+=12
+    }
+    QualitySettings.skinWeights=saved
+    base
+}
+
+@export("realtime") pub fn realtime() -> u64 {
+    let player=UnityEngine.Player.new(64.0,64.0)
+    let base=std.web.cells<f32>(13)
+    let old=QualitySettings.anisotropicFiltering
+    QualitySettings.anisotropicFiltering=UnityEngine.AnisotropicFiltering.Disable
+    std.web.store<f32>(base,UnityEngine.Texture.anisotropicFiltering().to_f32())
+    QualitySettings.anisotropicFiltering=UnityEngine.AnisotropicFiltering.ForceEnable
+    std.web.store<f32>(base+4,UnityEngine.Texture.anisotropicFiltering().to_f32())
+    UnityEngine.Texture.setAnisotropicFiltering(UnityEngine.AnisotropicFiltering.Enable)
+    std.web.store<f32>(base+8,QualitySettings.anisotropicFiltering.to_f32())
+    QualitySettings.anisotropicFiltering=old
+    let at=base+12
+    let time=0.0f64
+    for active in [false,true] {
+        QualitySettings.realtimeReflectionProbes=active
+        let p=GameObject.new().AddComponent<ReflectionProbe>()
+        p.mode=UnityEngine.Rendering.ReflectionProbeMode.Realtime
+        p.refreshMode=UnityEngine.Rendering.ReflectionProbeRefreshMode.EveryFrame
+        p.timeSlicingMode=UnityEngine.Rendering.ReflectionProbeTimeSlicingMode.NoTimeSlicing
+        p.resolution=16
+        p.clearFlags=UnityEngine.Rendering.ReflectionProbeClearFlags.SolidColor
+        p.backgroundColor=Color.green
+        p.cullingMask=0
+        UnityEngine.ReflectionProbe.UpdateCachedState()
+        player.frame(time+16.0)
+        player.frame(time+32.0)
+        std.web.store<f32>(at,bit(p.texture().id!=0))
+        std.web.store<f32>(at+4,bit(p.realtimeTexture().id!=0))
+        let job=p.RenderProbe()
+        player.frame(time+48.0)
+        player.frame(time+64.0)
+        std.web.store<f32>(at+8,bit(job>=0))
+        std.web.store<f32>(at+12,bit(p.IsFinishedRendering(job)))
+        std.web.store<f32>(at+16,bit(p.texture().id!=0))
+        p.enabled=false
+        at+=20
+        time+=64.0
+    }
+    base
+}

@@ -61,7 +61,10 @@ fn renderProfile(level:i32) -> RenderQuality {
 fn renderQuality() -> RenderQuality { renderState().edit { s => s.quality[s.qualityLevel.to_u64()] } }
 
 pub fn QualitySettings.anisotropicFiltering() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].anisotropicFiltering } }
-pub fn QualitySettings.setAnisotropicFiltering(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].anisotropicFiltering=value } }
+pub fn QualitySettings.setAnisotropicFiltering(value:i32) {
+    renderState().edit { s => s.quality[s.qualityLevel.to_u64()].anisotropicFiltering=value }
+    if Texture.anisotropicFiltering()!=value { Texture.setAnisotropicFiltering(value) }
+}
 pub fn QualitySettings.antiAliasing() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].antiAliasing } }
 pub fn QualitySettings.asyncUploadBufferSize() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].asyncUploadBufferSize } }
 pub fn QualitySettings.setAsyncUploadBufferSize(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].asyncUploadBufferSize=value } }
@@ -92,7 +95,11 @@ pub fn QualitySettings.setPixelLightCount(value:i32) { renderState().edit { s =>
 pub fn QualitySettings.realtimeGICPUUsage() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].realtimeGICPUUsage } }
 pub fn QualitySettings.setRealtimeGICPUUsage(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].realtimeGICPUUsage=value } }
 pub fn QualitySettings.realtimeReflectionProbes() -> bool { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].realtimeReflectionProbes } }
-pub fn QualitySettings.setRealtimeReflectionProbes(value:bool) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].realtimeReflectionProbes=value } }
+pub fn QualitySettings.setRealtimeReflectionProbes(value:bool) {
+    if QualitySettings.realtimeReflectionProbes()==value { return }
+    renderState().edit { s => s.quality[s.qualityLevel.to_u64()].realtimeReflectionProbes=value }
+    if stateRoot(7)!=0 { lightRebuild() }
+}
 pub fn QualitySettings.resolutionScalingFixedDPIFactor() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].resolutionScalingFixedDPIFactor } }
 pub fn QualitySettings.setResolutionScalingFixedDPIFactor(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].resolutionScalingFixedDPIFactor=value } }
 pub fn QualitySettings.shadowCascades() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowCascades } }
@@ -181,6 +188,8 @@ pub fn QualitySettings.desiredColorSpace() -> ColorSpace { ColorSpace.Linear }
 
 fn renderSetLevel(level:i32) {
     renderState().edit { s => s.qualityLevel=level; s.screenSamples=s.quality[level.to_u64()].antiAliasing }
+    let filtering=QualitySettings.anisotropicFiltering()
+    if Texture.anisotropicFiltering()!=filtering { Texture.setAnisotropicFiltering(filtering) }
     renderShadowQualityChanged()
 }
 pub fn QualitySettings.SetQualityLevel(index:i32,applyExpensiveChanges:bool=true) {

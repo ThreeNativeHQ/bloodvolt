@@ -1,0 +1,4 @@
+test/input.mjs: SystemInfo.graphicsDeviceID SystemInfo.computeSubGroupSize
+test/mesh.mjs: Mesh.vertexBufferTarget Mesh.indexBufferTarget Mesh.GetBoneWeightBuffer Mesh.GetBlendShapeBuffer Mesh.GetBlendShapeBufferRange BlendShapeBufferRange.startIndex BlendShapeBufferRange.endIndex
+test/render.mjs: QualitySettings.skinWeights
+test/render.mjs: GL.ClearWithSkybox

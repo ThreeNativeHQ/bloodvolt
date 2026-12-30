@@ -14,6 +14,7 @@ struct AnimSkin {
     weights:Vec<f32> = []
     rootBone:Transform=Transform {}
     quality:SkinQuality=SkinQuality.Auto
+    builtQuality:SkinQuality=SkinQuality.Auto
     updateWhenOffscreen:bool=false
     skinnedMotionVectors:bool=true
     forceMatrixRecalculationPerRender:bool=false
@@ -87,7 +88,7 @@ pub fn SkinnedMeshRenderer.BakeMesh(r:SkinnedMeshRenderer,mesh:Mesh,useScale:boo
                 inverses.push(animMatrix(poses[i]))
             }
             let geo=three.BufferGeometry.new()
-            skinAttributes(geo,weights.view_of(),d.quality)
+            skinAttributes(geo,weights.view_of(),skinQuality(d.quality,QualitySettings.skinWeights()))
             let body=three.SkinnedMesh.new(geo,.Some(three.MeshBasicMaterial.new()))
             body.bind(three.Skeleton.new(nodes,inverses),.Some(three.Matrix4.new()))
             for j:u64 in 0..v.len() {
@@ -124,6 +125,10 @@ pub fn SkinnedMeshRenderer.setForceMatrixRecalculationPerRender(a:SkinnedMeshRen
 pub fn SkinnedMeshRenderer.vertexBufferTarget(a:SkinnedMeshRenderer) -> u32 { a.record().edit { d => d.vertexBufferTarget } }
 pub fn SkinnedMeshRenderer.setVertexBufferTarget(a:SkinnedMeshRenderer,value:u32) { a.record().edit { d => d.vertexBufferTarget=value } }
 
+fn skinQuality(quality:SkinQuality,limit:SkinWeights) -> SkinQuality {
+    if quality!=SkinQuality.Auto { return quality }
+    match limit { .OneBone => SkinQuality.Bone1, .TwoBones => SkinQuality.Bone2, _ => SkinQuality.Bone4 }
+}
 fn skinAttributes(geo:three.BufferGeometry,weights:[BoneWeight],quality:SkinQuality) {
     let ids:Vec<f32> = []
     let factors:Vec<f32> = []

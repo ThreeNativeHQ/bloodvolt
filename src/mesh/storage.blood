@@ -9,6 +9,8 @@ struct MeshBlendFrame { weight: f32, vertices: Vec<Vector3>, normals: Vec<Vector
 struct MeshBlendShape { name: str, frames: Vec<MeshBlendFrame> }
 
 struct MeshState {
+    vertexTarget: i32 = GraphicsBuffer_Target.Vertex
+    indexTarget: i32 = GraphicsBuffer_Target.Index
     name: str = ""
     channels: [MeshChannel; 14] = [MeshChannel {}; 14]
     strides: [u64; 4] = [0; 4]

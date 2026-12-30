@@ -23,7 +23,7 @@ ThreeBlood delivers key, pointer and wheel records with each frame. From 1.1.0 i
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 012` — Evidence: open, 3 members wait, see "Open members" below. 35 members are skipped, each with a reason.
+- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 012` — Evidence: open, 1 member waits, see "Open members" below. 35 members are skipped, each with a reason.
 - [x] AC-2 [local] A recorded key and mouse script gives the Unity values of `GetKey`, `GetKeyDown`, `GetAxis` and `GetAxisRaw` for 300 frames. — proof: `node test/input.mjs` — Evidence: 330 key and mouse frames and 20 touch frames equal Unity.
 - [x] AC-3 [local] Browser and Linux give the same input log for the same events. — proof: `node test/input.mjs` — Evidence: the browser and the Linux host wrote the same for each of 106 events.
 
@@ -53,19 +53,11 @@ ThreeBlood delivers key, pointer and wheel records with each frame. From 1.1.0 i
 - **A built web page keeps the keys of the game** (`tools/web/keys.js`), as `WebGLInput.captureAllKeyboardInput` of Unity: Tab, Space, the arrows, Backspace, quick find and F1 do not leave or scroll the page. Keys with Ctrl or Meta, F5, F11, F12 and the keys of a field of the page stay with the browser. Without it, Tab moved the focus to the browser, and ThreeBlood 1.1.0 then releases all keys.
 - **The gamepad in the oracle** is a virtual `/dev/uinput` pad with made up USB ids (`test/input/player/pad.py`).
 
-### Requests for ThreeBlood
+### ThreeBlood 1.1.2 (ua006d)
 
-Each line is a Unity call that the engine cannot do today, and what both hosts need for it.
+Record 30 ends in the PCI device ID and the minimum subgroup size. Record 29 puts the monitor name after the mode list. The Node player replay matches the Unity player fixture for device 7815, subgroup 32 and monitor “screen” in eight window states. Browser fields withheld by the host remain zero or empty.
 
-| Unity | The hosts need |
-|---|---|
-| `SystemInfo.graphicsDeviceID` | The PCI device id in the adapter record (wgpu `AdapterInfo.device`). A browser does not show it. |
-| `SystemInfo.computeSubGroupSize` | The subgroup size in the adapter record (`subgroupMinSize`, `min_subgroup_size`). |
-| `SystemInfo.graphicsMemorySize` | The memory of the card. wgpu and WebGPU do not give it. |
-
-The monitor record has no name, so `DisplayInfo.name` is empty on the screen of the game.
-
-**Linux mouse look is double: fixed for ThreeBlood 1.1.2, not yet in this engine.** `winit` grabs its own window, and X11 then sends each raw movement twice to that client: for the grab, and for its selection on the root. A probe counted 1 event with no grab, 2 with a grab of the own window, and 1 with a grab of the root that is confined to the window. The branch `input-fixes` of ThreeBlood makes that grab. `test/input.mjs` allows the copy until the pin moves: remove the allowance then.
+Linux mouse look must now match one movement of (0.75, −0.25). The strict check passed on Linux with Xvfb and llvmpipe. The test no longer divides by an inferred event count.
 
 **A move without a window manager is not reported.** On a virtual display without a window manager, `windowPosition` moves the window after some size changes, but the host sends no new record 29. `Screen.mainWindowPosition` then keeps the old value. Not checked under a window manager.
 
@@ -73,7 +65,6 @@ Lane 006b added `Display.colorBuffer`, `Display.depthBuffer` and `Screen.SetMSAA
 
 ### Open members
 
-- **More in the adapter record, in ThreeBlood 1.1.2:** `SystemInfo.computeSubGroupSize`, `graphicsDeviceID`. The monitor name of record 29 comes with it. 
 - **`SystemInfo.graphicsMemorySize` waits.** WebGPU and `wgpu` do not tell the size. Linux publishes it in sysfs only for `amdgpu` (`mem_info_vram_total`), and no sysfs file gives it for the NVIDIA card of this PC. Unity answers 8438 MB here, for a card of 8192 MiB.
 
 ## Execution Phases

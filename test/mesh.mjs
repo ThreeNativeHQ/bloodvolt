@@ -84,7 +84,7 @@ export function compare(module, name, golden) {
     const want = flat(unity), got = writes[k] ?? []
     if (OPEN[name]?.includes(key)) return
     values += want.length
-    const bad = want.findIndex((v, i) => !same(got[i], v))
+    const bad = want.findIndex((v, i) => name === 'meshBuffers' ? got[i] !== v : !same(got[i], v))
     if (bad >= 0 || got.length !== want.length) failures.push(`${key}: value ${bad}, Unity ${want[bad]}, got ${got[bad]} (${got.length}/${want.length}) near ${got.slice(Math.max(0, bad - 4), bad + 4).map(x => +x.toFixed(4))} want ${want.slice(Math.max(0, bad - 4), bad + 4).map(x => +x.toFixed(4))}`)
   })
   console.log(failures.slice(0, 30).join('\n'))
@@ -95,6 +95,7 @@ export function compare(module, name, golden) {
 if (import.meta.url === new URL(process.argv[1], 'file:').href) {
   const bytes = build(), module = new WebAssembly.Module(bytes)
   allocates(bytes)
+  compare(module, 'meshBuffers', JSON.parse(readFileSync('test/golden/mesh/buffers/values.json', 'utf8')))
   await uploads()
   compare(module, 'meshes', JSON.parse(readFileSync('test/golden/mesh/values.json', 'utf8')))
   compare(module, 'lines', JSON.parse(readFileSync('test/golden/mesh/lines/values.json', 'utf8')))

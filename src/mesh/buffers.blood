@@ -1,0 +1,83 @@
+namespace UnityEngine
+
+pub fn Mesh.vertexBufferTarget(mesh: Mesh) -> i32 { mesh.read { s => s.vertexTarget } }
+pub fn Mesh.setVertexBufferTarget(mesh: Mesh, value: i32) {
+    meshState(mesh.id).edit { s => s.vertexTarget = value | GraphicsBuffer_Target.Vertex }
+}
+pub fn Mesh.indexBufferTarget(mesh: Mesh) -> i32 { mesh.read { s => s.indexTarget } }
+pub fn Mesh.setIndexBufferTarget(mesh: Mesh, value: i32) {
+    meshState(mesh.id).edit { s => s.indexTarget = value | GraphicsBuffer_Target.Index }
+}
+
+pub fn Mesh.GetBoneWeightBuffer(mesh: Mesh, layout: SkinWeights) -> GraphicsBuffer {
+    let width = match layout { .OneBone => 1u64, .TwoBones => 2u64, .FourBones => 4u64, _ => 0u64 }
+    let weights = mesh.boneWeights()
+    if width == 0 || weights.len() == 0 { return GraphicsBuffer {} }
+    let stride = if width == 1 { 4i32 } else { width.to_i32() * 8 }
+    let buffer = GraphicsBuffer.new(GraphicsBuffer_Target.Vertex | GraphicsBuffer_Target.Structured, weights.len().to_i32(), stride)
+    buffer.storage().edit { data =>
+        let at = std.web.address(data.bytes.view_of())
+        for w in weights {
+            let ids = [w.boneIndex0, w.boneIndex1, w.boneIndex2, w.boneIndex3]
+            if width > 1 {
+                let factors = [w.weight0, w.weight1, w.weight2, w.weight3]
+                let total = 0.0f32
+                for k: u64 in 0..width { total += factors[k] }
+                for k: u64 in 0..width {
+                    std.web.store<f32>(at, if total > 0.0f32 { factors[k] / total } else { 0.0f32 })
+                    at += 4
+                }
+            }
+            for k: u64 in 0..width { std.web.store<i32>(at, ids[k]); at += 4 }
+        }
+    }
+    buffer
+}
+
+fn meshHasDelta(frame: MeshBlendFrame, v: u64) -> bool {
+    !frame.vertices[v].Equals(Vector3 {}) || !frame.normals[v].Equals(Vector3 {}) || !frame.tangents[v].Equals(Vector3 {})
+}
+pub fn Mesh.GetBlendShapeBufferRange(mesh: Mesh, blendShapeIndex: i32) -> BlendShapeBufferRange {
+    mesh.read { s =>
+        assert hasShape(s, blendShapeIndex)
+        let first = 0u32
+        let end = 0u32
+        for j: u64 in 0..(blendShapeIndex.to_u64() + 1) {
+            first = end
+            for frame in s.shapes[j].frames {
+                for v: u64 in 0..s.vertices { if meshHasDelta(frame, v) { end += 1 } }
+            }
+        }
+        BlendShapeBufferRange { startIndex: first, endIndex: if end > first { end - 1 } else { first } }
+    }
+}
+// Each sparse record is one index and three float3 deltas. PerVertex starts with offsets in words.
+pub fn Mesh.GetBlendShapeBuffer(mesh: Mesh, layout: Rendering.BlendShapeBufferLayout = Rendering.BlendShapeBufferLayout.PerShape) -> GraphicsBuffer {
+    mesh.read { s =>
+        let perVertex = layout == Rendering.BlendShapeBufferLayout.PerVertex
+        let outer = if perVertex { s.vertices } else { s.shapes.len() }
+        let inner = if perVertex { s.shapes.len() } else { s.vertices }
+        let words: Vec<u32> = Vec.filled(if perVertex { outer + 1 } else { 0u64 }, 0u32)
+        for i: u64 in 0..outer {
+            if perVertex { words[i] = words.len().to_u32() }
+            for j: u64 in 0..inner {
+                let shape = if perVertex { j } else { i }
+                let v = if perVertex { i } else { j }
+                for frame in s.shapes[shape].frames {
+                    if !meshHasDelta(frame, v) { continue }
+                    words.push(j.to_u32())
+                    for d in [frame.vertices[v], frame.normals[v], frame.tangents[v]] {
+                        words.push(d.x.to_bits()); words.push(d.y.to_bits()); words.push(d.z.to_bits())
+                    }
+                }
+            }
+        }
+        if perVertex { words[outer] = words.len().to_u32() }
+        let stride = if perVertex { 4i32 } else { 40i32 }
+        let count = words.len().to_i32() * 4 / stride
+        if count == 0 || s.shapes.len() == 0 { return GraphicsBuffer {} }
+        let buffer = GraphicsBuffer.new(GraphicsBuffer_Target.Structured, count, stride)
+        buffer.SetData(words.view_of())
+        buffer
+    }
+}

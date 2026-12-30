@@ -1,0 +1,9 @@
+{
+"disable":0,
+"force":2,
+"texture":2,
+"autoFalse":[false,false],
+"manualFalse":[false,false,false],
+"autoTrue":[true,true],
+"manualTrue":[true,true,true]
+}

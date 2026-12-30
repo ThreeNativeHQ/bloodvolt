@@ -1,13 +1,12 @@
 # Round 3. Value tests compare with values that Unity wrote, picture tests with Unity pictures at 99%.
 test/render.mjs: GL.new GL.Color GL.TexCoord GL.TexCoord2 GL.TexCoord3 GL.MultiTexCoord GL.MultiTexCoord2 GL.MultiTexCoord3 GL.Clear GL.Viewport GL.invertCulling GL.wireframe
 test/render.mjs: GL.modelview GL.LoadIdentity GL.LoadPixelMatrix GL.LoadProjectionMatrix GL.Flush GL.InvalidateState GL.RenderTargetBarrier
-test/render.mjs: Graphics.new Graphics.DrawMeshNow Graphics.SetRenderTarget Graphics.activeColorBuffer Graphics.activeDepthBuffer Graphics.Blit Graphics.BlitMultiTap Graphics.DrawTexture
+test/render.mjs: Graphics.new Graphics.DrawMeshNow Graphics.SetRenderTarget Graphics.activeColorBuffer Graphics.activeDepthBuffer Graphics.DrawTexture
 test/render.mjs: Graphics.CopyTexture Graphics.ConvertTexture Graphics.ExecuteCommandBuffer Graphics.ExecuteCommandBufferAsync Graphics.CreateAsyncGraphicsFence Graphics.CreateGraphicsFence Graphics.WaitOnAsyncGraphicsFence
 test/render.mjs: Graphics.activeColorGamut Graphics.activeTier Graphics.preserveFramebufferAlpha
 test/render.mjs: QualitySettings.asyncUploadBufferSize QualitySettings.asyncUploadPersistentBuffer QualitySettings.asyncUploadTimeSlice QualitySettings.maxQueuedFrames QualitySettings.ForEach QualitySettings.activeQualityLevelChanged QualitySettings.GetActiveQualityLevelsForPlatform QualitySettings.GetActiveQualityLevelsForPlatformCount QualitySettings.IsPlatformIncluded
-skip Graphics.SetRandomWriteTarget: WebGPU has no random write registers for a material. A compute shader takes its buffers by name.
-skip Graphics.ClearRandomWriteTargets: WebGPU has no random write registers for a material.
 skip Graphics.SetRenderTarget(rt:GraphicsTexture, mipLevel:Int32, face:CubemapFace, depthSlice:Int32): GraphicsTexture is not a type of this engine in v1.
+# Blit and BlitMultiTap still need slice targets. SetTexture still needs depth and stencil bindings.
 skip Graphics.Blit(source:Texture, dest:GraphicsTexture): GraphicsTexture is not a type of this engine in v1.
 skip Graphics.Blit(source:Texture, dest:GraphicsTexture, sourceDepthSlice:Int32, destDepthSlice:Int32): GraphicsTexture is not a type of this engine in v1.
 skip Graphics.Blit(source:Texture, dest:GraphicsTexture, scale:Vector2, offset:Vector2): GraphicsTexture is not a type of this engine in v1.
@@ -15,13 +14,8 @@ skip Graphics.Blit(source:Texture, dest:GraphicsTexture, scale:Vector2, offset:V
 skip Graphics.Blit(source:Texture, dest:GraphicsTexture, mat:Material, pass:Int32): GraphicsTexture is not a type of this engine in v1.
 skip Graphics.Blit(source:Texture, dest:GraphicsTexture, mat:Material, pass:Int32, destDepthSlice:Int32): GraphicsTexture is not a type of this engine in v1.
 skip Graphics.Blit(source:Texture, dest:GraphicsTexture, mat:Material): GraphicsTexture is not a type of this engine in v1.
-skip Graphics.Blit(source:Texture, dest:RenderTexture, sourceDepthSlice:Int32, destDepthSlice:Int32): A blit of one slice of a texture array waits for render texture arrays (PRD-009).
-skip Graphics.Blit(source:Texture, dest:RenderTexture, scale:Vector2, offset:Vector2, sourceDepthSlice:Int32, destDepthSlice:Int32): A blit of one slice of a texture array waits for render texture arrays (PRD-009).
-skip Graphics.Blit(source:Texture, dest:RenderTexture, mat:Material, pass:Int32, destDepthSlice:Int32): A blit of one slice of a texture array waits for render texture arrays (PRD-009).
-skip Graphics.Blit(source:Texture, mat:Material, pass:Int32, destDepthSlice:Int32): A blit of one slice of a texture array waits for render texture arrays (PRD-009).
 skip Graphics.BlitMultiTap(source:Texture, dest:GraphicsTexture, mat:Material, ...offsets:Vector2[]): GraphicsTexture is not a type of this engine in v1.
 skip Graphics.BlitMultiTap(source:Texture, dest:GraphicsTexture, mat:Material, destDepthSlice:Int32, ...offsets:Vector2[]): GraphicsTexture is not a type of this engine in v1.
-skip Graphics.BlitMultiTap(source:Texture, dest:RenderTexture, mat:Material, destDepthSlice:Int32, ...offsets:Vector2[]): A blit of one slice of a texture array waits for render texture arrays (PRD-009).
 skip Graphics.CopyTexture(src:GraphicsTexture, dst:GraphicsTexture): GraphicsTexture is not a type of this engine in v1.
 skip Graphics.CopyTexture(src:GraphicsTexture, srcElement:Int32, dst:GraphicsTexture, dstElement:Int32): GraphicsTexture is not a type of this engine in v1.
 skip Graphics.CopyTexture(src:GraphicsTexture, srcElement:Int32, srcMip:Int32, dst:GraphicsTexture, dstElement:Int32, dstMip:Int32): GraphicsTexture is not a type of this engine in v1.
@@ -40,20 +34,9 @@ skip QualitySettings.terrainTreeDistance: No Terrain in v1.
 skip QualitySettings.useLegacyDetailDistribution: No Terrain in v1.
 skip QualitySettings.softVegetation: No Terrain in v1.
 skip QualitySettings.billboardsFaceCameraPosition: No Terrain in v1.
-skip QualitySettings.meshLodThreshold: This engine has no mesh LOD chains.
 skip QualitySettings.shadowmaskMode: This engine has no baked shadowmasks.
-skip QualitySettings.realtimeGICPUUsage: This engine has no realtime global illumination.
 skip QualitySettings.resolutionScalingFixedDPIFactor: Neither v1 host scales the screen resolution or pre-rotates the swap chain.
 skip QualitySettings.disableSwapChainPreTransform: Neither v1 host scales the screen resolution or pre-rotates the swap chain.
-skip QualitySettings.streamingMipmapsActive: This engine does not stream mipmaps.
-skip QualitySettings.streamingMipmapsAddAllCameras: This engine does not stream mipmaps.
-skip QualitySettings.streamingMipmapsMaxFileIORequests: This engine does not stream mipmaps.
-skip QualitySettings.streamingMipmapsMaxLevelReduction: This engine does not stream mipmaps.
-skip QualitySettings.streamingMipmapsMemoryBudget: This engine does not stream mipmaps.
-skip QualitySettings.streamingMipmapsRenderersPerFrame: This engine does not stream mipmaps.
-skip QualitySettings.particleRaycastBudget: Particle systems of this engine cast no collision rays against a budget.
-skip QualitySettings.GetTextureMipmapLimitSettings: Mipmap limit groups are made in the Editor.
-skip QualitySettings.SetTextureMipmapLimitSettings: Mipmap limit groups are made in the Editor.
 skip QualitySettings.activeQualityLevelRenamed: Only the Editor renames a quality level.
 test/render.mjs: Graphics.DrawMesh Graphics.DrawMeshInstanced Graphics.DrawMeshInstancedProcedural Graphics.RenderMesh Graphics.RenderMeshPrimitives Graphics.RenderSprite Graphics.RenderSpriteInstanced
 test/render.mjs: RenderParams.camera RenderParams.layer RenderParams.matProps RenderParams.receiveShadows RenderParams.shadowCastingMode RenderParams.worldBounds RenderParams.rendererPriority RenderParams.sortingOrder
@@ -61,19 +44,9 @@ test/render.mjs: RenderParams.sortingLayerID RenderParams.lightProbeUsage Render
 test/render.mjs: RenderParams.overrideSceneCullingMask RenderParams.forceMeshLod RenderParams.meshLodSelectionBias
 skip RenderParams.entityId: Editor picking reads it. The player has no picking.
 differs Graphics.RenderMesh(ref rparams:RenderParams, mesh:Mesh, submeshIndex:Int32, objectToWorld:Matrix4x4, prevObjectToWorld?:Nullable<Matrix4x4>): leave prevObjectToWorld out, or pass a Matrix4x4. It is not nullable.
-skip Graphics.DrawProcedural: The built-in materials read mesh vertices. A vertex shader that reads buffers or vertex IDs is ShaderLab source, which is not in this PRD.
-skip Graphics.DrawProceduralNow: The built-in materials read mesh vertices. A vertex shader that reads buffers or vertex IDs is ShaderLab source, which is not in this PRD.
-skip Graphics.DrawProceduralIndirect: The built-in materials read mesh vertices. A vertex shader that reads buffers or vertex IDs is ShaderLab source, which is not in this PRD.
-skip Graphics.DrawProceduralIndirectNow: The built-in materials read mesh vertices. A vertex shader that reads buffers or vertex IDs is ShaderLab source, which is not in this PRD.
-skip Graphics.RenderPrimitives: The built-in materials read mesh vertices. A vertex shader that reads buffers or vertex IDs is ShaderLab source, which is not in this PRD.
-skip Graphics.RenderPrimitivesIndexed: The built-in materials read mesh vertices. A vertex shader that reads buffers or vertex IDs is ShaderLab source, which is not in this PRD.
-skip Graphics.RenderPrimitivesIndirect: The built-in materials read mesh vertices. A vertex shader that reads buffers or vertex IDs is ShaderLab source, which is not in this PRD.
-skip Graphics.RenderPrimitivesIndexedIndirect: The built-in materials read mesh vertices. A vertex shader that reads buffers or vertex IDs is ShaderLab source, which is not in this PRD.
-test/render.mjs: ComputeShader.SetTexture ComputeShader.SetTextureFromGlobal ComputeShader.SetConstantBuffer ComputeShader.EnableKeyword ComputeShader.DisableKeyword ComputeShader.IsKeywordEnabled ComputeShader.SetKeyword ComputeShader.shaderKeywords ComputeShader.enabledKeywords ComputeShader.keywordSpace
+test/render.mjs: ComputeShader.SetTextureFromGlobal ComputeShader.SetConstantBuffer ComputeShader.EnableKeyword ComputeShader.DisableKeyword ComputeShader.IsKeywordEnabled ComputeShader.SetKeyword ComputeShader.shaderKeywords ComputeShader.enabledKeywords ComputeShader.keywordSpace
 differs ComputeShader.SetTexture(kernelIndex:Int32, nameID:Int32, texture:Texture, mipLevel:Int32): a kernel binds mip level 0.
 differs ComputeShader.SetTexture(kernelIndex:Int32, name:String, texture:Texture, mipLevel:Int32): a kernel binds mip level 0.
-skip ComputeShader.SetTexture(kernelIndex:Int32, nameID:Int32, texture:RenderTexture, mipLevel:Int32, element:RenderTextureSubElement): a kernel reads the color of a render texture. The depth and stencil elements wait for render texture subelements (PRD-009).
-skip ComputeShader.SetTexture(kernelIndex:Int32, name:String, texture:RenderTexture, mipLevel:Int32, element:RenderTextureSubElement): a kernel reads the color of a render texture. The depth and stencil elements wait for render texture subelements (PRD-009).
 test/render.mjs: Gizmos.new Gizmos.color Gizmos.matrix Gizmos.exposure Gizmos.probeSize Gizmos.CalculateLOD
 test/render.mjs: Gizmos.DrawCube Gizmos.DrawWireCube Gizmos.DrawSphere Gizmos.DrawWireSphere Gizmos.DrawLine Gizmos.DrawRay Gizmos.DrawLineList Gizmos.DrawLineStrip Gizmos.DrawFrustum Gizmos.DrawIcon Gizmos.DrawMesh Gizmos.DrawWireMesh Gizmos.DrawGUITexture
 test/render.mjs: ComputeBuffer.name GraphicsBuffer.name GraphicsBufferHandle.op_Equality GraphicsBufferHandle.op_Inequality ColorSpace.values Rendering.GraphicsDeviceType.values

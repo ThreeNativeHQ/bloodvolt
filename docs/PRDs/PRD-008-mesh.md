@@ -1,6 +1,6 @@
 # PRD-008 — Meshes, primitives, lines and trails
 
-**Status:** IN PROGRESS. AC-1 is open: 10 members wait or differ.
+**Status:** IN PROGRESS. AC-1 is open: 3 members wait or differ.
 **Priority:** P0 — Drawing and physics need mesh data.
 **Complexity:** 5 (MEDIUM)
 **Owner:** João
@@ -23,13 +23,16 @@ ThreeBlood has `BufferGeometry`. Unity has `Mesh` with its own data model, windi
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 008` — Evidence: open. 2026-12-29: 226 of 236 members equal Unity, 10 are open ([Open members](#open-members)). No call form is missing. The command exits 1.
+- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 008` — Evidence: open. 2026-12-30: 233 of 236 members accounted for, 3 are open ([Open members](#open-members)). No call form is missing. The command exits 1.
 - [x] AC-2 [local] The primitives have the vertices, normals, tangents, UVs, indices and bounds of Unity. — proof: `node test/mesh.mjs` — Evidence: 2026-12-29: the six primitives equal Unity (`pSphere` to `plQuad`).
 - [x] AC-3 [local] Recalculated normals, tangents and bounds, and combined meshes, equal Unity for 10 meshes. — proof: `node test/mesh.mjs` — Evidence: 2026-12-29: 10 recalculated meshes (`m0` to `m9`) and 10 combined meshes (`c0` to `c9`) equal Unity. The UV distribution metric is not part of this criterion and differs on 6 meshes.
 - [x] AC-4 [local] `BakeMesh` of lines and trails has the Unity vertices for 10 shapes. — proof: `node test/mesh.mjs` — Evidence: 2026-12-29: 71 of 71 line and trail cases, 7,651 values, equal Unity.
 - [x] AC-5 [local] A mesh with 100,000 vertices that changes each frame uploads its bytes once and allocates nothing. — proof: `node test/mesh.mjs` — Evidence: 2026-12-29: 10 changes of 100,000 vertices make 0 allocations. In Chrome with WebGPU, each frame writes 2,400,000 vertex bytes once and makes no new buffer.
 
 ## Decisions
+
+- 2026-12-30 (ua006d). The Unity 6000.7 mesh buffer case and Node Wasm agree on 10 rows (177 values). Compare the target bits of both mesh properties and the returned views, one/two/four-bone data, inclusive sparse ranges, default and explicit shape order, and vertex offsets plus deltas. The fixture uses one frame per shape. Multiple frames, empty ranges, arbitrary weight truncation and device-side mutation of a mesh view remain unverified. Unity rejected Unlimited on the four-bone mesh. This engine returns an invalid handle for unsupported layouts.
+- For the UV metric, a separate oracle probe with equal UV areas and ascending surface ratios 1 through 5 returned 4.618034 in both orders. Ratios 1 through 12 returned 9.791288. Neither the maximum nor a single mean plus standard deviation fits the existing ten meshes. Keep the six mismatches visible in the test totals and the three APIs open.
 
 - The six primitives are byte tables in `src/mesh/shapes.blood`, not formulas. `node test/mesh/primitives.mjs` makes them from the Unity results, so they are exact.
 - A conversion writes only the changed channels. A channel with the same size is written in place, in full. Part ranges of one channel are not uploaded.
@@ -59,7 +62,6 @@ Two results differ from Unity, because Unity gives wrong values:
 
 | Members | Reason |
 |---|---|
-| `GetBoneWeightBuffer`, `GetBlendShapeBuffer`, `GetBlendShapeBufferRange`, `vertexBufferTarget`, `indexBufferTarget`, `BlendShapeBufferRange.startIndex` and `endIndex` | They give a `GraphicsBuffer`, which is the work of PRD-006. |
 | `GetUVDistributionMetric`, `RecalculateUVDistributionMetric`, `RecalculateUVDistributionMetrics` | Unity gives a value that depends on the triangle order, with no public formula. The engine gives the largest ratio. 6 of 10 meshes differ. |
 
 ## Open differences
@@ -79,7 +81,7 @@ Two results differ from Unity, because Unity gives wrong values:
 
 #### Phase 2: Lines and trails
 
-**Status:** IN PROGRESS. 10 members are open.
+**Status:** IN PROGRESS. 3 members are open.
 **Implementation:** `LineRenderer` and `TrailRenderer`.
 
 - [ ] The work list is complete — covers AC-1, AC-4.

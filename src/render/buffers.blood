@@ -212,13 +212,13 @@ pub fn Mesh.GetVertexBuffer(mesh:Mesh,index:i32) -> GraphicsBuffer {
     assert index>=0 && index<mesh.vertexBufferCount()
     let stride=mesh.GetVertexBufferStride(index)
     GraphicsBuffer { id:std.web.Ref.new(RenderBufferData {
-        target:GraphicsBuffer_Target.Vertex,usage:0,stride,mesh:.Some(mesh),stream:index
+        target:mesh.vertexBufferTarget() | GraphicsBuffer_Target.CopySource,usage:0,stride,mesh:.Some(mesh),stream:index
     }).id() }
 }
 pub fn Mesh.GetIndexBuffer(mesh:Mesh) -> GraphicsBuffer {
     let stride=mesh.read { s => if s.wide { 4i32 } else { 2i32 } }
     GraphicsBuffer { id:std.web.Ref.new(RenderBufferData {
-        target:GraphicsBuffer_Target.Index,usage:0,stride,mesh:.Some(mesh),stream: -1
+        target:mesh.indexBufferTarget(),usage:0,stride,mesh:.Some(mesh),stream: -1
     }).id() }
 }
 pub fn GraphicsBuffer.SetData__NativeArray<T>(b:GraphicsBuffer,data:NativeArray<T>,nativeBufferStartIndex:i32=0,graphicsBufferStartIndex:i32=0,count:i32= -1) {

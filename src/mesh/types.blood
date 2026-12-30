@@ -1,6 +1,9 @@
 // The value types and enums of meshes, with the Unity names.
 namespace UnityEngine.Rendering
 
+@derive(Copy, Eq)
+pub enum BlendShapeBufferLayout { PerShape, PerVertex }
+
 // Declared in the order of the Unity values.
 @derive(Copy, Eq)
 pub enum VertexAttribute { Position, Normal, Tangent, Color, TexCoord0, TexCoord1, TexCoord2, TexCoord3, TexCoord4, TexCoord5, TexCoord6, TexCoord7, BlendWeight, BlendIndices }

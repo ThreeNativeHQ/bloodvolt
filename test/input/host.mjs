@@ -16,7 +16,7 @@ export async function host(start, fake, width, height) {
     return {app, frame, value: op => { app.wasm.op(op, 0); return JSON.parse(app.text('values')) }}
   }
   await adapter(await open(), textWords)
-  await windows(await open())
+  await windows(await open(), textWords)
   await cursor(await open())
   await focus(await open(), fake, width, height)
   await pads(await open(), textWords, real)
@@ -25,10 +25,10 @@ export async function host(start, fake, width, height) {
 // The adapter as wgpu reports the card of the golden: its name, a maker from the PCI number and the backend.
 async function adapter({app, frame, value}, textWords) {
   const card = unity.adapter
-  app.push(30, [...textWords(card.graphicsDeviceName), ...textWords('nvidia'), ...textWords('vulkan'), ...textWords('a driver'), 0, 0])
+  app.push(30, [...textWords(card.graphicsDeviceName), ...textWords('nvidia'), ...textWords('vulkan'), ...textWords('a driver'), 0, 0, card.graphicsDeviceID, card.computeSubGroupSize])
   frame()
   const mine = value(13)
-  for (const name of ['graphicsDeviceName', 'graphicsDeviceVendor', 'graphicsDeviceVendorID', 'graphicsDeviceType', 'hasTiledGPU', 'hasHiddenSurfaceRemovalOnGPU'])
+  for (const name of ['graphicsDeviceName', 'graphicsDeviceVendor', 'graphicsDeviceVendorID', 'graphicsDeviceID', 'computeSubGroupSize', 'graphicsDeviceType', 'hasTiledGPU', 'hasHiddenSurfaceRemovalOnGPU'])
     assert.equal(mine[name], card[name], name)
   // The engine answers for itself in these: WebGPU has no tessellation, and the version text names the driver.
   assert.equal(mine.graphicsDeviceVersion, 'Vulkan [a driver]')
@@ -40,11 +40,11 @@ async function adapter({app, frame, value}, textWords) {
 }
 
 // Record 29 with what Unity reported for a state, as the host of that screen sends it.
-function report(state, modes) {
+function report(state, modes, textWords) {
   const rate = ([, , numerator, denominator]) => Math.round(numerator / denominator * 1000)
   const [width, height] = state.currentResolution
   return [...state.mainWindowPosition.map(v => v >>> 0), ...state.size, state.fullScreen ? 1 : 0, 1000,
-    width, height, rate(state.currentResolution), modes.length, ...modes.flatMap(mode => [mode[0], mode[1], rate(mode)])]
+    width, height, rate(state.currentResolution), modes.length, ...modes.flatMap(mode => [mode[0], mode[1], rate(mode)]), ...textWords(state.mainWindowDisplayInfo[5])]
 }
 
 // The call of each step of Probe.cs, and the window calls that it must give.
@@ -58,19 +58,17 @@ const STEPS = [
   ['Activate', 7, [[94, 1]]],
 ]
 
-async function windows({app, frame, value}) {
+async function windows({app, frame, value}, textWords) {
   const states = unity.screens
   // The one mode of the virtual monitor, which DisplayInfo of Unity lists. Screen.resolutions of Unity also has the
   // smaller sizes that its window library makes up.
   const modes = states.start.mainWindowDisplayInfo[7]
   frame()
-  app.push(29, report(states.start, modes))
+  app.push(29, report(states.start, modes, textWords))
   frame()
   const compare = (name, mine) => {
     const expected = structuredClone(states[name])
     expected.resolutions = modes
-    // The hosts give no name of the monitor.
-    for (const info of [expected.mainWindowDisplayInfo, ...expected.layout]) info[5] = ''
     assert.deepEqual(mine, expected, name)
   }
   compare('start', value(11))
@@ -81,7 +79,7 @@ async function windows({app, frame, value}) {
     const state = states[name]
     const size = state.fullScreen ? state.currentResolution.slice(0, 2) : state.size
     app.resize(...size)
-    app.push(29, report(state, modes))
+    app.push(29, report(state, modes, textWords))
     frame()
     const mine = value(11)
     // Unity keeps the asked size in a full screen and scales it up. The engine draws at the size of the window.

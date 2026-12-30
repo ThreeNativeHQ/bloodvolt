@@ -8,13 +8,14 @@ const dir=mkdtempSync(join(tmpdir(),'ua006-'))
 try {
   const file=join(dir,'render.wasm')
   execFileSync('tools/runtime/build',['test/render/app','rendercase.root',file],{stdio:'inherit'})
-  const e=new WebAssembly.Instance(new WebAssembly.Module(readFileSync(file))).exports
+  const module=new WebAssembly.Module(readFileSync(file))
+  const e=new WebAssembly.Instance(module).exports
   function jsonResult(address) {
     const ptr=Number(address)
     const size=new DataView(e.memory.buffer).getUint32(ptr,true)
     return JSON.parse(new TextDecoder().decode(new Uint8Array(e.memory.buffer,ptr+4,size)))
   }
-  for(const name of ['values','views','properties','settings','enums','extra','lens','bindings','advanced','targets','passes','buffers','bufferViews','commands','resources','skinBuffers','immediate','batching']) {
+  for(const name of ['values','views','properties','settings','enums','extra','lens','bindings','advanced','targets','passes','buffers','bufferViews','commands','resources','skinBuffers','qualityDraw','realtime','immediate','batching']) {
     const path=name==='values'?'':name==='views'?'components/':name+'/'
     const cases=JSON.parse(readFileSync('test/golden/render/'+path+'values.json'))
     if(name==='immediate'){
@@ -29,8 +30,9 @@ try {
       assert.deepEqual(jsonResult(e.names()),cases.names)
       delete cases.names
     }
-    const ptr=Number(e[name]())
-    const actual=new Float32Array(e.memory.buffer,ptr,Object.values(cases).flat(3).length)
+    const app=name==='realtime'?new WebAssembly.Instance(module).exports:e
+    const ptr=Number(app[name]())
+    const actual=new Float32Array(app.memory.buffer,ptr,Object.values(cases).flat(3).length)
     let offset=0
     for(const [key,fields] of Object.entries(cases)){
       const expected=[fields].flat(2)

@@ -116,7 +116,7 @@ pub fn SystemInfo.SupportsVertexAttributeFormat(format:Rendering.VertexAttribute
 
 // The graphics adapter, from input record 30, which comes with the first frame. A browser shows no backend and can hide
 // the rest, so the texts can be empty.
-struct Adapter { name:str="",vendor:str="",backend:str="",driver:str="" }
+struct Adapter { name:str="",vendor:str="",backend:str="",driver:str="",device:i32=0,subgroup:i32=0 }
 fn adapterInputRecord(mut s:InputState,record:three.gpu.Record) {
     let at=0u64
     let texts:Vec<str> = []
@@ -125,9 +125,12 @@ fn adapterInputRecord(mut s:InputState,record:three.gpu.Record) {
         at+=1+(text.len+3)/4
         texts.push(text)
     }
-    s.adapter=Adapter { name:texts[0].clone(),vendor:texts[1].clone(),backend:texts[2].clone(),driver:texts[3].clone() }
+    s.adapter=Adapter { name:texts[0].clone(),vendor:texts[1].clone(),backend:texts[2].clone(),driver:texts[3].clone(),
+        device:record.word(record.words-2).to_i32(),subgroup:record.word(record.words-1).to_i32() }
 }
 fn adapter() -> Adapter { inputState().edit { s => s.adapter.clone() } }
+pub fn SystemInfo.graphicsDeviceID() -> i32 { inputState().edit { s => s.adapter.device } }
+pub fn SystemInfo.computeSubGroupSize() -> i32 { inputState().edit { s => s.adapter.subgroup } }
 pub fn SystemInfo.graphicsDeviceName() -> str { adapter().name }
 // The names and the PCI numbers of the makers, as Unity writes them.
 pub fn SystemInfo.graphicsDeviceVendor() -> str {

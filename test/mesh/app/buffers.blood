@@ -1,0 +1,38 @@
+namespace game
+
+fn dumpBuffer(buffer: UnityEngine.GraphicsBuffer) {
+    let data = Vec.filled((buffer.count * buffer.stride / 4).to_u64(), 0u32)
+    buffer.GetData(mut data)
+    w(4); i(buffer.target); i(buffer.count); i(buffer.stride); list(data.len())
+    for word in data { n(word.to_f64()) }
+    buffer.Dispose()
+}
+
+@export("meshBuffers") pub fn meshBuffers() -> u64 {
+    let m = Mesh.new()
+    m.vertices = [Vector3.zero, Vector3.right, Vector3.up]
+    m.triangles = [0, 1, 2]
+    w(2); i(m.vertexBufferTarget); i(m.indexBufferTarget)
+    m.vertexBufferTarget = m.vertexBufferTarget | UnityEngine.GraphicsBuffer_Target.Raw
+    m.indexBufferTarget = m.indexBufferTarget | UnityEngine.GraphicsBuffer_Target.Raw
+    let v = m.GetVertexBuffer(0)
+    let idx = m.GetIndexBuffer()
+    w(4); i(m.vertexBufferTarget); i(m.indexBufferTarget); i(v.target); i(idx.target)
+    v.Dispose(); idx.Dispose()
+    m.bindposes = [Matrix4x4.identity, Matrix4x4.identity]
+    let pair = BoneWeight { weight0: 0.75f32, weight1: 0.25f32, boneIndex0: 1 }
+    m.boneWeights = [pair, BoneWeight { weight0: 1.0f32 }, pair]
+    for layout in [UnityEngine.SkinWeights.OneBone, UnityEngine.SkinWeights.TwoBones, UnityEngine.SkinWeights.FourBones] {
+        dumpBuffer(m.GetBoneWeightBuffer(layout))
+    }
+    m.AddBlendShapeFrame("a", 100, [Vector3.right, Vector3.zero, Vector3.up], null, null)
+    m.AddBlendShapeFrame("b", 100, [Vector3.forward, Vector3.zero, Vector3.zero], null, null)
+    for j: i32 in 0..2 {
+        let r = m.GetBlendShapeBufferRange(j)
+        w(2); n(r.startIndex.to_f64()); n(r.endIndex.to_f64())
+    }
+    dumpBuffer(m.GetBlendShapeBuffer())
+    dumpBuffer(m.GetBlendShapeBuffer(UnityEngine.Rendering.BlendShapeBufferLayout.PerShape))
+    dumpBuffer(m.GetBlendShapeBuffer(UnityEngine.Rendering.BlendShapeBufferLayout.PerVertex))
+    out()
+}
