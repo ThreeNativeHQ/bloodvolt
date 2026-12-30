@@ -16,6 +16,18 @@ fn qualityEffects(c:Camera,i:u64) {
         q.transform.localScale=Vector3.one*3.0f32
         r.sharedMaterial=Material.new(Shader.Find("Legacy Shaders/Diffuse"))
         let lamp=GameObject.new().AddComponent<Light>()
+        if i>=101 {
+            c.farClipPlane=1000.0
+            lamp.type=LightType.Directional
+            lamp.transform.position=Vector3.forward*4.0f32
+            lamp.transform.rotation=Quaternion.Euler(0.0,30.0,0.0)
+            lamp.shadows=UnityEngine.LightShadows.Hard
+            lamp.shadowCustomResolution=256
+            let caster=GameObject.CreatePrimitive(PrimitiveType.Cube)
+            caster.transform.position=Vector3.new(-0.5,0.0,3.0)
+            QualitySettings.shadowProjection=if i==101 { ShadowProjection.StableFit } else { ShadowProjection.CloseFit }
+            return
+        }
         lamp.type=LightType.Point
         lamp.transform.position=Vector3.forward*4.0f32
         lamp.range=2.0
@@ -65,6 +77,7 @@ fn qualityEffects(c:Camera,i:u64) {
     mesh.lodSelectionCurve=Mesh_LodSelectionCurve.new(1.0f32,1.0f32)
     mesh.SetLods([MeshLodRange.new(0u32,6u32),MeshLodRange.new(0u32,3u32)],0)
     if i<=96 {
+        if i==95 { let _=q.AddComponent<FilterLifetime>() }
         QualitySettings.meshLodThreshold=if i==95 { 0.01f32 } else { 1000.0f32 }
         return
     }
@@ -80,4 +93,20 @@ fn qualityEffects(c:Camera,i:u64) {
     group.fadeMode=LODFadeMode.CrossFade
     QualitySettings.lodBias=1.0
     QualitySettings.enableLODCrossFade=i==98
+}
+
+pub struct FilterLifetime { component:Component, frame:i32=0, doomed:GameObject=null }
+fn FilterLifetime.Update(mut this:FilterLifetime) {
+    if this.frame==0 {
+        let doomed=GameObject.CreatePrimitive(PrimitiveType.Quad)
+        this.doomed=doomed
+        doomed.transform.position=Vector3.forward*7.0f32
+        let mesh=doomed.GetComponent<MeshFilter>().mesh
+        mesh.lodCount=2
+        mesh.SetLods([MeshLodRange.new(0u32,6u32),MeshLodRange.new(0u32,3u32)],0)
+        assert UnityEngine.renderTrackedFilters()==2
+    }
+    if this.frame==1 { Object.DestroyImmediate(this.doomed) }
+    if this.frame==2 { assert UnityEngine.renderTrackedFilters()==1 }
+    this.frame+=1
 }

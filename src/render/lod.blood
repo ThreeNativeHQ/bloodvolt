@@ -176,10 +176,17 @@ fn renderTrackLevels(mesh:Mesh) {
     }
 }
 fn renderMeshLevels(c:Camera) {
-    let count=renderState().edit { s => s.meshLevels.len() }
-    for i:u64 in 0..count {
+    let i=renderTrackedFilters()
+    while i>0 {
+        i-=1
         let f=renderState().edit { s => s.meshLevels[i].filter }
-        if !alive(f.id) { continue }
+        if !alive(f.id) {
+            renderState().edit { s =>
+                if s.meshLevels[i].geometry is .Some(old) { old.dispose() }
+                let _=s.meshLevels.swap_remove(i) ?? RenderMeshLevel { filter:f }
+            }
+            continue
+        }
         let mesh=f.data().mesh
         if mesh.id==0 || mesh.subMeshCount()!=1 { continue }
         let g=Component { id:f.id }.gameObject()
@@ -219,3 +226,4 @@ fn renderMeshLevels(c:Camera) {
         if node.geometry().id!=next.id { r.node().setGeometry(next) }
     }
 }
+pub fn renderTrackedFilters() -> u64 { renderState().edit { s => s.meshLevels.len() } }

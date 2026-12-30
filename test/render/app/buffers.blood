@@ -88,6 +88,18 @@ namespace rendercase
     let dest=GraphicsBuffer.new(GraphicsBuffer_Target.Structured|GraphicsBuffer_Target.CopyDestination,4,4)
     source.SetData(words)
     Graphics.CopyBuffer(source,dest)
+    Graphics.SetRandomWriteTarget(1,counter,true)
+    Graphics.SetRandomWriteTarget(2,counts,true)
+    Graphics.ClearRandomWriteTargets()
+    ComputeBuffer.CopyCount(counter,work,0)
+    GraphicsBuffer.CopyCount(counts,work,4)
+    Graphics.SetRandomWriteTarget(1,counter)
+    Graphics.SetRandomWriteTarget(2,counts,false)
+    Graphics.ClearRandomWriteTargets()
+    ComputeBuffer.CopyCount(counter,work,8)
+    GraphicsBuffer.CopyCount(counts,work,12)
+    work.GetData(mut words)
+    assert words[0]==7 && words[1]==5 && words[2]==0 && words[3]==0
     source.Release()
     work.Dispose()
     let copied:Vec<u32> = [0,0,0,0]

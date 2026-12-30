@@ -112,7 +112,7 @@ pub fn QualitySettings.shadowDistance() -> f32 { renderState().edit { s => s.qua
 pub fn QualitySettings.shadowNearPlaneOffset() -> f32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowNearPlaneOffset } }
 pub fn QualitySettings.setShadowNearPlaneOffset(value:f32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowNearPlaneOffset=value } }
 pub fn QualitySettings.shadowProjection() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowProjection } }
-pub fn QualitySettings.setShadowProjection(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowProjection=value } }
+pub fn QualitySettings.setShadowProjection(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowProjection=value }; renderShadowQualityChanged() }
 pub fn QualitySettings.shadowResolution() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowResolution } }
 pub fn QualitySettings.shadowmaskMode() -> i32 { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowmaskMode } }
 pub fn QualitySettings.setShadowmaskMode(value:i32) { renderState().edit { s => s.quality[s.qualityLevel.to_u64()].shadowmaskMode=value } }

@@ -55,6 +55,7 @@ pub fn GraphicsBufferHandle.op_Inequality(a:GraphicsBufferHandle,b:GraphicsBuffe
 struct RenderBufferData {
     revision:u64=0
     name:str=""
+    writable:Option<three.StorageBufferAttribute> = .None
     gpu:three.gpu.Buffer=three.gpu.Buffer {}
     dirty:bool=false
     target:i32
@@ -96,6 +97,7 @@ pub fn GraphicsBuffer.Release(b:GraphicsBuffer) {
     if b.id==0 { return }
     b.storage().edit { s =>
         assert s.mapped==0
+        if s.writable is .Some(view) { view.dispose(); s.writable=.None }
         if s.gpu.id!=0 { s.gpu.destroy(); s.gpu=three.gpu.Buffer {} }
         s.mesh=.None
         s.bytes=Vec.new()

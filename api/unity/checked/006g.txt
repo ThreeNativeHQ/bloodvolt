@@ -1,0 +1,4 @@
+skip QualitySettings.shadowNearPlaneOffset: Unity Vulkan produced identical CloseFit shadows at offsets 0 and 30 for the near-plane crossing triangle in scenes 110 and 111, as for scenes 102 and 103.
+skip QualitySettings.softParticles: Unity Vulkan produced identical scenes 112 and 113 with depth, Standard Unlit particle fading and both keywords enabled. Scene 115 only shows the particle once material fading is disabled.
+skip GL.sRGBWrite: The linear Vulkan oracle converted both quads to the same sRGB values in scene 77. The player uses fixed target conversion and has no mid-pass override.
+test/render.mjs: Graphics.SetRandomWriteTarget QualitySettings.shadowProjection

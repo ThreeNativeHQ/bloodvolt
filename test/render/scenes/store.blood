@@ -8,15 +8,24 @@ fn storeDraw() {
     node.setDepthWrite(false)
     let id=tsl.vertexIndex.toFloat()
     node.setVertexNode(.Some(tsl.vec4(id.mod(2f64).mul(4f64).sub(1f64),id.div(2f64).floor().mul(4f64).sub(1f64),tsl.float(0.5f64),tsl.float(1f64))))
-    let target=UnityEngine.Graphics.RandomWriteTexture(1) ?? { assert false; return }
-    node.setFragmentNode(.Some(tsl.Fn({ _ =>
-        let blue=tsl.vec4(0f64,tsl.float(0f64),tsl.float(1f64),tsl.float(1f64))
-        let _=tsl.textureStore(target,tsl.uvec2(tsl.screenCoordinate().xy()),blue).toWriteOnly()
-        tsl.vec4(0f64,tsl.float(1f64),tsl.float(0f64),tsl.float(1f64))
-    }).call()))
+    if UnityEngine.Graphics.RandomWriteBuffer(1) is .Some(buffer) {
+        let slot=tsl.storage(buffer,"uint").toAtomic()
+        node.setFragmentNode(.Some(tsl.Fn({ _ =>
+            let _=tsl.atomicExchange(slot.element(0u32),37u32)
+            tsl.vec4(1f64)
+        }).call()))
+    } else {
+        let target=UnityEngine.Graphics.RandomWriteTexture(1) ?? { assert false; return }
+        node.setFragmentNode(.Some(tsl.Fn({ _ =>
+            let blue=tsl.vec4(0f64,tsl.float(0f64),tsl.float(1f64),tsl.float(1f64))
+            let _=tsl.textureStore(target,tsl.uvec2(tsl.screenCoordinate().xy()),blue).toWriteOnly()
+            tsl.vec4(0f64,tsl.float(1f64),tsl.float(0f64),tsl.float(1f64))
+        }).call()))
+    }
     assert material.SetPass(0)
     Graphics.DrawProceduralNow(MeshTopology.Triangles,3)
     Graphics.ClearRandomWriteTargets()
+    assert UnityEngine.Graphics.RandomWriteBuffer(1) is .None
     assert UnityEngine.Graphics.RandomWriteTexture(1) is .None
 }
 fn storeImage(c:Camera) {
@@ -34,4 +43,51 @@ fn storeImage(c:Camera) {
     let m=Material.new(Shader.Find("Unlit/Texture"))
     m.mainTexture=target
     q.GetComponent<Renderer>().sharedMaterial=m
+}
+
+pub struct StoreDraw {
+    component:Component
+    cam:Camera=Camera {}
+    a:GraphicsBuffer=storeGraphics()
+    b:ComputeBuffer=storeCompute()
+    asked:bool=false
+    done:bool=false
+    readA:bool=false
+    readB:bool=false
+}
+fn storeGraphics() -> UnityEngine.GraphicsBuffer { GraphicsBuffer.new(GraphicsBuffer_Target.Structured,1,4) }
+fn storeCompute() -> UnityEngine.ComputeBuffer { ComputeBuffer.new(1,4) }
+fn StoreDraw.Update(mut this:StoreDraw) {
+    if this.done { return }
+    let a=this.a
+    let b=this.b
+    if !this.asked {
+        a.SetData([0u32])
+        b.SetData([0u32])
+        Graphics.SetRenderTarget(RenderTexture.new(8,8,0))
+        Graphics.SetRandomWriteTarget(1,a)
+        storeDraw()
+        Graphics.SetRandomWriteTarget(1,b,true)
+        storeDraw()
+        Graphics.SetRenderTarget(UnityEngine.RenderTexture {})
+        a.RequestReadback()
+        b.RequestReadback()
+        this.asked=true
+        return
+    }
+    this.readA=this.readA || a.IsRead()
+    this.readB=this.readB || b.IsRead()
+    if this.readA && this.readB {
+        let data:Vec<u32> = [0]
+        a.GetData(mut data)
+        let first=data[0]
+        b.GetData(mut data)
+        if first==37 && data[0]==37 {
+            let c=this.cam
+            c.backgroundColor=Color.green
+        }
+        a.Release()
+        b.Release()
+        this.done=true
+    }
 }

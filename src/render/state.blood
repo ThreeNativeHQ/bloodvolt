@@ -28,6 +28,7 @@ struct RenderState {
     keywords:Vec<Vec<str>> = []
     queueDirty:bool=false
     shadowFade:Option<tsl.FnNode> = .None
+    lambert:Option<three.LightingModel> = .None
     model:Option<three.LightingModel> = .None
     standard:Option<tsl.Node> = .None
     fade:Option<tsl.Node> = .None

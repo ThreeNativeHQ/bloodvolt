@@ -129,39 +129,18 @@ fn lightRefresh(lights:LightState) {
     let transparent=renderStandard(lights,3)
     let cutout=renderStandard(lights,1)
     let diffuse=renderStandard(lights,4)
-    let indirect=tsl.vec3(0f64)
-    if lights.shadows {
-        indirect=lightAmbient(lights.settings,tsl.float(1f64))
-        for d in lights.draws {
-            if !d.node.castShadow() {
-                indirect=indirect.add(lightTerm(d,tsl.materialNormal().normalize(),tsl.positionView.negate().normalize(),tsl.float(1f64),false))
-            }
-        }
-    }
     let shadows=lights.shadows
-    let settings=lights.settings
+    let model:Option<three.LightingModel> = if shadows { .Some(renderShadowModel(lights,false)) } else { .None }
+    let lambert:Option<three.LightingModel> = if shadows { .Some(renderShadowModel(lights,true)) } else { .None }
     let distance=Mathf.Max(0.001,renderQuality().shadowDistance).to_f64()
     renderState().edit { s =>
-        s.model=.None
+        s.model=model
+        s.lambert=lambert
         if shadows {
             s.shadowFade=.Some(tsl.Fn({ p =>
                 let fade=tsl.positionView.z().negate().div(distance).sub(0.9f64).mul(10f64).saturate()
                 tsl.mix(p[0],tsl.vec3(1f64),fade)
             }))
-            let model=three.LightingModel.new()
-            model.setDirect({ light,_ =>
-                let brdf=renderDirect(tsl.materialNormal().normalize(),tsl.positionView.negate().normalize(),light.lightDirection,tsl.materialColor().xyz(),tsl.materialMetalness(),tsl.materialRoughness(),tsl.float(1f64))
-                light.reflectedLight.directDiffuse.addAssign(brdf.mul(light.lightColor))
-            })
-            let ambient=indirect
-            if settings.fog {
-                model.setFinish({ builder =>
-                    let out=builder.context.outgoingLight
-                    out.assign(lightFog(settings,out))
-                })
-            }
-            model.setIndirect({ builder => builder.context.reflectedLight.indirectDiffuse.addAssign(ambient) })
-            s.model=.Some(model)
         }
         s.standard=.Some(standard)
         s.fade=.Some(fade)
@@ -171,14 +150,38 @@ fn lightRefresh(lights:LightState) {
         for m in s.materials { renderSetFragment(m,s) }
     }
 }
-fn renderSetFragment(r:RenderMaterial,s:RenderState) {
-    if r.shader.id==2 {
-        if s.model is .Some(model) {
-            r.node.setReceivedShadowNode(s.shadowFade)
-            r.node.setFragmentNode(.None)
-            r.node.setSetupLightingModel({ => model })
-        } else {
-            r.node.setFragmentNode(if r.mode==3 { s.transparent } else if r.mode==2 { s.fade } else if r.mode==1 { s.cutout } else { s.standard })
+fn renderShadowModel(lights:LightState,legacy:bool) -> three.LightingModel {
+    let settings=lights.settings
+    let ambient=lightAmbient(settings,tsl.float(1f64))
+    for d in lights.draws {
+        if !d.node.castShadow() {
+            ambient=ambient.add(lightTerm(d,tsl.materialNormal().normalize(),tsl.positionView.negate().normalize(),tsl.float(1f64),legacy))
         }
+    }
+    let model=three.LightingModel.new()
+    model.setDirect({ light,_ =>
+        let n=tsl.materialNormal().normalize()
+        let base=tsl.materialColor().xyz()
+        let brdf=if legacy { base.mul(n.dot(light.lightDirection).saturate()) }
+            else { renderDirect(n,tsl.positionView.negate().normalize(),light.lightDirection,base,tsl.materialMetalness(),tsl.materialRoughness(),tsl.float(1f64)) }
+        light.reflectedLight.directDiffuse.addAssign(brdf.mul(light.lightColor))
+    })
+    if settings.fog {
+        model.setFinish({ builder =>
+            let out=builder.context.outgoingLight
+            out.assign(lightFog(settings,out))
+        })
+    }
+    model.setIndirect({ builder => builder.context.reflectedLight.indirectDiffuse.addAssign(ambient) })
+    model
+}
+fn renderSetFragment(r:RenderMaterial,s:RenderState) {
+    if r.shader.id!=2 && r.shader.id!=3 { return }
+    let lighting=if r.shader.id==3 { s.lambert } else { s.model }
+    if lighting is .Some(model) {
+        r.node.setReceivedShadowNode(s.shadowFade)
+        r.node.setFragmentNode(.None)
+        r.node.setSetupLightingModel({ => model })
     } else if r.shader.id==3 { r.node.setFragmentNode(s.diffuse) }
+    else { r.node.setFragmentNode(if r.mode==3 { s.transparent } else if r.mode==2 { s.fade } else if r.mode==1 { s.cutout } else { s.standard }) }
 }

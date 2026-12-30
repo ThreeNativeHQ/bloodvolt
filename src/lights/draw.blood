@@ -10,7 +10,7 @@ namespace UnityEngine
     pos:Vector3=Vector3 {}
     axis:Vector3=Vector3 {}
     active:bool=false
-    soft:bool=false
+    filtered:bool=false
     previous:three.Color=three.Color.new(-1.0,-1.0,-1.0)
     mask:u32=0xffffffff
 }
@@ -34,6 +34,7 @@ fn lightMove(mut d:LightDraw,position:Vector3,axis:Vector3) -> bool {
 }
 // ThreeBlood expects normalized far edges, including the last cascade.
 fn lightSplits(count:u32,near:f64,far:f64,mut edges:Vec<f64>) {
+    if count==1 { edges.push(1.0); return }
     if count==2 { edges.push(QualitySettings.shadowCascade2Split().to_f64()) }
     else {
         let split=QualitySettings.shadowCascade4Split()
@@ -46,7 +47,8 @@ fn lightSplits(count:u32,near:f64,far:f64,mut edges:Vec<f64>) {
 fn lightUpdate(mut d:LightDraw,r:LightRow,active:bool,cascades:i32,distance:f32,linear:bool,temperature:bool) {
     d.active=active
     let quality=renderQuality()
-    d.soft=r.shadows==LightShadows.Soft && quality.shadows==ShadowQuality.All
+    let soft=r.shadows==LightShadows.Soft && quality.shadows==ShadowQuality.All
+    d.filtered=soft || d.kind==LightType.Directional
     d.mask=r.cullingMask.to_u32()
     let strength:f32=if active && r.cullingMask!=0 { r.intensity } else { 0.0 }
     let c=if linear { Color.op_Multiply__Color_Single(r.color.linear(),strength) } else { Color.op_Multiply__Color_Single(r.color,strength).linear() }
@@ -69,14 +71,19 @@ fn lightUpdate(mut d:LightDraw,r:LightRow,active:bool,cascades:i32,distance:f32,
         let shadow=d.node.shadow()
         if d.mask==0xffffffff { shadow.camera().layers().setMask(1u32) }
         if d.kind==LightType.Directional {
-            if cascades==0 { shadow.setShadowNode(.None) }
+            let close=quality.shadowProjection==ShadowProjection.CloseFit
+            let count=if close && cascades==0 { 1i32 } else { cascades }
+            if count==0 { shadow.setShadowNode(.None) }
             else if shadow.shadowNode() is .Some(csm) {
-                csm.setCascades(cascades.to_u32())
+                csm.setCascades(count.to_u32())
                 csm.setMaxFar(distance.to_f64())
                 csm.updateFrustums()
             } else {
-                shadow.setShadowNode(.Some(three.CSMShadowNode.new(d.node,three.CSMOptions { mode:"custom",customSplitsCallback:.Some(lightSplits),cascades:cascades.to_u32(),maxFar:distance.to_f64() })))
+                shadow.setShadowNode(.Some(three.CSMShadowNode.new(d.node,three.CSMOptions { mode:"custom",customSplitsCallback:.Some(lightSplits),cascades:count.to_u32(),maxFar:distance.to_f64() })))
             }
+            if shadow.shadowNode() is .Some(csm) { csm.setProjectionFit(close,0.5) }
+            // Hard directional shadows use one linearly interpolated comparison.
+            shadow.setRadius(if soft { 1f64 } else { 0f64 })
         }
         let resolution=if r.shadowResolution<0 { quality.shadowResolution } else { r.shadowResolution }
         let size=if r.shadowCustomResolution>0 { r.shadowCustomResolution.to_f64() } else if resolution==0 { 512.0 } else if resolution==1 { 1024.0 } else if resolution==2 { 2048.0 } else { 4096.0 }
@@ -85,7 +92,8 @@ fn lightUpdate(mut d:LightDraw,r:LightRow,active:bool,cascades:i32,distance:f32,
         let _=shadow.mapSize().setScalar(size)
         shadow.setIntensity(r.shadowStrength.to_f64())
         shadow.setBias(-r.shadowBias.to_f64()/size)
-        shadow.setNormalBias(r.shadowNormalBias.to_f64()*10.0/size)
+        let scale=if d.kind==LightType.Directional && !soft { 1f64 } else { 10f64 }
+        shadow.setNormalBias(r.shadowNormalBias.to_f64()*scale/size)
         shadow.camera().setNear(r.shadowNearPlane.to_f64())
         shadow.camera().updateProjectionMatrix()
     }
@@ -143,7 +151,7 @@ fn lightFrame(mut player:Player) {
             if lightMove(mut s.draws[i],t.position(),t.forward()) { checkSun=true }
             if s.draws[i].node.castShadow() {
                 shadows=true
-                soft=soft || s.draws[i].soft
+                soft=soft || s.draws[i].filtered
                 // A buffer can change after it is added, so a light with buffers is asked each frame.
                 let row=l.read()
                 if row.commands!=0 { s.draws[i].node.shadow().setIntensity(if l.shadowCleared(kind) { 0f64 } else { row.shadowStrength.to_f64() }) }

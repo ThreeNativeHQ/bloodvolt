@@ -5,6 +5,13 @@ pub fn RuntimeInitializeOnLoadMethod() {
     let g=UnityEngine.GameObject.new()
     let c=g.AddComponent<Camera>()
     c.setFarClipPlane(32.0)
+    if i==108 {
+        c.clearFlags=CameraClearFlags.SolidColor
+        c.backgroundColor=Color.red
+        let driver=g.AddComponent<StoreDraw>()
+        driver.cam=c
+        return
+    }
     if i==109 { storeImage(c); return }
     if i==107 { attachments(c); return }
     if i==106 { slices(c); return }

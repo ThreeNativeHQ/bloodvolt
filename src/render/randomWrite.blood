@@ -1,6 +1,7 @@
 namespace UnityEngine
 
 @derive(Copy) struct RenderWriteSlot {
+    buffer:GraphicsBuffer=GraphicsBuffer {}
     target:RenderTexture=RenderTexture {}
     image:Option<three.Texture> = .None
 }
@@ -17,6 +18,25 @@ pub fn Graphics.SetRandomWriteTarget(index:i32,uav:RenderTexture) {
         s.rows[i].storage
     }
     renderState().edit { s => s.writeSlots[index.to_u64()]=RenderWriteSlot { target:uav,image } }
+}
+pub fn Graphics.SetRandomWriteTarget__Int32_GraphicsBuffer_Boolean(index:i32,uav:GraphicsBuffer,preserveCounterValue:bool=false) {
+    assert index>=0 && index<8 && uav.IsValid()
+    if !preserveCounterValue && uav.target() & (GraphicsBuffer_Target.Counter|GraphicsBuffer_Target.Append)!=0 {
+        uav.SetCounterValue(0)
+    }
+    renderState().edit { s => s.writeSlots[index.to_u64()]=RenderWriteSlot { buffer:uav } }
+}
+pub fn Graphics.SetRandomWriteTarget__Int32_ComputeBuffer_Boolean(index:i32,uav:ComputeBuffer,preserveCounterValue:bool=false) {
+    Graphics.SetRandomWriteTarget__Int32_GraphicsBuffer_Boolean(index,uav.buffer,preserveCounterValue)
+}
+pub fn Graphics.RandomWriteBuffer(index:i32) -> Option<three.StorageBufferAttribute> {
+    let b=renderState().edit { s => s.writeSlots[index.to_u64()].buffer }
+    if b.id==0 { return .None }
+    let gpu=b.device()
+    b.storage().edit { s =>
+        if s.writable is .None { s.writable=.Some(three.StorageBufferAttribute.fromBuffer(gpu,(s.bytes.len()/4).to_u32())) }
+        s.writable
+    }
 }
 pub fn Graphics.RandomWriteTexture(index:i32) -> Option<three.Texture> {
     renderState().edit { s => s.writeSlots[index.to_u64()].image }
