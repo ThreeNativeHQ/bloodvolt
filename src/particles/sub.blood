@@ -25,24 +25,45 @@ pub fn ParticleSystem_SubEmittersModule.RemoveSubEmitter__ParticleSystem(m:Parti
         }
     }
 }
-fn particleTrigger(mut d:ParticleData,index:u64,q:ParticleSystem_Particle) {
+fn particleTrigger(mut d:ParticleData,index:u64,q:ParticleSystem_Particle,dt:f32=0.0) {
     if !d.config.subEnabled || index>=d.subs.len() { return }
     let sub=d.subs[index]
-    if sub.system.id==d.owner || !alive(sub.system.id) || particleRandom(mut d.rng)>=sub.probability { return }
+    if sub.system.id==d.owner || !alive(sub.system.id) || (dt==0.0f32 && particleRandom(mut d.rng)>=sub.probability) { return }
+    let count=0i32
+    if dt>0.0f32 {
+        let age=q.startLifetime-q.remainingLifetime
+        let rate=sub.system.data().edit { child =>
+            if child.config.emissionEnabled { child.config.emissionRateOverTime.Evaluate(age/child.config.mainDuration) } else { 0.0f32 }
+        }
+        count=Mathf.FloorToInt(age*rate)-Mathf.FloorToInt(Mathf.Max(age-dt,0.0)*rate)
+        if count<=0 || sub.probability<=0.0f32 { return }
+    }
     let parent=Component { id:d.owner }.transform()
     let target=Component { id:sub.system.id }.transform()
     // The transform hierarchy rules out a cycle of birth events.
     if !target.IsChildOf(parent) { return }
     let worldPos=if d.config.mainSimulationSpace==ParticleSystemSimulationSpace.Local { parent.TransformPoint(q.position) } else { q.position }
     let pos=if sub.system.main().simulationSpace()==ParticleSystemSimulationSpace.Local { target.InverseTransformPoint(worldPos) } else { worldPos }
-    let e=ParticleSystem_EmitParams { pos:.Some(pos) }
+    let e=ParticleSystem_EmitParams { pos:.Some(pos),parentTrail:q.trailID }
     let props=sub.properties
     let all=props==ParticleSystemSubEmitterProperties.InheritEverything
     if all || props==ParticleSystemSubEmitterProperties.InheritColor { e.tint=.Some(particleColor(q,d.config)) }
     if all || props==ParticleSystemSubEmitterProperties.InheritSize { e.size=.Some(particleSize(q,d.config)) }
     if all || props==ParticleSystemSubEmitterProperties.InheritRotation { e.spin=.Some(q.rotation) }
     if all || props==ParticleSystemSubEmitterProperties.InheritLifetime { e.lifetime=.Some(q.remainingLifetime) }
-    sub.system.data().edit { child => particleBursts(mut child,0.0,0.000001,e) }
+    sub.system.data().edit { child =>
+        if dt>0.0f32 {
+            // Without a shape the child starts along the parent's direction of travel.
+            if !child.config.shapeEnabled && q.velocity.sqrMagnitude()>0.0f32 {
+                let direction=if d.config.mainSimulationSpace==ParticleSystemSimulationSpace.Local { parent.TransformDirection(q.velocity) } else { q.velocity }
+                if child.config.mainSimulationSpace==ParticleSystemSimulationSpace.Local { direction=target.InverseTransformDirection(direction) }
+                let speed=child.config.mainStartSpeed.Evaluate(child.time/child.config.mainDuration)
+                e.vel=.Some(Vector3.op_Multiply(direction.normalized(),speed))
+            }
+            particleBirth(mut child,e,count)
+        }
+        else { particleBursts(mut child,0.0,0.000001,e) }
+    }
 }
 pub fn ParticleSystem.TriggerSubEmitter(p:ParticleSystem,subEmitterIndex:i32) {
     p.data().edit { d =>

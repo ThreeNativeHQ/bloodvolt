@@ -108,8 +108,18 @@ fn uvMetric(s: MeshState, channel: u64, threshold: f32) -> f32 {
             let area = std.f32.abs((b[0] - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (b[1] - a[1])) * 0.5f32
             if area < threshold || area == 0.0f32 { continue }
             let p = position(s, c[0])
-            let face = cross(minus(position(s, c[1]), p), minus(position(s, c[2]), p))
-            best = std.f32.max(best, std.f32.sqrt(dot(face, face)) * 0.5f32 / area)
+            let ab = minus(position(s, c[1]), p)
+            let ac = minus(position(s, c[2]), p)
+            let bc = minus(ac, ab)
+            let face = cross(ab, ac)
+            let square = dot(face, face)
+            // The length sweep rejects angles below 5 degrees. Compare sin² without normalizing.
+            let x = dot(ab, ab)
+            let y = dot(ac, ac)
+            let z = dot(bc, bc)
+            if square < 0.0075961235f32 * std.f32.max(x*y, std.f32.max(x*z, y*z)) { continue }
+            let ratio = std.f32.sqrt(square) * 0.5f32 / area
+            if ratio > 0.001f32 { best = std.f32.max(best, ratio) }
         }
     }
     if best == 0.0f32 { 1.0f32 } else { best }

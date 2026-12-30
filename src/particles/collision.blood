@@ -15,12 +15,24 @@ pub fn ParticleSystem_CollisionModule.RemovePlane__Transform(m:ParticleSystem_Co
 }
 // What a particle does to a body that can move.
 @derive(Copy) struct ParticlePush {
+    mode:ParticleSystemCollisionMode=ParticleSystemCollisionMode.Collision3D
+    quality:ParticleSystemCollisionQuality=ParticleSystemCollisionQuality.High
+    voxelSize:f32=0.5
+    maxCollisionShapes:i32=256
     dynamic:bool=true
     force:f32=0.0
     byAngle:bool=false
     bySize:bool=false
     bySpeed:bool=false
 }
+pub fn ParticleSystem_CollisionModule.mode(m:ParticleSystem_CollisionModule) -> ParticleSystemCollisionMode { m.ps.data().edit { d => d.config.push.mode } }
+pub fn ParticleSystem_CollisionModule.setMode(m:ParticleSystem_CollisionModule,value:ParticleSystemCollisionMode) { m.ps.data().edit { d => d.config.push.mode=value } }
+pub fn ParticleSystem_CollisionModule.quality(m:ParticleSystem_CollisionModule) -> ParticleSystemCollisionQuality { m.ps.data().edit { d => d.config.push.quality } }
+pub fn ParticleSystem_CollisionModule.setQuality(m:ParticleSystem_CollisionModule,value:ParticleSystemCollisionQuality) { m.ps.data().edit { d => d.config.push.quality=value } }
+pub fn ParticleSystem_CollisionModule.voxelSize(m:ParticleSystem_CollisionModule) -> f32 { m.ps.data().edit { d => d.config.push.voxelSize } }
+pub fn ParticleSystem_CollisionModule.setVoxelSize(m:ParticleSystem_CollisionModule,value:f32) { m.ps.data().edit { d => d.config.push.voxelSize=value } }
+pub fn ParticleSystem_CollisionModule.maxCollisionShapes(m:ParticleSystem_CollisionModule) -> i32 { m.ps.data().edit { d => d.config.push.maxCollisionShapes } }
+pub fn ParticleSystem_CollisionModule.setMaxCollisionShapes(m:ParticleSystem_CollisionModule,value:i32) { m.ps.data().edit { d => d.config.push.maxCollisionShapes=value } }
 pub fn ParticleSystem_CollisionModule.enableDynamicColliders(m:ParticleSystem_CollisionModule) -> bool { m.ps.data().edit { d => d.config.push.dynamic } }
 pub fn ParticleSystem_CollisionModule.setEnableDynamicColliders(m:ParticleSystem_CollisionModule,value:bool) { m.ps.data().edit { d => d.config.push.dynamic=value } }
 pub fn ParticleSystem_CollisionModule.colliderForce(m:ParticleSystem_CollisionModule) -> f32 { m.ps.data().edit { d => d.config.push.force } }
@@ -31,6 +43,35 @@ pub fn ParticleSystem_CollisionModule.multiplyColliderForceByParticleSize(m:Part
 pub fn ParticleSystem_CollisionModule.setMultiplyColliderForceByParticleSize(m:ParticleSystem_CollisionModule,value:bool) { m.ps.data().edit { d => d.config.push.bySize=value } }
 pub fn ParticleSystem_CollisionModule.multiplyColliderForceByParticleSpeed(m:ParticleSystem_CollisionModule) -> bool { m.ps.data().edit { d => d.config.push.bySpeed } }
 pub fn ParticleSystem_CollisionModule.setMultiplyColliderForceByParticleSpeed(m:ParticleSystem_CollisionModule,value:bool) { m.ps.data().edit { d => d.config.push.bySpeed=value } }
+// Keep the last static surface in the low-quality grid for adjacent particles.
+@derive(Copy) struct ParticleSurface { cell:Vector3, hit:RaycastHit }
+fn particleSweep(mut d:ParticleData,from:Vector3,radius:f32,step:Vector3,mut hit:RaycastHit,length:f32) -> bool {
+    let settings=d.config.push
+    if settings.mode==ParticleSystemCollisionMode.Collision2D || settings.maxCollisionShapes<=0 { return false }
+    // The Editor does not populate either voxel cache during manual Simulate.
+    if d.paused && settings.quality!=ParticleSystemCollisionQuality.High { return false }
+    let cache=settings.quality==ParticleSystemCollisionQuality.Low && settings.voxelSize>0.0f32
+    let cell=Vector3 {}
+    if cache {
+        let at=Vector3.op_Division(from,settings.voxelSize)
+        cell=Vector3.new(Mathf.Floor(at.x),Mathf.Floor(at.y),Mathf.Floor(at.z))
+        if d.surface is .Some(s) {
+            if cell.Equals(s.cell) {
+                let n=s.hit.normal
+                let approach= -Vector3.Dot(step.normalized(),n)
+                if approach<=0.0f32 { return false }
+                let distance=(Vector3.Dot(Vector3.op_Subtraction(from,s.hit.point),n)-radius)/approach
+                if distance<0.0f32 || distance>length { return false }
+                hit=s.hit
+                hit.distance=distance
+                return true
+            }
+        }
+    }
+    if !Physics.SphereCast__RaycastHit(from,radius,step,mut hit,length,d.config.collisionMask.value,QueryTriggerInteraction.Ignore) { return false }
+    if cache && hit.distance>0.0f32 && hit.collider.attachedRigidbody().id==0 { d.surface=.Some(ParticleSurface { cell,hit }) }
+    true
+}
 fn particleCollision(mut d:ParticleData,mut q:ParticleSystem_Particle,previous:Vector3,t:f32,r:f32) -> bool {
     let c=d.config
     let emitter=Component { id:d.owner }.transform()
@@ -51,7 +92,7 @@ fn particleCollision(mut d:ParticleData,mut q:ParticleSystem_Particle,previous:V
         // radius * (0.849 + 0.151 * cos(angle)). Advance the smaller sphere along the ray.
         let skin=radius*0.151f32
         let length=step.magnitude()
-        if !Physics.SphereCast__RaycastHit(from,radius-skin,step,mut hit,length+skin,c.collisionMask.value,QueryTriggerInteraction.Ignore) { return false }
+        if !particleSweep(mut d,from,radius-skin,step,mut hit,length+skin) { return false }
         normal=hit.normal
         // An overlapping sweep returns the reverse travel direction, even for a glancing hit.
         if hit.distance<=0.0f32 {
@@ -65,6 +106,10 @@ fn particleCollision(mut d:ParticleData,mut q:ParticleSystem_Particle,previous:V
             if !c.push.dynamic { return false }
             body=owner
             contact=hit.point
+        }
+        if !d.shapes.contains(hit.collider.id) {
+            if d.shapes.len()>=c.push.maxCollisionShapes.to_u64() { return false }
+            d.shapes.push(hit.collider.id)
         }
         let distance=Mathf.Max(0.0,hit.distance-skin)
         pos=Vector3.op_Addition(from,Vector3.op_Multiply(step.normalized(),distance))

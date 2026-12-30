@@ -7,6 +7,8 @@ namespace UnityEngine
     alignment:ParticleSystemRenderSpace=ParticleSystemRenderSpace.View
     flip:Vector3=Vector3 {}
     allowRoll:bool=true
+    instancing:bool=false
+    sortingFudge:f32=0.0
     cameraVelocityScale:f32=0.0
     maskInteraction:i32=0
     applyActiveColorSpace:bool=true
@@ -24,6 +26,17 @@ pub fn ParticleSystemRenderer.flip(r:ParticleSystemRenderer) -> Vector3 { r.syst
 pub fn ParticleSystemRenderer.setFlip(r:ParticleSystemRenderer,value:Vector3) { r.system().data().edit { d => d.look.flip=value; d.dirty=true } }
 pub fn ParticleSystemRenderer.allowRoll(r:ParticleSystemRenderer) -> bool { r.system().data().edit { d => d.look.allowRoll } }
 pub fn ParticleSystemRenderer.setAllowRoll(r:ParticleSystemRenderer,value:bool) { r.system().data().edit { d => d.look.allowRoll=value; d.dirty=true } }
+pub fn ParticleSystemRenderer.enableGPUInstancing(r:ParticleSystemRenderer) -> bool { r.system().data().edit { d => d.look.instancing } }
+pub fn ParticleSystemRenderer.setEnableGPUInstancing(r:ParticleSystemRenderer,value:bool) { r.system().data().edit { d => d.look.instancing=value } }
+pub fn ParticleSystemRenderer.supportsMeshInstancing(r:ParticleSystemRenderer) -> bool {
+    r.system().data().edit { d =>
+        if !d.look.instancing || d.material.id==0 { return false }
+        let shader=d.material.shader().id
+        shader==9 || shader==10
+    }
+}
+pub fn ParticleSystemRenderer.sortingFudge(r:ParticleSystemRenderer) -> f32 { r.system().data().edit { d => d.look.sortingFudge } }
+pub fn ParticleSystemRenderer.setSortingFudge(r:ParticleSystemRenderer,value:f32) { r.system().data().edit { d => d.look.sortingFudge=value; d.dirty=true } }
 pub fn ParticleSystemRenderer.cameraVelocityScale(r:ParticleSystemRenderer) -> f32 { r.system().data().edit { d => d.look.cameraVelocityScale } }
 pub fn ParticleSystemRenderer.setCameraVelocityScale(r:ParticleSystemRenderer,value:f32) { r.system().data().edit { d => d.look.cameraVelocityScale=value; d.dirty=true } }
 pub fn ParticleSystemRenderer.normalDirection(r:ParticleSystemRenderer) -> f32 { r.system().data().edit { d => d.look.normalDirection } }

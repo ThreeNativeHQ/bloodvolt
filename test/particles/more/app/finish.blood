@@ -1,0 +1,231 @@
+namespace game
+
+@export("distribution") pub fn distribution() -> u64 {
+    let o=Out.new(32)
+    let mesh=UnityEngine.Mesh.new()
+    mesh.vertices=[Vector3.zero,Vector3.right,Vector3.up,v3(1,1,0),Vector3.up,Vector3.right]
+    mesh.triangles=[0i32,1,2,3,4,5]
+    for s in [0.25f32,1.0,2.0,0.0] {
+        mesh.uv=[Vector2.new(0,0),Vector2.new(s,0),Vector2.new(0,s),Vector2.new(s,s),Vector2.new(0,s),Vector2.new(s,0)]
+        mesh.RecalculateUVDistributionMetric(0)
+        put(mut o,mesh.GetUVDistributionMetric(0))
+    }
+    mesh.uv2=[Vector2.new(0,0),Vector2.new(1,0),Vector2.new(0,1),Vector2.new(1,1),Vector2.new(0,1),Vector2.new(1,0)]
+    mesh.vertices=[Vector3.zero,Vector3.right,Vector3.up,Vector3.zero,v3(3,0,0),v3(0,2,0)]
+    mesh.uv=[Vector2.new(0,0),Vector2.new(1,0),Vector2.new(0,1),Vector2.new(0,0),Vector2.new(2,0),Vector2.new(0,2)]
+    for threshold in [0.0f32,0.5,0.6,1.1,2.1,5.0] {
+        mesh.RecalculateUVDistributionMetrics(threshold)
+        for i:i32 in 0..3 { put(mut o,mesh.GetUVDistributionMetric(i)) }
+    }
+    done(o)
+}
+@export("attributes") pub fn attributes() -> u64 {
+    let o=Out.new(80)
+    let g=rig()
+    g.cam.transform.position=v3(0,0,-6)
+    g.cam.transform.rotation=Quaternion.identity()
+    g.p.Emit(1)
+    for i:i32 in 0..6 {
+        if i==1 { g.p.AllocateAxisOfRotationAttribute() }
+        if i==2 { g.p.AllocateMeshIndexAttribute() }
+        if i==3 { g.p.AllocateCustomDataAttribute(UnityEngine.ParticleSystemCustomData.Custom1) }
+        g.r.BakeMesh(g.mesh,g.cam,ParticleSystemBakeMeshOptions.Default)
+        put(mut o,g.mesh.vertexCount().to_f32())
+        for v in g.mesh.vertices() { vector(mut o,v) }
+    }
+    done(o)
+}
+@export("sources") pub fn sources() -> u64 {
+    let o=Out.new(6)
+    let p=quiet("Gravity")
+    UnityEngine.Physics.setGravity(v3(4,-2,1))
+    let m=p.main
+    m.gravityModifier=1.0f32
+    for source in [UnityEngine.ParticleSystemGravitySource.Physics3D,UnityEngine.ParticleSystemGravitySource.Physics2D] {
+        m.gravitySource=source
+        p.Clear()
+        p.Emit(1)
+        p.Simulate(0.25,false,false,false)
+        vector(mut o,one(p).velocity)
+    }
+    done(o)
+}
+@export("contacts") pub fn contacts() -> u64 { impacts(1) }
+@export("cache") pub fn cache() -> u64 { impacts(10) }
+fn impacts(steps:i32) -> u64 {
+    let o=Out.new(72)
+    let p=quiet("Impact")
+    let box=GameObject.new("Floor").AddComponent<UnityEngine.BoxCollider>()
+    box.transform.position=v3(0,-0.5,0)
+    UnityEngine.Physics.SyncTransforms()
+    let c=p.collision
+    c.enabled=true
+    c.type=UnityEngine.ParticleSystemCollisionType.World
+    c.bounce=1.0f32
+    c.radiusScale=0.1
+    for mode in [UnityEngine.ParticleSystemCollisionMode.Collision3D,UnityEngine.ParticleSystemCollisionMode.Collision2D] {
+        if steps>1 && mode==UnityEngine.ParticleSystemCollisionMode.Collision2D { continue }
+        c.mode=mode
+        for quality in [UnityEngine.ParticleSystemCollisionQuality.High,UnityEngine.ParticleSystemCollisionQuality.Low,UnityEngine.ParticleSystemCollisionQuality.Medium] {
+            c.quality=quality
+            for size in [0.1f32,5.0] {
+                c.voxelSize=size
+                for cap in [0i32,1,256] {
+                    if steps>1 && cap!=256 { continue }
+                    c.maxCollisionShapes=cap
+                    p.Clear()
+                    for x in [0.0f32,0.75] {
+                        p.Emit(params(v3(x,0.3,0),v3(0,-4,0)),1)
+                        for i:i32 in 0..steps { p.Simulate(0.1f32/steps.to_f32(),false,false,false) }
+                        let a=[UnityEngine.ParticleSystem_Particle {};2]
+                        let n=p.GetParticles(mut a)
+                        put(mut o,a[n.to_u64()-1].velocity.y)
+                    }
+                }
+            }
+        }
+    }
+    done(o)
+}
+@export("lighting") pub fn lighting() -> u64 {
+    let o=Out.new(32)
+    let g=tails()
+    let tr=g.p.trails
+    tr.mode=ParticleSystemTrailMode.Ribbon
+    for i:i32 in 0..4 {
+        g.p.Emit(params(v3(i.to_f32(),0,0),Vector3.zero),1)
+        g.p.Simulate(0.1,false,false,false)
+    }
+    for split in [false,true] {
+        tr.splitSubEmitterRibbons=split
+        for on in [false,true] {
+            tr.generateLightingData=on
+            g.p.Simulate(0.01,false,false,false)
+            let mesh=UnityEngine.Mesh.new()
+            g.r.BakeTrailsMesh(mesh,g.cam,ParticleSystemBakeMeshOptions.Default)
+            put(mut o,mesh.vertexCount().to_f32())
+            let ns=mesh.normals()
+            let ts=mesh.tangents()
+            put(mut o,ns.len().to_f32())
+            put(mut o,ts.len().to_f32())
+            if ns.len()>0 && ts.len()>0 {
+                vector(mut o,ns[0])
+                put(mut o,ts[0].x); put(mut o,ts[0].y); put(mut o,ts[0].z); put(mut o,ts[0].w)
+            }
+        }
+    }
+    done(o)
+}
+@export("dense") pub fn dense() -> u64 {
+    let o=Out.new(216)
+    let box=GameObject.new("Floor").AddComponent<UnityEngine.BoxCollider>()
+    box.transform.position=v3(0,-0.5,0)
+    UnityEngine.Physics.SyncTransforms()
+    for quality in [UnityEngine.ParticleSystemCollisionQuality.High,UnityEngine.ParticleSystemCollisionQuality.Low,UnityEngine.ParticleSystemCollisionQuality.Medium] {
+        for size in [0.1f32,1.0,5.0] {
+            let p=quiet("Dense")
+            let m=p.main
+            m.cullingMode=UnityEngine.ParticleSystemCullingMode.AlwaysSimulate
+            let c=p.collision
+            c.type=UnityEngine.ParticleSystemCollisionType.World
+            c.enabled=true
+            c.bounce=1.0f32
+            c.radiusScale=0.1
+            c.quality=quality
+            c.voxelSize=size
+            c.enableDynamicColliders=false
+            p.Play(false)
+            for x in [0.2f32,0.75] { p.Emit(params(v3(x,1.3,0.1),v3(0,-4,0)),50) }
+            let a=[UnityEngine.ParticleSystem_Particle {};100]
+            for i:i32 in 0..24 {
+                UnityEngine.particleFrame(1.0f32/60.0f32)
+                let n=p.GetParticles(mut a)
+                let up=0i32
+                for j:u64 in 0..n.to_u64() { if a[j].velocity.y>0.0f32 { up+=1 } }
+                put(mut o,up.to_f32())
+            }
+            UnityEngine.Object.DestroyImmediate(p.gameObject)
+        }
+    }
+    done(o)
+}
+@export("weights") pub fn weights() -> u64 {
+    let o=Out.new(44)
+    let mesh=UnityEngine.Mesh.new()
+    for x in [0.08f32,0.09,0.1,0.11,0.125,0.13,1.0,11.0,11.4,11.5,12.0] {
+        mesh.vertices=[Vector3.zero,v3(x,0,0),Vector3.up,Vector3.zero,v3(x,0,0),Vector3.up]
+        mesh.triangles=[0i32,1,2,3,4,5]
+        for scale in [0.001f32,1.0,100.0,1000.0] {
+            mesh.uv=[Vector2.new(0,0),Vector2.new(scale,0),Vector2.new(0,1),Vector2.new(0,0),Vector2.new(scale,0),Vector2.new(0,1)]
+            mesh.RecalculateUVDistributionMetric(0)
+            put(mut o,mesh.GetUVDistributionMetric(0))
+        }
+    }
+    done(o)
+}
+@export("instancing") pub fn instancing() -> u64 {
+    let o=Out.new(14)
+    let g=rig()
+    let r=g.r
+    r.sharedMaterial=UnityEngine.Material.new(UnityEngine.Shader.Find("Sprites/Default"))
+    for mode in [ParticleSystemRenderMode.Billboard,ParticleSystemRenderMode.Mesh] {
+        r.renderMode=mode
+        if mode==ParticleSystemRenderMode.Mesh { r.mesh=UnityEngine.Resources.GetBuiltinResource<UnityEngine.Mesh>("Cube.fbx") }
+        for on in [false,true] {
+            r.enableGPUInstancing=on
+            flag(mut o,r.supportsMeshInstancing)
+        }
+    }
+    for name in ["Particles/Standard Unlit","Particles/Standard Surface","Standard"] {
+        let material=UnityEngine.Material.new(UnityEngine.Shader.Find(name))
+        material.enableInstancing=true
+        r.sharedMaterial=material
+        for on in [false,true] {
+            r.enableGPUInstancing=on
+            flag(mut o,r.supportsMeshInstancing)
+        }
+    }
+    r.sharedMaterial=UnityEngine.Material.new(UnityEngine.Shader.Find("Particles/Standard Unlit"))
+    for mode in [ParticleSystemRenderMode.Billboard,ParticleSystemRenderMode.Mesh] {
+        r.renderMode=mode
+        for on in [false,true] {
+            r.enableGPUInstancing=on
+            flag(mut o,r.supportsMeshInstancing)
+        }
+    }
+    done(o)
+}
+@export("groups") pub fn groups() -> u64 {
+    let o=Out.new(22)
+    let p=quiet("Parent")
+    let g=tails()
+    let child=g.p
+    child.transform.SetParent(p.transform)
+    let ce=child.emission
+    ce.enabled=true
+    ce.rateOverTime=20.0f32
+    let cm=child.main
+    cm.startSpeed=1.0f32
+    cm.simulationSpace=ParticleSystemSimulationSpace.World
+    let sub=p.subEmitters
+    sub.enabled=true
+    sub.AddSubEmitter(child,ParticleSystemSubEmitterType.Birth,ParticleSystemSubEmitterProperties.InheritNothing)
+    let tr=child.trails
+    tr.mode=ParticleSystemTrailMode.Ribbon
+    for split in [false,true] {
+        tr.splitSubEmitterRibbons=split
+        p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+        p.Play(false)
+        for y in [-1.0f32,1.0] { p.Emit(params(v3(-1,y,0),v3(5,0,0)),1) }
+        for step:i32 in 0..20 { p.Simulate(0.01,true,false,false) }
+        put(mut o,child.particleCount().to_f32())
+        child.Simulate(0.01,false,false,false)
+        g.r.BakeTrailsMesh(g.mesh,g.cam,ParticleSystemBakeMeshOptions.Default)
+        put(mut o,g.mesh.vertexCount().to_f32())
+        put(mut o,g.mesh.triangles().len().to_f32())
+        let kids=[UnityEngine.ParticleSystem_Particle {};16]
+        let n=child.GetParticles(mut kids)
+        for i:u64 in 0..n.to_u64() { put(mut o,kids[i].position.x) }
+    }
+    done(o)
+}

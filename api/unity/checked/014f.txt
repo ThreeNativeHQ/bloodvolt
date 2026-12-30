@@ -1,0 +1,7 @@
+test/particles/more.mjs: ParticleSystem.AllocateAxisOfRotationAttribute ParticleSystem.AllocateCustomDataAttribute ParticleSystem.AllocateMeshIndexAttribute
+skip ParticleSystem.SetMaximumPreMappedBufferCounts: Unity host buffer pool only. The six buffer captures and bakes in test/golden/particles/finish are identical. ThreeBlood owns its own upload buffers.
+skip ParticleSystem.ResetPreMappedBufferMemory: Unity host buffer pool only. Reset leaves the same picture and vertices in test/golden/particles/finish and there is no pre-mapped Unity pool to release.
+test/particles/more.mjs: ParticleSystem.MainModule.gravitySource ParticleSystem.CollisionModule.mode ParticleSystem.CollisionModule.quality ParticleSystem.CollisionModule.voxelSize ParticleSystem.CollisionModule.maxCollisionShapes ParticleSystem.TrailModule.generateLightingData
+test/particles/picture.mjs: ParticleSystemRenderer.sortingFudge ParticleSystemRenderer.cameraVelocityScale
+test/particles/more.mjs: ParticleSystemRenderer.supportsMeshInstancing ParticleSystem.TrailModule.splitSubEmitterRibbons
+test/particles/more.mjs: ParticleSystemRenderer.enableGPUInstancing

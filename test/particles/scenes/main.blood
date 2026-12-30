@@ -27,6 +27,82 @@ pub fn RuntimeInitializeOnLoadMethod() {
     material.color=UnityEngine.Color.red()
     r.sharedMaterial=material
     let scene=(three.time()/1000.0).to_i32()
+    if scene==21 {
+        r.sharedMaterial=UnityEngine.Material.new(UnityEngine.Shader.Find("Sprites/Default"))
+        let child=GameObject.new("Ribbon").AddComponent<ParticleSystem>()
+        child.transform.SetParent(p.transform)
+        child.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear)
+        let cr=child.gameObject.GetComponent<ParticleSystemRenderer>()
+        cr.sharedMaterial=r.sharedMaterial
+        cr.trailMaterial=r.sharedMaterial
+        let ce=child.emission
+        ce.rateOverTime=20.0f32
+        let cm=child.main
+        cm.startSpeed=1.0f32
+        cm.simulationSpace=ParticleSystemSimulationSpace.World
+        let cs=child.shape
+        cs.enabled=false
+        let sub=p.subEmitters
+        sub.enabled=true
+        sub.AddSubEmitter(child,ParticleSystemSubEmitterType.Birth,ParticleSystemSubEmitterProperties.InheritNothing)
+        let tr=child.trails
+        tr.enabled=true
+        tr.mode=ParticleSystemTrailMode.Ribbon
+        tr.splitSubEmitterRibbons=true
+        p.Play(false)
+        for y in [-1.0f32,1.0] {
+            let ep=UnityEngine.ParticleSystem_EmitParams.new()
+            ep.position=Vector3.new(-1,y,0)
+            ep.velocity=Vector3.new(5,0,0)
+            p.Emit(ep,1)
+        }
+        for step:i32 in 0..20 { p.Simulate(0.01,true,false,false) }
+        child.Simulate(0.01,false,false,false)
+        return
+    }
+    if scene>=19 {
+        r.renderMode=ParticleSystemRenderMode.Mesh
+        r.mesh=UnityEngine.Resources.GetBuiltinResource<UnityEngine.Mesh>("Cube.fbx")
+        let surface=UnityEngine.Material.new(UnityEngine.Shader.Find("Particles/Standard Unlit"))
+        surface.enableInstancing=true
+        r.sharedMaterial=surface
+        r.enableGPUInstancing=scene==20
+        for x in [-1.0f32,1.0] {
+            let ep=UnityEngine.ParticleSystem_EmitParams.new()
+            ep.position=Vector3.new(x,0,0)
+            p.Emit(ep,1)
+        }
+        return
+    }
+    if scene>=17 {
+        r.sharedMaterial=UnityEngine.Material.new(UnityEngine.Shader.Find("Sprites/Default"))
+        r.renderMode=ParticleSystemRenderMode.Stretch
+        r.velocityScale=1.0
+        r.lengthScale=1.0
+        r.cameraVelocityScale=if scene==18 { 1.0f32 } else { 0.0f32 }
+        let ep=UnityEngine.ParticleSystem_EmitParams.new()
+        ep.velocity=Vector3.right
+        p.Emit(ep,1)
+        let _=c.gameObject.AddComponent<Travel>()
+        return
+    }
+    if scene>=15 {
+        r.sharedMaterial=UnityEngine.Material.new(UnityEngine.Shader.Find("Sprites/Default"))
+        r.sortingFudge=if scene==15 { -1.0f32 } else { 1.0f32 }
+        let ep=UnityEngine.ParticleSystem_EmitParams.new()
+        ep.startColor=UnityEngine.Color32.new(255,0,0,255)
+        p.Emit(ep,1)
+        let other=GameObject.new("Back").AddComponent<ParticleSystem>()
+        other.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+        other.transform.position=Vector3.new(0,0,0.2)
+        let renderer=other.gameObject.GetComponent<ParticleSystemRenderer>()
+        renderer.sharedMaterial=r.sharedMaterial
+        ep.startColor=UnityEngine.Color32.new(0,255,0,255)
+        ep.velocity=Vector3.zero
+        ep.position=Vector3.zero
+        other.Emit(ep,1)
+        return
+    }
     if scene>=11 {
         r.applyActiveColorSpace=scene==11
         if scene==13 { r.maskInteraction=UnityEngine.SpriteMaskInteraction.VisibleInsideMask }
@@ -180,4 +256,9 @@ pub fn RuntimeInitializeOnLoadMethod() {
         p.Emit(params,1)
     }
     p.Simulate(0.01f32,false,false,false)
+}
+
+pub struct Travel { component:Component }
+fn Travel.Update(mut this:Travel) {
+    this.transform.position+=Vector3.up*Time.deltaTime
 }

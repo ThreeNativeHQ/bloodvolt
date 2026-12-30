@@ -90,7 +90,8 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
             view.scale=particleScale(d)
             // The size limits and the facing alignment change with the camera's place.
             let placed=d.mode==ParticleSystemRenderMode.Stretch || d.sortMode!=ParticleSystemSortMode.None || d.look.alignment==ParticleSystemRenderSpace.Facing || d.look.maxParticleSize<1.0f32 || d.look.minParticleSize>0.0f32
-            if !d.dirty && d.lastEye.Equals(eye) && d.lastWorld.Equals(matrix) && (!placed || d.lastCamera.Equals(cameraPosition)) { return }
+            let stretch=d.mode==ParticleSystemRenderMode.Stretch && d.look.cameraVelocityScale!=0.0f32
+            if !d.dirty && (!stretch || d.lastVelocity.Equals(view.velocity)) && d.lastEye.Equals(eye) && d.lastWorld.Equals(matrix) && (!placed || d.lastCamera.Equals(cameraPosition)) { return }
             let sheet=d.config.textureSheetAnimation
             let tiled=(sheet.enabled || d.look.flip.x>0.0f32 || d.look.flip.y>0.0f32) && d.material.id!=0 && d.material.mainTexture().id!=0
             let groups=if d.mode==ParticleSystemRenderMode.Mesh { std.num.max(1u64,d.meshes.len()) } else { 1u64 }
@@ -128,6 +129,7 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                 for k:u64 in 0..groups { d.batches[k].used=0 }
                 particleOrder(mut d,matrix,eye,cameraPosition,camera.orthographic())
                 d.lastCamera=cameraPosition
+                d.lastVelocity=view.velocity
                 let mat=three.Matrix4.new()
                 for j:u64 in 0..d.live.len() {
                     let q=d.live[particleIndex(d,j)]
@@ -159,6 +161,7 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                 if !split && d.segments.len()>0 { particleStrip(d,d.batches[0].node,trailMatrix,eye,d.live.len()) }
                 for batch in d.batches {
                     let node=batch.node
+                    particleLayer(node,d.material,d.look.sortingFudge)
                     let used=if groups==1 { count.to_u32() } else { batch.used }
                     if node.count()!=used { node.setCount(used) }
                     if batch.tiles is .Some(attr) { let _=attr.setNeedsUpdate(true) }
@@ -182,6 +185,7 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
                 }
                 if d.trailNode is .Some(strip) {
                     if strip.material()!=material.node() { strip.setMaterial(material.node()) }
+                    particleLayer(strip,material,d.look.sortingFudge)
                     strip.setCount(n.to_u32())
                     particleStrip(d,strip,trailMatrix,eye,0)
                     strip.instanceMatrix().setNeedsUpdate(true)
@@ -190,4 +194,11 @@ fn particleDraw(scene:three.Object3D,camera:Camera) {
             }
         }
     }
+}
+
+// Keep the bias inside one material queue. A negative fudge draws the system later.
+fn particleLayer(node:three.Object3D,material:Material,bias:f32) {
+    if !material.node().transparent() { return }
+    let order=renderOrder(material,0)-0.49*bias.to_f64()/(1.0+Mathf.Abs(bias).to_f64())
+    if node.renderOrder()!=order { node.setRenderOrder(order) }
 }

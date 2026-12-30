@@ -6,7 +6,9 @@ import {mkdtempSync, readFileSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
-const golden=JSON.parse(readFileSync('test/golden/particles/more/values.json'))
+const golden=Object.assign(...['more','finish'].map(dir=>JSON.parse(readFileSync('test/golden/particles/'+dir+'/values.json'))))
+// The three reservations and two Unity pool controls leave the picture unchanged.
+for(let i=1;i<6;i++) assert.deepEqual(readFileSync('test/golden/particles/finish/buffer'+i+'.png'),readFileSync('test/golden/particles/finish/buffer0.png'))
 // Populations of two different random generators agree only in their statistics.
 const statistics={vortex:.02,directions:.02,thickness:.02,randomForce:.02,flip:.02}
 // The limit of the roadmap for every other value.

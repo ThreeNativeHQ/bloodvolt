@@ -13,14 +13,14 @@ try {
   console.log({load:loadavg()})
   const failures=[]
   await browser(join(root, 'dist'), async page => {
-    for (const [i,scene] of ['quads','trail','sheet','Stretch','HorizontalBillboard','VerticalBillboard','Mesh','twoMaterials','lamps','meshChoice','lampScale','more/activeSpace','more/rawSpace','more/insideMask','more/outsideMask'].entries()) {
+    for (const [i,scene] of ['quads','trail','sheet','Stretch','HorizontalBillboard','VerticalBillboard','Mesh','twoMaterials','lamps','meshChoice','lampScale','more/activeSpace','more/rawSpace','more/insideMask','more/outsideMask','finish/near','finish/far','finish/still','finish/moving','finish/ordinary','finish/instanced','finish/groupsTrue'].entries()) {
       if(process.argv.length>2 && !process.argv.slice(2).includes(scene)) continue
       if (i) {
         await page.evaluate(i=>sessionStorage.scene=i,i)
         await page.reload()
       }
       const run = spawnSync(join(root, 'linux/threeblood-host'), [join(root, 'linux/app.so')], { encoding: 'utf8', timeout: 60000,
-        env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: String(i), STRESS_FRAMES: '3', STRESS_OUT: png } })
+        env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: String(i), STRESS_STEP: i>=17?'16':'0', STRESS_FRAMES: '3', STRESS_OUT: png } })
       assert.equal(run.status, 0, run.stderr)
       await ready(page)
       // Transparent sprites also use a full-screen compositing pass. Count the indexed quads separately.
@@ -28,6 +28,7 @@ try {
         const draw=GPURenderPassEncoder.prototype.drawIndexed
         GPURenderPassEncoder.prototype.drawIndexed=function(...args){
           if(args[0]===6) window.stats.quads++
+          if(args[0]===36 && args[1]===2) window.stats.cubes++
           return draw.apply(this,args)
         }
       })
@@ -35,12 +36,13 @@ try {
       for (const time of [0,16,32]) frames.push(await page.evaluate(async time=>{
         window.stats.draws=0
         window.stats.quads=0
+        window.stats.cubes=0
         await window.tick(time)
-        return [window.stats.draws,window.stats.quads]
+        return [window.stats.draws,window.stats.quads,window.stats.cubes]
       },time))
       // scenes/main.blood sets maskInteraction on the same red quad. With no SpriteMask, only Outside draws it.
-      const draws=scene==='more/insideMask'?0:(scene==='twoMaterials'||scene==='meshChoice')?2:1
-      if(frames.at(-1)[i>=11?1:0]!==draws) failures.push({scene,draws:frames})
+      const draws=i===15||i===16||i===21?2:scene==='more/insideMask'?0:(scene==='twoMaterials'||scene==='meshChoice')?2:1
+      if(frames.at(-1)[i===19||i===20?2:i>=11?1:0]!==draws) failures.push({scene,draws:frames})
       const web = (await page.locator('canvas').screenshot()).toString('base64')
       const reference=readFileSync('test/golden/particles/'+scene+'.png').toString('base64')
       for(const [name,image] of [['browser',web],['Linux',readFileSync(png).toString('base64')]]){
@@ -73,6 +75,9 @@ try {
             assert.ok(rgb.every((v,j)=>Math.abs(v-unity[i][j])<=8),name+' particle light falloff and tint')
           }
         }
+        if(scene==='finish/near'||scene==='finish/far') assert.deepEqual(samples[1][1],samples[0][1],name+' sortingFudge front color')
+        if(scene==='finish/moving') assert.ok(match>=.99,name+' cameraVelocityScale with upward camera motion')
+        if(scene==='finish/instanced') assert.equal(frames.at(-1)[2],1,name+' enableGPUInstancing draws two cubes together')
         if(match<.99) failures.push({scene,name,match})
         if(scene==='twoMaterials') assert.ok(green>20000,name+' ParticleSystemRenderer.trailMaterial must produce a green trail')
       }

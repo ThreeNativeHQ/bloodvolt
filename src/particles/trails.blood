@@ -20,6 +20,10 @@ pub fn ParticleSystem_TrailModule.textureScale(m:ParticleSystem_TrailModule) -> 
 pub fn ParticleSystem_TrailModule.setTextureScale(m:ParticleSystem_TrailModule,value:Vector2) { m.ps.data().edit { d => d.config.trail.textureScale=value; d.segments.clear(); d.dirty=true } }
 pub fn ParticleSystem_TrailModule.worldSpace(m:ParticleSystem_TrailModule) -> bool { m.ps.data().edit { d => d.config.trail.worldSpace } }
 pub fn ParticleSystem_TrailModule.setWorldSpace(m:ParticleSystem_TrailModule,value:bool) { m.ps.data().edit { d => d.config.trail.worldSpace=value; d.segments.clear(); d.dirty=true } }
+pub fn ParticleSystem_TrailModule.generateLightingData(m:ParticleSystem_TrailModule) -> bool { m.ps.data().edit { d => d.config.trail.lighting } }
+pub fn ParticleSystem_TrailModule.setGenerateLightingData(m:ParticleSystem_TrailModule,value:bool) { m.ps.data().edit { d => d.config.trail.lighting=value; d.dirty=true } }
+pub fn ParticleSystem_TrailModule.splitSubEmitterRibbons(m:ParticleSystem_TrailModule) -> bool { m.ps.data().edit { d => d.config.trail.split } }
+pub fn ParticleSystem_TrailModule.setSplitSubEmitterRibbons(m:ParticleSystem_TrailModule,value:bool) { m.ps.data().edit { d => d.config.trail.split=value; d.segments.clear(); d.dirty=true } }
 pub fn ParticleSystem_TrailModule.ribbonCount(m:ParticleSystem_TrailModule) -> i32 { m.ps.data().edit { d => d.config.trail.ribbonCount } }
 pub fn ParticleSystem_TrailModule.setRibbonCount(m:ParticleSystem_TrailModule,value:i32) { m.ps.data().edit { d => d.config.trail.ribbonCount=value; d.segments.clear(); d.dirty=true } }
 pub fn ParticleSystem_TrailModule.attachRibbonsToTransform(m:ParticleSystem_TrailModule) -> bool { m.ps.data().edit { d => d.config.trail.attachRibbonsToTransform } }
@@ -33,6 +37,8 @@ pub fn ParticleSystemRenderer.setTrailMaterial(r:ParticleSystemRenderer,value:Ma
     textureScale:Vector2=Vector2.new(1.0,1.0)
     worldSpace:bool=false
     ribbonCount:i32=1
+    lighting:bool=false
+    split:bool=false
     attachRibbonsToTransform:bool=false
 }
 // World trails only differ from local ones when the particles themselves are local.
@@ -124,6 +130,8 @@ fn particleRibbons(d:ParticleData) -> ParticleStrips {
     let style=d.config.trail
     let count=std.num.max(1i32,style.ribbonCount).to_u64()
     let origin=if d.config.mainSimulationSpace==ParticleSystemSimulationSpace.Local { Vector3 {} } else { Component { id:d.owner }.transform().position() }
+    // Unity omits split strips from BakeTrailsMesh even when visible in the camera.
+    if style.split { return strips }
     for ribbon:u64 in 0..count {
         let at:Vec<Vector3> = []
         let width:Vec<f32> = []
@@ -153,6 +161,20 @@ fn particleRibbons(d:ParticleData) -> ParticleStrips {
 // The drawn quads of the ribbons are segments between neighbor points.
 fn particleTie(mut d:ParticleData) {
     d.segments.clear()
+    if d.config.trail.split {
+        d.ribbonHeads.clear()
+        for i:u64 in 0..d.live.len() {
+            let q=d.live[i]
+            if q.parentTrail==0 { continue }
+            if d.ribbonHeads.get_cloned(q.parentTrail) is .Some(previous) {
+                let width=if d.config.trailSizeAffectsWidth { particleSize(q,d.config) } else { 1.0f32 }
+                let color=if d.config.trailInheritParticleColor { particleColor(q,d.config) } else { Color32.op_Implicit(Color.white()) }
+                d.segments.push(ParticleSegment { trailID:q.parentTrail,start:d.live[previous].position,end:q.position,width,color,life:1.0,age:particleAge(q) })
+            }
+            d.ribbonHeads.insert(q.parentTrail,i)
+        }
+        return
+    }
     let strips=particleRibbons(d)
     let begin=0u64
     for end in strips.ends {
@@ -305,7 +327,14 @@ pub fn ParticleSystemRenderer.BakeTrailsMesh__Mesh_Camera_ParticleSystemBakeMesh
         mesh.setTriangles(indices.view_of())
         if particleHas(d.trailStreams.view_of(),ParticleSystemVertexStream.UV) { mesh.setUv(uv.view_of()) }
         if particleHas(d.trailStreams.view_of(),ParticleSystemVertexStream.Color) { mesh.setColors32(colors.view_of()) }
-        if particleHas(d.trailStreams.view_of(),ParticleSystemVertexStream.Normal) { mesh.RecalculateNormals() }
+        if style.lighting && points.len()>0 {
+            let normals:Vec<Vector3> = [Vector3.op_UnaryNegation(eye) for i:u64 in 0..points.len()]
+            mesh.setNormals(normals.view_of())
+            mesh.RecalculateTangents()
+            let tangent=mesh.tangents()
+            for i:u64 in 0..tangent.len() { tangent[i].w=1.0 }
+            mesh.setTangents(tangent.view_of())
+        } else if particleHas(d.trailStreams.view_of(),ParticleSystemVertexStream.Normal) { mesh.RecalculateNormals() }
         mesh.RecalculateBounds()
     }
 }

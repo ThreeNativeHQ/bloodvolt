@@ -10,6 +10,8 @@ pub fn ParticleSystem_MainModule.startSpeed(m:ParticleSystem_MainModule) -> Part
 pub fn ParticleSystem_MainModule.setStartSpeed<T:ParticleCurveValue>(m:ParticleSystem_MainModule,value:T) { m.ps.data().edit { d => d.config.mainStartSpeed=value.particleCurve(); d.dirty=true } }
 pub fn ParticleSystem_MainModule.startRotation(m:ParticleSystem_MainModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.mainStartRotation } }
 pub fn ParticleSystem_MainModule.setStartRotation<T:ParticleCurveValue>(m:ParticleSystem_MainModule,value:T) { m.ps.data().edit { d => d.config.mainStartRotation=value.particleCurve(); d.dirty=true } }
+pub fn ParticleSystem_MainModule.gravitySource(m:ParticleSystem_MainModule) -> ParticleSystemGravitySource { m.ps.data().edit { d => d.config.gravitySource } }
+pub fn ParticleSystem_MainModule.setGravitySource(m:ParticleSystem_MainModule,value:ParticleSystemGravitySource) { m.ps.data().edit { d => d.config.gravitySource=value } }
 pub fn ParticleSystem_MainModule.gravityModifier(m:ParticleSystem_MainModule) -> ParticleSystem_MinMaxCurve { m.ps.data().edit { d => d.config.mainGravityModifier } }
 pub fn ParticleSystem_MainModule.setGravityModifier<T:ParticleCurveValue>(m:ParticleSystem_MainModule,value:T) { m.ps.data().edit { d => d.config.mainGravityModifier=value.particleCurve(); d.dirty=true } }
 pub fn ParticleSystem_MainModule.startColor(m:ParticleSystem_MainModule) -> ParticleSystem_MinMaxGradient { m.ps.data().edit { d => d.config.mainStartColor } }
@@ -207,6 +209,7 @@ pub fn ParticleSystem_LimitVelocityOverLifetimeModule.setDampen(m:ParticleSystem
     mainStartLifetime:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(5.0)
     mainStartSpeed:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(5.0)
     mainStartRotation:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
+    gravitySource:ParticleSystemGravitySource=ParticleSystemGravitySource.Physics3D
     mainGravityModifier:ParticleSystem_MinMaxCurve=ParticleSystem_MinMaxCurve.new(0.0)
     mainStartColor:ParticleSystem_MinMaxGradient=ParticleSystem_MinMaxGradient {}
     mainMaxParticles:i32=1000

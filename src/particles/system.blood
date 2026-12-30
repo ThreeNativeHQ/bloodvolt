@@ -15,6 +15,7 @@ pub fn ParticleSystemForceField.new() -> ParticleSystemForceField { ParticleSyst
     noiseSize:f32=0.0
     retired:bool=false
     trailID:u64=0
+    parentTrail:u64=0
     anchor:Vector3=Vector3 {}
     position:Vector3=Vector3 {}
     velocity:Vector3=Vector3 {}
@@ -31,6 +32,7 @@ pub fn ParticleSystemForceField.new() -> ParticleSystemForceField { ParticleSyst
     axisOfRotation:Vector3=Vector3 {}
     meshIndex:i32= -1
     applyShapeToPosition:bool=false
+    priv parentTrail:u64=0
     priv dimensions:Option<Vector2> = .None
     priv tilt:Option<Vector2> = .None
     priv spinXY:Option<Vector2> = .None
@@ -72,6 +74,7 @@ struct ParticleData {
     custom:[Vec<Vector4>;2]=[[],[]]
     customEnabled:bool=false
     nextTrail:u64=0
+    ribbonHeads:Map<u64,u64> = Map.new()
     peak:u64=0
     procedural:bool=true
     segments:Vec<ParticleSegment> = []
@@ -79,6 +82,8 @@ struct ParticleData {
     config:ParticleConfig=ParticleConfig {}
     subs:Vec<ParticleSub> = []
     bursts:Vec<ParticleSystem_Burst> = []
+    shapes:Vec<u64> = []
+    surface:Option<ParticleSurface> = .None
     hits:Vec<ParticleCollisionEvent> = []
     planes:Vec<Transform> = []
     owner:u64=0
@@ -112,6 +117,7 @@ struct ParticleData {
     velocityScale:f32=0.0
     sortMode:ParticleSystemSortMode=ParticleSystemSortMode.None
     order:Vec<ParticleKey> = []
+    lastVelocity:Vector3=Vector3 {}
     lastCamera:Vector3=Vector3 {}
     mode:ParticleSystemRenderMode=ParticleSystemRenderMode.Billboard
     material:Material=Material {}
@@ -414,6 +420,7 @@ fn particleBirth(mut d:ParticleData,e:ParticleSystem_EmitParams,count:i32) {
         else if d.meshes.len()>1 { q.meshIndex=particleMeshIndex(d,q.randomSeed.to_f32()/4294967296.0f32) }
         d.nextTrail+=1
         q.trailID=d.nextTrail
+        q.parentTrail=e.parentTrail
         q.anchor=particleTracePoint(d,q.position)
         q.remainingLifetime=q.startLifetime
         if d.live.len().to_i32()>=c.mainMaxParticles {
@@ -481,6 +488,7 @@ pub fn ParticleSystem.proceduralSimulationSupported(p:ParticleSystem) -> bool { 
 fn particleStep(mut d:ParticleData,delta:f32) {
     let c=d.config
     if c.noise.enabled || c.collisionEnabled || c.trails || c.triggerEnabled || c.externalEnabled { d.procedural=false }
+    if c.collisionEnabled { d.surface=.None; d.shapes.clear() }
     let stepTime=delta*c.mainSimulationSpeed
     let distanceStart=0u64
     let distanceEnd=0u64
@@ -552,8 +560,8 @@ fn particleStep(mut d:ParticleData,delta:f32) {
     if c.noise.enabled { d.scroll+=stepTime*c.noise.scrollSpeed.Evaluate(d.time/c.mainDuration) }
     if c.externalEnabled { particleFields(mut d) }
     let noiseOffset=if c.noise.enabled { particleNoiseOffset(d.seed) } else { Vector3 {} }
-    // Gravity points down in the world, whatever the transform of a local simulation does.
-    let gravity=Vector3.new(0.0,-9.81,0.0)
+    // Physics2D is outside v1. Its default gravity is independent of Physics.gravity.
+    let gravity=if c.gravitySource==ParticleSystemGravitySource.Physics2D { Vector3.new(0.0,-9.81,0.0) } else { Physics.gravity() }
     if c.mainSimulationSpace==ParticleSystemSimulationSpace.Local {
         let scale=particleScale(d)
         gravity=Quaternion.op_Multiply__Vector3(Quaternion.Inverse(Component { id:d.owner }.transform().rotation()),gravity)
@@ -656,6 +664,11 @@ fn particleStep(mut d:ParticleData,delta:f32) {
                 q.tilt.y+=c.rotationBySpeedY.Evaluate(fraction,r)*dt*57.29578f32
             }
             q.rotation+=c.rotationBySpeedZ.Evaluate(fraction,r)*dt*57.29578f32
+        }
+        if c.subEnabled {
+            for k:u64 in 0..d.subs.len() {
+                if d.subs[k].kind==ParticleSystemSubEmitterType.Birth { particleTrigger(mut d,k,q,dt) }
+            }
         }
         if c.triggerEnabled && particleInside(mut d,mut q,dst) { continue }
         if c.trails && c.trail.mode==ParticleSystemTrailMode.PerParticle { particleTrace(mut d,mut q,t,r) }

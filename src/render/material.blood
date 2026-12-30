@@ -13,9 +13,11 @@ pub fn Shader.Find(name:str) -> Shader {
     else if name=="Unlit/Transparent" { Shader { id:6 } }
     else if name=="Hidden/Internal-Colored" { Shader { id:7 } }
     else if name=="Skybox/Procedural" { Shader { id:8 } }
+    else if name=="Particles/Standard Unlit" { Shader { id:9 } }
+    else if name=="Particles/Standard Surface" { Shader { id:10 } }
     else { Shader {} }
 }
-const SHADER_NAMES:[str;9]=["","Unlit/Color","Standard","Legacy Shaders/Diffuse","Sprites/Default","Unlit/Texture","Unlit/Transparent","Hidden/Internal-Colored","Skybox/Procedural"]
+const SHADER_NAMES:[str;11]=["","Unlit/Color","Standard","Legacy Shaders/Diffuse","Sprites/Default","Unlit/Texture","Unlit/Transparent","Hidden/Internal-Colored","Skybox/Procedural","Particles/Standard Unlit","Particles/Standard Surface"]
 pub fn Shader.name(s:Shader) -> str { SHADER_NAMES[s.id].clone() }
 // A material has the name of its shader until something gives it another one.
 pub fn Material.name(m:Material) -> str {
@@ -24,7 +26,7 @@ pub fn Material.name(m:Material) -> str {
 pub fn Material.setName(m:Material,value:str) { renderState().edit { s => s.names.insert(m.id,value.clone()) } }
 pub fn Material.new(shader:Shader) -> Material {
     assert shader.id!=0
-    let node=if shader.id==2 { three.MeshStandardNodeMaterial.new() }
+    let node=if shader.id==2 || shader.id==10 { three.MeshStandardNodeMaterial.new() }
         else if shader.id==3 { three.MeshLambertNodeMaterial.new() }
         else { three.MeshBasicMaterial.new() }
     let r=RenderMaterial { shader,node }
