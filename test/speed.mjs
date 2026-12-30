@@ -1,7 +1,54 @@
-// The speed table: each case of PRD-018 has three quiet runs of the Unity release player, at most 5% apart.
+// The speed table. First the round: its factor and its check of the work, with rows that are made up here. Then
+// each case of PRD-018 has three quiet runs of the Unity release player, at most 5% apart.
+//   node test/speed.mjs round   only the first part, which needs no runs
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-execFileSync(join(root, 'tools/speed-gate'), ['check'], { stdio: 'inherit' })
+const gate = join(root, 'tools/speed-gate')
+
+execFileSync('python3', ['-B', '-c', `
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader('gate', sys.argv[1])
+gate = importlib.util.module_from_spec(importlib.util.spec_from_loader('gate', loader))
+loader.exec_module(gate)
+
+# Unity 4 ms, Godot 3 ms, this engine 1 ms, its browser build 2 ms.
+def rows(name, player, engine='unity'):
+    ms = 2.0 if player == 'web' else {'unity': 4.0, 'godot': 3.0, 'blood': 1.0}[engine]
+    time = {'p50': ms, 'p95': ms}
+    return [dict(busy=False, fps=1000 / ms, main=time, script=time, frame=time, gpu=None)] * 3
+
+gate.rows = rows
+assert gate.factor('transforms1') == (3.0, True, ''), gate.factor('transforms1')
+assert gate.factor('transforms1', web=True) == (1.5, True, '')
+assert gate.factor('stress')[0] == 3.0
+times, passes, why = gate.factor('cubes')
+assert not passes and 'MSAA' in why, 'a case that draws less than the rivals passed'
+assert gate.factor('agents') is None, 'a case that this engine does not have has a factor'
+
+nobody = {key: value for key, value in gate.BUILT.items() if key != 'crowd'}
+gate.same_work('godot', 'boxes', {'bodies': 1000, 'top': 9.41})
+for engine, name, built in (('godot', 'cubes', {'cubes': 9999}), ('godot', 'stress', {'trees': 4000}), ('blood', 'stress', nobody)):
+    try:
+        gate.same_work(engine, name, built)
+    except SystemExit:
+        continue
+    sys.exit('other work passed: ' + name)
+assert 'characters' not in gate.MISSING and 'characters' in gate.NUMBERS, 'this engine has no characters case'
+# A round runs the three engines in turn, three times. This engine is left out of a case that it does not have.
+ran = []
+gate.build = lambda engine, todo: None
+gate.table = lambda: None
+gate.gpu_lock = lambda shared=False: gate.nothing()
+gate.one_run = lambda engine, player, run, name, now: ran.append((run, engine, player, name))
+assert gate.rounds('transforms1', 3, True, True) == 0
+assert ran == [(run, engine, 'server', 'transforms1') for run in (1, 2, 3) for engine in ('unity', 'godot', 'blood')], ran
+ran.clear()
+assert gate.rounds('agents', 1, True, True) == 1, 'a round without this engine passed'
+assert [engine for _, engine, _, _ in ran] == ['unity', 'godot']
+print('speed-gate: the factor, the check of the work and the order of a round are right')
+`, gate], { stdio: 'inherit' })
+
+if (process.argv[2] !== 'round') execFileSync(gate, ['check'], { stdio: 'inherit' })

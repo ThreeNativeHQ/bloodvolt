@@ -24,5 +24,13 @@ if [ $# -gt 1 ]; then
         sed "s/GAME/$name/g" "$root/tools/entry/$file.blood" > "$work/tools/entry/$file.blood"
     done
     members="$members, \"game\", \"tools/entry\""
+    # A file <app>/*.entry joins the entry package. That is the root of the build, so its @export functions are in the app.
+    for file in "$2"/*.entry; do
+        [ -f "$file" ] || continue
+        sed "s/GAME/$name/g" "$file" > "$work/tools/entry/$(basename "$file" .entry).blood"
+        for symbol in $(sed -n 's/^@export("\([A-Za-z0-9_]*\)").*/\1/p' "$file"); do
+            sed -i "s/\"dispose\"/\"dispose\", \"$symbol\"/" "$work/tools/entry/package.blood"
+        done
+    done
 fi
 echo "Workspace { members: [$members] }" > "$work/workspace.blood"

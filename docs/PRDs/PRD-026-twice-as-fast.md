@@ -1,6 +1,6 @@
 # PRD-026 — At least twice as fast as Unity and Godot
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Priority:** P0 — João, 2026-12-29: "make sure this engine is substantially faster than Unity and Godot".
 **Complexity:** 8 (HIGH)
 **Owner:** João
@@ -39,12 +39,12 @@ The stress numbers of ThreeBlood and Godot come from its [official round](https:
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] One command builds the Godot release project and runs its 9 cases and the stress scene. Each case does the same work as the Unity case: counts, sizes and end state agree, and the picture of the stress scene has the same content. — proof: `tools/speed-gate godot --all` — Evidence: open.
-- [ ] AC-2 [local] The 9 cases and the stress scene exist in Blood through the Unity API, on Linux and in the browser. — proof: `tools/speed-gate blood --all` — Evidence: open.
-- [ ] AC-3 [local] CPU cases on Linux (transforms1, transforms8, updates, boxes, agents): at most half the median time of the faster rival, three valid runs each. Unity counts with its IL2CPP player. — proof: `tools/speed-gate --round cpu` — Evidence: open.
-- [ ] AC-4 [local] Drawn cases on Linux (cubes, characters, particles): at most half the main thread time of the faster rival, and not more GPU time. — proof: `tools/speed-gate --round drawn` — Evidence: open.
-- [ ] AC-5 [local] The stress scene through the Unity API has at least twice the frames per second of the faster rival at 1280×720, with a lower p95 frame time. — proof: `tools/speed-gate --round stress` — Evidence: open.
-- [ ] AC-6 [local] The browser build is at least as fast as the native build of the faster rival in every case. — proof: `tools/speed-gate --round web` — Evidence: open.
+- [ ] AC-1 [local] One command builds the Godot release project and runs its 9 cases and the stress scene. Each case does the same work as the Unity case: counts, sizes and end state agree, and the picture of the stress scene has the same content. — proof: `tools/speed-gate godot --all` — Evidence: open, waits for a quiet PC: the full run of three runs a case runs in the speed campaign. 2026-12-29: `tools/speed-gate godot --all --now --runs 1` built the release project and ran 15 of 15 runs (5 headless, 10 window), each with the counts, sizes and end state of the Unity case (boxes top 9.41 m, Unity 9.51 m; 300 agents moving, Unity 297; stress random state 1380539740). `tools/speed-gate godot stress --picture`: beside the ThreeBlood picture, 79.0% of the pixels are within 8 levels and 97.7% within 32 (close view 96.2% and 99.8%). No time is valid: the PC was loaded.
+- [ ] AC-2 [local] The 9 cases and the stress scene exist in Blood through the Unity API, on Linux and in the browser. — proof: `tools/speed-gate blood --all` — Evidence: open, particles wait for PRD-014 and agents for PRD-017. The other 7 cases and the stress scene pass. 2026-12-29 on the Debian laptop (Intel Iris Xe, content only, no time counts): `tools/speed-gate blood --all --now --runs 1` ran 20 of 20 runs (4 headless, 8 native window, 8 Chromium), each with the counts, sizes and end state of the Unity case (boxes top 9.53 m, 120 characters, stress 4000, 6000, 120, 600, 120 walkers, random state 1380539740). `tools/speed-gate blood stress --picture`: beside the ThreeBlood picture of the crowd, 86.8% of the pixels are within 8 levels and 98.5% within 32, on Linux and in the browser (`docs/performance/stress-compare-blood.png`). Wasm has 0 imports.
+- [ ] AC-3 [local] CPU cases on Linux (transforms1, transforms8, updates, boxes, agents): at most half the median time of the faster rival, three valid runs each. Unity counts with its IL2CPP player. — proof: `tools/speed-gate --round cpu` — Evidence: open, waits for a quiet PC (load about 100 on 2026-12-29, so no time counts). Agents also wait for PRD-017.
+- [ ] AC-4 [local] Drawn cases on Linux (cubes, characters, particles): at most half the main thread time of the faster rival, and not more GPU time. — proof: `tools/speed-gate --round drawn` — Evidence: open, waits for a quiet PC. Particles also wait for PRD-014, and no factor counts without 4x MSAA (PRD-006).
+- [ ] AC-5 [local] The stress scene through the Unity API has at least twice the frames per second of the faster rival at 1280×720, with a lower p95 frame time. — proof: `tools/speed-gate --round stress` — Evidence: open, waits for a quiet PC. No factor counts without 4x MSAA (PRD-006) and `shadowCascade4Split`.
+- [ ] AC-6 [local] The browser build is at least as fast as the native build of the faster rival in every case. — proof: `tools/speed-gate --round web` — Evidence: open, waits for a quiet PC.
 - [ ] AC-7 [local] The sample game of PRD-019 has at least twice the frames per second of its Unity twin. — proof: `tools/speed-gate --round game` — Evidence: open, waits for PRD-019.
 
 A case that misses the factor after the campaign stays open with its numbers, its profile and the reason. No text of this project says "faster than Unity" or "faster than Godot" for a case without a valid run.
@@ -53,22 +53,31 @@ A case that misses the factor after the campaign stays open with its numbers, it
 
 - 2026-12-29 (coordinator): The factor is 2, because "substantially" needs a number and most existing limits are already "half of Unity".
 - 2026-12-29 (coordinator): The rival number is always the best configuration that we find for that rival, not its default.
+- 2026-12-29 (lane ua026a): The CPU cases of this engine run without a window (`bench/cases/drive.py`), as the headless server player of Unity does. The GPU commands of a frame are dropped. `script` is the step of the case, `main` is the step and the frame.
+- 2026-12-29 (lane ua026a): This engine has no prefab yet, so the walkers of `characters` and of the stress scene are one loaded `mannequin.glb`, imported 120 times with `GameObject.ImportRig` (PRD-011) under an object that the case moves. The load uses `three.GLTFLoader`, the one call of the cases outside the Unity API besides the harness: the Unity load API is PRD-015. `drive.py` has no host that serves files, so it passes the bytes to the app. The two parts of each walker get `Standard` materials with the glTF values: the material that `ImportRig` keeps takes no light here (PRD-011), and the walkers drew black.
+- 2026-12-29 (lane ua026a): This engine has no `Graphics.RenderMeshInstanced` yet, and its `StaticBatchingUtility.Combine` is wrong (PRD-006): `combine` in `src/core/primitive.blood` puts all parts in one `three.MeshBasicMaterial` and keeps only their colors, so a batch draws unlit and casts no shadow. So the stress scene draws each tree, rock, house and prop on its own: the same picture, more draw calls. PRD-006 must keep each material in the batch. The meshes are `Mesh.new()` data that `bench/cases/meshes.mjs` makes from the glTF file, because `Resources.Load` waits for PRD-015.
+- 2026-12-29 (lane ua026a): A factor does not count while this engine draws less than the rivals. Cubes, characters and stress: no 4x MSAA (`QualitySettings.antiAliasing`, PRD-006). Stress: also no `QualitySettings.shadowCascade4Split`.
+- 2026-12-29 (lane ua026a): `Light.shadowCustomResolution` gives each cascade of this engine the whole size. Unity gives each of four cascades a quarter of it: `light.shadowCustomResolution = 4096` draws 4096×4096 per cascade here and 2048×2048 in Unity. For the owner of PRD-007. The stress case leaves the default.
+- 2026-12-29 (lane ua026a): Godot 4.7.1 has no manual physics step, so the boxes run with `--fixed-fps 50`: one step for each frame, and `script` is the time from the end of the last frame to `process_frame`. The agents run with `--fixed-fps 60`.
+- 2026-12-29 (lane ua026a): A headless Godot main loop sleeps 6,900 µs after each frame by default. The case sets `OS.low_processor_usage_mode_sleep_usec` to 0.
+- 2026-12-29 (lane ua026a): Godot uses a `MultiMesh` for the 10,000 cubes (one buffer upload per frame) and for trees, rocks and town, in 45 m cells as the Unity stress scene. The separate render thread is not measured yet: the first quiet round compares `GODOT_ARGS="--render-thread separate"` and keeps the faster one.
+- 2026-12-29, lane ua026a: a run with `--now` takes the picture lock of the graphics card (`tools/gpu-lock -s`), not the speed lock. Its row is marked busy, so it is not a speed number, and it no longer holds the desktop queue while it waits for other projects.
 
 ## Execution Phases
 
 #### Phase 1: Godot
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Implementation:** The Godot project, its cases and its stress scene.
 
-- [ ] The table has a Godot column — covers AC-1.
+- [x] The table has a Godot column — covers AC-1. 2026-12-29: `docs/performance/README.md`, section "Three engines". Each time of that day has the mark † (not valid).
 
 #### Phase 2: Same cases in Blood
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Implementation:** The cases through the Unity API, and the round of three engines.
 
-- [ ] The table shows the factor of each case — covers AC-2.
+- [ ] The table shows the factor of each case — covers AC-2. — Open: waits for a quiet PC. A factor needs valid runs of the three engines on one machine, and particles (PRD-014) and agents (PRD-017) have no case yet. `tools/speed-gate --round` is checked with stubbed runs (`node test/speed.mjs round`), not yet with Unity.
 
 #### Phase 3: Campaign
 

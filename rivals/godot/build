@@ -1,0 +1,21 @@
+#!/bin/sh
+# rivals/godot/build <out folder>   Makes the Godot project and exports its Linux release player: <out folder>/speed.x86_64
+set -eu
+root=$(cd "$(dirname "$0")/../.." && pwd)
+godot=${GODOT:-"$HOME/.local/bin/godot"}
+[ -x "$godot" ] || { echo "No Godot at $godot. Set GODOT to the editor binary." >&2; exit 2; }
+mkdir -p "$1"
+out=$(cd "$1" && pwd)
+project=$root/dist-speed/godot-project
+mkdir -p "$project"
+exec 9> "$project.lock"
+flock 9
+rsync -a --delete --exclude=.godot --exclude='*.glb*' --exclude='*.uid' --exclude=/build "$root/rivals/godot/" "$project/"
+assets=$root/.tools/threeblood/examples/stress/assets
+cp "$assets/meshes.glb" "$assets/mannequin.glb" "$project/"
+log=$out/build.log
+status=0
+{ nice -n 15 timeout 600 "$godot" --headless --path "$project" --import &&
+  nice -n 15 timeout 600 "$godot" --headless --path "$project" --export-release Linux "$out/speed.x86_64"; } > "$log" 2>&1 || status=$?
+grep -E "SCRIPT ERROR|^ERROR" "$log" | sort -u | head -30 >&2 || true
+[ "$status" -eq 0 ] && [ -x "$out/speed.x86_64" ] || { echo "Godot export failed with $status, see $log" >&2; exit 1; }

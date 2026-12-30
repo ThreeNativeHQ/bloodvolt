@@ -1,0 +1,431 @@
+// The cases of rivals/unity/Assets/Runtime/Cases.cs and Stress.cs through the Unity API: the same counts, sizes
+// and work. tools/speed-gate builds it, and writes meshes.blood (the meshes of the stress scene) beside it.
+// Particles and agents are not here yet: see PRD-026.
+// Only the model load and the harness at the end of the file use names outside the Unity API.
+namespace game
+pub fn root() {}
+
+// The native host can call no export, so the gate writes the case number of its build here. The other drivers
+// keep -1 and call bench_build.
+const HOST_CASE: i32 = -1
+
+const EMPTY: i32 = 0
+const TRANSFORMS1: i32 = 1
+const TRANSFORMS8: i32 = 2
+const UPDATES: i32 = 3
+const BOXES: i32 = 4
+const CUBES: i32 = 5
+const STRESS: i32 = 6
+const CHARACTERS: i32 = 7
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    if HOST_CASE >= 0 { build(HOST_CASE, true) }
+}
+
+pub struct CounterStatics { calls: i32 = 0 }
+pub struct Counter { component: Component }
+fn Counter.Update(mut this: Counter) { Counter.calls += 1 }
+
+pub struct Bench {
+    component: Component
+    kind: i32 = 0
+    // The host runs the step from Update. The other drivers call bench_step, so that they can time it.
+    auto: bool = false
+    frame: i32 = 0
+    items: Vec<Transform> = Vec.new()
+    bodies: Vec<Rigidbody> = Vec.new()
+    sum: Vector3 = Vector3.zero
+    camera: Transform = null
+    began: f64 = 0.0
+    trees: i32 = 0
+    rocks: i32 = 0
+    houses: i32 = 0
+    props: i32 = 0
+    state: u32 = 4242
+    // The radius, speed and phase of the path of each stress walker.
+    walks: Vec<Vector3> = Vec.new()
+}
+
+fn Bench.Update(mut this: Bench) {
+    if this.auto { this.Step() }
+}
+
+fn Bench.Step(mut this: Bench) {
+    let kind = this.kind
+    if kind == TRANSFORMS1 || kind == TRANSFORMS8 {
+        let depth: u64 = if kind == TRANSFORMS1 { 1 } else { 8 }
+        let y = (this.frame % 60).to_f32() * 0.01f32
+        for i: u64 in 0..this.items.len() {
+            let x: f32 = if i % depth == 0 { (i % 100).to_f32() } else { 0.1f32 }
+            this.items[i].localPosition = Vector3.new(x, y, 0.01f32 * (i % 97).to_f32())
+        }
+        let sum: Vector3 = this.sum
+        for i: u64 in 0..this.items.len() {
+            let t = this.items[i]
+            sum += t.position
+        }
+        this.sum = sum
+    }
+    if kind == BOXES { Physics.Simulate(0.02f32) }
+    if kind == CUBES { moveCubes(this, this.frame.to_f32() / 60.0f32) }
+    if kind == STRESS { pose(this, (Time.timeAsDouble - this.began).to_f32()) }
+    this.frame += 1
+}
+
+fn Bench.Value(this: Bench, index: u32) -> f64 {
+    let kind = this.kind
+    if kind == TRANSFORMS1 || kind == TRANSFORMS8 {
+        if index == 0 { return this.items.len().to_f64() }
+        if index == 1 { return if kind == TRANSFORMS1 { 1.0 } else { 8.0 } }
+        return if this.sum.sqrMagnitude > 0.0f32 { 1.0 } else { 0.0 }
+    }
+    if kind == UPDATES {
+        if index == 0 { return 10000.0 }
+        return if Counter.calls >= 10000 { 1.0 } else { 0.0 }
+    }
+    if kind == BOXES {
+        if index == 0 { return this.bodies.len().to_f64() }
+        let top: f32 = 0.0
+        for i: u64 in 0..this.bodies.len() { top = Mathf.Max(top, this.bodies[i].position.y) }
+        return top.to_f64()
+    }
+    if kind == CUBES || kind == CHARACTERS { return this.items.len().to_f64() }
+    if kind == STRESS {
+        if index == 0 { return this.trees.to_f64() }
+        if index == 1 { return this.rocks.to_f64() }
+        if index == 2 { return this.houses.to_f64() }
+        if index == 3 { return this.props.to_f64() }
+        if index == 4 { return this.items.len().to_f64() }
+        return this.state.to_f64()
+    }
+    0.0
+}
+
+fn camera(at: Vector3, look: Vector3) -> Transform {
+    let camera = GameObject.new("Camera").AddComponent<Camera>()
+    camera.transform.position = at
+    camera.transform.LookAt(look)
+    camera.fieldOfView = 60
+    camera.nearClipPlane = 0.1f32
+    camera.farClipPlane = 600
+    camera.clearFlags = CameraClearFlags.SolidColor
+    camera.backgroundColor = hex(0x8fb4d9)
+    camera.transform
+}
+
+fn sun(shadows: i32) -> Light {
+    let light = GameObject.new("Sun").AddComponent<Light>()
+    light.type = LightType.Directional
+    light.transform.rotation = Quaternion.Euler(50, -30, 0)
+    light.shadows = shadows
+    light
+}
+
+fn standard() -> Material {
+    let material = Material.new(Shader.Find("Standard"))
+    material.enableInstancing = true
+    material
+}
+
+fn cubeMesh() -> Mesh {
+    let template = GameObject.CreatePrimitive(PrimitiveType.Cube)
+    let mesh = template.GetComponent<MeshFilter>().sharedMesh
+    Object.DestroyImmediate(template)
+    mesh
+}
+
+fn solid(name: str, mesh: Mesh, material: Material, cast: bool) -> GameObject {
+    let item = GameObject.new(name)
+    item.AddComponent<MeshFilter>().sharedMesh = mesh
+    let renderer = item.AddComponent<MeshRenderer>()
+    renderer.sharedMaterial = material
+    renderer.shadowCastingMode = if cast { Rendering.ShadowCastingMode.On } else { Rendering.ShadowCastingMode.Off }
+    item
+}
+
+fn build(kind: i32, auto: bool) {
+    let driver = GameObject.new("Bench").AddComponent<Bench>()
+    driver.kind = kind
+    driver.auto = auto
+    if kind == EMPTY { let _ = camera(Vector3.new(0, 10, -30), Vector3.zero) }
+    // 10,000 transforms in chains of 1 or 8: each frame all get a new local position, then all world positions are read.
+    if kind == TRANSFORMS1 || kind == TRANSFORMS8 {
+        let _ = camera(Vector3.new(0, 10, -30), Vector3.zero)
+        let depth: u64 = if kind == TRANSFORMS1 { 1 } else { 8 }
+        for i: u64 in 0..10000 {
+            let t = GameObject.new("t").transform
+            if i % depth != 0 { t.SetParent(driver.items[i - 1], false) }
+            driver.items.push(t)
+        }
+    }
+    // 10,000 scripts, each on its own object, each with an Update that adds one to a counter.
+    if kind == UPDATES {
+        let _ = camera(Vector3.new(0, 10, -30), Vector3.zero)
+        for i: u64 in 0..10000 { let _ = GameObject.new("s").AddComponent<Counter>() }
+    }
+    if kind == CUBES { cubes(mut driver) }
+    if kind == BOXES { boxes(mut driver) }
+    if kind == STRESS { stressScene(mut driver) }
+    // 120 animated characters in a grid. One sun without shadows.
+    if kind == CHARACTERS {
+        let _ = camera(Vector3.new(0, 7, -15), Vector3.new(0, 0, -1))
+        let _ = sun(LightShadows.None)
+        loadWalkers()
+    }
+}
+
+// 10,000 cubes with one instanced material, all moving. One sun without shadows.
+fn cubes(mut driver: Bench) {
+    let _ = camera(Vector3.new(0, 60, -110), Vector3.zero)
+    let _ = sun(LightShadows.None)
+    let material = standard()
+    let mesh = cubeMesh()
+    for i: u64 in 0..10000 {
+        let cube = GameObject.new("c")
+        cube.AddComponent<MeshFilter>().sharedMesh = mesh
+        cube.AddComponent<MeshRenderer>().sharedMaterial = material
+        driver.items.push(cube.transform)
+    }
+    moveCubes(driver, 0.0f32)
+}
+
+fn moveCubes(driver: Bench, time: f32) {
+    for i: u64 in 0..driver.items.len() {
+        let x = i % 100
+        let z = i / 100
+        let t = driver.items[i]
+        t.localPosition = Vector3.new(x.to_f32() * 1.5f32 - 74.0f32, Mathf.Sin(time + (x + z).to_f32() * 0.2f32) * 2.0f32, z.to_f32() * 1.5f32 - 74.0f32)
+    }
+}
+
+// 1,000 boxes of 1 m and 1 kg fall on a plane. The driver runs 500 steps of 0.02 s.
+fn boxes(mut driver: Bench) {
+    let _ = camera(Vector3.new(0, 25, -40), Vector3.new(0, 5, 0))
+    let _ = sun(LightShadows.None)
+    Physics.simulationMode = SimulationMode.Script
+    let floor = GameObject.new("floor").AddComponent<BoxCollider>()
+    floor.size = Vector3.new(200, 1, 200)
+    floor.center = Vector3.new(0, -0.5f32, 0)
+    let mesh = cubeMesh()
+    for i: u64 in 0..1000 {
+        let x = i % 10
+        let y = i / 100
+        let z = i / 10 % 10
+        let box = GameObject.new("box")
+        // Each layer is shifted, so the stacks fall over.
+        box.transform.position = Vector3.new((x.to_f32() - 4.5f32) * 1.2f32 + (y % 3).to_f32() * 0.3f32, 1.0f32 + y.to_f32() * 1.4f32, (z.to_f32() - 4.5f32) * 1.2f32 + (y % 2).to_f32() * 0.3f32)
+        box.AddComponent<MeshFilter>().sharedMesh = mesh
+        box.AddComponent<MeshRenderer>().sharedMaterial = standard()
+        let _ = box.AddComponent<BoxCollider>()
+        driver.bodies.push(box.AddComponent<Rigidbody>())
+    }
+}
+
+// The walking mannequin of the stress scene. This engine has no prefab yet: the model is loaded and imported
+// once for each walker, under an object that the case moves. Each one starts at its own time of the clip.
+fn loadWalkers() { three.GLTFLoader.new().load("mannequin.glb", .Some(walkers)) }
+
+fn walkers(model: three.GLTF) {
+    let driver = bench()
+    // A picture of the stress scene starts at a later time of the clip.
+    let clip = three.AnimationClip.findByName(model, "Walk_Loop") ?? return
+    let shift: f64 = if driver.kind == STRESS { -driver.began / clip.duration() } else { 0.0 }
+    // The two materials of the model, as the Unity import makes them: ImportRig keeps the glTF materials, and
+    // the lights of this engine do not reach those (PRD-011).
+    let coat = look(Color.new(0.8f32, 0.8f32, 0.8f32).gamma, 0.35f32)
+    let joints = look(Color.new(0.045f32, 0.047f32, 0.05f32).gamma, 0.45f32)
+    joints.SetFloat("_Metallic", 0.6f32)
+    for i: u64 in 0..120 {
+        let walker = GameObject.new("walker").transform
+        let body = GameObject.ImportRig(model)
+        body.transform.SetParent(walker, false)
+        let parts = body.GetComponentsInChildren<SkinnedMeshRenderer>()
+        parts[0].sharedMaterial = coat
+        parts[1].sharedMaterial = joints
+        body.GetComponent<Animator>().Play("Walk_Loop", 0, ((i.to_f64() * 0.137 + shift) % 1.0).to_f32())
+        if driver.kind == CHARACTERS {
+            walker.position = Vector3.new(((i % 12).to_f32() - 5.5f32) * 1.5f32, 0, ((i / 12).to_f32() - 4.5f32) * 1.5f32)
+        }
+        driver.items.push(walker)
+    }
+    if driver.kind == STRESS { pose(driver, (Time.timeAsDouble - driver.began).to_f32()) }
+}
+
+// The stress scene, ported from Stress.cs.
+const WORLD: f32 = 180.0
+const TOWN: f32 = 45.0
+
+fn Bench.Next(mut this: Bench) -> f32 {
+    this.state = this.state.wrapping_mul(1664525).wrapping_add(1013904223)
+    (this.state.to_f64() / 4294967296.0).to_f32()
+}
+
+fn Bench.Spot(mut this: Bench, avoidTown: bool) -> Vector2 {
+    loop {
+        let x = (this.Next() * 2.0f32 - 1.0f32) * WORLD
+        let z = (this.Next() * 2.0f32 - 1.0f32) * WORLD
+        if !avoidTown || Mathf.Abs(x) > TOWN || Mathf.Abs(z) > TOWN { return Vector2.new(x, z) }
+    }
+}
+
+fn look(color: Color, roughness: f32) -> Material {
+    let material = standard()
+    material.color = color
+    material.SetFloat("_Glossiness", 1.0f32 - roughness)
+    material.SetFloat("_Metallic", 0)
+    material
+}
+
+// The color of a Color32(r, g, b, 255), from 0xrrggbb.
+fn hex(value: u32) -> Color {
+    Color.new(((value >> 16) & 255).to_f32() / 255.0f32, ((value >> 8) & 255).to_f32() / 255.0f32, (value & 255).to_f32() / 255.0f32, 1)
+}
+
+// HSL of a color in linear space, as Color.setHSL of the source scene.
+fn channel(t: f32, p: f32, q: f32) -> f32 {
+    let t = Mathf.Repeat(t, 1)
+    if t < 1.0f32 / 6.0f32 { return q + (p - q) * 6.0f32 * t }
+    if t < 0.5f32 { return p }
+    if t < 2.0f32 / 3.0f32 { q + (p - q) * 6.0f32 * (2.0f32 / 3.0f32 - t) } else { q }
+}
+
+fn hsl(h: f32, s: f32, l: f32) -> Color {
+    let p = if l <= 0.5f32 { l * (1.0f32 + s) } else { l + s - l * s }
+    let q = 2.0f32 * l - p
+    Color.new(channel(h + 1.0f32 / 3.0f32, p, q), channel(h, p, q), channel(h - 1.0f32 / 3.0f32, p, q)).gamma
+}
+
+fn part(parent: Transform, name: str, mesh: Mesh, material: Material, position: Vector3, rotation: Quaternion, scale: Vector3) {
+    let item = solid(name, mesh, material, true).transform
+    item.SetParent(parent, false)
+    item.localPosition = position
+    item.localRotation = rotation
+    item.localScale = scale
+}
+
+fn stressScene(mut driver: Bench) {
+    let ground = solid("ground", stressMesh(0), look(hex(0x5d6b3a), 0.95f32), false)
+    ground.transform.localScale = Vector3.new(WORLD * 2.0f32, 1, WORLD * 2.0f32)
+
+    // Stress.cs draws trees and rocks with Graphics.RenderMeshInstanced and static batches the town. This engine
+    // has no RenderMeshInstanced, and its StaticBatchingUtility.Combine draws unlit (PRD-006), so each renderer
+    // draws on its own.
+    let nature = GameObject.new("nature")
+    let trunkMesh = stressMesh(1)
+    let canopyMesh = stressMesh(2)
+    let bark = look(hex(0x5a4030), 0.9f32)
+    let leaves = look(hex(0x2f5a2a), 0.8f32)
+    for i: i32 in 0..4000 {
+        let p = driver.Spot(true)
+        let height = 5.0f32 + driver.Next() * 7.0f32
+        let spin = Quaternion.Euler(0, -driver.Next() * 360.0f32, 0)
+        part(nature.transform, "trunk", trunkMesh, bark, Vector3.new(-p.x, 0, p.y), spin, Vector3.new(1, height * 0.45f32, 1))
+        part(nature.transform, "canopy", canopyMesh, leaves, Vector3.new(-p.x, height * 0.3f32, p.y), spin, Vector3.new(height * 0.28f32, height * 0.75f32, height * 0.28f32))
+        driver.trees += 1
+    }
+    assert driver.state == 2551314124
+
+    let rockMesh = stressMesh(3)
+    let stone = look(hex(0x7c7a74), 0.85f32)
+    for i: i32 in 0..6000 {
+        let p = driver.Spot(false)
+        let size = 0.3f32 + driver.Next() * 1.6f32
+        let rx = driver.Next() * 3.0f32
+        let ry = driver.Next() * 3.0f32
+        let turn = Quaternion.AngleAxis(rx * Mathf.Rad2Deg, Vector3.right) * Quaternion.AngleAxis(-ry * Mathf.Rad2Deg, Vector3.up)
+        part(nature.transform, "rock", rockMesh, stone, Vector3.new(-p.x, size * 0.2f32, p.y), turn, Vector3.new(size, size * 0.7f32, size))
+        driver.rocks += 1
+    }
+    assert driver.state == 2193691068
+
+    let town = GameObject.new("houses")
+    let houseMesh = stressMesh(4)
+    let roofMesh = stressMesh(5)
+    let wall = look(hex(0xc9b99a), 0.9f32)
+    let roofing = look(hex(0x8a3b2c), 0.7f32)
+    let columns: i32 = 11
+    for i: i32 in 0..120 {
+        let width = 4.0f32 + driver.Next() * 4.0f32
+        let height = 3.0f32 + driver.Next() * 4.0f32
+        let x = ((i % columns).to_f32() / (columns - 1).to_f32() - 0.5f32) * TOWN * 1.8f32 + (driver.Next() - 0.5f32) * 3.0f32
+        let z = ((i / columns).to_f32() / (columns - 1).to_f32() - 0.5f32) * TOWN * 1.8f32 + (driver.Next() - 0.5f32) * 3.0f32
+        let turn = Mathf.Floor(driver.Next() * 4.0f32) * 90.0f32
+        let house = GameObject.new("house").transform
+        house.SetParent(town.transform, false)
+        part(house, "walls", houseMesh, wall, Vector3.zero, Quaternion.identity, Vector3.new(width, height, width * 0.8f32))
+        part(house, "roof", roofMesh, roofing, Vector3.new(0, height, 0), Quaternion.identity, Vector3.new(width * 0.9f32, width * 0.5f32, width * 0.75f32))
+        house.localPosition = Vector3.new(-x, 0, z)
+        house.localRotation = Quaternion.Euler(0, -turn, 0)
+        driver.houses += 1
+    }
+    assert driver.state == 4280405364
+
+    let crate = stressMesh(6)
+    let barrel = stressMesh(7)
+    for i: i32 in 0..600 {
+        let size = 0.5f32 + driver.Next() * 0.6f32
+        let x = (driver.Next() * 2.0f32 - 1.0f32) * TOWN
+        let z = (driver.Next() * 2.0f32 - 1.0f32) * TOWN
+        let ry = driver.Next() * 180.0f32
+        let paint = look(hsl(((i.to_f64() * 0.137) % 1.0).to_f32(), 0.45f32, 0.45f32), 0.6f32 + (i % 5).to_f32() * 0.06f32)
+        part(town.transform, "prop", if i % 2 == 1 { barrel } else { crate }, paint, Vector3.new(-x, size / 2.0f32, z), Quaternion.Euler(0, -ry, 0), Vector3.one * size)
+        driver.props += 1
+    }
+    assert driver.state == 3428539988
+    for i: i32 in 0..120 {
+        let radius = 6.0f32 + driver.Next() * (TOWN - 8.0f32)
+        let speed = 1.2f32 + driver.Next() * 0.4f32
+        let phase = driver.Next() * Mathf.PI * 2.0f32
+        driver.walks.push(Vector3.new(radius, speed, phase))
+    }
+    assert driver.state == 1380539740
+
+    Rendering.GraphicsSettings.lightsUseLinearIntensity = true
+    RenderSettings.skybox = null
+    RenderSettings.reflectionIntensity = 0
+    // A light of the source scene gives albedo / pi of its intensity, a Unity light all of it.
+    RenderSettings.ambientMode = Rendering.AmbientMode.Flat
+    let ambient = Mathf.LinearToGammaSpace(0.6f32 / Mathf.PI)
+    RenderSettings.ambientLight = Color.new(ambient, ambient, ambient)
+    QualitySettings.shadowDistance = 160
+    QualitySettings.shadowCascades = 4
+    let light = sun(LightShadows.Soft)
+    light.color = hex(0xfff2e0)
+    light.intensity = 3.0f32 / Mathf.PI
+    light.transform.rotation = Quaternion.LookRotation(-Vector3.new(-0.555f32, 0.742f32, 0.38f32))
+    // Stress.cs sets a 4096 atlas: 2048 for each of the four cascades. This engine gives each cascade the whole
+    // custom size, so the case keeps the default of 2048.
+
+    driver.camera = camera(Vector3.zero, Vector3.forward)
+    // Harness: the host gives the time of a picture only to the engine below the Unity API.
+    driver.began = -three.time() / 1000.0
+    pose(driver, (-driver.began).to_f32())
+    loadWalkers()
+}
+
+// The walkers on their circles and the orbit camera.
+fn pose(driver: Bench, time: f32) {
+    for i: u64 in 0..driver.items.len() {
+        let walk = driver.walks[i]
+        let a = walk.z + time * walk.y / walk.x
+        driver.items[i].SetPositionAndRotation(Vector3.new(-Mathf.Cos(a) * walk.x, 0, Mathf.Sin(a) * walk.x), Quaternion.Euler(0, a * Mathf.Rad2Deg, 0))
+    }
+    orbit(driver.camera, time)
+}
+
+fn orbit(camera: Transform, time: f32) {
+    let a = time / 40.0f32 * Mathf.PI * 2.0f32
+    camera.position = Vector3.new(-Mathf.Cos(a) * 70.0f32, 24.0f32 + Mathf.Sin(a * 2.0f32) * 4.0f32, Mathf.Sin(a) * 70.0f32)
+    camera.LookAt(Vector3.new(0, 2, 0))
+}
+
+// The harness of the drivers that can call an export: harness.entry exports these.
+fn bench() -> Bench { GameObject.Find("Bench").GetComponent<Bench>() }
+pub fn benchBuild(kind: u32) { build(kind.to_i32(), false) }
+pub fn benchStep() { bench().Step() }
+pub fn benchValue(index: u32) -> f64 { bench().Value(index) }
+// For a driver that serves no files: the bytes of mannequin.glb.
+pub fn benchModel(file: [u8]) {
+    let model = three.GLTFLoader.new().parseAsync(file, "") ?? return
+    walkers(model)
+}

@@ -1,6 +1,7 @@
 # Speed gate
 
-Unity numbers that the other PRDs compare with. `tools/speed-gate unity --all` measures them, `tools/speed-gate --table` writes this file.
+Unity numbers that the other PRDs compare with, and the three engines side by side. `tools/speed-gate <engine> --all`
+measures them, `tools/speed-gate --table` writes this file.
 
 ## Machine and settings
 
@@ -10,13 +11,38 @@ Unity numbers that the other PRDs compare with. `tools/speed-gate unity --all` m
 - **The desktop release player is Mono**: this Editor has no Linux IL2CPP module for it. The headless server player has IL2CPP,
   so its column is the number for a gate that says IL2CPP. It draws nothing, so it has no render or GPU time.
 - `-batchmode -nographics` for the headless player. Warm-up 3 s, then 5 s (the boxes: 500 fixed steps).
+- Godot 4.7.1-stable (official): release export, Vulkan Forward+, Jolt Physics, 4x MSAA, `rivals/godot/`. MultiMesh for equal objects,
+  `GPUParticles3D`, `NavigationAgent3D`. Headless for the CPU cases; boxes and agents run one physics step a frame.
+- This engine: `bench/cases/` through the Unity API, release build. CPU cases: the app without a window
+  (`drive.py`). Drawn cases: the native host. Browser: Chromium with no vsync and no frame limit (`web.mjs`).
 - **Each player runs on the threads 0-5,12-17 (`taskset`), one L3 cache group.** Compare on the same set.
 - Cases: `rivals/unity/Assets/Runtime/Cases.cs`. Characters are an FBX with a generic avatar and no Transform for each bone.
 - Stress scene: `Stress.cs`. Trees and rocks are `Graphics.RenderMeshInstanced` in 45 m cells (the fastest of four ways measured), the town is static batched.
-  Its picture beside the ThreeBlood one: [stress-compare.png](stress-compare.png), from `tools/speed-gate unity stress --picture`.
+  Pictures beside the ThreeBlood one: `tools/speed-gate <engine> stress --picture`.
 - A run counts when the load was under 8 before it and, for the player that draws, the GPU under 15% used. Three runs must be at most 5% apart.
 
-## Gate numbers
+## Three engines
+
+p50 / p95 in ms of the number of the gate (`stress`: frame time). The CPU cases run in the headless players, the
+drawn cases and the stress scene in the window players. Godot scripts are GDScript: the installed Godot has no C#.
+**† is not a valid time:** fewer than 3 quiet runs, or runs more than 5% apart. Do not compare it.
+Not in this comparison: Unity DOTS and Burst jobs, C++ modules for Godot. The factor is the faster rival over this
+engine (`stress`: frames per second), and it counts only when all runs are valid and the drawing is the same.
+`tools/speed-gate --round <case|cpu|drawn|stress|web>` measures it.
+
+| Case | Compare | Unity | Godot | This engine, Linux | This engine, browser | Factor | In the browser |
+|---|---|---:|---:|---:|---:|---|---|
+| `transforms1` | script | 0.170 / 0.182 † | 1.663 / 2.089 † | – | – | – | – |
+| `transforms8` | script | 0.324 / 0.336 † | 1.861 / 2.179 † | – | – | – | – |
+| `updates` | main | 0.380 / 0.415 † | 0.679 / 0.802 † | – | – | – | – |
+| `boxes` | script | 0.933 / 1.220 † | 2.069 / 4.288 † | – | – | – | – |
+| `cubes` | main | 2.489 / 2.693 † | 0.711 / 1.076 † | – | – | – | – |
+| `characters` | main | 0.554 / 1.442 † | 2.185 / 3.344 † | – | – | – | – |
+| `particles` | main | 4.814 / 5.940 † | 0.097 / 0.305 † | – | – | waits for the particle system (PRD-014) | waits for the particle system (PRD-014) |
+| `agents` | main | 0.663 / 0.720 † | 0.385 / 0.595 † | – | – | waits for navigation (PRD-017) | waits for navigation (PRD-017) |
+| `stress` | frame | 2.050 / 2.313 † | 3.143 / 5.150 † | – | – | – | – |
+
+## Unity gate numbers
 
 p50 / p95 in ms. `script` is the time of the work that the case names, `main` the main thread of the frame.
 A valid case has 3 quiet runs at most 5% apart and shows their median. A case marked **not valid** shows its
@@ -36,7 +62,7 @@ fastest quiet run, because other load only makes a run slower: read it as provis
 | `agents` | 300 agents on a navigation mesh with 100 obstacles | main | 0.907 / 1.065 | 0.663 / 0.720 | player: **not valid**, 2 quiet runs of 3, server: **not valid**, 8.0% apart |
 | `stress` | The stress scene, orbit camera | frame | 2.050 / 2.313 | – | player: **not valid**, 1 quiet runs of 3 |
 
-## Frame detail of the release player
+## Frame detail of the Unity release player
 
 | Case | FPS | Frame | Script | Main thread | Render thread | GPU | Load |
 |---|---|---|---|---|---|---|---|

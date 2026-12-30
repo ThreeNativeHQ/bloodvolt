@@ -1,0 +1,36 @@
+{
+ "backend": "GDScript",
+ "built": {
+  "bodies": 1000,
+  "top": 9.41
+ },
+ "case": "boxes",
+ "fps": 584.211793132941,
+ "frame": {
+  "p50": 2.075,
+  "p95": 4.299
+ },
+ "frames": 500,
+ "godot": "4.7.1-stable (official)",
+ "gpu": null,
+ "graphics": "headless",
+ "main": {
+  "p50": 2.075,
+  "p95": 4.299
+ },
+ "render": null,
+ "screen": "64x64",
+ "script": {
+  "p50": 2.069,
+  "p95": 4.288
+ },
+ "cpus": "0-5,12-17",
+ "player": "server",
+ "run": 1,
+ "date": "2026-12-29 16:15",
+ "load": [
+  5.49,
+  5.93
+ ],
+ "busy": true
+}
