@@ -214,7 +214,7 @@ fn carve(c:UnityEngine.Component,surface:u64,ptr:u64,dt:f32) {
         if r.handle!=0 { let _=std.nav.obstacle(surface,r.handle,0,0); r.handle=0 }
     } else if r.dirty || r.handle==0 {
         let size=UnityEngine.Vector3.Scale(r.size,scale)
-        let box=r.shape==.Box
+        let box=r.shape==NavMeshObstacleShape.Box
         if !box { p.y-=size.y*0.5f32 }
         std.web.store<UnityEngine.Vector3>(ptr,p)
         std.web.store<UnityEngine.Vector3>(ptr+12,UnityEngine.Vector3.op_Multiply(size,0.5f32))

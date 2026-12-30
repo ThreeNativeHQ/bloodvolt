@@ -3,6 +3,7 @@ import {detailCases} from './navigation/details.mjs'
 import {optionCases} from './navigation/options.mjs'
 import {buildCases} from './navigation/builds.mjs'
 import {enemyCases} from './navigation/enemies.mjs'
+import {memberCases} from './navigation/members.mjs'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
@@ -107,6 +108,10 @@ lib.start(20)
 for i in range(120):
     lib.tick(game,out,c.c_uint64(1024))
 assert all(out[j*3]>-10 for j in range(20))
+lib.members(7,out,c.c_uint64(1024))
+assert out[0]==1 and out[1]>0, ('maxJobWorkers 1',out[0],out[1])
+lib.members(8,out,c.c_uint64(1024))
+assert 1<=out[0]<=4 and out[1]>0, ('maxJobWorkers 4',out[0],out[1])
 print(json.dumps(levels))
 `],{cwd:dir})
     assert.deepEqual(JSON.parse(native),levels)
@@ -141,6 +146,7 @@ sys.stdout.buffer.write(bytes(out)[:3600])
     console.log('300 agents at the same places after 120 frames, bit for bit')
   }
   buildCases(module)
+  memberCases(module)
   enemyCases(module)
   trafficCases(module)
   optionCases(module)

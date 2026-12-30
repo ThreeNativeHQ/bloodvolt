@@ -74,12 +74,12 @@ graph LR
 | 3 | [007 Lights and shadows](docs/PRDs/done/PRD-007-lights.md) | 006 | Astra medium | `src/lights/` |
 | 3 | [009 Textures and sprites](docs/PRDs/done/PRD-009-textures.md) | 006 | Sonnet high | `src/textures/` |
 | 3 | [011 Animation](docs/PRDs/PRD-011-animation.md) | 004, 008 | Astra medium | `src/animation/` |
-| 3 | [012 Input and screen](docs/PRDs/PRD-012-input.md) | 004 | Sonnet high | `src/input/` |
-| 3 | [013 Audio](docs/PRDs/PRD-013-audio.md) | 004 | Sonnet high | `src/audio/` |
+| 3 | [012 Input and screen](docs/PRDs/done/PRD-012-input.md) | 004 | Sonnet high | `src/input/` |
+| 3 | [013 Audio](docs/PRDs/done/PRD-013-audio.md) | 004 | Sonnet high | `src/audio/` |
 | 3 | [015 Assets and data](docs/PRDs/done/PRD-015-assets.md) | 004 | Sonnet high | `src/assets/` |
 | 4 | [014 Particles](docs/PRDs/PRD-014-particles.md) | 006 | Astra medium | `src/particles/` |
 | After v1 | [016 Canvas and text](docs/PRDs/PRD-016-canvas.md) | 009 | Sonnet high | `src/canvas/` |
-| 4 | [017 Navigation](docs/PRDs/PRD-017-navigation.md) | 010, 023 | Astra medium | `src/ai/` |
+| 4 | [017 Navigation](docs/PRDs/done/PRD-017-navigation.md) | 010, 023 | Astra medium | `src/ai/` |
 | 5 | [019 Sample game and release](docs/PRDs/PRD-019-release.md) | all | Sonnet high | `examples/game/` |
 
 ## Libraries
@@ -89,7 +89,7 @@ Finished open-source libraries, linked and not rewritten. Each one is pinned to 
 | Library | License | For | Plan | State |
 |---|---|---|---|---|
 | [Box3D](https://github.com/erincatto/box3d) | MIT | Physics | [PRD-023](docs/PRDs/PRD-023-box3d.md) | Linked |
-| [Recast and Detour](https://github.com/recastnavigation/recastnavigation) | zlib | Navigation mesh and agents | [PRD-017](docs/PRDs/PRD-017-navigation.md) | Planned |
+| [Recast and Detour](https://github.com/recastnavigation/recastnavigation) | zlib | Navigation mesh and agents | [PRD-017](docs/PRDs/done/PRD-017-navigation.md) | Planned |
 | [stb_truetype, stb_rect_pack](https://github.com/nothings/stb) | MIT or public domain | Glyphs and their atlas | [PRD-016](docs/PRDs/PRD-016-canvas.md) | After v1 |
 | [Wuffs](https://github.com/google/wuffs), or stb_image | Apache-2.0 or MIT (Wuffs) | Read JPG in `LoadImage` | [PRD-009](docs/PRDs/done/PRD-009-textures.md) | Done |
 | stb_image_write | MIT or public domain | `EncodeToJPG` | PRD-009 | Done |

@@ -1,12 +1,12 @@
 # PRD-012 — Input, screen, cursor and application
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Priority:** P1 — A game needs keys and a screen.
 **Complexity:** 4 (MEDIUM)
 **Owner:** João
 **Depends on:** PRD-004
-**Lane:** Sonnet 5.6 high. Follow the [lane rules](../../ROADMAP.md#lane-rules).
-**Work list:** [every member, with its Unity parameters](../api/PRD-012.md)
+**Lane:** Sonnet 5.6 high. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
+**Work list:** [every member, with its Unity parameters](../../api/PRD-012.md)
 
 ## Context
 
@@ -23,7 +23,7 @@ ThreeBlood delivers key, pointer and wheel records with each frame. From 1.1.0 i
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 012` — Evidence: open, 1 member waits, see "Open members" below. 35 members are skipped, each with a reason.
+- [x] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 012` — Evidence: 2026-12-30: the command prints "PRD-012 is complete" and exits 0. All 348 members are checked or have a written reason; 35 skipped members each have a reason. `SystemInfo.graphicsMemorySize` is checked by `test/input.mjs` (8438 MB on the Linux player, 128 MB in the browser).
 - [x] AC-2 [local] A recorded key and mouse script gives the Unity values of `GetKey`, `GetKeyDown`, `GetAxis` and `GetAxisRaw` for 300 frames. — proof: `node test/input.mjs` — Evidence: 330 key and mouse frames and 20 touch frames equal Unity.
 - [x] AC-3 [local] Browser and Linux give the same input log for the same events. — proof: `node test/input.mjs` — Evidence: the browser and the Linux host wrote the same for each of 106 events.
 
@@ -51,6 +51,7 @@ ThreeBlood delivers key, pointer and wheel records with each frame. From 1.1.0 i
 - **AC-3 compares what each event wrote**, not frame by frame. A loaded PC can take the parts of one event, such as the two notches of a wheel click, in one frame or in two.
 - **The test app stops its frame rows at the end of their buffer.** The Linux runs have thousands of frames. Rows past the end damaged the heap, and the host then stopped with a segmentation fault: in `Player.frame`, in a callback, or in the graphics driver.
 - **A built web page keeps the keys of the game** (`tools/web/keys.js`), as `WebGLInput.captureAllKeyboardInput` of Unity: Tab, Space, the arrows, Backspace, quick find and F1 do not leave or scroll the page. Keys with Ctrl or Meta, F5, F11, F12 and the keys of a field of the page stay with the browser. Without it, Tab moved the focus to the browser, and ThreeBlood 1.1.0 then releases all keys.
+- **Graphics memory** comes from ThreeBlood 1.2.2 record 30: the sum of the device-local Vulkan heaps on Linux (8438 MB on the RTX 2080), and 128 MB in a browser, as Unity documents for WebGPU.
 - **The gamepad in the oracle** is a virtual `/dev/uinput` pad with made up USB ids (`test/input/player/pad.py`).
 
 ### ThreeBlood 1.1.2 (ua006d)
@@ -65,7 +66,7 @@ Lane 006b added `Display.colorBuffer`, `Display.depthBuffer` and `Screen.SetMSAA
 
 ### Open members
 
-- **`SystemInfo.graphicsMemorySize` waits.** WebGPU and `wgpu` do not tell the size. Linux publishes it in sysfs only for `amdgpu` (`mem_info_vram_total`), and no sysfs file gives it for the NVIDIA card of this PC. Unity answers 8438 MB here, for a card of 8192 MiB.
+- **`SystemInfo.graphicsMemorySize` is answered.** ThreeBlood 1.2.2 record 30 carries the graphics memory. The Linux host sums the device-local Vulkan heaps (8438 MB on the NVIDIA RTX 2080); a browser hides the heaps and returns 128 MB, as Unity documents for WebGPU. `test/input.mjs` checks both.
 
 ## Execution Phases
 
@@ -78,7 +79,7 @@ Lane 006b added `Display.colorBuffer`, `Display.depthBuffer` and `Screen.SetMSAA
 
 #### Phase 2: Screen and application
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** The rest of the work list.
 
-- [ ] The work list is complete — covers AC-1.
+- [x] The work list is complete — covers AC-1. 348 of 348 members checked or skipped.

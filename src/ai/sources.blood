@@ -48,7 +48,7 @@ fn navCollect(root:UnityEngine.Transform,bounds:UnityEngine.Bounds,mask:i32,geom
             let local=UnityEngine.Bounds {}
             if kind==33 {
                 let box=UnityEngine.BoxCollider { id:c.id }
-                source.shape=.Box
+                source.shape=UnityEngine.AI.NavMeshBuildSourceShape.Box
                 source.size=box.size()
                 source.transform=UnityEngine.Matrix4x4.op_Multiply(source.transform,UnityEngine.Matrix4x4.Translate(box.center()))
                 local=UnityEngine.Bounds.new(UnityEngine.Vector3 {},source.size)
@@ -57,12 +57,12 @@ fn navCollect(root:UnityEngine.Transform,bounds:UnityEngine.Bounds,mask:i32,geom
                 if kind==90 {
                     let sphere=UnityEngine.SphereCollider { id:c.id }
                     center=sphere.center()
-                    source.shape=.Sphere
+                    source.shape=UnityEngine.AI.NavMeshBuildSourceShape.Sphere
                     source.size=UnityEngine.Vector3.op_Multiply(UnityEngine.Vector3.one(),sphere.radius()*2.0f32)
                 } else {
                     let capsule=UnityEngine.CapsuleCollider { id:c.id }
                     center=capsule.center()
-                    source.shape=.Capsule
+                    source.shape=UnityEngine.AI.NavMeshBuildSourceShape.Capsule
                     let diameter=capsule.radius()*2.0f32
                     source.size=UnityEngine.Vector3.new(diameter,capsule.height(),diameter)
                 }

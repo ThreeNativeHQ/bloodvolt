@@ -4,5 +4,5 @@ Package {
     entry: "navigation.root"
     deps: [Dep { name: "UnityEngine", caps: [] }]
     caps: []
-    ffi: Ffi { symbols: ["game","level","valid","tick","start","path","queries","navLink","floorCase","probe","settings","enemy","builds","jobState","traffic","details","options","meshCase","cost"] }
+    ffi: Ffi { symbols: ["game","level","valid","tick","start","path","queries","navLink","floorCase","probe","settings","enemy","builds","jobState","traffic","details","options","meshCase","cost","members"] }
 }

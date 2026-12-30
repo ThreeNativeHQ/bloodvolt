@@ -4,10 +4,28 @@ pub fn navMeshSource(id:u64) -> Mesh { Mesh { id } }
 namespace UnityEngine.AI
 
 @derive(Copy,Eq) pub enum NavMeshPathStatus { PathComplete, PathPartial, PathInvalid }
-@derive(Copy,Eq) pub enum NavMeshBuildSourceShape { Mesh, Terrain, Box, Sphere, Capsule, ModifierBox }
+// Integer constants, as AudioSpeakerMode: the flag values of Unity are not sequential.
+pub struct NavMeshBuildSourceShape {}
+pub const NavMeshBuildSourceShape.Mesh:i32 = 0
+pub const NavMeshBuildSourceShape.Terrain:i32 = 1
+pub const NavMeshBuildSourceShape.Box:i32 = 2
+pub const NavMeshBuildSourceShape.Sphere:i32 = 3
+pub const NavMeshBuildSourceShape.Capsule:i32 = 4
+pub const NavMeshBuildSourceShape.ModifierBox:i32 = 5
+pub struct NavMeshBuildDebugFlags {}
+pub const NavMeshBuildDebugFlags.None:i32 = 0
+pub const NavMeshBuildDebugFlags.InputGeometry:i32 = 1
+pub const NavMeshBuildDebugFlags.Voxels:i32 = 2
+pub const NavMeshBuildDebugFlags.Regions:i32 = 4
+pub const NavMeshBuildDebugFlags.RawContours:i32 = 8
+pub const NavMeshBuildDebugFlags.SimplifiedContours:i32 = 16
+pub const NavMeshBuildDebugFlags.PolygonMeshes:i32 = 32
+pub const NavMeshBuildDebugFlags.PolygonMeshesDetail:i32 = 64
+pub const NavMeshBuildDebugFlags.All:i32 = 127
+@derive(Copy) pub struct NavMeshBuildDebugSettings { flags:i32=0 }
 @derive(Copy) pub struct NavMeshBuildSource {
     generateLinks:bool=false
-    shape:NavMeshBuildSourceShape = .Mesh
+    shape:i32 = NavMeshBuildSourceShape.Mesh
     size:UnityEngine.Vector3 = UnityEngine.Vector3 {}
     transform:UnityEngine.Matrix4x4 = UnityEngine.Matrix4x4 {}
     area:i32=0
@@ -30,6 +48,7 @@ namespace UnityEngine.AI
     voxelSize:f32=0.16666667f32
     overrideTileSize:bool=false
     tileSize:i32=256
+    debug:NavMeshBuildDebugSettings=NavMeshBuildDebugSettings {}
 }
 @derive(Copy) pub struct NavMeshData { id:u64=0 }
 @derive(Copy) pub struct NavMeshDataInstance { id:u64=0 }
@@ -81,7 +100,7 @@ fn navSurface(s:NavState,kind:i32) -> u64 {
     0
 }
 fn activeSurface(kind:i32=0) -> u64 { navState().edit { s => navSurface(s,kind) } }
-fn navScratch() -> u64 { navState().edit { s => s.scratch } }
+pub fn navScratch() -> u64 { navState().edit { s => s.scratch } }
 pub const NavMesh.AllAreas:i32 = -1
 pub fn NavMesh.GetSettingsByIndex(index:i32) -> NavMeshBuildSettings {
     navState().edit { s =>
@@ -140,10 +159,10 @@ fn navBake(mut g:NavGeometry,buildSettings:NavMeshBuildSettings,sources:Vec<NavM
     for source in sources {
         let base=vertices.len().to_i32()
         if source.area<0 || source.area>31 { return false }
-        if source.shape==.ModifierBox || source.generateLinks { volumes.push(source) }
-        if source.shape==.Sphere || source.shape==.Capsule {
-            let radius=if source.shape==.Sphere { UnityEngine.Mathf.Max(source.size.x,UnityEngine.Mathf.Max(source.size.y,source.size.z))*0.5f32 } else { source.size.x*0.5f32 }
-            let half=if source.shape==.Sphere {0.0f32} else {UnityEngine.Mathf.Max(0.0f32,source.size.y*0.5f32-radius)}
+        if source.shape==NavMeshBuildSourceShape.ModifierBox || source.generateLinks { volumes.push(source) }
+        if source.shape==NavMeshBuildSourceShape.Sphere || source.shape==NavMeshBuildSourceShape.Capsule {
+            let radius=if source.shape==NavMeshBuildSourceShape.Sphere { UnityEngine.Mathf.Max(source.size.x,UnityEngine.Mathf.Max(source.size.y,source.size.z))*0.5f32 } else { source.size.x*0.5f32 }
+            let half=if source.shape==NavMeshBuildSourceShape.Sphere {0.0f32} else {UnityEngine.Mathf.Max(0.0f32,source.size.y*0.5f32-radius)}
             for ring:i32 in 0..10 {
                 let angle=(if ring<5 {ring-4} else {ring-5}).to_f32()*0.39269908f32
                 let y=UnityEngine.Mathf.Sin(angle)*radius+if ring<5 {-half} else {half}
@@ -158,17 +177,42 @@ fn navBake(mut g:NavGeometry,buildSettings:NavMeshBuildSettings,sources:Vec<NavM
                     for j in [a,a+16,b,b,a+16,b+16] { indices.push(j) }
                 }
             }
-        } else if source.shape==.Box {
+        } else if source.shape==NavMeshBuildSourceShape.Box {
             let v=UnityEngine.Vector3.op_Multiply(source.size,0.5f32)
             for i:i32 in 0..8 {
                 let p=UnityEngine.Vector3.new(if (i&1)==0 {-v.x} else {v.x},if (i&2)==0 {-v.y} else {v.y},if (i&4)==0 {-v.z} else {v.z})
                 vertices.push(source.transform.MultiplyPoint3x4(p))
             }
             for j in [2i32,6,7,2,7,3,0,1,5,0,5,4,0,4,6,0,6,2,1,3,7,1,7,5,0,2,3,0,3,1,4,5,7,4,7,6] { indices.push(base+j) }
-        } else if source.shape==.Mesh && source.sourceObject.id!=0 {
+        } else if source.shape==NavMeshBuildSourceShape.Mesh && source.sourceObject.id!=0 {
             let mesh=UnityEngine.navMeshSource(source.sourceObject.id)
             for p in mesh.vertices() { vertices.push(source.transform.MultiplyPoint3x4(p)) }
             for j in mesh.triangles() { indices.push(base+j) }
+        } else if source.shape==NavMeshBuildSourceShape.Terrain && source.sourceObject.id!=0 {
+            let terrain=UnityEngine.TerrainData { id:source.sourceObject.id }
+            let res=terrain.heightmapResolution()
+            if res>=2 {
+                let size=terrain.size()
+                let heights=terrain.GetHeights(0,0,res,res)
+                let side=res.to_u64()
+                let span=res.to_f32()-1.0f32
+                for z:u64 in 0..side {
+                    for x:u64 in 0..side {
+                        let h=if z*side+x<heights.len() { heights[z*side+x] } else { 0.0f32 }
+                        let p=UnityEngine.Vector3.new(x.to_f32()*size.x/span,h*size.y,z.to_f32()*size.z/span)
+                        vertices.push(source.transform.MultiplyPoint3x4(p))
+                    }
+                }
+                for z:u64 in 0..side-1 {
+                    for x:u64 in 0..side-1 {
+                        let a=base+(z*side+x).to_i32()
+                        let b=base+(z*side+x+1).to_i32()
+                        let c=base+((z+1)*side+x).to_i32()
+                        let d=base+((z+1)*side+x+1).to_i32()
+                        for j in [a,c,d,a,d,b] { indices.push(j) }
+                    }
+                }
+            }
         }
         while areas.len()<indices.len()/3 { areas.push(source.area) }
     }
@@ -201,7 +245,7 @@ fn navBake(mut g:NavGeometry,buildSettings:NavMeshBuildSettings,sources:Vec<NavM
     // DetourTileCache stores the layer dimensions in bytes.
     let tile=if b.overrideTileSize && b.tileSize<255 { b.tileSize } else { 255 }
     if cs<=0.0f32 || b.agentHeight<=0.0f32 { return false }
-    let params:Vec<f32> = [cs,b.agentHeight,b.agentRadius,UnityEngine.Mathf.Min(b.agentClimb,b.agentHeight),b.agentSlope,tile.to_f32(),b.minRegionArea,b.maxJumpAcrossDistance,b.ledgeDropHeight,if b.buildHeightMesh {1.0f32} else {0.0f32}]
+    let params:Vec<f32> = [cs,b.agentHeight,b.agentRadius,UnityEngine.Mathf.Min(b.agentClimb,b.agentHeight),b.agentSlope,tile.to_f32(),b.minRegionArea,b.maxJumpAcrossDistance,b.ledgeDropHeight,if b.buildHeightMesh {1.0f32} else {0.0f32},b.maxJobWorkers.to_f32()]
     g=NavGeometry { bakedPose:UnityEngine.Matrix4x4.TRS(g.position,g.rotation,UnityEngine.Vector3.one()),volumes:move volumes,vertices:move vertices,indices:move indices,areas:move areas,params:move params,position:g.position,rotation:g.rotation,bounds,agentTypeID:b.agentTypeID }
     true
 }
@@ -234,7 +278,7 @@ fn navBuild(g:NavGeometry) -> u64 {
     let volumes:Vec<f32> = []
     for v in g.volumes {
         let half=UnityEngine.Vector3.op_Multiply(v.size,0.5f32)
-        volumes.push(if v.shape==.ModifierBox {v.area.to_f32()} else {-1.0f32})
+        volumes.push(if v.shape==NavMeshBuildSourceShape.ModifierBox {v.area.to_f32()} else {-1.0f32})
         for i in [0i32,1,3,2] {
             let p=v.transform.MultiplyPoint3x4(UnityEngine.Vector3.new(if (i&1)==0 {-half.x} else {half.x},0.0f32,if (i&2)==0 {-half.z} else {half.z}))
             volumes.push(p.x)

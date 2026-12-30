@@ -1,0 +1,7 @@
+Package {
+    name: "audiorate"
+    src: "."
+    entry: "audiorate.root"
+    deps: [Dep { name: "threeblood", caps: [] }, Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+}

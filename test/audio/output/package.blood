@@ -1,0 +1,8 @@
+Package {
+    name: "audiooutput"
+    src: "."
+    entry: "audiooutput.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["states","oddRates","modes","refuses","monoRules"] }
+}

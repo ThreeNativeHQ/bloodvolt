@@ -1,0 +1,51 @@
+// The smallest TerrainData that a terrain build source needs (PRD-017).
+namespace UnityEngine
+
+@derive(Copy) pub struct TerrainData { id:u64=0 }
+struct TerrainRow {
+    resolution:i32=33
+    size:Vector3=Vector3 { x:32.0,y:1.0,z:32.0 }
+    heights:Vec<f32>=[]
+}
+fn terrainRow(t:TerrainData) -> std.web.Ref<TerrainRow> { std.web.Ref.from_id<TerrainRow>(t.id) }
+pub fn TerrainData.new() -> TerrainData {
+    TerrainData { id:std.web.Ref.new(TerrainRow { heights:Vec.filled(33u64*33u64,0.0f32) }).id() }
+}
+pub fn TerrainData.heightmapResolution(t:TerrainData) -> i32 { terrainRow(t).edit { r => r.resolution } }
+pub fn TerrainData.setHeightmapResolution(t:TerrainData,value:i32) {
+    if value<2 { return }
+    terrainRow(t).edit { r =>
+        r.resolution=value
+        r.heights=Vec.filled(value.to_u64()*value.to_u64(),0.0f32)
+    }
+}
+pub fn TerrainData.size(t:TerrainData) -> Vector3 { terrainRow(t).edit { r => r.size } }
+pub fn TerrainData.setSize(t:TerrainData,value:Vector3) { terrainRow(t).edit { r => r.size=value } }
+// The flat array is rows of heightmapResolution values, [z][x] as in Unity. The measured case is a full grid.
+pub fn TerrainData.SetHeights(t:TerrainData,xBase:i32,yBase:i32,heights:[f32]) {
+    terrainRow(t).edit { r =>
+        let res=r.resolution
+        for z:i32 in 0..res {
+            for x:i32 in 0..res {
+                let index=(z*res+x).to_u64()
+                if index>=heights.len() { continue }
+                let at=yBase+z
+                let ax=xBase+x
+                if at>=0 && ax>=0 && at<res && ax<res { r.heights[(at*res+ax).to_u64()]=heights[index] }
+            }
+        }
+    }
+}
+pub fn TerrainData.GetHeights(t:TerrainData,xBase:i32,yBase:i32,width:i32,height:i32) -> Vec<f32> {
+    let out:Vec<f32> = []
+    terrainRow(t).edit { r =>
+        for y:i32 in 0..height {
+            for x:i32 in 0..width {
+                let ax=xBase+x
+                let ay=yBase+y
+                out.push(if ax>=0 && ay>=0 && ax<r.resolution && ay<r.resolution { r.heights[(ay*r.resolution+ax).to_u64()] } else { 0.0f32 })
+            }
+        }
+    }
+    out
+}

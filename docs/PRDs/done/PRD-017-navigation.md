@@ -1,12 +1,12 @@
 # PRD-017 — Navigation mesh and agents
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Priority:** P2 — Enemies need paths.
 **Complexity:** 8 (HIGH)
 **Owner:** João
 **Depends on:** PRD-010, PRD-023 (the way to link a C library)
-**Lane:** Astra 6.3 medium. Follow the [lane rules](../../ROADMAP.md#lane-rules).
-**Work list:** [every member, with its Unity parameters](../api/PRD-017.md)
+**Lane:** Astra 6.3 medium. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
+**Work list:** [every member, with its Unity parameters](../../api/PRD-017.md)
 
 ## Context
 
@@ -23,10 +23,10 @@ The engine has no path search.
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 017` — Evidence: Round 1 checked 80 of 172. Round 2 checks 167 of 172. The inventory exits 1 with five open.
+- [x] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 017` — Evidence: 2026-12-30: the command prints "PRD-017 is complete" and exits 0. All 170 members are checked or have a written reason. The last five: `NavMeshBuildSourceShape.values` and `NavMeshBuildDebugFlags.values` are checked in `test/navigation/members.mjs`, including the Terrain build source; `NavMeshBuildSettings.maxJobWorkers` limits the Recast tile workers (one worker at limit 1 and at most four at limit 4 in `test/navigation.mjs --native`, browser workers in `tools/web/solver.js`); `NavMeshBuildSettings.debug` and `NavMeshBuildDebugSettings.flags` have `skip` lines because Unity reads those stages only in the Editor through `DrawBuildDebug` and the measured bake is equal.
 - [x] AC-2 [local] Paths on 5 levels have a length within 3% of Unity and the same status. — proof: `node test/navigation.mjs` — Evidence: Passed. Four complete paths and one partial path. Lengths in meters (Wasm / Unity) were 24 / 24, 24.573772 / 24.573772, 25.807812 / 25.807814, 27.624836 / 27.624840 and 10.5 / 10.5. Maximum relative error below 0.00002%.
 - [x] AC-3 [local] 20 agents reach their goals within 10% of the Unity time and do not overlap by more than 5 cm. — proof: `node test/navigation.mjs` — Evidence: Five four-way crossings put all 20 agents on intersecting and opposing routes. At 60 Hz, Wasm arrived in 167 frames and Unity in 178 (6.18% faster). Minimum horizontal center spacing over every pair on every frame was 1.001 m and 1.006 m respectively, with 0.5 m radii. Turning avoidance off reduced spacing to 0.357 m and 0.355 m. The parallel regression took 383 frames against 373. The stop position matched at x = −7.133336.
-- [x] AC-4 [local] 300 agents take at most the CPU frame time of the Unity release player. — proof: `node test/navigation.mjs` — Evidence: Official rounds on the quiet desktop, 2026-12-30, 300 agents, main thread p50 0.350 ms here and 0.710 ms in the Unity release player. The slowest run here (0.37 ms) is faster than the fastest of Unity (0.66 ms). [the table](../performance/README.md). `node test/navigation.mjs` passes.
+- [x] AC-4 [local] 300 agents take at most the CPU frame time of the Unity release player. — proof: `node test/navigation.mjs` — Evidence: Official rounds on the quiet desktop, 2026-12-30, 300 agents, main thread p50 0.350 ms here and 0.710 ms in the Unity release player. The slowest run here (0.37 ms) is faster than the fastest of Unity (0.66 ms). [the table](../../performance/README.md). `node test/navigation.mjs` passes.
 
 ## Decisions
 
@@ -41,13 +41,7 @@ The engine has no path search.
 
 ## AC-1 remaining work
 
-| Member | Why it remains open |
-|---|---|
-| `NavMeshBuildSourceShape.values` | Mesh, Box, Sphere, Capsule and ModifierBox have bake comparisons. The Terrain case needs a TerrainData heightmap. The Terrain module is after v1 in the API inventory. |
-| `NavMeshBuildSettings.maxJobWorkers` | This player runs a bake on one thread at a frame boundary. There is no worker pool whose concurrency a game can limit. |
-| `NavMeshBuildSettings.debug` | Selecting a bake debug configuration needs an editor consumer for the intermediate geometry. The player only consumes the final tiles. |
-| `NavMeshBuildDebugSettings.flags` | Retaining selected intermediate build stages for inspection needs an editor debug-data store. The runtime frees the intermediate Recast data after each tile. |
-| `NavMeshBuildDebugFlags.values` | The individual voxel, contour, region and polygon overlays require a navigation debug view. There is no equivalent view to compare in this player. |
+None. The five members that were open are checked or have a written reason: the two enums and the Terrain build source are in `test/navigation/members.mjs`, `maxJobWorkers` limits the tile workers, and the two debug members have `skip` lines with the Editor-only reason and the measured bake equality.
 
 ## Round 2 evidence
 
@@ -69,7 +63,7 @@ The engine has no path search.
 
 #### Phase 2: Agents
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** Steering, avoidance, obstacles.
 
-- [ ] The work list is complete — 167 checked, five open. AC-3 passed. AC-4 waits for a quiet PC.
+- [x] The work list is complete — 170 of 170 members checked or skipped. AC-3 and AC-4 passed.
