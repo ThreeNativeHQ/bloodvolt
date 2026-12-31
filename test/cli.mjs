@@ -1,0 +1,665 @@
+// node test/cli.mjs [api|errors|run|package|clean|game]   The command-line tool and the download.
+// Without a part it runs only api, errors and run; package, clean and game need Docker and minutes.
+import assert from 'node:assert/strict'
+import {spawn, spawnSync} from 'node:child_process'
+import {createServer} from 'node:http'
+import {chmodSync, closeSync, copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync} from 'node:fs'
+import {homedir, tmpdir} from 'node:os'
+import {join, resolve} from 'node:path'
+import {chromium} from 'playwright'
+import {browser} from './reference/browser.mjs'
+import {hook, ready} from './reference/gpu.mjs'
+
+const root = resolve(import.meta.dirname, '..')
+const engine = join(root, 'tools/cli/engine')
+const sleep = ms => new Promise(done => setTimeout(done, ms))
+
+function tool(args, options = {}) {
+  return spawnSync(engine, args, {encoding: 'utf8', ...options})
+}
+
+function ok(args, options) {
+  const result = tool(args, options)
+  assert.equal(result.status, 0, `engine ${args.join(' ')} failed:\n${result.stdout}${result.stderr}`)
+  return result.stdout + result.stderr
+}
+
+function tempDir() {
+  return mkdtempSync(join(tmpdir(), 'cli test-'))
+}
+
+function newGame(dir, folder) {
+  const game = join(dir, folder)
+  ok(['new', game], {cwd: dir})
+  return game
+}
+
+async function startProcess(command, args, options) {
+  const child = spawn(command, args, {stdio: ['ignore', 'pipe', 'pipe'], detached: true, ...options})
+  child.output = ''
+  child.stdout.on('data', data => { child.output += data })
+  child.stderr.on('data', data => { child.output += data })
+  return child
+}
+
+function waitForExit(child, timeout) {
+  if (child.exitCode !== null || child.signalCode) return Promise.resolve(true)
+  return new Promise(done => {
+    const onExit = () => { clearTimeout(timer); done(true) }
+    const timer = setTimeout(() => { child.off('exit', onExit); done(false) }, timeout)
+    child.once('exit', onExit)
+  })
+}
+
+async function stopProcess(child) {
+  if (!child || child.exitCode !== null || child.signalCode) return
+  try { process.kill(-child.pid, 'SIGTERM') } catch {}
+  if (await waitForExit(child, 5000)) return
+  try { process.kill(-child.pid, 'SIGKILL') } catch {}
+  await waitForExit(child, 5000)
+}
+
+async function waitForOutput(child, test, what, timeout = 400000) {
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    if (test(child.output)) return
+    if (child.exitCode !== null || child.signalCode) throw Error(what + ' ended early:\n' + child.output)
+    await sleep(100)
+  }
+  throw Error(what + ' timed out:\n' + child.output)
+}
+
+const pkgVersion = '0.0.1-test'
+const pkgArchive = join(root, '.package', `unityengine-${pkgVersion}-linux-x64.tar.xz`)
+const pkgInstaller = join(root, '.package/install.sh')
+
+function scratchDir(prefix) {
+  mkdirSync(join(root, '.package'), {recursive: true})
+  return mkdtempSync(join(root, '.package', prefix))
+}
+
+function walkFiles(dir, rel = '') {
+  const out = []
+  for (const entry of readdirSync(join(dir, rel), {withFileTypes: true})) {
+    const path = rel ? join(rel, entry.name) : entry.name
+    if (entry.isDirectory()) out.push(...walkFiles(dir, path))
+    else if (entry.isFile()) out.push(path)
+  }
+  return out
+}
+
+function ensurePackage() {
+  let stale = !existsSync(pkgArchive) || !existsSync(pkgInstaller)
+  if (!stale) {
+    const built = statSync(pkgArchive).mtimeMs
+    const listed = spawnSync('git', ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'src', 'tools', 'examples/ring', 'docs'], {encoding: 'utf8'})
+    assert.equal(listed.status, 0, 'git ls-files failed:\n' + listed.stderr)
+    for (const file of new Set(listed.stdout.split('\0').filter(Boolean))) {
+      const path = join(root, file)
+      if (existsSync(path) && statSync(path).mtimeMs >= built) {
+        stale = true
+        break
+      }
+    }
+  }
+  if (stale) {
+    console.log(`package: building ${pkgVersion} with tools/package`)
+    const result = spawnSync('nice', ['-n', '19', join(root, 'tools/package'), pkgVersion], {cwd: root, encoding: 'utf8', maxBuffer: 100 * 1024 * 1024})
+    assert.equal(result.status, 0, `tools/package ${pkgVersion} failed:\n${result.stdout}${result.stderr}`)
+  }
+  console.log(`package: using ${pkgArchive}`)
+  return {archive: pkgArchive, installer: pkgInstaller, version: pkgVersion}
+}
+
+function unpackArchive(pkg) {
+  const dir = scratchDir('cli-unpack-')
+  const out = join(dir, 'unpacked')
+  mkdirSync(out)
+  const result = spawnSync('nice', ['-n', '19', 'tar', '-xJf', pkg.archive, '-C', out], {encoding: 'utf8'})
+  assert.equal(result.status, 0, 'tar -xJf failed:\n' + result.stderr)
+  return {dir, out, folder: join(out, `unityengine-${pkg.version}`)}
+}
+
+function startServer(entries) {
+  let count = 0
+  return new Promise(done => {
+    const server = createServer((req, res) => {
+      count++
+      const pathname = decodeURIComponent(req.url.split('?')[0])
+      const entry = entries[pathname]
+      if (!entry) {
+        res.writeHead(404)
+        res.end()
+        return
+      }
+      if (entry.slow) {
+        const data = readFileSync(entry.file)
+        res.writeHead(200, {'Content-Type': 'application/octet-stream'})
+        let sent = 0
+        const timer = setInterval(() => {
+          if (sent >= data.length) {
+            clearInterval(timer)
+            res.end()
+            return
+          }
+          const chunk = data.subarray(sent, sent + 4096)
+          sent += chunk.length
+          res.write(chunk)
+        }, 100)
+        res.on('close', () => clearInterval(timer))
+      } else if (entry.file) {
+        res.writeHead(200, {'Content-Type': 'application/octet-stream', 'Content-Length': statSync(entry.file).size})
+        createReadStream(entry.file).pipe(res)
+      } else {
+        res.writeHead(200, {'Content-Type': 'application/octet-stream', 'Content-Length': entry.data.length})
+        res.end(entry.data)
+      }
+    })
+    server.listen(0, '127.0.0.1', () => done({server, url: `http://127.0.0.1:${server.address().port}`, requested: () => count}))
+  })
+}
+
+function closeServer(server) {
+  return new Promise(done => {
+    server.close(() => done())
+    server.closeAllConnections?.()
+  })
+}
+
+async function moreThanOneColor(file) {
+  const chrome = await chromium.launch()
+  try {
+    const page = await chrome.newPage()
+    return await page.evaluate(async data => {
+      const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob())
+      const canvas = new OffscreenCanvas(64, 64).getContext('2d')
+      canvas.drawImage(bitmap, 0, 0, 64, 64)
+      const pixels = canvas.getImageData(0, 0, 64, 64).data
+      const seen = new Set()
+      for (let i = 0; i < pixels.length; i += 4) seen.add((pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2])
+      return seen.size > 1
+    }, readFileSync(file).toString('base64'))
+  } finally {
+    await chrome.close()
+  }
+}
+
+function api() {
+  const dir = tempDir()
+  try {
+    const game = join(dir, 'new game')
+    const printed = ok(['new', game], {cwd: dir})
+    assert.ok(printed.trim().length > 0, 'new prints the next command')
+    for (const file of ['package.blood', 'main.blood', 'AGENTS.md', 'CLAUDE.md', '.gitignore'])
+      assert.ok(existsSync(join(game, file)), 'new writes ' + file)
+    assert.match(readFileSync(join(game, 'package.blood'), 'utf8'), /name: "new_game"/)
+    assert.match(readFileSync(join(game, 'main.blood'), 'utf8'), /namespace new_game/)
+    assert.equal(readFileSync(join(game, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n')
+    assert.equal(readFileSync(join(game, '.gitignore'), 'utf8'), '/build/\n')
+    const agents = readFileSync(join(game, 'AGENTS.md'), 'utf8')
+    assert.ok(agents.includes('engine api <words>'), 'AGENTS.md names the api search')
+    assert.ok(agents.split('\n').filter(Boolean).length <= 8, 'AGENTS.md is at most 8 lines')
+
+    const link = join(dir, 'mytool')
+    symlinkSync(engine, link)
+    const linkedGame = join(dir, 'linked game')
+    const linked = spawnSync(link, ['new', linkedGame], {cwd: dir, encoding: 'utf8'})
+    assert.equal(linked.status, 0, `mytool new failed:\n${linked.stdout}${linked.stderr}`)
+    const linkedAgents = readFileSync(join(linkedGame, 'AGENTS.md'), 'utf8')
+    assert.ok(linkedAgents.includes('mytool api <words>'), 'AGENTS.md uses the command name:\n' + linkedAgents)
+    assert.ok(!linkedAgents.includes('engine'), 'AGENTS.md has no placeholder command name:\n' + linkedAgents)
+
+    const quotedParent = join(dir, 'quoted parent')
+    mkdirSync(quotedParent)
+    const quotedName = "a'$(x)"
+    const quoted = ok(['new', quotedName], {cwd: quotedParent})
+    const cdLine = quoted.split('\n').find(line => line.startsWith('cd '))
+    assert.ok(cdLine, 'new prints a cd command:\n' + quoted)
+    const cd = spawnSync('sh', ['-c', cdLine.split(' && ')[0] + ' && pwd -P'], {cwd: quotedParent, encoding: 'utf8'})
+    assert.equal(cd.status, 0, 'the printed cd command works:\n' + cd.stderr)
+    assert.equal(cd.stdout.trim(), realpathSync(join(quotedParent, quotedName)))
+
+    const dot = join(dir, 'dot game')
+    mkdirSync(dot)
+    ok(['new', '.'], {cwd: dot})
+    assert.match(readFileSync(join(dot, 'package.blood'), 'utf8'), /name: "dot_game"/)
+    assert.match(readFileSync(join(dot, 'main.blood'), 'utf8'), /namespace dot_game/)
+
+    spawnSync('git', ['init', '-q'], {cwd: game, encoding: 'utf8'})
+    const ignore = spawnSync('git', ['check-ignore', 'build/x'], {cwd: game, encoding: 'utf8'})
+    assert.equal(ignore.status, 0, 'git ignores build/')
+
+    const bloom = ok(['api', 'bloom'], {cwd: game})
+    assert.ok(bloom.includes('BloomNode.new'), bloom)
+    assert.ok(bloom.includes('inputNode: N'), 'bloom shows the signature:\n' + bloom)
+    assert.ok(bloom.includes('-> BloomNode'), 'bloom shows the return type:\n' + bloom)
+    const raycast = ok(['api', 'raycast'], {cwd: game})
+    assert.ok(raycast.includes('Physics.Raycast'), raycast)
+    assert.ok(!raycast.includes('Physics.Raycast__'), 'raycast hides the overload suffix')
+    const groups = ok(['api'], {cwd: game})
+    for (const group of ['Unity', 'ThreeBlood', 'Own features'])
+      assert.ok(groups.includes(group), 'api lists ' + group + ':\n' + groups)
+    const groupLines = groups.trimEnd().split('\n')
+    const ownAt = groupLines.indexOf('Own features')
+    assert.ok(ownAt >= 0, 'api lists Own features:\n' + groups)
+    assert.deepEqual(groupLines.slice(ownAt), ['Own features', '  None yet.'], 'Own features has only the empty note')
+    assert.ok(groups.includes('api raycast') && groups.includes('api bloom'), 'api shows example searches')
+    const onBefore = ok(['api', 'onBeforeRender'], {cwd: game})
+    assert.ok(onBefore.includes('ThreeBlood.onBeforeRender'), onBefore)
+    assert.ok(!onBefore.includes('bridge()'), 'api prints signatures without bodies:\n' + onBefore)
+    const bodyOnly = tool(['api', 'bridge'], {cwd: game})
+    assert.equal(bodyOnly.status, 1, 'api does not match words in function bodies:\n' + bodyOnly.stdout + bodyOnly.stderr)
+    const none = tool(['api', 'zzz_no_such_name'], {cwd: game})
+    assert.equal(none.status, 1, 'a search without a result exits 1')
+    assert.ok((none.stdout + none.stderr).trim().length > 0, 'a search without a result says so')
+
+    const taken = join(dir, 'taken')
+    mkdirSync(taken)
+    writeFileSync(join(taken, 'keep.txt'), 'keep')
+    const before = readdirSync(taken).sort()
+    const refused = tool(['new', taken], {cwd: dir})
+    assert.equal(refused.status, 1, 'new refuses a folder with files')
+    assert.ok((refused.stdout + refused.stderr).trim().length > 0, 'new refusal has a message')
+    assert.deepEqual(readdirSync(taken).sort(), before)
+    assert.equal(readFileSync(join(taken, 'keep.txt'), 'utf8'), 'keep')
+
+    const reserved = tool(['new', join(dir, 'web')], {cwd: dir})
+    assert.equal(reserved.status, 1, 'new refuses a reserved name')
+    assert.ok(!existsSync(join(dir, 'web')), 'a reserved name makes no folder')
+    const namedGame = join(dir, 'game')
+    ok(['new', namedGame], {cwd: dir})
+    assert.match(readFileSync(join(namedGame, 'package.blood'), 'utf8'), /name: "game"/)
+    for (const suffix of ['é', 'café']) {
+      const nonAscii = join(dir, suffix)
+      const nonAsciiResult = tool(['new', nonAscii], {cwd: dir, env: {...process.env, LC_ALL: 'en_US.UTF-8'}})
+      assert.equal(nonAsciiResult.status, 0, `new ${suffix} failed:\n${nonAsciiResult.stdout}${nonAsciiResult.stderr}`)
+      const pkgName = /name: "([^"]*)"/.exec(readFileSync(join(nonAscii, 'package.blood'), 'utf8'))[1]
+      assert.match(pkgName, /^[A-Za-z0-9_]+$/, `the name of ${suffix} is ASCII: ${pkgName}`)
+    }
+    const dashGame = join(dir, '-x')
+    const dash = ok(['new', '-x'], {cwd: dir})
+    for (const file of ['package.blood', 'main.blood', 'AGENTS.md', 'CLAUDE.md', '.gitignore'])
+      assert.ok(existsSync(join(dashGame, file)), 'new -x writes ' + file)
+    assert.match(readFileSync(join(dashGame, 'package.blood'), 'utf8'), /name: "_x"/)
+    const dashCd = dash.split('\n').find(line => line.startsWith('cd '))
+    assert.ok(dashCd, 'new -x prints a cd command:\n' + dash)
+    const dashCheck = spawnSync('sh', ['-c', dashCd.split(' && ')[0] + ' && pwd -P'], {cwd: dir, encoding: 'utf8'})
+    assert.equal(dashCheck.status, 0, 'the printed cd command works for -x:\n' + dashCheck.stderr)
+    assert.equal(dashCheck.stdout.trim(), realpathSync(dashGame))
+    for (const name of ['fn', 'test']) {
+      const keyword = tool(['new', join(dir, name)], {cwd: dir})
+      assert.equal(keyword.status, 1, `new refuses the Blood keyword ${name}`)
+      assert.ok((keyword.stdout + keyword.stderr).trim().length > 0, 'the refusal has a message')
+      assert.ok(!existsSync(join(dir, name)), `a refused keyword makes no folder: ${name}`)
+    }
+    console.log('api: new, api and the groups work')
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
+
+async function errors() {
+  const dir = tempDir()
+  try {
+    const game = newGame(dir, 'error app')
+    const outside = tool(['build', 'web'], {cwd: dir})
+    assert.equal(outside.status, 1, 'build outside a game exits 1')
+    assert.ok((outside.stdout + outside.stderr).trim().length > 0, 'build outside a game says why')
+
+    ok(['build', 'web'], {cwd: game})
+    const index = join(game, 'build/web/index.html')
+    assert.ok(existsSync(index), 'build web writes build/web')
+    const good = readFileSync(index)
+    const sentinel = join(game, 'build/web/keep.txt')
+    writeFileSync(sentinel, 'last good')
+
+    const main = join(game, 'main.blood')
+    const original = readFileSync(main, 'utf8')
+    const bad = 'noSuchName'
+    const addition = (original.endsWith('\n') ? '' : '\n') + `pub fn Bad() {\n    let x = ${bad} // "game/hero"\n}\n`
+    writeFileSync(main, original + addition)
+    const lines = readFileSync(main, 'utf8').split('\n')
+    const line = lines.findIndex(text => text.includes(bad)) + 1
+    const column = lines[line - 1].indexOf(bad) + 1
+    const broken = tool(['build', 'web'], {cwd: game})
+    assert.notEqual(broken.status, 0, 'the bad build fails')
+    const text = broken.stdout + broken.stderr
+    assert.ok(text.includes('main.blood'), text)
+    assert.ok(text.includes(`main.blood:${line}:${column}`), `the error is at ${line}:${column}:\n${text}`)
+    assert.ok(!text.includes('game/main.blood'), 'the error path is the user file')
+    assert.ok(text.includes('"game/hero"'), 'the source line keeps "game/hero":\n' + text)
+    assert.ok(!readdirSync(join(game, 'build')).some(name => name.startsWith('.web.')), 'the failed build removes its temporary folder')
+    assert.ok(existsSync(sentinel), 'the last good build stays')
+    assert.ok(readFileSync(index).equals(good), 'the last good page stays')
+
+    writeFileSync(main, original)
+    const interrupted = await startProcess(engine, ['build', 'web'], {cwd: game})
+    try {
+      await sleep(2000)
+      assert.ok(readdirSync(join(game, 'build')).some(name => name.startsWith('.web.')), 'the running build has a temporary folder')
+      process.kill(-interrupted.pid, 'SIGINT')
+      assert.ok(await waitForExit(interrupted, 10000), 'the build ends after SIGINT:\n' + interrupted.output)
+      assert.ok(interrupted.exitCode !== null && interrupted.exitCode !== 0, 'SIGINT makes the build fail with a code:\n' + interrupted.output)
+      assert.ok(!readdirSync(join(game, 'build')).some(name => name.startsWith('.web.')), 'SIGINT removes the temporary folder:\n' + interrupted.output)
+    } finally {
+      await stopProcess(interrupted)
+    }
+    console.log(`errors: the bad build names main.blood:${line}:${column} and keeps the last good build`)
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
+
+async function run() {
+  const dir = tempDir(), processes = []
+  try {
+    const game = newGame(dir, 'run app')
+    const web = await startProcess(engine, ['run', 'web'], {cwd: game})
+    processes.push(web)
+    await waitForOutput(web, text => /http:\/\/127\.0\.0\.1:\d+/.test(text), 'engine run web')
+    const address = web.output.match(/http:\/\/127\.0\.0\.1:\d+\/?/)[0]
+    const chrome = await chromium.launch({args: ['--enable-unsafe-webgpu', '--use-angle=vulkan', '--enable-features=Vulkan']})
+    try {
+      const page = await chrome.newPage()
+      const errors = []
+      page.on('pageerror', error => errors.push(error.message))
+      await hook(page)
+      const response = await page.goto(address)
+      assert.equal(await page.evaluate(() => crossOriginIsolated), true, 'the page is cross-origin isolated')
+      assert.equal(response.headers()['cross-origin-opener-policy'], 'same-origin')
+      assert.equal(response.headers()['cross-origin-embedder-policy'], 'require-corp')
+      assert.equal(response.headers()['cache-control'], 'no-store')
+      await ready(page)
+      let time = 0
+      for (let i = 0; i < 60; i++) {
+        await page.evaluate(t => window.tick(t), time += 1000 / 60)
+        await page.waitForTimeout(20)
+      }
+      assert.equal(await page.locator('p').textContent(), '')
+      assert.deepEqual(errors, [])
+      assert.ok(await page.evaluate(() => window.stats.draws) > 0, 'the page draws')
+      const type = await page.evaluate(async () => (await fetch('./app.wasm')).headers.get('content-type'))
+      assert.equal(type, 'application/wasm')
+    } finally {
+      await chrome.close()
+    }
+    await stopProcess(web)
+
+    const png = join(dir, 'frame.png')
+    const linux = await startProcess('hidden-display', [engine, 'run'], {
+      cwd: game,
+      env: {...process.env, STRESS_MODE: 'capture', STRESS_FRAMES: '30', STRESS_OUT: png},
+    })
+    processes.push(linux)
+    assert.ok(await waitForExit(linux, 600000), 'engine run ends after the captured frames:\n' + linux.output)
+    assert.equal(linux.exitCode, 0, 'engine run failed:\n' + linux.output)
+    assert.ok(existsSync(png), 'the Linux player wrote a picture')
+    assert.ok(await moreThanOneColor(png), 'the Linux picture has more than one color')
+    console.log('run: the browser page is isolated and draws, and the Linux player draws')
+  } finally {
+    for (const child of processes) await stopProcess(child)
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
+
+function packagePart() {
+  const pkg = ensurePackage()
+  const size = statSync(pkg.archive).size
+  assert.ok(size <= 250000000, `the archive is ${size} bytes, over 250 MB`)
+  const names = spawnSync('tar', ['-tJf', pkg.archive], {encoding: 'utf8', maxBuffer: 100 * 1024 * 1024})
+  assert.equal(names.status, 0, 'tar -tJf failed:\n' + names.stderr)
+  const listing = names.stdout.split('\n').filter(Boolean)
+  const verbose = spawnSync('tar', ['-tvJf', pkg.archive], {encoding: 'utf8', maxBuffer: 100 * 1024 * 1024})
+  assert.equal(verbose.status, 0, 'tar -tvJf failed:\n' + verbose.stderr)
+  for (const line of verbose.stdout.split('\n').filter(Boolean)) {
+    const owner = /^\S+\s+(\d+)\/(\d+)\s/.exec(line)
+    assert.ok(owner, 'unexpected tar line: ' + line)
+    assert.equal(owner[1], '0', 'owner is not 0: ' + line)
+    assert.equal(owner[2], '0', 'group is not 0: ' + line)
+  }
+  const top = `unityengine-${pkg.version}/`
+  for (const name of listing) {
+    assert.ok(name.startsWith(top), 'archive entry outside the top folder: ' + name)
+    const first = name.slice(top.length).split('/')[0]
+    assert.ok(!['test', 'rivals', 'api', 'bench'].includes(first), `the archive has ${first}/ at its top`)
+    assert.ok(!name.includes(homedir()), 'an archive path has the home folder: ' + name)
+  }
+  const {dir, folder} = unpackArchive(pkg)
+  try {
+    for (const [label, file] of Object.entries({
+      LLVM: 'LLVM.txt', Blood: 'Blood.txt', ThreeBlood: 'ThreeBlood.txt', 'three.js': 'three.js.txt',
+      Box3D: 'Box3D.txt', Recast: 'Recast.txt', stb: 'stb.txt', Wuffs: 'Wuffs.txt',
+      dr_libs: 'dr_libs.txt', meshoptimizer: 'meshoptimizer.txt', 'wasi-libc': 'wasi-libc.txt',
+      glibc: 'glibc.txt', libgcc: 'libgcc.txt', 'Rust crates': 'crates.txt',
+    })) {
+      const path = join(folder, 'licenses', file)
+      assert.ok(existsSync(path), 'missing license: ' + label)
+      assert.ok(readFileSync(path, 'utf8').trim().length > 0, 'empty license: ' + label)
+    }
+    const three = realpathSync(join(root, '.tools/threeblood'))
+    const cargo = join(root, '.package/host-home/.cargo/bin/cargo')
+    const tree = spawnSync(cargo, ['tree', '--manifest-path', join(three, 'host/native/Cargo.toml'), '--locked', '--offline',
+      '-e', 'normal,build', '--target', 'x86_64-unknown-linux-gnu', '--prefix', 'none', '--no-dedupe', '--format', '{p}|{l}'], {
+      encoding: 'utf8', maxBuffer: 100 * 1024 * 1024,
+      env: {...process.env, CARGO_HOME: join(root, '.package/host-home/.cargo'), RUSTUP_HOME: join(root, '.package/host-home/.rustup')},
+    })
+    assert.equal(tree.status, 0, 'cargo tree failed:\n' + tree.stderr)
+    const hostCrates = [...tree.stdout.matchAll(/^\s*(\S+) v(\S+)\|/gm)].map(m => `${m[1]} ${m[2]}`).filter(name => !name.startsWith('threeblood-host '))
+    assert.ok(hostCrates.length > 0, 'cargo tree lists no crate')
+    const cratesText = readFileSync(join(folder, 'licenses/crates.txt'), 'utf8')
+    const listed = new Set()
+    for (const line of cratesText.split('\n')) {
+      if (!line.trim()) break
+      const m = /^(\S+) (\S+) /.exec(line)
+      if (m) listed.add(`${m[1]} ${m[2]}`)
+    }
+    for (const crate of hostCrates) assert.ok(listed.has(crate), 'crates.txt misses ' + crate)
+    assert.ok(cratesText.includes('https://crates.io/crates/symphonia/0.5.5'), 'crates.txt names the source of symphonia')
+    assert.ok(cratesText.includes('=== MPL-2.0 ===\nMozilla Public License Version 2.0'), 'crates.txt has the MPL-2.0 text')
+    assert.ok(cratesText.includes('=== Unlicense ===\nThis is free and unencumbered software'), 'crates.txt has the Unlicense text')
+    const found = spawnSync('grep', ['-rlF', '--', homedir(), folder], {encoding: 'utf8', maxBuffer: 100 * 1024 * 1024})
+    assert.equal(found.status, 1, 'a file has the home folder path:\n' + found.stdout + found.stderr)
+    const pinned = readdirSync(join(folder, '.tools/threeblood/.tools')).find(name => name.startsWith('blood-'))
+    const sources = [
+      ['src/', join(folder, 'src')],
+      ['threeblood/', join(folder, '.tools/threeblood/src')],
+      ['std/', join(folder, '.tools/threeblood/.tools', pinned, 'std')],
+    ]
+    for (const target of ['wasm', 'linux']) {
+      const prebuilt = join(folder, 'prebuilt', target)
+      for (const rel of walkFiles(prebuilt)) {
+        for (const [prefix, source] of sources) {
+          if (!rel.startsWith(prefix)) continue
+          const original = join(source, rel.slice(prefix.length))
+          if (existsSync(original) && readFileSync(join(prebuilt, rel)).equals(readFileSync(original)))
+            assert.fail(`${target} prebuilt ${rel} is the same as its workspace source`)
+        }
+      }
+    }
+    console.log(`package: ${pkg.version} is ${size} bytes, owned by 0/0, with licenses and clean prebuilt files`)
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
+
+async function checkSignalCleanup(pkg) {
+  const dir = scratchDir('cli-signals-')
+  const archiveName = `unityengine-${pkg.version}-linux-x64.tar.xz`
+  try {
+    for (const signal of ['SIGINT', 'SIGHUP', 'SIGTERM']) {
+      const home = join(dir, signal)
+      mkdirSync(home)
+      const local = await startServer({['/' + archiveName]: {file: pkg.archive, slow: true}})
+      const child = await startProcess('sh', [pkg.installer], {
+        cwd: dir,
+        env: {...process.env, HOME: home, XDG_DATA_HOME: '', ENGINE_URL: local.url},
+      })
+      try {
+        const deadline = Date.now() + 10000
+        while (local.requested() === 0 && Date.now() < deadline) await sleep(50)
+        assert.ok(local.requested() > 0, `the install script did not start the download before ${signal}`)
+        await sleep(100)
+        process.kill(-child.pid, signal)
+        assert.ok(await waitForExit(child, 10000), `the install script did not end after ${signal}:\n${child.output}`)
+        assert.ok(child.exitCode !== null && child.exitCode !== 0, `the install script must exit with a code after ${signal}:\n${child.output}`)
+        assert.deepEqual(readdirSync(home), [], `files stay in home after ${signal}: ${readdirSync(home)}`)
+      } finally {
+        await stopProcess(child)
+        await closeServer(local.server)
+      }
+    }
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
+
+async function cleanPart() {
+  const pkg = ensurePackage()
+  await checkSignalCleanup(pkg)
+  const dir = scratchDir('cli-clean-')
+  const containerName = `engine-cli-clean-${process.pid}-${Date.now()}`
+  let good, bad, docker
+  try {
+    const archiveName = `unityengine-${pkg.version}-linux-x64.tar.xz`
+    const badArchive = join(dir, 'bad.tar.xz')
+    copyFileSync(pkg.archive, badArchive)
+    const badSize = statSync(badArchive).size
+    const fd = openSync(badArchive, 'r+')
+    try {
+      const byte = Buffer.alloc(1)
+      readSync(fd, byte, 0, 1, badSize - 1)
+      byte[0] ^= 1
+      writeSync(fd, byte, 0, 1, badSize - 1)
+    } finally {
+      closeSync(fd)
+    }
+    good = await startServer({'/install.sh': {file: pkg.installer}, ['/' + archiveName]: {file: pkg.archive}})
+    bad = await startServer({'/install.sh': {file: pkg.installer}, ['/' + archiveName]: {file: badArchive}})
+    const out = join(dir, 'out')
+    mkdirSync(out)
+    chmodSync(out, 0o777)
+    const playerScript = `
+for tool in clang lld wasm-ld node cargo gcc; do
+  if command -v "$tool" >/dev/null 2>&1; then echo "found $tool in PATH" >&2; exit 1; fi
+done
+[ ! -e /usr/include/stdio.h ] || { echo "/usr/include/stdio.h exists" >&2; exit 1; }
+curl -fsSL "$ENGINE_URL/install.sh" -o /tmp/install.sh
+sh /tmp/install.sh
+export PATH="$HOME/.local/bin:$PATH"
+cd "$HOME"
+engine new "my game"
+cd "my game"
+engine build web
+engine build linux
+cp -R build/. /out/
+`
+    const script = `
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends curl xz-utils ca-certificates
+rm -rf /var/lib/apt/lists/*
+useradd -m -s /bin/sh player
+uid=$(id -u player)
+gid=$(id -g player)
+setpriv --reuid="$uid" --regid="$gid" --init-groups env HOME=/home/player ENGINE_URL=${good.url} PATH="$PATH" sh -eu -c '${playerScript}'
+mkdir -p /home/bad
+chown "$uid:$gid" /home/bad
+if setpriv --reuid="$uid" --regid="$gid" --init-groups env HOME=/home/bad ENGINE_URL=${bad.url} PATH="$PATH" sh -eu -c '
+curl -fsSL "$ENGINE_URL/install.sh" -o /tmp/bad-install.sh
+sh /tmp/bad-install.sh
+' > /tmp/bad.out 2>&1; then
+  echo "bad archive install did not fail" >&2
+  exit 1
+fi
+[ -z "$(ls -A /home/bad)" ] || { echo "bad archive left files in home" >&2; ls -A /home/bad >&2; exit 1; }
+cat /tmp/bad.out
+`
+    docker = await startProcess('docker', ['run', '--rm', '--name', containerName, '--network', 'host', '-v', `${out}:/out`, 'debian:12-slim', 'sh', '-eu', '-c', script], {cwd: root})
+    if (!await waitForExit(docker, 15 * 60 * 1000)) {
+      await stopProcess(docker)
+      throw Error('the clean container did not finish in 15 minutes:\n' + docker.output)
+    }
+    assert.equal(docker.exitCode, 0, `the clean container failed:\n${docker.output}`)
+    const output = docker.output
+    assert.ok(output.includes('Add this line to your shell profile:'), 'the install script names the PATH line:\n' + output)
+    assert.ok(output.includes('the archive has a wrong SHA-256'), 'the changed archive stops the install:\n' + output)
+    for (const file of ['web/index.html', 'web/app.wasm', 'linux/threeblood-host', 'linux/app.so'])
+      assert.ok(existsSync(join(out, file)), 'the container copied ' + file)
+    await closeServer(good.server)
+    good = null
+    await closeServer(bad.server)
+    bad = null
+    await browser(join(out, 'web'), async page => {
+      const errors = []
+      page.on('pageerror', error => errors.push(error.message))
+      assert.equal(await page.evaluate(() => crossOriginIsolated), true, 'the cleaned page is cross-origin isolated')
+      await ready(page)
+      let time = 0
+      for (let i = 0; i < 60; i++) {
+        await page.evaluate(t => window.tick(t), time += 1000 / 60)
+        await page.waitForTimeout(20)
+      }
+      assert.equal(await page.locator('p').textContent(), '', 'the cleaned page has no error')
+      assert.deepEqual(errors, [])
+      assert.ok(await page.evaluate(() => window.stats.draws) > 0, 'the cleaned page draws')
+      const type = await page.evaluate(async () => (await fetch('./app.wasm')).headers.get('content-type'))
+      assert.equal(type, 'application/wasm')
+    }, hook)
+    const png = join(dir, 'frame.png')
+    const linux = spawnSync('hidden-display', [join(out, 'linux/threeblood-host'), join(out, 'linux/app.so')], {
+      cwd: join(out, 'linux'),
+      env: {...process.env, STRESS_MODE: 'capture', STRESS_FRAMES: '30', STRESS_OUT: png},
+      encoding: 'utf8', maxBuffer: 100 * 1024 * 1024, timeout: 600000,
+    })
+    assert.equal(linux.status, 0, `the cleaned Linux player failed:\n${linux.stdout}${linux.stderr}`)
+    assert.ok(existsSync(png), 'the cleaned Linux player wrote a picture')
+    assert.ok(await moreThanOneColor(png), 'the cleaned Linux picture has more than one color')
+    console.log('clean: the clean container installs and builds, both pictures draw, and failures leave nothing')
+  } finally {
+    if (docker && docker.exitCode === null) await stopProcess(docker)
+    const removal = spawn('docker', ['rm', '-f', containerName], {stdio: 'ignore'})
+    if (!await waitForExit(removal, 30000)) {
+      try { removal.kill('SIGKILL') } catch {}
+    }
+    if (good) await closeServer(good.server)
+    if (bad) await closeServer(bad.server)
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
+
+async function gamePart() {
+  const pkg = ensurePackage()
+  const {dir, folder} = unpackArchive(pkg)
+  try {
+    const stub = join(dir, 'stub')
+    mkdirSync(stub)
+    for (const name of ['node', 'cargo', 'llvm-ar']) {
+      const file = join(stub, name)
+      writeFileSync(file, `#!/bin/sh\necho "stub ${name} was called" >&2\nexit 127\n`)
+      chmodSync(file, 0o755)
+    }
+    const env = {
+      ...process.env,
+      ENGINE_ROOT: folder,
+      PATH: `${stub}:${join(folder, 'toolchain/bin')}:${process.env.PATH}`,
+    }
+    for (const target of ['browser', 'linux']) {
+      const result = spawnSync(process.execPath, [join(root, 'test/game.mjs'), target], {
+        cwd: root, env, encoding: 'utf8', maxBuffer: 100 * 1024 * 1024,
+      })
+      assert.equal(result.status, 0, `game ${target} failed:\n${result.stdout}${result.stderr}`)
+      console.log((result.stdout + result.stderr).trim())
+    }
+    console.log('game: the sample game plays with the package build')
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
+
+const parts = {api, errors, run, package: packagePart, clean: cleanPart, game: gamePart}
+const chosen = process.argv[2] ? [process.argv[2]] : ['api', 'errors', 'run']
+for (const part of chosen) {
+  assert.ok(parts[part], 'unknown part: ' + part)
+  await parts[part]()
+}

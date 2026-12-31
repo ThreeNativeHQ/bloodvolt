@@ -8,3 +8,4 @@ target/
 .oracle*/
 .claude/
 .worktrees/
+/.package

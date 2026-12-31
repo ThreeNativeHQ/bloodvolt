@@ -1,0 +1,46 @@
+#!/bin/sh
+# tools/package-host <output file>   Builds the Debian 11 Linux host and writes it stripped to <output file>
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+[ $# -eq 1 ] || { echo "usage: tools/package-host <output file>" >&2; exit 2; }
+out=$1
+pkg=$root/.package
+src=$(cd "$root/.tools/threeblood" && pwd -P)
+mkdir -p "$pkg/host-target" "$pkg/host-home" "$(dirname "$out")"
+docker build -t unityengine-host - <<'EOF'
+FROM debian:11-slim
+RUN sed -i 's|deb.debian.org|archive.debian.org|g' /etc/apt/sources.list \
+  && apt-get -o Acquire::Check-Valid-Until=false update \
+  && apt-get install -y --no-install-recommends \
+  build-essential cmake pkg-config libasound2-dev libudev-dev curl ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+EOF
+docker run --rm --user "$(id -u):$(id -g)" \
+  -e HOME=/home/user -e CARGO_HOME=/home/user/.cargo -e RUSTUP_HOME=/home/user/.rustup \
+  -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS=8 \
+  -v "$src:/src:ro" -v "$pkg/host-target:/target" -v "$pkg/host-home:/home/user" \
+  unityengine-host sh -eu -c '
+if [ ! -x "$HOME/.cargo/bin/cargo" ]; then
+  curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain 1.96.0
+fi
+export PATH="$HOME/.cargo/bin:$PATH"
+rustc --version | grep -F "rustc 1.96.0 " >/dev/null
+nice -n 15 cargo build --release --locked --manifest-path /src/host/native/Cargo.toml
+strip -o /target/threeblood-host /target/release/threeblood-host
+'
+cp "$pkg/host-target/threeblood-host" "$out"
+objdump -T "$out" | awk '
+  {
+    s=$0
+    while (match(s, /GLIBC_[0-9]+\.[0-9]+/)) {
+      v=substr(s, RSTART+6, RLENGTH-6)
+      split(v, a, ".")
+      if (!seen || a[1]+0>maj || (a[1]+0==maj && a[2]+0>min)) { seen=1; maj=a[1]+0; min=a[2]+0; max=v }
+      s=substr(s, RSTART+RLENGTH)
+    }
+  }
+  END {
+    if (!seen) { print "error: no GLIBC symbol found in output" > "/dev/stderr"; exit 2 }
+    if (maj>2 || (maj==2 && min>31)) { print "error: binary needs GLIBC_" max ", newer than GLIBC_2.31" > "/dev/stderr"; exit 1 }
+    print "host binary: max GLIBC_" max
+  }'

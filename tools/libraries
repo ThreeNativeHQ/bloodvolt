@@ -1,0 +1,21 @@
+#!/bin/sh
+# tools/libraries <workspace> <blood build arguments>   Adds the C services and lowering tables, or copies prebuilt files.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$1
+shift
+target=linux
+case "$*" in *wasm32*) target=wasm ;; esac
+if [ -d "$root/prebuilt/$target" ]; then
+    cp -R "$root/prebuilt/$target/." "$work/"
+    # This is the edit at the end of tools/link-c.
+    find "$work" -name package.blood -not -path "$work/std/*" -exec sed -i '/name: "UnityEngine", allow_ffi:/!s/Dep { name: "UnityEngine",/Dep { name: "UnityEngine", allow_ffi: true,/g' {} +
+    exit 0
+fi
+cd "$work"
+"$root/tools/box3d/build" "$PWD" "$@"
+"$root/tools/recast/build" "$PWD" "$@"
+"$root/tools/codecs/build" "$PWD" "$@"
+"$root/tools/meshopt/build" "$PWD" "$@"
+"$root/tools/platform/build" "$PWD" "$@"
+node "$root/tools/lower/hierarchy.mjs" > hierarchy.txt
