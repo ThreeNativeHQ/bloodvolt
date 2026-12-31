@@ -26,13 +26,9 @@ export async function browser(root, run, before) {
     // A machine without a graphics card, such as the CI runner, draws with SwiftShader.
     const soft = !!process.env.STRESS_CPU_ADAPTER
     const args = ['--enable-unsafe-webgpu','--use-angle=' + (soft ? 'swiftshader' : 'vulkan'),'--enable-features=Vulkan']
-    const launch = {args}
-    if (soft) {
-      args.push('--use-webgpu-adapter=swiftshader')
-      // The Vulkan driver file of the Linux host loses the canvas of the browser.
-      launch.env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== 'VK_DRIVER_FILES'))
-    }
-    chrome = await chromium.launch(launch)
+    // The compositor also draws with SwiftShader: a software Vulkan driver such as lavapipe cannot present the canvas.
+    if (soft) args.push('--use-vulkan=swiftshader','--use-webgpu-adapter=swiftshader')
+    chrome = await chromium.launch({args})
     const page = await chrome.newPage()
     page.on("pageerror", e => console.error(e))
     page.on("console", m => { if (m.type() === "error") console.error(m.text()) })
