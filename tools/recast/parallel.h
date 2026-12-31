@@ -2,6 +2,7 @@
 // parallel(count, f) runs f(begin, end, worker) over the agents of a loop of the crowd (crowd.patch). Each such
 // loop reads no state that it writes, so the result is the same for every count of threads. The threads stay
 // and sleep between steps. Include the caller, up to 8 workers on web and 12 in a native build.
+// parallelBegin and parallelEnd split a loop so the caller can do serial work beside the workers.
 #ifdef __wasm_atomics__
 extern "C" {
     extern int workerCount;
@@ -10,29 +11,61 @@ extern "C" {
     void finish(void *, void *);
 }
 inline int parallelWorkers() { return workerCount; }
-template<class F> void parallel(int count, F f, int limit = 0, int block = 4) {
-    int workers = limit > 0 && limit < workerCount ? limit : workerCount;
-    if (workers == 1 || count <= block) { f(0, count, 0); return; }
-    int next = 0;
-    struct Task { F *body; int *next; int count, block, index; } tasks[8];
-    void *handles[8];
-    auto run = [](void *arg) {
-        auto& t = *static_cast<Task*>(arg);
-        for (;;) {
-            int i = __atomic_fetch_add(t.next, t.block, __ATOMIC_RELAXED);
-            if (i >= t.count) return;
-            (*t.body)(i, i+t.block < t.count ? i+t.block : t.count, t.index);
-        }
-    };
-    for (int i = workers-1; i >= 0; --i) {
-        tasks[i] = {&f, &next, count, block, i};
-        if (i) handles[i] = submit(run, &tasks[i]);
+template<class F> struct WebTask {
+    F *body;
+    int *next;
+    int count, block, index;
+};
+template<class F> void runWebTask(void *arg) {
+    auto& t = *static_cast<WebTask<F>*>(arg);
+    for (;;) {
+        int i = __atomic_fetch_add(t.next, t.block, __ATOMIC_RELAXED);
+        if (i >= t.count) return;
+        (*t.body)(i, i+t.block < t.count ? i+t.block : t.count, t.index);
     }
-    run(tasks);
-    for (int i = 1; i < workers; ++i) finish(handles[i], nullptr);
+}
+template<class F> struct ParallelSplit {
+    F body;
+    WebTask<F> tasks[8];
+    void *handles[8] = {};
+    int count = 0, workers = 0, block = 4, next = 0;
+    ParallelSplit(F f, int b = 4) : body(f), block(b) {}
+};
+template<class F> void parallelBegin(ParallelSplit<F>& s, int count, int limit = 0) {
+    int workers = limit > 0 && limit < workerCount ? limit : workerCount;
+    s.count = count;
+    if (workers == 1 || count <= s.block) { s.workers = 1; return; }
+    s.workers = workers;
+    s.next = 0;
+    void (*run)(void *) = &runWebTask<F>;
+    for (int i = workers-1; i >= 1; --i) {
+        s.tasks[i] = {&s.body, &s.next, count, s.block, i};
+        s.handles[i] = submit(run, &s.tasks[i]);
+    }
+}
+template<class F> void parallelEnd(ParallelSplit<F>& s) {
+    if (s.workers <= 1) { s.body(0, s.count, 0); return; }
+    for (;;) {
+        int i = __atomic_fetch_add(&s.next, s.block, __ATOMIC_RELAXED);
+        if (i >= s.count) break;
+        s.body(i, i+s.block < s.count ? i+s.block : s.count, 0);
+    }
+    for (int i = 1; i < s.workers; ++i) finish(s.handles[i], nullptr);
+}
+template<class F> void parallel(int count, F f, int limit = 0, int block = 4) {
+    ParallelSplit<F> s(f, block);
+    parallelBegin(s, count, limit);
+    parallelEnd(s);
 }
 #elif defined(__wasm__)
 inline int parallelWorkers() { return 1; }
+template<class F> struct ParallelSplit {
+    F body;
+    int count = 0;
+    ParallelSplit(F f, int = 4) : body(f) {}
+};
+template<class F> void parallelBegin(ParallelSplit<F>& s, int count, int = 0) { s.count = count; }
+template<class F> void parallelEnd(ParallelSplit<F>& s) { s.body(0, s.count, 0); }
 template<class F> void parallel(int count, F f, int limit = 0, int block = 4) { f(0, count, 0); }
 #else
 #include <atomic>
@@ -74,20 +107,37 @@ inline void startPool() {
         p.size = w + 1;
     }
 }
-template<class F> void parallel(int count, F f, int limit = 0, int block = Pool::BLOCK) {
+template<class F> struct ParallelSplit {
+    F body;
+    int count = 0, workers = 0, block = 4;
+    std::atomic<int> next{0};
+    ParallelSplit(F f, int b = 4) : body(f), block(b) {}
+};
+template<class F> void parallelBegin(ParallelSplit<F>& s, int count, int limit = 0) {
     Pool& p = pool();
     if (!p.started) startPool();
     int workers = limit > 0 && limit < p.size ? limit : p.size;
-    if (workers == 1 || count <= block) { f(0, count, 0); return; }
-    std::atomic<int> next{0};
-    auto body = [&](int w) {
-        for (int begin; (begin = next.fetch_add(block)) < count;)
-            f(begin, begin + block < count ? begin + block : count, w);
+    s.count = count;
+    if (workers == 1 || count <= s.block) { s.workers = 1; return; }
+    s.workers = workers;
+    s.next.store(0, std::memory_order_relaxed);
+    p.job = &s;
+    p.run = [](void* job, int w) {
+        auto& s = *static_cast<ParallelSplit<F>*>(job);
+        for (int begin; (begin = s.next.fetch_add(s.block)) < s.count;)
+            s.body(begin, begin + s.block < s.count ? begin + s.block : s.count, w);
     };
-    p.job = &body;
-    p.run = [](void* job, int w) { (*static_cast<decltype(body)*>(job))(w); };
     for (int w = 1; w < workers; w++) p.start[w].post();
-    body(0);
-    for (int w = 1; w < workers; w++) p.done.wait();
+}
+template<class F> void parallelEnd(ParallelSplit<F>& s) {
+    if (s.workers <= 1) { s.body(0, s.count, 0); return; }
+    for (int begin; (begin = s.next.fetch_add(s.block)) < s.count;)
+        s.body(begin, begin + s.block < s.count ? begin + s.block : s.count, 0);
+    for (int w = 1; w < s.workers; w++) pool().done.wait();
+}
+template<class F> void parallel(int count, F f, int limit = 0, int block = Pool::BLOCK) {
+    ParallelSplit<F> s(f, block);
+    parallelBegin(s, count, limit);
+    parallelEnd(s);
 }
 #endif

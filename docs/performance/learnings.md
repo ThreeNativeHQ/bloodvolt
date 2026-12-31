@@ -2041,3 +2041,98 @@ with one compute and one render pass, four distinct bind groups per pass none se
 `QUERY_RESOLVE`: `Buffer with '' label is invalid` in `wgpuBufferUnmap`). `commandEncoderFinish` and
 `queueSubmit` are wgpu-native's own work and grow with commands and passes (empty 18.4 + 26.1 with 32 commands,
 particles 34.3 + 30.5 with 58, cubes 22.7 + 31.5 with 52). Not reachable from this host's draw path.
+
+## The crowd outside `dtCrowd::update`, and the wake tree (ua026r, 2026-12-31)
+
+Base `c4008e9` (main), 300 agents (`bench/cases/drive.py`, case 9), 5 s, pinned `0-5,12-17` on the desktop
+at load1 13.6-14.3, `main` p50 301.3 µs. Temporary `CLOCK_MONOTONIC` timers in a copy of the tree (not
+committed); `perf record -F 1999` on the stripped `app.so` gave only raw addresses. µs per frame, p50 of
+each part:
+
+| Part | µs |
+|---|---:|
+| Python loop and ctypes call | 3.8 |
+| `bench_step` (agents' destinations) | 4.4 |
+| frame entry pre and flush | 0.36 |
+| `navFrame` early checks and carve | 0.15 |
+| prepare agents (rows, active flags) | 9.9 |
+| `nav_step` before `dtCrowd::update` | 1.9 |
+| `dtCrowd::update` phase walls | 147.3 |
+| `dtCrowd::update` serial parts | 22.1 |
+| `nav_step` after `dtCrowd::update` | 0.8 |
+| sync agents and transforms | 72.8 |
+| player loop after the script | 23.0 |
+| render | 9.2 |
+| player loop end | 0.15 |
+| **sum** | **295.8 (98.2% of main p50)** |
+
+The four phase walls are posts 36.8 + main body 85.2 + waits 24.8 = 146.8 µs (146.8 against 147.3 of wall:
+the p50 of a sum is not the sum of p50s). `dtCrowd::update` 171.7 µs = 147.3 + 22.1 + 2.3 quantile
+residual. So the ~95 µs "outside" in the 0.2466 ms official row is not a barrier cost hidden somewhere: at
+that row the phases are 128.3 and serial 25.4, and the rest is the main-thread work in this table outside
+`dtCrowd::update`: agent sync and transforms, prepare, the player loop after the script (23.0 + 9.2), and the
+driver. `main` p50 with no agents (case 0, same driver) is 4.81 µs. Posting and waiting are inside the phase
+wall; at load 10 they scale with the rest.
+
+**Kept: the agent rows and transforms outside `dtCrowd::update`** (`src/ai/agents.blood`, `src/ai/nav.blood`).
+The prepare loop gathers the 300 component ids and their `isActiveAndEnabled` bits in one `world().edit`
+instead of three accesses for each agent, hoists `navRevision` and the surface lookup out of the loop, and
+loads each `AgentRow` once. The sync loop loads the row once, writes a root transform by its translation
+row (`writePosition` and `setBasis`, as the physics finish does) instead of `setPosition`/`position`/
+`setRotation`/`rotation` (each recomputes the link, and `setRotation` also walks `parent()` with a
+`world().edit`), and keeps the upright `up.y` check in four products instead of the two quaternion products
+when the quaternion is near unit length (cases within 1e-4 of the threshold take the exact products).
+Profiled result of one sample: sync loop 72.8 µs p50 to 55.4 µs p50 at a lower load; `src/ai/agents.blood`
+`prepare` loop 9.9 to 6.6 µs at that load.
+
+**Kept: the grid beside `checkPathValidity`** (`tools/recast/parallel.h`, `tools/recast/crowd.patch`).
+`parallel.h` splits into `parallelBegin`/`parallelEnd` on Linux, web threads and single-thread wasm.
+`dtCrowd::update` starts the validity loop on the workers, builds the proximity grid on the main thread, and
+joins. Independence, from the code: the grid loop reads only `ag->npos` and `ag->params.radius`; the validity
+loop reads and writes `corridor`, `boundary`, `targetReplanTime`, `targetState`, `targetRef`, `targetPos` and
+`state`, none of which the grid touches. Its one write to `npos` (an invalid first poly, `DetourCrowd.cpp`
+`checkPathValidity`) is kept in `corrections[]` and applied after the join; if any correction was made the
+grid is rebuilt after the join, which is the old result. `updateMoveRequest` and
+`updateTopologyOptimization` do not read or write `npos` or `radius`, so moving the grid before them does not
+change their inputs. Web without atomics runs validity then the grid, the same values; the 300-agent web and
+Linux places match bit for bit after 120 frames.
+
+**Rejected: the wake tree** (`parallel.h`). The main thread woke one or two roots, each worker woke its
+children before taking work, an atomic counter let the last worker post `done` once and the main thread
+waited once. Two shapes:
+- binary tree (main woke workers 1, 2; each woke up to 2 children): 3 pairs, 2 of 3, pairs at load 12.8-18.4
+  were +47.3%, -5.6%, -2.7% (the load moved during the first pair); earlier K=1 and K=3 runs won 1 of 3 each.
+- depth-2 tree (main woke workers 1 and 2; worker 1 woke 3-7, worker 2 woke 8-11): against flat, 5 pairs at
+  load 6.8-9.5: +3.5%, +4.4%, +2.3%, +9.5%, +3.3%, won 0 of 5; with the grid beside it, 4 pairs at load
+  8.3-12.4: +12.0%, -7.1%, +3.4%, -0.6%, won 2 of 4, median +3.4%.
+Temporary timers in the tree build explain it: posts fell from 15.5 to 1.5 µs p50 and the main body grew
+from 52.9 to 72.0 µs because the main thread starts its share earlier, but the last worker woke 15 µs later
+(105.0 against 89.6 µs mean). In the flat pool the main thread's posts overlap the early workers' work; a
+tree moves the posts to workers that themselves have to be scheduled first. No spin was added.
+The same tree in the browser pool (`tools/box3d/jobs.c`: workers publish their children through a short
+publish lock, `pending` counts unfinished jobs, one join) passed `node test/workers.mjs --gpu` and
+`node test/physics.mjs --gpu` across worker counts 1, 2, 4, 8 and 0, bit for bit, but was dropped with the
+native tree: its publish lock and two atomics run in every Box3D job in the shared pool. `jobs.c` and the
+web `submit`/`finish` path stay as they were.
+
+**Rejected: fewer phases** (`crowd.patch`). Avoiding with steering cannot share a phase: `avoid` reads
+`nei->dvel` (`m_obstacleQuery->addCircle(nei->npos, nei->params.radius, nei->vel, nei->dvel)`) and steering
+writes every agent's `dvel`, so one block would read another block's stale value. Moving `movePosition` into
+the next step's validity phase removes the update's final position from what `bridge.cpp` and
+`runAgentSync` read at the end of the same `dtCrowd::update` (the render and the next frame's start would
+land one step behind). Not committed.
+
+**Pairs** (desktop, `bench/cases/drive.py`, `main` p50, 5 s):
+
+| Base vs final | Load1 | Pairs won | Result |
+|---|---:|---:|---|
+| agents | 6.8-11.0 | 3 of 4 | 0.2719→0.2975 (+9.4%), 0.2725→0.2587 (-5.0%), 0.2791→0.2588 (-7.3%), 0.2721→0.2556 (-6.0%), median -5.0% |
+| agents | 9.0-10.6 | 2 of 3 | 0.2798→0.3048 (+8.9%), 0.2743→0.2604 (-5.0%), 0.2812→0.2597 (-7.7%) |
+| agents | 13.8-16.0 | 3 of 3 | 0.3070→0.2950 (-3.9%), 0.3293→0.3246 (-1.4%), 0.2980→0.2777 (-6.8%) |
+| browser agents (`web.mjs`, 4 s) | 5.9-6.3 | 3 of 3 | 0.4550→0.4450, 0.4900→0.4450, 0.4600→0.4450 (-2.2%, -9.2%, -3.3%) |
+
+`characters` (case 7) against base: 0.1678→0.1693 (+0.9%), 0.1677→0.1699 (+1.3%),
+0.1846→0.1696 (-8.1%), median +0.9%, within 2%. `boxes` (case 4, ``script`` p50) runs 6 pairs:
++13.9%, -9.2%, +4.6%, +1.4%, +2.8%, -1.5% (median +2.1%, Box3D code untouched; the spread is load noise).
+Tests: `node test/navigation.mjs --native` (300 agents at the same places after 120 frames, bit for bit),
+`node test/workers.mjs --gpu`, `node test/physics.mjs --gpu`, `node test/naming.mjs` passed.

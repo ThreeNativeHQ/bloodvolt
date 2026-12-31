@@ -16,7 +16,7 @@
  	void updateTopologyOptimization(dtCrowdAgent** agents, const int nagents, const float dt);
  	void updateMoveRequest(const float dt);
 -	void checkPathValidity(dtCrowdAgent** agents, const int nagents, const float dt);
-+	void checkPathValidity(dtCrowdAgent** agents, const int begin, const int end, const float dt, dtNavMeshQuery* const m_navquery);
++	void checkPathValidity(dtCrowdAgent** agents, const int begin, const int end, const float dt, dtNavMeshQuery* const m_navquery, float* corrections, unsigned char* corrected);
  
  	inline int getAgentIndex(const dtCrowdAgent* agent) const  { return (int)(agent - m_agents); }
  
@@ -67,7 +67,7 @@
  }
  
 -void dtCrowd::checkPathValidity(dtCrowdAgent** agents, const int nagents, const float dt)
-+void dtCrowd::checkPathValidity(dtCrowdAgent** agents, const int begin, const int end, const float dt, dtNavMeshQuery* const m_navquery)
++void dtCrowd::checkPathValidity(dtCrowdAgent** agents, const int begin, const int end, const float dt, dtNavMeshQuery* const m_navquery, float* corrections, unsigned char* corrected)
  {
  	static const int CHECK_LOOKAHEAD = 10;
  	static const float TARGET_REPLAN_DELAY = 1.0; // seconds
@@ -77,28 +77,89 @@
  	{
  		dtCrowdAgent* ag = agents[i];
  		
-@@ -1053,7 +1072,7 @@
+@@ -983,7 +1002,9 @@
+ 			ag->corridor.fixPathStart(agentRef, agentPos);
+ //			ag->corridor.trimInvalidPath(agentRef, agentPos, m_navquery, &m_filter);
+ 			ag->boundary.reset();
+-			dtVcopy(ag->npos, agentPos);
++			// Keep the corrected position beside the loop so the grid can be built beside it.
++			dtVcopy(corrections + idx * 3, agentPos);
++			corrected[idx] = 1;
+ 
+ 			replan = true;
+ 		}
+@@ -1052,16 +1073,17 @@
+ 	dtCrowdAgent** agents = m_activeAgents;
  	int nagents = getActiveAgents(agents, m_maxAgents);
  
- 	// Check that all agents still have valid paths.
+-	// Check that all agents still have valid paths.
 -	checkPathValidity(agents, nagents, dt);
-+	parallel(nagents, [&](int begin, int end, int w) { checkPathValidity(agents, begin, end, dt, queries[w]); });
- 	
- 	// Update async move request and path finder.
- 	updateMoveRequest(dt);
-@@ -1071,8 +1090,9 @@
+-	
+-	// Update async move request and path finder.
+-	updateMoveRequest(dt);
+-
+-	// Optimize path topology.
+-	updateTopologyOptimization(agents, nagents, dt);
+-	
+-	// Register agents to proximity grid.
++	// Check that all agents still have valid paths, beside the proximity grid build.
++	// The grid reads only npos and radius; the validity loop writes npos only in its rare
++	// correction, which is kept beside the loop and applied once the workers are joined.
++	float corrections[512 * 3];
++	unsigned char corrected[512];
++	memset(corrected, 0, sizeof(corrected));
++	auto validity = [&](int begin, int end, int w) {
++		checkPathValidity(agents, begin, end, dt, queries[w], corrections, corrected);
++	};
++	ParallelSplit<decltype(validity)> validityJob(validity);
++	parallelBegin(validityJob, nagents);
+ 	m_grid->clear();
+ 	for (int i = 0; i < nagents; ++i)
+ 	{
+@@ -1070,11 +1092,40 @@
+ 		const float r = ag->params.radius;
  		m_grid->addItem((unsigned short)i, p[0]-r, p[2]-r, p[0]+r, p[2]+r);
  	}
- 	
+-	
 -	// Get nearby navmesh segments and agents to collide with.
--	for (int i = 0; i < nagents; ++i)
++	parallelEnd(validityJob);
++	bool fixed = false;
+ 	for (int i = 0; i < nagents; ++i)
+ 	{
+ 		dtCrowdAgent* ag = agents[i];
++		const int idx = getAgentIndex(ag);
++		if (!corrected[idx]) continue;
++		dtVcopy(ag->npos, corrections + idx * 3);
++		corrected[idx] = 0;
++		fixed = true;
++	}
++	if (fixed)
++	{
++		m_grid->clear();
++		for (int i = 0; i < nagents; ++i)
++		{
++			dtCrowdAgent* ag = agents[i];
++			const float* p = ag->npos;
++			const float r = ag->params.radius;
++			m_grid->addItem((unsigned short)i, p[0]-r, p[2]-r, p[0]+r, p[2]+r);
++		}
++	}
++
++	// Update async move request and path finder.
++	updateMoveRequest(dt);
++	
++	// Optimize path topology.
++	updateTopologyOptimization(agents, nagents, dt);
++	
 +	// Get nearby navmesh segments and agents to collide with, and find the next corner to steer to.
 +	parallel(nagents, [&](int begin, int end, int w) { dtNavMeshQuery* const m_navquery = queries[w];
 +	for (int i = begin; i < end; ++i)
- 	{
- 		dtCrowdAgent* ag = agents[i];
++	{
++		dtCrowdAgent* ag = agents[i];
  		if (ag->state != DT_CROWDAGENT_STATE_WALKING)
-@@ -1093,15 +1113,7 @@
+ 			continue;
+ 
+@@ -1093,15 +1144,7 @@
  								  agents, nagents, m_grid);
  		for (int j = 0; j < ag->nneis; j++)
  			ag->neis[j].idx = getAgentIndex(agents[ag->neis[j].idx]);
@@ -114,7 +175,7 @@
  		if (ag->targetState == DT_CROWDAGENT_TARGET_NONE || ag->targetState == DT_CROWDAGENT_TARGET_VELOCITY)
  			continue;
  		
-@@ -1133,6 +1145,7 @@
+@@ -1133,6 +1176,7 @@
  			}
  		}
  	}
@@ -122,7 +183,7 @@
  	
  	// Trigger off-mesh connections (depends on corners).
  	for (int i = 0; i < nagents; ++i)
-@@ -1255,7 +1268,8 @@
+@@ -1255,7 +1299,8 @@
  	}
  	
  	// Velocity planning.	
@@ -132,7 +193,7 @@
  	{
  		dtCrowdAgent* ag = agents[i];
  		
-@@ -1296,7 +1310,7 @@
+@@ -1296,7 +1341,7 @@
  				
  			if (adaptive)
  			{
@@ -141,7 +202,7 @@
  															 ag->vel, ag->dvel, ag->nvel, params, vod);
  			}
  			else
-@@ -1312,6 +1326,7 @@
+@@ -1312,6 +1357,7 @@
  			dtVcopy(ag->nvel, ag->dvel);
  		}
  	}
@@ -149,7 +210,7 @@
  
  	// Integrate.
  	for (int i = 0; i < nagents; ++i)
-@@ -1390,7 +1405,8 @@
+@@ -1390,7 +1436,8 @@
  		}
  	}
  	
@@ -159,7 +220,7 @@
  	{
  		dtCrowdAgent* ag = agents[i];
  		if (ag->state != DT_CROWDAGENT_STATE_WALKING)
-@@ -1409,6 +1425,7 @@
+@@ -1409,6 +1456,7 @@
  		}
  
  	}
