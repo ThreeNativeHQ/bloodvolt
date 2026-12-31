@@ -21,6 +21,7 @@ const skip = {
   'object-speed': 'measures time, needs a quiet PC',
   'particles-speed': 'measures against the Unity Editor, needs a quiet PC',
   'physics-speed': 'measures time, needs a quiet PC',
+  'platforms': 'the native players on each system have their own workflow and need arguments: .github/workflows/platforms.yml',
   'render-speed': 'measures against the Unity player, needs a quiet PC and the graphics card',
   'script-speed': 'measures against the Unity Editor, needs a quiet PC',
   'scripts-speed': 'measures time, needs a quiet PC',

@@ -107,7 +107,7 @@ try {
       for (const mask of command === 'picture' ? [0] : features.map((_, bit) => 1 << bit)) {
         const label = mask ? 'without-' + features[Math.log2(mask)] : 'smoke'
         await start(page, mask)
-        const run = spawnSync(join(dir, 'linux/threeblood-host'), [join(dir, 'linux/app.so')], { encoding: 'utf8', timeout: 60000,
+        const run = spawnSync(join(dir, 'linux/threeblood-host'), [], { encoding: 'utf8', timeout: 60000,
           env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: String(mask), STRESS_FRAMES: '3', STRESS_OUT: png } })
         assert.equal(run.status, 0, run.stderr)
         // The canvas shows a frame after the compositor took it: two animation frames carry it to the screen.

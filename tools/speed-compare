@@ -84,7 +84,11 @@ def main(argv):
             os.makedirs(folder)
             speed_gate(tree).blood_app(folder, -1)
             out = os.path.join(work, f"build-{side}")
-            subprocess.run([os.path.join(tree, "tools/native/build"), folder, out], check=True, cwd=tree)
+            # The build of a library without a host (tools/native/library); older commits only have the host build,
+            # which writes app.so beside the host.
+            library = os.path.join(tree, "tools/native/library")
+            subprocess.run([library if os.path.exists(library) else os.path.join(tree, "tools/native/build"), folder, out],
+                           check=True, cwd=tree)
             builds[side] = out
         gate = speed_gate(ROOT)
         cases = [(name, gate.NUMBERS[name], gate.CASES[name][1]) for name in CASES]

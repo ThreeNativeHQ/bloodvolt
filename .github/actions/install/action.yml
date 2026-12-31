@@ -34,7 +34,11 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y mesa-vulkan-drivers xvfb xdotool libasound2-dev libudev-dev libxkbcommon-x11-0 python3-pil
+        # The host on Linux builds SDL 3 from source: CMake, unzip for wgpu-native, and the libraries SDL 3 uses.
+        sudo apt-get install -y mesa-vulkan-drivers libvulkan1 xvfb xdotool python3-pil cmake unzip \
+          libasound2-dev libpulse-dev libudev-dev libdbus-1-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+          libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
+          wayland-protocols libdecor-0-dev libegl-dev
         tools/llvm "$RUNNER_TEMP/llvm" "$RUNNER_TEMP/llvm.tar.xz"
         echo "$RUNNER_TEMP/llvm/bin" >> "$GITHUB_PATH"
         export PATH="$RUNNER_TEMP/llvm/bin:$PATH"
@@ -42,8 +46,6 @@ runs:
         npx playwright install --with-deps --only-shell chromium
         tools/setup
         .tools/threeblood/tools/acl/build
-        host=$(cd .tools/threeblood && pwd -P)/host/native
-        CARGO_BUILD_JOBS=8 cargo build --release --manifest-path "$host/Cargo.toml"
     - name: Build the caches of the tests
       if: steps.threeblood.outputs.cache-hit != 'true'
       shell: bash
@@ -51,6 +53,7 @@ runs:
         work=$(mktemp -d)
         (cd "$work" && "$GITHUB_WORKSPACE/tools/web/build" "$GITHUB_WORKSPACE/test/forms/app" >/dev/null)
         "$GITHUB_WORKSPACE/tools/runtime/build" "$GITHUB_WORKSPACE/test/forms/app" forms.root "$work/forms.wasm" >/dev/null
+        # The host build downloads wgpu-native and SDL 3 and builds SDL 3 and the sound library into .tools/threeblood.
         "$GITHUB_WORKSPACE/tools/native/build" "$GITHUB_WORKSPACE/test/forms/app" "$work/linux" >/dev/null
     - name: Save LLVM
       if: steps.llvm.outputs.cache-hit != 'true'
