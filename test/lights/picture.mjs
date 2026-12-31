@@ -17,7 +17,7 @@ try {
   console.log({load:loadavg()})
   let minimum=1, textures25=0, web25='', pipelines25=0
   await browser(join(root, 'dist'), async page => {
-    for(const i of [...Array.from({length:25},(_,k)=>k),25,37,38,39,40,48,49,50,64,65]){
+    for(const i of [...Array.from({length:25},(_,k)=>k),25,37,38,39,40,48,49,50,63,64,65]){
       if(i) {
         await page.evaluate(i=>sessionStorage.scene=i,i)
         await page.reload()
@@ -128,6 +128,8 @@ try {
         if(i===37)assert.ok([0,1,2].every(j=>Math.abs(match.point.golden[j]-match.point.capture[j])<=8),'AC-3 glass '+match.point.capture+' against '+match.point.golden)
         if(i===40)assert.ok(match.quads<=8,'AC-3 premultiplied quads differ '+match.quads+' levels')
         minimum=Math.min(minimum,match.fraction)
+        // PRD-031 AC-2: 2% of the 5,501 pixels of the ball.
+        if(i===63)assert.ok((1-match.fraction)*640*360<=110,'AC-2 ball without a sky differs on '+Math.round((1-match.fraction)*640*360)+' pixels')
         if(i===38||i===39)assert.ok(match.fraction>=.998,'AC-4 picture differs on '+((1-match.fraction)*100).toFixed(3)+'%')
       }
     }

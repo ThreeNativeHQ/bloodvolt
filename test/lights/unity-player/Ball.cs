@@ -127,6 +127,14 @@ public static class Ball {
         RenderSettings.ambientMode=AmbientMode.Skybox;
         RenderSettings.ambientLight=new Color(.3f,.32f,.38f);
         RenderSettings.skybox=null;
+        // Without the update the ambient probe keeps the light of the case before.
+        DynamicGI.UpdateEnvironment();
         yield return Shot(o,"ballNull",cam,probe);
+        // Only the ambient light: the same ball without a reflection.
+        RenderSettings.reflectionIntensity=0; probe.enabled=false;
+        yield return null;
+        o.Picture("ballNullAmbient",cam,1280,720);
+        var ambient=RenderSettings.ambientProbe;
+        o.Write("ballNullProbe",ambient[0,0],ambient[1,0],ambient[2,0]);
     }
 }
