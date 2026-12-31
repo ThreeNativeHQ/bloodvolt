@@ -173,6 +173,7 @@ pub fn GameObject.AddComponent(g:GameObject,componentType:u64) -> Component {
     if componentType==36 || componentType==66 || componentType==71 || componentType==72 || componentType==94 { let _=renderState() }
     if componentType==69 || componentType==101 { ribbonColumns() }
     if componentType==94 { textureSpriteRegister() }
+    if componentType==37 || componentType==38 || componentType==39 || componentType==81 || componentType==93 || componentType==100 || componentType==108 { canvasRegister() }
     if componentType==67 || componentType==82 || componentType==88 { let _=lightState() }
     if componentType>=22 && componentType<=30 { audioRegister() }
     let part=world().edit { w =>
@@ -183,11 +184,15 @@ pub fn GameObject.AddComponent(g:GameObject,componentType:u64) -> Component {
     if componentType==72 || componentType==87 { std.web.store<RenderBinding>(componentData(part),RenderBinding { shared:Material {} }) }
     physicsAttach(part,componentType)
     if componentType==74 { let _=g.AddComponent(76) }
+    // A TextMesh has a MeshRenderer but no MeshFilter: its mesh is drawn from the text itself.
+    if componentType==100 { let _=g.AddComponent(72) }
     if componentType==106 || componentType==107 { AI.navAttach(part,componentType) }
     if componentType==67 { Light { id:part.id }.Reset() }
     if componentType==82 { lightProbeAdded(part.id) }
     if componentType==36 { std.web.store<RenderCamera>(componentData(part),RenderCamera {}) }
     if componentType==94 { textureSpriteAttach(g,part) }
+    if componentType==37 || componentType==38 || componentType==39 || componentType==81 || componentType==100 { canvasAttach(part,componentType) }
+    if componentType==93 || componentType==108 { canvasSortingAttach(part,componentType) }
     if componentType>=22 && componentType<=30 { audioAdded(part,componentType) }
     part
 }
@@ -225,11 +230,11 @@ fn indexPart(owner:u64,kind:u64,id:u64) {
 fn isKind(kind:u64,type:u64) -> bool {
     if kind==type { return true }
     match type {
-        31 => match kind { 17 | 18 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 36 | 51 | 67 | 68 | 73 | 75 | 82 | 88 | 95 | 98 => true, _ => kind>105 },
+        31 => match kind { 17 | 18 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 36 | 37 | 38 | 51 | 67 | 68 | 73 | 75 | 82 | 88 | 95 | 98 | 108 => true, _ => kind>105 },
         46 => match kind { 33 | 40 | 42 | 70 | 90 | 99 | 103 => true, _ => false },
         64 => match kind { 43 | 50 | 57 | 62 | 91 => true, _ => false },
         73 => kind>107,
-        84 => match kind { 32 | 69 | 72 | 76 | 87 | 94 | 101 => true, _ => false },
+        84 => match kind { 32 | 69 | 72 | 76 | 87 | 93 | 94 | 101 => true, _ => false },
         _ => false,
     }
 }

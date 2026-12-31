@@ -241,6 +241,27 @@ fn particleDraw(scene:three.Object3D,camera:Camera,mut renderer:three.WebGPURend
     }
 }
 
+// The render order of the systems that draw in the transparent queue, for sprites that sort against them.
+pub fn particleRenderOrders() -> Vec<f64> {
+    let out:Vec<f64> = []
+    if stateRoot(14)==0 { return out }
+    for i:u64 in 0..componentCount(74) {
+        let part=componentAt(74,i)
+        if !part.gameObject().activeInHierarchy() { continue }
+        ParticleSystem { id:part.id }.simulation().edit { d =>
+            if d.material.id!=0 && d.material.node().transparent() {
+                let bias=d.look.sortingFudge
+                out.push(renderOrder(d.material,0)-0.49*bias.to_f64()/(1.0+Mathf.Abs(bias).to_f64()))
+            }
+            if d.trailMaterial.id!=0 && d.trailMaterial.node().transparent() && d.segments.len()>0 {
+                let bias=d.look.sortingFudge
+                out.push(renderOrder(d.trailMaterial,0)-0.49*bias.to_f64()/(1.0+Mathf.Abs(bias).to_f64()))
+            }
+        }
+    }
+    out
+}
+
 // Keep the bias inside one material queue. A negative fudge draws the system later.
 fn particleLayer(node:three.Object3D,material:Material,bias:f32) {
     if !material.node().transparent() { return }

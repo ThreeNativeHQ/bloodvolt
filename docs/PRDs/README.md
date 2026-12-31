@@ -19,7 +19,7 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [013](done/PRD-013-audio.md) | Done · Audio sources, clips, listener and filters | 004 | Sonnet 5.6 high |
 | [014](done/PRD-014-particles.md) | Done · Particle system | 006 | Astra 6.3 medium |
 | [015](done/PRD-015-assets.md) | Done · Resources, JSON and saved data | 004 | Sonnet 5.6 high |
-| [016](PRD-016-canvas.md) | Canvas, RectTransform and text | 009 | After v1 |
+| [016](done/PRD-016-canvas.md) | Canvas, RectTransform and text | 009 | Sonnet 5.6 high |
 | [017](done/PRD-017-navigation.md) | Done · Navigation mesh and agents | 010, 023 | Astra 6.3 medium |
 | [018](PRD-018-speed.md) | Speed gate against the Unity release player | 001 | Sonnet 5.6 high |
 | [019](done/PRD-019-release.md) | Done · Sample game and v1 release | 006, 007, 010, 011, 012, 015, 018 | Sonnet 5.6 high |

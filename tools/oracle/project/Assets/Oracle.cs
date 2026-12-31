@@ -37,6 +37,18 @@ public class Oracle : MonoBehaviour {
         Destroy(image);
     }
 
+    // What a camera drew in the last frame, as <name>.png: the player loop renders canvases, Camera.Render does not.
+    public void Grab(string name, RenderTexture target, int width, int height) {
+        var active = RenderTexture.active;
+        RenderTexture.active = target;
+        var image = new Texture2D(width, height, TextureFormat.RGB24, false);
+        image.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+        image.Apply();
+        RenderTexture.active = active;
+        File.WriteAllBytes(Path.Combine(dir, name + ".png"), image.EncodeToPNG());
+        Destroy(image);
+    }
+
     static string Num(double v) => double.IsNaN(v) ? "\"NaN\"" : double.IsPositiveInfinity(v) ? "\"Infinity\"" : double.IsNegativeInfinity(v) ? "\"-Infinity\""
         : v == 0 && 1 / v < 0 ? "-0.0" : v.ToString("R", CultureInfo.InvariantCulture);
     static string Json(object v) {
@@ -92,6 +104,8 @@ public class Oracle : MonoBehaviour {
         Debug.Log($"Oracle finished {cases.Count} cases, failed {failed}");
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.Exit(failed || cases.Count == 0 ? 3 : 0);
+#else
+        Application.Quit(failed || cases.Count == 0 ? 3 : 0);
 #endif
     }
 
@@ -102,6 +116,32 @@ public class Oracle : MonoBehaviour {
         if (typeof(Oracle).Assembly.GetType("NewEmptyScene") != null)
             UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
         UnityEditor.EditorApplication.EnterPlaymode();
+    }
+
+    // A Linux player of the cases: the canvas system draws only in a real player loop, not in the batch editor.
+    public static void BuildPlayer() {
+        UnityEditor.PlayerSettings.colorSpace = ColorSpace.Linear;
+        var scene = UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single);
+        var path = "Assets/OraclePlayer.unity";
+        UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene, path);
+        // Shaders that only Shader.Find names are stripped from a player: a material in Resources keeps them.
+        Directory.CreateDirectory("Assets/Resources");
+        UnityEditor.AssetDatabase.CreateAsset(new Material(Shader.Find("Sprites/Default")), "Assets/Resources/OracleSprites.mat");
+        UnityEditor.AssetDatabase.CreateAsset(new Material(Shader.Find("UI/Default")), "Assets/Resources/OracleUI.mat");
+        var maskShader = Shader.Find("Sprites/Mask");
+        if (maskShader != null) UnityEditor.AssetDatabase.CreateAsset(new Material(maskShader), "Assets/Resources/OracleMask.mat");
+        Debug.Log("Oracle mask shader " + (maskShader != null ? maskShader.name : "missing"));
+        UnityEditor.AssetDatabase.SaveAssets();
+        var outPath = Arg("-oraclePlayer");
+        var options = new UnityEditor.BuildPlayerOptions {
+            scenes = new[] { path },
+            locationPathName = Path.Combine(outPath, "oracle.x86_64"),
+            target = UnityEditor.BuildTarget.StandaloneLinux64,
+            options = UnityEditor.BuildOptions.None
+        };
+        var report = UnityEditor.BuildPipeline.BuildPlayer(options);
+        Debug.Log("Oracle player " + report.summary.result);
+        UnityEditor.EditorApplication.Exit(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded ? 0 : 3);
     }
 #endif
 }

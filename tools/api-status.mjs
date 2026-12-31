@@ -21,7 +21,7 @@ process.chdir(resolve(dirname(new URL(import.meta.url).pathname), '..'))
 export const PRDS = {
   '003': 'Objects and scenes', '004': 'Scripts and time', '005': 'Math', '006': 'Cameras, materials, drawing', '007': 'Lights and shadows',
   '008': 'Meshes and lines', '009': 'Textures and sprites', '010': 'Physics', '011': 'Animation', '012': 'Input and screen',
-  '013': 'Audio', '014': 'Particles', '015': 'Assets and data', '017': 'Navigation'
+  '013': 'Audio', '014': 'Particles', '015': 'Assets and data', '016': 'Canvas and text', '017': 'Navigation'
 }
 // First match wins, on "Module Type". 'later' is after v1, a string that starts with ! is out of scope.
 const OWNERS = [
@@ -29,11 +29,12 @@ const OWNERS = [
   [/UnityEngineInternal|^Core (iOS|tvOS|Apple|WSA|Windows|Android|Device|Search|Serialization|TestTools|Diagnostics|Analytics|Advertisements|SocialPlatforms|DedicatedServer|Internal|Bindings|Scripting|Categorization|CrashReport|AD\w+|iPhone\w+|Handheld|HmiPlatform|Types|TypeManager\w*|TypeTree\w*|Security|Ping|TrackedReference|StackTraceUtility|UnityEventQueueSystem|EventProvider|FrameDebugger)\b/, '!platforms and internals'],
   [/^Core (D3D12|Vulkan|WebGPU)|^Core \w*(SparseTexture|MipmapLimit|LightTransport|LightProbesQuery|Experimental|LowLevel\.Unsafe|VirtualTexturing)/, '!platforms and internals'],
   [/^(AndroidJNI|AdaptivePerformance|AMD|NVIDIA|XR|UnityAnalytics\w*|UnityConsent|CrashReporting|PerformanceReporting|Insights|ManagedKernel|Scripting|TextCore\w+|Streaming|Accessibility|Subsystems|VirtualTexturing|IMGUI|Localization|Identifiers|GameCenter)\b/, '!platforms and internals'],
+  [/^SpriteMask /, '016'],
   [/^(UIElements|VFX|Video|Terrain|TerrainPhysics|Tilemap|Grid|SpriteShape|SpriteMask|Cloth|Vehicles|Wind|AssetBundle|Director|Physics2D|UnityWebRequest\w*)\b/, 'later'],
   [/ (Articulation\w*|LowLevelPhysics\S*|IntegrationInfo\S*|Contact(Pair\w*)|Modifiable\w*|\w+Command|ColliderHit)$|e__FixedBuffer/, 'later'],
   [/^Animation (Animations|Experimental|Human\w*|Avatar\w*|ArmDof|BodyDof|FingerDof|HeadDof|LegDof|SkeletonBone|AnimatorUtility|Playables|IAnimationClipSource)\b/, 'later'],
   [/^Audio (Audio\.|Experimental|WebCam|AudioRenderer|GamepadSpeaker|AudioSettings\.Mobile)|^ParticleSystem ParticleSystemJobs/, 'later'],
-  [/^Core (Playables|Jobs|U2D|Rendering\.(?!(AmbientMode|BlendMode|BlendOp|CompareFunction|CullMode|ColorWriteMask|IndexFormat|ShadowCastingMode|StencilOp|LightProbeUsage|ReflectionProbeUsage|RenderQueue|CameraEvent|GraphicsDeviceType|SubMeshDescriptor|VertexAttribute|VertexAttributeDescriptor|VertexAttributeFormat|LightShadowResolution|OpaqueSortMode|DefaultReflectionMode|ReflectionProbeMode|ReflectionProbeRefreshMode|ReflectionProbeTimeSlicingMode|ReflectionProbeClearFlags|TextureDimension|MeshUpdateFlags|CopyTextureSupport)$))/, 'later'],
+  [/^Core (Playables|Jobs|U2D|Rendering\.(?!(AmbientMode|BlendMode|BlendOp|CompareFunction|CullMode|ColorWriteMask|IndexFormat|ShadowCastingMode|StencilOp|LightProbeUsage|ReflectionProbeUsage|RenderQueue|CameraEvent|GraphicsDeviceType|SubMeshDescriptor|VertexAttribute|VertexAttributeDescriptor|VertexAttributeFormat|LightShadowResolution|OpaqueSortMode|DefaultReflectionMode|ReflectionProbeMode|ReflectionProbeRefreshMode|ReflectionProbeTimeSlicingMode|ReflectionProbeClearFlags|TextureDimension|MeshUpdateFlags|CopyTextureSupport|SortingGroup)$))/, 'later'],
   [/^Core (CustomRenderTexture\w*|Billboard\w*|Caching|Cache|CachedAssetBundle|BuildCompression|Compression\w*|HDR\w*|Color(Gamut\w*|Primaries)|WhitePoint|TransferFunction|LightProbe\w*|LightBaking\w*|Lightmap\w*|LightingSettings\S*|MixedLighting\w*|DynamicGI|TransformHandle\S*|TouchScreenKeyboard\S*|ExposedReference|IExposed\w*|ExposedProperty\w*|LazyLoad\w*|FrameTiming\w*|Profiling\S*|ScalableBuffer\w*|ShaderVariant\w*|Shaders\S*|CullingGroup\S*|Rendering(Layer)\w*|Terrain\w*|Virtual\w*|RigidbodyType2D|\w+2D(?<!Texture2D|Ray2D)|SecondarySprite\w*|FullScreenMovie\w*|SortingLayer|Memory\w*|AsyncInstantiate\S*|InstantiateParameters|\w*RenderPipeline\w*|DrivenRect\w*|DrivenTransform\w*|Awaitable\S*|\w*Awaitable\w*|HashUtilities|GUID|EntityId\S*|LODFade\w*|Mesh(LodRange)|TagHandle|MeshLod\w*|Snapping|SnapAxis)$/, 'later'],
   [/^Core (GameObject|Object|Component|Behaviour|Transform\S*|Space|PrimitiveType|HideFlags|LayerMask|SceneManagement\S*|FindObjectsInactive|SendMessageOptions|StaticBatchingUtility)$/, '003'],
   [/^Core (MonoBehaviour|Coroutine|\w*YieldInstruction|WaitFor\w+|WaitUntil|WaitWhile|WaitTimeoutMode|Time|AsyncOperation|Events\S*|LowLevel\S*|ScriptableObject|Debug|ILog\w+|Logger|LogType|LogOption|StackTraceLogType|Assertions\S*|Pool\S*)$/, '004'],
@@ -45,7 +46,8 @@ const OWNERS = [
   [/^InputLegacy |^Core (Screen\w*|Cursor\w*|Display\w*|FullScreenMode|KeyCode|EventModifiers|Resolution|RefreshRate|SystemInfo|DeviceType|BatteryStatus|OperatingSystemFamily|SleepTimeout|Application\w*|RuntimePlatform|NetworkReachability|SystemLanguage|ThreadPriority|UserAuthorization)$/, '012'],
   [/^Audio |^Core Audio/, '013'], [/^ParticleSystem /, '014'],
   [/^JSONSerialize |^Core (Resource\w*|TextAsset|PlayerPrefs)$/, '015'],
-  [/^(UI|TextRendering|UICommon) |^Core RectTransform\S*$/, 'later'], [/^AI /, '017'],
+  [/^UICommon /, 'later'],
+  [/^(UI|TextRendering) |^Core (RectTransform\S*|Rendering\.SortingGroup)$/, '016'], [/^AI /, '017'],
   [/^Core (Camera\S*|Renderer|RendererExtensions|MeshRenderer|Material\w*|Shader|Graphics|GraphicsBuffer\S*|ComputeBuffer\w*|ComputeShader|GL|TexGenMode|Gizmos|QualitySettings|LODGroup|LOD|RenderParams|RenderingPath|DepthTextureMode|TransparencySortMode|OpaqueSortMode|MotionVectorGenerationMode|ColorSpace|StereoTargetEyeMask|ReceiveGI|Rendering\.\w+)$/, '006'],
   [/./, 'later']
 ]

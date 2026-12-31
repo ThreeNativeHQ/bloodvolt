@@ -1,0 +1,47 @@
+// The forty layouts of test/canvas/unity/Layouts.cs at three target sizes (AC-2).
+namespace canvascase
+
+const layoutsTable:str = "0,0,1,1,0.5,0.5,0,0,0,0,0,0,0,0,0,0,100,50,0,0|0,0,1,1,0.5,0.5,0,0,0,0,0.5,0.5,0.5,0.5,0.25,0.75,0,80,25,25|0,0,1,1,0.5,0.5,0,0,0,0,1,1,1,1,0.5,0,-20,10,-12.5,7.5|0,0,1,1,0.5,0.5,0,0,0,0,0,0,1,1,0.5,0.5,40,40,0,-50|0,0,1,1,0.5,0.5,0,0,0,0,0,0.5,1,0.5,0,1,-60,-40,100,0|0,0,1,1,0.5,0.5,0,0,0,0,0.5,0,0.5,1,0,0.5,0,0,5,-7|0,0,1,1,0.5,0.5,0,0,0,0,0.25,0.25,0.75,0.75,1,1,80,0,-30,15|0,0,1,1,0.5,0.5,0,0,0,0,0.1,0.2,0.9,0.8,1,0,200,120,10,20|0,0,1,1,0.5,0.5,0,0,0,0,0,0,0.5,0.5,0,0,100,50,0,0|0,0,1,1,0.5,0.5,0,0,0,0,0.5,0.5,1,1,0.25,0.75,0,80,25,25|0,0,1,1,0.5,0.5,0,0,0,0,0,0.25,0.5,0.75,0.5,0,-20,10,-12.5,7.5|0,0,1,1,0.5,0.5,0,0,0,0,0.2,0.3,0.6,0.8,0.5,0.5,40,40,0,-50|0,0,1,1,0.5,0.5,0,0,0,0,0.3,0.1,0.7,0.4,0,1,-60,-40,100,0|0,0,1,1,0.5,0.5,0,0,0,0,0,1,0,1,0,0.5,0,0,5,-7|0,0,1,1,0.5,0.5,0,0,0,0,1,0,1,0,1,1,80,0,-30,15|0,0,1,1,0.5,0.5,0,0,0,0,0,0.5,0,0.5,1,0,200,120,10,20|0,0,0,0,0,0,100,50,0,0,0,0,0,0,0,0,100,50,0,0|0,0,1,1,1,0,200,120,0,-50,0.5,0.5,0.5,0.5,0.25,0.75,0,80,25,25|0.25,0.25,0.75,0.75,1,1,80,0,-30,15,1,1,1,1,0.5,0,-20,10,-12.5,7.5|0.5,0.5,1,1,0,0.5,0,0,25,25,0,0,1,1,0.5,0.5,40,40,0,-50|0.3,0.1,0.7,0.4,0,1,-60,-40,100,0,0,0.5,1,0.5,0,1,-60,-40,100,0|0,0.5,0,0.5,0.5,0.5,40,40,10,20,0.5,0,0.5,1,0,0.5,0,0,5,-7|1,1,1,1,0.5,0,-20,10,-12.5,7.5,0.25,0.25,0.75,0.75,1,1,80,0,-30,15|0.5,0,0.5,1,0.25,0.75,0,80,5,-7,0.1,0.2,0.9,0.8,1,0,200,120,10,20|0,0,0.5,0.5,0,0,100,50,0,0,0,0,0.5,0.5,0,0,100,50,0,0|0.2,0.3,0.6,0.8,1,0,200,120,0,-50,0.5,0.5,1,1,0.25,0.75,0,80,25,25|1,0,1,0,1,1,80,0,-30,15,0,0.25,0.5,0.75,0.5,0,-20,10,-12.5,7.5|0.5,0.5,0.5,0.5,0,0.5,0,0,25,25,0.2,0.3,0.6,0.8,0.5,0.5,40,40,0,-50|0.3,0.1,0.7,0.4,0,1,-60,-40,100,0,0.3,0.1,0.7,0.4,0,1,-60,-40,100,0|0.5,0.5,0.5,0.5,0.25,0.75,200,120,25,25,0,1,0,1,0,0.5,0,0,5,-7|0.25,0.25,0.75,0.75,1,1,-20,10,-30,15,1,0,1,0,1,1,80,0,-30,15|0.2,0.3,0.6,0.8,0.5,0.5,0,0,0,-50,0,0.5,0,0.5,1,0,200,120,10,20|0,0,0,0,0,0,100,50,0,0,0,0,0,0,0,0,100,50,0,0|0.5,0,0.5,1,0,0.5,40,40,5,-7,0.5,0.5,0.5,0.5,0.25,0.75,0,80,25,25|0,0.25,0.5,0.75,0.5,0,80,0,-12.5,7.5,1,1,1,1,0.5,0,-20,10,-12.5,7.5|0,0.5,0,0.5,1,0,0,80,10,20,0,0,1,1,0.5,0.5,40,40,0,-50|0,0.5,1,0.5,0,1,-60,-40,100,0,0,0.5,1,0.5,0,1,-60,-40,100,0|0.5,0.5,1,1,0.25,0.75,200,120,25,25,0.5,0,0.5,1,0,0.5,0,0,5,-7|1,0,1,0,1,1,-20,10,-30,15,0.25,0.25,0.75,0.75,1,1,80,0,-30,15|0,0,1,1,0.5,0.5,0,0,0,-50,0.1,0.2,0.9,0.8,1,0,200,120,10,20"
+
+fn layouts(mut out:Vec<str>) {
+    put(mut out,"#layouts",["0"])
+    let widths:[i32;3]=[640,1280,1920]
+    let heights:[i32;3]=[360,720,1080]
+    let rows=layoutsTable.split("|")
+    for si:u64 in 0..3 {
+        let width=widths[si]
+        let height=heights[si]
+        let camGo=UnityEngine.GameObject.new("lacam")
+        let cam=camGo.AddComponent<UnityEngine.Camera>()
+        cam.setOrthographic(true); cam.setOrthographicSize(5.0f32); cam.transform().setPosition(V3(0.0f32,0.0f32,-10.0f32))
+        let target=UnityEngine.RenderTexture.new(width,height,24)
+        cam.setTargetTexture(target)
+        for i:u64 in 0..rows.len() {
+            let parts=rows[i].split(",")
+            let canvasGo=UnityEngine.GameObject.new("canvas")
+            let _=canvasGo.AddComponent<UnityEngine.RectTransform>()
+            let canvas=canvasGo.AddComponent<UnityEngine.Canvas>()
+            canvas.setRenderMode(UnityEngine.RenderMode.ScreenSpaceCamera)
+            canvas.setWorldCamera(cam)
+            canvas.setPlaneDistance(5.0f32)
+            let p=node("p",canvasGo.transform())
+            let pr=p.GetComponent<UnityEngine.RectTransform>()
+            pr.setAnchorMin(V2(F(parts[0]),F(parts[1]))); pr.setAnchorMax(V2(F(parts[2]),F(parts[3])))
+            pr.setPivot(V2(F(parts[4]),F(parts[5]))); pr.setSizeDelta(V2(F(parts[6]),F(parts[7])))
+            pr.setAnchoredPosition(V2(F(parts[8]),F(parts[9])))
+            let c=node("c",p.transform())
+            let cr=c.GetComponent<UnityEngine.RectTransform>()
+            cr.setAnchorMin(V2(F(parts[10]),F(parts[11]))); cr.setAnchorMax(V2(F(parts[12]),F(parts[13])))
+            cr.setPivot(V2(F(parts[14]),F(parts[15]))); cr.setSizeDelta(V2(F(parts[16]),F(parts[17])))
+            cr.setAnchoredPosition(V2(F(parts[18]),F(parts[19])))
+            UnityEngine.Canvas.ForceUpdateCanvases()
+            let w:[UnityEngine.Vector3;4]=[UnityEngine.Vector3 {},UnityEngine.Vector3 {},UnityEngine.Vector3 {},UnityEngine.Vector3 {}]
+            cr.GetWorldCorners(mut w)
+            let q=cr.rect()
+            put(mut out,"s${width}x${height}.l$i",[v3(w[0]),v3(w[1]),v3(w[2]),v3(w[3]),f(q.x),f(q.y),f(q.width),f(q.height)])
+            UnityEngine.Object.Destroy(canvasGo)
+        }
+        UnityEngine.Object.Destroy(camGo)
+    }
+}
+fn F(s:str) -> f32 { (std.num.parse_f64(s) ?? 0.0).to_f32() }

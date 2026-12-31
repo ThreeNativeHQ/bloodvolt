@@ -24,8 +24,178 @@ namespace UnityEngine
     texture:u64=0
     material:u64=0
     layer:i32=0
+    mask:i32=0
+    maskSig:u64=0
 }
-@derive(Copy) struct SpriteItem { id:u64,order:i32,depth:f32,texture:u64,material:u64,layer:i32 }
+@derive(Copy) struct SpriteItem { id:u64,order:i32,depth:f32,texture:u64,material:u64,layer:i32,mask:i32=0,maskSig:u64=0 }
+@derive(Copy) struct SpriteMaskUniforms {
+    owner:u64
+    texture:u64
+    ax:tsl.Node
+    ay:tsl.Node
+    cx:tsl.Node
+    bx:tsl.Node
+    by:tsl.Node
+    cy:tsl.Node
+    cutoff:tsl.Node
+}
+@derive(Copy) struct SpriteMaskItem {
+    id:u64=0
+    texture:u64=0
+    front:i32=0
+    back:i32=0
+    custom:bool=false
+    u:SpriteMaskUniforms
+}
+@derive(Copy) struct SpriteKey {
+    len:u8=0
+    orders:[i32;16]=[0i32;16]
+    depths:[f32;16]=[0.0f32;16]
+}
+
+fn spriteMaskHash(masks:Vec<SpriteMaskItem>,inside:bool) -> u64 {
+    let h:u64=1469598103934665603u64
+    if inside { h=std.u64.wrapping_mul(h,1099511628211u64) }
+    for m in masks {
+        h=std.u64.wrapping_mul(h^m.id,1099511628211u64)
+        h=std.u64.wrapping_mul(h^m.texture,1099511628211u64)
+    }
+    h
+}
+
+// The masks that affect a sprite of this sorting order: a custom range limits them to back..front.
+fn spriteMasksFor(masks:Vec<SpriteMaskItem>,order:i32) -> Vec<SpriteMaskItem> {
+    let out:Vec<SpriteMaskItem> = []
+    for m in masks {
+        // The custom range covers orders above back up to and including front (measured with pictures).
+        if m.custom && (order>m.front || order<=m.back) { continue }
+        out.push(m)
+    }
+    out
+}
+
+// Sprite masks: the alpha shape of the mask sprite, as a texture sample over the world plane.
+// The changing matrix and cutoff are uniforms, so moving a mask makes no new material.
+fn spriteMaskSlot(owner:u64,texture:u64) -> u64 {
+    let found=textureState().edit { s =>
+        let at=0xffffffffffffffffu64
+        for i:u64 in 0..s.maskUniforms.len() {
+            if s.maskUniforms[i].owner==owner { s.maskUniforms[i].texture=texture; at=i; break }
+        }
+        at
+    }
+    if found!=0xffffffffffffffffu64 { return found }
+    let ax=tsl.uniform(0f64)
+    let ay=tsl.uniform(0f64)
+    let cx=tsl.uniform(0f64)
+    let bx=tsl.uniform(0f64)
+    let by=tsl.uniform(0f64)
+    let cy=tsl.uniform(0f64)
+    let cutoff=tsl.uniform(0f64)
+    textureState().edit { s =>
+        s.maskUniforms.push(SpriteMaskUniforms { owner,texture,ax,ay,cx,bx,by,cy,cutoff })
+        s.maskUniforms.len()-1
+    }
+}
+fn spriteMasks() -> Vec<SpriteMaskItem> {
+    let out:Vec<SpriteMaskItem> = []
+    for i:u64 in 0..componentCount(93) {
+        let part=componentAt(93,i)
+        let g=part.gameObject()
+        if !g.activeInHierarchy() { continue }
+        let d=maskData(SpriteMask { id:part.id })
+        if d.sprite==0 || d.maskSource!=SpriteMask_MaskSource.Sprite { continue }
+        let sp=Sprite { id:d.sprite }
+        let tex=sp.texture().id
+        if tex==0 { continue }
+        let m=part.transform().localToWorldMatrix()
+        let inv=m.inverse()
+        let b=sp.bounds()
+        let c=b.center
+        let sz=b.size()
+        let rect=sp.rect()
+        let levels=textureLevel(tex,0)
+        let tw=levels[0].to_f32()
+        let th=levels[1].to_f32()
+        if tw<=0.0f32 || th<=0.0f32 || sz.x==0.0f32 || sz.y==0.0f32 { continue }
+        let su=(rect.width/tw)/sz.x
+        let sv=(rect.height/th)/sz.y
+        let minX=c.x-sz.x*0.5f32
+        let minY=c.y-sz.y*0.5f32
+        let slot=spriteMaskSlot(part.id,tex)
+        let u=textureState().edit { s => s.maskUniforms[slot] }
+        u.ax.setValue((inv.m00*su).to_f64())
+        u.ay.setValue((inv.m01*su).to_f64())
+        u.cx.setValue(((inv.m03-minX)*su+rect.x/tw).to_f64())
+        u.bx.setValue((inv.m10*sv).to_f64())
+        u.by.setValue((inv.m11*sv).to_f64())
+        u.cy.setValue(((inv.m13-minY)*sv+rect.y/th).to_f64())
+        u.cutoff.setValue(d.alphaCutoff.to_f64())
+        out.push(SpriteMaskItem { id:part.id,texture:tex,front:d.frontSortingOrder,back:d.backSortingOrder,custom:d.isCustomRangeActive,u })
+    }
+    out
+}
+
+// The sorting key of a sprite: every SortingGroup from the outer one inwards (order, distance), then the sprite.
+// sortAtRoot ends the walk at that group. The key is used only when a SortingGroup exists.
+fn spriteKeyFor(r:SpriteRenderer,base:i32,depth:f32,mut keys:Vec<SpriteKey>) -> u64 {
+    let orders:[i32;16]=[0i32;16]
+    let depths:[f32;16]=[0.0f32;16]
+    let n:u64=0
+    let at=Component { id:r.id }.transform()
+    while at.id!=0 && n<15 {
+        let sg=at.gameObject().GetComponent(108)
+        if sg.id!=0 {
+            let d=sortingData(Rendering.SortingGroup { id:sg.id })
+            orders[n]=d.sortingOrder
+            depths[n]=at.position().z
+            n+=1
+            if d.sortAtRoot { break }
+        }
+        at=at.parent()
+    }
+    let key=SpriteKey { len:(n+1).to_u8() }
+    for i:u64 in 0..n {
+        key.orders[i]=orders[n-1-i]
+        key.depths[i]=depths[n-1-i]
+    }
+    key.orders[n]=base
+    key.depths[n]=depth
+    keys.push(key)
+    keys.len()-1
+}
+fn spriteKeyBefore(a:SpriteKey,b:SpriteKey) -> bool {
+    let n=if a.len<b.len { a.len.to_u64() } else { b.len.to_u64() }
+    for i:u64 in 0..n {
+        let oa=a.orders[i]
+        let ob=b.orders[i]
+        if oa!=ob { return oa<ob }
+        let da=a.depths[i]
+        let db=b.depths[i]
+        if da!=db { return da>db }
+    }
+    a.len<b.len
+}
+
+// The render orders of the things that are not sprites: canvases, meshes, lines and particles.
+fn spriteOtherOrders() -> Vec<f64> {
+    let out:Vec<f64> = []
+    if stateRoot(16)!=0 {
+        for o in canvasRenderOrders() { out.push(o) }
+    }
+    for kind:u64 in [72u64,87,69,101] {
+        for i:u64 in 0..componentCount(kind) {
+            let part=componentAt(kind,i)
+            let g=part.gameObject()
+            if !g.activeInHierarchy() || !(Behaviour { id:part.id }).enabled() { continue }
+            let r=Renderer { id:part.id }
+            let m=r.sharedMaterial()
+            if m.id!=0 { out.push(renderOrder(m,r.sortingOrder())) }
+        }
+    }
+    for o in particleRenderOrders() { out.push(o) }
+    out
+}
 
 fn textureSpriteRegister() {
     if (textureState().edit { s => s.registered }) { return }
@@ -33,6 +203,7 @@ fn textureSpriteRegister() {
     textureState().edit { s => s.registered=true }
 }
 fn textureSpritesChanged() { if stateRoot(9)!=0 { textureState().edit { s => s.spritesDirty=true } } }
+pub fn textureSpriteMaterialsMade() -> u64 { if stateRoot(9)==0 { 0 } else { textureState().edit { s => s.spriteMaterialsMade } } }
 fn textureSpriteDrop(row:u64) { textureSpritesChanged() }
 fn textureSpriteClone(from:u64,to:u64) {
     for i:u64 in 0..(std.mem.size_of<SpriteData>()+7)/8 { std.web.store<u64>(to+i*8,std.web.load<u64>(from+i*8)) }
@@ -228,68 +399,166 @@ fn textureSpriteAppend(mut out:SpriteMesh,r:SpriteRenderer) {
     }
 }
 // The visible sprites, back to front.
-fn textureSpriteItems() -> Vec<SpriteItem> {
+fn textureSpriteItems(masks:Vec<SpriteMaskItem>) -> Vec<SpriteItem> {
     let items:Vec<SpriteItem> = []
+    let hasGroups=componentCount(108)>0
+    let keys:Vec<SpriteKey> = []
+    let keyAt:Vec<u32> = []
     for i:u64 in 0..componentCount(94) {
         let part=componentAt(94,i)
         let r=SpriteRenderer { id:part.id }
         let data=textureSpriteData(r)
         let g=part.gameObject()
         if data.sprite==0 || !(Behaviour { id:part.id }).enabled() || !g.activeInHierarchy() { continue }
-        // ponytail: SpriteMask is after v1. With no mask, Unity hides a sprite that shows only inside one.
-        if data.maskInteraction==SpriteMaskInteraction.VisibleInsideMask { continue }
         let p=part.transform().position()
-        // ponytail: the depth is world z, which is right for a camera that looks along z. Sort for each camera when one does not.
+        let order=if hasGroups {
+            let ki=spriteKeyFor(r,data.binding.sorting,p.z,mut keys)
+            keyAt.push(ki.to_u32())
+            keys[ki].orders[0]
+        } else { data.binding.sorting }
         let texture=Sprite { id:data.sprite }.texture().id
-        items.push(SpriteItem { id:part.id,order:data.binding.sorting,depth:p.z,texture,material:data.binding.shared.id,layer:g.layer() })
+        let mdata=if data.maskInteraction!=SpriteMaskInteraction.None { spriteMasksFor(masks,order) } else { let none:Vec<SpriteMaskItem> = []; none }
+        let sig=if data.maskInteraction!=SpriteMaskInteraction.None { spriteMaskHash(mdata,data.maskInteraction==SpriteMaskInteraction.VisibleInsideMask) } else { 0u64 }
+        items.push(SpriteItem { id:part.id,order,depth:p.z,texture,material:data.binding.shared.id,layer:g.layer(),mask:data.maskInteraction,maskSig:sig })
     }
-    // Stable merge sort: the higher order is nearer, then the smaller z.
+    // Stable merge sort: the higher order is nearer, then the smaller z. With SortingGroups the whole
+    // key of the group chain and then the sprite is compared.
     let n=items.len()
     let from=items.clone()
     let width:u64=1
-    while width<n {
-        let at:u64=0
-        while at<n {
-            let mid=std.num.min(at+width,n)
-            let end=std.num.min(at+width*2,n)
-            let a=at
-            let b=mid
-            for k:u64 in at..end {
-                let second=b<end && (a>=mid || items[b].order<items[a].order || (items[b].order==items[a].order && items[b].depth>items[a].depth))
-                if second { from[k]=items[b]; b+=1 } else { from[k]=items[a]; a+=1 }
+    if !hasGroups {
+        while width<n {
+            let at:u64=0
+            while at<n {
+                let mid=std.num.min(at+width,n)
+                let end=std.num.min(at+width*2,n)
+                let a=at
+                let b=mid
+                for k:u64 in at..end {
+                    let second=b<end && (a>=mid || items[b].order<items[a].order || (items[b].order==items[a].order && items[b].depth>items[a].depth))
+                    if second { from[k]=items[b]; b+=1 } else { from[k]=items[a]; a+=1 }
+                }
+                at=end
             }
-            at=end
+            for k:u64 in 0..n { items[k]=from[k] }
+            width*=2
         }
-        for k:u64 in 0..n { items[k]=from[k] }
-        width*=2
+    } else {
+        let fromKey=keyAt.clone()
+        while width<n {
+            let at:u64=0
+            while at<n {
+                let mid=std.num.min(at+width,n)
+                let end=std.num.min(at+width*2,n)
+                let a=at
+                let b=mid
+                for k:u64 in at..end {
+                    let second=b<end && (a>=mid || spriteKeyBefore(keys[keyAt[b].to_u64()],keys[keyAt[a].to_u64()]))
+                    if second { from[k]=items[b]; fromKey[k]=keyAt[b]; b+=1 } else { from[k]=items[a]; fromKey[k]=keyAt[a]; a+=1 }
+                }
+                at=end
+            }
+            for k:u64 in 0..n { items[k]=from[k]; keyAt[k]=fromKey[k] }
+            width*=2
+        }
     }
     items
 }
-fn textureSpriteNode(item:SpriteItem) -> three.Material {
+fn spriteMaskOpacity(masks:Vec<SpriteMaskItem>,inside:bool) -> Option<tsl.Node> {
+    // A sprite that shows only inside a mask shows nowhere when no mask covers it.
+    if masks.len()==0 { return if inside { .Some(tsl.float(0.0f64)) } else { .None } }
+    let any=tsl.float(0.0f64)
+    let seen=false
+    let p=tsl.positionWorld
+    let px=p.x()
+    let py=p.y()
+    for m in masks {
+        if textureNode(m.texture) is .Some(tex) {
+            let u=px.mul(m.u.ax).add(py.mul(m.u.ay)).add(m.u.cx)
+            let v=px.mul(m.u.bx).add(py.mul(m.u.by)).add(m.u.cy)
+            let cu=tsl.clamp(u,tsl.float(0.0f64),tsl.float(1.0f64))
+            let cv=tsl.clamp(v,tsl.float(0.0f64),tsl.float(1.0f64))
+            let alpha=tsl.texture(tex,tsl.vec2(cu,cv)).w()
+            let inside=tsl.step(tsl.float(0.0f64),u).mul(tsl.step(tsl.float(0.0f64),tsl.float(1.0f64).sub(u)))
+            let inside2=tsl.step(tsl.float(0.0f64),v).mul(tsl.step(tsl.float(0.0f64),tsl.float(1.0f64).sub(v)))
+            let hit=tsl.step(m.u.cutoff,alpha).mul(inside).mul(inside2)
+            any=tsl.max(any,hit)
+            seen=true
+        }
+    }
+    if !seen { return .None }
+    if inside { .Some(any) } else { .Some(any.oneMinus()) }
+}
+
+fn textureSpriteNode(item:SpriteItem,masks:Vec<SpriteMaskItem>) -> three.Material {
+    textureState().edit { s => s.spriteMaterialsMade+=1 }
     let node=three.MeshBasicMaterial.new()
     node.setMap(textureNode(item.texture))
     node.setTransparent(true)
     node.setDepthWrite(false)
     node.setSide(three.DoubleSide)
+    // A flat sprite draws both sides in one pass, not one draw for each side.
+    node.setForceSinglePass(true)
     node.setVertexColors(true)
     if item.material!=0 {
         let color=Material { id:item.material }.color().linear()
         node.color().setRGB(color.r.to_f64(),color.g.to_f64(),color.b.to_f64())
         node.setOpacity(color.a.to_f64())
     }
+    if item.mask!=SpriteMaskInteraction.None {
+        let applied=spriteMasksFor(masks,item.order)
+        let op=spriteMaskOpacity(applied,item.mask==SpriteMaskInteraction.VisibleInsideMask)
+        if op is .Some(expr) {
+            let nm=three.MeshBasicNodeMaterial.new()
+            let _=nm.copyFrom(node)
+            nm.setForceSinglePass(true)
+            nm.setOpacityNode(.Some(expr))
+            return nm
+        }
+    }
     node
 }
 // Called once a frame, after the transforms. It does nothing until a sprite changes.
 fn textureSpriteFrame(scene:three.Object3D) {
-    if stateRoot(9)==0 || !(textureState().edit { s => s.spritesDirty }) { return }
+    if stateRoot(9)==0 { return }
+    let dirty=textureState().edit { s => s.spritesDirty }
+    let others:Vec<f64> = []
+    let known=false
+    if !dirty {
+        // ponytail: reads the order of each renderer in each still frame, only while one draw covers several orders.
+        if !(textureState().edit { s => s.spritesMixed }) { return }
+        others=spriteOtherOrders()
+        known=true
+        let kept=textureState().edit { s =>
+            let same=s.spriteOthers.len()==others.len()
+            if same { for i:u64 in 0..others.len() { if s.spriteOthers[i]!=others[i] { same=false; break } } }
+            same
+        }
+        if kept { return }
+    }
+    let mixed=false
     textureState().edit { s => s.spritesDirty=false }
-    let items=textureSpriteItems()
+    let masks=spriteMasks()
+    let items=textureSpriteItems(masks)
     let at:u64=0
     let run:u64=0
     while at<items.len() {
         let item=items[at]
         let mesh=SpriteMesh {}
-        while at<items.len() && items[at].texture==item.texture && items[at].material==item.material && items[at].layer==item.layer {
+        let start=at
+        while at<items.len() && items[at].texture==item.texture && items[at].material==item.material && items[at].layer==item.layer && items[at].mask==item.mask && items[at].maskSig==item.maskSig {
+            if at>start && items[at].order!=items[at-1].order {
+                // A run breaks only when a canvas, mesh, line or particle has an order between the two sprites.
+                let pa=renderOrder(Material { id:item.material },items[at-1].order)
+                let pb=renderOrder(Material { id:item.material },items[at].order)
+                let low=if pa<pb { pa } else { pb }
+                let high=if pa<pb { pb } else { pa }
+                let cut=false
+                if !known { others=spriteOtherOrders(); known=true }
+                for o in others { if o>low && o<high { cut=true; break } }
+                if cut { break }
+                mixed=true
+            }
             textureSpriteAppend(mut mesh,SpriteRenderer { id:items[at].id })
             at+=1
         }
@@ -303,21 +572,23 @@ fn textureSpriteFrame(scene:three.Object3D) {
             let kept=old
             kept.mesh.geometry().dispose()
             kept.mesh.setGeometry(geometry)
-            if kept.texture!=item.texture || kept.material!=item.material {
-                let node=textureSpriteNode(item)
+            if kept.texture!=item.texture || kept.material!=item.material || kept.maskSig!=item.maskSig || kept.mask!=item.mask {
+                let node=textureSpriteNode(item,masks)
                 kept.mesh.setMaterial(node)
                 kept.node.dispose()
                 kept.node=node
                 kept.texture=item.texture
                 kept.material=item.material
+                kept.mask=item.mask
+                kept.maskSig=item.maskSig
             }
             kept
         } else {
-            let node=textureSpriteNode(item)
+            let node=textureSpriteNode(item,masks)
             let part=three.Mesh.new(geometry,.Some(node))
             part.setFrustumCulled(false)
             let _=scene.add(part)
-            SpriteBatch { mesh:part,node,texture:item.texture,material:item.material,layer:item.layer }
+            SpriteBatch { mesh:part,node,texture:item.texture,material:item.material,layer:item.layer,mask:item.mask,maskSig:item.maskSig }
         }
         batch.layer=item.layer
         batch.mesh.setVisible(true)
@@ -327,5 +598,9 @@ fn textureSpriteFrame(scene:three.Object3D) {
         textureState().edit { s => if run<s.batches.len() { s.batches[run]=batch } else { s.batches.push(batch) } }
         run+=1
     }
-    textureState().edit { s => for k:u64 in run..s.batches.len() { s.batches[k].mesh.setVisible(false) } }
+    textureState().edit { s =>
+        for k:u64 in run..s.batches.len() { s.batches[k].mesh.setVisible(false) }
+        s.spritesMixed=mixed
+        s.spriteOthers=if mixed { others.clone() } else { [] }
+    }
 }

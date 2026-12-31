@@ -1,0 +1,669 @@
+// RectTransform (component 81): anchors, pivot, size and offsets. The component holds the layout inputs; the
+// Transform holds the place of the pivot, which the layout writes. A read solves the parent chain first, so a
+// change of a parent moves its children when they are read.
+namespace UnityEngine
+
+@derive(Copy) pub struct RectTransform { id:u64=0 }
+
+@derive(Copy) struct RectData {
+    anchorMin:Vector2=Vector2 { x:0.5f32,y:0.5f32 }
+    anchorMax:Vector2=Vector2 { x:0.5f32,y:0.5f32 }
+    pivot:Vector2=Vector2 { x:0.5f32,y:0.5f32 }
+    sizeDelta:Vector2=Vector2 { x:100.0f32,y:100.0f32 }
+    anchored:Vector2=Vector2 {}
+    z:f32=0.0f32
+    // The local position this layout wrote last. A Transform that another writer moved keeps its new place.
+    solvedX:f32=0.0f32
+    solvedY:f32=0.0f32
+    solvedZ:f32=0.0f32
+    solved:bool=false
+    sendChild:bool=false
+}
+
+fn rectComp(r:RectTransform) -> Component { Component { id:r.id } }
+fn rectTransform(r:RectTransform) -> Transform { rectComp(r).transform() }
+// The data that the canvas drives for its root RectTransform in the two screen modes.
+fn rectDriven(r:RectTransform) -> Option<RectData> {
+    let c=rectComp(r).gameObject().GetComponent(37)
+    if c.id==0 { return .None }
+    let canvas=Canvas { id:c.id }
+    if !canvas.isRootCanvas() { return .None }
+    let d=canvasData(canvas)
+    if d.renderMode==RenderMode.WorldSpace { return .None }
+    let size=canvasScreenSize(canvas)
+    let pos=canvasRootPosition(canvas)
+    .Some(RectData {
+        anchorMin:Vector2 { x:0.0f32,y:0.0f32 }, anchorMax:Vector2 { x:0.0f32,y:0.0f32 },
+        pivot:Vector2 { x:0.5f32,y:0.5f32 }, sizeDelta:Vector2 { x:size.x,y:size.y },
+        anchored:Vector2 { x:pos.x,y:pos.y }, z:pos.z,
+        solvedX:pos.x, solvedY:pos.y, solvedZ:pos.z, solved:true, sendChild:false
+    })
+}
+fn rectData(r:RectTransform) -> RectData {
+    if rectDriven(r) is .Some(d) { return d }
+    std.web.load<RectData>(componentData(rectComp(r)))
+}
+fn rectSave(r:RectTransform,d:RectData) { std.web.store<RectData>(componentData(rectComp(r)),d) }
+
+pub fn RectTransform.new() -> RectTransform {
+    let g=GameObject.new("RectTransform")
+    let c=g.AddComponent(81)
+    RectTransform { id:c.id }
+}
+
+fn rectParent(r:RectTransform) -> RectTransform {
+    let p=rectTransform(r).parent()
+    if p.id==0 { return RectTransform {} }
+    RectTransform { id:p.gameObject().GetComponent(81).id }
+}
+
+// The parent rect, which the anchors of a child are relative to. A parent without a RectTransform gives a rect at
+// its origin with no size.
+fn rectParentRect(r:RectTransform) -> Rect {
+    let p=rectParent(r)
+    if p.id==0 { return Rect {} }
+    rectSolved(p)
+}
+
+// The rect of this RectTransform in its own local space, after the place of its pivot follows the layout or a
+// Transform that the game moved.
+fn rectSolved(r:RectTransform) -> Rect {
+    let c=rectComp(r).gameObject().GetComponent(37)
+    if c.id!=0 {
+        let canvas=Canvas { id:c.id }
+        let forced=canvasRootRect(canvas)
+        if forced is .Some(rect) {
+            canvasPlace(canvas)
+            return rect
+        }
+    }
+    let d=rectData(r)
+    let t=rectTransform(r)
+    let pr=rectParentRect(r)
+    let aminX=pr.x+d.anchorMin.x*pr.width
+    let aminY=pr.y+d.anchorMin.y*pr.height
+    let asizeX=(d.anchorMax.x-d.anchorMin.x)*pr.width
+    let asizeY=(d.anchorMax.y-d.anchorMin.y)*pr.height
+    let width=asizeX+d.sizeDelta.x
+    let height=asizeY+d.sizeDelta.y
+    let refX=aminX+asizeX*d.pivot.x
+    let refY=aminY+asizeY*d.pivot.y
+    let pos=t.localPosition()
+    if d.solved && (pos.x!=d.solvedX || pos.y!=d.solvedY || pos.z!=d.solvedZ) {
+        // The Transform moved since the last layout: its place is the new anchored position.
+        d.anchored=Vector2 { x:pos.x-refX,y:pos.y-refY }
+        d.z=pos.z
+    }
+    let x=refX+d.anchored.x
+    let y=refY+d.anchored.y
+    if pos.x!=x || pos.y!=y || pos.z!=d.z { t.setLocalPosition(Vector3 { x,y,z:d.z }) }
+    d.solvedX=x
+    d.solvedY=y
+    d.solvedZ=d.z
+    d.solved=true
+    rectSave(r,d)
+    Rect { x: -d.pivot.x*width,y: -d.pivot.y*height,width,height }
+}
+
+// Writes the layout of this rect and of the children below it, so that their Transforms follow before a draw.
+fn rectPropagate(r:RectTransform) {
+    let _=rectSolved(r)
+    let t=rectTransform(r)
+    let n=t.childCount()
+    for i:i32 in 0..n {
+        let c=t.GetChild(i).gameObject().GetComponent(81)
+        if c.id!=0 { rectPropagate(RectTransform { id:c.id }) }
+    }
+}
+
+// The anchor reference point and the size of the anchor rect, in the parent space.
+@derive(Copy) struct RectAnchor { refX:f32=0.0f32, refY:f32=0.0f32, asizeX:f32=0.0f32, asizeY:f32=0.0f32 }
+fn rectAnchorOf(r:RectTransform,d:RectData) -> RectAnchor {
+    let pr=rectParentRect(r)
+    let aminX=pr.x+d.anchorMin.x*pr.width
+    let aminY=pr.y+d.anchorMin.y*pr.height
+    let asizeX=(d.anchorMax.x-d.anchorMin.x)*pr.width
+    let asizeY=(d.anchorMax.y-d.anchorMin.y)*pr.height
+    RectAnchor { refX:aminX+asizeX*d.pivot.x, refY:aminY+asizeY*d.pivot.y, asizeX, asizeY }
+}
+
+// A change of the layout: the Transform takes its place again and the children follow.
+fn rectChanged(r:RectTransform,d:RectData) {
+    rectSave(r,d)
+    rectPropagate(r)
+    canvasTouched()
+}
+
+pub fn RectTransform.rect(r:RectTransform) -> Rect { rectSolved(r) }
+
+pub fn RectTransform.anchorMin(r:RectTransform) -> Vector2 { rectData(r).anchorMin }
+pub fn RectTransform.setAnchorMin(r:RectTransform,value:Vector2) {
+    let d=rectData(r)
+    d.anchorMin=value
+    rectChanged(r,d)
+}
+pub fn RectTransform.anchorMax(r:RectTransform) -> Vector2 { rectData(r).anchorMax }
+pub fn RectTransform.setAnchorMax(r:RectTransform,value:Vector2) {
+    let d=rectData(r)
+    d.anchorMax=value
+    rectChanged(r,d)
+}
+pub fn RectTransform.pivot(r:RectTransform) -> Vector2 { rectData(r).pivot }
+pub fn RectTransform.setPivot(r:RectTransform,value:Vector2) {
+    let d=rectData(r)
+    d.pivot=value
+    rectChanged(r,d)
+}
+pub fn RectTransform.sizeDelta(r:RectTransform) -> Vector2 { rectData(r).sizeDelta }
+pub fn RectTransform.setSizeDelta(r:RectTransform,value:Vector2) {
+    let d=rectData(r)
+    d.sizeDelta=value
+    rectChanged(r,d)
+}
+pub fn RectTransform.anchoredPosition(r:RectTransform) -> Vector2 {
+    let _=rectSolved(r)
+    rectData(r).anchored
+}
+pub fn RectTransform.setAnchoredPosition(r:RectTransform,value:Vector2) {
+    let _=rectSolved(r)
+    let d=rectData(r)
+    d.anchored=value
+    rectChanged(r,d)
+}
+pub fn RectTransform.anchoredPosition3D(r:RectTransform) -> Vector3 {
+    let _=rectSolved(r)
+    let d=rectData(r)
+    Vector3 { x:d.anchored.x,y:d.anchored.y,z:d.z }
+}
+pub fn RectTransform.setAnchoredPosition3D(r:RectTransform,value:Vector3) {
+    let _=rectSolved(r)
+    let d=rectData(r)
+    d.anchored=Vector2 { x:value.x,y:value.y }
+    d.z=value.z
+    rectChanged(r,d)
+}
+pub fn RectTransform.offsetMin(r:RectTransform) -> Vector2 {
+    let _=rectSolved(r)
+    let d=rectData(r)
+    Vector2 { x:d.anchored.x-d.pivot.x*d.sizeDelta.x,y:d.anchored.y-d.pivot.y*d.sizeDelta.y }
+}
+pub fn RectTransform.setOffsetMin(r:RectTransform,value:Vector2) {
+    let _=rectSolved(r)
+    let d=rectData(r)
+    let highX=d.anchored.x+(1.0f32-d.pivot.x)*d.sizeDelta.x
+    let highY=d.anchored.y+(1.0f32-d.pivot.y)*d.sizeDelta.y
+    d.sizeDelta=Vector2 { x:highX-value.x,y:highY-value.y }
+    d.anchored=Vector2 { x:value.x+d.pivot.x*d.sizeDelta.x,y:value.y+d.pivot.y*d.sizeDelta.y }
+    rectChanged(r,d)
+}
+pub fn RectTransform.offsetMax(r:RectTransform) -> Vector2 {
+    let _=rectSolved(r)
+    let d=rectData(r)
+    Vector2 { x:d.anchored.x+(1.0f32-d.pivot.x)*d.sizeDelta.x,y:d.anchored.y+(1.0f32-d.pivot.y)*d.sizeDelta.y }
+}
+pub fn RectTransform.setOffsetMax(r:RectTransform,value:Vector2) {
+    let _=rectSolved(r)
+    let d=rectData(r)
+    let lowX=d.anchored.x-d.pivot.x*d.sizeDelta.x
+    let lowY=d.anchored.y-d.pivot.y*d.sizeDelta.y
+    d.sizeDelta=Vector2 { x:value.x-lowX,y:value.y-lowY }
+    d.anchored=Vector2 { x:lowX+d.pivot.x*d.sizeDelta.x,y:lowY+d.pivot.y*d.sizeDelta.y }
+    rectChanged(r,d)
+}
+pub fn RectTransform.sendChildDimensionsChange(r:RectTransform) -> bool { rectData(r).sendChild }
+pub fn RectTransform.drivenByObject(r:RectTransform) -> Object { let _=r; Object {} }
+pub fn RectTransform.reapplyDrivenProperties() -> Option<fn(RectTransform) -> ()> { canvasEvents().edit { e => e.reapply } }
+pub fn RectTransform.setReapplyDrivenProperties(value:Option<fn(RectTransform) -> ()>) { canvasEvents().edit { e => e.reapply=value } }
+pub fn RectTransform.setSendChildDimensionsChange(r:RectTransform,value:bool) {
+    let d=rectData(r)
+    d.sendChild=value
+    rectSave(r,d)
+}
+
+// ---- corners and the world rect ----
+
+fn rectCorner(q:Rect,index:u64) -> Vector3 {
+    if index==0 { return Vector3 { x:q.x,y:q.y,z:0.0f32 } }
+    if index==1 { return Vector3 { x:q.x,y:q.y+q.height,z:0.0f32 } }
+    if index==2 { return Vector3 { x:q.x+q.width,y:q.y+q.height,z:0.0f32 } }
+    Vector3 { x:q.x+q.width,y:q.y,z:0.0f32 }
+}
+fn rectWorldCorner(r:RectTransform,index:u64) -> Vector3 {
+    let q=rectSolved(r)
+    rectTransform(r).TransformPoint(rectCorner(q,index))
+}
+pub fn RectTransform.GetWorldCorners(r:RectTransform,mut fourCornersArray:[Vector3]) {
+    for i:u64 in 0..4 { if i<fourCornersArray.len { fourCornersArray[i]=rectWorldCorner(r,i) } }
+}
+pub fn RectTransform.GetLocalCorners(r:RectTransform,mut fourCornersArray:[Vector3]) {
+    let q=rectSolved(r)
+    for i:u64 in 0..4 { if i<fourCornersArray.len { fourCornersArray[i]=rectCorner(q,i) } }
+}
+pub fn RectTransform.GetWorldRect(r:RectTransform) -> Rect {
+    let a=rectWorldCorner(r,0)
+    let b=rectWorldCorner(r,1)
+    let c=rectWorldCorner(r,2)
+    let d=rectWorldCorner(r,3)
+    let lowX=std.num.min(std.num.min(a.x,b.x),std.num.min(c.x,d.x))
+    let lowY=std.num.min(std.num.min(a.y,b.y),std.num.min(c.y,d.y))
+    let highX=std.num.max(std.num.max(a.x,b.x),std.num.max(c.x,d.x))
+    let highY=std.num.max(std.num.max(a.y,b.y),std.num.max(c.y,d.y))
+    Rect { x:lowX,y:lowY,width:highX-lowX,height:highY-lowY }
+}
+
+fn rectLocalCorner(r:RectTransform,index:u64) -> Vector3 { rectCorner(rectSolved(r),index) }
+
+fn rectLocalEdges(r:RectTransform) -> Rect {
+    let d=rectData(r)
+    let info=rectAnchorOf(r,d)
+    let pr=rectParentRect(r)
+    let width=info.asizeX+d.sizeDelta.x
+    let height=info.asizeY+d.sizeDelta.y
+    let left=d.anchored.x+info.refX-pr.x-d.pivot.x*width
+    let bottom=d.anchored.y+info.refY-pr.y-d.pivot.y*height
+    Rect { x:left,y:bottom,width,height }
+}
+pub fn RectTransform.GetLocalLeft(r:RectTransform) -> f32 { rectLocalEdges(r).x }
+pub fn RectTransform.GetLocalRight(r:RectTransform) -> f32 { let q=rectLocalEdges(r); q.x+q.width }
+pub fn RectTransform.GetLocalBottom(r:RectTransform) -> f32 { rectLocalEdges(r).y }
+pub fn RectTransform.GetLocalTop(r:RectTransform) -> f32 { let q=rectLocalEdges(r); q.y+q.height }
+
+// The local edges change the size and the pivot offset: the other edge stays where it was.
+fn rectSetEdge(r:RectTransform,which:i32,value:f32,preserveSize:bool) {
+    let _=rectSolved(r)
+    let d=rectData(r)
+    let q=rectLocalEdges(r)
+    let info=rectAnchorOf(r,d)
+    let pr=rectParentRect(r)
+    let left=q.x
+    let right=q.x+q.width
+    let bottom=q.y
+    let top=q.y+q.height
+    let newW=q.width
+    let newH=q.height
+    let newLeft=left
+    let newBottom=bottom
+    if which==RectTransform_Edge.Left {
+        newLeft=value
+        if !preserveSize { newW=right-value }
+    } else if which==RectTransform_Edge.Right {
+        if preserveSize { newLeft=value-newW } else { newW=value-left }
+    } else if which==RectTransform_Edge.Bottom {
+        newBottom=value
+        if !preserveSize { newH=top-value }
+    } else {
+        if preserveSize { newBottom=value-newH } else { newH=value-bottom }
+    }
+    d.sizeDelta=Vector2 { x:newW-info.asizeX,y:newH-info.asizeY }
+    d.anchored=Vector2 {
+        x:newLeft+pr.x+d.pivot.x*newW-info.refX,
+        y:newBottom+pr.y+d.pivot.y*newH-info.refY
+    }
+    d.solved=false
+    rectChanged(r,d)
+}
+pub fn RectTransform.SetLocalLeft(r:RectTransform,value:f32,preserveSize:bool=true) { rectSetEdge(r,RectTransform_Edge.Left,value,preserveSize) }
+pub fn RectTransform.SetLocalRight(r:RectTransform,value:f32,preserveSize:bool=true) { rectSetEdge(r,RectTransform_Edge.Right,value,preserveSize) }
+pub fn RectTransform.SetLocalBottom(r:RectTransform,value:f32,preserveSize:bool=true) { rectSetEdge(r,RectTransform_Edge.Bottom,value,preserveSize) }
+pub fn RectTransform.SetLocalTop(r:RectTransform,value:f32,preserveSize:bool=true) { rectSetEdge(r,RectTransform_Edge.Top,value,preserveSize) }
+
+pub fn RectTransform.ForceUpdateRectTransforms(r:RectTransform) {
+    let _=rectSolved(r)
+}
+
+// Sets the size along one axis, keeping the place of the pivot.
+pub fn RectTransform.SetSizeWithCurrentAnchors(r:RectTransform,axis:i32,size:f32) {
+    let _=rectSolved(r)
+    let d=rectData(r)
+    let info=rectAnchorOf(r,d)
+    if axis==RectTransform_Axis.Horizontal { d.sizeDelta=Vector2 { x:size-info.asizeX,y:d.sizeDelta.y } }
+    else { d.sizeDelta=Vector2 { x:d.sizeDelta.x,y:size-info.asizeY } }
+    rectChanged(r,d)
+}
+
+pub fn RectTransform.SetAnchors(r:RectTransform,position:Vector2) {
+    let _=rectSolved(r)
+    let d=rectData(r)
+    d.anchorMin=position
+    d.anchorMax=position
+    d.solved=false
+    rectChanged(r,d)
+}
+pub fn RectTransform.SetPivotAndAnchors(r:RectTransform,position:Vector2) {
+    let _=rectSolved(r)
+    let d=rectData(r)
+    d.anchorMin=position
+    d.anchorMax=position
+    d.pivot=position
+    d.solved=false
+    rectChanged(r,d)
+}
+// Moves the pivot without moving the rect: the anchored position follows the new pivot.
+pub fn RectTransform.SetPivotWithCounterAdjust(r:RectTransform,newPivot:Vector2,adjustChildren:bool=false) {
+    let _=rectSolved(r)
+    let d=rectData(r)
+    let q=rectSolved(r)
+    let p=rectTransform(r).localPosition()
+    let newX=p.x+(newPivot.x-d.pivot.x)*q.width
+    let newY=p.y+(newPivot.y-d.pivot.y)*q.height
+    d.pivot=newPivot
+    let info=rectAnchorOf(r,d)
+    d.anchored=Vector2 { x:newX-info.refX,y:newY-info.refY }
+    rectChanged(r,d)
+    let _=adjustChildren
+}
+
+// Sets the inset of one edge and the size along that axis.
+pub fn RectTransform.SetInsetAndSizeFromParentEdge(r:RectTransform,edge:i32,inset:f32,size:f32) {
+    let _=rectSolved(r)
+    let d=rectData(r)
+    if edge==RectTransform_Edge.Left {
+        d.anchorMin=Vector2 { x:0.0f32,y:d.anchorMin.y }
+        d.anchorMax=Vector2 { x:0.0f32,y:d.anchorMax.y }
+        d.sizeDelta=Vector2 { x:size,y:d.sizeDelta.y }
+        d.anchored=Vector2 { x:inset+d.pivot.x*size,y:d.anchored.y }
+    } else if edge==RectTransform_Edge.Right {
+        d.anchorMin=Vector2 { x:1.0f32,y:d.anchorMin.y }
+        d.anchorMax=Vector2 { x:1.0f32,y:d.anchorMax.y }
+        d.sizeDelta=Vector2 { x:size,y:d.sizeDelta.y }
+        d.anchored=Vector2 { x:-(inset+(1.0f32-d.pivot.x)*size),y:d.anchored.y }
+    } else if edge==RectTransform_Edge.Bottom {
+        d.anchorMin=Vector2 { x:d.anchorMin.x,y:0.0f32 }
+        d.anchorMax=Vector2 { x:d.anchorMax.x,y:0.0f32 }
+        d.sizeDelta=Vector2 { x:d.sizeDelta.x,y:size }
+        d.anchored=Vector2 { x:d.anchored.x,y:inset+d.pivot.y*size }
+    } else {
+        d.anchorMin=Vector2 { x:d.anchorMin.x,y:1.0f32 }
+        d.anchorMax=Vector2 { x:d.anchorMax.x,y:1.0f32 }
+        d.sizeDelta=Vector2 { x:d.sizeDelta.x,y:size }
+        d.anchored=Vector2 { x:d.anchored.x,y:-(inset+(1.0f32-d.pivot.y)*size) }
+    }
+    d.solved=false
+    rectChanged(r,d)
+}
+
+// ---- relations between two rects ----
+
+pub fn RectTransform.Contains(r:RectTransform,other:RectTransform) -> bool {
+    let a=rectSolved(r)
+    let t=rectTransform(r)
+    for i:u64 in 0..4 {
+        let p=t.InverseTransformPoint(rectWorldCorner(other,i))
+        if p.x<a.x-0.0001f32 || p.x>a.x+a.width+0.0001f32 || p.y<a.y-0.0001f32 || p.y>a.y+a.height+0.0001f32 { return false }
+    }
+    true
+}
+
+// Two rects are coplanar when their planes are the same: the same normal and a point of one on the plane of the other.
+fn rectPlanePoint(r:RectTransform) -> Vector3 { rectTransform(r).position() }
+fn rectPlaneNormal(r:RectTransform) -> Vector3 { rectTransform(r).forward() }
+pub fn RectTransform.IsCoplanarWith(r:RectTransform,target:RectTransform) -> bool {
+    if target.id==0 { return false }
+    let n=rectPlaneNormal(r)
+    let m=rectPlaneNormal(target)
+    if std.f32.abs(Vector3.Dot(n,m))<0.9998f32 { return false }
+    let offset=Vector3.op_Subtraction(rectPlanePoint(target),rectPlanePoint(r))
+    std.f32.abs(Vector3.Dot(offset,n))<0.001f32
+}
+
+// ---- fitting two coplanar rects ----
+// The bounds of a rect in the local space of another rect.
+fn rectBoundsIn(target:RectTransform,r:RectTransform) -> Rect {
+    let inv=rectTransform(target).worldToLocalMatrix()
+    let lowX:f32=1.0e30f32
+    let lowY:f32=1.0e30f32
+    let highX:f32=-1.0e30f32
+    let highY:f32=-1.0e30f32
+    let minX=lowX
+    let minY=lowY
+    let maxX=highX
+    let maxY=highY
+    for i:u64 in 0..4 {
+        let p=inv.MultiplyPoint3x4(rectWorldCorner(r,i))
+        if p.x<minX { minX=p.x }
+        if p.y<minY { minY=p.y }
+        if p.x>maxX { maxX=p.x }
+        if p.y>maxY { maxY=p.y }
+    }
+    Rect { x:minX,y:minY,width:maxX-minX,height:maxY-minY }
+}
+// Moves the rect by a vector in the local space of the target.
+fn rectShiftIn(target:RectTransform,r:RectTransform,dx:f32,dy:f32) {
+    let world=rectTransform(target).TransformVector(Vector3 { x:dx,y:dy,z:0.0f32 })
+    let parent=rectTransform(r).parent()
+    let local=if parent.id!=0 { parent.InverseTransformVector(world) } else { world }
+    let d=rectData(r)
+    let q=rectSolved(r)
+    let p=rectTransform(r).localPosition()
+    let info=rectAnchorOf(r,d)
+    let newX=p.x+local.x
+    let newY=p.y+local.y
+    d.anchored=Vector2 { x:newX-info.refX,y:newY-info.refY }
+    d.solved=false
+    rectChanged(r,d)
+}
+fn rectFitInside(r:RectTransform,target:RectTransform,allowShrink:bool) -> i32 {
+    if target.id==0 { return RectTransform_FitResult.FailInvalidSizeTarget }
+    let tq=rectSolved(target)
+    if tq.width<=0.0f32 || tq.height<=0.0f32 { return RectTransform_FitResult.FailInvalidSizeTarget }
+    if !r.IsCoplanarWith(target) { return RectTransform_FitResult.FailNotCoplanar }
+    let tr=rectTransform(target).right()
+    let rr=rectTransform(r).right()
+    let tu=rectTransform(target).up()
+    let ru=rectTransform(r).up()
+    if Vector3.Dot(tr,rr)<0.9999f32 || Vector3.Dot(tu,ru)<0.9999f32 { return RectTransform_FitResult.FailZRotationMismatch }
+    let q=rectSolved(r)
+    let shrunk=false
+    let width=q.width
+    let height=q.height
+    if width>tq.width+0.0001f32 || height>tq.height+0.0001f32 {
+        if !allowShrink { return RectTransform_FitResult.FailLargerThanTarget }
+        let d=rectData(r)
+        let info=rectAnchorOf(r,d)
+        let scale=std.num.min(tq.width/width,tq.height/height)
+        let nw=width*scale
+        let nh=height*scale
+        d.sizeDelta=Vector2 { x:nw-info.asizeX,y:nh-info.asizeY }
+        d.solved=false
+        rectChanged(r,d)
+        shrunk=true
+        width=nw
+        height=nh
+    }
+    let b=rectBoundsIn(target,r)
+    let tMinX=tq.x
+    let tMinY=tq.y
+    let tMaxX=tq.x+tq.width
+    let tMaxY=tq.y+tq.height
+    let dx=0.0f32
+    let dy=0.0f32
+    if b.x<tMinX-0.0001f32 { dx=tMinX-b.x } else if b.x+b.width>tMaxX+0.0001f32 { dx=tMaxX-(b.x+b.width) }
+    if b.y<tMinY-0.0001f32 { dy=tMinY-b.y } else if b.y+b.height>tMaxY+0.0001f32 { dy=tMaxY-(b.y+b.height) }
+    if !shrunk && dx==0.0f32 && dy==0.0f32 { return RectTransform_FitResult.AlreadyInside }
+    if dx!=0.0f32 || dy!=0.0f32 { rectShiftIn(target,r,dx,dy) }
+    RectTransform_FitResult.Success
+}
+pub fn RectTransform.TryFitInsideCoplanarRectTransform(r:RectTransform,target:RectTransform,allowShrink:bool=false) -> i32 {
+    rectFitInside(r,target,allowShrink)
+}
+pub fn RectTransform.FitInsideCoplanarRectTransform(r:RectTransform,target:RectTransform,allowShrink:bool=false) -> i32 {
+    rectFitInside(r,target,allowShrink)
+}
+
+// ---- RectTransformUtility ----
+
+pub struct RectTransformUtility {}
+
+pub fn RectTransformUtility.CalculateRelativeRectTransformBounds__Transform_Transform(root:Transform,child:Transform) -> Bounds {
+    let corners:[Vector3;4]=[Vector3 {},Vector3 {},Vector3 {},Vector3 {}]
+    let cr=child.gameObject().GetComponent(81)
+    if cr.id!=0 { RectTransform { id:cr.id }.GetWorldCorners(mut corners) }
+    let inv=root.worldToLocalMatrix()
+    let p0=inv.MultiplyPoint3x4(corners[0])
+    let minX=p0.x
+    let maxX=p0.x
+    let minY=p0.y
+    let maxY=p0.y
+    let minZ=p0.z
+    let maxZ=p0.z
+    for i:u64 in 0..4 {
+        let q=inv.MultiplyPoint3x4(corners[i])
+        minX=std.num.min(minX,q.x)
+        maxX=std.num.max(maxX,q.x)
+        minY=std.num.min(minY,q.y)
+        maxY=std.num.max(maxY,q.y)
+        minZ=std.num.min(minZ,q.z)
+        maxZ=std.num.max(maxZ,q.z)
+    }
+    let bounds=Bounds {}
+    bounds.SetMinMax(Vector3 { x:minX,y:minY,z:minZ },Vector3 { x:maxX,y:maxY,z:maxZ })
+    bounds
+}
+pub fn RectTransformUtility.CalculateRelativeRectTransformBounds__Transform(trans:Transform) -> Bounds {
+    RectTransformUtility.CalculateRelativeRectTransformBounds__Transform_Transform(trans,trans)
+}
+
+// Pixels align to the pixel grid of the canvas: its scale factor rounds the position.
+fn rectPixelPoint(point:Vector2,c:Canvas) -> Vector2 {
+    let scale=c.scaleFactor()
+    if scale==1.0f32 || scale<=0.0f32 { return point }
+    Vector2 { x:Mathf.Round(point.x*scale)/scale,y:Mathf.Round(point.y*scale)/scale }
+}
+pub fn RectTransformUtility.PixelAdjustPoint(point:Vector2,elementTransform:Transform,canvas:Canvas) -> Vector2 {
+    let _=elementTransform
+    if canvas.id==0 || !canvas.pixelPerfect() { return point }
+    rectPixelPoint(point,canvas)
+}
+pub fn RectTransformUtility.PixelAdjustRect(rectTransform:RectTransform,canvas:Canvas) -> Rect {
+    let q=rectTransform.rect()
+    if canvas.id==0 || !canvas.pixelPerfect() { return q }
+    let a=rectPixelPoint(Vector2 { x:q.x,y:q.y },canvas)
+    let b=rectPixelPoint(Vector2 { x:q.x+q.width,y:q.y+q.height },canvas)
+    Rect { x:a.x,y:a.y,width:b.x-a.x,height:b.y-a.y }
+}
+pub fn RectTransformUtility.GetScreenRect__RectTransform(rectTransform:RectTransform) -> Rect {
+    RectTransformUtility.GetScreenRect__RectTransform_Camera(rectTransform,Camera {})
+}
+pub fn RectTransformUtility.GetScreenRect__RectTransform_Camera(rectTransform:RectTransform,camera:Camera) -> Rect {
+    let corners:[Vector3;4]=[Vector3 {},Vector3 {},Vector3 {},Vector3 {}]
+    rectTransform.GetWorldCorners(mut corners)
+    let minX=0.0f32
+    let minY=0.0f32
+    let maxX=0.0f32
+    let maxY=0.0f32
+    for i:u64 in 0..4 {
+        let p=if camera.id==0 { corners[i] } else { camera.WorldToScreenPoint(corners[i],2) }
+        if i==0 { minX=p.x; maxX=p.x; minY=p.y; maxY=p.y }
+        else { minX=std.num.min(minX,p.x); maxX=std.num.max(maxX,p.x); minY=std.num.min(minY,p.y); maxY=std.num.max(maxY,p.y) }
+    }
+    Rect { x:minX,y:minY,width:maxX-minX,height:maxY-minY }
+}
+// The point in the local space of the rect; screen coords are world coords when the camera is null.
+fn rectLocalPoint(rect:RectTransform,screenPoint:Vector2,cam:Camera) -> Vector2 {
+    let world=if cam.id==0 { Vector3 { x:screenPoint.x,y:screenPoint.y,z:0.0f32 } } else { cam.ScreenToWorldPoint(Vector3 { x:screenPoint.x,y:screenPoint.y,z:0.0f32 },2) }
+    let local=rectTransform(rect).InverseTransformPoint(world)
+    Vector2 { x:local.x,y:local.y }
+}
+pub fn RectTransformUtility.RectangleContainsScreenPoint__RectTransform_Vector2(rect:RectTransform,screenPoint:Vector2) -> bool {
+    RectTransformUtility.RectangleContainsScreenPoint__RectTransform_Vector2_Camera(rect,screenPoint,Camera {})
+}
+pub fn RectTransformUtility.RectangleContainsScreenPoint__RectTransform_Vector2_Camera(rect:RectTransform,screenPoint:Vector2,cam:Camera) -> bool {
+    let local=rectLocalPoint(rect,screenPoint,cam)
+    let q=rect.rect()
+    local.x>=q.x && local.x<q.x+q.width && local.y>=q.y && local.y<q.y+q.height
+}
+pub fn RectTransformUtility.RectangleContainsScreenPoint__RectTransform_Vector2_Camera_Vector4(rect:RectTransform,screenPoint:Vector2,cam:Camera,offset:Vector4) -> bool {
+    let local=rectLocalPoint(rect,screenPoint,cam)
+    let q=rect.rect()
+    let x0=q.x+offset.x
+    let y0=q.y+offset.y
+    let x1=q.x+q.width-offset.z
+    let y1=q.y+q.height-offset.w
+    local.x>=x0 && local.x<x1 && local.y>=y0 && local.y<y1
+}
+pub fn RectTransformUtility.ScreenPointToLocalPointInRectangle(rect:RectTransform,screenPoint:Vector2,cam:Camera,mut localPoint:Vector2) -> bool {
+    localPoint=rectLocalPoint(rect,screenPoint,cam)
+    true
+}
+pub fn RectTransformUtility.ScreenPointToWorldPointInRectangle(rect:RectTransform,screenPoint:Vector2,cam:Camera,mut worldPoint:Vector3) -> bool {
+    let ray=RectTransformUtility.ScreenPointToRay(cam,screenPoint)
+    let t=rectTransform(rect)
+    let normal=t.forward()
+    let denom=Vector3.Dot(ray.direction(),normal)
+    if Mathf.Abs(denom)<0.00001f32 { return false }
+    let planePoint=t.position()
+    let dist=Vector3.Dot(Vector3.op_Subtraction(planePoint,ray.origin),normal)/denom
+    worldPoint=ray.GetPoint(dist)
+    true
+}
+pub fn RectTransformUtility.ScreenPointToRay(cam:Camera,screenPos:Vector2) -> Ray {
+    if cam.id==0 { return Ray.new(Vector3 { x:screenPos.x,y:screenPos.y,z:-100.0f32 },Vector3 { x:0.0f32,y:0.0f32,z:1.0f32 }) }
+    cam.ScreenPointToRay(Vector3 { x:screenPos.x,y:screenPos.y,z:0.0f32 },2)
+}
+pub fn RectTransformUtility.WorldToScreenPoint(cam:Camera,worldPoint:Vector3) -> Vector2 {
+    if cam.id==0 { return Vector2 { x:worldPoint.x,y:worldPoint.y } }
+    let p=cam.WorldToScreenPoint(worldPoint,2)
+    Vector2 { x:p.x,y:p.y }
+}
+
+// FlipLayoutOnAxis and FlipLayoutAxes exchange the sides of a rect and, recursively, of its children.
+fn rectFlipAxis(rect:RectTransform,axis:i32,keepPositioning:bool,recursive:bool) {
+    let _=rectSolved(rect)
+    let d=rectData(rect)
+    let oldMin=d.anchorMin
+    let oldMax=d.anchorMax
+    if axis==0 {
+        if !keepPositioning {
+            d.anchorMin=Vector2 { x:1.0f32-oldMax.x,y:oldMin.y }
+            d.anchorMax=Vector2 { x:1.0f32-oldMin.x,y:oldMax.y }
+            d.anchored=Vector2 { x:-d.anchored.x,y:d.anchored.y }
+        }
+        d.pivot=Vector2 { x:1.0f32-d.pivot.x,y:d.pivot.y }
+    } else {
+        if !keepPositioning {
+            d.anchorMin=Vector2 { x:oldMin.x,y:1.0f32-oldMax.y }
+            d.anchorMax=Vector2 { x:oldMax.x,y:1.0f32-oldMin.y }
+            d.anchored=Vector2 { x:d.anchored.x,y:-d.anchored.y }
+        }
+        d.pivot=Vector2 { x:d.pivot.x,y:1.0f32-d.pivot.y }
+    }
+    d.solved=false
+    rectChanged(rect,d)
+    if recursive {
+        let t=rectTransform(rect)
+        let n=t.childCount()
+        for i:i32 in 0..n {
+            let c=t.GetChild(i).gameObject().GetComponent(81)
+            if c.id!=0 { rectFlipAxis(RectTransform { id:c.id },axis,keepPositioning,true) }
+        }
+    }
+}
+pub fn RectTransformUtility.FlipLayoutOnAxis(rect:RectTransform,axis:i32,keepPositioning:bool=false,recursive:bool=false) {
+    rectFlipAxis(rect,axis,keepPositioning,recursive)
+}
+pub fn RectTransformUtility.FlipLayoutAxes(rect:RectTransform,keepPositioning:bool=false,recursive:bool=false) {
+    let _=rectSolved(rect)
+    let d=rectData(rect)
+    let aMin=d.anchorMin
+    let aMax=d.anchorMax
+    let aPos=d.anchored
+    let aSize=d.sizeDelta
+    let aPivot=d.pivot
+    if !keepPositioning {
+        d.anchorMin=Vector2 { x:aMin.y,y:aMin.x }
+        d.anchorMax=Vector2 { x:aMax.y,y:aMax.x }
+        d.anchored=Vector2 { x:aPos.y,y:aPos.x }
+        d.sizeDelta=Vector2 { x:aSize.y,y:aSize.x }
+    }
+    d.pivot=Vector2 { x:aPivot.y,y:aPivot.x }
+    d.solved=false
+    rectChanged(rect,d)
+    if recursive {
+        let t=rectTransform(rect)
+        let n=t.childCount()
+        for i:i32 in 0..n {
+            let c=t.GetChild(i).gameObject().GetComponent(81)
+            if c.id!=0 { RectTransformUtility.FlipLayoutAxes(RectTransform { id:c.id },keepPositioning,true) }
+        }
+    }
+}

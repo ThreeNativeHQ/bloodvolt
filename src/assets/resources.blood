@@ -23,6 +23,7 @@ fn assetsKindOf(extension:str) -> u8 {
     for text in ["txt","json","bytes","xml","csv","html","htm","yaml"] { if extension==text { return 2 } }
     if extension=="glb" || extension=="gltf" { return 3 }
     for audio in ["wav","ogg","mp3","flac","aif","aiff"] { if extension==audio { return 4 } }
+    if extension=="ttf" || extension=="otf" { return 5 }
     0
 }
 fn assetsAdd(path:str) -> str {
@@ -105,6 +106,11 @@ impl assetsResource for AudioClip {
     fn assetsKind(x:AudioClip) -> u8 { 4 }
     fn assetsRow(x:AudioClip) -> u64 { assetsRowOf(4,x.id) }
 }
+impl assetsResource for Font {
+    fn assetsHandle(row:u64,id:u64) -> Font { Font { id } }
+    fn assetsKind(x:Font) -> u8 { 5 }
+    fn assetsRow(x:Font) -> u64 { assetsRowOf(5,x.id) }
+}
 impl assetsResource for GameObject {
     fn assetsHandle(row:u64,id:u64) -> GameObject { GameObject { id } }
     fn assetsKind(x:GameObject) -> u8 { 3 }
@@ -140,6 +146,7 @@ fn assetsMake(at:u64) -> u64 {
         id=text.id
     } else if file.kind==3 { id=assetsPrefab(file.data.view_of(),file.name) }
     else if file.kind==4 { id=assetsClip(file.data.view_of(),file.name) }
+    else if file.kind==5 { id=assetsFont(file.data.view_of(),file.name) }
     assetState().edit { s => s.files[at].id=id }
     id
 }

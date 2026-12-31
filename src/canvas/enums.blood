@@ -1,0 +1,84 @@
+// The enums of the canvas, the rect transform and the text types (PRD-016). The values come from
+// test/canvas/unity/Enums.cs.
+namespace UnityEngine
+
+pub struct RenderMode {}
+pub const RenderMode.ScreenSpaceOverlay:i32= 0
+pub const RenderMode.ScreenSpaceCamera:i32= 1
+pub const RenderMode.WorldSpace:i32= 2
+
+pub struct AdditionalCanvasShaderChannels {}
+pub const AdditionalCanvasShaderChannels.None:i32= 0
+pub const AdditionalCanvasShaderChannels.TexCoord1:i32= 1
+pub const AdditionalCanvasShaderChannels.TexCoord2:i32= 2
+pub const AdditionalCanvasShaderChannels.TexCoord3:i32= 4
+pub const AdditionalCanvasShaderChannels.Normal:i32= 8
+pub const AdditionalCanvasShaderChannels.Tangent:i32= 16
+
+pub struct StandaloneRenderResize {}
+pub const StandaloneRenderResize.Enabled:i32= 0
+pub const StandaloneRenderResize.Disabled:i32= 1
+
+pub struct Canvas_BatchingInterval {}
+pub const Canvas_BatchingInterval.GatedByRendering:i32= 0
+pub const Canvas_BatchingInterval.AlwaysUpdate:i32= 1
+
+pub struct UISystemProfilerApi_SampleType {}
+pub const UISystemProfilerApi_SampleType.Layout:i32= 0
+pub const UISystemProfilerApi_SampleType.Render:i32= 1
+
+pub struct RectTransform_Axis {}
+pub const RectTransform_Axis.Horizontal:i32= 0
+pub const RectTransform_Axis.Vertical:i32= 1
+
+pub struct RectTransform_Edge {}
+pub const RectTransform_Edge.Left:i32= 0
+pub const RectTransform_Edge.Right:i32= 1
+pub const RectTransform_Edge.Top:i32= 2
+pub const RectTransform_Edge.Bottom:i32= 3
+
+pub struct RectTransform_FitResult {}
+pub const RectTransform_FitResult.Success:i32= 0
+pub const RectTransform_FitResult.AlreadyInside:i32= 1
+pub const RectTransform_FitResult.FailLargerThanTarget:i32= 2
+pub const RectTransform_FitResult.FailNotCoplanar:i32= 3
+pub const RectTransform_FitResult.FailZRotationMismatch:i32= 4
+pub const RectTransform_FitResult.FailInvalidSizeTarget:i32= 5
+
+pub struct SpriteMask_MaskSource {}
+pub const SpriteMask_MaskSource.Sprite:i32= 0
+pub const SpriteMask_MaskSource.SupportedRenderers:i32= 1
+
+pub struct FontStyle {}
+pub const FontStyle.Normal:i32= 0
+pub const FontStyle.Bold:i32= 1
+pub const FontStyle.Italic:i32= 2
+pub const FontStyle.BoldAndItalic:i32= 3
+
+pub struct TextAnchor {}
+pub const TextAnchor.UpperLeft:i32= 0
+pub const TextAnchor.UpperCenter:i32= 1
+pub const TextAnchor.UpperRight:i32= 2
+pub const TextAnchor.MiddleLeft:i32= 3
+pub const TextAnchor.MiddleCenter:i32= 4
+pub const TextAnchor.MiddleRight:i32= 5
+pub const TextAnchor.LowerLeft:i32= 6
+pub const TextAnchor.LowerCenter:i32= 7
+pub const TextAnchor.LowerRight:i32= 8
+
+pub struct TextAlignment {}
+pub const TextAlignment.Left:i32= 0
+pub const TextAlignment.Center:i32= 1
+pub const TextAlignment.Right:i32= 2
+
+pub struct HorizontalWrapMode {}
+pub const HorizontalWrapMode.Wrap:i32= 0
+pub const HorizontalWrapMode.Overflow:i32= 1
+
+pub struct VerticalWrapMode {}
+pub const VerticalWrapMode.Truncate:i32= 0
+pub const VerticalWrapMode.Overflow:i32= 1
+
+pub struct TextGeneratorType {}
+pub const TextGeneratorType.Standard:i32= 0
+pub const TextGeneratorType.Advanced:i32= 1

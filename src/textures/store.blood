@@ -63,6 +63,11 @@ struct TextureState {
     registered:bool=false
     spritesDirty:bool=false
     spriteMaterial:u64=0
+    spriteMaterialsMade:u64=0
+    // One draw covers sprites of several orders. It is right only for these orders of the other renderers.
+    spritesMixed:bool=false
+    spriteOthers:Vec<f64> = []
+    maskUniforms:Vec<SpriteMaskUniforms> = []
     listeners:Vec<SpriteListener> = []
     batches:Vec<SpriteBatch> = []
     reads:Vec<TextureRead> = []

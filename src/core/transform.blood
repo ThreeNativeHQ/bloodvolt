@@ -131,6 +131,13 @@ pub fn updateTransforms() {
                     }
                 }
             }
+            // Only a game with a canvas pays for this pass; the loop above is the one of before.
+            if stateRoot(16)!=0 {
+                for j:u64 in 0..w.dirty.len() {
+                    let tid=w.dirty[j]
+                    if valid(w,tid) { canvasMoved(w.slots[idx(tid)].owner) }
+                }
+            }
         }
         w.dirty.clear()
     }

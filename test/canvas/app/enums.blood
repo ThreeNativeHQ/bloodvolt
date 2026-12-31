@@ -1,0 +1,22 @@
+// Every value name of the enums of PRD-016, in the order of test/canvas/unity/Enums.cs.
+namespace canvascase
+
+fn enums(mut out:Vec<str>) {
+    put(mut out,"#enum",["0"])
+    put(mut out,"RectTransform.Axis",[n(UnityEngine.RectTransform_Axis.Horizontal),n(UnityEngine.RectTransform_Axis.Vertical)])
+    put(mut out,"RectTransform.Edge",[n(UnityEngine.RectTransform_Edge.Bottom),n(UnityEngine.RectTransform_Edge.Left),n(UnityEngine.RectTransform_Edge.Right),n(UnityEngine.RectTransform_Edge.Top)])
+    put(mut out,"RectTransform.FitResult",[n(UnityEngine.RectTransform_FitResult.AlreadyInside),n(UnityEngine.RectTransform_FitResult.FailInvalidSizeTarget),n(UnityEngine.RectTransform_FitResult.FailLargerThanTarget),n(UnityEngine.RectTransform_FitResult.FailNotCoplanar),n(UnityEngine.RectTransform_FitResult.FailZRotationMismatch),n(UnityEngine.RectTransform_FitResult.Success)])
+    put(mut out,"SpriteMaskInteraction",[n(UnityEngine.SpriteMaskInteraction.None),n(UnityEngine.SpriteMaskInteraction.VisibleInsideMask),n(UnityEngine.SpriteMaskInteraction.VisibleOutsideMask)])
+    put(mut out,"SpriteMask.MaskSource",[n(UnityEngine.SpriteMask_MaskSource.Sprite),n(UnityEngine.SpriteMask_MaskSource.SupportedRenderers)])
+    put(mut out,"FontStyle",[n(UnityEngine.FontStyle.Bold),n(UnityEngine.FontStyle.BoldAndItalic),n(UnityEngine.FontStyle.Italic),n(UnityEngine.FontStyle.Normal)])
+    put(mut out,"HorizontalWrapMode",[n(UnityEngine.HorizontalWrapMode.Overflow),n(UnityEngine.HorizontalWrapMode.Wrap)])
+    put(mut out,"TextAlignment",[n(UnityEngine.TextAlignment.Center),n(UnityEngine.TextAlignment.Left),n(UnityEngine.TextAlignment.Right)])
+    put(mut out,"TextAnchor",[n(UnityEngine.TextAnchor.LowerCenter),n(UnityEngine.TextAnchor.LowerLeft),n(UnityEngine.TextAnchor.LowerRight),n(UnityEngine.TextAnchor.MiddleCenter),n(UnityEngine.TextAnchor.MiddleLeft),n(UnityEngine.TextAnchor.MiddleRight),n(UnityEngine.TextAnchor.UpperCenter),n(UnityEngine.TextAnchor.UpperLeft),n(UnityEngine.TextAnchor.UpperRight)])
+    put(mut out,"TextGeneratorType",[n(UnityEngine.TextGeneratorType.Advanced),n(UnityEngine.TextGeneratorType.Standard)])
+    put(mut out,"VerticalWrapMode",[n(UnityEngine.VerticalWrapMode.Overflow),n(UnityEngine.VerticalWrapMode.Truncate)])
+    put(mut out,"AdditionalCanvasShaderChannels",[n(UnityEngine.AdditionalCanvasShaderChannels.None),n(UnityEngine.AdditionalCanvasShaderChannels.Normal),n(UnityEngine.AdditionalCanvasShaderChannels.Tangent),n(UnityEngine.AdditionalCanvasShaderChannels.TexCoord1),n(UnityEngine.AdditionalCanvasShaderChannels.TexCoord2),n(UnityEngine.AdditionalCanvasShaderChannels.TexCoord3)])
+    put(mut out,"Canvas.BatchingInterval",[n(UnityEngine.Canvas_BatchingInterval.AlwaysUpdate),n(UnityEngine.Canvas_BatchingInterval.GatedByRendering)])
+    put(mut out,"RenderMode",[n(UnityEngine.RenderMode.ScreenSpaceCamera),n(UnityEngine.RenderMode.ScreenSpaceOverlay),n(UnityEngine.RenderMode.WorldSpace)])
+    put(mut out,"StandaloneRenderResize",[n(UnityEngine.StandaloneRenderResize.Disabled),n(UnityEngine.StandaloneRenderResize.Enabled)])
+    put(mut out,"UISystemProfilerApi.SampleType",[n(UnityEngine.UISystemProfilerApi_SampleType.Layout),n(UnityEngine.UISystemProfilerApi_SampleType.Render)])
+}

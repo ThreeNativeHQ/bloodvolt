@@ -31,7 +31,7 @@ fetch() { # <url> <sha256> <file>
     fi
     echo "$2  .cache/$3" | sha256sum -c --quiet
 }
-key=$(cat build bridge.c audio.c ../prefs.c ../native/target.sh | sha256sum)
+key=$(cat build bridge.c audio.c font.c ../prefs.c ../native/target.sh | sha256sum)
 if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     fetch https://raw.githubusercontent.com/google/wuffs-mirror-release-c/04a296e3ba98e00bcf0476f23a996e409eddc5c6/release/c/wuffs-v0.4.c \
         5b2475dcc2488cace29dc9e62d94b509c2176b8a5e0529387c8c4d369784ad6b wuffs-v0.4.c
@@ -47,6 +47,8 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
         bd569c910a7c465e481fd50af84e2871e81e2154e30ac510d98f953cc0d5a546 dr_flac.h
     fetch https://raw.githubusercontent.com/nothings/stb/2186693/stb_vorbis.c \
         97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764 stb_vorbis.c
+    fetch https://raw.githubusercontent.com/nothings/stb/2186693/stb_truetype.h \
+        428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f stb_truetype.h
     if [[ -n $web ]]; then
         fetch https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sysroot-35.0%2Bm.tar.gz \
             44eae14c5093874a6f1166107a78ee07422dfd054ba9be3d13763852eab2b3e5 sdk
@@ -60,10 +62,11 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     clang -O3 -DNDEBUG -I.cache "${flags[@]}" -c bridge.c -o "$dir/bridge.o"
     clang -O3 -DNDEBUG -I.cache "${flags[@]}" -c audio.c -o "$dir/audio.o"
     clang -O3 -DNDEBUG "${flags[@]}" -c ../prefs.c -o "$dir/prefs.o"
+    clang -O3 -DNDEBUG -I.cache "${flags[@]}" -c font.c -o "$dir/font.o"
     echo "$key" > "$dir/key"
 fi
 mkdir -p "$1/codeclib/lib"
-llvm-ar rcs "$1/codeclib/lib/libcodecs.a" "$dir/bridge.o" "$dir/audio.o" "$dir/prefs.o"
+llvm-ar rcs "$1/codeclib/lib/libcodecs.a" "$dir/bridge.o" "$dir/audio.o" "$dir/font.o" "$dir/prefs.o"
 if [[ -n $web ]]; then cp "$dir/libwasic.a" "$1/codeclib/lib/"; fi
 cp main.blood "$1/codeclib/"
 sed "s/LIBS/$libs/" package.blood > "$1/codeclib/package.blood"

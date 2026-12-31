@@ -8,6 +8,11 @@ pub shareable extern service Codec {
     fn jpegWrite(pixels:[u8],width:i32,height:i32,channels:i32,quality:i32,mut out:[u8]) -> u64 = "jpeg_write";
     fn blockWrite(rgba:[u8],width:i32,height:i32,kind:i32,high:i32,mut out:[u8]) = "bc_write";
     fn audioOpen(data:[u8],mut out:[u32]) -> i32 = "audio_open";
+    fn fontOpen(data:[u8]) -> i32 = "font_open";
+    fn fontShape(data:[u8],mut out:[i32]) -> i32 = "font_shape";
+    fn fontGlyph(data:[u8],code:i32) -> i32 = "font_glyph";
+    fn fontMetrics(data:[u8],glyph:i32,previous:i32,height:f32,mut out:[i32]) -> i32 = "font_metrics";
+    fn fontRender(data:[u8],glyph:i32,height:f32,mut pixels:[u8],mut out:[i32]) -> i32 = "font_render";
     fn audioTake(mut samples:[f32]) = "audio_take";
 }
 // 1 and the width and height, or 0 for a file that is not a JPEG of at most 16384 by 16384 pixels.
@@ -26,3 +31,14 @@ pub fn blockWrite(rgba:[u8],width:i32,height:i32,kind:i32,high:i32,mut out:[u8])
 pub fn audioOpen(data:[u8],mut out:[u32]) -> i32 { provide { std.Unsafe } { provide { Codec } { Codec.audioOpen(data,mut out) } } }
 // The interleaved samples of the file that audioOpen read.
 pub fn audioTake(mut samples:[f32]) { provide { std.Unsafe } { provide { Codec } { Codec.audioTake(mut samples) } } }
+
+// 1 when the bytes are a TrueType font.
+pub fn fontOpen(data:[u8]) -> i32 { provide { std.Unsafe } { provide { Codec } { Codec.fontOpen(data) } } }
+// The glyph count, units per em, ascent, descent and line gap of a font.
+pub fn fontShape(data:[u8],mut out:[i32]) -> i32 { provide { std.Unsafe } { provide { Codec } { Codec.fontShape(data,mut out) } } }
+// The glyph index of a code point.
+pub fn fontGlyph(data:[u8],code:i32) -> i32 { provide { std.Unsafe } { provide { Codec } { Codec.fontGlyph(data,code) } } }
+// Advance, left bearing and kerning in 26.6 fixed point at a pixel height.
+pub fn fontMetrics(data:[u8],glyph:i32,previous:i32,height:f32,mut out:[i32]) -> i32 { provide { std.Unsafe } { provide { Codec } { Codec.fontMetrics(data,glyph,previous,height,mut out) } } }
+// The coverage bitmap of a glyph: width, height, x offset, y offset from the baseline, advance, byte count.
+pub fn fontRender(data:[u8],glyph:i32,height:f32,mut pixels:[u8],mut out:[i32]) -> i32 { provide { std.Unsafe } { provide { Codec } { Codec.fontRender(data,glyph,height,mut pixels,mut out) } } }
