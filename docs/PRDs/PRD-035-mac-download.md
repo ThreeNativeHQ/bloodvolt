@@ -1,0 +1,66 @@
+# PRD-035 — The download works on a Mac and exports to macOS and iOS
+
+**Status:** NOT STARTED
+**Priority:** P3 — a Mac user must clone and compile the engine today. João does not want to export now, only to know that it works (AC-1).
+**Complexity:** 4 (MEDIUM)
+**Owner:** João
+**Depends on:** [PRD-033](done/PRD-033-export-from-the-download.md), PRD-032 of ThreeBlood and the ThreeBlood release that contains it
+**Lane:** branch `mac-download`. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+
+## Context
+
+João, 2026-12-31: a PRD for the export gaps that CI can cover. The archive of `tools/package` is for Linux x86-64. `install.sh` refuses each other system, and `engine build macos` or `ios` needs a Mac with a clone, Rust and CMake.
+
+CI already builds and plays the sample game on macOS and in the iOS simulator, from a clone. So this PRD proves only the packaging.
+
+Read in the scripts on 2026-12-31, not yet run: `engine` uses `sha256sum`, `tools/workspace` and `tools/libraries` use GNU `sed -i`, and `tools/lower/build` uses `flock`. CI installs these with Homebrew. A download must work without them.
+
+## Solution
+
+1. A new script, `tools/package-mac <version>`, runs on a Mac and makes `unityengine-<version>-macos-arm64.tar.xz`. It has the Blood compiler for macOS, the sources, and the ready C, host and sound libraries for `macos-arm64` and `ios-sim-arm64`. The compiler and the SDK come from Xcode, so the archive has no toolchain and no Linux files.
+2. `install.sh` takes the archive of the system that runs it.
+3. The scripts that a game build calls work with the tools of macOS.
+4. A CI job on `macos-15` packages, installs and exports. It keeps the archive as an artifact.
+
+## Non-Goals
+
+- Web, Linux, Windows and Android exports from a Mac.
+- `engine run` on a Mac, Intel Macs, signing and notarization.
+- A public release of the Mac archive. João decides that.
+
+## Acceptance Criteria
+
+- [ ] AC-1 [shared]: With only Xcode on the `PATH` (no Rust, CMake, Node or Homebrew), `install.sh`, `engine new`, `engine build macos` and `engine build ios` work from the archive. — proof: job `mac-download` in `platforms.yml` — Evidence: pending.
+- [ ] AC-2 [shared]: The sample game exported by the download gives the picture of Linux on macOS and in the iOS simulator. — proof: `node test/platforms.mjs` in the same job, then the job `compare` — Evidence: pending.
+- [ ] AC-3 [shared]: The sample game links for a real iPhone with the target `ios-arm64` of ThreeBlood. It does not run. — proof: job `apple` in `platforms.yml`, `xcrun vtool -show-build` says `IOS` — Evidence: pending.
+- [ ] AC-4 [local]: The Linux download still installs, and exports to Windows and Android. — proof: `node test/cli.mjs package && node test/cli.mjs export` — Evidence: pending.
+- [ ] AC-5 [shared]: The Mac archive has the license of each part and no path of the build computer. — proof: the package test in the job `mac-download` — Evidence: pending.
+
+## Blocked on
+
+- A run on a real iPhone. — unblocked by João, with an iPhone, a Mac with Xcode and an Apple account.
+
+## Integration Ledger
+
+| Capability | Consumer path | Disposition | Evidence |
+|---|---|---|---|
+| Mac download | `install.sh` → `engine build macos` or `ios` → `tools/native/build` | Added beside the clone, which still works | AC-1, AC-2 |
+| iPhone build | `tools/native/build <game> <folder> ios-arm64` → `tools/native/target.sh` | New target, not in `engine build` | AC-3 |
+
+## Execution Phases
+
+#### Phase 1: A game builds from ready libraries with the tools of macOS
+
+**Status:** NOT STARTED
+**Files:** tools/threeblood.version, tools/native/target.sh, tools/libraries, tools/workspace, tools/lower/build, tools/cli/engine, .github/workflows/platforms.yml
+**Implementation:** Take the new ThreeBlood release. Give macOS and the simulator their own names in `tools/libraries`, because both are `other` today. Remove the GNU tools from the CI job `apple` first, and record what fails.
+
+- [ ] The job `apple` is green without the Homebrew tools, and it links the game for a real iPhone. — proof: job `apple` in `platforms.yml` — covers AC-3.
+
+#### Phase 2: The archive installs and exports on a clean `PATH`
+
+**Status:** NOT STARTED
+**Files:** tools/package-mac, tools/cli/install.sh, tools/cli/engine, test/cli.mjs, .github/workflows/platforms.yml, README.md
+**Implementation:** Reuse the license list of `tools/package`. The export step runs with a `PATH` of only system folders.
+
+- [ ] The job `mac-download` installs the archive and exports both games. — proof: job `mac-download` in `platforms.yml` — covers AC-1, AC-2, AC-4, AC-5.
