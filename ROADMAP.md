@@ -74,7 +74,7 @@ graph LR
 | 3 | [023 Physics on Box3D](docs/PRDs/PRD-023-box3d.md) | 010 | Astra medium | `src/physics/`, `tools/box3d/` |
 | 3 | [007 Lights and shadows](docs/PRDs/done/PRD-007-lights.md) | 006 | Astra medium | `src/lights/` |
 | 3 | [009 Textures and sprites](docs/PRDs/done/PRD-009-textures.md) | 006 | Sonnet high | `src/textures/` |
-| 3 | [011 Animation](docs/PRDs/PRD-011-animation.md) | 004, 008 | Astra medium | `src/animation/` |
+| 3 | [011 Animation](docs/PRDs/done/PRD-011-animation.md) | 004, 008 | Astra medium | `src/animation/` |
 | 3 | [012 Input and screen](docs/PRDs/done/PRD-012-input.md) | 004 | Sonnet high | `src/input/` |
 | 3 | [013 Audio](docs/PRDs/done/PRD-013-audio.md) | 004 | Sonnet high | `src/audio/` |
 | 3 | [015 Assets and data](docs/PRDs/done/PRD-015-assets.md) | 004 | Sonnet high | `src/assets/` |
@@ -98,7 +98,7 @@ Finished open-source libraries, linked and not rewritten. Each one is pinned to 
 | stb_dxt | MIT or public domain | `Texture2D.Compress` | PRD-009 | Done |
 | [stb_vorbis](https://github.com/nothings/stb), [dr_libs](https://github.com/mackron/dr_libs) | MIT-0 or public domain | Read OGG, WAV, AIFF, MP3 and FLAC in `Resources` | [PRD-015](docs/PRDs/done/PRD-015-assets.md) | Done |
 | [meshoptimizer](https://github.com/zeux/meshoptimizer) | MIT | `Mesh.Optimize`, `OptimizeIndexBuffers`, `OptimizeReorderVertexBuffer` | [PRD-008](docs/PRDs/done/PRD-008-mesh.md) | Done |
-| [ACL](https://github.com/nfrechette/acl) | MIT | Compressed animation clips | [PRD-011](docs/PRDs/PRD-011-animation.md) | Planned, stays only if it wins its test |
+| [ACL](https://github.com/nfrechette/acl) | MIT | Compressed animation clips | [PRD-011](docs/PRDs/done/PRD-011-animation.md) | Planned, stays only if it wins its test |
 | [Yoga](https://github.com/facebook/yoga) | MIT | UI Toolkit layout | After v1 | – |
 | [Box2D](https://github.com/erincatto/box2d) | MIT | Physics 2D | After v1, after a test against Unity | – |
 

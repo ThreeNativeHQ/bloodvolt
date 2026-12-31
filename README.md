@@ -192,7 +192,7 @@ One box is one type, one cell is one public member, and an enum is one cell. Gre
 | [Meshes and lines](docs/api/PRD-008.md) | 236 of 236 | |
 | [Textures and sprites](docs/api/PRD-009.md) | 268 of 268 | |
 | [Lights and shadows](docs/api/PRD-007.md) | 134 of 134 | |
-| [Cameras, materials, drawing](docs/api/PRD-006.md) | 624 of 632 | [8 members](docs/PRDs/PRD-006-render.md) |
+| [Cameras, materials, drawing](docs/api/PRD-006.md) | 624 of 632 | [8 members](docs/PRDs/done/PRD-006-render.md) |
 | [Animation](docs/api/PRD-011.md) | 215 of 215 | |
 | [Sound](docs/api/PRD-013.md) | 145 of 145 | |
 | [Input, screen, system](docs/api/PRD-012.md) | 348 of 348 | |

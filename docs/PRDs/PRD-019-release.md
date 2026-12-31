@@ -23,7 +23,7 @@ Each PRD tests its own part.
 
 - [x] AC-1 [local] A scripted play-through wins and loses in the browser and on Linux without an error. — `node test/game.mjs browser` on Debian and `node test/game.mjs linux` on the desktop both passed. Each collected five gems, won, restarted with R, stunned a warden and lost. The Unity Editor probe also recorded all nine events.
 - [x] AC-2 [local] Each script of the game has the same structure as its C# twin. `docs/language.md` explains each difference. — proof: `node test/game.mjs` — Evidence: `node test/game.mjs twin` passed for 8 scripts and 33 methods. See [The sample game](../language.md#the-sample-game).
-- [x] AC-3 [local] The game has a p95 frame time below 8.33 ms at 1920×1080 and below the Unity release player. — proof: `tools/speed-gate --round game` — Evidence: Official rounds on the quiet desktop, 2026-12-30, three valid runs each: frame p50 / p95 0.384 / 0.595 ms here, 0.551 / 0.770 ms in the Unity release player, both at 1920×1080 with 4x MSAA.
+- [x] AC-3 [local] The game has a p95 frame time below 8.33 ms at 1920×1080 and below the Unity release player. — proof: `tools/speed-gate --round game` — Evidence: Official rounds on the quiet desktop, 2026-12-30, three valid runs each on an invisible screen: frame p50 / p95 0.368 / 0.473 ms here, 0.551 / 0.682 ms in the Unity release player, both at 1920×1080 with 4x MSAA.
 - [x] AC-4 [local] A clean clone builds and runs with the README steps. — `node test/release.mjs` passed on the desktop at 459786c. A clean local clone fetched the pinned tools, ran the ring in WebGPU and Linux, captured a Linux frame and ran the game in WebGPU.
 - [x] AC-5 [local] The status chart has no gray or amber cell in v1. — proof: `node tools/api-status.mjs --check` — Evidence: 2026-12-30: exit 0. All 4,236 v1 members are checked against Unity. The members that do not apply to a player or to Linux have a written reason in `api/unity/checked/`.
 
@@ -42,7 +42,7 @@ Each PRD tests its own part.
 **Implementation:** The game and its C# twin.
 
 - [x] The play-through and script comparison pass (AC-1, AC-2). Proof: `node test/game.mjs` in three parts.
-- [ ] Compare p95 with Unity (AC-3). The game round is pending.
+- [x] The p95 frame time is below Unity (AC-3).
 
 #### Phase 2: Release
 
