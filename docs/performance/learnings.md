@@ -1341,6 +1341,267 @@ CPU profile of the particles without a limit, self time as a share of the whole 
 2. **The particle case cannot reach the native Godot number in Chromium.** The frame with only a camera takes 0.125 ms, more than the 0.083 ms of the complete Godot frame.
 3. At 60 Hz the processor runs at a lower clock, so the other cases take longer. Compare the 60 Hz column with itself only.
 
+
+## Shadow LODs, background last and the frame gap (ua026o, 2026-12-31)
+
+ThreeBlood 1.4.0 (29e0b46) with the Rust host, RTX 2080 Vulkan, 4× MSAA, uncapped. Three alternating pairs for each lever (old build, new build, in turn) through desk.sh, `STRESS_MODE=measure STRESS_SETTLE=3 STRESS_PROFILE=5` for stress and 4 for game, with the desktop load of each run beside it. p50 in ms unless named. The probe and statistics numbers below are diagnostics under the desktop's load; the quiet official rounds belong to the coordinator.
+
+### Shadow LODs (kept, ThreeBlood 36c3ec8)
+
+`tools/meshopt` here holds only the cache and fetch shims, with no simplify binding, so the LODs use the `simplifyQem` already in `src/pipelines/meshlets.blood` (face and border quadrics, point regularization, flip test, error in normalized units). `src/render/shadowlods.blood` simplifies a geometry once, when a shadow draw first needs it: four levels at 0.55, 0.25, 0.12 and 0.06 of the triangles with error caps 0.004, 0.02, 0.06 and 0.15 of the mesh extent and regularization 0.01, 0.01, 0.01 and 0.1; geometries under 600 indices, wide, instanced, pooled, morphed, indirect or without an index attribute keep their full list. Each level stores its cumulative world error. `ShadowView.texel` is the larger texel side of the orthographic cascade (from the clip matrix) and `drawShadows` passes half of it to `drawRuns`, which picks the coarsest level whose error times the widest row of the object's world matrices stays under that half texel; skinned rows use a scale of 1. Non-cascade shadow types and special draws (hooked, counted, partial ranges, groups, lines, points, sprites) keep the full list. The simplifier runs once per geometry at load, not per frame.
+
+Stress, load 11 (last pair 10.99→11.05), three pairs, base 29e0b46 against 36c3ec8:
+
+| Arm | Frame p50 | GPU p50 | Main p50 | FPS |
+|---|---:|---:|---:|---:|
+| Base | 1.0601, 1.0839, 1.0763 | 1.0057, 1.0097, 1.0260 | | 882 (median) |
+| Shadow LODs | 0.9328, 1.0489, 0.9653 | 0.6968, 0.6983, 0.7000 | | 941 (median) |
+| Median change | −10.3% | −30.8% | −2.2% | +6.7% |
+
+GPU won all three pairs by 30 to 32%; the frame followed the GPU down except the second pair, where the main thread (load spike) held it. Pictures at 10 s (`STRESS_MODE=capture STRESS_FREEZE=10 STRESS_FRAMES=12`): base against LODs 99.999% within 8 levels, 41 different pixels (0.0044%), max 36, mean 0.0003; both against the r188 golden 89.945% within 8 and 99.326% within 32, the same for both arms (a player-vs-golden difference, not the LODs). Debian laptop: `test/shadow.mjs`, `test/skinned.mjs`, `test/lights.mjs` (99 light and shadow cases match r188 in 9 frames and 2 native-host frames; 600 frames keep 160 live GPU objects) and the `test/stress.mjs` pictures (crowd-t00 99.99%, t10 99.99%, t25 99.99%, close-t10 99.95%, close-t25 99.97%) pass; `stress.mjs` fails its 600-frame memory-growth check as it did on v1.2.2.
+
+### Overdraw on the RTX card (pipeline statistics)
+
+Temporary probe host `/tmp/ua026o/threeblood-host-stats` with `QueryType::PipelineStatistics` (vertex, clipper, fragment invocations) begun in every render pass with color attachments (the four shadow passes have none), `STRESS_STATS=1`, base 29e0b46 player. Per frame:
+
+| Case | Viewport | Vertices | Primitives | Fragments | Overdraw |
+|---|---|---:|---:|---:|---:|
+| Game, base | 1920×1080 | 18,307 | 10,531 | 4,260,845 | 2.06 |
+| Game, background last | 1920×1080 | 18,279 | 10,333 | 2,193,535 | 1.06 |
+| Stress, base | 1280×720 | 3,107,877 | 1,831,530 | 2,062,940 | 2.24 |
+| Stress, background last | 1280×720 | 3,108,191 | 1,832,079 | 2,063,130 | 2.24 |
+
+The game's overdraw is the procedural sky drawn first, with depth test off, over the whole canvas; the rest of the pass is 1.06. The stress scene has no backdrop (`clearFlags` solid color) and its 2.24 is the crowd and props over each other; its GPU time is 0.70 ms and its frame is main-thread bound, so no sort was tried there. After the background change the game's overdraw is below 1.2, so a front-to-back sort or a depth pass for the large meshes has at most 6% of the fragments to save and was not added.
+
+### Background last with a depth test (kept, ThreeBlood ebe7e8f)
+
+`src/environment/sky.blood`: the backdrop material has `depthTest` on (still no depth write). `src/render/draw.blood`: `Frame.backdropLate` is set in `renderScene` when the pass is not reversed, clears color and depth (`autoClear`, `autoClearDepth`) and clears depth to 1.0; the backdrop run then goes after the opaque part (before the transparent part) instead of before all runs. Reversed depth buffers, kept depth, other clear depths, the hooked path (`f.late`) and non-opaque-only scenes keep the r188 order.
+
+Game, load 17 to 20, three pairs, base 36c3ec8 against ebe7e8f:
+
+| Arm | Frame p50 | GPU p50 | Main p50 | FPS |
+|---|---:|---:|---:|---:|
+| Base | 0.3756, 0.3767, 0.3765 | 0.3224, 0.3237, 0.3238 | 0.1878, 0.1997, 0.1896 | 2568 (median) |
+| Background last | 0.3324, 0.3360, 0.3356 | 0.2785, 0.2806, 0.2826 | 0.1717, 0.1740, 0.1666 | 2894 (median) |
+| Median change | −10.9% | −13.3% | −9.4% | +12.7% |
+
+Frame, GPU and FPS won all three pairs (GPU 0.3224 → 0.2785, 0.3237 → 0.2806, 0.3238 → 0.2826). The GPU time is 0.2806 ms, still 0.0036 above the 0.277 ms that the 2× game frame allows, and the frame is 0.3356 ms with the 0.053 ms gap below. Stress under load 17 to 22: GPU 0.7025 → 0.7014 (−0.2%, one of three pairs lower), frame 1.1517 → 1.1486 (−0.3%), main-thread bound. Captures at 10 s of the engine game and stress players: 0 differing pixels, byte-identical. Debian laptop: `test/render.mjs` (118 scenes, 0 differing), `test/lights.mjs`, `test/skinned.mjs`, `test/shadow.mjs` pass; `test/stress.mjs` pictures 99.95 to 99.99% as above.
+
+### Where the GPU waits between frames (out: no renderer lever)
+
+Temporary probe host `/tmp/ua026o/threeblood-host-probe2` (old Rust host, `STRESS_MODE=measure STRESS_SETTLE=3 STRESS_PROFILE=4 STRESS_UNCAPPED=1`, RTX 2080). It records a timestamp pair around each frame's commands (`BeginTicks`, `EndTicks`, period 1 ns), the CPU intervals (acquire, pull, draw, present, loop), the number of queue submissions, writes and write bytes in the profile window, and `STRESS_LATENCY` for `desired_maximum_frame_latency` (swapchain images = latency + 1). Diagnostics, load 7 to 16:
+
+| Arm | Frame p50 | GPU p50 | End→next Begin p50 | Submits | Writes / bytes per frame |
+|---|---:|---:|---:|---:|---:|
+| Game, default | 0.3863 | 0.3325 | 0.0532 | 1.0 | 6.0 / 3,047 |
+| Game, `STRESS_NOTIMER=1` | 0.3724 | — | — | | |
+| Game, `STRESS_NOWRITES=1` | 0.3867 | 0.3293 | 0.0553 | 1.0 | 6.0 (skipped) |
+| Game, latency 2 | 0.3706 | 0.3219 | 0.0474 | | |
+| Game, latency 3 | 0.3633 | 0.3201 | 0.0471 | | |
+| Game, latency 4 | 0.3614 | 0.3188 | 0.0511 | | |
+| Stress, default | 1.1215 | 1.0444 | 0.0492 | 1.0 | 4.3 / 375,095 |
+
+The gap is the same 0.047 to 0.055 ms in both cases and does not change with the timer (frame 0.3722 against 0.3724), with more images in flight (gap 0.0473, 0.0471 and 0.0511 at latency 2, 3 and 4; the acquire wait 0.0973, 0.0660 and 0.0811; the frame 0.3706, 0.3633 and 0.3614, within run noise), with the writes removed (0.0553), or with the write volume (375 KB in stress against 3 KB in the game). The CPU is not the limit: it runs one frame ahead (acquire waits 0.108 ms, draw 0.188 ms, frame 0.372 ms) and there is one submit per frame with no write after a pass began. The acquire already happens before the app's commands are pulled and encoded in both hosts. The 0.05 ms is a fixed GPU-side cost of the per-frame submission boundary (queue submit, swapchain barrier and present, and the tail of the last pass after the end timestamp); no ThreeBlood or host change in the lane moved it. `STRESS_NOTIMER=1` saves 34 µs of CPU (draw 0.188 → 0.154, acquire 0.108 → 0.148) and no frame time.
+
+### Rejected levers
+
+- **Skip the five-tap shadow filter for faces turned away from the light** (`src/lights/shade.blood`, hooked models, a real `dotNL > 0` branch before the filter). Game, load 19 to 27: GPU 0.3236, 0.3215, 0.3295 → 0.3253, 0.3256, 0.3279; frame 0.3809, 0.3749, 0.3816 → 0.3775, 0.3797, 0.3797; medians GPU +0.6%, frame −0.3%: no win. Stress pairs ran base (no LODs) against LODs plus the branch: GPU 1.0583 → 0.7154, against the 0.6983 of the LOD-only pairs at load 11, so no gain there either. Out. Faces outside the shadow distance already skip the filter: `cascadeRecord` finds no cascade and `shadowOf` returns 1 without calling the filter.
+- **Discard the MSAA colour and depth stores** (`src/render/draw.blood` `beginTarget`: `storeOp: "discard"` on a colour with a resolve target and on the depth of a colour pass). Game, load 7 to 9, base ebe7e8f: GPU 0.2832, 0.2857, 0.2857 → 0.2889, 0.2896, 0.2896; frame 0.3337, 0.3382, 0.3387 → 0.3417, 0.3425, 0.3432; all three pairs worse (+1.4% GPU, +1.3% frame). Matches ua026m's "none" on the Intel card. Out.
+
+The game's 0.3356 ms frame (0.2806 GPU + 0.053 gap) is 21% above the 0.277 ms limit; the GPU time alone is 0.0036 above it. The game's 0.2806 ms GPU time is the four shadow passes (23 µs in ua026k's pass profile) and the colour pass with resolve (about 257 µs: ua026k's 290 µs less the 43 µs the hidden sky fragments cost; of the rest, base 112 and lit fragments about 150). The only remaining item of size is the five-tap shadow filter (47 µs), whose cheaper variants and coarse-shadow alternatives were rejected in ua026k and ua026m, and f16 shading, which ThreeBlood's TSL emitter does not express today and which would need the adapter feature, a fallback and a picture check. AC-7 stays open. Stress GPU is 0.698 ms against the 1.018 ms that the 2× frame needed; its frame is main-thread bound (0.957 ms main against 0.70 ms GPU). AC-5 stays open for the coordinator's quiet round.
+
+### Old and new native host
+
+For the coordinator's host change: `~/.cache/herdr-prd-fleet/unity-api/evidence/ua026o-host.md` compares ThreeBlood 29e0b46 (Rust host, two threads) against 3e41b21 (Blood host, one thread) on the unchanged engine 3ff25e5, stress and game, three alternating pairs each. Stress frame 1.1047 → 1.6785 (+51.9%, main 0.9756 → 1.5967), GPU 1.0305 → 1.0163 (−1.4%); game frame 0.3808 → 0.3825 (+0.5%), main 0.1985 → 0.2725 (+37.3%), GPU 0.3274 → 0.3274 (0.0%). The new host's single thread makes stress main-thread bound; the game stays GPU bound.
+
+## Shadow LOD review round: five faults fixed, the first-frame cost and the game pass table (ua026o, 2026-12-31)
+
+Review round 1 of the shadow LODs (ThreeBlood `36c3ec8`) and the background drawn last (`ebe7e8f`) found five faults and asked for a game pass table. All five are fixed on `origin/ua026o` on top of v1.4.0; the engine pin stays at v1.4.0.
+
+### The five faults and their tests
+
+Nine picture cases in `test/lights/pictures.mjs` (kinds 101 to 109, `test/lights/pictures.blood` for the Blood side) are the red tests: they fail on `ebe7e8f` and pass on the fix, in the browser and in the native host. Kinds 101 to 107 use a coarse 64-texel shadow map over 8 m so a dense ball (8928 indices) gets a list; the picture limit for kinds 101 and up is 98% (a half-texel list error shows as about 1% of pixels at 256 px with that map).
+
+| # | Fault | Red test | Fix |
+|---|---|---|---|
+| 1 | A mesh that changes keeps its old lists | 101: half the indices collapse at frame 2; the stale list drew 1071 indices, the fresh mesh must draw 8928 and match r188; 107: a dynamic position attribute got a list (1068 instead of 8928) | `refreshAt` drops the lists into `GpuCache.retiredLods` (destroyed after the render call in `dropRetired`) and sets `lodTried` on a position or index rewrite; `shadowLods` gives no lists to a geometry with a dynamic watched attribute |
+| 2 | Cut-out materials and vertex displacement | 102: alphaTest checker ball drew 2229 indices and moved its holes (before the UVs were added the map was cut everywhere); 103: position-node ball drew 1068 and the picture was 95.8% | `shadowLodAt` returns the full list when the depth pipeline cuts: `V_ALPHA_TEST` or `looks[look].cuts(tested || lights.transmitted)` |
+| 3 | Background last over opaque meshes without depth write | 104: sky plus opaque `depthWrite = false` spheres was 86.7% | `Look.hides` (no NO_DEPTH_WRITE, NO_DEPTH_TEST, NO_COLOR, STENCIL; NormalBlending; LessEqualDepth); `Frame.opaqueHides` scans the view's opaque items and `backdropLate` is off when any fails; the late order also needs no render callback (`exact`) |
+| 4 | Skinned mesh counted as scale 1 | 105 vs 106: the same strip at 1 and at geometry 1/100 with the skeleton at 100 drew 576 against 285 indices and 98.2% picture | `Frame.notePaletteScale` keeps the square of the largest bone-row scale of the frame from the rows `Frame.palette` writes; a skinned run uses it as `widest` |
+| 5 | First-frame build time | 108: three dense balls must build one mesh a frame (18924, 11064, 3204 indices); 109: a 100,352-triangle sheet must keep its full 301,056-index list | `GpuCache.shadowLods` builds at most one geometry a frame (`lodFrame`), queues the rest in `lodWaiting` and `buildWaiting` serves one per frame even when no shadow map redraws; a geometry over 60,000 indices (20,000 triangles) gets no lists |
+
+### First-frame build time (fault 5), measured
+
+The build is `simplifyQem` over the four levels in `GpuCache.shadowLods`, on the app thread at the first shadow frame of a geometry. Browser: the stress scene built by `tools/web/build`, 21 ticks timed with `performance.now()` (a scratch copy of `test/stress.mjs`); and `TIME=1 WEB=1 KIND=109 node test/lights.mjs` for the 100,352-triangle sheet (frame 0 includes the pipeline creation of the frame). Native: the ThreeBlood host in measure mode (`STRESS_MODE=measure STRESS_SETTLE=0 STRESS_PROFILE=0.4-0.5 STRESS_UNCAPPED=1`), the stress player of the engine, RTX 2080 desktop.
+
+| Case, browser (wasm, laptop) | Frame 0 | Frame 1 | Frame 2 | Steady p50 |
+|---|---:|---:|---:|---:|
+| Stress before (3 meshes built in frame 0) | 277.43 | 3.36 | 8.11 | 1.0 |
+| Stress after (one mesh a frame) | 269.96 | 17.89 | 6.77 | 1.3 |
+| 100,352-triangle sheet before | 285.42 | 0.75 | 0.16 | 0.14 |
+| 100,352-triangle sheet after (over the limit) | 99.85 | 0.80 | 0.13 | 0.15 |
+
+Native, the first six CPU times of the measure window in ms (the window records from the first tick after the start, so the first shadow pipelines are in the second row):
+
+| Case, native host (RTX 2080) | Rows |
+|---|---|
+| Stress before (three meshes in one frame) | 1.30, 151.79, 3.91, 3.21, 3.99, 2.10 |
+| Stress after (one mesh a frame) | 1.79, 138.54, 11.74, 3.60, 3.95, 1.92 |
+
+The largest mesh (8012 triangles) dominates its frame in both arms; the other two (5732 and 1548 triangles) move to the next two frames (11.7 and 3.6 ms).
+
+The stress scene has three geometries over 600 indices: the two mannequin meshes (5732 and 8012 triangles) and the warden (1548 triangles). Before the fix all three lists build in frame 0 (277.43 ms with the pipelines); after the fix frame 0 is 269.96 ms, frame 1 is 17.89 ms (the 8012-triangle mannequin mesh, about 2 µs a triangle in wasm on the laptop) and frame 2 is 6.77 ms, then frame 3 is back at 1.37 ms. The 100,352-triangle sheet cost about 185 ms in the browser before the limit and nothing after.
+
+### Game pass table after both levers (RTX 2080, Vulkan, 1920×1080, load 9)
+
+| Pass | p50 µs | Vertices | Primitives | Fragments |
+|---|---:|---:|---:|---:|
+| Shadow cascade 1 (2048×2048 depth) | 17.6 | 6,668 | 5,690 | 0 |
+| Shadow cascade 2 | 12.7 | 15,302 | 10,236 | 0 |
+| Shadow cascade 3 | 13.3 | 11,650 | 8,136 | 0 |
+| Shadow cascade 4 | 12.3 | 11,650 | 8,136 | 0 |
+| Colour 1920×1080, 4× MSAA resolve to the canvas, depth 24 | 254.9 | 18,360 | 10,980 | 2,198,947 |
+| Sum of the pass p50s / whole GPU p50 | 310.8 / 317.3 | | | |
+
+The table is the 237 frames of a 635-frame run at the normal 0.317 ms whole GPU p50; later frames of the run slowed to 0.78 to 0.90 ms while another job was on the card. The colour pass draws 2,198,947 fragments for 2,073,600 pixels, an overdraw of 1.06 after the background is drawn last. The four shadow passes are 56 µs of 317 µs (18%); the colour pass is 255 µs (80%), its base about 112 µs and its lit fragments about 150 µs of which the five-tap shadow filter is 47 µs (ua026k). What bounds the three largest: the colour pass is fragment bound (2.2 million fragments at 1.06 overdraw, 18,360 vertices and 10,980 primitives are small); the cascades draw 0 fragments and 5,690 to 10,236 primitives, and their time does not follow the vertices: cascade 1 has the fewest vertices (6,668) and the highest time (17.6 µs) while cascade 2 has 15,302 vertices at 12.7 µs, so the fixed cost of a pass over the 2048×2048 depth target (16.8 MB clear) bounds them. The single idea that remains for AC-7 is that five-tap Vogel-disk filter in `softShadow` (`src/lights/shade.blood`): a cheaper filter (one or two taps) would save up to 47 µs and the GPU time is only 3.6 µs over the 0.277 ms limit; it changes the soft shadow edge a little and needs a picture decision.
+
+### Memory growth of test/stress.mjs on Debian (review point 8)
+
+`node test/stress.mjs` fails its 600-frame memory-growth assertion on the Debian laptop on v1.4.0 and on the lane alike: `actual: true, expected: false`. The growth of `wasm.memory.buffer` over the 600 frames, from a copy of the test that logs the lengths instead of asserting (same day, same laptop):
+
+| Arm | Before (bytes) | After (bytes) | Growth |
+|---|---:|---:|---:|
+| v1.4.0 `29e0b46` | 57,344,000 | 57,868,288 | 524,288 (8 pages) |
+| ua026o `ebe7e8f` | 57,737,216 | 58,261,504 | 524,288 (8 pages) |
+
+The growth is the same on both arms and is not from the shadow lists. Pictures: v1.4.0 crowd-t00/t10/t25 99.99%, close-t10/t25 99.99%; the lane with the lists 99.99/99.99/99.99 and close-t10 99.95%, close-t25 99.97%.
+
+### The callback guard and the cascade skip (review point 6)
+
+The first late-background order tested `callbacks == 0`. In the game the engine calls `setTransparentSort` during camera setup, which creates the renderer's callback record, so the late order was off in every frame: pairs against the sky-last build went GPU 0.2785 → 0.3112 ms (+11.7%), frame 0.3311 → 0.3658 (+10.5%), fps −9.0%. `f.hooked`, set while collecting the meshes of the frame, is the real guard; without `callbacks == 0` the pairs were flat again (GPU 0.2800 against 0.2822).
+
+The game pass table's idea: a cascade that no visible receiver reaches needs no map. `Frame.receiverReach` is the depth hull of the frame's items along the view axis, skinned meshes by the sphere of their posed bones, and `LightList.cascadeShadow` drops cascades whose band `near+start*span` to `near+end*span` lies outside it while the shadow updates. Grouped, culled, hooked, sprite and bad-pose items keep the full range. In the game the hull ends at the far wall's bounding sphere (42.7 m), so cascade 4 (74.8 to 160 m) draws no map: 3 shadow passes.
+
+With fewer than four cascades the shader took its loop path, and the colour pass rose 254.9 → 264.2 µs (+9 µs, more than the 12.3 µs the skipped cascade saved; pairs +0.8%). `cascadeRecord` now reads up to four splits unrolled with a `count > i` guard and loops only above four. Picture case 110 (four cascades over 160 m, the scene inside the first two) draws 8 passes without the skip and 4 with it (two cascades, moving and still layers); the lights suite matches r188 in all 109 cases. The skinned behind-view scene gained a near receiver in the third cascade: without it the skip left that cascade with no receiver and the caster culling check had no pass to count (shadows `[0, 2]` now).
+
+The first build posed all 240 skinned items of the stress scene inside the hull, on top of the pose the caster culling makes: the stress main thread rose 0.96 → 1.24 ms. The hull now stores the pose in the caster record with the call number and the caster culling reuses it (main 0.879 → 0.896 ms).
+
+| Pairs, skylast vs `63b1483` (three each) | skylast | `63b1483` | Change |
+|---|---:|---:|---:|
+| Game GPU p50 (ms), load 4.8 to 6.4 | 0.2822 | 0.2765 | −2.0% |
+| Game frame p50 (ms) | 0.3341 | 0.3282 | −1.8% |
+| Game frames per second | 2950 | 2987 | +1.2% |
+| Stress GPU p50 (ms), load 6.4 to 8.5 | 0.6972 | 0.6399 | −8.2% |
+| Stress frame p50 (ms) | 0.8847 | 0.8984 | +1.5% |
+
+The stress frame is main-thread bound and the hull costs 0.017 ms a frame there. An earlier game run at load 6.8 to 9.4 gave GPU 0.2806 → 0.2765 ms, frame 0.3348 → 0.3280 ms, fps +2.2%.
+
+Pass table of `92fc010` (RTX 2080, Vulkan, 1920×1080, load 9.4; the pose sharing of `63b1483` is CPU only): shadow cascades 16.8, 13.5 and 12.5 µs (10,098, 15,302 and 11,650 vertices; 7,493, 10,236 and 8,136 primitives), colour 259.2 µs (18,360 vertices, 10,997 primitives, 2,197,496 fragments), pass sum 302.0 µs against a whole GPU p50 of 307.5 µs (317.3 µs before the skip).
+
+## Overflow checks in the link path (ua026p, 2026-12-31)
+
+`transforms1` is 56% setter loop and 40% reader loop of `Bench.Step` (ua026l). Each element touches the
+list link of `items` and the link of the Transform, and every link check did its address arithmetic with
+overflow checks: `base + idx(id)*64` emitted a `jb` after the add, and `at + ROLE` emitted `mov; add $0x3c;
+jb` instead of folding the constant into the compare. `@overflow(wrap)` on `location`, `checkedLink`,
+`addressOf`, `objectLink` (`src/core/translation.blood`) and `componentData` (`src/core/component.blood`)
+wraps only those address adds; the generation, bounds and role checks stay.
+
+Server player, desktop under load 9.1 to 11.7, three alternating pairs, `transforms1` script p50:
+0.1093/0.1089/0.1109 base against 0.1001/0.0995/0.0986 wrap (median −9.0%, won 3 of 3), built values equal.
+`perf stat -e instructions:u` over 5 s: 75.36 G base against 76.25 G wrap, which is about 7% fewer
+instructions for each frame because the wrap build ran 9% more frames in the same time. The hot loop's
+role check is now `cmpl $1,0x3c(%rdx)` and the id check `cmp %r15,0x0(%r13,%r15,1)`, with no add or `jb`.
+An earlier attempt that also put the attribute on `Transform.position`, `setLocalPosition` and the other
+public accessors made `Bench.Step` grow from 557 to 816 instructions and won 1 of 3 pairs; the attribute
+belongs on the small inlined helpers only.
+
+## Browser cubes: a mapped staging ring for large writes (ua026p, 2026-12-31)
+
+CPU profile of the browser cubes case (desktop, 1280×720, no frame limit, `web-prof.mjs`, 100 µs samples):
+`writeBuffer` 32.9% of the main thread, wasm functions 46% (bench step, `updateTransforms`, render),
+browser code 7%, `submit` 0.7%, `getCurrentTexture` 0.6%. The 10,000 instance matrices are one
+`GPUQueue.writeBuffer` of 640,000 bytes each frame, and four small uniform writes of 4 to 720 bytes.
+`queue.writeBuffer` copies into a transfer buffer that the GPU process copies again.
+
+ThreeBlood `host/web/gpu/exec.js` (branch `ua026p`, a8375d2): a ring of eight mapped staging buffers
+(`MAP_WRITE | COPY_SRC`, 1 MiB each, made on the first large write and grown when a write is larger). The
+page copies the bytes once with a typed-array `set`, unmaps, and a `copyBufferToBuffer` in the frame's
+encoder moves them on the GPU; the slot is mapped again right after the submit that reads it. Writes
+under 64 KiB, unaligned ones, ones that do not fit the destination, and frames where no slot is mapped
+fall back to `writeBuffer`. A four-slot ring with the re-map behind `onSubmittedWorkDone` starved: 2,655
+of 5,078 large writes fell back, and growing the ring while a slot was encoded destroyed a buffer the
+submit still used (WebGPU validation error). Eight slots and the direct re-map leave 193 of 2,913
+falling back. The profile after the change: `writeBuffer` 10.4% (the small writes), `stageWrite` 2.4%.
+
+Desktop under load 12 to 17 (other lanes), three alternating pairs, browser cubes `main` p50:
+1.345/1.170/1.290 ms base against 1.245/1.010/1.135 ring (median −12.0%, won 3 of 3); built values
+`[10000, 10000, 10000, 10000, 10000, 10000]` in all six runs. The runs are busy, so the quiet round
+decides the browser cubes box (0.775 → 0.664 ms target). The same ring serves every large write of the
+web host, not only instances.
+
+A second ring of sixteen 4 KiB slots for the small uniform writes (4 to 720 bytes each) was measured against
+the eight-slot ring alone: browser cubes `main` p50 1.000/0.810/0.745 → 0.765/0.835/0.685 ms, three
+alternating pairs at load 9.8 to 10.0, won 2 of 3 (−23.5%, +3.1%, −8.1%). Not kept: a lever stays only when
+it wins all three pairs, and the small writes are 10.4% of the profile at most.
+
+## Browser cubes ring: one submit for each large write, a 4 MiB limit and a test (ua026p review 1, 2026-12-31)
+
+The ring kept `if (encoder) submit()` in command 16, so the write after a staged copy submitted the encoder.
+Submits per frame (instrumented dist, desktop): base `writeBuffer` 1.00 in cubes, stress and characters; ring
+a8375d2 stress 1.275 (931 submits for 730 frames), cubes 1.00, characters 1.00; after the fix stress 1.00
+(974 for 974), cubes 1.00 (1539 for 1539), characters 1.00 (1195 for 1195). A `copies` flag marks an encoder
+that holds only staged copies: a staged write joins it; a direct `queue.writeBuffer` submits only when the
+encoder holds anything else or a staged copy of the same buffer overlaps it; `writeTexture` submits only for a
+non-copy encoder. Slots are capped at 4 MiB (larger writes take `writeBuffer`) and old slots are destroyed
+after the submit that reads them instead of being left to the collector. Writes under 64 KiB stay direct.
+
+ThreeBlood `test/gpu/browser.mjs` has a `staging` phase, called from `test/gpu.mjs`: two large writes to one
+buffer, large then small and small then large on an overlapping range, a write after a copy that reads the
+buffer, more large writes than slots (the ninth overlapping the first), growth in the middle of a frame, and a
+buffer destroyed in the same frame after a write. The bytes must equal `writeBuffer`'s. With the ordering
+removed (`if (encoder && !copies) submit()`, the `copies` branch and the overlap check) the phase fails:
+`growth, buffer: byte 0 is 5, not 133`.
+
+Browser pairs at the quiet load of the review (desktop, load 5.5–8.5, three alternating pairs, base `writeBuffer`
+against the fixed ring, `main` p50 in ms):
+
+| Case | Base runs | Ring runs | Median | Pairs won | Target |
+|---|---|---|---|---|---:|
+| cubes | 0.805 / 0.715 / 0.680 | 0.760 / 0.630 / 0.755 | 0.715 → 0.755 | 2 of 3 | 0.664, not reached by either |
+| characters | 0.555 / 0.550 / 0.660 | 0.415 / 0.445 / 0.535 | 0.555 → 0.445 (−19.8%) | 3 of 3 | 0.533, passed with the ring |
+| stress | 1.600 / 1.615 / 1.765 | 1.620 / 1.675 / 1.640 | 1.615 → 1.640 (+1.5%) | 0 of 3 | — |
+
+The ring is a clear win for characters (its 120 instance matrices, 122,880 bytes, take the staged path) and
+mixed for cubes and stress at quiet load, where `writeBuffer` is cheap. Built values equal in all 18 runs.
+
+## Particles: the checkpoint is on the shorter thread (ua026p review 1, 2026-12-31)
+
+`particleCheckpoint` was 13.7% of the app thread's samples in the player profile, so the review asked whether
+the work could go where it fits better. Two answers, both measured:
+
+- The server build does not run the checkpoint (particles main p50 0.0104 ms there, base 0.0104/0.0102/0.0104
+  against 0.0101/0.0099/0.0103 in place).
+- In the player, the app thread is the shorter thread: 28.5 µs against 101.9 µs of drawing (frame table in
+  `evidence/ua026p-frame.md`). `main` is the longer thread, so work removed from the app thread does not move
+  it. In-place checkpoint (field stores, no modulo) against base, three alternating pairs at load 4.5–5.1:
+  main 0.0817/0.0831/0.0813 → 0.0824/0.0819/0.0817, median 0.0817 → 0.0819, won 1 of 3. Not kept.
+
+The particles gap (0.081 → 0.042) is the draw thread: the GPU is the longer side (gpu 0.168 ms) and the draw
+thread waits on it, so a lever there must be in the host or in what the GPU draws.
+
+## What a frame waits for: the longer thread (ua026p review 1, 2026-12-31)
+
+`evidence/ua026p-frame.md` has the tables. Old host (two threads), longer thread per case: empty is the draw
+thread (133 µs against 13 µs of app), particles the draw thread (197 against 29), cubes the app thread (359
+against 236). New host (one thread): acquire + app + run + present = 158.5 / 576.8 / 216.0 µs for empty /
+cubes / particles, with the app at 21 / 370 / 41 µs and run + present at 61 + 49, 236 + 49, 98 + 51. So moving
+the app work of particles (the checkpoint) moves nothing — main is the draw thread — and a split with recording
+on one thread and submit + present on another bounds the drawing side at max(record, submit + present): 61 µs
+for empty, 98 for particles, 236 for cubes (which stays app-bound). A small trial of that split in the old host
+did not run: deferring the submit also defers the readback `map_async` and the timer read, and wgpu refuses the
+next submit with a buffer still mapped; the readback and timer paths would have to move first.
+
 ## Boxes and the crowd on several cores (ua026n, 2026-12-31)
 
 Base 3ff25e5 on the CachyOS laptop (i5-7300U, 2 cores, 4 threads), built there with the same toolchain for both
@@ -1554,3 +1815,229 @@ laptop with `offload.sh --gpu`. No browser compiler lever was tried this round.
 against the four kept changes in one translation unit): 0.2733 → 0.2387, 0.2987 → 0.2693, 0.2782 → 0.2579,
 0.3046 → 0.2663, 0.3022 → 0.2646, 0.3076 → 0.2736 and 0.2964 → 0.2711 ms. The new form wins seven of seven pairs, median −11%.
 `bridge.cpp` belongs to the key of the build cache, because the unit includes it.
+
+### Review 2, points 6 to 8: the worker-count tables, the barrier and the caller side
+
+**Crowd worker table** (desktop, temporary `CLOCK_MONOTONIC` timers in `parallel.h` and the private
+`DetourCrowd.cpp`, 300 agents, medians per update in µs, one 4 s run for each row, load1 7-10 pinned and 5-10
+free):
+
+Pinned to 0-5,12-17 (six physical cores, one L3):
+
+| workers | main p50 ms | phase wall | work sum | work / 1 worker |
+|---:|---:|---:|---:|---:|
+| 1 | 0.8741 | 735.8 | 735.8 | 1.00 |
+| 2 | 0.5650 | 428.8 | 818.0 | 1.11 |
+| 3 | 0.4303 | 296.6 | 816.6 | 1.11 |
+| 4 | 0.3714 | 240.7 | 847.9 | 1.15 |
+| 6 | 0.2893 | 176.5 | 868.5 | 1.18 |
+| 8 | 0.2604 | 143.1 | 876.3 | 1.19 |
+| 12 | 0.2466 | 128.3 | 1014.9 | 1.38 |
+
+Free (unpinned):
+
+| workers | main p50 ms | phase wall | work sum | work / 1 worker |
+|---:|---:|---:|---:|---:|
+| 1 | 0.7693 | 657.3 | 657.3 | 1.00 |
+| 2 | 0.4983 | 379.0 | 726.0 | 1.10 |
+| 3 | 0.4099 | 289.5 | 796.6 | 1.21 |
+| 4 | 0.3372 | 225.6 | 794.8 | 1.21 |
+| 6 | 0.3054 | 175.0 | 857.1 | 1.30 |
+| 8 | 0.2995 | 167.2 | 1006.5 | 1.53 |
+| 12 | 0.2977 | 150.0 | 1156.8 | 1.76 |
+
+Phases at 1 and 12 workers, pinned (µs per update):
+
+| phase | 1 worker | 12 workers wall | 12 workers sum |
+|---|---:|---:|---:|
+| valid (`checkPathValidity`) | 13.7 | 10.0 | 37.7 |
+| neighbours | 97.2 | 19.7 | 131.9 |
+| corners | 257.4 | 38.4 | 337.1 |
+| avoid | 329.4 | 48.3 | 442.8 |
+| move positions | 38.1 | 11.9 | 65.4 |
+
+Serial parts at 12 workers: setup 0.4, move request 1.8, topology 1.8, grid 4.9, offmesh 1.1, steering 3.1,
+integrate 2.9, collisions 6.4, animation 0.3 µs (25.4 at 1 worker).
+
+The work sum at 12 workers is 1.38 times the row of 1 worker when pinned and 1.76 free: at the threshold the
+correction named (1.7) for shared cache lines, and the pinned row is well below it, so no `perf c2c` pass and no
+padding was done; the time went into the serial parts and the barrier instead. Twelve workers pinned are the
+best row (0.2466 ms, against 0.2604 at eight and 0.2893 at six); the Linux pool stays at min(CPUs, 12).
+
+**Box3D worker table** (desktop, temporary timers in the scheduler's task execution, 1,000 boxes, one 500-step
+run for each row, load1 5-10; `solver` is the `b3_taskSolver` stage: wall from the first solver task start to
+the last end, sum of the task times, tasks the scheduler ran in a step):
+
+| workers | pinned script p50 ms | pinned solver wall | pinned solver sum | free script p50 ms | free solver wall | free solver sum |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1.2444 | — | — | 1.2566 | — | — |
+| 2 | 0.9157 | 650.3 | 650.3 | 0.9206 | 645.2 | 645.2 |
+| 4 | 0.6974 | 465.0 | 1385.8 | 0.7104 | 466.8 | 1385.2 |
+| 6 | 0.6478 | 423.4 | 2020.3 | 0.6720 | 447.0 | 2124.3 |
+| 8 | 0.6558 | 438.9 | 2720.9 | 0.9378 | 686.1 | 4129.2 |
+| 12 | 0.6641 | 451.3 | 4125.4 | 0.9461 | 690.0 | 5477.0 |
+
+Six workers are the best single row when pinned (0.6478 ms against 0.6558 at eight, 0.6641 at twelve) and the
+solver stage wall is shortest at six (423.4 µs). The solver's task time sum grows with the worker count while
+the wall stays at 423-451 µs: the extra workers spin inside the solver tasks without shortening the stage. With
+one worker there is no scheduler, so no task row. The worker count stays at the default (up to 8, physical
+cores): six workers won 2 of 3 pairs in two sets (0.6573 → 0.6393, 0.6724 → 0.6497, 0.6309 → 0.6525 and
+0.6568 → 0.6590, 0.6437 → 0.6292, 0.6571 → 0.6505 ms, load1 6.1-6.9), 4 of 6, not three of three.
+
+**The levers.**
+
+- **Neighbours and corners in one parallel phase** (`tools/recast/crowd.patch`): both loops write only the agent
+  they visit and read no state the other writes; one phase and one barrier less per update. Desktop pairs
+  (agents main p50 ms, load1 5.5-6.5): 0.2812 → 0.2704, 0.2728 → 0.2687, 0.2697 → 0.2661, three of three won.
+  `node test/navigation.mjs --native`: 300 agents at the same places after 120 frames, bit for bit. Kept.
+- **Futex pool** (`parallel.h`): one futex word for the pool, one `FUTEX_WAKE` with `INT_MAX` for all workers
+  and a futex wait on `finished` instead of eleven semaphore posts and eleven waits. The wake syscall still
+  costs 7.4-8.1 µs per phase (the kernel wakes eleven threads), so the barrier did not get cheaper: agents pairs
+  0.2552 → 0.2510, 0.2574 → 0.2799, 0.2552 → 0.2514 ms (load1 6.2-7.9, two won, one lost): rejected.
+- **Futex and a 900-round pause spin in the workers** (12.7 µs, to cover the serial gaps between the phases of
+  one update): agents pairs 0.3209 → 0.3994, 0.2971 → 0.3723, 0.2929 → 0.2790 ms (load1 12-16): rejected, the
+  spinning threads steal cycles from the main thread under load, as the earlier unbounded spin did.
+- **The caller side of the boxes** (`src/core/transform.blood`: root fast path in `setRotation` and
+  `Transform.isRoot` for the scale test in `physicsSync`): boxes pairs 0.6464 → 0.6331, 0.6445 → 0.8081,
+  0.6793 → 1.8208 ms (load1 12-16; the third new run hit a stall): rejected. The caller side of the boxes stays
+  as it is (115 µs of sync, pack and finish in the earlier profile).
+
+**Browser pairs on the desktop** (Chromium, `bench/cases/web.mjs`, 5 s, load1 6.4-8.4, main dist against the
+joined-phase dist): agents (main p50 ms) 0.4500 → 0.4450, 0.4550 → 0.4500, 0.4400 → 0.4350, three of three won by
+one 5 µs tick of the page clock; boxes (script p50 ms) 1.3900 → 1.1350, 1.3200 → 1.3450, 1.3500 → 1.3550, equal
+within noise (the crowd change does not touch the boxes case).
+
+**After the merge of `origin/main` `ecf9230` (PRD-032, new pin ThreeBlood `9acfb8e`).** Both main and the head
+were rebuilt with the new pin (`tools/native/library`) and paired again on the desktop (agents main p50 ms,
+load1 8.2-10.1 and 6.3-7.7): 0.3020 → 0.2734, 0.2761 → 0.2995, 0.3031 → 0.2780 and 0.2954 → 0.2796,
+0.2936 → 0.2783, 0.2932 → 0.2835, five of six pairs won (set 2 three of three). `node test/workers.mjs --gpu`
+(the same positions bit for bit with 1, 2, 4, 8 and 0 workers, kinds 4 and 9) passes, and
+`node test/navigation.mjs --native` passes with the new pin.
+
+**The caller side of the boxes** (after the review accepted it as the last part of the lane). Profile of one
+step of the 1,000-box case on the desktop (temporary `clock_gettime` marks in `world.blood`, `solver.blood` and
+`bridge.c`, 500 steps, mean µs per step; the instrumented build's script p50 0.608 ms): sync bodies 11.9, sync
+fixtures 17.7, pack bodies 14.8, pack fixtures 13.1, reset check (`memcmp` of the shapes plus the body types) 3.3,
+body diff loop 19.7, `b3World_Step` 484.0, contacts and body events 18.0, finish 26.5; the events read
+(`physicsSendMessages`) 0.1. The Blood compiler emits every function of a file as its own object, so each
+`std.web.load`, `checkedLink`, `active`, `alive`, `Transform.position` and `world().edit` closure in these loops
+is a real call; that is where the time went.
+
+Kept (boxes script p50 ms, desktop pairs, three of three won each):
+
+- `669d48a`: `physicsSync` runs its two loops inside one `world().edit` and reads the slot fields for active,
+  layer and the parent test; the scale test is a component compare; `physicsPackRows` writes the still, asleep,
+  bullet, sensor and combine flags and the sleep speed without the helper calls; `physicsFinish` walks the
+  bodies with the rows index and zeroes the constrained spin without a call. 0.6378 → 0.5964, 0.6235 → 0.5940,
+  0.6169 → 0.5942 ms (load1 4.9-5.8).
+- `099ada4`: `physicsFinish` writes a root transform directly (`writePosition`, the basis row, `setBasis`)
+  instead of `SetPositionAndRotation`, and `physicsSync` hoists the translation page and reads position,
+  rotation and local scale of a root with `addressOf`, `link` and the basis row. 0.6223 → 0.5968, 0.6259 →
+  0.5926, 0.6222 → 0.6157 ms (load1 5.2-5.8).
+
+Rejected (not three won pairs):
+
+- `physicsAccelerate` written out in scalar arithmetic (load1 9.5-10.2): 0.6139 → 0.6393, 0.6390 → 0.5989,
+  0.6200 → 0.6618 ms, one of three.
+- `physicsSync` with `checkedLink`, `checked`, `alive`, `active`, position, rotation, local scale and
+  `physicsMoment` written out inline (load1 9.6-11.2): 0.5753 → 0.5783, 0.5648 → 0.5658, 0.5725 → 0.5890 ms,
+  none of three.
+
+The bridge (`tools/box3d/bridge.c`) was measured and left as it is: the reset check is 3.3 µs (the `memcmp` of
+all 1,000 shapes, 104 KB), the body diff loop 19.7 µs (`b3Body_SetTransform`, `SetLinearVelocity` and the
+`previous` copy for every moved body), the contacts and body events 18.0 µs (the two Box3D velocity getters for
+every moved body). Those calls are solver calls, and a skipped `memcmp` cannot be told from Blood without a
+signature.
+
+Browser boxes pairs on the desktop (Chromium, `bench/cases/web.mjs`, 5 s, load1 7.2-8.1, main dist against the
+head dist with both commits): script p50 ms 1.3050 → 1.2950, 1.3150 → 1.3000, 1.3300 → 1.3000, three of three
+won.
+
+## Review round 2: the depth-less target, the unculled receiver and the scan costs (ua026o, 2026-12-31)
+
+Two faults and a cost, each with a red picture case in test/lights first:
+
+| Case | Fault | Red | Fix | Green |
+|---|---|---:|---|---:|
+| 111 render target without depth | `backdropLate` did not look at the target | 59.73% | `&& !f.rules.flat`: V_FLAT is the target or canvas without a depth buffer | 100.000% |
+| 112 receiver moved by a position node | `receiverReach` trusted the sphere of a mesh without frustum culling | 98.334% | a non-skinned item without I_CULLED returns the full range | 100.000% |
+
+Case 111 draws a background and one opaque 2.5 m box into a `RenderTarget(256, 256, { depthBuffer: false })` and shows the target's texture on a full-screen quad. r188 draws the background first and the box over it; the late background had the sky paint over the box. Case 112 is a ground 8 × 6 × 0.2 moved 30 m away by its material's `positionNode` with `frustumCulled = false`, and a 2.5 m caster at (0, 6, 6) that casts a shadow on it in the third of four cascades (camera far 60 m, splits 0.1, 0.3, 0.6, 1; sun at (0, 0.25, -1) with its shadow camera at the default near 0.5 and far 500, so r188's cascade camera reaches the caster and the ground): the hull ended at the floor's sphere around the origin and the third cascade was skipped.
+
+InstancedMesh and BatchedMesh with frustum culling on use the node's own sphere in `meshWorldSphere` (`instanceSphere` and `batchSphereAt`), the sphere that r188 culls by: made at the first draw, or by computeBoundingSphere. An instance moved without computeBoundingSphere has r188's own limit, so nothing changed there.
+
+The scans: `LightList.cascadeCasts` is set while the lights are collected for a visible directional light that casts shadows with a shadow node, and the hull is computed only for such a frame (lighting on, shadows on, no hooked or meshlet path). `Frame.hides` is set while the mesh path chooses its looks, next to `f.layered`; the backdrop item is left out, `retain` requires it, and `opaqueHides` reads the field, so a frame with a background no longer walks its items. The bone scale of a skinned shadow is read once per render call when a skinned mesh first asks for its shadow LOD, not on every palette write: the characters case writes 120 × 65 rows a frame, which cost 0.05 ms of its main thread in the first build of this round.
+
+`ua026o-main` is ThreeBlood origin/main (521727c, the pin 9acfb8e with the two-thread host) plus the lane's seven commits; origin/ua026o stays at 63b1483. The engine branch merged main ecf9230.
+
+Pairs on the RTX 2080, Vulkan, with the new two-thread host, base origin/main against ua026o-main `dde219e`, three alternating pairs each (load 5 to 10):
+
+| Case | Frame p50 base → new | Main p50 base → new | GPU p50 base → new | FPS base → new |
+|---|---|---|---|---|
+| stress | 1.0878 → 0.8256 (−24.1%) | 0.8246 → 0.8125 (−1.5%) | 1.0502 → 0.7160 (−31.8%) | 909 → 1113 (+22.5%) |
+| game | 0.3669 → 0.3275 (−10.7%) | 0.1808 → 0.1592 (−12.0%) | 0.3219 → 0.2807 (−12.8%) | 2686 → 2962 (+10.3%) |
+| cubes | 0.3493 → 0.3472 (−0.6%) | 0.3386 → 0.3371 (−0.5%) | 0.1064 → 0.1027 (−3.5%) | 2705 → 2680 (−0.9%) |
+| characters | 0.2911 → 0.2913 (+0.1%) | 0.2344 → 0.2172 (−7.4%) | 0.2561 → 0.2551 (−0.4%) | 2813 → 3172 (+12.8%) |
+
+Cubes and characters main are not slower: cubes −0.5% with its GPU as the control (−3.5%); characters −7.4%, whose pairs are 0.2344 against 0.2427, a base run under another job (main 0.8361), and 0.2158 against 0.2142 ms. Stress main is not slower either after the bone scale stopped being read for every palette: the run before it had main 0.9008 → 0.9424 (+4.6%); the pairs with the lazy read are −1.5% (−2.7%, +3.6%, −1.5%), and the frame wins 0.26 ms.
+
+Tests on Debian at `dde219e`: render EXIT 0, lights EXIT 0 (111 cases match r188, kinds 111 and 112 included, native too), shadow EXIT 0, skinned EXIT 0, stress EXIT 1 only on the 600-frame memory growth of v1.4.0. Engine pictures with the new host (10 s, 12 frames): game base against new 0 differing pixels, stress base against new 99.998% within 8 (58 px, max 43), game new against the old-host lane build 0 differing, stress new against the old-host lane build 100.000%, stress new against the r188 golden 89.945% within 8 and 99.326% within 32 (the same as before).
+
+## Review fixes on the main line (ua026p review 1, 2026-12-31, late)
+
+ThreeBlood branch `ua026p-main` from `origin/main` (521727c) with the two ring commits cherry-picked
+(`ebaa2e7` ring, `c497db4` one submit per frame, 4 MiB slots, destroyed old slots, `staging` test); branch
+`ua026p` stays as it was. Engine branch `prd-026p-twice-as-fast` merged `origin/main` (ecf9230, pin ThreeBlood
+9acfb8e, two-thread Blood host); `.tools/threeblood` is the `ua026p-main` worktree.
+
+Browser pairs on the merged engine (base = ThreeBlood 521727c host, new = the ring; `main` p50 ms):
+
+| Run (load) | Case | Base runs | Ring runs | Median | Pairs won |
+|---|---|---|---|---|---:|
+| load 8.8–11.6 | cubes | 0.785 / 1.380 / 1.420 | 0.870 / 0.790 / 0.795 | 1.380 → 0.795 | 2 of 3 |
+| | characters | 1.510 / 1.590 / 0.545 | 0.460 / 0.495 / 0.435 | 1.510 → 0.460 | 3 of 3 |
+| | stress | 1.645 / 1.555 / 1.555 | 1.555 / 1.560 / 1.550 | 1.555 → 1.555 | 0 of 3 |
+| load 9.4–16.5 | cubes | 0.710 / 0.810 / 0.835 | 0.805 / 0.735 / 0.675 | 0.810 → 0.735 | 2 of 3 |
+| | characters | 0.855 / 0.555 / 0.555 | 0.555 / 0.580 / 0.435 | 0.555 → 0.555 | 2 of 3 |
+| | stress | 1.700 / 1.600 / 3.505 | 1.670 / 1.680 / 1.625 | 1.700 → 1.670 | 2 of 3 |
+
+The desktop was at load 9–16 for both runs (other lanes), so the A runs were hit by spikes (cubes 1.38/1.42 with
+1972 and 2571 frames, stress 3.505 with 1398 frames). The clean pairs agree with the quiet run above: characters
+0.555 → 0.435–0.445 ms (−20%), cubes small and mixed, stress equal within noise. `test/gpu.mjs` passes with the
+`staging` phase in the harness (24 cargo tests ok, native pictures match Chromium, staging ok).
+
+## The browser staging ring is rejected (ua026p review 2, 2026-12-31)
+
+The coordinator measured `web2-base` (ThreeBlood origin/main 521727c, plain `writeBuffer`) against `web2-new`
+(`ua026p-main` with the ring, `c497db4`), eight pairs in turn, desktop load 5 to 13, median p50 ms:
+
+| Case | main | pairs won | frame |
+|---|---|---:|---|
+| cubes | 0.7525 → 0.7575 | 5 of 8 | 0.81 → 0.895 |
+| characters | 0.5475 → 0.530 | 6 of 8 | 0.675 → 0.6775 |
+| stress | 1.8425 → 1.7375 | 6 of 8 | 1.975 → 1.9075 |
+
+Cubes has no gain and a slower frame, so the ring is rejected: `ua026p-main` is reset to ThreeBlood
+origin/main (`521727c`), `origin/ua026p` stays as the record (`fc33848`), and the web host keeps plain
+`writeBuffer`. What the ring taught stays above: large writes of the browser host are `writeBuffer`-bound,
+and the submit counts and the staging test showed how the host orders writes and copies.
+
+## Particles in the two-thread host: the draw path is wgpu-native finish and submit (ua026p review 2, 2026-12-31)
+
+Temporary timers in `host/blood` of ThreeBlood origin/main, median µs per frame, `evidence/ua026p-submit.md`:
+
+| Case | main | draw | decode+record | queueWriteBuffer | commandEncoderFinish | scope | queueSubmit | timer | gpuTimes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| empty | 50.9 | 49.3 | 2.4 | 0 | 18.4 | 0.2 | 26.1 | 1.1 | 1.3 |
+| particles | 77.6 | 75.9 | 10.2 | 1 × 20 B, 5.2 | 34.3 | 0.2 | 30.5 | 1.1 | 4.8 |
+| cubes | 307.7 | 122.0 | 64.9 | 1 × 640 KB, 60.6 | 22.7 | 0.2 | 31.5 | 1.1 | 1.5 |
+
+The write is inside the command loop, so decode includes it. Particles: a + b + c + d + f = 50.6–55.8 µs > 42 µs,
+so by the stop rule a submit thread cannot reach the 0.042 ms limit (even with `queueSubmit` at zero the draw
+thread keeps 45.8 µs without `gpuTimes`). Nothing is left to remove in a to d and f: the stream is 22 commands
+with one compute and one render pass, four distinct bind groups per pass none set twice, one write of 20 bytes
+(the two changed words `frame.w` and `gravity.w` around three unchanged zero rows; the value is `deltaTime`), a
+0.2 µs scope, and a timer whose `copyBufferToBuffer` cannot be dropped (wgpu refuses `MAP_READ` with
+`QUERY_RESOLVE`: `Buffer with '' label is invalid` in `wgpuBufferUnmap`). `commandEncoderFinish` and
+`queueSubmit` are wgpu-native's own work and grow with commands and passes (empty 18.4 + 26.1 with 32 commands,
+particles 34.3 + 30.5 with 58, cubes 22.7 + 31.5 with 52). Not reachable from this host's draw path.

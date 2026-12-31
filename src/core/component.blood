@@ -139,7 +139,7 @@ fn allocate(mut w:World,kind:u64,owner:u64) -> u64 {
 // A game has a column for each type that it names. A type above the last column has no components.
 pub fn componentCount(typeId:u64) -> u64 { world().edit { w => if typeId<w.columns.len() { w.columns[typeId].ids.len()-w.columns[typeId].holes } else { 0u64 } } }
 pub fn componentAt(typeId:u64,index:u64) -> Component { world().edit { w => Component { id:w.columns[typeId].ids[index] } } }
-@inline(always) pub fn componentData(component:Component) -> u64 {
+@inline(always) @overflow(wrap) pub fn componentData(component:Component) -> u64 {
     let at=checkedLink(component.id,translations())
     if std.web.load<u32>(at+ROLE)>1 {
         return std.web.load<u64>(std.web.load<u64>(at+8))+std.web.load<u64>(at+16)

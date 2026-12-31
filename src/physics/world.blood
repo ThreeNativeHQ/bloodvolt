@@ -177,13 +177,19 @@ fn physicsReshape(mut w:PhysicsWorld,id:u64) {
     w.fixtures[i].shape=w.fixtures[i].pose(t.position(),t.rotation(),t.lossyScale())
 }
 fn physicsSync(mut w:PhysicsWorld) {
+    let base=translations()
+    world().edit { cw =>
     for b in mut w.bodies {
         b.active=alive(b.id)
         if !b.active { continue }
-        b.active=b.transform.gameObject().activeInHierarchy()
+        let gid=std.web.load<u64>(checkedLink(b.transform.id,base)+PEER)
+        let _=checked(cw,gid)
+        b.active=active(cw,gid)
         if b.renderPose { b.transform.SetPositionAndRotation(b.position,b.rotation); b.renderPose=false }
-        let p=b.transform.position()
-        let q=b.transform.rotation()
+        let t=b.transform
+        let at=addressOf(t,base)
+        let p=if link(at+PARENT)==0 { scalars(at+LOCAL) } else { resolvePosition(base,at) }
+        let q=if link(at+PARENT)==0 { std.web.load<Quaternion>(basisRow(base,t.id)) } else { std.web.load<Quaternion>(refresh(base,at)+32) }
         if b.asleep && (!b.position.Equals(p) || !b.rotation.Equals(q)) { b.wake() }
         b.position=p
         b.rotation=q
@@ -193,14 +199,15 @@ fn physicsSync(mut w:PhysicsWorld) {
     for f in mut w.fixtures {
         f.active=f.enabled && alive(f.id)
         if !f.active { continue }
-        let g=Component {id:f.id}.gameObject()
-        let t=g.transform()
-        f.active=g.activeInHierarchy()
-        f.layer=g.layer()
-        let scale=if t.parent().id==0 {t.localScale()} else {t.lossyScale()}
+        let gid=std.web.load<u64>(checkedLink(f.id,base)+PEER)
+        let gi=checked(cw,gid)
+        let t=Transform { id:std.web.load<u64>(checkedLink(gid,base)+PEER) }
+        f.active=active(cw,gid)
+        f.layer=cw.slots[gi].layer
+        let scale=if cw.slots[gi].parent==0 { addressOf(t,base); std.web.load<Vector3>(basisRow(base,t.id)+16) } else {t.lossyScale()}
         if f.body==0 || !w.bodies[f.body].active {
             // As in Unity, a collider belongs to the nearest Rigidbody of itself or a parent.
-            let rb=g.GetComponent(85)
+            let rb=GameObject { id:gid }.GetComponent(85)
             let above=t.parent()
             while rb.id==0 && above.id!=0 {
                 rb=above.gameObject().GetComponent(85)
@@ -209,7 +216,7 @@ fn physicsSync(mut w:PhysicsWorld) {
             f.body=if rb.id==0 { 0u64 } else { physicsIndex(rb.id) }
         }
         if f.body==0 { f.shape=f.pose(t.position(),t.rotation(),scale) }
-        else if !f.localShape || !scale.Equals(f.scale) || f.kind==70 || f.kind==42 {
+        else if !f.localShape || scale.x!=f.scale.x || scale.y!=f.scale.y || scale.z!=f.scale.z || f.kind==70 || f.kind==42 {
             f.shape=f.pose(Vector3.zero(),Quaternion.identity(),scale)
         }
         f.scale=scale
@@ -219,6 +226,7 @@ fn physicsSync(mut w:PhysicsWorld) {
             f.active=f.active && b.detectCollisions
             if b.automaticInertiaTensor { w.bodies[f.body].inertiaTensor=physicsMoment(f,b.mass) }
         }
+    }
     }
 }
 pub fn Physics.SyncTransforms() { physicsWorld().edit { w => physicsRefresh(mut w) } }
