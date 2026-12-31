@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5, 6]
     env:
       # The runner has no graphics card: the Linux host draws with lavapipe and the browser with SwiftShader.
       STRESS_CPU_ADAPTER: '1'
@@ -33,12 +33,18 @@ jobs:
         with:
           path: ${{ runner.temp }}/llvm
           key: llvm-23.1.7-${{ hashFiles('tools/llvm') }}
-      - name: Restore ThreeBlood
+      - name: Restore ThreeBlood and the build caches
         id: threeblood
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
-          path: .tools/threeblood
-          key: threeblood-${{ hashFiles('tools/threeblood.version') }}
+          path: |
+            .tools/threeblood
+            .blood
+            tools/box3d/.cache
+            tools/recast/.cache
+            tools/codecs/.cache
+            tools/meshopt/.cache
+          key: threeblood-${{ hashFiles('tools/threeblood.version', 'tools/lower/*.blood', 'tools/lower/build', 'tools/box3d/build', 'tools/recast/build', 'tools/codecs/build', 'tools/meshopt/build', 'tools/libraries', 'tools/link-c') }}
       - name: Restore the Playwright browser
         id: playwright
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
@@ -48,26 +54,41 @@ jobs:
       - name: Install the tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y mesa-vulkan-drivers xvfb xdotool libasound2-dev libudev-dev
+          sudo apt-get install -y mesa-vulkan-drivers xvfb xdotool libasound2-dev libudev-dev libxkbcommon-x11-0
           tools/llvm "$RUNNER_TEMP/llvm" "$RUNNER_TEMP/llvm.tar.xz"
           echo "$RUNNER_TEMP/llvm/bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/llvm/bin:$PATH"
           npm ci
           npx playwright install --with-deps --only-shell chromium
           tools/setup
+          .tools/threeblood/tools/acl/build
           host=$(cd .tools/threeblood && pwd -P)/host/native
           CARGO_BUILD_JOBS=8 cargo build --release --manifest-path "$host/Cargo.toml"
+      - name: Build the caches of the tests
+        if: steps.threeblood.outputs.cache-hit != 'true'
+        run: |
+          work=$(mktemp -d)
+          (cd "$work" && "$GITHUB_WORKSPACE/tools/web/build" "$GITHUB_WORKSPACE/test/forms/app" >/dev/null)
+          "$GITHUB_WORKSPACE/tools/runtime/build" "$GITHUB_WORKSPACE/test/forms/app" forms.root "$work/forms.wasm" >/dev/null
+          "$GITHUB_WORKSPACE/tools/native/build" "$GITHUB_WORKSPACE/test/forms/app" "$work/linux" >/dev/null
       - name: Save LLVM
         if: steps.llvm.outputs.cache-hit != 'true'
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: ${{ runner.temp }}/llvm
           key: llvm-23.1.7-${{ hashFiles('tools/llvm') }}
-      - name: Save ThreeBlood
+      - name: Save ThreeBlood and the build caches
         if: steps.threeblood.outputs.cache-hit != 'true'
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
-          path: .tools/threeblood
-          key: threeblood-${{ hashFiles('tools/threeblood.version') }}
+          path: |
+            .tools/threeblood
+            .blood
+            tools/box3d/.cache
+            tools/recast/.cache
+            tools/codecs/.cache
+            tools/meshopt/.cache
+          key: threeblood-${{ hashFiles('tools/threeblood.version', 'tools/lower/*.blood', 'tools/lower/build', 'tools/box3d/build', 'tools/recast/build', 'tools/codecs/build', 'tools/meshopt/build', 'tools/libraries', 'tools/link-c') }}
       - name: Save the Playwright browser
         if: steps.playwright.outputs.cache-hit != 'true'
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
@@ -75,4 +96,4 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ hashFiles('package-lock.json') }}
       - name: Tests
-        run: tools/ci tests ${{ matrix.part }}/3
+        run: tools/ci tests ${{ matrix.part }}/6

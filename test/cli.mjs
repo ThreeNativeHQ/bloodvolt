@@ -7,7 +7,7 @@ import {chmodSync, closeSync, copyFileSync, createReadStream, existsSync, mkdirS
 import {homedir, tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {chromium} from 'playwright'
-import {browser} from './reference/browser.mjs'
+import {browser, gpuArgs} from './reference/browser.mjs'
 import {hook, ready} from './reference/gpu.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -358,7 +358,7 @@ async function run() {
     processes.push(web)
     await waitForOutput(web, text => /http:\/\/127\.0\.0\.1:\d+/.test(text), 'engine run web')
     const address = web.output.match(/http:\/\/127\.0\.0\.1:\d+\/?/)[0]
-    const chrome = await chromium.launch({args: ['--enable-unsafe-webgpu', '--use-angle=vulkan', '--enable-features=Vulkan']})
+    const chrome = await chromium.launch({args: gpuArgs})
     try {
       const page = await chrome.newPage()
       const errors = []
