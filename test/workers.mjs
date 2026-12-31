@@ -36,9 +36,8 @@ pub fn snapshot(mut out:[f32]) {
 `.replaceAll('; ', '\n        '))
   appendFileSync(join(app,'harness.entry'), '\n@export("snapshot") pub fn snapshot(mut out:[f32]) { GAME.snapshot(mut out) }\n')
   execFileSync(resolve('tools/web/build'), [app], {cwd:dir, stdio:'inherit'})
-  const solver = new WebAssembly.Module(readFileSync(join(dir,'dist/solver.wasm')))
-  assert(WebAssembly.Module.exports(solver).some(e => e.name === 'physics_step'))
-  assert(WebAssembly.Module.exports(solver).some(e => e.name === 'nav_step'))
+  const module = new WebAssembly.Module(readFileSync(join(dir,"dist/app.wasm")))
+  assert.deepEqual(WebAssembly.Module.imports(module),[{module:"env",name:"memory",kind:"memory"}])
   const native=join(dir,'native')
   execFileSync('tools/workspace',[native,app])
   execFileSync('tools/lower/build',[native,'game','web.root','--release','--emit','cdylib','-o','app.so'],{stdio:'inherit'})
@@ -70,6 +69,7 @@ sys.stdout.buffer.write(hashlib.sha256(bytes(out)).digest())
             body:file ? readFileSync(join(dir,'dist',file)) : '<body></body>'})
         })
         await page.goto('http://localhost/')
+        const hang = setTimeout(() => { console.error('the workers still spin after the build'); process.exit(1) }, 120000)
         const result = await page.evaluate(async ({count,kind}) => {
           Object.defineProperty(navigator,'hardwareConcurrency',{value:count*2 || 16})
           let copy = 0, helpers = 0, memory
@@ -87,12 +87,15 @@ sys.stdout.buffer.write(hashlib.sha256(bytes(out)).digest())
             set.call(this,src,at)
             copy += performance.now()-start
           }
-          const {instantiate} = await import('./solver.js')
+          const {instantiate} = await import('./threads.js')
           const e = await instantiate(await WebAssembly.compileStreaming(fetch('./app.wasm')))
+          if (e.memory !== memory) throw Error("Solver and app must share one memory")
           e.__wasm_call_ctors()
           e.seed_math(1,2,3,4)
           const app = e.start(1280,720,0), out=e.blood_alloc(1<<20,16)
           e.bench_build(kind)
+          // Returns only when the workers may sleep: a mesh build must not leave them spinning.
+          e.pool_drain()
           let ms=0, before, hash
           copy=0
           for(let i=1;i<=(count===8 ? 1500 : 500);i++) {
@@ -104,15 +107,16 @@ sys.stdout.buffer.write(hashlib.sha256(bytes(out)).digest())
               const size=kind===4 ? 13000 : 1800
               const ptr=e.blood_alloc(size*4,16)
               e.snapshot(ptr,size)
-              before=[e.memory.buffer.byteLength,memory.buffer.byteLength]
+              before=e.memory.buffer.byteLength
               const bytes=new Uint8Array(e.memory.buffer,ptr,size*4)
-              hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)))
+              hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes.slice())))
             }
           }
           const steps=count===8 ? 1500 : 500
-          return {kind,helpers,hash,before,after:[e.memory.buffer.byteLength,memory.buffer.byteLength],
+          return {kind,helpers,hash,before,after:memory.buffer.byteLength,
             copy:copy/steps,ms:ms/steps,state:[0,1,2].map(i=>e.bench_value(i))}
         },{count,kind})
+        clearTimeout(hang)
         const {hash,...timings}=result
         console.log({count,load:loadavg(),...timings})
         assert.equal(result.helpers,Math.max(0,count-1))

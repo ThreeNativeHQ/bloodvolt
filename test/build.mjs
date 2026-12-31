@@ -13,13 +13,14 @@ try {
   const app=join(root,'hello'), main=join(app,'main.blood')
   cpSync('examples/hello',app,{recursive:true})
   writeFileSync(main,readFileSync(main,'utf8').replace('RuntimeInitializeOnLoadMethod() {}',`RuntimeInitializeOnLoadMethod() {
+    RenderSettings.skybox = Material {}
     let g=GameObject.new()
     let _=g.AddComponent<BoxCollider>()
     let _=g.AddComponent<Rigidbody>()
 }`))
   execFileSync(resolve('tools/web/build'), [app], { cwd: root, stdio: 'inherit' })
   const module=new WebAssembly.Module(readFileSync(join(root,'dist/app.wasm')))
-  assert.deepEqual(WebAssembly.Module.imports(module),[])
+  assert.deepEqual(WebAssembly.Module.imports(module),[{module:'env',name:'memory',kind:'memory'}])
   execFileSync('tools/native/build', [app, join(root, 'linux')], { stdio: 'inherit' })
   const run = spawnSync(join(root, 'linux/threeblood-host'), [join(root, 'linux/app.so')], { encoding: 'utf8', timeout: 60000,
     env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: '1', STRESS_FRAMES: '3', STRESS_OUT: png } })

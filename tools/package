@@ -79,6 +79,7 @@ mkdir -p "$stage/.tools/threeblood/tools/runtime" "$stage/.tools/threeblood/.too
 cp -a "$three/src" "$stage/.tools/threeblood/"
 cp -a "$three/LICENSE" "$stage/.tools/threeblood/"
 cp -a "$three/tools/runtime/state.blood" "$stage/.tools/threeblood/tools/runtime/"
+cp -a "$three/tools/compiler" "$stage/.tools/threeblood/tools/"
 cp -a "$three/.tools/blood" "$three/.tools/LICENSE" "$three/.tools/THIRD-PARTY-NOTICES.md" "$three/.tools/UNICODE-LICENSE.txt" "$stage/.tools/threeblood/.tools/"
 for dir in std compiler pkg; do
     cp -a "$pinned/$dir" "$stage/.tools/threeblood/.tools/$(basename "$pinned")/"

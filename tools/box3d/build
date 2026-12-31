@@ -16,6 +16,7 @@ fi
 if [[ -n ${WEB_SOLVER:-} ]]; then
     target=workers
     flags+=(--target=wasm32-wasip1-threads -matomics -mbulk-memory -pthread -U__SIZEOF_INT128__)
+    flags+=(-Dpthread_mutex_init=box_mutex_init -Dpthread_mutex_lock=box_mutex_lock -Dpthread_mutex_unlock=box_mutex_unlock)
 fi
 dir=.cache/$target
 mkdir -p "$dir"
@@ -44,9 +45,11 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
         fi
         echo '44eae14c5093874a6f1166107a78ee07422dfd054ba9be3d13763852eab2b3e5  .cache/sdk' | sha256sum -c --quiet
         tar xf .cache/sdk -C .cache
-        cp .cache/wasi-*/lib/wasm32-wasip1/libc.a "$dir/libwasic.a"
+        abi=wasm32-wasip1
+        if [[ $target == workers ]]; then abi=wasm32-wasip1-threads; fi
+        cp .cache/wasi-*/lib/"$abi"/libc.a "$dir/libwasic.a"
         llvm-ar d "$dir/libwasic.a" dlmalloc.c.obj _Exit.c.obj nanosleep.c.obj usleep.c.obj clock_nanosleep.c.obj
-        if [[ $target == wasm ]]; then sources+=(shim.c); fi
+        sources+=(shim.c)
     fi
     printf '%s\n' "${sources[@]}" | xargs -P6 -I% bash -c 'clang -O3 -DNDEBUG -std=gnu17 -ffp-contract=off -I.cache/source/include "$@" -c % -o "$0/$(basename %).o"' "$dir" "${flags[@]}"
     echo "$key" > "$dir/key"
@@ -55,13 +58,8 @@ clang -O3 -DNDEBUG -ffp-contract=off -I.cache/source/include "${flags[@]}" -c br
 mkdir -p "$1/box/lib"
 if [[ $target == workers ]]; then
     clang -O3 -I.cache/source/include "${flags[@]}" -c jobs.c -o "$dir/jobs.o"
-    llvm-ar rcs "$1/physics.a" "$dir"/*.o
-    clang --target=wasm32 -O3 -c shim.c -o "$1/box/shim.o"
-    clang --target=wasm32 -O3 -c imports.c -o "$1/box/imports.o"
-    llvm-ar rcs "$1/box/lib/libbox3d.a" "$1/box/imports.o" "$1/box/shim.o"
-else
-    llvm-ar rcs "$1/box/lib/libbox3d.a" "$dir"/*.o
 fi
+llvm-ar rcs "$1/box/lib/libbox3d.a" "$dir"/*.o
 if [[ $target != linux ]]; then cp "$dir/libwasic.a" "$1/box/lib/"; fi
 cp main.blood "$1/box"
 sed "s/LIBS/$libs/" package.blood > "$1/box/package.blood"

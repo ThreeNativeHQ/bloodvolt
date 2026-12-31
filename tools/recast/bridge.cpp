@@ -284,6 +284,9 @@ static float* floats(uint64_t p) { return (float*)(uintptr_t)p; }
 // The pose jobs of ThreeBlood (setRigRunner), on the same threads as the crowd.
 extern "C" void nav_rigs(uint64_t jobs,uint64_t count,uint64_t stride,void (*run)(uint64_t)) {
     parallel(int(count),[=](int begin,int end,int) { for(int i=begin;i<end;i++) run(jobs+i*stride); });
+#ifdef __wasm_atomics__
+    parkWorkers();
+#endif
 }
 extern "C" void nav_free(uint64_t id) {
     if(!id) return;
@@ -299,6 +302,9 @@ extern "C" uint64_t nav_build(uint64_t bounds,uint64_t vertices,int count,uint64
     if(!memory) return 0;
     Surface* s=new(memory) Surface();
     bool ok=s->build(floats(volumes),numVolumes,floats(bounds),floats(vertices),count,tris,n,(int*)(uintptr_t)areas);
+#ifdef __wasm_atomics__
+    parkWorkers();
+#endif
     if(ok)return (uintptr_t)s;
     nav_free((uintptr_t)s);
     return 0;

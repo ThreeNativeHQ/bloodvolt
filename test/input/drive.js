@@ -4,8 +4,10 @@ const INPUT_MARK = 0x4e494254 // src/gpu/stream.blood of ThreeBlood
 
 export async function drive(bytes, width, height) {
   const module = await WebAssembly.compile(bytes)
-  if (WebAssembly.Module.imports(module).length) throw Error('Unexpected Wasm import')
-  const wasm = (await WebAssembly.instantiate(module)).exports
+  const imports = WebAssembly.Module.imports(module)
+  if (imports.some(i => i.kind !== 'memory' || i.module !== 'env' || i.name !== 'memory')) throw Error('Unexpected Wasm import')
+  const env = imports.length ? {memory:new WebAssembly.Memory({initial:1024,maximum:32768,shared:true})} : {}
+  const wasm = (await WebAssembly.instantiate(module,{env})).exports
   wasm.__wasm_call_ctors()
   const output = wasm.blood_alloc(CAPACITY * 4, 16) >>> 0
   const app = wasm.start(width, height, 0)

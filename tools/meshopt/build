@@ -15,6 +15,7 @@ if [[ "$*" == *wasm32* ]]; then
     target=wasm
     flags=(--target=wasm32-unknown-unknown -mbulk-memory -isystem compat)
 fi
+if [[ -n ${WEB_SOLVER:-} ]]; then flags+=(-matomics -mbulk-memory); target=workers; fi
 dir=.cache/$target
 mkdir -p "$dir"
 key=$(cat build shim.cpp compat/*.h | sha256sum)
