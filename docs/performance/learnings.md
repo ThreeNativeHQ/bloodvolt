@@ -2042,6 +2042,176 @@ with one compute and one render pass, four distinct bind groups per pass none se
 `queueSubmit` are wgpu-native's own work and grow with commands and passes (empty 18.4 + 26.1 with 32 commands,
 particles 34.3 + 30.5 with 58, cubes 22.7 + 31.5 with 52). Not reachable from this host's draw path.
 
+## transforms1: the wrap does not reproduce, and the next two levers (ua026q, 2026-12-31)
+
+The 9% of ua026p was measured on the server library (`tools/native/library` app.so through
+`bench/cases/drive.py`), not on the drawn player, but it does not reproduce on c4008e9. Five alternating
+pairs at load 1.7–2.2, `main` 0.0967 ms against `origin/main` with only the src of 70ddbb8 reverted
+(`nowrap`) 0.0957: nowrap won 3 of 5, −1.1%. `perf stat -e instructions:u` over 2000 counted steps: main
+3,208.53 M instructions, nowrap 3,348.96 M (+4.4%), so the wrap removes instructions and not time: its
+`and $0x3fffffffc0` is one cycle more on the address chain of the row load. Later commits against main,
+five alternating pairs each: 75afa3b (physics) 0.0989 → 0.0981 (−0.8%, 2 of 5, neutral); ThreeBlood
+9acfb8e instead of v1.5.1 (`pin9`) 0.0972 → 0.0963 (−1.0%, won 5 of 5): v1.5.0/1 costs about 1% on
+transforms1, with the same engine source and only renderer and lights changed (code layout).
+
+Profile (`perf record -e cycles:u -c 200000` on a `--symbols` build, 100 warm + 500 counted frames, 1087
+samples): 99.5% in `Bench.Step` (all inlined), setter loop 60.3% and reader loop 36.5%. Top innermost
+sites: `translation.blood:36` generation load 26.6%, bench line `i % depth` 10.6%, bounds 8.6%, TLS
+`spareWord` 5–6%, role check 4.6%, `componentData` 3.0%. PMU: 1.67 M instructions and 0.455 M cycles for
+10,000 transforms (167 instructions and 45.5 cycles per transform; IPC 3.68), 2.3 L1 load misses per
+transform (rows of 64 B, 10,000 rows = 640 KB > 512 KB L2), 3,598 branch misses in 170 M branches.
+
+Trials, all `tools/native/library` app.so with `bench/cases/drive.py`, alternating pairs:
+
+| Trial | Change | Numbers | Verdict |
+|---|---|---|---|
+| nozero | drop `id==0 \|\|` from `checkedLink` | instructions 3,068.49 M (−4.4%), pairs 0.1037 → 0.1016 median (−2.0%, 1 of 5, load 4.4–9.3) | redundant test: `idx(0)=0` and word 0 of the page is the capacity, so the generation check traps for id 0; not kept alone |
+| nowrap | src of 70ddbb8 reverted | instructions +4.4%, pairs −1.1% (3 of 5); `perf stat` cycles −1.6 to −4.6% in 3 of 3 | not kept alone |
+| v2 | nozero + nowrap | pair 6: 0.1023 → 0.0981 (−4.1%, 5 of 5, load 6.0–8.0); pair 8: 0.1016 → 0.1000 (−1.5%, 5 of 5, load 6.4–7.0); instructions 3,188.94 M (−0.6%) | kept |
+| v3 | v2 + `@overflow(wrap)` on `writePosition`, `resolvePosition`, `Transform.position`, `Transform.localPosition` | 0.1014 → 0.0997 (−1.7%, 4 of 5, load 6.4–7.0) | rejected: no better than v2; ua026p had also seen `Bench.Step` grow 557 → 816 instructions with the public accessors wrapped |
+
+The limit 0.0893 ms is not reached. The kept pair reads 0.098–0.100 ms at load 6–7 and main at quiet load
+was 0.0967. What stays is the L2/L3 miss latency of the 640 KB of transform rows: any second pass over
+rows in slot order thrashes the L2 sets (8 lines of 64 B per set, 9.8 rows a set), and no instruction
+lever removes it. AC-3 stays open.
+
+## The game's frame gap: what Unity and the Blood host ask of Vulkan (ua026q, 2026-12-31)
+
+A small Vulkan layer (`dist-ua026q/vklayer`, intercepts `vkCreateSwapchainKHR`, `vkGetSwapchainImagesKHR`,
+`vkAcquireNextImageKHR`, `vkQueueSubmit`, `vkQueuePresentKHR`, `vkCmdPipelineBarrier` and prints them; the
+run is a measurement, not a speed number) on both game players, main c4008e9, 1920×1080 on the same
+gamescope XWayland display:
+
+| | Unity game (`Speed.x86_64 -case game`) | Blood game (`threeblood-host`, v1.5.1 host) |
+|---|---|---|
+| present mode | 0, `IMMEDIATE` | 0, `IMMEDIATE` |
+| min images | 3 | 3 |
+| format, colour space | 50 (`B8G8R8A8_SRGB`), 0 | 50 (`B8G8R8A8_SRGB`), 0 |
+| usage | 0x93: TRANSFER_SRC, TRANSFER_DST, COLOR_ATTACHMENT, INPUT_ATTACHMENT | 0x13: TRANSFER_SRC, TRANSFER_DST, COLOR_ATTACHMENT |
+| composite alpha, transform, sharing, clipped | OPAQUE, IDENTITY, EXCLUSIVE, 1 | OPAQUE, IDENTITY, EXCLUSIVE, 1 |
+| per frame | 1 acquire, 2 `vkQueueSubmit` (first: 2 command buffers, no semaphores, fence; second: 1 command buffer, waits the acquire semaphore, signals the present one), present waits 1 semaphore, 16–18 image barriers of which 1 touches `PRESENT_SRC` | 1 `vkQueueSubmit` with 1 command buffer waiting the acquire semaphore and signaling the present semaphore (from `host/blood/commands.blood`) |
+
+So the present mode, image format, image count, composite alpha and transform are equal; WebGPU cannot
+request `INPUT_ATTACHMENT`. The layer made the Unity run, then wgpu-native's `wgpuSurfaceConfigure` failed
+with `Parent device is lost` right after creating the swapchain under it, so the per-frame lines of the
+Blood host are from its source, not from the layer. Baseline measured the same hour (two-thread host, load
+~6): frame p50 0.3148, cpu 0.1513, GPU 0.2713, gap 0.0433 ms; Unity on the same display frame p50
+0.5553, GPU 0.5348, gap 0.0205 ms. The gap therefore is not the present mode or the swapchain config.
+What stays untested is the layout change to present as its own cost, rendering to an own target with a
+copy, a resolve to an own target and the two-submit shape of Unity; the shadow passes (56 µs in the pass
+table, 23 µs in the newer run) and the resolve were not re-measured. AC-7 stays open.
+
+## Browser cubes: the run-to-run spread and the CPU profile of the page (ua026q, 2026-12-31)
+
+`dist-ua026q/speed_web_spread.mjs` (the harness of `bench/cases/web.mjs` plus the first and last 2 s of
+the measured window and a CDP CPU profile of the page during it), Chromium 1280×720, desktop, the web
+dist of main (`dist-speed/blood/web/dist`, no staging ring), 5 s window:
+
+| Run | main p50 | first 2 s | last 2 s | frame p50 first → last 2 s |
+|---|---:|---:|---:|---:|
+| 1 | 0.6550 | 0.6550 | 0.6550 | 0.75 → 0.97 |
+| 2 | 0.6750 | 0.6750 | 0.6600 | 0.68 → 1.03 |
+
+Warm-up and tier-up are not the spread: after the 3 s warm-up, the first and last 2 s agree and 0.5 s
+buckets stay in 0.645–0.700 ms. The 15% between official runs (0.625 to 0.72) is the level of the desktop
+between runs (load and CPU clocks), not drift inside one. Inside a run the frame period grows from
+0.68–0.75 to 0.97–1.03 ms while the work of the callback stays the same, so the later frames wait for the
+page's GPU work to drain. CPU profile of the page during 2 s in the measured window (CDP, 100 µs, 12,752
+samples): `writeBuffer` 21.2%, wasm functions 48.5% (`5003` 18.9%, `1232` 15.7%, `4151` 6.5%, `1234`
+3.8%, `3820` 1.9%, `1463` 1.7%), `getCurrentTexture` 15.6%, (program) 6.6%, idle 0.9%, `submit` 0.7%,
+`beginRenderPass` 0.5%. The largest item is still `writeBuffer` for the 640 KB of instance matrices; the
+mapped staging ring for it was rejected (ua026p review 2) and is not repeated. In these runs main p50
+0.655–0.675 ms is above the 0.626 ms limit; AC-6 stays open.
+
+## The game: a second submit for the shadows does not win (ua026q review 1, 2026-12-31)
+
+wgpu does give the acquire wait only to the submit that uses the surface texture: wgpu-core 30.0.2
+`src/present.rs` (`acquire_texture`, `acquired_texture`) and `src/device/queue.rs` collect the
+`surface_textures` of each submission, and wgpu-hal 30.0.2 `src/vulkan/mod.rs` (`submit`, lines 1373 and
+1408–1410; same in 31.0.1) pushes the acquire wait semaphore only when `surface_textures` is not empty.
+The trial therefore split the frame in the host (`host/blood/commands.blood`, patch
+`dist-ua026q/tb-2sub.patch`, reverted): a `canvasUsed` word in `Exec`, `beforeCanvas` called from
+`Exec.beginRender` when a colour or resolve attachment is one of the canvas views, which submits the
+encoder's finished passes and starts a new encoder, and a reset in `Exec.run`.
+
+Five alternating pairs of the game (two-thread host, 1920×1080, `STRESS_MODE=measure STRESS_SETTLE=3
+STRESS_PROFILE=5 STRESS_UNCAPPED=1`, load 13.4–14.8):
+
+| Pair | frame base → 2-submit | GPU base → 2-submit | gap base → 2-submit | fewest frames |
+|---|---:|---:|---:|---:|
+| 2 | 0.3188 → 0.3249 | 0.2741 → 0.2830 | 0.0444 → 0.0404 | 14786 |
+| 3 | 0.3220 → 0.3289 | 0.2762 → 0.2867 | 0.0459 → 0.0409 | 14177 |
+| 4 | 0.3222 → 0.3328 | 0.2783 → 0.2903 | 0.0439 → 0.0402 | 13888 |
+| 5 | 0.3268 → 0.3341 | 0.2826 → 0.2928 | 0.0439 → 0.0404 | 14387 |
+
+The first pair (load 9.3–13.2) was disturbed by the desktop (751 and 836 frames) and is worse too
+(3.3735 → 3.8547). Three earlier pairs at load ~6 had the same shape: frame 0.3166/0.3190/0.3216 →
+0.3258/0.3287/0.3285, GPU 0.2734/0.2758/0.2785 → 0.2846/0.2867/0.2871, gap 0.0432/0.0434/0.0433 →
+0.0405/0.0404/0.0407. The split does what it should to the gap (about −3 µs) but the extra submit and
+relay semaphore cost the GPU about 10 µs, so the frame is 6–10 µs slower in every pair. Rejected; it
+never came near the 0.280 ms the round needs. The fallback (colour pass into an own resolve texture, copy
+into the canvas in a second submit) was not tried because the two-submit shape does not win; stress,
+cubes, characters, the one-pass empty scene and the timer span over two submits were not reached.
+
+## Cubes: instance matrices as three vec4 rows (ua026q review 1, 2026-12-31)
+
+ThreeBlood branch `ua026q` (merged with v1.5.2, commit 07879f2): an affine instance matrix has the last
+row 0 0 0 1, so InstancedMesh and BatchedMesh upload three vec4 rows (48 bytes) and the vertex shader
+rebuilds the mat4; the public arrays keep 16 floats. The mesh keeps a rows buffer beside the float array
+(PART word 29: bit 0 array current, bit 1 projective) and syncs it when a setter or a reader needs the
+other layout. `Object3D.writeMatrices` returns the rows directly, and the engine's `writeRoots` stores
+three rows at once (`std.web.store<[f32;12]>`). A projective matrix (last row not 0 0 0 1) keeps the old
+64-byte column layout behind shader key bit `V_PROJECTIVE` (bit 53): 4 vertex attributes, `instance3` in
+WGSL, 16-float upload; `writeMatrices` returns 0 for such a mesh. Tests: `bench/instances` sets one
+instance matrix with m30 = 8 and `test/instances.mjs` still matches r188 (within 1, upload 640000 B for
+10,000 instances, proving the old path; the other 1024/10000 cases upload 480000 B), and the batched
+picture sets one instance with m30 = 2 and matches r188 in the browser and natively.
+
+Browser cubes (`speed_web_spread.mjs`, Chromium 1280×720, RTX 2080, alternating pairs pinned to the
+other L3 list 6-11,18-23, 5 s, loads 6.8–8.4):
+
+| Pair | main p50 base → rows | frame p50 base → rows | load |
+|---|---:|---:|---:|
+| 1 | 0.6750 → 0.6300 | 0.7350 → 0.6950 | 8.4→7.8 |
+| 2 | 0.7400 → 0.6400 | 0.8100 → 0.7050 | 7.9→7.8 |
+| 3 | 0.7950 → 0.7200 | 0.8500 → 0.7800 | 7.3→8.2 |
+| 4 | 0.7900 → 0.7050 | 0.8450 → 0.7600 | 7.9→7.6 |
+| 5 | 0.7900 → 0.7550 | 0.8450 → 0.8200 | 6.9→6.8 |
+
+Median main p50 0.7900 → 0.7050 (−10.8%), rows won 5 of 5; script p50 median 0.2750 → 0.2750; values
+identical `[10000, 10000]`. The load inflates both sides (quiet baseline was 0.655–0.675), so the
+absolute 0.626 ms limit is not judged here; the pair delta is the lever.
+
+Native cubes player pairs (load 5.6–7.5): cpu p50 base 0.3117/0.3096/0.3184/0.3212/0.3180 → rows
+0.2989/0.2992/0.3213/0.3197/0.2985, median 0.3180 → 0.2989 (−6.0%, won 4 of 5); frame p50 median 0.3271
+→ 0.3095; GPU p50 unchanged 0.102–0.104; values identical.
+
+## transforms1: the translation rows are reserved on Linux (ua026q review 1, 2026-12-31)
+
+On Linux and Android the whole index range of the translation page is reserved once with `mmap`
+(`PROT_READ | PROT_WRITE`, `MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE`, 2^32 rows of 64 bytes =
+256 GiB of address space, no resident pages until written): `tools/platform/platform.blood` gains
+`reserve(bytes)`, `tools/platform/bridge.c` implements `platform_reserve` (0 on Wasm, Windows, macOS).
+`src/core/translation.blood` reads the pages as zero until an object is placed on a row, so the
+generation check traps by itself (`inPage` is `base != 0` on Linux) and the index is already masked to
+32 bits by `idx(id) = id & 0xffffffff`. The basis rows live in their own grown page whose pointer is
+word 1 of the reserved page; Wasm, Windows and macOS keep the grown page and its capacity test.
+`src/core/component.blood`'s `checked` uses `inPage` too. Committed as `ae0c67c` (merged with main in
+`cfb5846`).
+
+Alternating pairs of `tools/native/library` app.so through `bench/cases/drive.py`, case 1 (transforms1),
+load 5.7–6.5: base 0.1052/0.1050/0.1059/0.1062/0.1086 → mmap 0.0996/0.0963/0.0907/0.0980/0.0975; median
+0.1059 → 0.0975 (−7.9%, won 5 of 5; main p50 0.1133 → 0.1047, −7.6%); values identical
+`[10000, 1, 1, 1, 1, 1]`. Three earlier pairs at load ~6–8 gave 0.1090/0.1033/0.1020 →
+0.0954/0.0931/0.0934, median 0.1033 → 0.0934 (−9.6%, won 3 of 3). transforms8 (case 2): median
+0.1526 → 0.1476 (−3.3%, won 4 of 5, one pair +0.2%). updates (case 3): script p50 stays 0.0004–0.0005; main
+p50 over two 5-pair sets 0.0543 → 0.0528 (−2.8%, all 5 pairs lower) and 0.0576 → 0.0620 (4 of 5 lower,
+median moved by one noisy pair at load 13–16). The trap test `test/objects/trap.mjs` builds
+`test/objects/trap` with `tools/native/library` and checks a dead object, id 0 and a made-up index
+(`0xffffffff`): all three trap with code 18 (`use_after_free`); with the Linux branch changed to Windows
+and no reservation it segfaults instead (red). The trap app with 10 objects reads VmRSS 14220 kB on the
+baseline and 14428 kB on the reservation (+208 kB, under the 1 MB limit). The best median is 0.0934 ms,
+still above the 0.0893 ms limit: AC-3 stays open.
 ## The crowd outside `dtCrowd::update`, and the wake tree (ua026r, 2026-12-31)
 
 Base `c4008e9` (main), 300 agents (`bench/cases/drive.py`, case 9), 5 s, pinned `0-5,12-17` on the desktop
@@ -2136,3 +2306,44 @@ land one step behind). Not committed.
 +13.9%, -9.2%, +4.6%, +1.4%, +2.8%, -1.5% (median +2.1%, Box3D code untouched; the spread is load noise).
 Tests: `node test/navigation.mjs --native` (300 agents at the same places after 120 frames, bit for bit),
 `node test/workers.mjs --gpu`, `node test/physics.mjs --gpu`, `node test/naming.mjs` passed.
+
+## Review round 2: probe rows, instance copies and a 16 GB object page (ua026q review 2, 2026-12-31)
+
+Three edge cases from the review of the kept changes.
+
+**Probe grid rows** (ThreeBlood `c71a296`, `src/helpers/probe_grid.blood`). `resizeProbeGridInstances` replaced
+the float matrix array and the count but kept the rows buffer in word 29; the next upload packed the larger
+count past its end. It now drops the rows and clears word 29. `test/probes/main.blood` exports `helper_grow`:
+a 1-probe helper grows to 8192 probes (32×16×16), packs a canary after the helper and calls `writeMatrices`.
+Red before the fix: `RuntimeError: memory access out of bounds`; green after it: `helper_grow` returns 1 and the
+probe values still match r188 (23,120 values; capture, voxel and ranged browser/native pictures 1, max delta 0).
+Audit of the INSTANCED count: only `openInstances`, `copyInstances` and this resize write `at+8` (count).
+`setMatrixAt`, `setInstanceMatrix`, the JSON loader and `writeMatrices` write the matrix array without changing
+the count and keep the rows sized for it.
+
+**Copy between the 48-byte affine and 64-byte projective layouts** (ThreeBlood `c71a296`). `copyInstances` now
+releases the GPU buffers when the PROJECTIVE bit differs as well as when the count differs. New browser test
+`test/instances-copy.mjs`: a drawn affine InstancedMesh takes a projective source of the same count, draws like
+the direct projective mesh, then takes an affine source and returns to the first affine picture; a projective
+BatchedMesh drawn after `setInstanceCount(6)` and `setInstanceCount(2)` matches the direct projective batch.
+Red before the fix: `WebGPU validation error ... Write range (bufferOffset: 0, size: 256) does not fit in
+[Buffer "#25"] size (192)` at the first copy; green: exit 0, no validation error, pictures equal. A BatchedMesh
+now recomputes `BW_PROJECTIVE` after its matrix array is copied or loaded (`setInstanceCount` and the JSON
+object loader), and `setInstanceCount` still releases `BW_GPU` unconditionally. Note a projective cube picture
+is byte-identical to an affine one in r188 too: `InstanceNode`'s `transformInstance` multiplies
+`instanceMatrixNode.mul(positionLocal).xyz` and discards w, so the test checks equality with the direct mesh and
+no validation error, not a picture change.
+
+**28-bit object index and 16 GB page** (engine `cde45b3`, merged `beb9fa0`). `idx(id)=id & 0x0fffffff`,
+`TRANSLATION_ROWS=1<<28` (16 GiB with 64-byte rows), `allocate` asserts `i<=0x0fffffff`; the generation check
+still compares the full id. The only other low-32-bit user is `SceneHandle.ToString` in `src/core/scene.blood`,
+a scene raw handle formatted as `lo:hi`, not an entity index; it needs no change. `test/objects/trap.mjs` now
+checks four traps (dead, id 0, index 0xffffffff and index 0x0fffffff), all code 18 `use_after_free`, and is
+imported by `test/objects.mjs` on Linux so it runs with the objects suite. On a failed reservation the engine
+prints `cannot reserve 16 GB of address space for objects` and exits 1; verified under `ulimit -v 4194304`
+(exit 1, that line on stderr) instead of a bare assert. `transforms1` on the merged engine (`tools/native/library`,
+case 1, 3 alternating pairs, load 14.6–15.5): mmap arm 0.1005/0.0990/0.0973 ms, 28-bit arm
+0.0985/0.0974/0.1029 ms; medians 0.0990 → 0.0985 ms (−0.5%, won 2 of 3; pair 3 +5.8% at load 14.8–14.9), main p50
+0.1067 → 0.1063 ms, values `[10000, 1, 1, 1, 1, 1]` identical. An earlier 3-pair run before the crowd merge gave
+median 0.0975 → 0.0983 ms (+0.8%, load 12.4–14.9); both are within the 1% requirement. The best transforms1
+median stays 0.0934 ms, above the 0.0893 limit: AC-3 stays open.

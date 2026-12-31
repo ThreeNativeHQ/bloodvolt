@@ -70,7 +70,7 @@ fn world() -> std.web.Ref<World> {
     }
     std.web.Ref.from_id<World>(std.web.load<u64>(header))
 }
-@inline(always) fn idx(id:u64) -> u64 { id & 0xffffffff }
+@inline(always) fn idx(id:u64) -> u64 { id & 0x0fffffff }
 fn valid(w:World,id:u64) -> bool { id!=0 && idx(id)<w.slots.len() && w.slots[idx(id)].id==id }
 fn checked(w:World,id:u64) -> u64 {
     if !valid(w,id) { std.web.stale() }
@@ -81,7 +81,7 @@ fn checked(w:World,id:u64) -> u64 {
     if id>=4611686018427387904u64 { return true }
     if id==0 || stateRoot(3)==0 { return false }
     let base=translations()
-    base!=0 && idx(id)<std.web.load<u64>(base) && std.web.load<u64>(location(base,id))==id
+    inPage(base,id) && std.web.load<u64>(location(base,id))==id
 }
 pub fn Object.op_Equality(x:Object,y:Object) -> bool {
     if x.id==0 { !alive(y.id) } else if y.id==0 { !alive(x.id) } else { x.id==y.id }
@@ -108,7 +108,7 @@ fn allocate(mut w:World,kind:u64,owner:u64) -> u64 {
     let i=w.free.pop() ?? w.slots.len()
     if i==w.slots.len() { w.slots.push(Slot {}) }
     w.generation+=1
-    assert w.generation<=0xffffffff && i<=0xffffffff
+    assert w.generation<=0xffffffff && i<=0x0fffffff
     let id=w.generation*4294967296+i
     let row=w.columns[kind].ids.len()
     let stride=w.columns[kind].stride
@@ -139,7 +139,7 @@ fn allocate(mut w:World,kind:u64,owner:u64) -> u64 {
 // A game has a column for each type that it names. A type above the last column has no components.
 pub fn componentCount(typeId:u64) -> u64 { world().edit { w => if typeId<w.columns.len() { w.columns[typeId].ids.len()-w.columns[typeId].holes } else { 0u64 } } }
 pub fn componentAt(typeId:u64,index:u64) -> Component { world().edit { w => Component { id:w.columns[typeId].ids[index] } } }
-@inline(always) @overflow(wrap) pub fn componentData(component:Component) -> u64 {
+@inline(always) pub fn componentData(component:Component) -> u64 {
     let at=checkedLink(component.id,translations())
     if std.web.load<u32>(at+ROLE)>1 {
         return std.web.load<u64>(std.web.load<u64>(at+8))+std.web.load<u64>(at+16)

@@ -90,7 +90,8 @@ fn writeRoots(mut w:World, base:u64) -> bool {
         let flags=std.web.load<u32>(at+FLAGS)
         std.web.store<u32>(at+FLAGS,flags & (0xffffffffu32-QUEUED))
         let p=resolvePosition(base,at)
-        std.web.store<[f32;16]>(to+i*64,[1.0f32,0.0f32,0.0f32,0.0f32,0.0f32,1.0f32,0.0f32,0.0f32,0.0f32,0.0f32,1.0f32,0.0f32,p.x,p.y,-p.z,1.0f32])
+        // Three rows of four (48 bytes): the row layout that the instance vertices read.
+        std.web.store<[f32;12]>(to+i*48,[1.0f32,0.0f32,0.0f32,p.x,0.0f32,1.0f32,0.0f32,p.y,0.0f32,0.0f32,1.0f32,-p.z])
         i+=1
     }
     true

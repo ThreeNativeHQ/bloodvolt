@@ -29,39 +29,77 @@ priv const INHERITED:u32=64
 // further. ThreeBlood uses the words 55 to 63, src/state.blood the word 44.
 priv const PAGE_WORD:u64=45
 @inline(always) fn translations() -> u64 { std.web.spareWord(PAGE_WORD) }
-@inline(always) @overflow(wrap) fn location(base:u64,id:u64) -> u64 { base+idx(id)*64 }
-@inline(always) @overflow(wrap) fn checkedLink(id:u64,base:u64) -> u64 {
-    if id==0 || base==0 || idx(id)>=std.web.load<u64>(base) { std.web.stale() }
+@inline(always) fn location(base:u64,id:u64) -> u64 { base+idx(id)*64 }
+// Linux and Android reserve the whole index range of the rows once (std.platform.reserve), so every
+// index has a row that reads as zero until an object is placed there and the generation check
+// traps without a capacity test. Wasm, Windows and macOS grow a page and check its capacity.
+const TRANSLATION_ROWS:u64=1u64<<28
+@inline(always) fn inPage(base:u64,id:u64) -> bool {
+    if std.os.target() is .Linux { return base!=0 }
+    base!=0 && idx(id)<std.web.load<u64>(base)
+}
+@inline(always) fn checkedLink(id:u64,base:u64) -> u64 {
+    // No test for id==0: idx(0) is 0 and word 0 of the page is its capacity, so the generation check traps.
+    if !inPage(base,id) { std.web.stale() }
     let at=location(base,id)
     if std.web.load<u64>(at)!=id { std.web.stale() }
     at
 }
-@inline(always) @overflow(wrap) fn addressOf(t:Transform,base:u64) -> u64 {
+@inline(always) fn addressOf(t:Transform,base:u64) -> u64 {
     let at=checkedLink(t.id,base)
     if std.web.load<u32>(at+ROLE)!=1 { std.web.stale() }
     at
 }
-@inline(always) @overflow(wrap) fn objectLink(g:GameObject) -> u64 {
+@inline(always) fn objectLink(g:GameObject) -> u64 {
     let at=checkedLink(g.id,translations())
     if std.web.load<u32>(at+ROLE)!=0 { std.web.stale() }
     at
 }
-// A parallel page keeps rotation, scale, resolved rotation and matrix off the position path.
-@inline(always) fn basisRow(base:u64,id:u64) -> u64 { base+std.web.load<u64>(base)*64+idx(id)*112 }
+// A parallel page keeps rotation, scale, resolved rotation and matrix off the position path. On Linux
+// and Android its pointer is word 1 of the reserved page (word 0 and its rows hold no object at id 0);
+// elsewhere it follows the translation rows of the grown page.
+@inline(always) fn basisRow(base:u64,id:u64) -> u64 {
+    if std.os.target() is .Linux { return std.web.load<u64>(base+8)+idx(id)*112 }
+    base+std.web.load<u64>(base)*64+idx(id)*112
+}
 fn newLink(id:u64,kind:u64,owner:u64) {
     let base=translations()
-    let n=if base==0 { 0u64 } else { std.web.load<u64>(base) }
-    if idx(id)>=n {
-        let capacity=if n==0 { 64u64 } else { n*2 }
-        while capacity<=idx(id) { capacity*=2 }
-        let page=std.web.cells<u64>(capacity*22)
-        for j:u64 in 0..n*8 { std.web.store<u64>(page+j*8,std.web.load<u64>(base+j*8)) }
-        for j:u64 in n*8..capacity*8 { std.web.store<u64>(page+j*8,0) }
-        for j:u64 in 0..n*14 { std.web.store<u64>(page+capacity*64+j*8,std.web.load<u64>(base+n*64+j*8)) }
-        std.web.store<u64>(page,capacity)
-        std.web.setSpareWord(PAGE_WORD,page)
-        std.web.drop(base)
-        base=page
+    if std.os.target() is .Linux {
+        if base==0 {
+            base=std.platform.reserve(TRANSLATION_ROWS*64)
+            if base==0 {
+                std.platform.log(0,"cannot reserve 16 GB of address space for objects")
+                std.platform.quit(1)
+                std.web.stale()
+            }
+            std.web.setSpareWord(PAGE_WORD,base)
+        }
+        let n=std.web.load<u64>(base)
+        if idx(id)>=n {
+            let capacity=if n==0 { 64u64 } else { n*2 }
+            while capacity<=idx(id) { capacity*=2 }
+            let page=std.web.cells<u64>(capacity*14)
+            let old=std.web.load<u64>(base+8)
+            for j:u64 in 0..n*14 { std.web.store<u64>(page+j*8,std.web.load<u64>(old+j*8)) }
+            for j:u64 in n*14..capacity*14 { std.web.store<u64>(page+j*8,0) }
+            std.web.store<u64>(base+8,page)
+            std.web.store<u64>(base,capacity)
+            std.web.drop(old)
+        }
+    } else {
+        let n=if base==0 { 0u64 } else { std.web.load<u64>(base) }
+        if idx(id)>=n {
+            let capacity=if n==0 { 64u64 } else { n*2 }
+            while capacity<=idx(id) { capacity*=2 }
+            let page=std.web.cells<u64>(capacity*22)
+            for j:u64 in 0..n*8 { std.web.store<u64>(page+j*8,std.web.load<u64>(base+j*8)) }
+            for j:u64 in n*8..capacity*8 { std.web.store<u64>(page+j*8,0) }
+            for j:u64 in 0..n*14 { std.web.store<u64>(page+capacity*64+j*8,std.web.load<u64>(base+n*64+j*8)) }
+            std.web.store<u64>(page,capacity)
+            std.web.setSpareWord(PAGE_WORD,page)
+            std.web.drop(base)
+            base=page
+        }
     }
     let at=location(base,id)
     for j:u64 in 1..8 { std.web.store<u64>(at+j*8,0) }

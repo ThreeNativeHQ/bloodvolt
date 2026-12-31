@@ -25,6 +25,7 @@ void platform_log(int32_t kind, const uint8_t *text, size_t length) {
     lines[0] += words * 4;
 }
 void platform_quit(int32_t code) {}
+uint64_t platform_reserve(uint64_t bytes) { (void)bytes; return 0; }
 #elif defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
@@ -111,6 +112,7 @@ void platform_quit(int32_t code) {
     fflush(NULL);
     TerminateProcess(GetCurrentProcess(), code);
 }
+uint64_t platform_reserve(uint64_t bytes) { (void)bytes; return 0; }
 #else
 #include <dlfcn.h>
 #include <ifaddrs.h>
@@ -121,6 +123,9 @@ void platform_quit(int32_t code) {
 #include <sys/utsname.h>
 #include <time.h>
 #include <unistd.h>
+#if defined(__linux__) && !defined(__wasm__)
+#include <sys/mman.h>
+#endif
 #ifdef __APPLE__
 #include <TargetConditionals.h>
 #include <CoreFoundation/CoreFoundation.h>
@@ -294,6 +299,17 @@ uint64_t platform_text(int32_t kind, uint8_t *out, size_t cap) {
     return length;
 }
 
+// reserve: bytes of address space, readable and writable, whose pages cost nothing until touched, or 0
+// where the system does not map them (macOS keeps the engine's bounds test).
+uint64_t platform_reserve(uint64_t bytes) {
+#if defined(__linux__) && !defined(__wasm__)
+    void *at = mmap(NULL, (size_t)bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    return at == MAP_FAILED ? 0 : (uint64_t)(uintptr_t)at;
+#else
+    (void)bytes;
+    return 0;
+#endif
+}
 void platform_log(int32_t kind, const uint8_t *text, size_t length) { fprintf(stderr, "%.*s\n", (int)length, (const char *)text); }
 
 // The host has no call that closes its window, so the process ends here. _exit skips the handlers of the GPU driver,
