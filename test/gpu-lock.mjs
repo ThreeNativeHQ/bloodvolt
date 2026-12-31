@@ -27,4 +27,13 @@ try {
   assert(overlap >= 2, 'picture runs share the lock')
   assert(alone - start < 1300, `the speed run waited ${alone - start} ms`)
   console.log(`the speed run waited ${alone - start - 250} ms with a constant stream of picture runs`)
+  // A job that holds the lock starts a program that asks for it again, while a speed run waits in between.
+  const nested = spawn('tools/gpu-lock', ['-s', 'sh', '-c', 'sleep 0.3; tools/gpu-lock -s true; exit $?'], { env, detached: true })
+  const done = new Promise(end => nested.on('exit', end))
+  await sleep(100)
+  const waiting = run(0)
+  const stuck = setTimeout(() => process.kill(-nested.pid), 3000)
+  assert.equal(await done, 0, 'a job inside a locked job waits for its own lock')
+  clearTimeout(stuck)
+  await waiting
 } finally { rmSync(dir, { recursive: true, force: true }) }

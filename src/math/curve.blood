@@ -202,21 +202,27 @@ priv fn segment(a: Keyframe, b: Keyframe, time: f32) -> f32 {
     }
     let first = if outWeighted { a.outWeight } else { 1.0f32 / 3.0f32 }
     let last = if inWeighted { b.inWeight } else { 1.0f32 / 3.0f32 }
-    let target = (time - a.time).to_f64() / span.to_f64()
+    // The Bezier x parameter is the lower end of 23 halvings of [0, 1] in doubles: u = k / 2^23, the floor of
+    // the exact inverse of x(u) = target. The probe and the golden weighted curves match this best.
+    // The y value is the power-basis Horner form in f32.
+    let target = ((time - a.time) / span).to_f64()
     let x1 = first.to_f64()
     let x2 = 1.0 - last.to_f64()
-    let low: f64 = 0.0
-    let high: f64 = 1.0
-    for step: u32 in 0..48 {
+    let low = 0.0
+    let high = 1.0
+    for step: u32 in 0..23 {
         let u = (low + high) * 0.5
         let v = 1.0 - u
-        if 3.0 * v * v * u * x1 + 3.0 * v * u * u * x2 + u * u * u < target { low = u } else { high = u }
+        let x = 3.0 * (v * v) * u * x1 + 3.0 * v * (u * u) * x2 + (u * u) * u
+        if x < target { low = u } else { high = u }
     }
-    let u = (low + high) * 0.5
-    let v = 1.0 - u
-    let y1 = (a.value + first * span * a.outTangent).to_f64()
-    let y2 = (b.value - last * span * b.inTangent).to_f64()
-    (v * v * v * a.value.to_f64() + 3.0 * v * v * u * y1 + 3.0 * v * u * u * y2 + u * u * u * b.value.to_f64()).to_f32()
+    let u = low.to_f32()
+    let y1 = a.value + first * span * a.outTangent
+    let y2 = b.value - last * span * b.inTangent
+    let c1 = 3.0f32 * (y1 - a.value)
+    let c2 = 3.0f32 * (y2 - y1) - c1
+    let c3 = (b.value - 3.0f32 * y2) + 3.0f32 * y1 - a.value
+    u * (c1 + u * (c2 + u * c3)) + a.value
 }
 
 pub fn AnimationCurve.Evaluate(c: AnimationCurve, time: f32) -> f32 {
@@ -238,7 +244,16 @@ pub fn AnimationCurve.Evaluate(c: AnimationCurve, time: f32) -> f32 {
                 return if t < start { d.keys[0].value } else { d.keys[count - 1].value }
             }
             if length == 0.0f32 { return d.keys[0].value }
-            t = start + if mode == WrapMode.PingPong { Mathf.PingPong(t - start, length) } else { Mathf.Repeat(t - start, length) }
+            if mode == WrapMode.PingPong {
+                t = start + Mathf.PingPong(t - start, length)
+            } else if mode == WrapMode.Loop && t < start {
+                // Below the first key the wrapped time is t - (start + k * length) in f32: the probe matches more
+                // times than start + Repeat(t - start, length); above the last key Repeat matches more.
+                let k = std.f32.floor((t - start) / length)
+                t = start + (t - (start + k * length))
+            } else {
+                t = start + Mathf.Repeat(t - start, length)
+            }
         }
         // The last key that is not later than t.
         let low: u64 = 0

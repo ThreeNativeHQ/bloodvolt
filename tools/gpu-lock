@@ -5,6 +5,9 @@ set -eu
 lock=${GPU_LOCK:-/tmp/threeblood-gpu.lock}
 mode=-x
 if [ "$1" = -s ]; then mode=-s; shift; fi
+# A test inside a job that has the lock already would wait for that job for ever.
+[ "${GPU_LOCK_HELD:-}" != "$lock" ] || exec "$@"
+export GPU_LOCK_HELD=$lock
 exec 8>> "${lock%.lock}.gate" 9>> "$lock"
 flock 8
 flock $mode 9

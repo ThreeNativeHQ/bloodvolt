@@ -21,8 +21,18 @@ fi
 dir=.cache/$target
 mkdir -p "$dir" "$1/navigationlib/lib"
 flags+=(-O3 -DNDEBUG -DDT_VIRTUAL_QUERYFILTER -ffp-contract=off -fno-rtti -fno-threadsafe-statics -fno-exceptions -std=c++17 -I"$dir" -I. -I"$src"/Recast/Include)
+# The checked-in profile is read by the compiler of the same LLVM version only: an older clang stops on a newer
+# profile. Probe it once, and build without the profile when the probe fails.
+profile=()
+if [[ $target == linux && -f recast.profdata ]] &&
+    echo 'int recastProfileProbe;' | clang++ -x c++ -O3 -fprofile-instr-use="$PWD/recast.profdata" -c - -o "$dir/probe.o" 2>/dev/null; then
+    profile=(-fprofile-instr-use="$PWD/recast.profdata")
+fi
+rm -f "$dir/probe.o"
 for d in Detour DetourCrowd DetourTileCache; do flags+=(-I"$src/$d/Include"); done
-key=$(cat build compat/new AreaFilter.h crowd.patch parallel.h samples.h | sha256sum)
+files=(build bridge.cpp compat/new AreaFilter.h avoid.h avoid_avx2.cpp crowd.patch parallel.h samples.h)
+if [[ -f recast.profdata ]]; then files+=(recast.profdata); fi
+key=$(cat "${files[@]}" | sha256sum; echo "${profile[*]:-}")
 if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     if [[ ! -d $src ]]; then
         curl -fsSL --retry 3 "https://codeload.github.com/recastnavigation/recastnavigation/tar.gz/$rev" -o .cache/src.tar.gz
@@ -44,7 +54,9 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     # The per-agent loops of the crowd run on worker threads (parallel.h).
     patch -s -d "$dir" -p1 < crowd.patch
     # The side and impact penalties are nonnegative. Skip candidates that already lose.
-    sed 's/processSample(/processSample(const struct CircleSamples\& packed, /' \
+    sed '/^class dtObstacleAvoidanceQuery$/i\
+#include "samples.h"
+         s/processSample(/processSample(const CircleSamples\& packed, /' \
         "$src/DetourCrowd/Include/DetourObstacleAvoidance.h" > "$dir/DetourObstacleAvoidance.h"
     sed '/#include "DetourObstacleAvoidance.h"/a#include "samples.h"
          /prepare(pos, dvel);/a\    CircleSamples packed(m_circles, m_ncircles, pos, rad);
@@ -55,14 +67,68 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
         ' "$src/DetourCrowd/Source/DetourObstacleAvoidance.cpp" > "$dir/DetourObstacleAvoidance.cpp"
     simd=()
     if [[ $target != linux ]]; then simd=(-msimd128); fi
-    clang++ "${flags[@]}" "${simd[@]}" -c "$dir/DetourObstacleAvoidance.cpp" -o "$dir/DetourObstacleAvoidance.cpp.o"
-    printf '%s\n' "$src"/{Recast,Detour,DetourCrowd,DetourTileCache}/Source/*.cpp |
-        sed "/DetourObstacleAvoidance.cpp/d; s|^.*Source/DetourCrowd.cpp$|$dir/DetourCrowd.cpp|" |
-        xargs -P4 -I% bash -c 'clang++ "$@" -c % -o "$0/$(basename %).o"' "$dir" "${flags[@]}"
+    # The AVX2 copy of the avoidance unit, chosen at run time (avoid.h). It stays its own object.
+    if [[ $target == linux ]]; then
+        { cat "$dir/DetourObstacleAvoidance.cpp"; cat avoid_avx2.cpp; } > "$dir/DetourObstacleAvoidanceAvx2.cpp"
+        clang++ "${flags[@]}" -mavx2 -DdtObstacleAvoidanceQuery=dtObstacleAvoidanceQueryAvx2 \
+            -DdtObstacleAvoidanceDebugData=dtObstacleAvoidanceDebugDataAvx2 \
+            -DdtAllocObstacleAvoidanceQuery=dtAllocObstacleAvoidanceQueryAvx2 \
+            -DdtFreeObstacleAvoidanceQuery=dtFreeObstacleAvoidanceQueryAvx2 \
+            -DdtAllocObstacleAvoidanceDebugData=dtAllocObstacleAvoidanceDebugDataAvx2 \
+            -DdtFreeObstacleAvoidanceDebugData=dtFreeObstacleAvoidanceDebugDataAvx2 \
+            -c "$dir/DetourObstacleAvoidanceAvx2.cpp" -o "$dir/DetourObstacleAvoidanceAvx2.o"
+    fi
+    # One translation unit holds every Recast and Detour source, the crowd, the avoidance unit and the
+    # bridge: the compiler inlines across the files without link-time optimization, on every target.
+    # Three files define file-local helpers that other files also define (prev, next, computeTileHash,
+    # distancePtSeg): rename them in the private copy. RecastMesh.cpp shares ten of them with RecastContour.cpp
+    # and stays its own object.
+    sed 's/\bprev\b/prevDetail/g; s/\bnext\b/nextDetail/g' \
+        "$src/Recast/Source/RecastMeshDetail.cpp" > "$dir/RecastMeshDetail.cpp"
+    sed 's/\bcomputeTileHash\b/computeTileCacheHash/g' \
+        "$src/DetourTileCache/Source/DetourTileCache.cpp" > "$dir/DetourTileCache.cpp"
+    sed 's/\bdistancePtSeg\b/distancePtSegBuilder/g; s/\bprev\b/prevBuilder/g; s/\bnext\b/nextBuilder/g' \
+        "$src/DetourTileCache/Source/DetourTileCacheBuilder.cpp" > "$dir/DetourTileCacheBuilder.cpp"
+    {
+        printf '#include "%s"\n' "$dir/DetourObstacleAvoidance.cpp"
+        printf '%s\n' "$src"/{Recast,Detour,DetourCrowd,DetourTileCache}/Source/*.cpp |
+            sed "/DetourObstacleAvoidance.cpp/d; /Recast\/Source\/RecastMesh.cpp/d;
+                 s|^.*Source/DetourCrowd.cpp\$|$dir/DetourCrowd.cpp|;
+                 s|^.*Source/RecastMeshDetail.cpp\$|$dir/RecastMeshDetail.cpp|;
+                 s|^.*Source/DetourTileCache.cpp\$|$dir/DetourTileCache.cpp|;
+                 s|^.*Source/DetourTileCacheBuilder.cpp\$|$dir/DetourTileCacheBuilder.cpp|" |
+            sed 's|^|#include "|; s|$|"|'
+        printf '#include "%s"\n' "$PWD/bridge.cpp"
+    } > "$dir/recast.cpp"
+    clang++ "${flags[@]}" "${profile[@]}" "${simd[@]}" -c "$dir/recast.cpp" -o "$dir/recast.o"
+    clang++ "${flags[@]}" "${profile[@]}" "${simd[@]}" -c "$src/Recast/Source/RecastMesh.cpp" -o "$dir/RecastMesh.o"
     echo "$key" > "$dir/key"
 fi
-clang++ "${flags[@]}" -c bridge.cpp -o "$dir/bridge.o"
-llvm-ar rcs "$1/navigationlib/lib/librecast.a" "$dir"/*.o
+if [[ $target == linux ]]; then
+    members=("$dir/recast.o" "$dir/RecastMesh.o" "$dir/DetourObstacleAvoidanceAvx2.o")
+    others=("$dir/recast.o" "$dir/RecastMesh.o")
+    nm=${LLVM_NM:-$(command -v llvm-nm || command -v nm)}
+    avx=$dir/DetourObstacleAvoidanceAvx2.o
+    # No weak or vague symbol may leave the AVX2 unit: a same-named weak body of the SSE unit would collide.
+    if $nm "$avx" | grep -qE ' [WVwv] '; then
+        echo "recast: the AVX2 avoidance unit defines a weak symbol" >&2
+        $nm "$avx" | grep -E ' [WVwv] ' >&2
+        exit 1
+    fi
+    # No other object may need a symbol of the AVX2 unit but its entry point.
+    for o in "${others[@]}"; do $nm --undefined-only "$o" | awk '{print $NF}'; done | sort -u > "$dir/undefined"
+    for s in $($nm --defined-only "$avx" | awk '$2 == "T" { print $3 }'); do
+        [[ $s == crowdSampleAdaptiveAvx2 ]] && continue
+        if grep -qxF "$s" "$dir/undefined"; then
+            echo "recast: another object needs $s from the AVX2 avoidance unit" >&2
+            exit 1
+        fi
+    done
+    rm -f "$dir/undefined"
+    llvm-ar rcs "$1/navigationlib/lib/librecast.a" "${members[@]}"
+else
+    llvm-ar rcs "$1/navigationlib/lib/librecast.a" "$dir"/recast.o "$dir"/RecastMesh.o
+fi
 echo 'namespace navigationlib' > "$1/navigationlib/main.blood"
 sed "s/LIBS/$libs/;s/name: \"box\"/name: \"navigationlib\"/" ../box3d/package.blood > "$1/navigationlib/package.blood"
 ../link-c "$1" nav.blood
