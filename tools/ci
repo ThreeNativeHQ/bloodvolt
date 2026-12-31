@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // tools/ci tests [part/parts]   Runs each test/*.mjs that does not need Unity, a graphics card or a quiet PC.
+// tools/ci picture   Runs the picture of the smoke scene and the check that each missing feature fails it.
 // Prints one line for each test with its result and seconds, the end of the log of a failed test, and exits 1 when one failed.
 import { spawnSync } from 'node:child_process'
 import { closeSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs'
@@ -22,12 +23,13 @@ const skip = {
   'render-speed': 'measures against the Unity player, needs a quiet PC and the graphics card',
   'script-speed': 'measures against the Unity Editor, needs a quiet PC',
   'scripts-speed': 'measures time, needs a quiet PC',
+  'smoke': 'the picture of the smoke scene runs as its own part: tools/ci picture',
   'transform-speed': 'measures time, needs a quiet PC',
   'release': 'clones the repository and repeats the setup',
 }
 
 function usage() {
-  console.error('usage: tools/ci tests [part/parts]')
+  console.error('usage: tools/ci tests [part/parts] | picture')
   process.exit(2)
 }
 
@@ -72,6 +74,25 @@ function tests(arg) {
   process.exitCode = failed ? 1 : 0
 }
 
+function picture() {
+  process.chdir(root)
+  const start = performance.now()
+  let failed = 0
+  for (const command of ['picture', 'features']) {
+    const began = performance.now()
+    const result = spawnSync(process.execPath, ['test/smoke.mjs', command], { cwd: root, stdio: 'inherit', timeout: 600000 })
+    const seconds = ((performance.now() - began) / 1000).toFixed(1)
+    if (result.status === 0) console.log(`pass ${command} ${seconds} s`)
+    else {
+      failed++
+      console.log(result.error?.code === 'ETIMEDOUT' ? `fail ${command}: timeout` : `fail ${command} ${seconds} s`)
+    }
+  }
+  console.log(`picture: ${2 - failed} passed, ${failed} failed, ${((performance.now() - start) / 1000).toFixed(1)} s`)
+  process.exitCode = failed ? 1 : 0
+}
+
 const [command, arg, ...rest] = process.argv.slice(2)
 if (command === 'tests' && rest.length === 0) tests(arg)
+else if (command === 'picture' && arg === undefined) picture()
 else usage()
