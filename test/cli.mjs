@@ -12,6 +12,9 @@ import {hook, ready} from './reference/gpu.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const engine = join(root, 'tools/cli/engine')
+// The invisible display of this PC, or Xvfb where it is missing.
+const hidden = (process.env.PATH ?? '').split(':').some(dir => existsSync(join(dir, 'hidden-display')))
+const display = (command, args) => hidden ? ['hidden-display', command, ...args] : ['xvfb-run', '-a', command, ...args]
 const sleep = ms => new Promise(done => setTimeout(done, ms))
 
 function tool(args, options = {}) {
@@ -386,7 +389,8 @@ async function run() {
     await stopProcess(web)
 
     const png = join(dir, 'frame.png')
-    const linux = await startProcess('hidden-display', [engine, 'run'], {
+    const [command, ...runArgs] = display(engine, ['run'])
+    const linux = await startProcess(command, runArgs, {
       cwd: game,
       env: {...process.env, STRESS_MODE: 'capture', STRESS_FRAMES: '30', STRESS_OUT: png},
     })
@@ -607,7 +611,8 @@ cat /tmp/bad.out
       assert.equal(type, 'application/wasm')
     }, hook)
     const png = join(dir, 'frame.png')
-    const linux = spawnSync('hidden-display', [join(out, 'linux/threeblood-host'), join(out, 'linux/app.so')], {
+    const [command, ...runArgs] = display(join(out, 'linux/threeblood-host'), [join(out, 'linux/app.so')])
+    const linux = spawnSync(command, runArgs, {
       cwd: join(out, 'linux'),
       env: {...process.env, STRESS_MODE: 'capture', STRESS_FRAMES: '30', STRESS_OUT: png},
       encoding: 'utf8', maxBuffer: 100 * 1024 * 1024, timeout: 600000,

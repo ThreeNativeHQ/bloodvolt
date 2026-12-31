@@ -15,7 +15,7 @@ try {
   lock=spawn("tools/gpu-lock",["-s","sh","-c","echo ready; cat >/dev/null"])
   await once(lock.stdout,"data")
   console.log({load:loadavg()})
-  let minimum=1
+  let minimum=1, worst=''
   await browser(join(root, 'dist'), async page => {
     for(let i=0;i<=13;i++){
       if(i) {
@@ -56,6 +56,7 @@ try {
           return same/(w*h)
         },[reference,image,1280,720])
         console.log(i,name,match)
+        if(match<minimum) worst='scene '+i+' '+name+' '+match
         minimum=Math.min(minimum,match)
       }
     }
@@ -72,5 +73,5 @@ try {
       }
     })
   })
-  assert.ok(minimum>=.99,'worst picture '+minimum)
+  assert.ok(minimum>=.99,'worst picture '+worst)
 }finally{lock?.stdin.end();rmSync(root,{recursive:true,force:true})}

@@ -15,7 +15,7 @@ try {
   lock=spawn("tools/gpu-lock",["-s","sh","-c","echo ready; cat >/dev/null"])
   await once(lock.stdout,"data")
   console.log({load:loadavg()})
-  let minimum=1
+  let minimum=1, worst=''
   await browser(join(root, 'dist'), async page => {
     // SCENES=59,60 draws only those, for work on one part.
     const only=process.env.SCENES?.split(',').map(Number)
@@ -86,6 +86,7 @@ try {
         console.log(i,name,match)
         // The two Unity stripe pictures differ on less than 1% of the frame.
         if(i===93 || i===94) assert.ok(match>=.998, "Grazing-angle filtering "+i+" "+name)
+        if(match<minimum) worst='scene '+i+' '+name+' '+match
         minimum=Math.min(minimum,match)
       }
     }
@@ -135,5 +136,5 @@ try {
       }
     })
   })
-  assert.ok(minimum>=.99)
+  assert.ok(minimum>=.99, 'worst picture '+worst)
 }finally{lock?.stdin.end();rmSync(root,{recursive:true,force:true})}

@@ -61,7 +61,7 @@ A software driver draws it: Mesa lavapipe for Linux, and lavapipe or SwiftShader
 
 The 25% is a start value. Phase 3 measures equal builds first and changes the limit if the noise needs it. Small losses stay the work of the official rounds in `tools/speed-gate`.
 
-**Workflow.** `.github/workflows/ci.yml`: Ubuntu 24.04, on each pull request and each push to `main`. Three jobs run side by side, one for each part. A new push cancels the old run. It has read access only, no secrets, and actions pinned by commit. It caches the needed LLVM programs, the ThreeBlood tools, the Rust build and the Playwright browser.
+**Workflow.** `.github/workflows/ci.yml`: Ubuntu 24.04, on each pull request and each push to `main`. Six jobs run side by side, one for each part. A new push cancels the old run. It has read access only, no secrets, and actions pinned by commit. It caches the needed LLVM programs, the ThreeBlood tools, the Rust build and the Playwright browser.
 
 **Files this lane owns:** `.github/workflows/ci.yml`, `tools/ci`, `test/smoke/`, `test/smoke.mjs`, `test/golden/smoke/`
 
@@ -103,6 +103,15 @@ It also moves the LLVM download of `tools/package` into a script that both use, 
 - 2026-12-30 (Claude): The rule "ignore CI" is about unpaid runners. Linux runners are free for a public repository, and jobs start. The local command stays the proof for a lane, so a GitHub failure outside our control blocks nobody.
 - 2026-12-30 (Claude): A new scene, not the stress scene. The stress scene misses most features, and 10,000 objects are slow on a software driver.
 - 2026-12-30 (Claude): No limits in milliseconds. A shared runner changes its speed from run to run.
+- 2026-12-31 (Claude): The software card also draws the browser compositor with SwiftShader. A page that clears a 64x64 WebGPU canvas in `chromium_headless_shell-1260`, with only lavapipe visible:
+
+  | Launch options, all with `--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader` | Pixel (correct: 255,128,0) | Device |
+  |---|---|---|
+  | `--use-angle=swiftshader --enable-features=Vulkan` | 255,255,255 | lost: A valid external Instance reference no longer exists. |
+  | `--use-angle=swiftshader` | 255,255,255 | lost |
+  | `--use-angle=swiftshader --enable-features=Vulkan --use-vulkan=swiftshader` | 255,128,0 | alive |
+
+  So `test/reference/browser.mjs` adds `--use-vulkan=swiftshader` when `STRESS_CPU_ADAPTER` is set. A software Vulkan driver cannot present the canvas. The filter of `VK_DRIVER_FILES` was not needed and is removed.
 
 ## Execution Phases
 
