@@ -7,7 +7,6 @@ import {join} from 'node:path'
 const [dir, list] = process.argv.slice(2)
 const wait = ms => new Promise(done => setTimeout(done, ms))
 // -r: no auto-repeat. X repeats a key held longer than 660 ms and types its character again.
-// -r: no auto-repeat. X repeats a key held longer than 660 ms and types its character again.
 const server = spawn('Xvfb', ['-r', '-displayfd', '3', '-screen', '0', '1280x720x24', '-nolisten', 'tcp'], {stdio: ['ignore', 'ignore', 'ignore', 'pipe']})
 let host
 try {
