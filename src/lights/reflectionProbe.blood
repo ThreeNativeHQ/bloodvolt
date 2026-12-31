@@ -190,14 +190,14 @@ fn lightCapture(mut player:Player) {
 
 // Fit to the white cubemap sweep. Perceptual roughness is squared twice
 // for the energy reduction, and the grazing response uses a fifth power.
-fn lightReflection(r:RenderSettingsRow) -> tsl.Node {
+// The surface values and the harmonics of the ambient probe come from the caller that shares them.
+fn lightReflection(r:RenderSettingsRow,s:LitSurface,probe:tsl.Node) -> tsl.Node {
     if r.reflectionIntensity==0.0 && componentCount(82)==0 { return tsl.vec3(0f64) }
-    let p=tsl.materialRoughness()
-    let v=tsl.positionView.negate().normalize()
-    let n=tsl.materialNormal().normalize()
-    let f0=tsl.mix(tsl.vec3(0.04f64),tsl.materialColor().xyz(),tsl.materialMetalness())
-    let edge=tsl.materialMetalness().mul(0.96f64).add(0.04f64).add(p.oneMinus()).saturate()
-    let weight=tsl.mix(f0,tsl.vec3(edge),renderFifth(n.dot(v).abs().oneMinus())).div(p.pow2().max(0.002f64).pow2().add(1f64))
+    let p=s.p
+    let v=s.v
+    let n=s.n
+    let edge=s.metal.mul(0.96f64).add(0.04f64).add(p.oneMinus()).saturate()
+    let weight=tsl.mix(s.f0,tsl.vec3(edge),renderFifth(n.dot(v).abs().oneMinus())).div(s.aa.add(1f64))
     let direction=tsl.transformDirection(tsl.cameraWorldMatrix(),tsl.reflect(v.negate(),n))
     let level=p.mul(p.mul(-0.7f64).add(1.7f64)).mul(6f64)
     let radiance=tsl.vec3(0f64)
@@ -207,7 +207,7 @@ fn lightReflection(r:RenderSettingsRow) -> tsl.Node {
         if r.skybox.GetTexture("_MainTex").node() is .Some(map) { radiance=tsl.cubeTexture(map,direction,level).xyz() }
         else {
             radiance=lightAtmosphere(direction,r.skyAxis)
-            let diffuse=lightHarmonics(r.ambientProbe).mul(lightVector(0.83,0.78,0.74))
+            let diffuse=probe.mul(lightVector(0.83,0.78,0.74))
             radiance=tsl.mix(radiance.mul(0.92f64),diffuse,p.pow2())
         }
     }
