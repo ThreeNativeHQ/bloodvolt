@@ -9,6 +9,8 @@ public class Pile : MonoBehaviour {
         new GameObject().AddComponent<Pile>();
         UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene, "Assets/Pile.unity");
         UnityEditor.PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Server, UnityEditor.ScriptingImplementation.IL2CPP);
+        var linker = System.Environment.GetEnvironmentVariable("SPEED_LINKER");
+        if (linker != null) UnityEditor.PlayerSettings.SetAdditionalIl2CppArgs("--linker-flags=-fuse-ld=" + linker);
         var report = UnityEditor.BuildPipeline.BuildPlayer(new UnityEditor.BuildPlayerOptions {
             scenes = new[] {"Assets/Pile.unity"}, locationPathName = "out/Pile",
             target = UnityEditor.BuildTarget.StandaloneLinux64,

@@ -10,6 +10,11 @@ for lib in "$HOME"/.local/share/unity3d/cache/sysroots/linux-x86_64/*/*/sysroot/
     if [ -f "$lib" ] && [ ! -e "/usr/lib/${lib##*/}" ]; then ln -sf "$lib" "$dir/"; fi
 done
 export LD_LIBRARY_PATH="$dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# Its linker asks for libxml2.so.2. A distribution without it uses its own ld.lld, as in rivals/unity/build.
+if ! ldconfig -p | grep -q 'libxml2\.so\.2 ' && command -v ld.lld > /dev/null; then
+    SPEED_LINKER=$(command -v ld.lld)
+    export SPEED_LINKER
+fi
 cp bench/physics/Pile.cs "$dir/Assets/"
 if [ "${1:-}" = --compare ]; then sed -i 's/Rigidbody\[5000\]/Rigidbody[1000]/' "$dir/Assets/Pile.cs"; fi
 cp tools/oracle/project/manifest.json "$dir/Packages/"
