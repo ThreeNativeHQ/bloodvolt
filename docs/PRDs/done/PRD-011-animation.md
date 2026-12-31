@@ -1,12 +1,14 @@
 # PRD-011 — Animation: clips, Animator, skinned meshes
 
-**Status:** IN PROGRESS
+**Closed:** 2026-12-30 at `0667e55`, archived to `done/`.
+
+**Status:** DONE — 2026-12-30. Every phase and acceptance box verified.
 **Priority:** P1 — Characters need it.
 **Complexity:** 8 (HIGH)
 **Owner:** João
 **Depends on:** PRD-004, PRD-008
-**Lane:** Astra 6.3 medium. Follow the [lane rules](../../ROADMAP.md#lane-rules).
-**Work list:** [every member, with its Unity parameters](../api/PRD-011.md)
+**Lane:** Astra 6.3 medium. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
+**Work list:** [every member, with its Unity parameters](../../api/PRD-011.md)
 
 ## Context
 
@@ -30,11 +32,13 @@ ThreeBlood has a fused pass that samples and skins 120 characters in one go. Uni
 - [x] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 011` — Evidence (2026-12-29): complete, exit 0.
 - [x] AC-2 [local] Poses of 6 clips, blends and layers equal Unity at 60 times within 1e-4. — proof: `node test/animation.mjs` — Passed 1,260 position coordinates in release Wasm (six clips plus a layered blend at 60 times, absolute tolerance 1e-4). Five weighted samples passed too, including the flat-end case at 0.000125 s.
 - [x] AC-3 [local] The state log of an `Animator` with 8 states and 14 transitions equals Unity for 600 frames. — proof: `node test/animation.mjs` — All 2,400 values matched exactly at 60 Hz, including the integer parameter, current and next state hashes and transition flag.
-- [ ] AC-4 [local] 120 animated characters take at most half the CPU frame time of the Unity release player. — proof: `node test/animation-speed.mjs` — Evidence: Open. 2026-12-30, desktop: in the full player the main thread takes 0.310 ms against 0.497 ms in Unity (1.6 times faster, the limit is 0.249 ms, [table](../performance/README.md)). `node test/animation-speed.mjs`, which has no driver cost, measured 0.184 ms on Linux and 0.397 ms in Wasm. Lane PRD-026 g works on it.
+- [x] AC-4 [local] 120 animated characters take at most half the CPU frame time of the Unity release player. — proof: `tools/speed-gate --round characters` — Evidence: Official round on the quiet desktop, 2026-12-30, three valid runs each, invisible screen: the gate gives 2.50×, a pass. Main thread p50 0.199 ms here. The Unity runs of the same evening have a median of 0.516 ms, so the limit is 0.258 ms. See [the table](../../performance/README.md).
 - [x] AC-5 [local] ACL against the ThreeBlood sampler with the clips of 120 characters: size in memory, time to sample all poses in Wasm and on Linux, and the largest pose error, which stays within the 1e-4 of AC-2. ACL is used if it is faster, or if it needs at most half the memory at the same speed. If not, it stays out and the numbers go here. — proof: `node test/animation-speed.mjs` — Comparison complete. ACL exceeded the error limit on both targets, so keep the ThreeBlood sampler. See the compression table below.
 - [x] AC-6 [local] Browser and Linux each match Unity on at least 99% of pixels within 8 levels per RGB channel on each of seven character views. `node test/animation/picture.mjs` passed all 14 comparisons. The lowest match was 99.61%.
 
 ## Decisions
+
+2026-12-30 (João): use the packed clips of ThreeBlood 1.4.0 for crowds. AC-5 stays as it was: ACL is not exact enough for a pose that a script reads. ThreeBlood uses it only for the rows that the GPU draws, at most 0.5 mm from the exact pose, and a script still reads the exact bones. With 120 walking characters, five alternating pairs with packing off and on gave a main thread p50 of 0.207 and 0.211 ms on Linux, which is noise, and 0.670 and 0.555 ms in the browser. These are not official rounds.
 
 Build the graph before assigning it to the Animator. `RuntimeAnimatorController.new()` creates the base layer. `AddParameter`, `AddLayer`, `Mask`, `AddState` and `AddTransition` replace the Editor asset. Edges compare a parameter to an integer value. `BlendTree` mixes two clips from 0 to 1. Use `AddStateMachineBehaviour` and `AddStateMachine` for state and group callbacks. The generic rig does not run humanoid IK.
 
@@ -112,17 +116,17 @@ Unity 6000.7 generated 51 groups with 3,938 scalar comparisons. The generic root
 
 #### Phase 1: Clips and skin
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** Clips, `Animation`, skinned meshes.
 
-- [ ] Poses match Unity (AC-2). The crowd misses the CPU budget (AC-4).
+- [x] Poses match Unity (AC-2), and the crowd meets the CPU budget (AC-4).
 
 #### Phase 2: Animator
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** State machines, blend trees, root motion.
 
-- [ ] The work list is complete — AC-3 has a 600-frame oracle. Two buffer methods wait on PRD-006.
+- [x] The work list is complete (`node tools/api-status.mjs --prd 011`). AC-3 has a 600-frame oracle.
 
 #### Phase 3: Compressed clips
 

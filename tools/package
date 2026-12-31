@@ -61,7 +61,7 @@ mkdir -p "$stage/.tools/threeblood/tools/runtime" "$stage/.tools/threeblood/.too
 cp -a "$three/src" "$stage/.tools/threeblood/"
 cp -a "$three/LICENSE" "$stage/.tools/threeblood/"
 cp -a "$three/tools/runtime/state.blood" "$stage/.tools/threeblood/tools/runtime/"
-cp -a "$three/tools/compiler" "$stage/.tools/threeblood/tools/"
+cp -a "$three/tools/compiler" "$three/tools/acl" "$stage/.tools/threeblood/tools/"
 cp -a "$three/.tools/blood" "$three/.tools/LICENSE" "$three/.tools/THIRD-PARTY-NOTICES.md" "$three/.tools/UNICODE-LICENSE.txt" "$stage/.tools/threeblood/.tools/"
 for dir in std compiler pkg; do
     cp -a "$pinned/$dir" "$stage/.tools/threeblood/.tools/$(basename "$pinned")/"
@@ -74,6 +74,12 @@ cp -a "$sysroot" "$stage/sysroot"
 export PATH="$stage/toolchain/bin:$PATH"
 export BLOOD_CC="$stage/toolchain/bin/clang-23"
 export BLOOD_WASM_LD="$stage/toolchain/bin/wasm-ld"
+
+# The animation packer of ThreeBlood, for a system with glibc 2.31 and no C++ library.
+acl=$stage/.tools/threeblood
+built=$(ACL_LINK="-static-libstdc++ -static-libgcc" "$acl/tools/acl/build")
+mv "$built" "$acl/tools/acl/bin"
+rm -rf "$acl/.tools/acl-source" "$acl/.tools/acl.lock"
 
 # The prebuilt page comes from a full web build of the smallest game.
 page=$pkg/work/page
@@ -106,7 +112,7 @@ mkdir -p "$stage/prebuilt/host"
 cp -a "$host" "$stage/prebuilt/host/threeblood-host"
 cp -a "$stage/tools/recast/LICENSE-Recast" "$stage/tools/box3d/LICENSE-Box3D" \
     "$stage/tools/codecs/LICENSE-stb" "$stage/tools/codecs/LICENSE-Wuffs" \
-    "$stage/tools/meshopt/LICENSE-meshoptimizer" "$stage/prebuilt/host/"
+    "$stage/tools/meshopt/LICENSE-meshoptimizer" "$acl/tools/acl/LICENSE-ACL" "$stage/prebuilt/host/"
 
 mkdir -p "$stage/licenses"
 if [ ! -f "$pkg/cache/LLVM-LICENSE.TXT" ]; then
@@ -139,6 +145,7 @@ cp "$three/LICENSE" "$stage/licenses/ThreeBlood.txt"
 cp "$three/src/core/LICENSE-three" "$stage/licenses/three.js.txt"
 cp "$stage/tools/box3d/LICENSE-Box3D" "$stage/licenses/Box3D.txt"
 cp "$stage/tools/recast/LICENSE-Recast" "$stage/licenses/Recast.txt"
+cp "$acl/tools/acl/LICENSE-ACL" "$stage/licenses/ACL.txt"
 cp "$stage/tools/codecs/LICENSE-stb" "$stage/licenses/stb.txt"
 cp "$stage/tools/codecs/LICENSE-Wuffs" "$stage/licenses/Wuffs.txt"
 cp "$pkg/cache/dr_libs-LICENSE" "$stage/licenses/dr_libs.txt"

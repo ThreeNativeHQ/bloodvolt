@@ -8,15 +8,17 @@ import { hook, ready } from '../reference/gpu.mjs'
 
 import {once} from "node:events"
 let lock
+const shipped='test/animation/pictures/assets'
 const root = mkdtempSync(join(tmpdir(), 'ua011-rig-')), png = join(root, 'linux.png')
 try {
+  // The character ships as in a game: from the assets folder, with its clips packed. The crowd size of 1 in
+  // threeblood.json makes this one character draw from them.
+  mkdirSync(shipped,{recursive:true})
+  copyFileSync('.tools/threeblood/examples/stress/assets/mannequin.glb',join(shipped,'mannequin.glb'))
   execFileSync(resolve('tools/web/build'), [resolve('test/animation/pictures')], { cwd: root, stdio: 'inherit' })
   execFileSync('tools/native/build', ['test/animation/pictures', join(root, 'linux')], { stdio: 'inherit' })
-  for(const sub of ['dist','linux']){
-    const assets=join(root,sub,'assets')
-    mkdirSync(assets,{recursive:true})
-    copyFileSync('.tools/threeblood/examples/stress/assets/mannequin.glb',join(assets,'mannequin.glb'))
-  }
+  for(const file of ['dist/assets/mannequin.glb','linux/assets/mannequin.glb'])
+    assert(readFileSync(join(root,file)).includes('THREEBLOOD_packed_animation'),file+' has no packed clips')
   lock=spawn("tools/gpu-lock",["-s","sh","-c","echo ready; cat >/dev/null"])
   await once(lock.stdout,"data")
   console.log({load:loadavg()})
@@ -69,4 +71,4 @@ try {
     })
   })
   assert.ok(minimum>=.99)
-}finally{lock?.stdin.end();rmSync(root,{recursive:true,force:true})}
+}finally{lock?.stdin.end();rmSync(shipped,{recursive:true,force:true});rmSync(root,{recursive:true,force:true})}

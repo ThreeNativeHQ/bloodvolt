@@ -24,6 +24,8 @@ if [ $# -gt 1 ]; then
     for file in entry package; do
         sed "s/GAME/$name/g" "$root/tools/entry/$file.blood" > "$work/tools/entry/$file.blood"
     done
+    # The app builds replace this file with the settings of threeblood.json and the packed clips of the app.
+    printf 'namespace web\npriv fn configure() {}\n' > "$work/tools/entry/config.blood"
     # These picture apps match the oracle's untitled play scene. Only a new scene
     # (test/first-use) starts with the default sky and its environment lighting.
     case "$(cd "$2" && pwd -P)" in

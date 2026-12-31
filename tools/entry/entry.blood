@@ -4,6 +4,7 @@ pub fn root() {}
 
 @export("start")
 pub fn start(width: f64, height: f64, time: f64, scale: f64) -> u64 {
+    configure()
     three.setTime(time)
     // The native canvas has `scale` pixels for each logical pixel. The browser gives no scale, which arrives as NaN.
     let pixels = if scale > 0.0 { scale } else { 1.0 }

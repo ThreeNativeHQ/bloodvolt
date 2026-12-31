@@ -172,7 +172,6 @@ def build(engine, todo):
             with tempfile.TemporaryDirectory() as app:
                 game_app(app) if folder == "player-game" else blood_app(app, host_case)
                 run_build([os.path.join(ROOT, "tools/native/build"), app, os.path.join(out, folder)])
-                shutil.copytree(os.path.join(app, "assets"), os.path.join(out, folder, "assets"), dirs_exist_ok=True)
         if "web" in kinds:
             with tempfile.TemporaryDirectory() as app:
                 blood_app(app, -1)

@@ -14,7 +14,7 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [008](done/PRD-008-mesh.md) | Done · Meshes, primitives, lines and trails | 003, 005 | Sonnet 5.6 high |
 | [009](done/PRD-009-textures.md) | Done · Textures, render textures and sprites | 006 | Sonnet 5.6 high |
 | [010](done/PRD-010-physics.md) | Done · Physics: rigid bodies, colliders, joints, queries | 003, 005 | Astra 6.3 medium |
-| [011](PRD-011-animation.md) | Animation: clips, Animator, skinned meshes | 004, 008 | Astra 6.3 medium |
+| [011](done/PRD-011-animation.md) | Done · Animation: clips, Animator, skinned meshes | 004, 008 | Astra 6.3 medium |
 | [012](done/PRD-012-input.md) | Done · Input, screen, cursor and application | 004 | Sonnet 5.6 high |
 | [013](done/PRD-013-audio.md) | Done · Audio sources, clips, listener and filters | 004 | Sonnet 5.6 high |
 | [014](PRD-014-particles.md) | Particle system | 006 | Astra 6.3 medium |
@@ -22,7 +22,7 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [016](PRD-016-canvas.md) | Canvas, RectTransform and text | 009 | After v1 |
 | [017](done/PRD-017-navigation.md) | Done · Navigation mesh and agents | 010, 023 | Astra 6.3 medium |
 | [018](PRD-018-speed.md) | Speed gate against the Unity release player | 001 | Sonnet 5.6 high |
-| [019](PRD-019-release.md) | Sample game and v1 release | 006, 007, 010, 011, 012, 015, 018 | Sonnet 5.6 high |
+| [019](done/PRD-019-release.md) | Done · Sample game and v1 release | 006, 007, 010, 011, 012, 015, 018 | Sonnet 5.6 high |
 | [020](done/PRD-020-object-speed.md) | Object core speed: destroy, rotate, look up | 003 | Astra 6.3 medium |
 | [021](done/PRD-021-script-speed.md) | Script speed: normal game scripts faster than Unity | 004, 020 | Astra 6.3 medium |
 | [022](done/PRD-022-physics-speed.md) | Replaced by 023 · Physics speed: one step faster than PhysX | 010 | Astra 6.3 medium |
