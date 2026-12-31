@@ -24,3 +24,5 @@ for (const type of [...parents.keys()].sort()) {
 // Append AI components so the existing built-in column numbers stay stable.
 for (const type of ['NavMeshAgent', 'NavMeshObstacle'])
   console.log(`UnityEngine.AI.${type} UnityEngine.Behaviour ${next++}`)
+// PRD-016: the sorting group of a canvas or of sprites.
+console.log(`UnityEngine.Rendering.SortingGroup UnityEngine.Behaviour ${next++}`)

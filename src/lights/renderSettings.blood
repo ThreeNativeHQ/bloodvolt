@@ -26,6 +26,14 @@ pub struct RenderSettings {}
     subtractiveShadowColor:Color= Color.new(0.41999999,0.47799999,0.62699997,1.0)
     sun:Light= Light {}
     skyAxis:Vector3=Vector3 {}
+    // The sun of the reflection and of the ambient probe: skyAxis is its direction at the last bake.
+    skySun:u64=0
+    skyReflect:bool=false
+    // The sky as a cubemap with mips, the default reflection of the skybox.
+    skyTexture:Texture=Texture {}
+    // The sun that the visible sky shows now, and the side of the horizon that its shader is made for.
+    skyNow:Option<tsl.Node> = .None
+    skyUp:bool=false
 }
 pub fn RenderSettings.ambientEquatorColor() -> Color { lightState().edit { s => s.settings.ambientEquatorColor } }
 pub fn RenderSettings.setAmbientEquatorColor(value:Color) { lightState().edit { s => s.settings.ambientEquatorColor=value; s.rebuild=true } }

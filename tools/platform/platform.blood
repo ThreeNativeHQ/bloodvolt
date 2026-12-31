@@ -7,11 +7,14 @@ pub shareable extern service Platform {
     fn text(kind:i32,mut out:[u8]) -> u64 = "platform_text";
     fn log(kind:i32,text:[u8]) = "platform_log";
     fn quit(code:i32) = "platform_quit";
+    fn reserve(bytes:u64) -> u64 = "platform_reserve";
 }
 pub fn number(kind:i32) -> i64 { provide { std.Unsafe } { provide { Platform } { Platform.number(kind) } } }
 pub fn text(kind:i32,mut out:[u8]) -> u64 { provide { std.Unsafe } { provide { Platform } { Platform.text(kind,mut out) } } }
 pub fn log(kind:i32,text:str) { let bytes:[u8]=text; provide { std.Unsafe } { provide { Platform } { Platform.log(kind,bytes) } } }
 pub fn quit(code:i32) { provide { std.Unsafe } { provide { Platform } { Platform.quit(code) } } }
+// Unused pages of the reserved range cost no memory until written (Linux and Android); 0 elsewhere.
+pub fn reserve(bytes:u64) -> u64 { provide { std.Unsafe } { provide { Platform } { Platform.reserve(bytes) } } }
 // A value whose fields code can read and write as SIMD values at one address. Linux code stops at a SIMD address that
 // is not a multiple of 16.
 @align(16) pub struct Held<T> { pub value: T }

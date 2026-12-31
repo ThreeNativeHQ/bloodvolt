@@ -1,0 +1,51 @@
+// The SortingGroup and SpriteMask values of test/canvas/unity/Sorting.cs.
+namespace canvascase
+
+fn sorting(mut out:Vec<str>) {
+    put(mut out,"#sorting",["0"])
+    let sgGo=UnityEngine.GameObject.new("sg")
+    let sg=sgGo.AddComponent<UnityEngine.Rendering.SortingGroup>()
+    put(mut out,"sg.default",[b(sg.sortAtRoot())])
+    put(mut out,"sg.def",[n(sg.sortingLayerID()),"\"${sg.sortingLayerName()}\"",n(sg.sortingOrder()),b(sg.enabled()),b(sg.isActiveAndEnabled())])
+    sg.setSortingOrder(5)
+    sg.setSortingLayerName("Default")
+    put(mut out,"sg.set",[n(sg.sortingLayerID()),"\"${sg.sortingLayerName()}\"",n(sg.sortingOrder())])
+    let cgGo=UnityEngine.GameObject.new("cg")
+    cgGo.transform().SetParent(sgGo.transform(),false)
+    let cg=cgGo.AddComponent<UnityEngine.Rendering.SortingGroup>()
+    cg.setSortingOrder(2)
+    put(mut out,"sg.nested",[n(cg.sortingOrder()),"\"${cg.sortingLayerName()}\"",n(sg.sortingOrder())])
+    sgGo.SetActive(false)
+    put(mut out,"sg.off",[b(sg.isActiveAndEnabled()),b(cg.isActiveAndEnabled())])
+    sgGo.SetActive(true)
+    sg.setSortAtRoot(false)
+    let rootOff=sg.sortAtRoot()
+    sg.setSortAtRoot(true)
+    UnityEngine.Rendering.SortingGroup.UpdateAllSortingGroups()
+    put(mut out,"sg.root",[b(rootOff),b(sg.sortAtRoot())])
+    // SpriteMask.
+    let maskGo=UnityEngine.GameObject.new("mask")
+    let mask=maskGo.AddComponent<UnityEngine.SpriteMask>()
+    put(mut out,"mask.def",[b(mask.sprite().id==0),f(mask.alphaCutoff()),n(mask.maskSource()),b(mask.isCustomRangeActive()),
+        n(mask.frontSortingLayerID()),n(mask.frontSortingOrder()),n(mask.backSortingLayerID()),n(mask.backSortingOrder()),n(mask.spriteSortPoint())])
+    let tex=UnityEngine.Texture2D.new(16,16,UnityEngine.TextureFormat.RGBA32,false)
+    let sprite=UnityEngine.Sprite.Create(tex,UnityEngine.Rect { x:0.0f32,y:0.0f32,width:16.0f32,height:16.0f32 },V2(0.5f32,0.5f32),16.0f32,0,UnityEngine.SpriteMeshType.FullRect)
+    mask.setSprite(sprite)
+    mask.setAlphaCutoff(0.5f32)
+    mask.setMaskSource(UnityEngine.SpriteMask_MaskSource.SupportedRenderers)
+    mask.setIsCustomRangeActive(true)
+    mask.setFrontSortingOrder(3)
+    mask.setBackSortingOrder(-1)
+    mask.setFrontSortingLayerID(0)
+    mask.setBackSortingLayerID(0)
+    mask.setSpriteSortPoint(UnityEngine.SpriteSortPoint.Center)
+    put(mut out,"mask.set",[b(mask.sprite().id==sprite.id),f(mask.alphaCutoff()),n(mask.maskSource()),b(mask.isCustomRangeActive()),
+        n(mask.frontSortingOrder()),n(mask.backSortingOrder()),n(mask.spriteSortPoint()),n(mask.frontSortingLayerID()),n(mask.backSortingLayerID())])
+    // SpriteRenderer.maskInteraction on a mask.
+    let spGo=UnityEngine.GameObject.new("sp")
+    let sp=spGo.AddComponent<UnityEngine.SpriteRenderer>()
+    sp.sprite=sprite
+    sp.maskInteraction=UnityEngine.SpriteMaskInteraction.VisibleInsideMask
+    put(mut out,"sp.mask",[n(sp.maskInteraction),b(sp.sprite.id==sprite.id)])
+    UnityEngine.Object.Destroy(sgGo); UnityEngine.Object.Destroy(maskGo); UnityEngine.Object.Destroy(spGo); UnityEngine.Object.Destroy(tex)
+}

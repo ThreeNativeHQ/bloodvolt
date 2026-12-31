@@ -1,0 +1,8 @@
+// The native library exports of the trap test. A cdylib entry returns 0 on trap; blood_last_trap_code()
+// gives the trap code right after the call.
+namespace web
+@export("trap_dead") pub fn trap_dead() -> u64 { trap.trapDead() }
+@export("trap_zero") pub fn trap_zero() -> u64 { trap.trapZero() }
+@export("trap_made") pub fn trap_made() -> u64 { trap.trapMade() }
+@export("trap_made_max") pub fn trap_made_max() -> u64 { trap.trapMadeMax() }
+@export("trap_ten") pub fn trap_ten() -> u64 { trap.ten() }

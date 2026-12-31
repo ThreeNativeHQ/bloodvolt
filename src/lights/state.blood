@@ -5,6 +5,8 @@ struct LightState {
     settings:RenderSettingsRow=RenderSettingsRow {}
     dirty:bool=true
     rebuild:bool=true
+    // Bake the sky again: at the start and at DynamicGI.UpdateEnvironment().
+    environment:bool=true
     shadows:bool=false
     linear:bool=false
     temperature:bool=false
@@ -30,6 +32,7 @@ fn lightState() -> std.web.Ref<LightState> {
         setStateRoot(7,std.web.Ref.new(move state).id())
         let sky=Material.new(Shader.Find("Skybox/Procedural"))
         sky.setName("Default-Skybox")
+        sky.EnableKeyword("_SUNDISK_SIMPLE")
         RenderSettings.setSkybox(sky)
     }
     std.web.Ref.from_id<LightState>(stateRoot(7))

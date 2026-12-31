@@ -1,0 +1,755 @@
+// The drawing of canvas elements: CanvasRenderer meshes and TextMesh meshes become one mesh for each run of the
+// same texture and material, in draw order. A canvas that did not change builds nothing and uploads nothing.
+// Rect clipping is done on the triangles, in canvas space; softness fades the vertex alpha in the rect bands.
+namespace UnityEngine
+
+@derive(Copy) struct CanvasItem {
+    id:u64=0
+    text:bool=false
+    overlay:bool=false
+    gamma:bool=false
+    alpha:f32=1.0f32
+    color:Color=Color { r:1.0f32,g:1.0f32,b:1.0f32,a:1.0f32 }
+    texture:u64=0
+    material:u64=0
+    mode:i32=0
+    camera:u64=0
+    layer:i32=0
+    sorting:i32=0
+    queue:i32=3000
+    root:u64=0
+    clip:bool=false
+    clipX:f32=0.0f32
+    clipY:f32=0.0f32
+    clipW:f32=0.0f32
+    clipH:f32=0.0f32
+    softX:f32=0.0f32
+    softY:f32=0.0f32
+}
+
+struct CanvasPending {
+    texture:u64=0
+    material:u64=0
+    overlay:bool=false
+    mode:i32=0
+    camera:u64=0
+    layer:i32=0
+    sorting:i32=0
+    queue:i32=3000
+    root:u64=0
+    clip:bool=false
+    clipX:f32=0.0f32
+    clipY:f32=0.0f32
+    clipW:f32=0.0f32
+    clipH:f32=0.0f32
+    softX:f32=0.0f32
+    softY:f32=0.0f32
+    position:Vec<f32>=[]
+    uv:Vec<f32>=[]
+    color:Vec<f32>=[]
+    index:Vec<u32>=[]
+}
+
+fn canvasSame(a:CanvasPending,item:CanvasItem) -> bool {
+    if a.texture!=item.texture || a.material!=item.material || a.overlay!=item.overlay || a.mode!=item.mode { return false }
+    if a.camera!=item.camera || a.layer!=item.layer || a.sorting!=item.sorting || a.queue!=item.queue || a.root!=item.root { return false }
+    if a.clip!=item.clip { return false }
+    if !item.clip { return true }
+    a.clipX==item.clipX && a.clipY==item.clipY && a.clipW==item.clipW && a.clipH==item.clipH && a.softX==item.softX && a.softY==item.softY
+}
+
+// ---- the triangles of one element ----
+
+@derive(Copy) struct ClipVert {
+    x:f32=0.0f32
+    y:f32=0.0f32
+    px:f32=0.0f32
+    py:f32=0.0f32
+    pz:f32=0.0f32
+    u:f32=0.0f32
+    v:f32=0.0f32
+    r:f32=0.0f32
+    g:f32=0.0f32
+    b:f32=0.0f32
+    a:f32=1.0f32
+}
+
+// A piece of the clip rect where the softness fade is affine in the canvas coordinates.
+struct ClipCell {
+    xs:Vec<f32>=[]
+    ys:Vec<f32>=[]
+    ax:f32=0.0f32
+    ay:f32=0.0f32
+    c:f32=0.0f32
+}
+
+fn clipCell(count:u64,coords:[f32;8],ax:f32,ay:f32,c:f32) -> ClipCell {
+    let xs:Vec<f32> = []
+    let ys:Vec<f32> = []
+    for i:u64 in 0..count { xs.push(coords[i*2]); ys.push(coords[i*2+1]) }
+    ClipCell { xs, ys, ax, ay, c }
+}
+
+fn canvasClipCells(x0:f32,y0:f32,w:f32,h:f32,softX:f32,softY:f32) -> Vec<ClipCell> {
+    let out:Vec<ClipCell> = []
+    if w<=0.0f32 || h<=0.0f32 { return out }
+    let x1=x0+w
+    let y1=y0+h
+    // The fade of clippingSoftness is softness/2 wide inside the rect edge (measured with pictures).
+    let sx=std.num.min(std.num.max(softX*0.5f32,0.0f32),w*0.5f32)
+    let sy=std.num.min(std.num.max(softY*0.5f32,0.0f32),h*0.5f32)
+    let xb=x0+sx
+    let xc=x1-sx
+    let yb=y0+sy
+    let yc=y1-sy
+    if xc>xb && yc>yb { out.push(clipCell(4,[xb,yb, xc,yb, xc,yc, xb,yc],0.0f32,0.0f32,1.0f32)) }
+    if sx>0.0f32 {
+        if yc>yb {
+            out.push(clipCell(4,[x0,yb, xb,yb, xb,yc, x0,yc],1.0f32/sx,0.0f32,-x0/sx))
+            out.push(clipCell(4,[xc,yb, x1,yb, x1,yc, xc,yc],-1.0f32/sx,0.0f32,x1/sx))
+        }
+        if sy>0.0f32 {
+            out.push(clipCell(3,[x0,y0, xb,y0, xb,yb, 0.0f32,0.0f32],0.0f32,1.0f32/sy,-y0/sy))
+            out.push(clipCell(3,[x0,y0, xb,yb, x0,yb, 0.0f32,0.0f32],1.0f32/sx,0.0f32,-x0/sx))
+            out.push(clipCell(3,[xc,y0, x1,y0, xc,yb, 0.0f32,0.0f32],0.0f32,1.0f32/sy,-y0/sy))
+            out.push(clipCell(3,[x1,y0, x1,yb, xc,yb, 0.0f32,0.0f32],-1.0f32/sx,0.0f32,x1/sx))
+            out.push(clipCell(3,[x0,y1, xb,yc, xb,y1, 0.0f32,0.0f32],0.0f32,-1.0f32/sy,y1/sy))
+            out.push(clipCell(3,[x0,y1, x0,yc, xb,yc, 0.0f32,0.0f32],1.0f32/sx,0.0f32,-x0/sx))
+            out.push(clipCell(3,[xc,y1, xc,yc, x1,y1, 0.0f32,0.0f32],0.0f32,-1.0f32/sy,y1/sy))
+            out.push(clipCell(3,[xc,yc, x1,yc, x1,y1, 0.0f32,0.0f32],-1.0f32/sx,0.0f32,x1/sx))
+        }
+    }
+    if sy>0.0f32 && xc>xb {
+        out.push(clipCell(4,[xb,y0, xc,y0, xc,yb, xb,yb],0.0f32,1.0f32/sy,-y0/sy))
+        out.push(clipCell(4,[xb,yc, xc,yc, xc,y1, xb,y1],0.0f32,-1.0f32/sy,y1/sy))
+    }
+    out
+}
+
+fn clipMix(a:ClipVert,b:ClipVert,t:f32) -> ClipVert {
+    ClipVert {
+        x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t,
+        px:a.px+(b.px-a.px)*t, py:a.py+(b.py-a.py)*t, pz:a.pz+(b.pz-a.pz)*t,
+        u:a.u+(b.u-a.u)*t, v:a.v+(b.v-a.v)*t,
+        r:a.r+(b.r-a.r)*t, g:a.g+(b.g-a.g)*t, b:a.b+(b.b-a.b)*t, a:a.a+(b.a-a.a)*t
+    }
+}
+
+fn clipPoly(src:Vec<ClipVert>,ax:f32,ay:f32,bx:f32,by:f32) -> Vec<ClipVert> {
+    let out:Vec<ClipVert> = []
+    let n=src.len()
+    if n==0 { return out }
+    let ex=bx-ax
+    let ey=by-ay
+    for i:u64 in 0..n {
+        let cur=src[i]
+        let prev=src[(i+n-1)%n]
+        let dc=ex*(cur.y-ay)-ey*(cur.x-ax)
+        let dp=ex*(prev.y-ay)-ey*(prev.x-ax)
+        if dc>=0.0f32 {
+            if dp<0.0f32 { out.push(clipMix(prev,cur,dp/(dp-dc))) }
+            out.push(cur)
+        } else if dp>=0.0f32 {
+            out.push(clipMix(prev,cur,dp/(dp-dc)))
+        }
+    }
+    out
+}
+
+fn canvasEmit(mut out:CanvasPending,item:CanvasItem,v:ClipVert,f:f32) {
+    if item.overlay { out.position.push(v.px); out.position.push(v.py); out.position.push(0.0f32) }
+    else { out.position.push(v.px); out.position.push(v.py); out.position.push(-v.pz) }
+    out.uv.push(v.u); out.uv.push(v.v)
+    out.color.push(v.r); out.color.push(v.g); out.color.push(v.b); out.color.push(v.a*f)
+    out.index.push((out.position.len()/3-1).to_u32())
+}
+
+fn clipTriangle(mut out:CanvasPending,item:CanvasItem,a:ClipVert,b:ClipVert,c:ClipVert,cells:Vec<ClipCell>) {
+    for cell in cells {
+        let poly:Vec<ClipVert> = [a,b,c]
+        let n=cell.xs.len()
+        for e:u64 in 0..n {
+            if poly.len()<3 { break }
+            let next=(e+1)%n
+            poly=clipPoly(poly,cell.xs[e],cell.ys[e],cell.xs[next],cell.ys[next])
+        }
+        if poly.len()<3 { continue }
+        let factors:Vec<f32> = []
+        let kept=0u64
+        for v in poly {
+            let f=std.num.min(std.num.max(cell.ax*v.x+cell.ay*v.y+cell.c,0.0f32),1.0f32)
+            factors.push(f)
+            if f>0.0f32 { kept+=1 }
+        }
+        if kept==0 { continue }
+        for k:u64 in 1..poly.len()-1 {
+            if factors[0]<=0.0f32 && factors[k]<=0.0f32 && factors[k+1]<=0.0f32 { continue }
+            canvasEmit(mut out,item,poly[0],factors[0])
+            canvasEmit(mut out,item,poly[k],factors[k])
+            canvasEmit(mut out,item,poly[k+1],factors[k+1])
+        }
+    }
+}
+
+// Appends the triangles of a Unity mesh with the transform of its element.
+fn canvasAppendMesh(mut out:CanvasPending,r:Transform,mesh:Mesh,item:CanvasItem) {
+    let m=mesh
+    let verts=m.vertices()
+    let tri=m.triangles()
+    if verts.len()==0 || tri.len()==0 { return }
+    let uvs=m.uv()
+    let cols=m.colors32()
+    let matrix=r.localToWorldMatrix()
+    let base=(out.position.len()/3).to_u32()
+    let tint=item.color.linear()
+    // Straight alpha: the blend multiplies by alpha, the colour channels are not premultiplied.
+    let wr=tint.r
+    let wg=tint.g
+    let wb=tint.b
+    let wa=tint.a*item.alpha
+    if item.clip {
+        let inverse=Component { id:item.root }.transform().worldToLocalMatrix()
+        let cells=canvasClipCells(item.clipX,item.clipY,item.clipW,item.clipH,item.softX,item.softY)
+        if cells.len()==0 { return }
+        let vs:Vec<ClipVert> = []
+        for i:u64 in 0..verts.len() {
+            let p=matrix.MultiplyPoint3x4(verts[i])
+            let c=inverse.MultiplyPoint3x4(p)
+            let u=if i<uvs.len() { uvs[i].x } else { 0.0f32 }
+            let v=if i<uvs.len() { uvs[i].y } else { 0.0f32 }
+            let cr=1.0f32
+            let cg=1.0f32
+            let cb=1.0f32
+            let ca=1.0f32
+            if i<cols.len() {
+                let col=Color { r:cols[i].r.to_f32()/255.0f32,g:cols[i].g.to_f32()/255.0f32,b:cols[i].b.to_f32()/255.0f32,a:cols[i].a.to_f32()/255.0f32 }
+                let l=if item.gamma { col } else { col.linear() }
+                cr=l.r*wr
+                cg=l.g*wg
+                cb=l.b*wb
+                ca=l.a*wa
+            } else { cr=wr; cg=wg; cb=wb; ca=wa }
+            vs.push(ClipVert { x:c.x, y:c.y, px:p.x, py:p.y, pz:p.z, u, v, r:cr, g:cg, b:cb, a:ca })
+        }
+        let n=tri.len()/3
+        for k:u64 in 0..n {
+            let i0=tri[k*3].to_u64()
+            let i1=tri[k*3+1].to_u64()
+            let i2=tri[k*3+2].to_u64()
+            if i0>=vs.len() || i1>=vs.len() || i2>=vs.len() { continue }
+            clipTriangle(mut out,item,vs[i0],vs[i1],vs[i2],cells)
+        }
+        return
+    }
+    for i:u64 in 0..verts.len() {
+        let p=matrix.MultiplyPoint3x4(verts[i])
+        if item.overlay { out.position.push(p.x); out.position.push(p.y); out.position.push(0.0f32) }
+        else { out.position.push(p.x); out.position.push(p.y); out.position.push(-p.z) }
+        if i<uvs.len() { out.uv.push(uvs[i].x); out.uv.push(uvs[i].y) } else { out.uv.push(0.0f32); out.uv.push(0.0f32) }
+        let cr=1.0f32
+        let cg=1.0f32
+        let cb=1.0f32
+        let ca=1.0f32
+        if i<cols.len() {
+            let c=Color { r:cols[i].r.to_f32()/255.0f32,g:cols[i].g.to_f32()/255.0f32,b:cols[i].b.to_f32()/255.0f32,a:cols[i].a.to_f32()/255.0f32 }
+            let v=if item.gamma { c } else { c.linear() }
+            cr=v.r
+            cg=v.g
+            cb=v.b
+            ca=v.a
+        }
+        out.color.push(cr*wr)
+        out.color.push(cg*wg)
+        out.color.push(cb*wb)
+        out.color.push(ca*wa)
+    }
+    for i:u64 in 0..tri.len() { out.index.push(base+tri[i].to_u32()) }
+}
+
+fn canvasAppend(mut batches:Vec<CanvasPending>,index:u64,item:CanvasItem) {
+    if item.text {
+        let m=textMeshMesh(TextMesh { id:item.id })
+        let r=Component { id:item.id }.transform()
+        canvasAppendMesh(mut batches[index],r,m,item)
+        return
+    }
+    let r=CanvasRenderer { id:item.id }
+    let d=drawData(r)
+    if d.mesh==0 { return }
+    let e=item
+    e.alpha=item.alpha*d.alpha
+    canvasAppendMesh(mut batches[index],Component { id:r.id }.transform(),Mesh { id:d.mesh },e)
+}
+
+// ---- order of the elements ----
+
+fn canvasInsideCanvas(g:GameObject) -> bool {
+    let t=g.transform().parent()
+    while t.id!=0 {
+        if t.gameObject().GetComponent(37).id!=0 { return true }
+        t=t.parent()
+    }
+    false
+}
+
+fn canvasIsGroup(g:GameObject) -> bool {
+    let c=g.GetComponent(37)
+    if c.id==0 { return false }
+    let cv=Canvas { id:c.id }
+    cv.isRootCanvas() || canvasData(cv).overrideSorting
+}
+
+// The CanvasGroup alpha of the ancestors of a nested canvas group, outer to inner.
+fn canvasParentAlpha(g:GameObject) -> f32 {
+    let chain:Vec<GameObject> = []
+    let t=g.transform().parent()
+    while t.id!=0 {
+        chain.push(t.gameObject())
+        t=t.parent()
+    }
+    let alpha=1.0f32
+    let i=chain.len()
+    while i>0 {
+        i-=1
+        let grp=chain[i].GetComponent(38)
+        if grp.id!=0 {
+            let gd=groupData(CanvasGroup { id:grp.id })
+            if gd.ignoreParentGroups { alpha=gd.alpha } else { alpha*=gd.alpha }
+        }
+    }
+    alpha
+}
+fn canvasWalk(g:GameObject,group:Canvas,mut list:Vec<CanvasItem>,overlay:bool,gamma:bool,alpha:f32) {
+    if !g.activeInHierarchy() { return }
+    let a=alpha
+    let grp=g.GetComponent(38)
+    if grp.id!=0 {
+        let gd=groupData(CanvasGroup { id:grp.id })
+        if gd.ignoreParentGroups { a=gd.alpha } else { a*=gd.alpha }
+    }
+    let cr=g.GetComponent(39)
+    if cr.id!=0 {
+        let r=CanvasRenderer { id:cr.id }
+        let d=drawData(r)
+        if !d.cull && d.mesh!=0 && (!d.cullTransparentMesh || a*d.alpha>0.0f32) {
+            let queue=if d.material!=0 { Material { id:d.material }.renderQueue() } else { 3000 }
+            let gd=canvasData(canvasRootOf(group))
+            list.push(CanvasItem { id:r.id,overlay,gamma,alpha:a,color:Color { r:d.color.r,g:d.color.g,b:d.color.b,a:1.0f32 },
+                texture:d.texture,material:d.material,mode:gd.renderMode,camera:gd.worldCamera,
+                layer:Component { id:group.id }.gameObject().layer(),sorting:canvasData(group).sortingOrder,queue,root:group.id,
+                clip:d.hasClip,clipX:d.clipX,clipY:d.clipY,clipW:d.clipW,clipH:d.clipH,softX:d.softnessX,softY:d.softnessY })
+        }
+    }
+    let tm=g.GetComponent(100)
+    if tm.id!=0 {
+        let t=TextMesh { id:tm.id }
+        // The mesh of the text carries its colour; the canvas item only adds the group alpha.
+        list.push(CanvasItem { id:tm.id,text:true,overlay:false,gamma:false,alpha:a,color:Color { r:1.0f32,g:1.0f32,b:1.0f32,a:1.0f32 },
+            texture:fontAtlas(t.font()),material:0,mode:RenderMode.WorldSpace,camera:0,layer:g.layer(),sorting:0,queue:3000,root:0 })
+    }
+    let t=g.transform()
+    let n=t.childCount()
+    for i:i32 in 0..n {
+        let child=t.GetChild(i).gameObject()
+        if canvasIsGroup(child) { continue }
+        canvasWalk(child,group,mut list,overlay,gamma,a)
+    }
+}
+
+fn canvasRoots() -> Vec<Canvas> {
+    let out:Vec<Canvas> = []
+    for i:u64 in 0..componentCount(37) {
+        let c=Canvas { id:componentAt(37,i).id }
+        if c.isRootCanvas() { out.push(c) }
+    }
+    out
+}
+
+// The root canvases and the nested canvases that override sorting: each draws its own batches.
+fn canvasGroups() -> Vec<Canvas> {
+    let out:Vec<Canvas> = []
+    for i:u64 in 0..componentCount(37) {
+        let c=Canvas { id:componentAt(37,i).id }
+        if c.isRootCanvas() || canvasData(c).overrideSorting { out.push(c) }
+    }
+    out
+}
+
+// A stable sort by the two keys: overlay first, then sorting order (lowest first, as Unity draws them).
+fn canvasSortGroups(mut list:Vec<Canvas>) {
+    let n=list.len()
+    let from=list.clone()
+    let width:u64=1
+    while width<n {
+        let at:u64=0
+        while at<n {
+            let mid=std.num.min(at+width,n)
+            let end=std.num.min(at+width*2,n)
+            let a=at
+            let b=mid
+            for k:u64 in at..end {
+                let second=b<end && (a>=mid || canvasGroupBefore(list[b],list[a]))
+                if second { from[k]=list[b]; b+=1 } else { from[k]=list[a]; a+=1 }
+            }
+            at=end
+        }
+        for k:u64 in 0..n { list[k]=from[k] }
+        width*=2
+    }
+}
+
+fn canvasGroupRank(c:Canvas) -> i32 {
+    if Canvas.renderMode(c)==RenderMode.ScreenSpaceOverlay { 0 } else { 1 }
+}
+
+fn canvasGroupBefore(a:Canvas,b:Canvas) -> bool {
+    let ra=canvasGroupRank(a)
+    let rb=canvasGroupRank(b)
+    if ra!=rb { return ra<rb }
+    canvasData(a).sortingOrder<canvasData(b).sortingOrder
+}
+
+fn canvasCollect() -> Vec<CanvasItem> {
+    let list:Vec<CanvasItem> = []
+    let groups=canvasGroups()
+    canvasSortGroups(mut groups)
+    for c in groups {
+        let g=Component { id:c.id }.gameObject()
+        let root=canvasRootOf(c)
+        let d=canvasData(root)
+        let overlay=Canvas.renderMode(c)==RenderMode.ScreenSpaceOverlay
+        canvasWalk(g,c,mut list,overlay,d.vertexColorAlwaysGammaSpace,canvasParentAlpha(g))
+    }
+    // TextMesh objects that are not inside a canvas.
+    for i:u64 in 0..componentCount(100) {
+        let part=componentAt(100,i)
+        let g=part.gameObject()
+        if !g.activeInHierarchy() || canvasInsideCanvas(g) { continue }
+        canvasWalk(g,Canvas {},mut list,false,false,1.0f32)
+    }
+    list
+}
+
+// ---- the meshes in ThreeBlood ----
+
+fn canvasEffectiveTexture(texture:u64,material:u64) -> u64 {
+    if texture!=0 { return texture }
+    if material!=0 {
+        let mt=Material { id:material }.mainTexture()
+        if mt.id!=0 { return mt.id }
+    }
+    0
+}
+
+fn canvasMaterialFor(texture:u64,material:u64,overlay:bool) -> three.Material {
+    let node=three.MeshBasicMaterial.new()
+    let map=canvasEffectiveTexture(texture,material)
+    if map!=0 { node.setMap(textureNode(map)) }
+    node.setTransparent(true)
+    node.setDepthWrite(false)
+    node.setSide(three.DoubleSide)
+    node.setVertexColors(true)
+    if overlay { node.setDepthTest(false) }
+    if material!=0 {
+        let c=Material { id:material }.color().linear()
+        node.color().setRGB(c.r.to_f64(),c.g.to_f64(),c.b.to_f64())
+        node.setOpacity(c.a.to_f64())
+    }
+    node
+}
+
+fn canvasSnapOf(material:u64) -> CanvasSnap {
+    if material==0 { return CanvasSnap {} }
+    let m=Material { id:material }
+    CanvasSnap { color:m.color(), texture:m.mainTexture().id, shader:m.shader().id.to_i32() }
+}
+
+fn canvasSnapSame(a:CanvasSnap,b:CanvasSnap) -> bool {
+    a.texture==b.texture && a.shader==b.shader && a.color.r==b.color.r && a.color.g==b.color.g && a.color.b==b.color.b && a.color.a==b.color.a
+}
+
+fn canvasOverlayScene(mut s:CanvasState) -> three.Object3D {
+    if s.scene is .Some(scene) { return scene }
+    let scene=three.Scene.new()
+    let camera=three.OrthographicCamera.new(0.0,1.0,1.0,0.0,0.1,10.0)
+    camera.setMatrixAutoUpdate(false)
+    let m=three.Matrix4.new()
+    m.elements[14]=1.0
+    camera.setMatrix(m)
+    camera.setMatrixWorld(m)
+    s.scene=.Some(scene)
+    s.camera=.Some(camera)
+    scene
+}
+
+fn canvasSyncBatches(batches:Vec<CanvasPending>) {
+    let state=canvasState()
+    let scene=ThreeBlood.scene()
+    let n=batches.len()
+    let have=state.edit { s => s.batches.len() }
+    let overlayScene=state.edit { s => canvasOverlayScene(mut s) }
+    for i:u64 in 0..n {
+        let b=batches[i]
+        let geometry=three.BufferGeometry.new()
+        geometry.setAttribute("position",three.Float32BufferAttribute.new(b.position.clone(),3.0))
+        geometry.setAttribute("uv",three.Float32BufferAttribute.new(b.uv.clone(),2.0))
+        geometry.setAttribute("color",three.Float32BufferAttribute.new(b.color.clone(),4.0))
+        geometry.setIndex(b.index.clone())
+        let snap=canvasSnapOf(b.material)
+        let order=b.sorting.to_f64()*65536.0+b.queue.to_f64()+i.to_f64()*0.00001
+        if i<have {
+            let kept=state.edit { s => s.batches[i] }
+            kept.mesh.geometry().dispose()
+            kept.mesh.setGeometry(geometry)
+            let remake=kept.texture!=b.texture || kept.materialId!=b.material || kept.overlay!=b.overlay || !canvasSnapSame(kept.snap,snap)
+            if remake {
+                let node=canvasMaterialFor(b.texture,b.material,b.overlay)
+                kept.mesh.setMaterial(node)
+                kept.material.dispose()
+                kept.material=node
+                state.edit { s => s.liveMaterials-=1 }
+                state.edit { s => s.liveMaterials+=1; s.materialsMade+=1 }
+            }
+            if kept.overlay!=b.overlay {
+                if b.overlay { let _=overlayScene.add(kept.mesh) }
+                else { let _=scene.add(kept.mesh) }
+            }
+            kept.texture=b.texture
+            kept.materialId=b.material
+            kept.overlay=b.overlay
+            kept.mode=b.mode
+            kept.camera=b.camera
+            kept.layer=b.layer
+            kept.snap=snap
+            kept.mesh.setRenderOrder(order)
+            kept.mesh.setVisible(true)
+            kept.mesh.layers().setMask(0xffffffffu32)
+            state.edit { s => s.batches[i]=kept }
+        } else {
+            let node=canvasMaterialFor(b.texture,b.material,b.overlay)
+            let part=three.Mesh.new(geometry,.Some(node))
+            part.setFrustumCulled(false)
+            part.setRenderOrder(order)
+            part.layers().setMask(0xffffffffu32)
+            if b.overlay { let _=overlayScene.add(part) } else { let _=scene.add(part) }
+            state.edit { s => s.liveMaterials+=1; s.materialsMade+=1 }
+            state.edit { s => s.batches.push(CanvasBatch { mesh:part,geometry,material:node,texture:b.texture,materialId:b.material,overlay:b.overlay,
+                mode:b.mode,camera:b.camera,layer:b.layer,snap }) }
+        }
+    }
+    if have>n {
+        for i:u64 in n..have {
+            let old=state.edit { s => s.batches[i] }
+            let _=old.mesh.removeFromParent()
+            old.mesh.geometry().dispose()
+            old.material.dispose()
+        }
+        state.edit { s => s.liveMaterials-=have-n; s.batches.truncate(n) }
+    }
+    state.edit { s => s.builds+=1 }
+}
+
+// ---- following the window, the camera and the materials ----
+
+fn canvasFollowOf(c:Canvas) -> CanvasFollow {
+    let d=canvasData(c)
+    let cam=Camera { id:d.worldCamera }
+    let f=CanvasFollow { id:c.id, valid:true, mode:d.renderMode, camera:d.worldCamera, plane:d.planeDistance, scale:d.scaleFactor }
+    if cam.id!=0 {
+        let ct=cam.transform()
+        let p=ct.position()
+        let q=ct.rotation()
+        let r=cam.pixelRect()
+        let target=cam.targetTexture()
+        f.ortho=cam.orthographic()
+        f.orthoSize=cam.orthographicSize()
+        f.fov=cam.fieldOfView()
+        f.px=r.x
+        f.py=r.y
+        f.pw=r.width
+        f.ph=r.height
+        f.target=target.id
+        if target.id!=0 { f.targetW=target.width() } else { f.targetW=Screen.width() }
+        if target.id!=0 { f.targetH=target.height() } else { f.targetH=Screen.height() }
+        f.tx=p.x
+        f.ty=p.y
+        f.tz=p.z
+        f.rx=q.x
+        f.ry=q.y
+        f.rz=q.z
+        f.rw=q.w
+    }
+    f
+}
+
+fn canvasFollowSame(a:CanvasFollow,b:CanvasFollow) -> bool {
+    a.valid==b.valid && a.mode==b.mode && a.camera==b.camera && a.plane==b.plane && a.scale==b.scale && a.ortho==b.ortho &&
+    a.orthoSize==b.orthoSize && a.fov==b.fov && a.px==b.px && a.py==b.py && a.pw==b.pw && a.ph==b.ph && a.target==b.target &&
+    a.targetW==b.targetW && a.targetH==b.targetH && a.tx==b.tx && a.ty==b.ty && a.tz==b.tz &&
+    a.rx==b.rx && a.ry==b.ry && a.rz==b.rz && a.rw==b.rw
+}
+
+fn canvasFollowGet(list:Vec<CanvasFollow>,id:u64) -> Option<CanvasFollow> {
+    for i:u64 in 0..list.len() { if list[i].id==id { return .Some(list[i]) } }
+    .None
+}
+
+fn canvasFollowSet(mut list:Vec<CanvasFollow>,f:CanvasFollow) {
+    for i:u64 in 0..list.len() { if list[i].id==f.id { list[i]=f; return } }
+    list.push(f)
+}
+
+// A window size change, a moved or zoomed screen space camera, or a changed material of a canvas batch:
+// each sets the canvas dirty so that the next build sees it.
+fn canvasRefresh() {
+    let w=renderState().edit { s => s.width }
+    let h=renderState().edit { s => s.height }
+    let state=canvasState()
+    if (state.edit { s => s.screenW!=w || s.screenH!=h }) {
+        state.edit { s => s.screenW=w; s.screenH=h; s.dirty=true }
+    }
+    let roots=canvasRoots()
+    for c in roots {
+        let d=canvasData(c)
+        if d.renderMode!=RenderMode.ScreenSpaceCamera { continue }
+        let f=canvasFollowOf(c)
+        let old=state.edit { s => canvasFollowGet(s.follow,c.id) }
+        let same=if old is .Some(prev) { canvasFollowSame(prev,f) } else { false }
+        if !same {
+            state.edit { s => canvasFollowSet(mut s.follow,f); s.dirty=true }
+        }
+    }
+    let changed=state.edit { s =>
+        let found=false
+        for i:u64 in 0..s.batches.len() {
+            let b=s.batches[i]
+            if b.materialId!=0 && !canvasSnapSame(b.snap,canvasSnapOf(b.materialId)) { found=true; break }
+        }
+        found
+    }
+    if changed { state.edit { s => s.dirty=true } }
+}
+
+fn canvasFireEvents() {
+    let pre=canvasEvents().edit { e => e.preWillRender }
+    if pre is .Some(f) { f() }
+    let will=canvasEvents().edit { e => e.willRender }
+    if will is .Some(f) { f() }
+}
+
+// Called once a frame after the transforms: builds the meshes when a canvas element changed.
+// The canvas events run every frame while a canvas exists, as Unity's do.
+pub fn canvasFrame() {
+    if stateRoot(16)==0 { return }
+    if componentCount(37)>0 { canvasFireEvents() }
+    canvasRefresh()
+    let dirty=canvasState().edit { s => s.dirty }
+    if !dirty { return }
+    canvasState().edit { s => s.dirty=false }
+    // Layout first: the places of the pivots follow the anchors before anything is drawn.
+    let roots=canvasRoots()
+    for c in roots {
+        let r=canvasRect(c)
+        if r.id!=0 { rectPropagate(r) }
+    }
+    let items=canvasCollect()
+    let batches:Vec<CanvasPending> = []
+    for item in items {
+        let key=CanvasPending { texture:item.texture,material:item.material,overlay:item.overlay,mode:item.mode,camera:item.camera,
+            layer:item.layer,sorting:item.sorting,queue:item.queue,root:item.root,clip:item.clip,
+            clipX:item.clipX,clipY:item.clipY,clipW:item.clipW,clipH:item.clipH,softX:item.softX,softY:item.softY }
+        let n=batches.len()
+        if n==0 || !canvasSame(batches[n-1],item) { batches.push(key) }
+        canvasAppend(mut batches,batches.len()-1,item)
+    }
+    canvasSyncBatches(batches)
+}
+
+// Before a camera draws the scene: a screen space camera canvas shows only in its own camera, and a world
+// space canvas only in cameras whose culling mask has its layer.
+pub fn canvasBeforeCamera(c:Camera) {
+    if stateRoot(16)==0 { return }
+    let camId=c.id
+    let mask=c.cullingMask()
+    canvasState().edit { s =>
+        for i:u64 in 0..s.batches.len() {
+            let b=s.batches[i]
+            if b.overlay { continue }
+            let visible=if b.mode==RenderMode.ScreenSpaceCamera { b.camera==camId && camId!=0 }
+                else if b.mode==RenderMode.WorldSpace { (mask & (1<<b.layer))!=0 }
+                else { false }
+            b.mesh.setVisible(visible)
+            s.batches[i]=b
+        }
+    }
+}
+
+pub fn canvasBuildCount() -> u64 { if stateRoot(16)==0 { 0 } else { canvasState().edit { s => s.builds } } }
+pub fn canvasLiveMaterials() -> u64 { if stateRoot(16)==0 { 0 } else { canvasState().edit { s => s.liveMaterials } } }
+pub fn canvasMaterialsMade() -> u64 { if stateRoot(16)==0 { 0 } else { canvasState().edit { s => s.materialsMade } } }
+// The render order of every camera canvas batch, for sprites that sort against other parts of the scene.
+pub fn canvasRenderOrders() -> Vec<f64> {
+    let out:Vec<f64> = []
+    if stateRoot(16)==0 { return out }
+    let state=canvasState()
+    let count=state.edit { s => s.batches.len() }
+    for i:u64 in 0..count {
+        let overlay=state.edit { s => s.batches[i].overlay }
+        if !overlay { out.push(state.edit { s => s.batches[i].mesh.renderOrder() }) }
+    }
+    // The batches of a canvas that changed this frame are built after the sprites: its canvas order comes first.
+    for i:u64 in 0..componentCount(37) {
+        let c=Canvas { id:componentAt(37,i).id }
+        if !c.isRootCanvas() && !canvasData(c).overrideSorting { continue }
+        if Canvas.renderMode(c)==RenderMode.ScreenSpaceOverlay { continue }
+        out.push(canvasData(c).sortingOrder.to_f64()*65536.0+3000.0)
+    }
+    out
+}
+
+// Called after every camera of the frame: the overlay canvases draw over the scene, in screen pixels.
+pub fn canvasOverlay() {
+    if stateRoot(16)==0 { return }
+    let state=canvasState()
+    let count=state.edit { s => s.batches.len() }
+    let overlay=0u64
+    for i:u64 in 0..count {
+        let isOverlay=state.edit { s => s.batches[i].overlay }
+        if isOverlay { overlay+=1 }
+    }
+    if overlay==0 { return }
+    canvasOverlayCamera()
+    let scene=state.edit { s => s.scene } ?? return
+    let camera=state.edit { s => s.camera } ?? return
+    let w=renderState().edit { s => s.width.to_f64() }
+    let h=renderState().edit { s => s.height.to_f64() }
+    ThreeBlood.renderer().edit { r =>
+        let previous=r.getRenderTarget()
+        let before=three.Vector4.new(0.0,0.0,0.0,0.0)
+        let _=r.getViewport(mut before)
+        r.setRenderTarget(.None)
+        r.setViewport(0.0,0.0,w,h)
+        let clear=r.autoClear
+        r.autoClear=false
+        r.render(scene,camera)
+        r.autoClear=clear
+        r.setViewport(before.x,before.y,before.z,before.w)
+        r.setRenderTarget(previous)
+    }
+}
+fn canvasOverlayCamera() {
+    let state=canvasState()
+    let w=renderState().edit { s => s.width.to_f64() }
+    let h=renderState().edit { s => s.height.to_f64() }
+    let same=state.edit { s => s.overlayW.to_f64()==w && s.overlayH.to_f64()==h && s.camera is .Some(_) }
+    if same { return }
+    let scene=state.edit { s => canvasOverlayScene(mut s) }
+    let camera=state.edit { s => s.camera } ?? return
+    camera.setLeft(0.0)
+    camera.setRight(w)
+    camera.setTop(h)
+    camera.setBottom(0.0)
+    camera.updateProjectionMatrix()
+    state.edit { s => s.overlayW=w.to_f32(); s.overlayH=h.to_f32() }
+    let _=scene
+}

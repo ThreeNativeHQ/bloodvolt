@@ -73,4 +73,6 @@ if(import.meta.url===new URL(process.argv[1],'file:').href){
   console.log('Unity matched 200 edits × 50 objects')
   if(process.env.DISPLAY)await import("./objects/picture.mjs")
   else execFileSync("xvfb-run",["-a",process.execPath,"test/objects/picture.mjs"],{stdio:"inherit"})
+  if(process.platform==='linux')await import('./objects/trap.mjs')
+  else console.log('objects/trap: Linux only, skipped')
 }

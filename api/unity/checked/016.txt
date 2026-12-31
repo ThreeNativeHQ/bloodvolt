@@ -1,0 +1,79 @@
+# PRD-016. Values: test/canvas/app against test/golden/canvas/values.json. Pictures and the still canvas: test/canvas/picture.mjs.
+test/canvas.mjs: RectTransform.Contains RectTransform.FitInsideCoplanarRectTransform RectTransform.ForceUpdateRectTransforms RectTransform.GetLocalBottom RectTransform.GetLocalCorners RectTransform.GetLocalLeft RectTransform.GetLocalRight RectTransform.GetLocalTop RectTransform.GetWorldCorners RectTransform.GetWorldRect RectTransform.IsCoplanarWith RectTransform.SetAnchors RectTransform.SetInsetAndSizeFromParentEdge RectTransform.SetLocalBottom RectTransform.SetLocalLeft RectTransform.SetLocalRight RectTransform.SetLocalTop RectTransform.SetPivotAndAnchors RectTransform.SetPivotWithCounterAdjust RectTransform.SetSizeWithCurrentAnchors RectTransform.TryFitInsideCoplanarRectTransform RectTransform.anchorMax RectTransform.anchorMin RectTransform.anchoredPosition RectTransform.anchoredPosition3D RectTransform.drivenByObject RectTransform.new RectTransform.offsetMax RectTransform.offsetMin RectTransform.pivot RectTransform.reapplyDrivenProperties RectTransform.rect RectTransform.sendChildDimensionsChange RectTransform.sizeDelta RectTransform.Axis.values RectTransform.Edge.values RectTransform.FitResult.values Rendering.SortingGroup.UpdateAllSortingGroups Rendering.SortingGroup.new Rendering.SortingGroup.sortAtRoot Rendering.SortingGroup.sortingLayerID Rendering.SortingGroup.sortingLayerName Rendering.SortingGroup.sortingOrder SpriteMask.alphaCutoff SpriteMask.backSortingLayerID SpriteMask.backSortingOrder SpriteMask.frontSortingLayerID SpriteMask.frontSortingOrder SpriteMask.isCustomRangeActive SpriteMask.maskSource SpriteMask.new SpriteMask.sprite SpriteMask.spriteSortPoint SpriteMask.MaskSource.values CharacterInfo.advance CharacterInfo.bearing CharacterInfo.glyphHeight CharacterInfo.glyphWidth CharacterInfo.index CharacterInfo.maxX CharacterInfo.maxY CharacterInfo.minX CharacterInfo.minY CharacterInfo.size CharacterInfo.style CharacterInfo.uvBottomLeft CharacterInfo.uvBottomRight CharacterInfo.uvTopLeft CharacterInfo.uvTopRight Font.GetCharacterInfo Font.GetMaxVertsForString Font.HasCharacter Font.RequestCharactersInTexture Font.ascent Font.characterInfo Font.dynamic Font.fontNames Font.fontSize Font.lineHeight Font.material Font.new Font.textureRebuilt FontStyle.values HorizontalWrapMode.values TextAlignment.values TextAnchor.values TextGenerationSettings.Equals TextGenerationSettings.alignByGeometry TextGenerationSettings.color TextGenerationSettings.font TextGenerationSettings.fontSize TextGenerationSettings.fontStyle TextGenerationSettings.generateOutOfBounds TextGenerationSettings.generationExtents TextGenerationSettings.horizontalOverflow TextGenerationSettings.lineSpacing TextGenerationSettings.pivot TextGenerationSettings.resizeTextForBestFit TextGenerationSettings.resizeTextMaxSize TextGenerationSettings.resizeTextMinSize TextGenerationSettings.richText TextGenerationSettings.scaleFactor TextGenerationSettings.textAnchor TextGenerationSettings.updateBounds TextGenerationSettings.verticalOverflow TextGenerator.GetCharacters TextGenerator.GetCharactersArray TextGenerator.GetLines TextGenerator.GetLinesArray TextGenerator.GetPreferredHeight TextGenerator.GetPreferredWidth TextGenerator.GetVertices TextGenerator.GetVerticesArray TextGenerator.Invalidate TextGenerator.Populate TextGenerator.PopulateWithErrors TextGenerator.characterCount TextGenerator.characterCountVisible TextGenerator.characters TextGenerator.fontSizeUsedForBestFit TextGenerator.lineCount TextGenerator.lines TextGenerator.new TextGenerator.rectExtents TextGenerator.vertexCount TextGenerator.verts TextGeneratorType.values TextMesh.alignment TextMesh.anchor TextMesh.characterSize TextMesh.color TextMesh.font TextMesh.fontSize TextMesh.fontStyle TextMesh.lineSpacing TextMesh.new TextMesh.offsetZ TextMesh.richText TextMesh.tabSize TextMesh.text UICharInfo.charWidth UICharInfo.cursorPos UILineInfo.height UILineInfo.leading UILineInfo.startCharIdx UILineInfo.topY UIVertex.color UIVertex.normal UIVertex.position UIVertex.prevPosition UIVertex.simpleVert UIVertex.tangent UIVertex.uv0 UIVertex.uv1 UIVertex.uv2 UIVertex.uv3 VerticalWrapMode.values AdditionalCanvasShaderChannels.values Canvas.ForceUpdateCanvases Canvas.GetDefaultCanvasMaterial Canvas.GetETC1SupportedCanvasMaterial Canvas.additionalShaderChannels Canvas.batchingInterval Canvas.cachedSortingLayerValue Canvas.isRootCanvas Canvas.new Canvas.normalizedSortingGridSize Canvas.overridePixelPerfect Canvas.overrideSorting Canvas.pixelPerfect Canvas.pixelRect Canvas.planeDistance Canvas.preWillRenderCanvases Canvas.referencePixelsPerUnit Canvas.renderMode Canvas.renderOrder Canvas.renderingDisplaySize Canvas.rootCanvas Canvas.scaleFactor Canvas.sortingLayerID Canvas.sortingLayerName Canvas.sortingOrder Canvas.targetDisplay Canvas.updateRectTransformForStandalone Canvas.useReflectionProbes Canvas.vertexColorAlwaysGammaSpace Canvas.willRenderCanvases Canvas.worldCamera Canvas.BatchingInterval.values CanvasGroup.IsRaycastLocationValid CanvasGroup.alpha CanvasGroup.blocksRaycasts CanvasGroup.ignoreParentGroups CanvasGroup.interactable CanvasGroup.new CanvasRenderer.AddUIVertexStream CanvasRenderer.Clear CanvasRenderer.CreateUIVertexStream CanvasRenderer.DisableRectClipping CanvasRenderer.EnableRectClipping CanvasRenderer.GetAlpha CanvasRenderer.GetColor CanvasRenderer.GetInheritedAlpha CanvasRenderer.GetMaterial CanvasRenderer.GetMesh CanvasRenderer.GetPopMaterial CanvasRenderer.GetSecondaryTexture CanvasRenderer.GetSecondaryTextureCount CanvasRenderer.GetSecondaryTextureName CanvasRenderer.SetAlpha CanvasRenderer.SetAlphaTexture CanvasRenderer.SetColor CanvasRenderer.SetMaterial CanvasRenderer.SetMesh CanvasRenderer.SetPopMaterial CanvasRenderer.SetSecondaryTexture CanvasRenderer.SetSecondaryTextureCount CanvasRenderer.SetTexture CanvasRenderer.SplitUIVertexStreams CanvasRenderer.absoluteDepth CanvasRenderer.clippingSoftness CanvasRenderer.cull CanvasRenderer.cullTransparentMesh CanvasRenderer.hasMoved CanvasRenderer.hasPopInstruction CanvasRenderer.hasRectClipping CanvasRenderer.materialCount CanvasRenderer.new CanvasRenderer.onRequestRebuild CanvasRenderer.popMaterialCount CanvasRenderer.relativeDepth ICanvasRaycastFilter.IsRaycastLocationValid RectTransformUtility.CalculateRelativeRectTransformBounds RectTransformUtility.FlipLayoutAxes RectTransformUtility.FlipLayoutOnAxis RectTransformUtility.GetScreenRect RectTransformUtility.PixelAdjustPoint RectTransformUtility.PixelAdjustRect RectTransformUtility.RectangleContainsScreenPoint RectTransformUtility.ScreenPointToLocalPointInRectangle RectTransformUtility.ScreenPointToRay RectTransformUtility.ScreenPointToWorldPointInRectangle RectTransformUtility.WorldToScreenPoint RenderMode.values StandaloneRenderResize.values UISystemProfilerApi.AddMarker UISystemProfilerApi.BeginSample UISystemProfilerApi.EndSample UISystemProfilerApi.SampleType.values Font.CreateDynamicFontFromOSFont Font.GetOSInstalledFontNames Font.GetPathsToOSFonts
+differs Font.CreateDynamicFontFromOSFont: No operating system fonts in the browser or the Linux player: it returns an empty font.
+differs Font.GetOSInstalledFontNames: No operating system fonts in the browser or the Linux player: it returns an empty list.
+differs Font.GetPathsToOSFonts: No operating system fonts in the browser or the Linux player: it returns an empty list.
+differs TextMesh.font: A new TextMesh has a font whose name is LegacyRuntime.ttf, as Unity's built-in font; the engine ships no built-in font data, so a text on the default font draws no glyphs until a Font from the app resources is set.
+differs RectTransform.GetLocalCorners(fourCorners:Span<Vector3>): Span is a .NET type; Blood takes an array, as the array overload does.
+differs RectTransform.GetWorldCorners(fourCorners:Span<Vector3>): Span is a .NET type; Blood takes an array, as the array overload does.
+differs CharacterInfo.uvBottomLeft: The atlas packs glyphs in the order stb_truetype draws them; Unity's dynamic font packs and rotates its own way. The UV size and range match.
+differs CharacterInfo.uvBottomRight: The atlas packs glyphs in the order stb_truetype draws them; Unity's dynamic font packs and rotates its own way. The UV size and range match.
+differs CharacterInfo.uvTopLeft: The atlas packs glyphs in the order stb_truetype draws them; Unity's dynamic font packs and rotates its own way. The UV size and range match.
+differs CharacterInfo.uvTopRight: The atlas packs glyphs in the order stb_truetype draws them; Unity's dynamic font packs and rotates its own way. The UV size and range match.
+differs TextGenerator.verts: The glyph quads follow the stb_truetype atlas; the UVs are packed differently. Positions, counts and line metrics match Unity.
+differs TextGenerator.GetVertices: The glyph quads follow the stb_truetype atlas; the UVs are packed differently. Positions, counts and line metrics match Unity.
+differs TextGenerator.GetVerticesArray: The glyph quads follow the stb_truetype atlas; the UVs are packed differently. Positions, counts and line metrics match Unity.
+differs RectTransform.SetInsetAndSizeFromParentEdge(edge:Edge, inset:Single, size:Single): The enum is an i32 constant in Blood; the call takes the i32 value of RectTransform.Edge.
+differs RectTransform.SetSizeWithCurrentAnchors(axis:Axis, size:Single): The enum is an i32 constant in Blood; the call takes the i32 value of RectTransform.Axis.
+differs Font.GetCharacterInfo(ch:Char, out info:CharacterInfo, size:Int32, style:FontStyle): Blood has no char type; the code point is an i32, as in RequestCharactersInTexture and the string functions.
+differs Font.GetCharacterInfo(ch:Char, out info:CharacterInfo, size:Int32): Blood has no char type; the code point is an i32.
+differs Font.GetCharacterInfo(ch:Char, out info:CharacterInfo): Blood has no char type; the code point is an i32.
+differs Font.HasCharacter(c:Char): Blood has no char type; the code point is an i32.
+differs UISystemProfilerApi.BeginSample(type:SampleType): The enum is an i32 constant in Blood; the call takes the i32 value of UISystemProfilerApi.SampleType.
+differs UISystemProfilerApi.EndSample(type:SampleType): The enum is an i32 constant in Blood; the call takes the i32 value of UISystemProfilerApi.SampleType.
+differs Canvas.additionalShaderChannels: Stored, no effect: canvas meshes carry position, uv0 and color only.
+differs Canvas.batchingInterval: Stored, no effect on drawing: a changed canvas rebuilds in the frame of the change.
+differs Canvas.cachedSortingLayerValue: Returns 0, the id of the only sorting layer, Default.
+differs Canvas.normalizedSortingGridSize: Stored, no effect on drawing.
+differs Canvas.overridePixelPerfect: Stored, no effect on drawing.
+differs Canvas.pixelPerfect: Stored, no effect on drawing; PixelAdjustPoint and PixelAdjustRect use it.
+differs Canvas.referencePixelsPerUnit: Stored, no effect on drawing (uGUI is not in the engine).
+differs Canvas.sortingLayerID: Stored, no effect: only the Default sorting layer exists (engine-wide, PRD-006).
+differs Canvas.sortingLayerName: Stored, no effect: only the Default sorting layer exists.
+differs Canvas.targetDisplay: Stored, no effect: one display.
+differs Canvas.updateRectTransformForStandalone: Stored, no effect.
+differs Canvas.useReflectionProbes: Stored, no effect: the canvas shader does not sample reflection probes.
+differs CanvasGroup.interactable: Stored, no effect on drawing (uGUI and its selectables are not in the engine).
+differs CanvasGroup.blocksRaycasts: Stored, no effect on drawing; IsRaycastLocationValid reads it (no uGUI raycast system).
+differs CanvasRenderer.absoluteDepth: Returns -1; the stacking depth of the canvas is not tracked.
+differs CanvasRenderer.relativeDepth: Returns -1; the stacking depth of the canvas is not tracked.
+differs CanvasRenderer.hasMoved: Returns true; movement since the last canvas update is not tracked.
+differs CanvasRenderer.SetAlphaTexture: Stored, no effect: the canvas material samples one texture.
+differs CanvasRenderer.SetSecondaryTexture: Stored on one shared list, no effect on drawing: the canvas shader has no secondary textures.
+differs CanvasRenderer.GetSecondaryTexture: Returns the shared list entry, no effect on drawing.
+differs CanvasRenderer.SetSecondaryTextureCount: Stored on one shared list, no effect on drawing.
+differs CanvasRenderer.GetSecondaryTextureCount: Returns the shared list count, no effect on drawing.
+differs CanvasRenderer.GetSecondaryTextureName: Returns the shared list entry, no effect on drawing.
+differs CanvasRenderer.SetPopMaterial: Stored, no effect on drawing (no pop material pass).
+differs CanvasRenderer.GetPopMaterial: Stored, no effect on drawing (no pop material pass).
+differs CanvasRenderer.hasPopInstruction: Stored, no effect on drawing (no pop material pass).
+differs CanvasRenderer.popMaterialCount: Stored, no effect on drawing (no pop material pass).
+differs CanvasRenderer.onRequestRebuild: Stored; the engine sends no rebuild requests (Unity sends them in the Editor only).
+differs CanvasRenderer.SetMaterial: The canvas draws a material as the unlit canvas shader with its colour and main texture; the material's shader itself is not run.
+differs RectTransform.drivenByObject: Returns null; driven RectTransforms are not supported.
+differs RectTransform.reapplyDrivenProperties: Stored event; the engine fires no driven property events.
+differs RectTransform.sendChildDimensionsChange: Stored; no child dimension events are sent.
+differs Rendering.SortingGroup.sortingLayerID: Stored, no effect: only the Default sorting layer exists.
+differs Rendering.SortingGroup.sortingLayerName: Stored, no effect: only the Default sorting layer exists.
+differs SpriteMask.frontSortingLayerID: Stored, no effect: only the Default sorting layer exists.
+differs SpriteMask.backSortingLayerID: Stored, no effect: only the Default sorting layer exists.
+differs SpriteMask.maskSource: SupportedRenderers is stored; the mask always uses its sprite shape.
+differs SpriteMask.spriteSortPoint: Stored, no effect on drawing.
+differs TextGenerationSettings.alignByGeometry: Stored, no effect: alignment uses the line metrics.
+differs TextGenerationSettings.generateOutOfBounds: Stored, no effect: every character is generated.
+differs TextGenerationSettings.richText: Stored, no effect: rich text tags are not parsed.
+differs TextGenerationSettings.updateBounds: Stored, no effect.
+differs TextGenerationSettings.fontStyle: Stored in the glyph cache; bold and italic are not synthesized, the face is drawn as it is.
+differs TextMesh.alignment: Stored, no effect on drawing; anchor sets both directions.
+differs TextMesh.richText: Stored, no effect: rich text tags are not parsed.
+differs TextMesh.tabSize: Stored, no effect: tabs are laid out as a missing glyph.
+differs TextMesh.fontStyle: Stored; bold and italic are not synthesized, the face is drawn as it is.
+differs UISystemProfilerApi.AddMarker: No profiler markers are written.
+differs UISystemProfilerApi.BeginSample: No profiler markers are written.
+differs UISystemProfilerApi.EndSample: No profiler markers are written.
+differs ICanvasRaycastFilter.IsRaycastLocationValid: Returns true; there is no uGUI raycast system.
+differs Font.material: The text mesh samples the glyph atlas directly; a custom material on the font is not used for drawing.
+differs Font.fontNames: Stored; no operating system fonts are looked up.
+differs Font.characterInfo: Filled from the drawn glyphs; a replaced list does not change the layout.
+differs Canvas.vertexColorAlwaysGammaSpace: Stored, no effect; canvas colours are always converted from sRGB to linear.
+differs Font.dynamic: Stored; HasCharacter reads it, drawing always adds glyphs as they are needed.

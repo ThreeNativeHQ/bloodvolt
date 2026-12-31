@@ -1,0 +1,904 @@
+// Font, TextGenerator, TextMesh and CharacterInfo (PRD-016). Glyph metrics and bitmaps come from stb_truetype,
+// linked as C code in tools/codecs (std.codecs.font*), so the browser and Linux players need no host calls.
+namespace UnityEngine
+
+@derive(Copy) pub struct Font { id:u64=0 }
+@derive(Copy) pub struct TextMesh { id:u64=0 }
+@derive(Copy) pub struct TextGenerator { id:u64=0 }
+
+@derive(Copy) pub struct CharacterInfo {
+    pub index:i32=0
+    pub advance:i32=0
+    pub bearing:i32=0
+    pub glyphWidth:i32=0
+    pub glyphHeight:i32=0
+    pub minX:i32=0
+    pub maxX:i32=0
+    pub minY:i32=0
+    pub maxY:i32=0
+    pub size:i32=0
+    pub style:i32=0
+    pub uvBottomLeft:Vector2=Vector2 {}
+    pub uvBottomRight:Vector2=Vector2 {}
+    pub uvTopLeft:Vector2=Vector2 {}
+    pub uvTopRight:Vector2=Vector2 {}
+}
+
+@derive(Copy) pub struct UIVertex {
+    pub position:Vector3=Vector3 {}
+    pub normal:Vector3=Vector3 {}
+    pub tangent:Vector4=Vector4 {}
+    pub color:Color32=Color32 {}
+    pub uv0:Vector4=Vector4 {}
+    pub uv1:Vector4=Vector4 {}
+    pub uv2:Vector4=Vector4 {}
+    pub uv3:Vector4=Vector4 {}
+    pub prevPosition:Vector4=Vector4 {}
+}
+pub fn UIVertex.setSimpleVert(value:UIVertex) { let _=value }
+pub fn UIVertex.simpleVert() -> UIVertex {
+    UIVertex { normal:Vector3 { x:0.0f32,y:0.0f32,z:1.0f32 },tangent:Vector4 { x:1.0f32,y:0.0f32,z:0.0f32,w:-1.0f32 },color:Color32 { r:255u8,g:255u8,b:255u8,a:255u8 } }
+}
+
+@derive(Copy) pub struct UICharInfo { pub cursorPos:Vector2=Vector2 {}, pub charWidth:f32=0.0f32 }
+@derive(Copy) pub struct UILineInfo { pub startCharIdx:i32=0, pub height:i32=0, pub topY:f32=0.0f32, pub leading:f32=0.0f32 }
+
+@derive(Copy) pub struct TextGenerationSettings {
+    pub font:Font=Font {}
+    pub color:Color=Color { r:0.0f32,g:0.0f32,b:0.0f32,a:1.0f32 }
+    pub fontSize:i32=0
+    pub lineSpacing:f32=1.0f32
+    pub richText:bool=true
+    pub scaleFactor:f32=1.0f32
+    pub fontStyle:i32=FontStyle.Normal
+    pub textAnchor:i32=TextAnchor.UpperLeft
+    pub alignByGeometry:bool=false
+    pub resizeTextForBestFit:bool=false
+    pub resizeTextMinSize:i32=1
+    pub resizeTextMaxSize:i32=40
+    pub updateBounds:bool=true
+    pub verticalOverflow:i32=VerticalWrapMode.Truncate
+    pub horizontalOverflow:i32=HorizontalWrapMode.Wrap
+    pub generationExtents:Vector2=Vector2 {}
+    pub pivot:Vector2=Vector2 {}
+    pub generateOutOfBounds:bool=false
+}
+pub fn TextGenerationSettings.Equals(s:TextGenerationSettings,other:TextGenerationSettings) -> bool {
+    s.font.id==other.font.id && s.color.r==other.color.r && s.color.g==other.color.g && s.color.b==other.color.b && s.color.a==other.color.a &&
+    s.fontSize==other.fontSize && s.lineSpacing==other.lineSpacing && s.richText==other.richText && s.scaleFactor==other.scaleFactor &&
+    s.fontStyle==other.fontStyle && s.textAnchor==other.textAnchor && s.alignByGeometry==other.alignByGeometry &&
+    s.resizeTextForBestFit==other.resizeTextForBestFit && s.resizeTextMinSize==other.resizeTextMinSize && s.resizeTextMaxSize==other.resizeTextMaxSize &&
+    s.updateBounds==other.updateBounds && s.verticalOverflow==other.verticalOverflow && s.horizontalOverflow==other.horizontalOverflow &&
+    s.generationExtents.x==other.generationExtents.x && s.generationExtents.y==other.generationExtents.y && s.pivot.x==other.pivot.x && s.pivot.y==other.pivot.y &&
+    s.generateOutOfBounds==other.generateOutOfBounds
+}
+
+// ---- the font table ----
+
+@derive(Copy) struct GlyphInfo {
+    code:i32=0
+    size:i32=0
+    style:i32=0
+    index:i32=0
+    advance:i32=0
+    bearing:i32=0
+    width:i32=0
+    height:i32=0
+    minX:i32=0
+    maxX:i32=0
+    minY:i32=0
+    maxY:i32=0
+    u0:f32=0.0f32
+    v0:f32=0.0f32
+    u1:f32=0.0f32
+    v1:f32=0.0f32
+    rawW:i32=0
+    rawH:i32=0
+}
+
+struct FontRow {
+    name:str=""
+    data:Vec<u8>=[]
+    fontSize:i32=0
+    ascent:i32=0
+    lineHeight:i32=0
+    dynamic:bool=true
+    fontNames:Vec<str>=[]
+    material:u64=0
+    texture:u64=0
+    atlasW:i32=0
+    atlasH:i32=0
+    shelfX:i32=0
+    shelfY:i32=0
+    shelfH:i32=0
+    pixels:Vec<Color32>=[]
+    glyphs:Vec<GlyphInfo>=[]
+    codes:Vec<i32>=[]
+    info:Vec<CharacterInfo>=[]
+    charactersRequested:Vec<i32>=[]
+    style:i32=0
+}
+
+struct GeneratorRow {
+    verts:Vec<UIVertex>=[]
+    characters:Vec<UICharInfo>=[]
+    lines:Vec<UILineInfo>=[]
+    rect:Rect=Rect {}
+    characterCount:i32=0
+    characterCountVisible:i32=0
+    lineCount:i32=0
+    fontSizeUsed:i32=0
+    valid:bool=false
+}
+
+struct TextData {
+    font:u64=0
+    color:Color32=Color32 { r:255u8,g:255u8,b:255u8,a:255u8 }
+    fontSize:i32=0
+    fontStyle:i32=FontStyle.Normal
+    characterSize:f32=1.0f32
+    offsetZ:f32=0.0f32
+    lineSpacing:f32=1.0f32
+    tabSize:f32=4.0f32
+    anchor:i32=TextAnchor.UpperLeft
+    alignment:i32=TextAlignment.Left
+    richText:bool=true
+    mesh:u64=0
+    dirty:bool=true
+}
+
+// ---- the font table ----
+
+const canvasGlyphBytes: u64 = 128 * 128
+
+fn fontBytes(data:[u8]) -> Vec<u8> {
+    let out:Vec<u8> = Vec.with_capacity<u8>(data.len)
+    for i:u64 in 0..data.len { out.push(data[i]) }
+    out
+}
+
+// A font from the bytes of a TrueType file. 0 when the bytes are not a font.
+pub fn assetsFont(data:[u8],name:str) -> u64 {
+    if std.codecs.fontOpen(data)==0 { return 0 }
+    let row=FontRow { name:name.clone(), data:fontBytes(data), dynamic:true, fontSize:16 }
+    row.fontNames.push(name.clone())
+    let out=canvasState().edit { s =>
+        s.fonts.push(row.clone())
+        let fi=s.fonts.len()-1
+        s.fonts[fi].ascent=fontAscent(mut s,fi,16)
+        s.fonts[fi].lineHeight=fontLineHeight(mut s,fi,16)
+        s.fonts.len()
+    }
+    out
+}
+
+fn fontValid(f:Font) -> bool { f.id!=0 && f.id<=canvasState().edit { s => s.fonts.len() } }
+
+fn fontAtlasOf(mut s:CanvasState,fi:u64,size:i32) -> u64 {
+    if s.fonts[fi].texture!=0 { return s.fonts[fi].texture }
+    let w=if size<=16 { 256 } else { 512 }
+    let h=w
+    let texture=Texture2D.new(w,h,TextureFormat.RGBA32,false)
+    s.fonts[fi].texture=texture.id
+    s.fonts[fi].atlasW=w
+    s.fonts[fi].atlasH=h
+    s.fonts[fi].shelfX=0
+    s.fonts[fi].shelfY=0
+    s.fonts[fi].shelfH=0
+    s.fonts[fi].pixels=Vec.filled((w*h).to_u64(),Color32 {})
+    texture.id
+}
+
+// Finds the glyph of a code point at a size, or draws it into the atlas.
+fn fontGlyphAt(mut s:CanvasState,fi:u64,code:i32,size:i32,style:i32) -> GlyphInfo {
+    for i:u64 in 0..s.fonts[fi].glyphs.len() {
+        let g=s.fonts[fi].glyphs[i]
+        if g.code==code && g.size==size && g.style==style { return g }
+    }
+    let none=GlyphInfo { code,size,style }
+    let index=std.codecs.fontGlyph(s.fonts[fi].data.view_of(),code)
+    if index==0 { return none }
+    let metrics:Vec<i32> = [0,0,0]
+    std.codecs.fontMetrics(s.fonts[fi].data.view_of(),index,-1,size.to_f32(),mut metrics.slice_mut(0,3))
+    let advance=(metrics[0]+32)>>6
+    let bearing=(metrics[1]+32)>>6
+    let pixels:Vec<u8> = Vec.filled(canvasGlyphBytes,0u8)
+    let out:Vec<i32> = [0,0,0,0,0,0]
+    let atlas=fontAtlasOf(mut s,fi,size)
+    std.codecs.fontRender(s.fonts[fi].data.view_of(),index,size.to_f32(),mut pixels.slice_mut(0,canvasGlyphBytes),mut out.slice_mut(0,6))
+    let width=out[0]
+    let height=out[1]
+    let x0=out[2]
+    let minY=out[3]
+    let w=if width<0 { 0 } else { width }
+    let h=if height<0 { 0 } else { height }
+    // The box of a glyph has one pixel of room on every side.
+    let cw=w+2
+    let ch=h+2
+    let u0=0.0f32
+    let v0=0.0f32
+    let u1=0.0f32
+    let v1=0.0f32
+    let aw=s.fonts[fi].atlasW
+    let ah=s.fonts[fi].atlasH
+    if s.fonts[fi].shelfX+cw>aw {
+        s.fonts[fi].shelfX=0
+        s.fonts[fi].shelfY+=s.fonts[fi].shelfH+1
+        s.fonts[fi].shelfH=0
+    }
+    let px=s.fonts[fi].shelfX
+    let py=s.fonts[fi].shelfY
+    if py+ch>ah {
+        // The atlas is full: the glyphs are drawn again from the start.
+        s.fonts[fi].glyphs.clear()
+        s.fonts[fi].shelfX=0
+        s.fonts[fi].shelfY=0
+        s.fonts[fi].shelfH=0
+        s.fonts[fi].pixels=Vec.filled((aw*ah).to_u64(),Color32 {})
+        px=0
+        py=0
+    }
+    if w>0 && h>0 {
+        for row:i32 in 0..h {
+            for col:i32 in 0..w {
+                let a=pixels[(row*w+col).to_u64()]
+                if a!=0u8 {
+                    let at=((py+ch-2-row)*aw+px+1+col).to_u64()
+                    s.fonts[fi].pixels[at]=Color32 { r:255u8,g:255u8,b:255u8,a }
+                }
+            }
+        }
+    }
+    s.fonts[fi].shelfX=px+cw+1
+    if ch>s.fonts[fi].shelfH { s.fonts[fi].shelfH=ch }
+    u0=px.to_f32()/aw.to_f32()
+    u1=(px+cw).to_f32()/aw.to_f32()
+    v0=py.to_f32()/ah.to_f32()
+    v1=(py+ch).to_f32()/ah.to_f32()
+    let minX=x0-1
+    let minYp=minY-1
+    let g=GlyphInfo { code,size,style,index,advance,bearing:minX,width:cw,height:ch,minX,maxX:x0+w+1,minY:minYp,maxY:minYp+ch,u0,v0,u1,v1,rawW:w,rawH:h }
+    s.fonts[fi].glyphs.push(g)
+    // The atlas goes to the graphics card again.
+    let texture=Texture2D { id:atlas }
+    texture.SetPixels32__Color32Array(s.fonts[fi].pixels.view_of())
+    texture.Apply()
+    g
+}
+
+fn fontLineHeight(mut s:CanvasState,fi:u64,size:i32) -> i32 {
+    let shape:Vec<i32> = [0,0,0,0,0]
+    std.codecs.fontShape(s.fonts[fi].data.view_of(),mut shape.slice_mut(0,5))
+    let upm=if shape[1]>0 { shape[1] } else { 1000 }
+    let ascent=shape[2]
+    let descent=shape[3]
+    let gap=shape[4]
+    let line=((ascent-descent+gap).to_f32()*size.to_f32()/upm.to_f32()).to_i32()
+    line
+}
+// Unity's line box at a pixel size: the line height (UILineInfo.height), the height of a block of one line, and the
+// distance from one line top to the next. The numbers are the ones Unity wrote for NotoSans at 16, 21 and 32 pixels.
+fn fontLineBox(mut s:CanvasState,fi:u64,px:i32) -> (i32,i32,i32) {
+    let height=fontLineHeight(mut s,fi,px)
+    let base=if s.fonts[fi].fontSize>0 { s.fonts[fi].fontSize } else { 16 }
+    let line=if s.fonts[fi].lineHeight>0 { s.fonts[fi].lineHeight } else { 21 }
+    let first=(line.to_f32()*px.to_f32()/base.to_f32()).to_i32()+1
+    (height,first,height+1)
+}
+fn fontAscent(mut s:CanvasState,fi:u64,size:i32) -> i32 {
+    let shape:Vec<i32> = [0,0,0,0,0]
+    std.codecs.fontShape(s.fonts[fi].data.view_of(),mut shape.slice_mut(0,5))
+    let upm=if shape[1]>0 { shape[1] } else { 1000 }
+    (shape[2].to_f32()*size.to_f32()/upm.to_f32()).to_i32()
+}
+
+// ---- Font ----
+
+pub fn Font.new(name:str="") -> Font {
+    let row=FontRow { name:name.clone(), dynamic:true }
+    if name.len>0 { row.fontNames.push(name.clone()) }
+    canvasState().edit { s =>
+        s.fonts.push(row.clone())
+        Font { id:s.fonts.len() }
+    }
+}
+// A new TextMesh has Unity's built-in font. The engine has no built-in font data: this one has its name and nothing else.
+fn defaultFont() -> Font {
+    canvasState().edit { s =>
+        if s.defaultFont==0 {
+            let row=FontRow { name:"LegacyRuntime.ttf", dynamic:true }
+            row.fontNames.push("LegacyRuntime.ttf")
+            s.fonts.push(row.clone())
+            s.defaultFont=s.fonts.len()
+        }
+        Font { id:s.defaultFont }
+    }
+}
+pub fn textMeshDefaults() -> TextData { TextData { font:defaultFont().id } }
+fn fontFields(f:Font,change:fn(mut FontRow) -> ()) {
+    if !fontValid(f) { return }
+    canvasState().edit { s => change(mut s.fonts[f.id-1]) }
+}
+pub fn Font.fontNames(f:Font) -> Vec<str> {
+    if !fontValid(f) { return [] }
+    canvasState().edit { s => s.fonts[f.id-1].fontNames.clone() }
+}
+pub fn Font.setFontNames(f:Font,value:[str]) {
+    if !fontValid(f) { return }
+    canvasState().edit { s =>
+        s.fonts[f.id-1].fontNames.clear()
+        for i:u64 in 0..value.len { s.fonts[f.id-1].fontNames.push(value[i].clone()) }
+    }
+}
+pub fn Font.dynamic(f:Font) -> bool { if !fontValid(f) { false } else { canvasState().edit { s => s.fonts[f.id-1].dynamic } } }
+pub fn Font.fontSize(f:Font) -> i32 { if !fontValid(f) { 0 } else { canvasState().edit { s => s.fonts[f.id-1].fontSize } } }
+pub fn Font.ascent(f:Font) -> i32 { if !fontValid(f) { 0 } else { canvasState().edit { s => s.fonts[f.id-1].ascent } } }
+pub fn Font.lineHeight(f:Font) -> i32 { if !fontValid(f) { 0 } else { canvasState().edit { s => s.fonts[f.id-1].lineHeight } } }
+pub fn Font.material(f:Font) -> Material {
+    if !fontValid(f) { return Material {} }
+    canvasState().edit { s =>
+        if s.fonts[f.id-1].material==0 {
+            let use=if s.fonts[f.id-1].fontSize>0 { s.fonts[f.id-1].fontSize } else { 16 }
+            let texture=fontAtlasOf(mut s,f.id-1,use)
+            let m=Material.new(Shader.Find("Sprites/Default"))
+            m.setMainTexture(Texture { id:texture })
+            s.fonts[f.id-1].material=m.id
+        }
+        Material { id:s.fonts[f.id-1].material }
+    }
+}
+pub fn Font.setMaterial(f:Font,value:Material) {
+    if !fontValid(f) { return }
+    canvasState().edit { s => s.fonts[f.id-1].material=value.id }
+}
+// The characters that the font has drawn, with their place in its atlas.
+pub fn Font.characterInfo(f:Font) -> Vec<CharacterInfo> {
+    if !fontValid(f) { return [] }
+    canvasState().edit { s => s.fonts[f.id-1].info.clone() }
+}
+pub fn Font.setCharacterInfo(f:Font,value:[CharacterInfo]) {
+    if !fontValid(f) { return }
+    canvasState().edit { s =>
+        s.fonts[f.id-1].info.clear()
+        for i:u64 in 0..value.len { s.fonts[f.id-1].info.push(value[i]) }
+    }
+}
+fn fontInfoOf(g:GlyphInfo,size:i32,style:i32) -> CharacterInfo {
+    CharacterInfo {
+        index:g.code, advance:g.advance, bearing:g.bearing, glyphWidth:g.width, glyphHeight:g.height,
+        minX:g.minX, maxX:g.maxX, minY:g.minY, maxY:g.maxY, size, style,
+        uvBottomLeft:Vector2 { x:g.u0,y:g.v0 }, uvBottomRight:Vector2 { x:g.u1,y:g.v0 },
+        uvTopLeft:Vector2 { x:g.u0,y:g.v1 }, uvTopRight:Vector2 { x:g.u1,y:g.v1 }
+    }
+}
+// Draws the characters of a string at a size and a style into the atlas.
+pub fn Font.RequestCharactersInTexture(f:Font,characters:str,size:i32=0,style:i32=FontStyle.Normal) {
+    if !fontValid(f) { return }
+    canvasState().edit { s =>
+        let fi=f.id-1
+        let use=if size>0 { size } else if s.fonts[fi].fontSize>0 { s.fonts[fi].fontSize } else { 16 }
+        s.fonts[fi].fontSize=use
+        s.fonts[fi].style=style
+        s.fonts[fi].ascent=fontAscent(mut s,fi,use)
+        s.fonts[fi].lineHeight=fontLineHeight(mut s,fi,use)
+        let at=0u64
+        while at<characters.len {
+            let (code,step)=textCode(characters,at)
+            at+=step
+            if code==10 { continue }
+            let g=fontGlyphAt(mut s,fi,code,use,style)
+            if g.index==0 { continue }
+            let info=fontInfoOf(g,use,style)
+            let known=false
+            for i:u64 in 0..s.fonts[fi].info.len() {
+                let old=s.fonts[fi].info[i]
+                if old.index==info.index && old.size==info.size && old.style==info.style { known=true }
+            }
+            if !known { s.fonts[fi].info.push(info) }
+        }
+        let callback=canvasEvents().edit { e => e.fontRebuilt }
+        if callback is .Some(call) { call(f) }
+    }
+}
+pub fn Font.HasCharacter(f:Font,c:i32) -> bool {
+    if !fontValid(f) { return false }
+    canvasState().edit { s =>
+        if s.fonts[f.id-1].dynamic { return true }
+        std.codecs.fontGlyph(s.fonts[f.id-1].data.view_of(),c)!=0
+    }
+}
+pub fn Font.GetCharacterInfo(f:Font,ch:i32,mut info:CharacterInfo,size:i32=0,style:i32=FontStyle.Normal) -> bool {
+    if !fontValid(f) { return false }
+    canvasState().edit { s =>
+        let fi=f.id-1
+        let use=if size>0 { size } else if s.fonts[fi].fontSize>0 { s.fonts[fi].fontSize } else { 16 }
+        for i:u64 in 0..s.fonts[fi].glyphs.len() {
+            let g=s.fonts[fi].glyphs[i]
+            if g.code==ch && g.size==use && g.style==style && g.index!=0 {
+                info=fontInfoOf(g,use,style)
+                return true
+            }
+        }
+        false
+    }
+}
+pub fn Font.GetMaxVertsForString(str:str) -> i32 {
+    (str.len.to_i32()+1)*4
+}
+pub fn Font.textureRebuilt() -> Option<fn(Font) -> ()> { canvasEvents().edit { e => e.fontRebuilt } }
+pub fn Font.setTextureRebuilt(value:Option<fn(Font) -> ()>) { canvasEvents().edit { e => e.fontRebuilt=value } }
+// The engine has no operating system fonts: a font comes from a file of the app.
+pub fn Font.CreateDynamicFontFromOSFont__String_Int32(fontname:str,size:i32) -> Font { let _=fontname; let _=size; Font {} }
+pub fn Font.CreateDynamicFontFromOSFont__StringArray_Int32(fontnames:[str],size:i32) -> Font { let _=fontnames; let _=size; Font {} }
+pub fn Font.GetOSInstalledFontNames() -> Vec<str> { [] }
+pub fn Font.GetPathsToOSFonts() -> Vec<str> { [] }
+
+// The code point at a byte of a UTF-8 string, and how many bytes it takes.
+fn textCode(text:str,at:u64) -> (i32,u64) {
+    let b=text.byte(at).to_u32()
+    if b<128u32 { return (b.to_i32(),1) }
+    if b<224u32 && at+1<text.len { return ((((b&31u32)<<6)|(text.byte(at+1).to_u32()&63u32)).to_i32(),2) }
+    if b<240u32 && at+2<text.len { return ((((b&15u32)<<12)|((text.byte(at+1).to_u32()&63u32)<<6)|(text.byte(at+2).to_u32()&63u32)).to_i32(),3) }
+    if at+3<text.len { return ((((b&7u32)<<18)|((text.byte(at+1).to_u32()&63u32)<<12)|((text.byte(at+2).to_u32()&63u32)<<6)|(text.byte(at+3).to_u32()&63u32)).to_i32(),4) }
+    (63,1)
+}
+
+// ---- TextGenerator ----
+
+pub fn TextGenerator.new(initialCapacity:i32=50) -> TextGenerator {
+    let _=initialCapacity
+    canvasState().edit { s =>
+        s.generators.push(GeneratorRow {})
+        TextGenerator { id:s.generators.len() }
+    }
+}
+fn generatorRow(g:TextGenerator) -> GeneratorRow {
+    if g.id==0 { return GeneratorRow {} }
+    canvasState().edit { s => if g.id<=s.generators.len() { s.generators[g.id-1].clone() } else { GeneratorRow {} } }
+}
+pub fn TextGenerator.vertexCount(g:TextGenerator) -> i32 { generatorRow(g).verts.len().to_i32() }
+pub fn TextGenerator.characterCount(g:TextGenerator) -> i32 { generatorRow(g).characterCount }
+pub fn TextGenerator.characterCountVisible(g:TextGenerator) -> i32 { generatorRow(g).characterCountVisible }
+pub fn TextGenerator.lineCount(g:TextGenerator) -> i32 { generatorRow(g).lineCount }
+pub fn TextGenerator.fontSizeUsedForBestFit(g:TextGenerator) -> i32 { generatorRow(g).fontSizeUsed }
+pub fn TextGenerator.rectExtents(g:TextGenerator) -> Rect { generatorRow(g).rect }
+pub fn TextGenerator.verts(g:TextGenerator) -> Vec<UIVertex> { generatorRow(g).verts }
+pub fn TextGenerator.characters(g:TextGenerator) -> Vec<UICharInfo> { generatorRow(g).characters }
+pub fn TextGenerator.lines(g:TextGenerator) -> Vec<UILineInfo> { generatorRow(g).lines }
+pub fn TextGenerator.GetVertices(g:TextGenerator,mut vertices:Vec<UIVertex>) {
+    let row=generatorRow(g)
+    vertices.clear()
+    for i:u64 in 0..row.verts.len() { vertices.push(row.verts[i]) }
+}
+pub fn TextGenerator.GetVerticesArray(g:TextGenerator) -> Vec<UIVertex> { generatorRow(g).verts }
+pub fn TextGenerator.GetCharacters(g:TextGenerator,mut characters:Vec<UICharInfo>) {
+    let row=generatorRow(g)
+    characters.clear()
+    for i:u64 in 0..row.characters.len() { characters.push(row.characters[i]) }
+}
+pub fn TextGenerator.GetCharactersArray(g:TextGenerator) -> Vec<UICharInfo> { generatorRow(g).characters }
+pub fn TextGenerator.GetLines(g:TextGenerator,mut lines:Vec<UILineInfo>) {
+    let row=generatorRow(g)
+    lines.clear()
+    for i:u64 in 0..row.lines.len() { lines.push(row.lines[i]) }
+}
+pub fn TextGenerator.GetLinesArray(g:TextGenerator) -> Vec<UILineInfo> { generatorRow(g).lines }
+pub fn TextGenerator.Invalidate(g:TextGenerator) {
+    if g.id==0 { return }
+    canvasState().edit { s => if g.id<=s.generators.len() { s.generators[g.id-1].valid=false } }
+}
+
+// One glyph of a laid out line.
+@derive(Copy) struct TextGlyph { code:i32=0, x:f32=0.0f32, line:i32=0 }
+
+// Lays the text out in lines: returns the glyphs, the line starts and the width of each line, in raster pixels.
+struct TextLayout {
+    glyphs:Vec<TextGlyph> = []
+    lineStart:Vec<i32> = []
+    lineChar:Vec<i32> = []
+    lineWidth:Vec<f32> = []
+}
+
+fn textBreak(mut layout:TextLayout,at:i32,charAt:i32) {
+    layout.lineStart.push(at)
+    layout.lineChar.push(charAt)
+    layout.lineWidth.push(0.0f32)
+}
+
+// The layout of a string at a pixel size. Kerning and word wrap come from the metrics of the font.
+fn textLayout(mut s:CanvasState,fi:u64,text:str,px:i32,style:i32,wrap:f32,spaceWidth:f32) -> TextLayout {
+    let layout=TextLayout {}
+    textBreak(mut layout,0,0)
+    let x=0.0f32
+    let at=0u64
+    let count=0i32
+    let chars=0i32
+    let lastSpace= -1i32
+    while at<text.len {
+        let (code,step)=textCode(text,at)
+        at+=step
+        chars+=1
+        if code==10 {
+            textBreak(mut layout,count,chars)
+            x=0.0f32
+            continue
+        }
+        if code==32 && wrap>0.0f32 { lastSpace=count }
+        let g=fontGlyphAt(mut s,fi,code,px,style)
+        let advance=g.advance.to_f32()
+        // Word wrap: a line that passes the width goes back to the space before the word.
+        if wrap>0.0f32 && x+advance>wrap && count>layout.lineStart[layout.lineStart.len()-1] {
+            if lastSpace>=0 && lastSpace>layout.lineStart[layout.lineStart.len()-1] {
+                // Move the glyphs after the space to the next line.
+                let start=layout.lineStart[layout.lineStart.len()-1]
+                let cut=lastSpace+1
+                let moved:Vec<TextGlyph> = []
+                let ls=if lastSpace>=0 && lastSpace.to_u64()<layout.glyphs.len() { lastSpace.to_u64() } else { 0u64 }
+                let width=layout.glyphs[ls].x
+                let mvAt=cut.to_u64()
+                while mvAt<layout.glyphs.len() {
+                    moved.push(layout.glyphs[mvAt])
+                    mvAt+=1
+                }
+                if cut.to_u64()<=layout.glyphs.len() { layout.glyphs.truncate(cut.to_u64()) }
+                layout.lineWidth[layout.lineWidth.len()-1]=width
+                textBreak(mut layout,cut,chars-1i32-(count-cut))
+                x=0.0f32
+                for m in moved {
+                    let mg=fontGlyphAt(mut s,fi,m.code,px,style)
+                    layout.glyphs.push(TextGlyph { code:m.code,x,line:layout.lineStart.len().to_i32()-1 })
+                    x+=mg.advance.to_f32()
+                }
+                let _=start
+            }
+            // A word with no space before it stays on its line and passes the width (Unity wraps at spaces only).
+            lastSpace= -1i32
+        }
+        layout.glyphs.push(TextGlyph { code,x,line:layout.lineStart.len().to_i32()-1 })
+        x+=advance
+        if x>layout.lineWidth[layout.lineWidth.len()-1] { layout.lineWidth[layout.lineWidth.len()-1]=x }
+        count+=1
+        if spaceWidth<0.0f32 { let _=spaceWidth }
+    }
+    layout
+}
+
+// The bounds of the text in the generation rect. Every position is in raster pixels; the generator divides by the
+// scale factor at the end.
+fn textGenerate(mut s:CanvasState,g:TextGenerator,str:str,settings:TextGenerationSettings) -> bool {
+    let fi=settings.font.id-1
+    let scale=settings.scaleFactor
+    if scale<=0.0f32 { scale=1.0f32 }
+    let size=settings.fontSize
+    if size<=0 { size=if s.fonts[fi].fontSize>0 { s.fonts[fi].fontSize } else { 16 } }
+    let wrap=if settings.horizontalOverflow==HorizontalWrapMode.Wrap { settings.generationExtents.x*scale } else { 0.0f32 }
+    // Best fit: the largest size whose wrapped lines fit the width and whose line box fits the height.
+    if settings.resizeTextForBestFit {
+        size=textBestSize(mut s,fi,str,settings,wrap)
+    }
+    let px=(size.to_f32()*scale+0.5f32).to_i32()
+    if px<=0 { return false }
+    let ascent=fontAscent(mut s,fi,px)
+    let (lineHeight,firstLine,lineStepRaw)=fontLineBox(mut s,fi,px)
+    let layout=textLayout(mut s,fi,str,px,settings.fontStyle,wrap,-1.0f32)
+    let lines=layout.lineStart.len()
+    let lineStep=lineStepRaw.to_f32()*settings.lineSpacing
+    let codepoints=0i32
+    {
+        let at=0u64
+        while at<str.len { let (c,step)=textCode(str,at); at+=step; let _=c; codepoints+=1 }
+    }
+    let blockWidth=0.0f32
+    for i:u64 in 0..layout.lineWidth.len() { if layout.lineWidth[i]>blockWidth { blockWidth=layout.lineWidth[i] } }
+    let blockHeight=firstLine.to_f32()+lineStep*(lines.to_f32()-1.0f32)
+    let width=settings.generationExtents.x*scale
+    let height=settings.generationExtents.y*scale
+    let rectWidth=if settings.horizontalOverflow==HorizontalWrapMode.Wrap { width } else { blockWidth }
+    let at0=g.id-1
+    if settings.verticalOverflow==VerticalWrapMode.Truncate && blockHeight>height {
+        s.generators[at0].verts=[]
+        s.generators[at0].characters=[]
+        s.generators[at0].lines=[]
+        s.generators[at0].rect=Rect { x:0.0f32,y:0.0f32,width:rectWidth,height }
+        s.generators[at0].characterCount=0
+        s.generators[at0].characterCountVisible= -1
+        s.generators[at0].lineCount=0
+        s.generators[at0].fontSizeUsed=px
+        s.generators[at0].valid=true
+        return true
+    }
+    // The block hangs from its pivot: the pivot is the origin of the mesh (Unity's text generator puts the anchor
+    // of the block on the pivot of the rect, so the anchor does not move the block in its own space).
+    let baseX=Mathf.Floor(0.0f32-settings.pivot.x*blockWidth)
+    let blockTop=(1.0f32-settings.pivot.y)*blockHeight
+    let verts:Vec<UIVertex> = []
+    let chars:Vec<UICharInfo> = []
+    let lineInfos:Vec<UILineInfo> = []
+    let visible=0i32
+    let leading=(lineHeight-firstLine+1).to_f32()
+    for line:i32 in 0..lines.to_i32() {
+        let topY=Mathf.Floor(blockTop-lineStep*line.to_f32())
+        lineInfos.push(UILineInfo { startCharIdx:layout.lineChar[line.to_u64()],height:lineHeight,topY,leading })
+    }
+    let lineNow=0i32
+    let glyphAt=0u64
+    {
+        let atc=0u64
+        while atc<str.len {
+            let (code,cstep)=textCode(str,atc)
+            atc+=cstep
+            if code==10 {
+                let endTop=Mathf.Floor(blockTop-lineStep*lineNow.to_f32())
+                chars.push(UICharInfo { cursorPos:Vector2 { x:baseX+layout.lineWidth[lineNow.to_u64()],y:endTop }, charWidth:0.0f32 })
+                lineNow+=1
+                continue
+            }
+            if glyphAt>=layout.glyphs.len() { continue }
+            let item=layout.glyphs[glyphAt]
+            glyphAt+=1
+            let glyph=fontGlyphAt(mut s,fi,item.code,px,settings.fontStyle)
+            let penX=baseX+item.x
+            let topY=Mathf.Floor(blockTop-lineStep*item.line.to_f32())
+            let baseline=topY-ascent.to_f32()
+            let x0=penX+glyph.minX.to_f32()
+            let x1=penX+glyph.maxX.to_f32()
+            let yTop=baseline+glyph.maxY.to_f32()
+            let yBottom=baseline+glyph.minY.to_f32()
+            let color=Color32.op_Implicit(settings.color)
+            chars.push(UICharInfo { cursorPos:Vector2 { x:penX,y:topY }, charWidth:glyph.advance.to_f32() })
+            if glyph.rawW>0 && glyph.rawH>0 {
+                let normal=Vector3 { x:0.0f32,y:0.0f32,z: -1.0f32 }
+                let tangent=Vector4 { x:1.0f32,y:0.0f32,z:0.0f32,w: -1.0f32 }
+                // The four vertices are top-left, top-right, bottom-right, bottom-left.
+                verts.push(UIVertex { position:Vector3 { x:x0,y:yTop,z:0.0f32 }, normal,tangent,color,uv0:Vector4 { x:glyph.u0,y:glyph.v1,z:0.0f32,w:0.0f32 } })
+                verts.push(UIVertex { position:Vector3 { x:x1,y:yTop,z:0.0f32 }, normal,tangent,color,uv0:Vector4 { x:glyph.u1,y:glyph.v1,z:0.0f32,w:0.0f32 } })
+                verts.push(UIVertex { position:Vector3 { x:x1,y:yBottom,z:0.0f32 }, normal,tangent,color,uv0:Vector4 { x:glyph.u1,y:glyph.v0,z:0.0f32,w:0.0f32 } })
+                verts.push(UIVertex { position:Vector3 { x:x0,y:yBottom,z:0.0f32 }, normal,tangent,color,uv0:Vector4 { x:glyph.u0,y:glyph.v0,z:0.0f32,w:0.0f32 } })
+                visible+=1
+            }
+        }
+    }
+    let _=visible
+    let endX=0.0f32
+    if layout.lineWidth.len()>0 { endX=layout.lineWidth[layout.lineWidth.len()-1] }
+    let lastTop=Mathf.Floor(blockTop-lineStep*(lines.to_f32()-1.0f32))
+    chars.push(UICharInfo { cursorPos:Vector2 { x:baseX+endX,y:lastTop }, charWidth:0.0f32 })
+    let at=g.id-1
+    s.generators[at].verts=verts
+    s.generators[at].characters=chars
+    s.generators[at].lines=lineInfos
+    s.generators[at].rect=Rect { x:0.0f32,y:0.0f32,width:rectWidth,height:blockHeight }
+    s.generators[at].characterCount=codepoints+1
+    s.generators[at].characterCountVisible=codepoints
+    s.generators[at].lineCount=lines.to_i32()
+    s.generators[at].fontSizeUsed=px
+    s.generators[at].valid=true
+    true
+}
+pub fn TextGenerator.Populate(g:TextGenerator,str:str,settings:TextGenerationSettings) -> bool {
+    if g.id==0 || settings.font.id==0 || !fontValid(settings.font) { return false }
+    canvasState().edit { s => textGenerate(mut s,g,str,settings) }
+}
+pub fn TextGenerator.PopulateWithErrors(g:TextGenerator,str:str,settings:TextGenerationSettings,context:GameObject) -> bool {
+    let _=context
+    g.Populate(str,settings)
+}
+pub fn TextGenerator.GetPreferredWidth(g:TextGenerator,str:str,settings:TextGenerationSettings) -> f32 {
+    let _=g
+    if settings.font.id==0 || !fontValid(settings.font) { return 0.0f32 }
+    canvasState().edit { s =>
+        let fi=settings.font.id-1
+        let scale=settings.scaleFactor
+        if scale<=0.0f32 { scale=1.0f32 }
+        let px=(settings.fontSize.to_f32()*scale+0.5f32).to_i32()
+        let layout=textLayout(mut s,fi,str,px,settings.fontStyle,0.0f32,-1.0f32)
+        let width=0.0f32
+        for i:u64 in 0..layout.lineWidth.len() { if layout.lineWidth[i]>width { width=layout.lineWidth[i] } }
+        width
+    }
+}
+pub fn TextGenerator.GetPreferredHeight(g:TextGenerator,str:str,settings:TextGenerationSettings) -> f32 {
+    let _=g
+    if settings.font.id==0 || !fontValid(settings.font) { return 0.0f32 }
+    canvasState().edit { s =>
+        let fi=settings.font.id-1
+        let scale=settings.scaleFactor
+        if scale<=0.0f32 { scale=1.0f32 }
+        let size=settings.fontSize
+        if size<=0 { size=if s.fonts[fi].fontSize>0 { s.fonts[fi].fontSize } else { 16 } }
+        let wrap=if settings.horizontalOverflow==HorizontalWrapMode.Wrap { settings.generationExtents.x*scale } else { 0.0f32 }
+        if settings.resizeTextForBestFit { size=textBestSize(mut s,fi,str,settings,wrap) }
+        let px=(size.to_f32()*scale+0.5f32).to_i32()
+        let layout=textLayout(mut s,fi,str,px,settings.fontStyle,wrap,-1.0f32)
+        let (_,first,step)=fontLineBox(mut s,fi,px)
+        let height=first.to_f32()+step.to_f32()*settings.lineSpacing*(layout.lineStart.len().to_f32()-1.0f32)
+        height
+    }
+}
+// The largest size whose wrapped lines fit the width and whose line box fits the height.
+fn textBestSize(mut s:CanvasState,fi:u64,str:str,settings:TextGenerationSettings,wrap:f32) -> i32 {
+    let scale=settings.scaleFactor
+    if scale<=0.0f32 { scale=1.0f32 }
+    let best=settings.resizeTextMinSize
+    let candidate=settings.resizeTextMaxSize
+    while candidate>=settings.resizeTextMinSize {
+        let cpx=(candidate.to_f32()*scale+0.5f32).to_i32()
+        if cpx>0 {
+            let cl=textLayout(mut s,fi,str,cpx,settings.fontStyle,wrap,-1.0f32)
+            let cw=0.0f32
+            for i:u64 in 0..cl.lineWidth.len() { if cl.lineWidth[i]>cw { cw=cl.lineWidth[i] } }
+            let (_,cfirst,_)=fontLineBox(mut s,fi,cpx)
+            if cw<=settings.generationExtents.x*scale+0.0001f32 && cfirst.to_f32()<=settings.generationExtents.y*scale+0.0001f32 {
+                return candidate
+            }
+            candidate-=1
+        } else { candidate-=1 }
+    }
+    best
+}
+
+// ---- TextMesh ----
+
+fn textData(t:TextMesh) -> TextData { std.web.load<TextData>(componentData(Component { id:t.id })) }
+fn textSave(t:TextMesh,d:TextData) { std.web.store<TextData>(componentData(Component { id:t.id }),d.clone()) }
+fn textOf(id:u64) -> str {
+    canvasState().edit { s =>
+        for i:u64 in 0..s.texts.len() { if s.texts[i].id==id { return s.texts[i].text.clone() } }
+        ""
+    }
+}
+fn textSet(id:u64,value:str) {
+    canvasState().edit { s =>
+        for i:u64 in 0..s.texts.len() {
+            if s.texts[i].id==id { s.texts[i].text=value.clone(); return }
+        }
+        s.texts.push(TextSlot { id,text:value.clone() })
+    }
+}
+
+pub fn TextMesh.new() -> TextMesh {
+    let g=GameObject.new("TextMesh")
+    let c=g.AddComponent(100)
+    TextMesh { id:c.id }
+}
+fn textTouch(t:TextMesh) {
+    let d=textData(t)
+    d.dirty=true
+    textSave(t,d)
+    canvasTouched()
+}
+pub fn TextMesh.text(t:TextMesh) -> str { textOf(t.id) }
+pub fn TextMesh.setText(t:TextMesh,value:str) {
+    textSet(t.id,value)
+    textTouch(t)
+}
+pub fn TextMesh.font(t:TextMesh) -> Font { Font { id:textData(t).font } }
+pub fn TextMesh.setFont(t:TextMesh,value:Font) {
+    let d=textData(t)
+    d.font=value.id
+    textSave(t,d)
+    textTouch(t)
+}
+pub fn TextMesh.fontSize(t:TextMesh) -> i32 { textData(t).fontSize }
+pub fn TextMesh.setFontSize(t:TextMesh,value:i32) {
+    let d=textData(t)
+    d.fontSize=value
+    textSave(t,d)
+    textTouch(t)
+}
+pub fn TextMesh.fontStyle(t:TextMesh) -> i32 { textData(t).fontStyle }
+pub fn TextMesh.setFontStyle(t:TextMesh,value:i32) {
+    let d=textData(t)
+    d.fontStyle=value
+    textSave(t,d)
+    textTouch(t)
+}
+pub fn TextMesh.characterSize(t:TextMesh) -> f32 { textData(t).characterSize }
+pub fn TextMesh.setCharacterSize(t:TextMesh,value:f32) {
+    let d=textData(t)
+    d.characterSize=value
+    textSave(t,d)
+    textTouch(t)
+}
+pub fn TextMesh.lineSpacing(t:TextMesh) -> f32 { textData(t).lineSpacing }
+pub fn TextMesh.setLineSpacing(t:TextMesh,value:f32) {
+    let d=textData(t)
+    d.lineSpacing=value
+    textSave(t,d)
+    textTouch(t)
+}
+pub fn TextMesh.tabSize(t:TextMesh) -> f32 { textData(t).tabSize }
+pub fn TextMesh.setTabSize(t:TextMesh,value:f32) {
+    let d=textData(t)
+    d.tabSize=value
+    textSave(t,d)
+    textTouch(t)
+}
+pub fn TextMesh.anchor(t:TextMesh) -> i32 { textData(t).anchor }
+pub fn TextMesh.setAnchor(t:TextMesh,value:i32) {
+    let d=textData(t)
+    d.anchor=value
+    textSave(t,d)
+    textTouch(t)
+}
+pub fn TextMesh.alignment(t:TextMesh) -> i32 { textData(t).alignment }
+pub fn TextMesh.setAlignment(t:TextMesh,value:i32) {
+    let d=textData(t)
+    d.alignment=value
+    textSave(t,d)
+    textTouch(t)
+}
+pub fn TextMesh.color(t:TextMesh) -> Color { Color32.op_Implicit__Color32(textData(t).color) }
+pub fn TextMesh.setColor(t:TextMesh,value:Color) {
+    let d=textData(t)
+    d.color=Color32.op_Implicit(value)
+    textSave(t,d)
+    textTouch(t)
+}
+pub fn TextMesh.richText(t:TextMesh) -> bool { textData(t).richText }
+pub fn TextMesh.setRichText(t:TextMesh,value:bool) {
+    let d=textData(t)
+    d.richText=value
+    textSave(t,d)
+    textTouch(t)
+}
+pub fn TextMesh.offsetZ(t:TextMesh) -> f32 { textData(t).offsetZ }
+pub fn TextMesh.setOffsetZ(t:TextMesh,value:f32) {
+    let d=textData(t)
+    d.offsetZ=value
+    textSave(t,d)
+    textTouch(t)
+}
+
+// The mesh of a TextMesh in its own local space: one quad for each character.
+pub fn textMeshMesh(t:TextMesh) -> Mesh {
+    let d=textData(t)
+    if !d.dirty && d.mesh!=0 { return Mesh { id:d.mesh } }
+    let mesh=if d.mesh!=0 { Mesh { id:d.mesh } } else { Mesh.new() }
+    let data=textData(t)
+    data.mesh=mesh.id
+    data.dirty=false
+    textSave(t,data)
+    let font=Font { id:d.font }
+    let content=textOf(t.id)
+    if font.id==0 || !fontValid(font) || content.len==0 { mesh.Clear(); return mesh }
+    let textColor=Color32.op_Implicit__Color32(d.color)
+    let settings=TextGenerationSettings {
+        font, color:textColor, fontSize:d.fontSize, lineSpacing:d.lineSpacing, fontStyle:d.fontStyle,
+        textAnchor:d.anchor, generationExtents:Vector2 { x:100000.0f32,y:100000.0f32 },
+        pivot:Vector2 { x:0.5f32,y:0.5f32 }, horizontalOverflow:HorizontalWrapMode.Overflow, verticalOverflow:VerticalWrapMode.Overflow
+    }
+    let g=TextGenerator.new(64)
+    let _=g.Populate(content,settings)
+    let row=generatorRow(g)
+    let vertices:Vec<Vector3> = []
+    let uvs:Vec<Vector2> = []
+    let colors:Vec<Color> = []
+    let triangles:Vec<i32> = []
+    let size=if d.characterSize>0.0f32 { d.characterSize } else { 1.0f32 }
+    let verts=row.verts
+    let count=verts.len()/4
+    for i:u64 in 0..count {
+        let base=vertices.len().to_i32()
+        for k:u64 in 0..4 {
+            let v=verts[i*4+k]
+            vertices.push(Vector3 { x:v.position.x*size,y:v.position.y*size,z:d.offsetZ })
+            uvs.push(Vector2 { x:v.uv0.x,y:v.uv0.y })
+            colors.push(Color { r:textColor.r,g:textColor.g,b:textColor.b,a:textColor.a })
+        }
+        for k:i32 in [0i32,1,2,2,1,3] { triangles.push(base+k) }
+    }
+    mesh.Clear()
+    mesh.SetVertices(vertices.view_of())
+    mesh.SetUVs(0,uvs.view_of())
+    mesh.SetColors(colors.view_of())
+    mesh.SetTriangles(triangles.view_of(),0)
+    mesh
+}
+fn fontAtlas(t:Font) -> u64 {
+    if !fontValid(t) { return 0 }
+    canvasState().edit { s =>
+        let use=if s.fonts[t.id-1].fontSize>0 { s.fonts[t.id-1].fontSize } else { 16 }
+        fontAtlasOf(mut s,t.id-1,use)
+    }
+}

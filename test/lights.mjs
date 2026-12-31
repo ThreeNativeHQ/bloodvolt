@@ -15,7 +15,7 @@ try {
   const data=new Float32Array(e.memory.buffer,ptr,277)
   let offset=0
   for(const [key,row] of Object.entries(rows)){
-    if(/^(direct|Point|Spot|ambient\d|reflection\d)/.test(key))continue
+    if(/^(direct|Point|Spot|ambient\d|reflection\d|sunTurnProbe)/.test(key))continue
     for(const v of [row].flat(2)){
       const got=data[offset++]
       assert.ok(Math.abs(got-v)<=1e-6+1e-5*Math.abs(v),key+' got '+got+' expected '+v)

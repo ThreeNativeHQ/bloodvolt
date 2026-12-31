@@ -19,7 +19,7 @@ RUN sed -i 's|deb.debian.org|archive.debian.org|g' /etc/apt/sources.list \
   libwayland-dev wayland-protocols libegl-dev \
   && rm -rf /var/lib/apt/lists/*
 EOF
-# The crates of wgpu-native are only for the license list.
+# The crates of wgpu-native, Windows and Android are only for the license list.
 docker run --rm --user "$(id -u):$(id -g)" \
   -e HOME=/home/user -e CARGO_HOME=/home/user/.cargo -e RUSTUP_HOME=/home/user/.rustup \
   -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS=8 \
@@ -33,7 +33,9 @@ rustc --version | grep -F "rustc 1.96.0 " >/dev/null
 nice -n 15 cargo build --release --locked --manifest-path /src/host/native/sound/Cargo.toml
 objcopy --redefine-sym rust_eh_personality=threeblood_eh_personality /target/release/libthreeblood_sound.a /target/libthreeblood_sound.a
 [ -d /target/wgpu-native ] || git clone -q --depth 1 --branch v29.0.1.1 https://github.com/gfx-rs/wgpu-native.git /target/wgpu-native
-cargo fetch --quiet --locked --target x86_64-unknown-linux-gnu --manifest-path /target/wgpu-native/Cargo.toml
+for manifest in /src/host/native/sound/Cargo.toml /target/wgpu-native/Cargo.toml; do
+  cargo fetch --quiet --locked --target x86_64-unknown-linux-gnu --target x86_64-pc-windows-msvc --target aarch64-linux-android --manifest-path $manifest
+done
 if [ ! -f /target/sdl/libSDL3.a ]; then
   tar xf /src/.tools/downloads/SDL3-3.4.22.tar.gz -C /target
   # The options are those of tools/native/setup in ThreeBlood.

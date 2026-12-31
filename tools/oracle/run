@@ -16,7 +16,7 @@ flock 9
 [ -f "$project/Packages/manifest.json" ] || cp "$root/tools/oracle/project/manifest.json" "$project/Packages/manifest.json"
 echo 'm_EditorVersion: 6000.7.0f1' > "$project/ProjectSettings/ProjectVersion.txt"
 cp "$root/tools/oracle/project/Assets/"* "$project/Assets/"
-rsync -a --delete --include='*/' --include='*.cs' --include='*.png' --include='*.fbx' --include='*.obj' --include='*.wav' --include='*.ogg' --include='*.mp3' --include='*.flac' --include='*.aiff' --include='*.shader' --include='*.compute' --include='*.txt' --include='*.json' --include='*.bytes' --include='*.glb' --include='*.gltf' --include='*.bin' --exclude='*' "$cases/" "$project/Assets/Cases/"
+rsync -a --delete --include='*/' --include='*.cs' --include='*.png' --include='*.ttf' --include='*.otf' --include='*.fbx' --include='*.obj' --include='*.wav' --include='*.ogg' --include='*.mp3' --include='*.flac' --include='*.aiff' --include='*.shader' --include='*.compute' --include='*.txt' --include='*.json' --include='*.bytes' --include='*.glb' --include='*.gltf' --include='*.bin' --exclude='*' "$cases/" "$project/Assets/Cases/"
 # Pictures use the GPU. The shared GPU lock keeps speed numbers clean.
 status=0
 # Take the build lock after the GPU lock, as a speed run that builds does. The other order can block both for ever.

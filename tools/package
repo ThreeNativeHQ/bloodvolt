@@ -1,5 +1,6 @@
 #!/bin/sh
 # tools/package <version>   Builds .package/unityengine-<version>-linux-x64.tar.xz
+# It needs Docker for the Linux libraries, and what "engine setup windows" and "engine setup android" get for the other two.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 [ $# -eq 1 ] || { echo "usage: tools/package <version>" >&2; exit 2; }
@@ -15,6 +16,7 @@ pinned=$three/.tools/blood-037eb2aa20363c98c916fedfe5dfd4d4d20b1e56
 mkdir -p "$pkg/cache/debs" "$pkg/stage" "$pkg/work"
 
 "$root/tools/llvm" "$toolchain" "$llvm"
+ln -sf lld "$toolchain/bin/lld-link"
 printf '%s\n' '--sysroot=<CFGDIR>/../../sysroot' > "$toolchain/bin/x86_64-unknown-linux-gnu.cfg"
 
 if [ ! -f "$sysroot/usr/include/stdio.h" ] || [ ! -f "$sysroot/usr/share/doc/gcc-10-base/copyright" ]; then
@@ -68,7 +70,7 @@ for dir in std compiler pkg; do
 done
 cp -a "$pinned/LICENSE" "$pinned/UNICODE-LICENSE.txt" "$stage/.tools/threeblood/.tools/$(basename "$pinned")/"
 mkdir -p "$stage/.tools/threeblood/host"
-cp -a "$three/host/web" "$three/host/blood" "$stage/.tools/threeblood/host/"
+cp -a "$three/host/web" "$three/host/blood" "$three/host/platforms" "$stage/.tools/threeblood/host/"
 cp -a "$toolchain" "$stage/toolchain"
 cp -a "$sysroot" "$stage/sysroot"
 export PATH="$stage/toolchain/bin:$PATH"
@@ -78,6 +80,7 @@ export BLOOD_WASM_LD="$stage/toolchain/bin/wasm-ld"
 # The animation packer of ThreeBlood, for a system with glibc 2.31 and no C++ library.
 acl=$stage/.tools/threeblood
 built=$(ACL_LINK="-static-libstdc++ -static-libgcc" "$acl/tools/acl/build")
+for target in windows-x64 android-arm64; do "$acl/tools/acl/build" $target > /dev/null; done
 mv "$built" "$acl/tools/acl/bin"
 rm -rf "$acl/.tools/acl-source" "$acl/.tools/acl.lock"
 
@@ -92,22 +95,38 @@ rm -f "$stage/prebuilt/page/app.wasm"
 
 # Keep only the files that tools/libraries adds to a workspace.
 gen=$pkg/work/gen
-for target in wasm linux; do
+for target in wasm linux windows-x64 android-arm64; do
     rm -rf "$gen"
     mkdir -p "$gen/ref" "$gen/full"
     "$stage/tools/workspace" "$gen/ref"
     "$stage/tools/workspace" "$gen/full"
-    if [ "$target" = wasm ]; then
-        WEB_SOLVER=1 "$stage/tools/libraries" "$gen/full" --target wasm32-unknown-unknown
-    else
-        "$stage/tools/libraries" "$gen/full" --release --emit cdylib
-    fi
+    case $target in
+        wasm) WEB_SOLVER=1 "$stage/tools/libraries" "$gen/full" --target wasm32-unknown-unknown ;;
+        linux) "$stage/tools/libraries" "$gen/full" --release --emit cdylib ;;
+        *) "$stage/tools/libraries" "$gen/full" --release --target $target ;;
+    esac
     mkdir -p "$stage/prebuilt/$target"
     rsync -a --checksum --no-times --compare-dest="$gen/ref/" "$gen/full/" "$stage/prebuilt/$target/"
 done
 
 # The native host is Blood source of ThreeBlood. Its C and Rust libraries are ready.
 "$root/tools/package-host" "$acl/.tools/native-linux-x64"
+# The Rust of this PC makes the sound library of the other two. The paths of this PC stay out of it.
+sound() { # <cargo command> <Rust target>
+    RUSTFLAGS="--remap-path-prefix=$HOME=/home" CARGO_TARGET_DIR="$pkg/host-target/export" \
+        $1 --release --locked --quiet --target $2 --manifest-path "$three/host/native/sound/Cargo.toml"
+}
+for target in windows-x64 android-arm64; do
+    "$three/tools/native/setup" $target
+    cp -a "$three/.tools/native-$target" "$acl/.tools/"
+done
+sound 'cargo xwin build' x86_64-pc-windows-msvc
+cp "$pkg/host-target/export/x86_64-pc-windows-msvc/release/threeblood_sound.dll" "$acl/.tools/native-windows-x64/"
+cp "$pkg/host-target/export/x86_64-pc-windows-msvc/release/threeblood_sound.dll.lib" "$acl/.tools/native-windows-x64/lib/threeblood_sound.lib"
+export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_HOME:-$HOME/Android/Sdk}/ndk/28.2.13676358}"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang"
+sound 'cargo build' aarch64-linux-android
+cp "$pkg/host-target/export/aarch64-linux-android/release/libthreeblood_sound.so" "$acl/.tools/native-android-arm64/lib/"
 mkdir -p "$stage/prebuilt/licenses"
 cp -a "$stage/tools/recast/LICENSE-Recast" "$stage/tools/box3d/LICENSE-Box3D" \
     "$stage/tools/codecs/LICENSE-stb" "$stage/tools/codecs/LICENSE-Wuffs" \
@@ -181,10 +200,11 @@ done
 for manifest in "$three/host/native/sound/Cargo.toml" "$pkg/host-target/wgpu-native/Cargo.toml"; do
     CARGO_HOME="$pkg/host-home/.cargo" RUSTUP_HOME="$pkg/host-home/.rustup" \
         "$pkg/host-home/.cargo/bin/cargo" tree --manifest-path "$manifest" --locked --offline \
-        -e normal,build --target x86_64-unknown-linux-gnu --prefix none --no-dedupe --format '{p}|{l}'
+        -e normal,build --target x86_64-unknown-linux-gnu --target x86_64-pc-windows-msvc --target aarch64-linux-android --prefix none --no-dedupe --format '{p}|{l}'
 done > "$pkg/work/crates-tree.txt"
 cp "$pkg/host-target/SDL3-3.4.22/LICENSE.txt" "$stage/licenses/SDL.txt"
 cat "$pkg/host-target"/wgpu-native/LICENSE* > "$stage/licenses/wgpu-native.txt"
+cp "$acl/.tools/native-windows-x64/LICENSE-DirectXShaderCompiler" "$stage/licenses/DirectXShaderCompiler.txt"
 node --input-type=commonjs -e '
 const fs = require("node:fs")
 const path = require("node:path")

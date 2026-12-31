@@ -7,25 +7,59 @@ fn animSwitch(mut l:AnimCursor,index:i32,time:f32) {
     l.nextTime=0.0
     l.transition=AnimatorTransitionInfo {}
 }
+// The layer of the call, or the first layer that has the state when the call says -1. -1 when no layer has it.
+fn animStateLayer(a:Animator,layer:i32,hash:i32) -> i32 {
+    if layer>=0 { return layer }
+    let n=a.record().edit { d => d.layers.len() }
+    for j:u64 in 0..n {
+        let has=a.runtimeAnimatorController().graph().edit { g => animFind(g,j.to_i32(),hash)>=0 }
+        if has { return j.to_i32() }
+    }
+    -1i32
+}
+// One waiting play for each layer, measured in Unity: two layers keep both calls, and an unknown state of a layer
+// replaces the waiting play of that layer (it does not play).
 fn animPlay(a:Animator,hash:i32,layer:i32,offset:f32,duration:f32,progress:f32,fixed:bool) {
+    if a.runtimeAnimatorController().id==0 { return }
+    let at=animStateLayer(a,layer,hash)
+    if at<0 { return }
     a.record().edit { d =>
-        if d.runtimeAnimatorController.id==0 { return }
-        d.runtimeAnimatorController.graph().edit { g =>
-            let index=animFind(g,layer,hash)
+        let p=AnimPending { hash,layer:at,time:offset,duration,progress,fixed }
+        for i:u64 in 0..d.pendingPlay.len() {
+            if d.pendingPlay[i].layer==at { d.pendingPlay[i]=p; return }
+        }
+        d.pendingPlay.push(p)
+    }
+}
+// Applies the state change of Play, PlayInFixedTime, CrossFade or CrossFadeInFixedTime.
+// The fixed time follows the Animator speed, measured. Returns the layers that switched at once, one bit for each.
+fn animApplyPending(mut d:AnimPlayer) -> i32 {
+    if d.pendingPlay.len()==0 || d.runtimeAnimatorController.id==0 { d.pendingPlay.clear(); return 0 }
+    let pending:Vec<AnimPending> = []
+    for i:u64 in 0..d.pendingPlay.len() { pending.push(d.pendingPlay[i]) }
+    d.pendingPlay.clear()
+    d.runtimeAnimatorController.graph().edit { g =>
+        let mask:i32=0
+        for k:u64 in 0..pending.len() {
+            let p=pending[k]
+            let index=animFind(g,p.layer,p.hash)
+            if index<0 { continue }
             d.playing= -1
-            if index<0 { return }
             let i=g.states[index.to_u64()].layer.to_u64()
             let l=d.layers[i]
-            let time=if fixed { offset } else { offset*g.states[index.to_u64()].info.length }
-            if duration<=0.0f32 || l.current<0 { animSwitch(mut l,index,time) }
-            else {
+            let time=if p.fixed { p.time*d.speed } else { p.time*g.states[index.to_u64()].info.length }
+            if p.duration<=0.0f32 || l.current<0 {
+                animSwitch(mut l,index,time)
+                mask=mask|(1i32<<i.to_i32())
+            } else {
                 l.next=index
                 l.nextTime=time
-                let seconds=if fixed { duration } else { duration*g.states[l.current.to_u64()].info.length }
-                l.transition=AnimatorTransitionInfo { duration:seconds,normalizedTime:progress,anyState:true }
+                let seconds=if p.fixed { p.duration } else { p.duration*g.states[l.current.to_u64()].info.length }
+                l.transition=AnimatorTransitionInfo { duration:seconds,normalizedTime:p.progress,anyState:true }
             }
             d.layers[i]=l
         }
+        mask
     }
 }
 pub fn Animator.Play__Int32(a:Animator,stateNameHash:i32,layer:i32=-1,normalizedTime:f32=0.0) { animPlay(a,stateNameHash,layer,normalizedTime,0.0,0.0,false) }
@@ -58,11 +92,11 @@ fn animMixState(mut d:AnimPlayer,g:AnimGraph,index:i32,time:f32,weight:f32) {
         animAccumulate(mut d.bindings,b,u,weight*f,false,g.layers[layer].masks.view_of(),g.layers[layer].recursive.view_of())
     }
 }
-fn animTick(mut d:AnimPlayer,g:AnimGraph,i:u64,dt:f32) {
+fn animTick(mut d:AnimPlayer,g:AnimGraph,i:u64,dt:f32,hold:bool=false) {
     let l=d.layers[i]
     if l.current<0 { return }
     let previous=l.current
-    l.time+=dt*g.states[l.current.to_u64()].info.speed
+    if !hold { l.time+=dt*g.states[l.current.to_u64()].info.speed }
     if d.fireEvents {
         let clip=g.states[l.current.to_u64()].clip
         animEvents(mut d.pending,clip,d.layers[i].time,l.time,clip.wrapMode(),AnimationState {},animInfo(g,l.current,l.time),1.0f32-l.transition.normalizedTime)
@@ -114,7 +148,8 @@ fn animTick(mut d:AnimPlayer,g:AnimGraph,i:u64,dt:f32) {
 pub fn Animator.Update(a:Animator,deltaTime:f32) {
     a.record().edit { d =>
         let dt=deltaTime*d.speed
-        if d.mixer is .Some(m) { importedTick(mut d,m,dt); for r in d.exposed { syncBones(r,false) }; return }
+        let switched=animApplyPending(mut d)
+        if d.mixer is .Some(m) { importedTick(mut d,m,dt,switched!=0); for r in d.exposed { syncBones(r,false) }; return }
         if d.runtimeAnimatorController.id==0 { return }
         for i:u64 in 0..d.bindings.len() { d.bindings[i].pose=d.bindings[i].rest }
         d.runtimeAnimatorController.graph().edit { g =>
@@ -129,7 +164,7 @@ pub fn Animator.Update(a:Animator,deltaTime:f32) {
                     animLayer(mut d.bindings)
                 }
             } else {
-                for i:u64 in 0..d.layers.len() { animTick(mut d,g,i,dt) }
+                for i:u64 in 0..d.layers.len() { animTick(mut d,g,i,dt,(switched&(1i32<<i.to_i32()))!=0) }
                 animRecord(mut d,dt)
             }
         }

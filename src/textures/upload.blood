@@ -33,10 +33,13 @@ fn textureSampling(node:three.Texture,row:TextureRow,anisotropic:i32) {
     let firstMip=std.num.max(row.activeLimit,row.resident)
     let mips=row.mips>firstMip+1
     let point=row.filter==FilterMode.Point
+    // ForceEnable ignores the texture's own level, as Unity does, and WebGPU wants linear filters for anisotropy.
+    let samples=if anisotropic==AnisotropicFiltering.Disable || !mips || point { 1i32 }
+        else if anisotropic==AnisotropicFiltering.ForceEnable { 16i32 }
+        else { std.num.clamp(row.aniso,1i32,16i32) }
+    let blendMips=row.filter==FilterMode.Trilinear || samples>1
     node.setMagFilter(if point { 1003u32 } else { 1006u32 })
-    node.setMinFilter(if !mips { if point { 1003u32 } else { 1006u32 } } else if point { 1004u32 } else if row.filter==FilterMode.Bilinear { 1007u32 } else { 1008u32 })
-    // WebGPU wants linear filters for anisotropy.
-    let samples=if anisotropic==AnisotropicFiltering.Disable || row.filter!=FilterMode.Trilinear { 1i32 } else { std.num.clamp(row.aniso,1i32,16i32) }
+    node.setMinFilter(if !mips { if point { 1003u32 } else { 1006u32 } } else if point { 1004u32 } else if !blendMips { 1007u32 } else { 1008u32 })
     node.setAnisotropy(samples.to_u32())
 }
 fn textureSync(mut row:TextureRow,anisotropic:i32) {
@@ -61,7 +64,8 @@ fn textureSync(mut row:TextureRow,anisotropic:i32) {
     node.setMipmaps(levels.clone())
     for level in levels { level.data.dispose() }
     node.setType(if float { 1016u32 } else { 1009u32 })
-    node.setColorSpace(if !row.linear && !float { "srgb" } else { "" })
+    // A Cubemap or Texture3D of a TextureFormat reports linear data, whatever the color space of the project.
+    node.setColorSpace(if !textureReportsLinear(row) && !float { "srgb" } else { "" })
     textureSampling(node,row,anisotropic)
     node.setNeedsUpdate(true)
 }

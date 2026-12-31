@@ -81,6 +81,8 @@ fn Material.refreshMaps(m:Material) {
     r.node.setNormalMap(if m.IsKeywordEnabled("_NORMALMAP") { r.normal.node() } else { .None })
     r.node.setAoMap(r.occlusion.node())
     r.node.setEmissiveMap(if emit { r.emissive.node() } else { .None })
+    // The sky is drawn from its own graph: a new cubemap or sun disk of the skybox needs the next frame to set it again.
+    if stateRoot(7)!=0 { lightState().edit { s => if s.settings.skybox.id==m.id { s.rebuild=true } } }
 }
 pub fn Material.SetTexture(m:Material,name:str,value:Texture) {
     let r=m.row()

@@ -225,16 +225,14 @@ fn carve(c:UnityEngine.Component,surface:u64,ptr:u64,dt:f32) {
     }
     a.save(r)
 }
-fn prepare(c:UnityEngine.Component,surface:u64,ptr:u64) {
-    let a=NavMeshAgent { id:c.id }
-    let r=a.row()
+fn prepare(a:NavMeshAgent,mut r:AgentRow,surface:u64,ptr:u64,active:bool,rev:u64) {
     if r.surface!=surface { r.slot=-1; r.surface=surface }
-    if !(UnityEngine.Behaviour { id:c.id }.isActiveAndEnabled()) {
+    if !active {
         if r.slot>=0 { let _=std.nav.agent(surface,r.slot,3,0); r.slot=-1 }
         a.save(r)
         return
     }
-    if r.hasPath && r.revision!=navRevision() && r.autoRepath { r.pending=true }
+    if r.hasPath && r.revision!=rev && r.autoRepath { r.pending=true }
     if !r.dirty && !r.manual && !r.pending && r.slot>=0 { return }
     if r.dirty || r.slot<0 {
         if r.slot<0 { r.pending=r.hasPath }
@@ -268,10 +266,9 @@ fn prepare(c:UnityEngine.Component,surface:u64,ptr:u64) {
     }
     a.save(r)
 }
-fn syncAgent(c:UnityEngine.Component,surface:u64,ptr:u64,dt:f32) {
-    let a=NavMeshAgent { id:c.id }
-    let r=a.row()
+fn syncAgent(c:UnityEngine.Component,mut r:AgentRow,ptr:u64,dt:f32) {
     if r.slot<0 { return }
+    let surface=r.surface
     let state=std.nav.agent(surface,r.slot,2,ptr)
     r.onLink=(state&3)==2
     r.searching=(state&16)!=0
@@ -289,19 +286,42 @@ fn syncAgent(c:UnityEngine.Component,surface:u64,ptr:u64,dt:f32) {
         r.velocity=UnityEngine.Vector3 {}
         r.hasPath=false
     }
+    let a=NavMeshAgent { id:c.id }
     let t=c.transform()
+    let base=UnityEngine.translations()
+    let at=UnityEngine.addressOf(t,base)
+    let root=UnityEngine.link(at+UnityEngine.PARENT)==0
     let p=r.nextPosition
     p.y+=r.baseOffset
-    if r.updatePosition && UnityEngine.Vector3.op_Inequality(t.position(),p) { t.setPosition(p) }
-    if r.updateUpAxis && t.up().y<0.99999f32 {
-        let align=UnityEngine.Quaternion.FromToRotation(t.up(),UnityEngine.Vector3.up())
-        t.setRotation(UnityEngine.Quaternion.op_Multiply(align,t.rotation()))
+    let current=if root { UnityEngine.scalars(at+UnityEngine.LOCAL) } else { t.position() }
+    if r.updatePosition && UnityEngine.Vector3.op_Inequality(current,p) {
+        if root { UnityEngine.writePosition(base,at,p) } else { t.setPosition(p) }
+    }
+    let row=UnityEngine.basisRow(base,t.id)
+    let rotation=if root { std.web.load<UnityEngine.Quaternion>(row) } else { t.rotation() }
+    // An upright quaternion needs no full up vector: only a tilted one takes the correction.
+    // This is the same degree-two up.y without the rounding of the two products; the margin
+    // sends every case near the threshold to the exact products below.
+    let xx=rotation.x*rotation.x
+    let yy=rotation.y*rotation.y
+    let zz=rotation.z*rotation.z
+    let ww=rotation.w*rotation.w
+    let qy=ww+yy-xx-zz
+    let norm=ww+yy+xx+zz
+    let tilted=if r.updateUpAxis { !(qy>0.9999f32 && norm>0.999f32 && norm<1.001f32) } else { true }
+    let up=if tilted { UnityEngine.Quaternion.op_Multiply(UnityEngine.Quaternion.op_Multiply(rotation,UnityEngine.Quaternion { y:1.0,w:0.0 }),UnityEngine.Quaternion { x:-rotation.x,y:-rotation.y,z:-rotation.z,w:rotation.w }) } else { UnityEngine.Quaternion {} }
+    if r.updateUpAxis && tilted && up.y<0.99999f32 {
+        let align=UnityEngine.Quaternion.FromToRotation(UnityEngine.Vector3 { x:up.x,y:up.y,z:up.z },UnityEngine.Vector3.up())
+        let turn=UnityEngine.Quaternion.op_Multiply(align,rotation)
+        if root { std.web.store<UnityEngine.Quaternion>(row,turn); UnityEngine.setBasis(base,at,turn,std.web.load<UnityEngine.Vector3>(row+16)) } else { t.setRotation(turn) }
+        rotation=turn
     }
     if r.updateRotation && r.velocity.sqrMagnitude()>0.0001f32 {
-        let rotation=t.rotation()
-        let target=if r.updateUpAxis { UnityEngine.Quaternion.LookRotation(r.velocity) } else { UnityEngine.Quaternion.LookRotation(UnityEngine.Vector3.ProjectOnPlane(r.velocity,t.up()),t.up()) }
+        let baseUp=if r.updateUpAxis { UnityEngine.Vector3.up() } else { UnityEngine.Vector3 { x:up.x,y:up.y,z:up.z } }
+        let target=if r.updateUpAxis { UnityEngine.Quaternion.LookRotation(r.velocity) } else { UnityEngine.Quaternion.LookRotation(UnityEngine.Vector3.ProjectOnPlane(r.velocity,baseUp),baseUp) }
         if UnityEngine.Quaternion.op_Inequality(rotation,target) {
-            t.setRotation(UnityEngine.Quaternion.RotateTowards(rotation,target,r.angularSpeed*dt))
+            let next=UnityEngine.Quaternion.RotateTowards(rotation,target,r.angularSpeed*dt)
+            if root { std.web.store<UnityEngine.Quaternion>(row,next); UnityEngine.setBasis(base,at,next,std.web.load<UnityEngine.Vector3>(row+16)) } else { t.setRotation(next) }
         }
     }
     // Unity starts slowing at the stopping radius and coasts while velocity decays.
@@ -320,18 +340,62 @@ pub fn navFrame() {
     let dt=UnityEngine.Time.deltaTime()
     let ptr=navScratch()
     for i:u64 in 0..UnityEngine.componentCount(107) { carve(UnityEngine.componentAt(107,i),surface,ptr,dt) }
-    let n=UnityEngine.componentCount(106)
+    let n=UnityEngine.world().edit { w => if 106<w.columns.len() { w.columns[106].ids.len() } else { 0u64 } }
+    let cells=navState().edit { s =>
+        if s.agentCap<n {
+            if s.agentIds!=0 { std.web.drop(s.agentIds); std.web.drop(s.agentFlags) }
+            let cap=if s.agentCap==0 {64u64} else {s.agentCap}
+            while cap<n { cap*=2 }
+            s.agentIds=std.web.cells<u64>(cap)
+            s.agentFlags=std.web.cells<u64>(cap)
+            s.agentCap=cap
+        }
+        (s.agentIds,s.agentFlags)
+    }
+    let idsPtr=cells.0
+    let flagsPtr=cells.1
+    UnityEngine.world().edit { w =>
+        if 106<w.columns.len() {
+            let col=w.columns[106]
+            for i:u64 in 0..col.ids.len() {
+                let id=col.ids[i]
+                std.web.store<u64>(idsPtr+i*8,id)
+                let si=UnityEngine.idx(id)
+                let live=w.slots[si].enabled
+                let owner=w.slots[si].owner
+                let p=owner
+                let ok=true
+                loop {
+                    if !live || p==0 { break }
+                    let pi=UnityEngine.idx(p)
+                    if !w.slots[pi].enabled { ok=false; break }
+                    p=w.slots[pi].parent
+                }
+                std.web.store<u64>(flagsPtr+i*8,if live && ok {1u64} else {0u64})
+            }
+        }
+    }
+    let rev=navRevision()
+    let lastKind=-2
+    let lastSurface=0u64
     for i:u64 in 0..n {
-        let c=UnityEngine.componentAt(106,i)
-        let id=activeSurface(NavMeshAgent { id:c.id }.agentTypeID())
-        if id!=0 { prepare(c,id,ptr) }
+        let c=UnityEngine.Component { id:std.web.load<u64>(idsPtr+i*8) }
+        let a=NavMeshAgent { id:c.id }
+        let r=a.row()
+        let kind=r.filter.agentTypeID
+        if kind!=lastKind { lastKind=kind; lastSurface=activeSurface(kind) }
+        let id=lastSurface
+        if id!=0 { prepare(a,mut r,id,ptr,std.web.load<u64>(flagsPtr+i*8)!=0,rev) }
     }
     navState().edit { s => for profile in s.profiles { std.nav.step(profile.surface,dt,s.prediction,s.iterations) } }
     for i:u64 in 0..n {
-        let c=UnityEngine.componentAt(106,i)
-        syncAgent(c,NavMeshAgent { id:c.id }.row().surface,ptr,dt)
+        let c=UnityEngine.Component { id:std.web.load<u64>(idsPtr+i*8) }
+        let a=NavMeshAgent { id:c.id }
+        let r=a.row()
+        syncAgent(c,mut r,ptr,dt)
     }
 }
+
 fn navDetach() {
     for i:u64 in 0..UnityEngine.componentCount(106) {
         let a=NavMeshAgent { id:UnityEngine.componentAt(106,i).id }
@@ -379,7 +443,8 @@ pub fn NavMeshAgent.SetPath(a:NavMeshAgent,path:NavMeshPath) -> bool {
     let surface=activeSurface(a.agentTypeID())
     if surface==0 || path.id==0 { return false }
     let ptr=navScratch()
-    prepare(UnityEngine.Component { id:a.id },surface,ptr)
+    let ar=a.row()
+    prepare(a,mut ar,surface,ptr,UnityEngine.Behaviour { id:a.id }.isActiveAndEnabled(),navRevision())
     let r=a.row()
     if r.slot<0 { return false }
     path.result().edit { v =>

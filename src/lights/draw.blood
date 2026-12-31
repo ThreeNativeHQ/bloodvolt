@@ -100,10 +100,9 @@ fn lightUpdate(mut d:LightDraw,r:LightRow,active:bool,cascades:i32,distance:f32,
 }
 fn lightFrame(mut player:Player) {
     let count=componentCount(67)
-    lightCapture(mut player)
     lightState().edit { s =>
-        let checkSun=false
         let rebuild=s.rebuild || count!=s.draws.len()
+        let checkSun=false
         for i:u64 in 0..s.attached.len() {
             let node=s.attached[i].node
             let c=node.color().get()
@@ -138,7 +137,6 @@ fn lightFrame(mut player:Player) {
                 rebuild=true
             }
             if fresh || s.dirty || active!=s.draws[i].active {
-                if kind==LightType.Directional { checkSun=true }
                 if s.draws[i].mask!=l.cullingMask().to_u32() { rebuild=true }
                 let before=s.draws[i].node.castShadow()
                 // One cascade is a plain shadow map.
@@ -148,7 +146,7 @@ fn lightFrame(mut player:Player) {
                 if before!=s.draws[i].node.castShadow() { rebuild=true }
             }
             let t=l.transform()
-            if lightMove(mut s.draws[i],t.position(),t.forward()) { checkSun=true }
+            if lightMove(mut s.draws[i],t.position(),t.forward()) && s.draws[i].kind==LightType.Directional { checkSun=true }
             if s.draws[i].node.castShadow() {
                 shadows=true
                 soft=soft || s.draws[i].filtered
@@ -161,9 +159,17 @@ fn lightFrame(mut player:Player) {
             r.shadowMap.enabled=shadows
             r.shadowMap.type=if soft { three.PCFShadowMap } else { three.BasicShadowMap }
         }
-        if rebuild || checkSun {
-            let axis=lightSun(s)
-            if !Vector3.op_Equality(axis,s.settings.skyAxis) { s.settings.skyAxis=axis; rebuild=true }
+        // The visible sky follows the sun. The reflection and the ambient probe keep the sky of the last bake, as a
+        // player of Unity does: until another light is the sun or the scene calls DynamicGI.UpdateEnvironment().
+        let bake=s.environment
+        if rebuild || checkSun || s.dirty {
+            let sun=lightSun(s)
+            if sun.id!=s.settings.skySun { bake=true }
+            if bake { s.settings.skySun=sun.id; s.settings.skyAxis=sun.axis; rebuild=true }
+            if s.settings.skyUp!=(sun.axis.y>=0.0) { s.settings.skyUp=sun.axis.y>=0.0; rebuild=true }
+            let now=s.settings.skyNow ?? tsl.uniform(three.Vector3 {})
+            s.settings.skyNow=.Some(now)
+            now.setValue(lightSkySun(sun.axis))
         }
         if shadows && (!s.shadows || rebuild || s.meshes!=componentCount(72)) {
             s.meshes=componentCount(72)
@@ -179,16 +185,23 @@ fn lightFrame(mut player:Player) {
             s.shadows=shadows
             s.masked=false
             for draw in s.draws { if draw.mask!=0xffffffff { s.masked=true } }
-            if s.settings.ambientMode==Rendering.AmbientMode.Skybox && s.settings.skybox.id!=0 {
-                s.settings.ambientProbe=lightSkyProbe(s.settings.skyAxis)
+            // The reflection keeps the sky that was set when the skybox is set to null.
+            if s.settings.skybox.id!=0 { s.settings.skyReflect=true }
+            if s.settings.skyReflect {
+                if s.settings.ambientMode==Rendering.AmbientMode.Skybox && s.settings.skybox.id!=0 { s.settings.ambientProbe=lightSkyProbe(s.settings.skyAxis) }
+                // One cubemap for the life of the light: a new sky fills the same texture again.
+                if bake || s.settings.skyTexture.id==0 { s.settings.skyTexture=Texture { id:lightSkyCube(s.settings.skyAxis,s.settings.skyTexture.id) } }
             }
             lightBackground(player.scene,s.settings)
             lightRefresh(s)
             lightLayers(mut s)
             s.rebuild=false
+            s.environment=false
         }
         s.dirty=false
     }
+    // After the sky of this frame: a probe renders the scene as the frame sets it, the backdrop included.
+    lightCapture(mut player)
 }
 
 // One node for each light and type, so that a handle of the game stays the node that the light uses.

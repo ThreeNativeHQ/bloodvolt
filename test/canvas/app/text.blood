@@ -1,0 +1,162 @@
+// The font, text generator, text mesh and character info values of test/canvas/unity/Text.cs.
+namespace canvascase
+
+fn info(mut out:Vec<str>, key:str, f:UnityEngine.Font, ch:i32, size:i32, style:i32) {
+    let ci=UnityEngine.CharacterInfo {}
+    let ok=f.GetCharacterInfo(ch,mut ci,size,style)
+    put(mut out,key,[b(ok),n(ci.index),n(ci.advance),n(ci.bearing),n(ci.glyphWidth),n(ci.glyphHeight),n(ci.minX),n(ci.maxX),n(ci.minY),n(ci.maxY),n(ci.size),n(ci.style),
+        v2(ci.uvBottomLeft),v2(ci.uvBottomRight),v2(ci.uvTopLeft),v2(ci.uvTopRight)])
+}
+fn tset(f:UnityEngine.Font) -> UnityEngine.TextGenerationSettings {
+    UnityEngine.TextGenerationSettings {
+        font:f, color:UnityEngine.Color { r:1.0f32,g:1.0f32,b:1.0f32,a:1.0f32 }, fontSize:16, lineSpacing:1.0f32, fontStyle:UnityEngine.FontStyle.Normal,
+        textAnchor:UnityEngine.TextAnchor.UpperLeft, generationExtents:V2(200.0f32,100.0f32), pivot:V2(0.0f32,0.5f32),
+        horizontalOverflow:UnityEngine.HorizontalWrapMode.Wrap, verticalOverflow:UnityEngine.VerticalWrapMode.Overflow,
+        richText:false, scaleFactor:1.0f32, alignByGeometry:false, updateBounds:true,
+        generateOutOfBounds:false, resizeTextForBestFit:false, resizeTextMinSize:1, resizeTextMaxSize:40
+    }
+}
+fn report(mut out:Vec<str>, key:str, g:UnityEngine.TextGenerator, str:str, s:UnityEngine.TextGenerationSettings) {
+    let ok=g.Populate(str,s)
+    let q=g.rectExtents()
+    let verts=g.verts()
+    let chars=g.characters()
+    let lines=g.lines()
+    put(mut out,key,[b(ok),n(g.lineCount()),n(g.characterCount()),n(g.characterCountVisible()),n(g.vertexCount()),n(g.fontSizeUsedForBestFit()),
+        f(q.x),f(q.y),f(q.width),f(q.height),f(g.GetPreferredWidth(str,s)),f(g.GetPreferredHeight(str,s)),
+        n(verts.len().to_i32()),n(chars.len().to_i32()),n(lines.len().to_i32())])
+    if verts.len()>0 { put(mut out,"$key.v0",[v3(verts[0].position),c32(verts[0].color),v4(verts[0].uv0),v3(verts[0].normal),v4(verts[0].tangent)]) }
+    if verts.len()>1 { put(mut out,"$key.v1",[v3(verts[1].position),c32(verts[1].color),v4(verts[1].uv0)]) }
+    if verts.len()>2 { put(mut out,"$key.v2",[v3(verts[2].position),c32(verts[2].color),v4(verts[2].uv0)]) }
+    if verts.len()>3 { put(mut out,"$key.v3",[v3(verts[3].position),c32(verts[3].color),v4(verts[3].uv0)]) }
+    let cs:Vec<str> = []
+    let ci:u64=0
+    while ci<chars.len() && ci<8 {
+        cs.push(v2(chars[ci].cursorPos))
+        cs.push(f(chars[ci].charWidth))
+        ci+=1
+    }
+    put(mut out,"$key.chars",[list(cs)])
+    let ls:Vec<str> = []
+    let li:u64=0
+    while li<lines.len() && li<6 {
+        ls.push(n(lines[li].startCharIdx))
+        ls.push(n(lines[li].height))
+        ls.push(f(lines[li].topY))
+        ls.push(f(lines[li].leading))
+        li+=1
+    }
+    put(mut out,"$key.lines",[list(ls)])
+}
+
+fn textvalues(mut out:Vec<str>) {
+    put(mut out,"#text",["0"])
+    let font=UnityEngine.Resources.Load<UnityEngine.Font>("NotoSans-Regular")
+    put(mut out,"font.loaded",[b(font.id!=0)])
+    if font.id==0 { return }
+    put(mut out,"font.props",[n(font.fontSize()),n(font.ascent()),n(font.lineHeight()),b(font.dynamic()),b(font.material().id!=0),n(font.fontNames().len().to_i32()),n(font.characterInfo().len().to_i32())])
+    put(mut out,"font.has",[b(font.HasCharacter(65)),b(font.HasCharacter(103)),b(font.HasCharacter(48)),b(font.HasCharacter(32)),b(font.HasCharacter(101)),b(font.HasCharacter(233)),b(font.HasCharacter(937)),b(font.HasCharacter(20013))])
+    put(mut out,"font.maxverts",[n(UnityEngine.Font.GetMaxVertsForString("Hello\nWorld")),n(UnityEngine.Font.GetMaxVertsForString("")),n(UnityEngine.Font.GetMaxVertsForString("a"))])
+    let osFont=UnityEngine.Font.CreateDynamicFontFromOSFont__String_Int32("Arial",16)
+    let osFonts=UnityEngine.Font.GetOSInstalledFontNames()
+    let osPaths=UnityEngine.Font.GetPathsToOSFonts()
+    put(mut out,"font.os",[b(osFont.id==0),n(osFonts.len().to_i32()),n(osPaths.len().to_i32())])
+    font.RequestCharactersInTexture("Hello World 0123456789",16,UnityEngine.FontStyle.Normal)
+    font.RequestCharactersInTexture("Hello",16)
+    font.RequestCharactersInTexture("Hello")
+    info(mut out,"ci.H",font,72,16,UnityEngine.FontStyle.Normal)
+    info(mut out,"ci.e",font,101,16,UnityEngine.FontStyle.Normal)
+    info(mut out,"ci.l",font,108,16,UnityEngine.FontStyle.Normal)
+    info(mut out,"ci.o",font,111,16,UnityEngine.FontStyle.Normal)
+    info(mut out,"ci.space",font,32,16,UnityEngine.FontStyle.Normal)
+    info(mut out,"ci.W",font,87,16,UnityEngine.FontStyle.Normal)
+    info(mut out,"ci.1",font,49,16,UnityEngine.FontStyle.Normal)
+    info(mut out,"ci.g",font,103,16,UnityEngine.FontStyle.Normal)
+    info(mut out,"ci.H32",font,72,32,UnityEngine.FontStyle.Normal)
+    info(mut out,"ci.Hbold",font,72,16,UnityEngine.FontStyle.Bold)
+    info(mut out,"ci.Hmissing",font,20013,16,UnityEngine.FontStyle.Normal)
+
+    let g=UnityEngine.TextGenerator.new(50)
+    let s=tset(font)
+    report(mut out,"gen.hello",g,"Hello",s)
+    report(mut out,"gen.world",g,"Hello World",s)
+    let wrap=tset(font)
+    wrap.generationExtents=V2(60.0f32,100.0f32)
+    report(mut out,"gen.wrap",g,"Hello World again",wrap)
+    report(mut out,"gen.lines",g,"A\nB\nC",s)
+    report(mut out,"gen.empty",g,"",s)
+    let center=tset(font)
+    center.textAnchor=UnityEngine.TextAnchor.MiddleCenter
+    center.pivot=V2(0.5f32,0.5f32)
+    center.generationExtents=V2(200.0f32,100.0f32)
+    report(mut out,"gen.center",g,"Hello",center)
+    let lower=tset(font)
+    lower.textAnchor=UnityEngine.TextAnchor.LowerRight
+    lower.pivot=V2(1.0f32,0.0f32)
+    lower.generationExtents=V2(200.0f32,100.0f32)
+    report(mut out,"gen.lower",g,"Hello",lower)
+    let big=tset(font)
+    big.fontSize=32
+    report(mut out,"gen.big",g,"Hello",big)
+    let scale=tset(font)
+    scale.scaleFactor=2.0f32
+    report(mut out,"gen.scale",g,"Hello",scale)
+    let spacing=tset(font)
+    spacing.lineSpacing=2.0f32
+    spacing.generationExtents=V2(200.0f32,100.0f32)
+    report(mut out,"gen.spacing",g,"A\nB",spacing)
+    let overflow=tset(font)
+    overflow.horizontalOverflow=UnityEngine.HorizontalWrapMode.Overflow
+    overflow.generationExtents=V2(20.0f32,100.0f32)
+    report(mut out,"gen.overflow",g,"Hello World",overflow)
+    let truncate=tset(font)
+    truncate.verticalOverflow=UnityEngine.VerticalWrapMode.Truncate
+    truncate.generationExtents=V2(200.0f32,20.0f32)
+    report(mut out,"gen.truncate",g,"A\nB\nC",truncate)
+    let best=tset(font)
+    best.resizeTextForBestFit=true
+    best.generationExtents=V2(60.0f32,40.0f32)
+    report(mut out,"gen.best",g,"Hello World",best)
+    let colored=tset(font)
+    colored.color=UnityEngine.Color { r:1.0f32,g:0.5f32,b:0.25f32,a:0.75f32 }
+    report(mut out,"gen.color",g,"Hi",colored)
+    // GetVertices, GetCharacters, GetLines and the arrays.
+    let gl:Vec<UnityEngine.UIVertex> = []
+    let gc:Vec<UnityEngine.UICharInfo> = []
+    let gll:Vec<UnityEngine.UILineInfo> = []
+    g.Populate("Hi",s)
+    g.GetVertices(mut gl)
+    g.GetCharacters(mut gc)
+    g.GetLines(mut gll)
+    let va=g.GetVerticesArray()
+    let ca=g.GetCharactersArray()
+    let la=g.GetLinesArray()
+    put(mut out,"gen.gets",[n(gl.len().to_i32()),n(gc.len().to_i32()),n(gll.len().to_i32()),n(va.len().to_i32()),n(ca.len().to_i32()),n(la.len().to_i32()),b(gl.len()==va.len()),b(gll.len()==la.len())])
+    g.Invalidate()
+    put(mut out,"gen.invalid",[n(g.lineCount()),n(g.characterCount()),n(g.vertexCount())])
+    let errGo=UnityEngine.GameObject.new("err")
+    put(mut out,"gen.errors",[b(g.PopulateWithErrors("Hello",s,errGo)),b(g.PopulateWithErrors("",s,errGo))])
+    UnityEngine.Object.Destroy(errGo)
+    let eq1=tset(font)
+    let eq2=tset(font)
+    let eq3=tset(font)
+    eq3.fontSize=20
+    put(mut out,"settings.equals",[b(eq1.Equals(eq2)),b(eq1.Equals(eq3))])
+
+    // TextMesh.
+    let tmGo=UnityEngine.GameObject.new("tm")
+    let tm=tmGo.AddComponent<UnityEngine.TextMesh>()
+    put(mut out,"tm.def",["\"${tm.text()}\"",n(tm.fontSize()),n(tm.fontStyle()),f(tm.lineSpacing()),n(tm.anchor()),n(tm.alignment()),f(tm.characterSize()),col(tm.color()),b(tm.richText()),f(tm.tabSize()),f(tm.offsetZ()),b(tm.font().id==0)])
+    tm.setText("Hi"); tm.setFont(font); tm.setFontSize(20); tm.setFontStyle(UnityEngine.FontStyle.Bold); tm.setLineSpacing(1.5f32)
+    tm.setAnchor(UnityEngine.TextAnchor.MiddleCenter); tm.setAlignment(UnityEngine.TextAlignment.Center); tm.setCharacterSize(0.5f32)
+    tm.setColor(UnityEngine.Color { r:1.0f32,g:0.5f32,b:0.25f32,a:0.75f32 }); tm.setRichText(true); tm.setTabSize(6.0f32); tm.setOffsetZ(0.25f32)
+    put(mut out,"tm.set",["\"${tm.text()}\"",b(tm.font().id==font.id),n(tm.fontSize()),n(tm.fontStyle()),f(tm.lineSpacing()),n(tm.anchor()),n(tm.alignment()),f(tm.characterSize()),col(tm.color()),b(tm.richText()),f(tm.tabSize()),f(tm.offsetZ())])
+    let mf=tmGo.GetComponent<UnityEngine.MeshFilter>()
+    let mr=tmGo.GetComponent<UnityEngine.MeshRenderer>()
+    put(mut out,"tm.parts",[b(mf.id!=0),b(mr.id!=0)])
+    if mf.id!=0 {
+        let tmMesh=mf.sharedMesh()
+        if tmMesh.id!=0 { put(mut out,"tm.mesh",[n(tmMesh.vertexCount()),n(tmMesh.subMeshCount())]) }
+    }
+    UnityEngine.Object.Destroy(tmGo)
+}

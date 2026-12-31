@@ -6,7 +6,7 @@ export async function ready(page) {
 }
 
 export function hook(page) { return page.addInitScript(() => {
-  window.stats = {calls:0, buffers:0, uploadBytes:0, draws:0, imports:0}
+  window.stats = {calls:0, buffers:0, uploadBytes:0, draws:0, imports:0, textures:0, pipelines:0}
   window.contexts = []
   const raf = window.requestAnimationFrame
   window.requestAnimationFrame = callback => {
@@ -30,8 +30,13 @@ export function hook(page) { return page.addInitScript(() => {
     return {exports: counted}
   }
   if (!window.GPUDevice) return
-  const {createBuffer} = GPUDevice.prototype, {writeBuffer, writeTexture} = GPUQueue.prototype
+  for (const name of ['createRenderPipeline', 'createRenderPipelineAsync']) {
+    const make = GPUDevice.prototype[name]
+    if (make) GPUDevice.prototype[name] = function (...args) { window.stats.pipelines++; return make.apply(this, args) }
+  }
+  const {createBuffer, createTexture} = GPUDevice.prototype, {writeBuffer, writeTexture} = GPUQueue.prototype
   GPUDevice.prototype.createBuffer = function (...args) { window.stats.buffers++; return createBuffer.apply(this, args) }
+  GPUDevice.prototype.createTexture = function (...args) { window.stats.textures++; return createTexture.apply(this, args) }
   GPUQueue.prototype.writeBuffer = function (...args) { window.stats.uploadBytes += args[4]; return writeBuffer.apply(this, args) }
   // Texture uploads count too: the data is a view of the app's memory, so its length is the bytes uploaded.
   GPUQueue.prototype.writeTexture = function (...args) { window.stats.uploadBytes += args[1].byteLength; return writeTexture.apply(this, args) }

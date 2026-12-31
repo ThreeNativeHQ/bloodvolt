@@ -1,0 +1,6 @@
+namespace UnityEngine
+
+pub struct DynamicGI {}
+// Unity's DynamicGI.UpdateEnvironment: the ambient probe and the reflection of the sky are rebuilt from the sky as
+// it is now. A sun that turns changes neither until this is called (measured in a player, PRD-031 round 2).
+pub fn DynamicGI.UpdateEnvironment() { lightState().edit { s => s.environment=true; s.rebuild=true } }

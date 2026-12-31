@@ -74,6 +74,25 @@ fn triple(v:Vector3) -> str { list([f(v.x),f(v.y),f(v.z)]) }
     let moved=false
     for i:u64 in 0..bones.len() { moved=moved || Quaternion.Angle(bones[i].localRotation,still[i].localRotation)>5.0 }
     put(mut out,"rig.pose",[b(bones.len()==still.len()),b(bones[0]!=still[0]),b(moved)])
+    // PRD-031 review 1: a mesh under a bone of a rig prefab shares the material of the prefab with its clone,
+    // and the clone draws that material.
+    let warden=Resources.Load<GameObject>("models/warden")
+    let cloth=Material.new(Shader.Find("Standard"))
+    let prefabSigil=Renderer {}
+    for r in warden.GetComponentsInChildren<MeshRenderer>(true) {
+        let go=Component { id:r.id }.gameObject()
+        if (Object { id:go.id }).name()=="RightSigil" {
+            r.setSharedMaterial(cloth)
+            prefabSigil=r
+        }
+    }
+    let clone=Object.Instantiate(warden)
+    let cloneSigil=Renderer {}
+    for r in clone.GetComponentsInChildren<MeshRenderer>(true) {
+        let go=Component { id:r.id }.gameObject()
+        if (Object { id:go.id }).name()=="RightSigil" { cloneSigil=r }
+    }
+    put(mut out,"rig.sigil",[b(prefabSigil.id!=0),b(cloneSigil.id!=0),b(cloneSigil.sharedMaterial()==cloth),b(cloneSigil.node().material()==cloth.node())])
     object(out)
 }
 

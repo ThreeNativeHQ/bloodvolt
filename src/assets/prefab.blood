@@ -124,16 +124,28 @@ pub fn assetsRigClone(source:u64) -> u64 {
     let t=g.transform()
     t.SetLocalPositionAndRotation(from.localPosition(),from.localRotation())
     t.setLocalScale(from.localScale())
-    // As in Unity, the clone shares the meshes and materials of its prefab. Component 1 of a child is its
-    // SkinnedMeshRenderer. It still draws the buffers of the loader: the Mesh is what a script reads.
-    for i:i32 in 0..t.childCount() {
-        let original=SkinnedMeshRenderer { id:from.GetChild(i).gameObject().GetComponentAtIndex(1).id }
-        let copy=SkinnedMeshRenderer { id:t.GetChild(i).gameObject().GetComponentAtIndex(1).id }
-        let mesh=original.sharedMesh()
-        copy.record().edit { d => d.sharedMesh=mesh }
-        (Renderer { id:copy.id }).setSharedMaterial((Renderer { id:original.id }).sharedMaterial())
-    }
+    assetsRigShare(from,t)
     g.id
+}
+// As in Unity, the clone shares the meshes and materials of its prefab, at every depth: the meshes of a rig hang
+// under the bones. A child with a SkinnedMeshRenderer draws the buffers of the loader: the Mesh is what a script reads.
+fn assetsRigShare(from:Transform,to:Transform) {
+    for i:i32 in 0..from.childCount() {
+        let fromChild=from.GetChild(i)
+        let toChild=to.GetChild(i)
+        let a=fromChild.gameObject()
+        let b=toChild.gameObject()
+        let original=SkinnedMeshRenderer { id:a.GetComponent(87).id }
+        if original.id!=0 {
+            let copy=SkinnedMeshRenderer { id:b.GetComponent(87).id }
+            copy.record().edit { d => d.sharedMesh=original.sharedMesh() }
+            (Renderer { id:copy.id }).setSharedMaterial((Renderer { id:original.id }).sharedMaterial())
+        } else {
+            let mesh=Renderer { id:a.GetComponent(72).id }
+            if mesh.id!=0 { (Renderer { id:b.GetComponent(72).id }).setSharedMaterial(mesh.sharedMaterial()) }
+        }
+        assetsRigShare(fromChild,toChild)
+    }
 }
 // The GameObject of the prefab, 0 when the file is not a model that the loader reads.
 fn assetsPrefab(data:[u8],name:str) -> u64 {

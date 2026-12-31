@@ -1,0 +1,145 @@
+// SortingGroup (component 108) and SpriteMask (component 93): the draw order of sprites, and the masks that cut them.
+namespace UnityEngine
+
+@derive(Copy) struct SortingData {
+    sortingOrder:i32=0
+    sortingLayerID:i32=0
+    sortAtRoot:bool=false
+}
+@derive(Copy) struct MaskData {
+    sprite:u64=0
+    alphaCutoff:f32=0.2f32
+    frontSortingOrder:i32=0
+    backSortingOrder:i32=0
+    frontSortingLayerID:i32=0
+    backSortingLayerID:i32=0
+    maskSource:i32=SpriteMask_MaskSource.Sprite
+    spriteSortPoint:i32=0
+    isCustomRangeActive:bool=false
+}
+fn sortingData(g:Rendering.SortingGroup) -> SortingData { std.web.load<SortingData>(componentData(Component { id:g.id })) }
+fn sortingSave(g:Rendering.SortingGroup,d:SortingData) { std.web.store<SortingData>(componentData(Component { id:g.id }),d) }
+fn maskData(m:SpriteMask) -> MaskData { std.web.load<MaskData>(componentData(Component { id:m.id })) }
+fn maskSave(m:SpriteMask,d:MaskData) { std.web.store<MaskData>(componentData(Component { id:m.id }),d) }
+
+pub fn canvasSortingAttach(part:Component,kind:u64) {
+    if kind==108 { std.web.store<SortingData>(componentData(part),SortingData {}) }
+    if kind==93 {
+        std.web.store<MaskData>(componentData(part),MaskData {})
+        // The node tracks the place of the mask: a move rebuilds the masked sprites.
+        let node=three.Group.new()
+        node.setMatrixAutoUpdate(false)
+        node.setMatrixWorldAutoUpdate(false)
+        let g=part.gameObject()
+        world().edit { w => attachMesh(mut w,g.id,node) }
+    }
+    textureSpritesChanged()
+}
+
+namespace UnityEngine.Rendering
+
+@derive(Copy) pub struct SortingGroup { id:u64=0 }
+pub fn SortingGroup.new() -> SortingGroup {
+    let g=UnityEngine.GameObject.new("SortingGroup")
+    let c=g.AddComponent(108)
+    SortingGroup { id:c.id }
+}
+pub fn SortingGroup.sortingOrder(g:SortingGroup) -> i32 { UnityEngine.sortingData(g).sortingOrder }
+pub fn SortingGroup.setSortingOrder(g:SortingGroup,value:i32) {
+    let d=UnityEngine.sortingData(g)
+    d.sortingOrder=value
+    UnityEngine.sortingSave(g,d)
+    UnityEngine.textureSpritesChanged()
+}
+pub fn SortingGroup.sortingLayerID(g:SortingGroup) -> i32 { UnityEngine.sortingData(g).sortingLayerID }
+pub fn SortingGroup.setSortingLayerID(g:SortingGroup,value:i32) {
+    let d=UnityEngine.sortingData(g)
+    d.sortingLayerID=value
+    UnityEngine.sortingSave(g,d)
+    UnityEngine.textureSpritesChanged()
+}
+pub fn SortingGroup.sortingLayerName(g:SortingGroup) -> str { UnityEngine.canvasNameGet(1,g.id) }
+pub fn SortingGroup.setSortingLayerName(g:SortingGroup,value:str) {
+    UnityEngine.canvasNameSet(1,g.id,value)
+    UnityEngine.textureSpritesChanged()
+}
+pub fn SortingGroup.sortAtRoot(g:SortingGroup) -> bool { UnityEngine.sortingData(g).sortAtRoot }
+pub fn SortingGroup.setSortAtRoot(g:SortingGroup,value:bool) {
+    let d=UnityEngine.sortingData(g)
+    d.sortAtRoot=value
+    UnityEngine.sortingSave(g,d)
+    UnityEngine.textureSpritesChanged()
+}
+pub fn SortingGroup.UpdateAllSortingGroups() { UnityEngine.textureSpritesChanged() }
+
+namespace UnityEngine
+
+@derive(Copy) pub struct SpriteMask { id:u64=0 }
+pub fn SpriteMask.new() -> SpriteMask {
+    let g=GameObject.new("SpriteMask")
+    let c=g.AddComponent(93)
+    SpriteMask { id:c.id }
+}
+pub fn SpriteMask.sprite(m:SpriteMask) -> Sprite { Sprite { id:maskData(m).sprite } }
+pub fn SpriteMask.setSprite(m:SpriteMask,value:Sprite) {
+    let d=maskData(m)
+    d.sprite=value.id
+    maskSave(m,d)
+    UnityEngine.textureSpritesChanged()
+}
+pub fn SpriteMask.alphaCutoff(m:SpriteMask) -> f32 { maskData(m).alphaCutoff }
+pub fn SpriteMask.setAlphaCutoff(m:SpriteMask,value:f32) {
+    let d=maskData(m)
+    d.alphaCutoff=value
+    maskSave(m,d)
+    UnityEngine.textureSpritesChanged()
+}
+pub fn SpriteMask.frontSortingOrder(m:SpriteMask) -> i32 { maskData(m).frontSortingOrder }
+pub fn SpriteMask.setFrontSortingOrder(m:SpriteMask,value:i32) {
+    let d=maskData(m)
+    d.frontSortingOrder=value
+    maskSave(m,d)
+    UnityEngine.textureSpritesChanged()
+}
+pub fn SpriteMask.backSortingOrder(m:SpriteMask) -> i32 { maskData(m).backSortingOrder }
+pub fn SpriteMask.setBackSortingOrder(m:SpriteMask,value:i32) {
+    let d=maskData(m)
+    d.backSortingOrder=value
+    maskSave(m,d)
+    UnityEngine.textureSpritesChanged()
+}
+pub fn SpriteMask.frontSortingLayerID(m:SpriteMask) -> i32 { maskData(m).frontSortingLayerID }
+pub fn SpriteMask.setFrontSortingLayerID(m:SpriteMask,value:i32) {
+    let d=maskData(m)
+    d.frontSortingLayerID=value
+    maskSave(m,d)
+    UnityEngine.textureSpritesChanged()
+}
+pub fn SpriteMask.backSortingLayerID(m:SpriteMask) -> i32 { maskData(m).backSortingLayerID }
+pub fn SpriteMask.setBackSortingLayerID(m:SpriteMask,value:i32) {
+    let d=maskData(m)
+    d.backSortingLayerID=value
+    maskSave(m,d)
+    UnityEngine.textureSpritesChanged()
+}
+pub fn SpriteMask.isCustomRangeActive(m:SpriteMask) -> bool { maskData(m).isCustomRangeActive }
+pub fn SpriteMask.setIsCustomRangeActive(m:SpriteMask,value:bool) {
+    let d=maskData(m)
+    d.isCustomRangeActive=value
+    maskSave(m,d)
+    UnityEngine.textureSpritesChanged()
+}
+pub fn SpriteMask.maskSource(m:SpriteMask) -> i32 { maskData(m).maskSource }
+pub fn SpriteMask.setMaskSource(m:SpriteMask,value:i32) {
+    let d=maskData(m)
+    d.maskSource=value
+    maskSave(m,d)
+    UnityEngine.textureSpritesChanged()
+}
+pub fn SpriteMask.spriteSortPoint(m:SpriteMask) -> i32 { maskData(m).spriteSortPoint }
+pub fn SpriteMask.setSpriteSortPoint(m:SpriteMask,value:i32) {
+    let d=maskData(m)
+    d.spriteSortPoint=value
+    maskSave(m,d)
+    UnityEngine.textureSpritesChanged()
+}

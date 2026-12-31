@@ -2,6 +2,7 @@ namespace scenes
 pub fn root() {}
 pub fn RuntimeInitializeOnLoadMethod() {
     let i=(three.time()/1000.0).to_i32()
+    if i>=24 { prd031(i); return }
     let c=UnityEngine.GameObject.new().AddComponent<Camera>()
     c.setFarClipPlane(32.0)
     c.setOrthographic(i!=22 && i!=11 && i!=12 && (i<4 || i>6))
@@ -125,5 +126,308 @@ fn Recolor.Update(mut this:Recolor) {
         let lamp=GetComponent<Light>()
         lamp.color=UnityEngine.Color.new(0.3,0.6,1.0)
         lamp.intensity=1.25
+    }
+}
+
+// PRD-031 review 1: the sun turns 100 times, one turn for each frame, and ends where it started.
+pub struct SunTurn { component:Component,frame:i32=0 }
+fn SunTurn.Update(mut this:SunTurn) {
+    this.frame+=1
+    // The first frame still shows the start sun: the sky reflection is baked once, as a player of Unity does.
+    if this.frame>=2 && this.frame<=101 {
+        let k=this.frame-1
+        let lamp=GetComponent<Light>()
+        lamp.transform().setRotation(if k%2==0 { UnityEngine.Quaternion.Euler(48.0,-35.0,0.0) } else { UnityEngine.Quaternion.Euler(15.0,110.0,0.0) })
+    }
+}
+
+// PRD-031: a keyword that a game enables on the skybox after the first frame changes the visible sky.
+pub struct DiskLater { component:Component,frame:i32=0 }
+fn DiskLater.Update(mut this:DiskLater) {
+    this.frame+=1
+    if this.frame==2 { UnityEngine.RenderSettings.skybox().EnableKeyword("_SUNDISK_HIGH_QUALITY") }
+}
+
+// PRD-031: light and materials.
+fn checkerTiles(tile:i32,filter:i32) -> UnityEngine.Texture2D {
+    let t=UnityEngine.Texture2D.new(512,512,UnityEngine.TextureFormat.RGBA32,true)
+    let c=Vec.filled(512*512,UnityEngine.Color32.new(0,0,0,255))
+    for y:i32 in 0..512 {
+        for x:i32 in 0..512 {
+            c[(y*512+x).to_u64()]=if ((x/tile)+(y/tile))%2==0 { UnityEngine.Color32.new(150,156,164,255) } else { UnityEngine.Color32.new(86,94,108,255) }
+        }
+    }
+    t.SetPixels32(c.view_of())
+    t.Apply()
+    t.setFilterMode(filter)
+    t.wrapMode=UnityEngine.TextureWrapMode.Repeat
+    t
+}
+fn prd031(i:i32) {
+    let sun=UnityEngine.GameObject.new().AddComponent<Light>()
+    sun.setType(UnityEngine.LightType.Directional)
+    sun.color=UnityEngine.Color.white()
+    sun.setIntensity(1.25)
+    sun.setShadows(UnityEngine.LightShadows.None)
+    sun.transform().setRotation(if (i>=45 && i<=47) || i==50 { UnityEngine.Quaternion.Euler(15.0,110.0,0.0) } else { UnityEngine.Quaternion.Euler(48.0,-35.0,0.0) })
+    let procedural=UnityEngine.Material.new(UnityEngine.Shader.Find("Skybox/Procedural"))
+    procedural.SetFloat("_SunDisk",0.0)
+    UnityEngine.RenderSettings.setFog(false)
+    UnityEngine.RenderSettings.setDefaultReflectionMode(UnityEngine.Rendering.DefaultReflectionMode.Skybox)
+    if i==24 {
+        // AC-1: the floor of the PRD-030 scene under the ambient of the procedural sky and the sun.
+        let cam=UnityEngine.GameObject.new().AddComponent<Camera>()
+        cam.setClearFlags(1)
+        cam.setAllowHDR(false)
+        cam.setAllowMSAA(false)
+        cam.setFieldOfView(45.0)
+        cam.setNearClipPlane(0.3)
+        cam.setFarClipPlane(60.0)
+        cam.transform().setPosition(UnityEngine.Vector3.new(0.0,2.3,-8.0))
+        cam.transform().setRotation(UnityEngine.Quaternion.Euler(11.0,0.0,0.0))
+        UnityEngine.RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Skybox)
+        UnityEngine.RenderSettings.setSkybox(procedural)
+        UnityEngine.RenderSettings.setReflectionIntensity(0.0)
+        let floor=UnityEngine.GameObject.CreatePrimitive(UnityEngine.PrimitiveType.Quad)
+        floor.transform().setPosition(UnityEngine.Vector3.new(0.0,0.0,48.0))
+        floor.transform().setRotation(UnityEngine.Quaternion.Euler(90.0,0.0,0.0))
+        floor.transform().setLocalScale(UnityEngine.Vector3.new(200.0,200.0,1.0))
+        let fm=UnityEngine.Material.new(UnityEngine.Shader.Find("Standard"))
+        fm.color=UnityEngine.Color.white()
+        fm.SetFloat("_Glossiness",0.15)
+        fm.SetFloat("_Metallic",0.0)
+        let tiles=checkerTiles(64,UnityEngine.FilterMode.Trilinear)
+        fm.mainTexture=UnityEngine.Texture { id:tiles.id }
+        let _=floor.GetComponent<MeshRenderer>().setSharedMaterial(fm)
+        return
+    }
+    if i==49 || i==50 {
+        // The visible sky follows the sun: scene 50 starts with another sun and turns to the sun of scene 49.
+        let cam=UnityEngine.GameObject.new().AddComponent<Camera>()
+        cam.setClearFlags(1)
+        cam.setAllowHDR(false)
+        cam.setAllowMSAA(false)
+        cam.setFieldOfView(60.0)
+        UnityEngine.RenderSettings.setSkybox(procedural)
+        if i==50 { let _=sun.gameObject().AddComponent<SunTurn>() }
+        return
+    }
+    if i==64 || i==65 {
+        // The sun disk: 64 is the simple one, that a new scene has too, and 65 gets its keyword after the first frame.
+        let cam=UnityEngine.GameObject.new().AddComponent<Camera>()
+        cam.setClearFlags(1)
+        cam.setAllowHDR(false)
+        cam.setAllowMSAA(false)
+        cam.setFieldOfView(20.0)
+        cam.transform().setRotation(UnityEngine.Quaternion.Euler(-30.0,180.0,0.0))
+        sun.transform().setRotation(UnityEngine.Quaternion.Euler(30.0,0.0,0.0))
+        UnityEngine.RenderSettings.setSkybox(procedural)
+        if i==64 { procedural.EnableKeyword("_SUNDISK_SIMPLE") } else { let _=sun.gameObject().AddComponent<DiskLater>() }
+        return
+    }
+    if (i>=25 && i<=36) || (i>=51 && i<=62) || i==48 || i==63 {
+        // AC-2: the metal ball of the PRD-030 scene with the reflection of the real sky. Scenes 25
+        // to 36 carry the same realtime ReflectionProbe as the Unity case: ViaScripting, clearFlags Skybox,
+        // cullingMask 0, a box around the ball, RenderProbe() once. Scenes 51 to 62 have no probe: the engine's
+        // own sky reflection (the baked cubemap). k 0 to 8: sun (48,-35), gloss 0.3, 0.5, 0.8 with AmbientMode
+        // Skybox, Flat, Custom. k 9 to 11: sun (15,110), the same gloss values with AmbientMode Skybox.
+        // Scene 48 is scene 25 after the sun turned 100 times with a render each time and came back.
+        let k=if i==48 { 0 } else if i<=36 { i-25 } else if i==63 { 3 } else { i-51 }
+        let probe=i<=36 || i==48 || i==63
+        let slot=if k<9 { k%3 } else { 0 }
+        let gloss=if k<9 { [0.3f32,0.5f32,0.8f32][(k/3).to_u64()] } else { [0.3f32,0.5f32,0.8f32][(k-9).to_u64()] }
+        sun.transform().setRotation(if k>=9 { UnityEngine.Quaternion.Euler(15.0,110.0,0.0) } else { UnityEngine.Quaternion.Euler(48.0,-35.0,0.0) })
+        let cam=UnityEngine.GameObject.new().AddComponent<Camera>()
+        cam.setClearFlags(2)
+        cam.backgroundColor=UnityEngine.Color.new(0.19215686,0.3019608,0.47450981,1.0)
+        cam.setAllowHDR(false)
+        cam.setAllowMSAA(false)
+        cam.setFieldOfView(45.0)
+        cam.setNearClipPlane(0.3)
+        cam.setFarClipPlane(60.0)
+        cam.transform().setPosition(UnityEngine.Vector3.new(0.0,2.3,-8.0))
+        cam.transform().setRotation(UnityEngine.Quaternion.Euler(11.0,0.0,0.0))
+        let ball=UnityEngine.GameObject.CreatePrimitive(UnityEngine.PrimitiveType.Sphere)
+        ball.transform().setPosition(UnityEngine.Vector3.new(2.35,0.85,0.8))
+        ball.transform().setLocalScale(UnityEngine.Vector3.one*1.7)
+        let bm=UnityEngine.Material.new(UnityEngine.Shader.Find("Standard"))
+        bm.color=UnityEngine.Color.new(0.6,0.58,0.55)
+        bm.SetFloat("_Metallic",0.75)
+        bm.SetFloat("_Glossiness",gloss)
+        let _=ball.GetComponent<MeshRenderer>().setSharedMaterial(bm)
+        UnityEngine.RenderSettings.setReflectionIntensity(1.0)
+        if slot==0 {
+            UnityEngine.RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Skybox)
+            UnityEngine.RenderSettings.setSkybox(procedural)
+        }
+        if slot==1 {
+            UnityEngine.RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Flat)
+            UnityEngine.RenderSettings.setAmbientLight(UnityEngine.Color.new(0.3,0.32,0.38))
+            UnityEngine.RenderSettings.setSkybox(procedural)
+        }
+        if slot==2 {
+            let sh=UnityEngine.Rendering.SphericalHarmonicsL2 {}
+            sh.AddAmbientLight(UnityEngine.Color.new(0.3,0.32,0.38))
+            UnityEngine.RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Custom)
+            UnityEngine.RenderSettings.setAmbientProbe(sh)
+            UnityEngine.RenderSettings.setSkybox(procedural)
+        }
+        // Scene 63: RenderSettings.skybox is null, as in the Unity case ballNull.
+        if i==63 { UnityEngine.RenderSettings.setSkybox(UnityEngine.Material {}) }
+        if probe {
+            let pg=UnityEngine.GameObject.new("probe")
+            pg.transform().setPosition(UnityEngine.Vector3.new(2.35,0.85,0.8))
+            let p=pg.AddComponent<ReflectionProbe>()
+            p.setMode(UnityEngine.Rendering.ReflectionProbeMode.Realtime)
+            p.setRefreshMode(UnityEngine.Rendering.ReflectionProbeRefreshMode.ViaScripting)
+            p.setClearFlags(UnityEngine.Rendering.ReflectionProbeClearFlags.Skybox)
+            p.setCullingMask(0)
+            p.setSize(UnityEngine.Vector3.new(10.0,10.0,10.0))
+            p.setResolution(128)
+            p.setHdr(true)
+            p.setTimeSlicingMode(UnityEngine.Rendering.ReflectionProbeTimeSlicingMode.NoTimeSlicing)
+            p.setNearClipPlane(0.3)
+            p.setFarClipPlane(60.0)
+            let _=p.RenderProbe()
+        }
+        if i==48 { let _=sun.gameObject().AddComponent<SunTurn>() }
+        return
+    }
+    if i==37 {
+        // AC-3: premultiplied Standard glass.
+        let cam=UnityEngine.GameObject.new().AddComponent<Camera>()
+        cam.transform().setPosition(UnityEngine.Vector3.new(0.0,2.3,-8.0))
+        cam.transform().setRotation(UnityEngine.Quaternion.Euler(11.0,0.0,0.0))
+        cam.setFieldOfView(45.0)
+        cam.setNearClipPlane(0.3)
+        cam.setFarClipPlane(60.0)
+        cam.setAllowHDR(false)
+        cam.setAllowMSAA(false)
+        cam.setClearFlags(1)
+        let amb=UnityEngine.Rendering.SphericalHarmonicsL2 {}
+        amb.AddAmbientLight(UnityEngine.Color.new(0.3,0.32,0.38))
+        UnityEngine.RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Custom)
+        UnityEngine.RenderSettings.setAmbientProbe(amb)
+        UnityEngine.RenderSettings.setSkybox(procedural)
+        UnityEngine.RenderSettings.setReflectionIntensity(1.0)
+        let floor=UnityEngine.GameObject.CreatePrimitive(UnityEngine.PrimitiveType.Quad)
+        floor.transform().setPosition(UnityEngine.Vector3.new(0.0,0.0,48.0))
+        floor.transform().setRotation(UnityEngine.Quaternion.Euler(90.0,0.0,0.0))
+        floor.transform().setLocalScale(UnityEngine.Vector3.new(200.0,200.0,1.0))
+        let fm=UnityEngine.Material.new(UnityEngine.Shader.Find("Standard"))
+        fm.color=UnityEngine.Color.white()
+        fm.SetFloat("_Glossiness",0.15)
+        fm.SetFloat("_Metallic",0.0)
+        let tiles=checkerTiles(64,UnityEngine.FilterMode.Trilinear)
+        fm.mainTexture=UnityEngine.Texture { id:tiles.id }
+        let _=floor.GetComponent<MeshRenderer>().setSharedMaterial(fm)
+        let box=UnityEngine.GameObject.CreatePrimitive(UnityEngine.PrimitiveType.Cube)
+        box.transform().setPosition(UnityEngine.Vector3.new(-2.55,0.85,1.7))
+        box.transform().setRotation(UnityEngine.Quaternion.Euler(0.0,24.0,0.0))
+        box.transform().setLocalScale(UnityEngine.Vector3.one*1.7)
+        let gm=UnityEngine.Material.new(UnityEngine.Shader.Find("Standard"))
+        gm.color=UnityEngine.Color.new(0.35,0.72,0.95,0.375)
+        gm.SetFloat("_Glossiness",0.5)
+        gm.SetFloat("_Metallic",0.25)
+        gm.SetFloat("_Mode",3.0)
+        gm.SetFloat("_SrcBlend",1.0)
+        gm.SetFloat("_DstBlend",10.0)
+        gm.SetFloat("_ZWrite",0.0)
+        gm.EnableKeyword("_ALPHAPREMULTIPLY_ON")
+        gm.renderQueue=3000
+        let gr=box.GetComponent<MeshRenderer>()
+        gr.sharedMaterial=gm
+        gr.setShadowCastingMode(0)
+        let point=UnityEngine.GameObject.new().AddComponent<Light>()
+        point.setType(UnityEngine.LightType.Point)
+        point.transform().setPosition(UnityEngine.Vector3.new(2.2,1.3,-1.6))
+        point.color=UnityEngine.Color.new(1.0,0.55,0.2)
+        point.setIntensity(2.2)
+        point.setRange(6.0)
+        let spot=UnityEngine.GameObject.new().AddComponent<Light>()
+        spot.setType(UnityEngine.LightType.Spot)
+        spot.transform().setPosition(UnityEngine.Vector3.new(-1.0,4.5,-3.0))
+        spot.transform().setRotation(UnityEngine.Quaternion.Euler(65.0,-14.0,0.0))
+        spot.color=UnityEngine.Color.new(0.3,0.75,1.0)
+        spot.setIntensity(3.0)
+        spot.setRange(9.0)
+        spot.setSpotAngle(42.0)
+        return
+    }
+    if i==38 || i==39 {
+        // AC-4: a checker of 64 tiles at a grazing angle, Bilinear and Trilinear.
+        let cam=UnityEngine.GameObject.new().AddComponent<Camera>()
+        cam.setClearFlags(2)
+        cam.backgroundColor=UnityEngine.Color.new(0.19215686,0.3019608,0.47450981,1.0)
+        cam.setAllowHDR(false)
+        cam.setAllowMSAA(false)
+        cam.setFieldOfView(45.0)
+        cam.setNearClipPlane(0.3)
+        cam.setFarClipPlane(60.0)
+        cam.transform().setPosition(UnityEngine.Vector3.new(0.0,2.3,-8.0))
+        cam.transform().setRotation(UnityEngine.Quaternion.Euler(11.0,0.0,0.0))
+        let amb=UnityEngine.Rendering.SphericalHarmonicsL2 {}
+        amb.AddAmbientLight(UnityEngine.Color.new(0.3,0.32,0.38))
+        UnityEngine.RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Custom)
+        UnityEngine.RenderSettings.setAmbientProbe(amb)
+        UnityEngine.RenderSettings.setSkybox(UnityEngine.Material {})
+        UnityEngine.RenderSettings.setReflectionIntensity(0.0)
+        let floor=UnityEngine.GameObject.CreatePrimitive(UnityEngine.PrimitiveType.Quad)
+        floor.transform().setPosition(UnityEngine.Vector3.new(0.0,0.0,48.0))
+        floor.transform().setRotation(UnityEngine.Quaternion.Euler(90.0,0.0,0.0))
+        floor.transform().setLocalScale(UnityEngine.Vector3.new(200.0,200.0,1.0))
+        let fm=UnityEngine.Material.new(UnityEngine.Shader.Find("Standard"))
+        fm.color=UnityEngine.Color.white()
+        fm.SetFloat("_Glossiness",0.15)
+        fm.SetFloat("_Metallic",0.0)
+        let tiles=checkerTiles(8,if i==38 { UnityEngine.FilterMode.Bilinear } else { UnityEngine.FilterMode.Trilinear })
+        fm.mainTexture=UnityEngine.Texture { id:tiles.id }
+        let _=floor.GetComponent<MeshRenderer>().setSharedMaterial(fm)
+        return
+    }
+    if i==40 {
+        // AC-3 probe: a Standard quad in mode 2 and 3 over a known background.
+        let cam=UnityEngine.GameObject.new().AddComponent<Camera>()
+        cam.setClearFlags(2)
+        cam.backgroundColor=UnityEngine.Color.new(0.5,0.5,0.5,1.0)
+        cam.setAllowHDR(false)
+        cam.setAllowMSAA(false)
+        cam.setOrthographic(true)
+        cam.setOrthographicSize(1.0)
+        cam.setNearClipPlane(0.1)
+        cam.setFarClipPlane(10.0)
+        cam.transform().setPosition(UnityEngine.Vector3.new(0.0,0.0,-5.0))
+        UnityEngine.RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Flat)
+        UnityEngine.RenderSettings.setAmbientLight(UnityEngine.Color.black())
+        UnityEngine.RenderSettings.setSkybox(UnityEngine.Material {})
+        UnityEngine.RenderSettings.setReflectionIntensity(0.0)
+        let k:i32=0
+        let specs=[[2.0f64,0.0,0.0],[3.0,0.0,0.0],[3.0,0.25,0.0],[3.0,0.25,1.0]]
+        for spec in specs {
+            let q=UnityEngine.GameObject.CreatePrimitive(UnityEngine.PrimitiveType.Quad)
+            q.transform().setPosition(UnityEngine.Vector3.new(-1.2+0.8*k.to_f32(),0.0,0.0))
+            q.transform().setLocalScale(UnityEngine.Vector3.new(0.8,0.8,1.0))
+            let bm=UnityEngine.Material.new(UnityEngine.Shader.Find("Standard"))
+            bm.color=UnityEngine.Color.new(0.8,0.2,0.4,0.5)
+            bm.SetFloat("_Glossiness",0.0)
+            bm.SetFloat("_Metallic",spec[1].to_f32())
+            bm.SetFloat("_Mode",spec[0].to_f32())
+            let premultiply=spec[0]==3.0
+            let src:f64=if premultiply { 1.0 } else { 5.0 }
+            bm.SetFloat("_SrcBlend",src)
+            bm.SetFloat("_DstBlend",10.0)
+            bm.SetFloat("_ZWrite",0.0)
+            if premultiply { bm.EnableKeyword("_ALPHAPREMULTIPLY_ON") } else { bm.EnableKeyword("_ALPHABLEND_ON") }
+            if spec[2]==1.0 {
+                bm.EnableKeyword("_EMISSION")
+                bm.SetColor("_EmissionColor",UnityEngine.Color.new(0.5,0.5,0.5))
+            }
+            bm.renderQueue=3000
+            let qr=q.GetComponent<MeshRenderer>()
+            qr.sharedMaterial=bm
+            qr.setShadowCastingMode(0)
+            k+=1
+        }
+        return
     }
 }

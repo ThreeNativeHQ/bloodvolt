@@ -1,0 +1,30 @@
+#!/bin/sh
+# tools/oracle/player <folder with .cs cases> <out folder>   Builds a Linux player of the cases and runs them in it.
+# For states that a batch editor gets wrong, such as the default reflection cubemap (PRD-031 round 2).
+# Commit the results in test/golden/<test>/, so a test needs no Unity.
+set -eu
+root=$(cd "$(dirname "$0")/../.." && pwd)
+unity=${UNITY:-"$HOME/Unity/Hub/Editor/6000.7.0f1/Editor"}/Unity
+[ -x "$unity" ] || { echo "No Unity Editor at $unity. Set UNITY to its Editor folder." >&2; exit 2; }
+cases=$(cd "$1" && pwd)
+mkdir -p "$2"
+out=$(cd "$2" && pwd)
+project=$root/.oracle
+player=$project/player
+mkdir -p "$project/Assets/Cases" "$project/Packages" "$project/ProjectSettings" "$player"
+exec 9> "$project/run.lock"
+flock 9
+[ -f "$project/Packages/manifest.json" ] || cp "$root/tools/oracle/project/manifest.json" "$project/Packages/manifest.json"
+echo 'm_EditorVersion: 6000.7.0f1' > "$project/ProjectSettings/ProjectVersion.txt"
+cp "$root/tools/oracle/project/Assets/"* "$project/Assets/"
+rsync -a --delete --include='*/' --include='*.cs' --include='*.png' --include='*.ttf' --include='*.otf' --include='*.fbx' --include='*.obj' --include='*.wav' --include='*.ogg' --include='*.mp3' --include='*.flac' --include='*.aiff' --include='*.shader' --include='*.compute' --include='*.txt' --include='*.json' --include='*.bytes' --include='*.glb' --include='*.gltf' --include='*.bin' --exclude='*' "$cases/" "$project/Assets/Cases/"
+status=0
+"$root/tools/gpu-lock" -s flock -o /tmp/threeblood-build.lock nice -n 15 timeout "${ORACLE_BUILD_TIMEOUT:-1800}" "$unity" -batchmode -force-vulkan -projectPath "$project" -logFile "$project/build.log" \
+    -executeMethod Oracle.BuildPlayer -oraclePlayer "$player" 9>&- || status=$?
+grep -E "error CS|Oracle player" "$project/build.log" | sort -u | head -40 >&2 || true
+[ "$status" -eq 0 ] || exit "$status"
+status=0
+# No -batchmode: a realtime ReflectionProbe renders only when the player loop draws frames.
+"$root/tools/gpu-lock" -s timeout "${ORACLE_TIMEOUT:-600}" "$player/oracle.x86_64" -oracleOut "$out" -logFile "$project/player.log" -screen-width 640 -screen-height 360 -screen-fullscreen 0 || status=$?
+grep -E "Oracle (case|finished|failed)" "$project/player.log" | sort -u | head -40 >&2 || true
+exit "$status"

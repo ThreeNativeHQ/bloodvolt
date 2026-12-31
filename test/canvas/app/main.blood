@@ -1,0 +1,57 @@
+// Writes the values of the canvas, the rect transform and the text types as JSON with the keys of the golden file
+// that Unity wrote (test/canvas/unity).
+namespace canvascase
+
+pub fn root() {}
+@export("values") pub fn values(which:u32) -> u64 {
+    let player=UnityEngine.Player.new(640.0,480.0)
+    let out:Vec<str> = []
+    if which==0 { enums(mut out) }
+    if which==1 { layout(mut out) }
+    if which==2 { layouts(mut out) }
+    if which==3 { canvasvalues(mut out) }
+    if which==4 { textvalues(mut out) }
+    if which==5 { sorting(mut out) }
+    if which==6 { review(mut out) }
+    let _=player
+    let text="{"
+    for i:u64 in 0..out.len() { let part=out[i].clone(); text="$text${if i==0 { "" } else { "," }}$part" }
+    text="$text}"
+    packed(text)
+}
+fn packed(text:str) -> u64 {
+    let base=std.web.cells<u8>(text.len+4)
+    std.web.store<u32>(base,text.len.to_u32())
+    for i:u64 in 0..text.len { std.web.store<u8>(base+4+i,text.byte(i)) }
+    base
+}
+fn list(values:[str]) -> str {
+    let text="["
+    for i:u64 in 0..values.len() { let v=values[i].clone(); text="$text${if i==0 { "" } else { "," }}$v" }
+    "$text]"
+}
+fn put(mut out:Vec<str>,key:str,values:[str]) {
+    let value=if values.len()==1 { values[0].clone() } else { list(values) }
+    out.push("\"$key\":$value")
+}
+fn n(v:i32) -> str { "$v" }
+fn f(v:f32) -> str { "$v" }
+fn b(v:bool) -> str { if v { "true" } else { "false" } }
+fn v2(v:UnityEngine.Vector2) -> str { list([f(v.x),f(v.y)]) }
+fn v3(v:UnityEngine.Vector3) -> str { list([f(v.x),f(v.y),f(v.z)]) }
+fn v4(v:UnityEngine.Vector4) -> str { list([f(v.x),f(v.y),f(v.z),f(v.w)]) }
+fn col(v:UnityEngine.Color) -> str { list([f(v.r),f(v.g),f(v.b),f(v.a)]) }
+fn rect(r:UnityEngine.Rect) -> str { list([f(r.x),f(r.y),f(r.width),f(r.height)]) }
+fn rectParts(r:UnityEngine.Rect) -> str { list([f(r.x),f(r.y),f(r.width),f(r.height)]) }
+
+@export("cells") pub fn cells(count:u64) -> u64 { std.web.cells<u8>(count+1) }
+@export("preload") pub fn preload() { UnityEngine.assetsPreload() }
+fn readBytes(at:u64,count:u64) -> Vec<u8> {
+    let bytes:Vec<u8> = []
+    for i:u64 in 0..count { bytes.push(std.web.load<u8>(at+i)) }
+    bytes
+}
+@export("give") pub fn give(url:u64,urlCount:u64,data:u64,count:u64) {
+    let name=readBytes(url,urlCount)
+    UnityEngine.assetsArrive(std.text.from_utf8_lossy(name.view_of()),readBytes(data,count))
+}

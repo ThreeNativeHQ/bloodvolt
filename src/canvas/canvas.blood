@@ -1,0 +1,830 @@
+// Canvas (37), CanvasGroup (38) and CanvasRenderer (39): the data of the user interface.
+namespace UnityEngine
+
+@derive(Copy) pub struct Canvas { id:u64=0 }
+@derive(Copy) pub struct CanvasGroup { id:u64=0 }
+@derive(Copy) pub struct CanvasRenderer { id:u64=0 }
+@derive(Copy) pub struct ICanvasRaycastFilter { id:u64=0 }
+
+@derive(Copy) struct CanvasData {
+    renderMode:i32=RenderMode.ScreenSpaceOverlay
+    worldCamera:u64=0
+    planeDistance:f32=100.0f32
+    scaleFactor:f32=1.0f32
+    referencePixelsPerUnit:f32=100.0f32
+    sortingOrder:i32=0
+    sortingLayerID:i32=0
+    overrideSorting:bool=false
+    overridePixelPerfect:bool=false
+    pixelPerfect:bool=false
+    normalizedSortingGridSize:f32=0.1f32
+    targetDisplay:i32=0
+    additionalShaderChannels:i32=0
+    vertexColorAlwaysGammaSpace:bool=false
+    useReflectionProbes:bool=false
+    updateRectTransformForStandalone:i32=StandaloneRenderResize.Enabled
+}
+
+@derive(Copy) struct GroupData {
+    alpha:f32=1.0f32
+    interactable:bool=true
+    blocksRaycasts:bool=true
+    ignoreParentGroups:bool=false
+}
+
+struct DrawData {
+    color:Color=Color { r:1.0f32,g:1.0f32,b:1.0f32,a:1.0f32 }
+    alpha:f32=1.0f32
+    mesh:u64=0
+    texture:u64=0
+    material:u64=0
+    alphaTexture:u64=0
+    clipX:f32=0.0f32
+    clipY:f32=0.0f32
+    clipW:f32=0.0f32
+    clipH:f32=0.0f32
+    hasClip:bool=false
+    softnessX:f32=0.0f32
+    softnessY:f32=0.0f32
+    cull:bool=false
+    cullTransparentMesh:bool=true
+    hasPopInstruction:bool=false
+    materialCount:i32=0
+    popMaterialCount:i32=0
+}
+
+struct SecondaryTexture { id:u64=0,index:i32=0,name:str="",texture:u64=0 }
+// A sorting layer name of a canvas or of a sorting group, by the id of its component.
+struct LayerName { id:u64=0,kind:i32=0,name:str="" }
+struct MatSlot { id:u64=0,index:i32=0,material:u64=0,pop:bool=false }
+struct TextSlot { id:u64=0,text:str="" }
+
+struct CanvasEvents {
+    willRender:Option<fn() -> ()> = .None
+    preWillRender:Option<fn() -> ()> = .None
+    requestRebuild:Option<fn() -> ()> = .None
+    fontRebuilt:Option<fn(Font) -> ()> = .None
+    reapply:Option<fn(RectTransform) -> ()> = .None
+    batchingInterval:i32=Canvas_BatchingInterval.GatedByRendering
+    secondary:Vec<SecondaryTexture> = []
+    eventsId:u64=0
+}
+
+@derive(Copy) struct CanvasSnap {
+    color:Color=Color {}
+    texture:u64=0
+    shader:i32=0
+}
+
+@derive(Copy) struct CanvasBatch {
+    mesh:three.Object3D
+    geometry:three.BufferGeometry
+    material:three.Material
+    texture:u64=0
+    materialId:u64=0
+    overlay:bool=false
+    mode:i32=0
+    camera:u64=0
+    layer:i32=0
+    snap:CanvasSnap=CanvasSnap {}
+}
+
+@derive(Copy) struct CanvasFollow {
+    id:u64=0
+    valid:bool=false
+    mode:i32=0
+    camera:u64=0
+    plane:f32=0.0f32
+    scale:f32=0.0f32
+    ortho:bool=false
+    orthoSize:f32=0.0f32
+    fov:f32=0.0f32
+    px:f32=0.0f32
+    py:f32=0.0f32
+    pw:f32=0.0f32
+    ph:f32=0.0f32
+    target:u64=0
+    targetW:i32=0
+    targetH:i32=0
+    tx:f32=0.0f32
+    ty:f32=0.0f32
+    tz:f32=0.0f32
+    rx:f32=0.0f32
+    ry:f32=0.0f32
+    rz:f32=0.0f32
+    rw:f32=1.0f32
+}
+
+struct CanvasState {
+    dirty:bool=true
+    builds:u64=0
+    batches:Vec<CanvasBatch> = []
+    follow:Vec<CanvasFollow> = []
+    scene:Option<three.Object3D> = .None
+    camera:Option<three.Object3D> = .None
+    events:u64=0
+    screenW:f32=-1.0f32
+    screenH:f32=-1.0f32
+    overlayW:f32=0.0f32
+    overlayH:f32=0.0f32
+    anyElement:bool=false
+    liveMaterials:u64=0
+    materialsMade:u64=0
+    fonts:Vec<FontRow> = []
+    defaultFont:u64=0
+    generators:Vec<GeneratorRow> = []
+    names:Vec<LayerName> = []
+    materials:Vec<MatSlot> = []
+    texts:Vec<TextSlot> = []
+}
+
+fn canvasState() -> std.web.Ref<CanvasState> { std.web.Ref.from_id<CanvasState>(stateRoot(16)) }
+fn canvasEvents() -> std.web.Ref<CanvasEvents> { canvasState().edit { s => std.web.Ref.from_id<CanvasEvents>(s.events) } }
+
+pub fn canvasRegister() {
+    if stateRoot(16)!=0 { return }
+    registerComponent(81,(std.mem.size_of<RectData>()+7)/8*8)
+    registerComponent(37,(std.mem.size_of<CanvasData>()+7)/8*8)
+    registerComponent(38,(std.mem.size_of<GroupData>()+7)/8*8)
+    registerComponent(39,(std.mem.size_of<DrawData>()+7)/8*8)
+    registerComponent(100,(std.mem.size_of<TextData>()+7)/8*8)
+    registerComponent(93,(std.mem.size_of<MaskData>()+7)/8*8)
+    registerComponent(108,(std.mem.size_of<SortingData>()+7)/8*8)
+    let state=std.web.Ref.new(CanvasState {})
+    setStateRoot(16,state.id())
+    let events=std.web.Ref.new(CanvasEvents {})
+    state.edit { s => s.events=events.id() }
+}
+
+// The first data of a new component of the canvas group, and the RectTransform that a Canvas brings.
+pub fn canvasAttach(part:Component,kind:u64) {
+    if kind==37 {
+        std.web.store<CanvasData>(componentData(part),CanvasData {})
+        let g=part.gameObject()
+        if g.GetComponent(81).id==0 { let _=g.AddComponent(81) }
+    }
+    if kind==38 { std.web.store<GroupData>(componentData(part),GroupData {}) }
+    if kind==39 { std.web.store<DrawData>(componentData(part),DrawData {}) }
+    if kind==81 { std.web.store<RectData>(componentData(part),RectData {}) }
+    if kind==100 { std.web.store<TextData>(componentData(part),textMeshDefaults()) }
+    canvasState().edit { s => s.anyElement=true }
+    canvasTouched()
+}
+
+fn canvasNameGet(kind:i32,id:u64) -> str {
+    canvasState().edit { s =>
+        for i:u64 in 0..s.names.len() { if s.names[i].id==id && s.names[i].kind==kind { return s.names[i].name.clone() } }
+        "Default"
+    }
+}
+fn canvasNameSet(kind:i32,id:u64,value:str) {
+    canvasState().edit { s =>
+        for i:u64 in 0..s.names.len() {
+            if s.names[i].id==id && s.names[i].kind==kind { s.names[i].name=value.clone(); return }
+        }
+        s.names.push(LayerName { id,kind,name:value.clone() })
+    }
+}
+
+fn canvasComp(c:Canvas) -> Component { Component { id:c.id } }
+fn canvasData(c:Canvas) -> CanvasData { std.web.load<CanvasData>(componentData(canvasComp(c))) }
+fn canvasSave(c:Canvas,d:CanvasData) { std.web.store<CanvasData>(componentData(canvasComp(c)),d) }
+fn groupData(g:CanvasGroup) -> GroupData { std.web.load<GroupData>(componentData(Component { id:g.id })) }
+fn groupSave(g:CanvasGroup,d:GroupData) { std.web.store<GroupData>(componentData(Component { id:g.id }),d) }
+fn drawData(r:CanvasRenderer) -> DrawData { std.web.load<DrawData>(componentData(Component { id:r.id })) }
+fn drawSave(r:CanvasRenderer,d:DrawData) { std.web.store<DrawData>(componentData(Component { id:r.id }),d.clone()) }
+fn canvasTouched() { if stateRoot(16)!=0 { canvasState().edit { s => s.dirty=true }; textureSpritesChanged() } }
+// A Transform of a canvas element moved (called from translation.blood): the mesh of that canvas is built again.
+pub fn canvasMoved(object:u64) {
+    if stateRoot(16)==0 { return }
+    let g=GameObject { id:object }
+    if g.GetComponent(39).id!=0 || g.GetComponent(81).id!=0 || g.GetComponent(100).id!=0 { canvasState().edit { s => s.dirty=true } }
+}
+
+// ---- Canvas ----
+
+pub fn Canvas.new() -> Canvas {
+    let g=GameObject.new("Canvas")
+    let c=g.AddComponent(37)
+    Canvas { id:c.id }
+}
+// A change of the mode, the camera, the distance or the scale moves the canvas of a root canvas.
+fn canvasPlaced(c:Canvas,d:CanvasData) {
+    canvasSave(c,d)
+    let r=canvasRect(c)
+    if r.id!=0 { rectPropagate(r) }
+    canvasTouched()
+}
+fn canvasRect(c:Canvas) -> RectTransform {
+    let r=Component { id:c.id }.gameObject().GetComponent(81)
+    RectTransform { id:r.id }
+}
+pub fn Canvas.renderMode(c:Canvas) -> i32 { canvasData(canvasRootOf(c)).renderMode }
+pub fn Canvas.setRenderMode(c:Canvas,value:i32) { let d=canvasData(c); d.renderMode=value; canvasPlaced(c,d) }
+pub fn Canvas.worldCamera(c:Canvas) -> Camera { Camera { id:canvasData(canvasRootOf(c)).worldCamera } }
+pub fn Canvas.setWorldCamera(c:Canvas,value:Camera) { let d=canvasData(c); d.worldCamera=value.id; canvasPlaced(c,d) }
+pub fn Canvas.planeDistance(c:Canvas) -> f32 { canvasData(c).planeDistance }
+pub fn Canvas.setPlaneDistance(c:Canvas,value:f32) { let d=canvasData(c); d.planeDistance=value; canvasPlaced(c,d) }
+pub fn Canvas.scaleFactor(c:Canvas) -> f32 { canvasData(c).scaleFactor }
+pub fn Canvas.setScaleFactor(c:Canvas,value:f32) { let d=canvasData(c); d.scaleFactor=value; canvasPlaced(c,d) }
+pub fn Canvas.referencePixelsPerUnit(c:Canvas) -> f32 { canvasData(c).referencePixelsPerUnit }
+pub fn Canvas.setReferencePixelsPerUnit(c:Canvas,value:f32) {
+    let d=canvasData(c)
+    d.referencePixelsPerUnit=value
+    canvasSave(c,d)
+    canvasTouched()
+}
+pub fn Canvas.sortingOrder(c:Canvas) -> i32 { canvasData(c).sortingOrder }
+pub fn Canvas.setSortingOrder(c:Canvas,value:i32) {
+    let d=canvasData(c)
+    d.sortingOrder=value
+    canvasSave(c,d)
+    canvasTouched()
+}
+pub fn Canvas.sortingLayerID(c:Canvas) -> i32 { canvasData(c).sortingLayerID }
+pub fn Canvas.setSortingLayerID(c:Canvas,value:i32) {
+    let d=canvasData(c)
+    d.sortingLayerID=value
+    canvasSave(c,d)
+    canvasTouched()
+}
+pub fn Canvas.sortingLayerName(c:Canvas) -> str { canvasNameGet(0,c.id) }
+pub fn Canvas.setSortingLayerName(c:Canvas,value:str) {
+    canvasNameSet(0,c.id,value)
+    canvasTouched()
+}
+pub fn Canvas.overrideSorting(c:Canvas) -> bool {
+    if c.isRootCanvas() { return false }
+    canvasData(c).overrideSorting
+}
+pub fn Canvas.setOverrideSorting(c:Canvas,value:bool) {
+    if c.isRootCanvas() { return }
+    let d=canvasData(c)
+    d.overrideSorting=value
+    canvasSave(c,d)
+    canvasTouched()
+}
+pub fn Canvas.overridePixelPerfect(c:Canvas) -> bool { canvasData(c).overridePixelPerfect }
+pub fn Canvas.setOverridePixelPerfect(c:Canvas,value:bool) {
+    let d=canvasData(c)
+    d.overridePixelPerfect=value
+    canvasSave(c,d)
+    canvasTouched()
+}
+pub fn Canvas.pixelPerfect(c:Canvas) -> bool { canvasData(c).pixelPerfect }
+pub fn Canvas.setPixelPerfect(c:Canvas,value:bool) {
+    let d=canvasData(c)
+    d.pixelPerfect=value
+    canvasSave(c,d)
+    canvasTouched()
+}
+pub fn Canvas.normalizedSortingGridSize(c:Canvas) -> f32 { canvasData(c).normalizedSortingGridSize }
+pub fn Canvas.setNormalizedSortingGridSize(c:Canvas,value:f32) {
+    let d=canvasData(c)
+    d.normalizedSortingGridSize=value
+    canvasSave(c,d)
+    canvasTouched()
+}
+pub fn Canvas.targetDisplay(c:Canvas) -> i32 { canvasData(c).targetDisplay }
+pub fn Canvas.setTargetDisplay(c:Canvas,value:i32) {
+    let d=canvasData(c)
+    d.targetDisplay=value
+    canvasSave(c,d)
+    canvasTouched()
+}
+pub fn Canvas.additionalShaderChannels(c:Canvas) -> i32 { canvasData(c).additionalShaderChannels }
+pub fn Canvas.setAdditionalShaderChannels(c:Canvas,value:i32) {
+    let d=canvasData(c)
+    d.additionalShaderChannels=value
+    canvasSave(c,d)
+}
+pub fn Canvas.vertexColorAlwaysGammaSpace(c:Canvas) -> bool { canvasData(c).vertexColorAlwaysGammaSpace }
+pub fn Canvas.setVertexColorAlwaysGammaSpace(c:Canvas,value:bool) {
+    let d=canvasData(c)
+    d.vertexColorAlwaysGammaSpace=value
+    canvasSave(c,d)
+    canvasTouched()
+}
+pub fn Canvas.useReflectionProbes(c:Canvas) -> bool {
+    let d=canvasData(c)
+    if d.renderMode==RenderMode.ScreenSpaceOverlay { return false }
+    d.useReflectionProbes
+}
+pub fn Canvas.setUseReflectionProbes(c:Canvas,value:bool) {
+    let d=canvasData(c)
+    d.useReflectionProbes=value
+    canvasSave(c,d)
+}
+pub fn Canvas.updateRectTransformForStandalone(c:Canvas) -> i32 { canvasData(c).updateRectTransformForStandalone }
+pub fn Canvas.setUpdateRectTransformForStandalone(c:Canvas,value:i32) {
+    let d=canvasData(c)
+    d.updateRectTransformForStandalone=value
+    canvasSave(c,d)
+}
+pub fn Canvas.cachedSortingLayerValue(c:Canvas) -> i32 {
+    let _=c
+    0
+}
+pub fn Canvas.isRootCanvas(c:Canvas) -> bool { canvasRootOf(c).id==c.id }
+fn canvasRootOf(c:Canvas) -> Canvas {
+    let t=Component { id:c.id }.transform()
+    let found=Canvas { id:c.id }
+    let at=t.parent()
+    while at.id!=0 {
+        let p=at.gameObject().GetComponent(37)
+        if p.id!=0 { found=Canvas { id:p.id } }
+        at=at.parent()
+    }
+    found
+}
+pub fn Canvas.rootCanvas(c:Canvas) -> Canvas { canvasRootOf(c) }
+// The index of a canvas in the order Unity renders them: overlay canvases first by sorting order, then camera
+// canvases, world canvases, and nested canvases that do not override sorting. Newer canvases come before older ones.
+fn canvasRank(c:Canvas) -> i32 {
+    let d=canvasData(c)
+    if c.isRootCanvas() {
+        if d.renderMode==RenderMode.ScreenSpaceOverlay { return 0 }
+        if d.renderMode==RenderMode.ScreenSpaceCamera { return 1 }
+        return 2
+    }
+    if d.overrideSorting { return 0 }
+    3
+}
+pub fn Canvas.renderOrder(c:Canvas) -> i32 {
+    if stateRoot(16)==0 { return 0 }
+    let count=componentCount(37)
+    let ids:Vec<u64> = []
+    for i:u64 in 0..count { ids.push(componentAt(37,i).id) }
+    let rank:Vec<i32> = []
+    let order:Vec<i32> = []
+    for i:u64 in 0..count {
+        let cv=Canvas { id:ids[i] }
+        rank.push(canvasRank(cv))
+        order.push(cv.sortingOrder())
+    }
+    let result:i32=0
+    let found=false
+    for i:u64 in 0..count {
+        let cv=Canvas { id:ids[i] }
+        let before:i32=0
+        for j:u64 in 0..count {
+            if j==i { continue }
+            let better=false
+            if rank[j]<rank[i] { better=true }
+            else if rank[j]==rank[i] {
+                if order[j]<order[i] { better=true }
+                else if order[j]==order[i] && j>i { better=true }
+            }
+            if better { before+=1 }
+        }
+        if ids[i]==c.id { result=before; found=true }
+    }
+    if found { result } else { 0 }
+}
+pub fn Canvas.renderingDisplaySize(c:Canvas) -> Vector2 {
+    let d=canvasData(c)
+    if d.renderMode==RenderMode.WorldSpace {
+        let q=rectSolved(canvasRect(c))
+        return Vector2 { x:q.width,y:q.height }
+    }
+    let r=canvasPixelRect(c)
+    Vector2 { x:r.width,y:r.height }
+}
+fn canvasPixelRect(c:Canvas) -> Rect {
+    let d=canvasData(c)
+    if d.renderMode!=RenderMode.WorldSpace {
+        if d.renderMode==RenderMode.ScreenSpaceCamera {
+            let cam=Camera { id:d.worldCamera }
+            if cam.id!=0 {
+                let r=cam.pixelRect()
+                return Rect { x:r.x,y:r.y,width:r.width,height:r.height }
+            }
+        }
+        return Rect { x:0.0f32,y:0.0f32,width:Screen.width().to_f32(),height:Screen.height().to_f32() }
+    }
+    Rect { x:0.0f32,y:0.0f32,width:Screen.width().to_f32(),height:Screen.height().to_f32() }
+}
+pub fn Canvas.pixelRect(c:Canvas) -> Rect {
+    if !c.isRootCanvas() { return c.rootCanvas().pixelRect() }
+    canvasPixelRect(c)
+}
+pub fn Canvas.ForceUpdateCanvases() {
+    if stateRoot(16)!=0 { canvasState().edit { s => s.dirty=true } }
+}
+pub fn Canvas.GetDefaultCanvasMaterial() -> Material { Material.new(Shader.Find("Sprites/Default")) }
+pub fn Canvas.GetETC1SupportedCanvasMaterial() -> Material { Material.new(Shader.Find("Sprites/Default")) }
+pub fn Canvas.willRenderCanvases() -> Option<fn() -> ()> { canvasEvents().edit { e => e.willRender } }
+pub fn Canvas.setWillRenderCanvases(value:Option<fn() -> ()>) { canvasEvents().edit { e => e.willRender=value } }
+pub fn Canvas.preWillRenderCanvases() -> Option<fn() -> ()> { canvasEvents().edit { e => e.preWillRender } }
+pub fn Canvas.setPreWillRenderCanvases(value:Option<fn() -> ()>) { canvasEvents().edit { e => e.preWillRender=value } }
+pub fn Canvas.batchingInterval() -> i32 { canvasEvents().edit { e => e.batchingInterval } }
+pub fn Canvas.setBatchingInterval(value:i32) { canvasEvents().edit { e => e.batchingInterval=value } }
+
+// The rect of a root canvas in screen space, in canvas units: the size of the pixel rect over the scale factor.
+fn canvasScreenSize(c:Canvas) -> Vector2 {
+    let d=canvasData(c)
+    if d.renderMode==RenderMode.WorldSpace { let q=rectSolved(canvasRect(c)); return Vector2 { x:q.width,y:q.height } }
+    let r=canvasPixelRect(c)
+    let s=if d.scaleFactor>0.0f32 { d.scaleFactor } else { 1.0f32 }
+    Vector2 { x:r.width/s,y:r.height/s }
+}
+// The size of one canvas unit in world units in the two screen modes.
+fn canvasWorldScale(c:Canvas) -> f32 {
+    let d=canvasData(c)
+    let s=if d.scaleFactor>0.0f32 { d.scaleFactor } else { 1.0f32 }
+    if d.renderMode==RenderMode.ScreenSpaceOverlay { return s }
+    let cam=Camera { id:d.worldCamera }
+    if cam.id==0 { return s }
+    let r=cam.pixelRect()
+    let px=if r.height>0.0f32 { r.height } else { 1.0f32 }
+    let target=cam.targetTexture()
+    let full=if target.id!=0 { target.height().to_f32() } else { Screen.height().to_f32() }
+    if full<=0.0f32 { return s }
+    let worldHeight=if cam.orthographic() {
+        2.0f32*cam.orthographicSize()*(px/full)
+    } else {
+        2.0f32*d.planeDistance*Mathf.Tan(cam.fieldOfView()*0.5f32*Mathf.Deg2Rad)*(px/full)
+    }
+    worldHeight/(px/s)
+}
+fn canvasPlace(c:Canvas) {
+    let d=canvasData(c)
+    if d.renderMode==RenderMode.WorldSpace { return }
+    if !c.isRootCanvas() { return }
+    let t=Component { id:c.id }.transform()
+    let pos=canvasRootPosition(c)
+    let scale=canvasWorldScale(c)
+    let rot=Quaternion { x:0.0f32,y:0.0f32,z:0.0f32,w:1.0f32 }
+    if d.renderMode==RenderMode.ScreenSpaceCamera {
+        let cam=Camera { id:d.worldCamera }
+        if cam.id!=0 { rot=cam.transform().rotation() }
+    }
+    let cur=t.localPosition()
+    if cur.x!=pos.x || cur.y!=pos.y || cur.z!=pos.z { t.setLocalPosition(pos) }
+    t.setLocalRotation(rot)
+    t.setLocalScale(Vector3 { x:scale,y:scale,z:scale })
+}
+pub fn canvasRootRect(c:Canvas) -> Option<Rect> {
+    if stateRoot(16)==0 { return .None }
+    let d=canvasData(c)
+    if !c.isRootCanvas() || d.renderMode==RenderMode.WorldSpace { return .None }
+    let size=canvasScreenSize(c)
+    .Some(Rect { x: -size.x*0.5f32,y: -size.y*0.5f32,width:size.x,height:size.y })
+}
+pub fn canvasRootPosition(c:Canvas) -> Vector3 {
+    let d=canvasData(c)
+    let size=canvasScreenSize(c)
+    if d.renderMode==RenderMode.ScreenSpaceOverlay {
+        return Vector3 { x:size.x*0.5f32,y:size.y*0.5f32,z:0.0f32 }
+    }
+    let cam=Camera { id:d.worldCamera }
+    if cam.id==0 { return Vector3 { x:size.x*0.5f32,y:size.y*0.5f32,z:0.0f32 } }
+    let ct=cam.transform()
+    let world=ct.position()
+    let forward=Vector3.op_Multiply(ct.forward(),d.planeDistance)
+    Vector3.op_Addition(world,forward)
+}
+
+// ---- CanvasGroup ----
+
+pub fn CanvasGroup.new() -> CanvasGroup {
+    let g=GameObject.new("CanvasGroup")
+    let c=g.AddComponent(38)
+    CanvasGroup { id:c.id }
+}
+pub fn CanvasGroup.alpha(g:CanvasGroup) -> f32 { groupData(g).alpha }
+pub fn CanvasGroup.setAlpha(g:CanvasGroup,value:f32) {
+    let d=groupData(g)
+    d.alpha=value
+    groupSave(g,d)
+    canvasTouched()
+}
+pub fn CanvasGroup.interactable(g:CanvasGroup) -> bool { groupData(g).interactable }
+pub fn CanvasGroup.setInteractable(g:CanvasGroup,value:bool) {
+    let d=groupData(g)
+    d.interactable=value
+    groupSave(g,d)
+}
+pub fn CanvasGroup.blocksRaycasts(g:CanvasGroup) -> bool { groupData(g).blocksRaycasts }
+pub fn CanvasGroup.setBlocksRaycasts(g:CanvasGroup,value:bool) {
+    let d=groupData(g)
+    d.blocksRaycasts=value
+    groupSave(g,d)
+}
+pub fn CanvasGroup.ignoreParentGroups(g:CanvasGroup) -> bool { groupData(g).ignoreParentGroups }
+pub fn CanvasGroup.setIgnoreParentGroups(g:CanvasGroup,value:bool) {
+    let d=groupData(g)
+    d.ignoreParentGroups=value
+    groupSave(g,d)
+}
+pub fn CanvasGroup.IsRaycastLocationValid(g:CanvasGroup,sp:Vector2,eventCamera:Camera) -> bool {
+    let _=sp
+    let _=eventCamera
+    let d=groupData(g)
+    d.blocksRaycasts && d.alpha>0.0f32
+}
+pub fn ICanvasRaycastFilter.IsRaycastLocationValid(f:ICanvasRaycastFilter,sp:Vector2,eventCamera:Camera) -> bool {
+    let _=f
+    let _=sp
+    let _=eventCamera
+    true
+}
+
+// ---- CanvasRenderer ----
+
+pub fn CanvasRenderer.new() -> CanvasRenderer {
+    let g=GameObject.new("CanvasRenderer")
+    let c=g.AddComponent(39)
+    CanvasRenderer { id:c.id }
+}
+pub fn CanvasRenderer.SetMesh(r:CanvasRenderer,mesh:Mesh) {
+    let d=drawData(r)
+    d.mesh=mesh.id
+    drawSave(r,d)
+    canvasTouched()
+}
+pub fn CanvasRenderer.GetMesh(r:CanvasRenderer) -> Mesh { Mesh { id:drawData(r).mesh } }
+pub fn CanvasRenderer.onRequestRebuild() -> Option<fn() -> ()> { canvasEvents().edit { e => e.requestRebuild } }
+pub fn CanvasRenderer.setOnRequestRebuild(value:Option<fn() -> ()>) { canvasEvents().edit { e => e.requestRebuild=value } }
+pub fn CanvasRenderer.Clear(r:CanvasRenderer) {
+    let d=drawData(r)
+    d.mesh=0
+    drawSave(r,d)
+    canvasTouched()
+}
+pub fn CanvasRenderer.SetTexture(r:CanvasRenderer,texture:Texture) {
+    let d=drawData(r)
+    d.texture=texture.id
+    drawSave(r,d)
+    canvasTouched()
+}
+pub fn CanvasRenderer.SetAlphaTexture(r:CanvasRenderer,texture:Texture) {
+    let d=drawData(r)
+    d.alphaTexture=texture.id
+    drawSave(r,d)
+    canvasTouched()
+}
+pub fn CanvasRenderer.SetColor(r:CanvasRenderer,color:Color) {
+    let d=drawData(r)
+    d.color=Color { r:color.r,g:color.g,b:color.b,a:color.a }
+    d.alpha=color.a
+    drawSave(r,d)
+    canvasTouched()
+}
+pub fn CanvasRenderer.GetColor(r:CanvasRenderer) -> Color {
+    let d=drawData(r)
+    Color { r:d.color.r,g:d.color.g,b:d.color.b,a:d.alpha }
+}
+pub fn CanvasRenderer.SetAlpha(r:CanvasRenderer,alpha:f32) {
+    let d=drawData(r)
+    d.alpha=alpha
+    drawSave(r,d)
+    canvasTouched()
+}
+pub fn CanvasRenderer.GetAlpha(r:CanvasRenderer) -> f32 { drawData(r).alpha }
+pub fn CanvasRenderer.GetInheritedAlpha(r:CanvasRenderer) -> f32 {
+    let a=1.0f32
+    let t=Component { id:r.id }.transform()
+    let at=t.parent()
+    while at.id!=0 {
+        let g=at.gameObject().GetComponent(38)
+        if g.id!=0 {
+            let d=groupData(CanvasGroup { id:g.id })
+            a*=d.alpha
+            if d.ignoreParentGroups { break }
+        }
+        at=at.parent()
+    }
+    a
+}
+fn canvasMatSet(id:u64,index:i32,material:u64,pop:bool) {
+    canvasState().edit { s =>
+        for i:u64 in 0..s.materials.len() {
+            if s.materials[i].id==id && s.materials[i].index==index && s.materials[i].pop==pop { s.materials[i].material=material; return }
+        }
+        s.materials.push(MatSlot { id,index,material,pop })
+    }
+}
+fn canvasMatGet(id:u64,index:i32,pop:bool) -> u64 {
+    canvasState().edit { s =>
+        for i:u64 in 0..s.materials.len() {
+            if s.materials[i].id==id && s.materials[i].index==index && s.materials[i].pop==pop { return s.materials[i].material }
+        }
+        0
+    }
+}
+pub fn CanvasRenderer.SetMaterial(r:CanvasRenderer,material:Material,index:i32) {
+    if index<0 { return }
+    let d=drawData(r)
+    // Unity ignores a material slot at or past materialCount.
+    if index>=d.materialCount { return }
+    canvasMatSet(r.id,index,material.id,false)
+    if index==0 { d.material=material.id }
+    drawSave(r,d)
+    canvasTouched()
+}
+pub fn CanvasRenderer.SetMaterial__Material_Texture(r:CanvasRenderer,material:Material,texture:Texture) {
+    let d=drawData(r)
+    d.material=material.id
+    d.texture=texture.id
+    drawSave(r,d)
+    canvasTouched()
+}
+pub fn CanvasRenderer.GetMaterial(r:CanvasRenderer,index:i32=0) -> Material {
+    if index<0 { return Material {} }
+    if index>=drawData(r).materialCount { return Material {} }
+    Material { id:canvasMatGet(r.id,index,false) }
+}
+pub fn CanvasRenderer.SetPopMaterial(r:CanvasRenderer,material:Material,index:i32) {
+    if index<0 { return }
+    let d=drawData(r)
+    if index>=d.popMaterialCount { return }
+    canvasMatSet(r.id,index,material.id,true)
+    drawSave(r,d)
+}
+pub fn CanvasRenderer.GetPopMaterial(r:CanvasRenderer,index:i32) -> Material {
+    if index<0 { return Material {} }
+    if index>=drawData(r).popMaterialCount { return Material {} }
+    Material { id:canvasMatGet(r.id,index,true) }
+}
+pub fn CanvasRenderer.EnableRectClipping(r:CanvasRenderer,rect:Rect) {
+    let d=drawData(r)
+    d.clipX=rect.x
+    d.clipY=rect.y
+    d.clipW=rect.width
+    d.clipH=rect.height
+    d.hasClip=true
+    drawSave(r,d)
+    canvasTouched()
+}
+pub fn CanvasRenderer.DisableRectClipping(r:CanvasRenderer) {
+    let d=drawData(r)
+    d.hasClip=false
+    drawSave(r,d)
+    canvasTouched()
+}
+pub fn CanvasRenderer.hasRectClipping(r:CanvasRenderer) -> bool { drawData(r).hasClip }
+pub fn CanvasRenderer.clippingSoftness(r:CanvasRenderer) -> Vector2 {
+    let d=drawData(r)
+    Vector2 { x:d.softnessX,y:d.softnessY }
+}
+pub fn CanvasRenderer.setClippingSoftness(r:CanvasRenderer,value:Vector2) {
+    let d=drawData(r)
+    d.softnessX=value.x
+    d.softnessY=value.y
+    drawSave(r,d)
+    canvasTouched()
+}
+pub fn CanvasRenderer.cull(r:CanvasRenderer) -> bool { drawData(r).cull }
+pub fn CanvasRenderer.setCull(r:CanvasRenderer,value:bool) {
+    let d=drawData(r)
+    d.cull=value
+    drawSave(r,d)
+    canvasTouched()
+}
+pub fn CanvasRenderer.cullTransparentMesh(r:CanvasRenderer) -> bool { drawData(r).cullTransparentMesh }
+pub fn CanvasRenderer.setCullTransparentMesh(r:CanvasRenderer,value:bool) {
+    let d=drawData(r)
+    d.cullTransparentMesh=value
+    drawSave(r,d)
+}
+pub fn CanvasRenderer.hasPopInstruction(r:CanvasRenderer) -> bool { drawData(r).hasPopInstruction }
+pub fn CanvasRenderer.setHasPopInstruction(r:CanvasRenderer,value:bool) {
+    let d=drawData(r)
+    d.hasPopInstruction=value
+    drawSave(r,d)
+}
+pub fn CanvasRenderer.materialCount(r:CanvasRenderer) -> i32 { drawData(r).materialCount }
+pub fn CanvasRenderer.setMaterialCount(r:CanvasRenderer,value:i32) {
+    let d=drawData(r)
+    d.materialCount=value
+    drawSave(r,d)
+}
+pub fn CanvasRenderer.popMaterialCount(r:CanvasRenderer) -> i32 { drawData(r).popMaterialCount }
+pub fn CanvasRenderer.setPopMaterialCount(r:CanvasRenderer,value:i32) {
+    let d=drawData(r)
+    d.popMaterialCount=value
+    drawSave(r,d)
+}
+pub fn CanvasRenderer.absoluteDepth(r:CanvasRenderer) -> i32 {
+    let _=r
+    -1
+}
+pub fn CanvasRenderer.relativeDepth(r:CanvasRenderer) -> i32 {
+    let _=r
+    -1
+}
+pub fn CanvasRenderer.hasMoved(r:CanvasRenderer) -> bool {
+    let _=r
+    true
+}
+pub fn CanvasRenderer.GetSecondaryTextureCount(r:CanvasRenderer) -> i32 {
+    let _=r
+    canvasEvents().edit { e => e.secondary.len().to_i32() }
+}
+pub fn CanvasRenderer.SetSecondaryTextureCount(r:CanvasRenderer,size:i32) {
+    let _=r
+    canvasEvents().edit { e =>
+        while e.secondary.len()<size.to_u64() { e.secondary.push(SecondaryTexture {}) }
+        e.secondary.truncate(size.to_u64())
+    }
+}
+pub fn CanvasRenderer.SetSecondaryTexture(r:CanvasRenderer,index:i32,name:str,texture:Texture2D) {
+    let _=r
+    canvasEvents().edit { e =>
+        while e.secondary.len()<=index.to_u64() { e.secondary.push(SecondaryTexture {}) }
+        e.secondary[index.to_u64()]=SecondaryTexture { index,name:name.clone(),texture:texture.id }
+    }
+}
+pub fn CanvasRenderer.GetSecondaryTexture(r:CanvasRenderer,index:i32) -> Texture2D {
+    let _=r
+    let id=canvasEvents().edit { e => if index.to_u64()<e.secondary.len() { e.secondary[index.to_u64()].texture } else { 0u64 } }
+    Texture2D { id }
+}
+pub fn CanvasRenderer.GetSecondaryTextureName(r:CanvasRenderer,index:i32) -> str {
+    let _=r
+    canvasEvents().edit { e => if index.to_u64()<e.secondary.len() { e.secondary[index.to_u64()].name.clone() } else { "" } }
+}
+
+// ---- UI vertex streams ----
+fn uiSplit(verts:Vec<UIVertex>, mut positions:Vec<Vector3>, mut colors:Vec<Color32>, mut uv0S:Vec<Vector4>, mut uv1S:Vec<Vector4>, mut uv2S:Vec<Vector4>, mut uv3S:Vec<Vector4>, mut normals:Vec<Vector3>, mut tangents:Vec<Vector4>, mut prevs:Vec<Vector4>, mut indices:Vec<i32>, wide:bool, prev:bool, withIndices:bool) {
+    for i:u64 in 0..verts.len() {
+        let v=verts[i]
+        positions.push(v.position)
+        colors.push(v.color)
+        uv0S.push(v.uv0)
+        uv1S.push(v.uv1)
+        if wide { uv2S.push(v.uv2); uv3S.push(v.uv3) }
+        normals.push(v.normal)
+        tangents.push(v.tangent)
+        if prev { prevs.push(v.prevPosition) }
+    }
+    if withIndices && indices.len()==0 {
+        for i:u64 in 0..verts.len() { indices.push(i.to_i32()) }
+    }
+}
+fn uiJoin(mut verts:Vec<UIVertex>, positions:Vec<Vector3>, colors:Vec<Color32>, uv0S:Vec<Vector4>, uv1S:Vec<Vector4>, uv2S:Vec<Vector4>, uv3S:Vec<Vector4>, normals:Vec<Vector3>, tangents:Vec<Vector4>, prevs:Vec<Vector4>, wide:bool, prev:bool) {
+    let count=positions.len()
+    for i:u64 in 0..count {
+        let v=UIVertex { position:positions[i] }
+        if i<colors.len() { v.color=colors[i] }
+        if i<uv0S.len() { v.uv0=uv0S[i] }
+        if i<uv1S.len() { v.uv1=uv1S[i] }
+        if wide { if i<uv2S.len() { v.uv2=uv2S[i] }; if i<uv3S.len() { v.uv3=uv3S[i] } }
+        if i<normals.len() { v.normal=normals[i] }
+        if i<tangents.len() { v.tangent=tangents[i] }
+        if prev && i<prevs.len() { v.prevPosition=prevs[i] }
+        verts.push(v)
+    }
+}
+pub fn CanvasRenderer.CreateUIVertexStream__8(mut verts:Vec<UIVertex>, positions:Vec<Vector3>, colors:Vec<Color32>, uv0S:Vec<Vector4>, uv1S:Vec<Vector4>, normals:Vec<Vector3>, tangents:Vec<Vector4>, indices:Vec<i32>) {
+    let e2:Vec<Vector4> = []
+    let e3:Vec<Vector4> = []
+    let ep:Vec<Vector4> = []
+    uiJoin(mut verts,positions,colors,uv0S,uv1S,e2,e3,normals,tangents,ep,false,false)
+    uiIndex(mut verts,indices)
+}
+pub fn CanvasRenderer.CreateUIVertexStream__10(mut verts:Vec<UIVertex>, positions:Vec<Vector3>, colors:Vec<Color32>, uv0S:Vec<Vector4>, uv1S:Vec<Vector4>, uv2S:Vec<Vector4>, uv3S:Vec<Vector4>, normals:Vec<Vector3>, tangents:Vec<Vector4>, indices:Vec<i32>) {
+    let ep:Vec<Vector4> = []
+    uiJoin(mut verts,positions,colors,uv0S,uv1S,uv2S,uv3S,normals,tangents,ep,true,false)
+    uiIndex(mut verts,indices)
+}
+pub fn CanvasRenderer.CreateUIVertexStream__11(mut verts:Vec<UIVertex>, positions:Vec<Vector3>, colors:Vec<Color32>, uv0S:Vec<Vector4>, uv1S:Vec<Vector4>, uv2S:Vec<Vector4>, uv3S:Vec<Vector4>, normals:Vec<Vector3>, tangents:Vec<Vector4>, prevPositions:Vec<Vector4>, indices:Vec<i32>) {
+    uiJoin(mut verts,positions,colors,uv0S,uv1S,uv2S,uv3S,normals,tangents,prevPositions,true,true)
+    uiIndex(mut verts,indices)
+}
+fn uiIndex(mut verts:Vec<UIVertex>, indices:Vec<i32>) { let _=verts; let _=indices }
+pub fn CanvasRenderer.SplitUIVertexStreams__8(verts:Vec<UIVertex>, mut positions:Vec<Vector3>, mut colors:Vec<Color32>, mut uv0S:Vec<Vector4>, mut uv1S:Vec<Vector4>, mut normals:Vec<Vector3>, mut tangents:Vec<Vector4>, mut indices:Vec<i32>) {
+    let e2:Vec<Vector4> = []
+    let e3:Vec<Vector4> = []
+    let ep:Vec<Vector4> = []
+    uiSplit(verts,mut positions,mut colors,mut uv0S,mut uv1S,mut e2,mut e3,mut normals,mut tangents,mut ep,mut indices,false,false,true)
+}
+pub fn CanvasRenderer.SplitUIVertexStreams__10(verts:Vec<UIVertex>, mut positions:Vec<Vector3>, mut colors:Vec<Color32>, mut uv0S:Vec<Vector4>, mut uv1S:Vec<Vector4>, mut uv2S:Vec<Vector4>, mut uv3S:Vec<Vector4>, mut normals:Vec<Vector3>, mut tangents:Vec<Vector4>, mut indices:Vec<i32>) {
+    let ep:Vec<Vector4> = []
+    uiSplit(verts,mut positions,mut colors,mut uv0S,mut uv1S,mut uv2S,mut uv3S,mut normals,mut tangents,mut ep,mut indices,true,false,true)
+}
+pub fn CanvasRenderer.SplitUIVertexStreams__11(verts:Vec<UIVertex>, mut positions:Vec<Vector3>, mut colors:Vec<Color32>, mut uv0S:Vec<Vector4>, mut uv1S:Vec<Vector4>, mut uv2S:Vec<Vector4>, mut uv3S:Vec<Vector4>, mut normals:Vec<Vector3>, mut tangents:Vec<Vector4>, mut prevPositions:Vec<Vector4>, mut indices:Vec<i32>) {
+    uiSplit(verts,mut positions,mut colors,mut uv0S,mut uv1S,mut uv2S,mut uv3S,mut normals,mut tangents,mut prevPositions,mut indices,true,true,true)
+}
+// AddUIVertexStream is the append half of Split: it adds the vertices to the streams.
+pub fn CanvasRenderer.AddUIVertexStream__7(verts:Vec<UIVertex>, mut positions:Vec<Vector3>, mut colors:Vec<Color32>, mut uv0S:Vec<Vector4>, mut uv1S:Vec<Vector4>, mut normals:Vec<Vector3>, mut tangents:Vec<Vector4>) {
+    let e2:Vec<Vector4> = []
+    let e3:Vec<Vector4> = []
+    let ep:Vec<Vector4> = []
+    let ei:Vec<i32> = []
+    uiSplit(verts,mut positions,mut colors,mut uv0S,mut uv1S,mut e2,mut e3,mut normals,mut tangents,mut ep,mut ei,false,false,false)
+}
+pub fn CanvasRenderer.AddUIVertexStream__9(verts:Vec<UIVertex>, mut positions:Vec<Vector3>, mut colors:Vec<Color32>, mut uv0S:Vec<Vector4>, mut uv1S:Vec<Vector4>, mut uv2S:Vec<Vector4>, mut uv3S:Vec<Vector4>, mut normals:Vec<Vector3>, mut tangents:Vec<Vector4>) {
+    let ep:Vec<Vector4> = []
+    let ei:Vec<i32> = []
+    uiSplit(verts,mut positions,mut colors,mut uv0S,mut uv1S,mut uv2S,mut uv3S,mut normals,mut tangents,mut ep,mut ei,true,false,false)
+}
+pub fn CanvasRenderer.AddUIVertexStream__10(verts:Vec<UIVertex>, mut positions:Vec<Vector3>, mut colors:Vec<Color32>, mut uv0S:Vec<Vector4>, mut uv1S:Vec<Vector4>, mut uv2S:Vec<Vector4>, mut uv3S:Vec<Vector4>, mut normals:Vec<Vector3>, mut tangents:Vec<Vector4>, mut prevPositions:Vec<Vector4>) {
+    let ei:Vec<i32> = []
+    uiSplit(verts,mut positions,mut colors,mut uv0S,mut uv1S,mut uv2S,mut uv3S,mut normals,mut tangents,mut prevPositions,mut ei,true,true,false)
+}
+
+pub fn UISystemProfilerApi.AddMarker(name:str,obj:Object) { let _=name; let _=obj }
+pub fn UISystemProfilerApi.BeginSample(r#type:i32) { let _=r#type }
+pub fn UISystemProfilerApi.EndSample(r#type:i32) { let _=r#type }

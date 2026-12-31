@@ -1,0 +1,350 @@
+// The canvas, canvas group, canvas renderer and RectTransformUtility values of
+// test/canvas/unity/CanvasValues.cs, in the same order and with the same keys.
+namespace canvascase
+
+fn mk(name:str, mode:i32, cam:UnityEngine.Camera, parent:UnityEngine.Transform) -> UnityEngine.GameObject {
+    let g=UnityEngine.GameObject.new(name)
+    let _=g.AddComponent<UnityEngine.RectTransform>()
+    if parent.id!=0 { g.transform().SetParent(parent,false) }
+    let c=g.AddComponent<UnityEngine.Canvas>()
+    c.setRenderMode(mode)
+    if cam.id!=0 { c.setWorldCamera(cam) }
+    g
+}
+fn cn(mut out:Vec<str>, key:str, r:UnityEngine.RectTransform) {
+    let w:[UnityEngine.Vector3;4]=[UnityEngine.Vector3 {},UnityEngine.Vector3 {},UnityEngine.Vector3 {},UnityEngine.Vector3 {}]
+    r.GetWorldCorners(mut w)
+    put(mut out,key,[v3(w[0]),v3(w[1]),v3(w[2]),v3(w[3])])
+}
+fn c32(v:UnityEngine.Color32) -> str { list([n(v.r.to_i32()),n(v.g.to_i32()),n(v.b.to_i32()),n(v.a.to_i32())]) }
+fn rebuildCounter() -> i32 { let p=UnityEngine.stateRoot(29); if p==0 { 0 } else { std.web.load<i32>(p) } }
+fn onRebuild() {
+    let p=UnityEngine.stateRoot(29)
+    if p==0 { let q=std.web.cells<u32>(1); std.web.store<i32>(q,1); UnityEngine.setStateRoot(29,q); return }
+    std.web.store<i32>(p,std.web.load<i32>(p)+1)
+}
+fn eventCell() -> u64 {
+    let p=UnityEngine.stateRoot(30)
+    if p==0 { let q=std.web.cells<u32>(4); UnityEngine.setStateRoot(30,q); return q }
+    p
+}
+fn onWill() { let p=eventCell(); std.web.store<u32>(p,std.web.load<u32>(p)+1u32) }
+fn onPre() { let p=eventCell()+8; std.web.store<u32>(p,std.web.load<u32>(p)+1u32) }
+
+fn canvasvalues(mut out:Vec<str>) {
+    put(mut out,"#canvasvalues",["0"])
+    let camGo=UnityEngine.GameObject.new("vcam")
+    let cam=camGo.AddComponent<UnityEngine.Camera>()
+    cam.setOrthographic(true); cam.setOrthographicSize(5.0f32); cam.transform().setPosition(V3(0.0f32,0.0f32,-10.0f32))
+    let target=UnityEngine.RenderTexture.new(640,360,24)
+    cam.setTargetTexture(target)
+
+    let ovA=mk("a",UnityEngine.RenderMode.ScreenSpaceOverlay,UnityEngine.Camera {},UnityEngine.Transform {})
+    let ovB=mk("b",UnityEngine.RenderMode.ScreenSpaceOverlay,UnityEngine.Camera {},UnityEngine.Transform {})
+    let ovC=mk("c",UnityEngine.RenderMode.ScreenSpaceOverlay,UnityEngine.Camera {},UnityEngine.Transform {})
+    let ovD=mk("d",UnityEngine.RenderMode.ScreenSpaceOverlay,UnityEngine.Camera {},UnityEngine.Transform {})
+    let ca=ovA.GetComponent<UnityEngine.Canvas>()
+    let cb=ovB.GetComponent<UnityEngine.Canvas>()
+    let cc=ovC.GetComponent<UnityEngine.Canvas>()
+    let cd=ovD.GetComponent<UnityEngine.Canvas>()
+    ca.setSortingOrder(0)
+    cb.setSortingOrder(5)
+    cc.setSortingOrder(-1)
+    cd.setSortingOrder(5)
+    UnityEngine.Canvas.ForceUpdateCanvases()
+    put(mut out,"order1",[n(ca.renderOrder()),n(cb.renderOrder()),n(cc.renderOrder()),n(cd.renderOrder())])
+    let n1=mk("n1",UnityEngine.RenderMode.ScreenSpaceOverlay,UnityEngine.Camera {},ovA.transform())
+    let n2=mk("n2",UnityEngine.RenderMode.ScreenSpaceOverlay,UnityEngine.Camera {},ovB.transform())
+    let cn2=n2.GetComponent<UnityEngine.Canvas>()
+    cn2.setOverrideSorting(true); cn2.setSortingOrder(2)
+    let w1=mk("w1",UnityEngine.RenderMode.WorldSpace,UnityEngine.Camera {},UnityEngine.Transform {})
+    let w2=mk("w2",UnityEngine.RenderMode.WorldSpace,UnityEngine.Camera {},UnityEngine.Transform {})
+    let cc1=mk("cc1",UnityEngine.RenderMode.ScreenSpaceCamera,cam,UnityEngine.Transform {})
+    let cc2=mk("cc2",UnityEngine.RenderMode.ScreenSpaceCamera,cam,UnityEngine.Transform {})
+    UnityEngine.Canvas.ForceUpdateCanvases()
+    let cn1=n1.GetComponent<UnityEngine.Canvas>()
+    let cw1=w1.GetComponent<UnityEngine.Canvas>()
+    let cw2=w2.GetComponent<UnityEngine.Canvas>()
+    let ccc1=cc1.GetComponent<UnityEngine.Canvas>()
+    let ccc2=cc2.GetComponent<UnityEngine.Canvas>()
+    put(mut out,"order2",[n(ca.renderOrder()),n(cb.renderOrder()),n(cc.renderOrder()),n(cd.renderOrder()),
+        n(cn1.renderOrder()),n(cn2.renderOrder()),n(cw1.renderOrder()),n(cw2.renderOrder()),n(ccc1.renderOrder()),n(ccc2.renderOrder())])
+    put(mut out,"nested2",[b(cn1.isRootCanvas()),b(cn1.rootCanvas().id==ca.id),b(cn1.rootCanvas().id==cn1.id),b(cn1.renderMode()==UnityEngine.RenderMode.ScreenSpaceOverlay),b(cn1.overrideSorting())])
+    // A nested canvas with no mode or camera of its own takes the mode and camera of its root.
+    let ncRoot=mk("ncroot",UnityEngine.RenderMode.ScreenSpaceCamera,cam,UnityEngine.Transform {})
+    let ncGo=UnityEngine.GameObject.new("nestedcam")
+    let _=ncGo.AddComponent<UnityEngine.RectTransform>()
+    ncGo.transform().SetParent(ncRoot.transform(),false)
+    let ncv=ncGo.AddComponent<UnityEngine.Canvas>()
+    put(mut out,"nested.cam",[n(ncv.renderMode()),b(ncv.renderMode()==UnityEngine.RenderMode.ScreenSpaceCamera),b(ncv.worldCamera().id==cam.id),b(ncv.worldCamera().id==0),b(ncv.isRootCanvas())])
+    let dpr=ca.pixelRect(); let ddr=ca.renderingDisplaySize(); let wpr=cw1.pixelRect(); let wdr=cw1.renderingDisplaySize(); let cpr=ccc1.pixelRect(); let cdr=ccc1.renderingDisplaySize()
+    put(mut out,"display",[f(dpr.x),f(dpr.y),f(dpr.width),f(dpr.height),v2(ddr),f(wpr.x),f(wpr.y),f(wpr.width),f(wpr.height),v2(wdr),f(cpr.x),f(cpr.y),f(cpr.width),f(cpr.height),v2(cdr)])
+
+    ca.setSortingOrder(7)
+    ca.setSortingLayerName("Default")
+    ca.setOverrideSorting(true)
+    ca.setAdditionalShaderChannels(UnityEngine.AdditionalCanvasShaderChannels.TexCoord1|UnityEngine.AdditionalCanvasShaderChannels.Normal)
+    ca.setTargetDisplay(0)
+    ca.setReferencePixelsPerUnit(200.0f32)
+    ca.setPixelPerfect(true)
+    ca.setNormalizedSortingGridSize(0.25f32)
+    ca.setPlaneDistance(42.0f32)
+    ca.setOverridePixelPerfect(true)
+    ca.setVertexColorAlwaysGammaSpace(true)
+    ca.setUseReflectionProbes(true)
+    ca.setUpdateRectTransformForStandalone(UnityEngine.StandaloneRenderResize.Disabled)
+    UnityEngine.Canvas.ForceUpdateCanvases()
+    put(mut out,"canvasprops",[n(ca.sortingOrder()),n(ca.sortingLayerID()),"\"${ca.sortingLayerName()}\"",b(ca.overrideSorting()),n(ca.additionalShaderChannels()),n(ca.targetDisplay()),
+        f(ca.referencePixelsPerUnit()),b(ca.pixelPerfect()),f(ca.normalizedSortingGridSize()),f(ca.planeDistance()),b(ca.overridePixelPerfect()),b(ca.vertexColorAlwaysGammaSpace()),
+        b(ca.useReflectionProbes()),n(ca.updateRectTransformForStandalone()),n(ca.cachedSortingLayerValue()),b(ca.isRootCanvas()),b(ca.renderMode()==UnityEngine.RenderMode.ScreenSpaceOverlay)])
+    UnityEngine.Canvas.setBatchingInterval(UnityEngine.Canvas_BatchingInterval.AlwaysUpdate)
+    put(mut out,"batching",[n(UnityEngine.Canvas.batchingInterval())])
+    UnityEngine.Canvas.setBatchingInterval(UnityEngine.Canvas_BatchingInterval.GatedByRendering)
+    put(mut out,"batching2",[n(UnityEngine.Canvas.batchingInterval())])
+    // The canvas events fire during a frame of the player.
+    let ep=UnityEngine.Player.new(640.0,480.0)
+    let beforeWill=UnityEngine.Canvas.willRenderCanvases()
+    let beforePre=UnityEngine.Canvas.preWillRenderCanvases()
+    UnityEngine.Canvas.setWillRenderCanvases(.Some(onWill))
+    UnityEngine.Canvas.setPreWillRenderCanvases(.Some(onPre))
+    UnityEngine.Player.frame(mut ep, 0.0)
+    UnityEngine.Canvas.setWillRenderCanvases(beforeWill)
+    UnityEngine.Canvas.setPreWillRenderCanvases(beforePre)
+    let willCount=std.web.load<u32>(eventCell())
+    let preCount=std.web.load<u32>(eventCell()+8)
+    put(mut out,"canvasevents",[b(willCount>0u32),b(preCount>0u32)])
+    // The canvas events run every frame while a canvas exists, also when nothing changed.
+    let ep2=UnityEngine.Player.new(640.0,480.0)
+    UnityEngine.Canvas.setWillRenderCanvases(.Some(onWill))
+    UnityEngine.Canvas.setPreWillRenderCanvases(.Some(onPre))
+    UnityEngine.Canvas.ForceUpdateCanvases()
+    UnityEngine.Player.frame(mut ep2, 1.0)
+    std.web.store<u32>(eventCell(),0u32)
+    std.web.store<u32>(eventCell()+8,0u32)
+    for k:i32 in 0..5 { UnityEngine.Player.frame(mut ep2, 2.0+k.to_f32()) }
+    UnityEngine.Canvas.setWillRenderCanvases(beforeWill)
+    UnityEngine.Canvas.setPreWillRenderCanvases(beforePre)
+    let ws=std.web.load<u32>(eventCell())
+    let ps=std.web.load<u32>(eventCell()+8)
+    put(mut out,"events.still",[n(ws.to_i32()),n(ps.to_i32())])
+    // Materials of the canvas.
+    let dm=UnityEngine.Canvas.GetDefaultCanvasMaterial()
+    let em=UnityEngine.Canvas.GetETC1SupportedCanvasMaterial()
+    put(mut out,"canvasmaterials",[b(dm.id!=0),b(em.id!=0)])
+
+    // CanvasGroup.
+    let gg=node("group",ovA.transform())
+    let group=gg.AddComponent<UnityEngine.CanvasGroup>()
+    put(mut out,"group.def",[f(group.alpha()),b(group.interactable()),b(group.blocksRaycasts()),b(group.ignoreParentGroups()),b(group.IsRaycastLocationValid(V2(5.0f32,5.0f32),UnityEngine.Camera {}))])
+    group.setAlpha(0.25f32); group.setInteractable(false); group.setBlocksRaycasts(false); group.setIgnoreParentGroups(true)
+    put(mut out,"group.set",[f(group.alpha()),b(group.interactable()),b(group.blocksRaycasts()),b(group.ignoreParentGroups()),b(group.IsRaycastLocationValid(V2(5.0f32,5.0f32),UnityEngine.Camera {})),b(group.IsRaycastLocationValid(V2(-5.0f32,5.0f32),UnityEngine.Camera {}))])
+
+    // CanvasRenderer.
+    let rg=node("cr",ovA.transform())
+    let cr=rg.AddComponent<UnityEngine.CanvasRenderer>()
+    put(mut out,"cr.def",[col(cr.GetColor()),f(cr.GetAlpha()),f(cr.GetInheritedAlpha()),b(cr.cull()),b(cr.cullTransparentMesh()),b(cr.hasPopInstruction()),n(cr.materialCount()),n(cr.popMaterialCount()),
+        b(cr.hasRectClipping()),v2(cr.clippingSoftness()),n(cr.absoluteDepth()),n(cr.relativeDepth()),b(cr.hasMoved()),b(cr.GetMesh().id==0),b(cr.GetMaterial().id==0),b(cr.GetMaterial(0).id==0)])
+    cr.SetColor(UnityEngine.Color { r:0.2f32,g:0.4f32,b:0.6f32,a:0.8f32 })
+    cr.SetAlpha(0.5f32)
+    put(mut out,"cr.color",[col(cr.GetColor()),f(cr.GetAlpha()),f(cr.GetInheritedAlpha())])
+    cr.setCull(true); cr.setCullTransparentMesh(true); cr.setHasPopInstruction(true); cr.setMaterialCount(2); cr.setPopMaterialCount(1); cr.setClippingSoftness(V2(0.5f32,1.5f32))
+    let mat=UnityEngine.Material.new(UnityEngine.Shader.Find("Sprites/Default"))
+    cr.SetMaterial(mat,0)
+    cr.SetMaterial(mat,1)
+    cr.SetPopMaterial(mat,0)
+    let tex=UnityEngine.Texture2D.new(4,4,UnityEngine.TextureFormat.RGBA32,false)
+    cr.SetTexture(tex)
+    cr.SetAlphaTexture(tex)
+    let mesh=UnityEngine.Mesh.new()
+    let mv:Vec<UnityEngine.Vector3> = [V3(0.0f32,0.0f32,0.0f32),V3(10.0f32,0.0f32,0.0f32),V3(0.0f32,10.0f32,0.0f32)]
+    mesh.SetVertices(mv.view_of())
+    mesh.SetTriangles([0i32,1,2],0)
+    cr.SetMesh(mesh)
+    cr.EnableRectClipping(UnityEngine.Rect { x:1.0f32,y:2.0f32,width:3.0f32,height:4.0f32 })
+    put(mut out,"cr.set",[b(cr.cull()),b(cr.cullTransparentMesh()),b(cr.hasPopInstruction()),n(cr.materialCount()),n(cr.popMaterialCount()),v2(cr.clippingSoftness()),
+        b(cr.GetMaterial(0).id!=0),b(cr.GetMaterial(0).id==mat.id),b(cr.GetMaterial(1).id==mat.id),b(cr.GetPopMaterial(0).id==mat.id),b(cr.GetMesh().id!=0),n(cr.GetMesh().vertexCount()),b(cr.hasRectClipping())])
+    cr.DisableRectClipping()
+    put(mut out,"cr.unclip",[b(cr.hasRectClipping())])
+    cr.SetSecondaryTextureCount(2)
+    cr.SetSecondaryTexture(0,"_Tex0",tex)
+    cr.SetSecondaryTexture(1,"_Tex1",tex)
+    put(mut out,"cr.secondary",[n(cr.GetSecondaryTextureCount()),"\"${cr.GetSecondaryTextureName(0)}\"","\"${cr.GetSecondaryTextureName(1)}\"",b(cr.GetSecondaryTexture(0).id==tex.id),b(cr.GetSecondaryTexture(1).id==tex.id)])
+    cr.SetSecondaryTextureCount(0)
+    put(mut out,"cr.secondary0",[n(cr.GetSecondaryTextureCount())])
+    cr.Clear()
+    put(mut out,"cr.clear",[b(cr.GetMesh().id==0)])
+    let beforeRebuild=UnityEngine.CanvasRenderer.onRequestRebuild()
+    UnityEngine.CanvasRenderer.setOnRequestRebuild(.Some(onRebuild))
+    UnityEngine.CanvasRenderer.setOnRequestRebuild(beforeRebuild)
+    put(mut out,"cr.rebuild",[n(rebuildCounter())])
+
+    // UI vertex streams.
+    let verts:Vec<UnityEngine.UIVertex> = []
+    for i:i32 in 0..4 {
+        let fi=i.to_f32()
+        let v=UnityEngine.UIVertex.simpleVert()
+        v.position=V3(fi,fi*2.0f32,0.0f32); v.color=UnityEngine.Color32 { r:((i*10)&255).to_u8(),g:20u8,b:30u8,a:255u8 }
+        v.uv0=UnityEngine.Vector4 { x:fi*0.25f32,y:0.5f32,z:0.75f32,w:1.0f32 }; v.uv1=UnityEngine.Vector4 { x:1.0f32,y:2.0f32,z:3.0f32,w:4.0f32 }
+        v.uv2=UnityEngine.Vector4 { x:5.0f32,y:6.0f32,z:7.0f32,w:8.0f32 }; v.uv3=UnityEngine.Vector4 { x:9.0f32,y:10.0f32,z:11.0f32,w:12.0f32 }
+        v.normal=V3(0.0f32,0.0f32,-1.0f32); v.tangent=UnityEngine.Vector4 { x:1.0f32,y:0.0f32,z:0.0f32,w:-1.0f32 }
+        v.prevPosition=UnityEngine.Vector4 { x:fi,y:0.0f32,z:0.0f32,w:1.0f32 }
+        verts.push(v)
+    }
+    let positions:Vec<UnityEngine.Vector3> = []
+    let colors:Vec<UnityEngine.Color32> = []
+    let uv0:Vec<UnityEngine.Vector4> = []
+    let uv1:Vec<UnityEngine.Vector4> = []
+    let uv2:Vec<UnityEngine.Vector4> = []
+    let uv3:Vec<UnityEngine.Vector4> = []
+    let normals:Vec<UnityEngine.Vector3> = []
+    let tangents:Vec<UnityEngine.Vector4> = []
+    let prevs:Vec<UnityEngine.Vector4> = []
+    let indices:Vec<i32> = []
+    UnityEngine.CanvasRenderer.SplitUIVertexStreams(verts,mut positions,mut colors,mut uv0,mut uv1,mut uv2,mut uv3,mut normals,mut tangents,mut prevs,mut indices)
+    let i0=if indices.len()>0 { indices[0] } else { -1i32 }
+    let i1=if indices.len()>1 { indices[1] } else { -1i32 }
+    let i2=if indices.len()>2 { indices[2] } else { -1i32 }
+    put(mut out,"ui.split",[n(positions.len()),n(colors.len()),n(uv0.len()),n(uv1.len()),n(normals.len()),n(tangents.len()),n(indices.len()),
+        v3(positions[0]),c32(colors[0]),v4(uv0[0]),v4(uv1[0]),v3(normals[0]),v4(tangents[0]),n(i0),n(i1),n(i2)])
+    let back:Vec<UnityEngine.UIVertex> = []
+    UnityEngine.CanvasRenderer.CreateUIVertexStream(mut back,positions,colors,uv0,uv1,uv2,uv3,normals,tangents,prevs,indices)
+    put(mut out,"ui.back",[n(back.len()),v3(back[0].position),c32(back[0].color),v4(back[0].uv0),v4(back[0].uv1),v3(back[0].normal),v4(back[0].tangent),
+        v3(back[3].position),v4(back[3].uv0),v4(back[3].uv2),v4(back[3].prevPosition)])
+    let back2:Vec<UnityEngine.UIVertex> = []
+    UnityEngine.CanvasRenderer.AddUIVertexStream(mut back2,positions,colors,uv0,uv1,normals,tangents)
+    let b7=if back2.len()>0 { back2[0] } else { UnityEngine.UIVertex {} }
+    put(mut out,"ui.back7",[n(back2.len()),v3(b7.position),c32(b7.color),v4(b7.uv0),v4(b7.uv1),v3(b7.normal),v4(b7.tangent)])
+    // AddUIVertexStream appends the vertices to the streams (Unity leaves the vertex list alone).
+    let p3:Vec<UnityEngine.Vector3> = []
+    let c3:Vec<UnityEngine.Color32> = []
+    let u03:Vec<UnityEngine.Vector4> = []
+    let u13:Vec<UnityEngine.Vector4> = []
+    let n3:Vec<UnityEngine.Vector3> = []
+    let t3:Vec<UnityEngine.Vector4> = []
+    let i3:Vec<i32> = []
+    UnityEngine.CanvasRenderer.SplitUIVertexStreams(verts,mut p3,mut c3,mut u03,mut u13,mut n3,mut t3,mut i3)
+    let n0=n3.len()
+    UnityEngine.CanvasRenderer.AddUIVertexStream(verts,mut p3,mut c3,mut u03,mut u13,mut n3,mut t3)
+    put(mut out,"ui.add",[n(p3.len()),v3(p3[n0]),c32(c3[n0]),v3(n3[n0]),v4(t3[n0])])
+
+    // RectTransformUtility on an overlay canvas.
+    let og=mk("uioverlay",UnityEngine.RenderMode.ScreenSpaceOverlay,UnityEngine.Camera {},UnityEngine.Transform {})
+    let orc=og.GetComponent<UnityEngine.RectTransform>()
+    UnityEngine.Canvas.ForceUpdateCanvases()
+    let ur=node("ur",og.transform()).GetComponent<UnityEngine.RectTransform>()
+    ur.setAnchorMin(V2(0.0f32,0.0f32)); ur.setAnchorMax(V2(0.0f32,0.0f32)); ur.setPivot(V2(0.0f32,0.0f32))
+    ur.setSizeDelta(V2(200.0f32,100.0f32)); ur.setAnchoredPosition(V2(50.0f32,60.0f32))
+    let lp=UnityEngine.Vector2 {}
+    let wp=UnityEngine.Vector3 {}
+    let ok1=UnityEngine.RectTransformUtility.ScreenPointToLocalPointInRectangle(ur,V2(120.0f32,90.0f32),UnityEngine.Camera {},mut lp)
+    let ok2=UnityEngine.RectTransformUtility.ScreenPointToWorldPointInRectangle(ur,V2(120.0f32,90.0f32),UnityEngine.Camera {},mut wp)
+    let ray=UnityEngine.RectTransformUtility.ScreenPointToRay(UnityEngine.Camera {},V2(120.0f32,90.0f32))
+    put(mut out,"rtu.overlay",[b(ok1),v2(lp),b(ok2),v3(wp),v2(UnityEngine.RectTransformUtility.WorldToScreenPoint(UnityEngine.Camera {},V3(120.0f32,90.0f32,0.0f32))),
+        b(UnityEngine.RectTransformUtility.RectangleContainsScreenPoint(ur,V2(120.0f32,90.0f32))),b(UnityEngine.RectTransformUtility.RectangleContainsScreenPoint(ur,V2(10.0f32,10.0f32))),
+        b(UnityEngine.RectTransformUtility.RectangleContainsScreenPoint(ur,V2(120.0f32,90.0f32),UnityEngine.Camera {})),
+        b(UnityEngine.RectTransformUtility.RectangleContainsScreenPoint(ur,V2(120.0f32,90.0f32),UnityEngine.Camera {},UnityEngine.Vector4 { x:0.25f32,y:0.25f32,z:0.25f32,w:0.25f32 })),
+        rect(UnityEngine.RectTransformUtility.GetScreenRect(ur)),v2(UnityEngine.RectTransformUtility.PixelAdjustPoint(V2(120.0f32,90.0f32),ur.transform(),og.GetComponent<UnityEngine.Canvas>())),
+        rect(UnityEngine.RectTransformUtility.PixelAdjustRect(ur,og.GetComponent<UnityEngine.Canvas>())),v3(ray.origin),v3(ray.direction)])
+    // FlipLayoutOnAxis and FlipLayoutAxes.
+    let f1=node("flip1",og.transform()).GetComponent<UnityEngine.RectTransform>()
+    f1.setAnchorMin(V2(0.2f32,0.3f32)); f1.setAnchorMax(V2(0.6f32,0.8f32)); f1.setPivot(V2(0.3f32,0.4f32)); f1.setAnchoredPosition(V2(7.0f32,-9.0f32)); f1.setSizeDelta(V2(12.0f32,14.0f32))
+    UnityEngine.RectTransformUtility.FlipLayoutOnAxis(f1,0,false,false)
+    put(mut out,"flip.x",[v2(f1.anchorMin()),v2(f1.anchorMax()),v2(f1.pivot()),v2(f1.anchoredPosition()),v2(f1.sizeDelta())])
+    UnityEngine.RectTransformUtility.FlipLayoutOnAxis(f1,1,true,false)
+    put(mut out,"flip.y",[v2(f1.anchorMin()),v2(f1.anchorMax()),v2(f1.pivot()),v2(f1.anchoredPosition()),v2(f1.sizeDelta())])
+    UnityEngine.RectTransformUtility.FlipLayoutAxes(f1,false,false)
+    put(mut out,"flip.axes",[v2(f1.anchorMin()),v2(f1.anchorMax()),v2(f1.pivot()),v2(f1.anchoredPosition()),v2(f1.sizeDelta())])
+    // CalculateRelativeRectTransformBounds.
+    let rb=node("rb",og.transform()).GetComponent<UnityEngine.RectTransform>()
+    rb.setAnchorMin(V2(0.0f32,0.0f32)); rb.setAnchorMax(V2(0.0f32,0.0f32)); rb.setPivot(V2(0.5f32,0.5f32)); rb.setSizeDelta(V2(100.0f32,50.0f32)); rb.setAnchoredPosition(V2(100.0f32,100.0f32))
+    let rc=node("rc",rb.transform()).GetComponent<UnityEngine.RectTransform>()
+    rc.setAnchorMin(V2(0.0f32,0.0f32)); rc.setAnchorMax(V2(0.0f32,0.0f32)); rc.setPivot(V2(0.0f32,0.0f32)); rc.setSizeDelta(V2(40.0f32,20.0f32)); rc.setAnchoredPosition(V2(10.0f32,5.0f32))
+    let bounds=UnityEngine.RectTransformUtility.CalculateRelativeRectTransformBounds__Transform_Transform(og.transform(),rc.transform())
+    let bounds2=UnityEngine.RectTransformUtility.CalculateRelativeRectTransformBounds__Transform(og.transform())
+    put(mut out,"rtu.bounds",[v3(bounds.center),v3(bounds.size),v3(bounds2.center),v3(bounds2.size)])
+
+    // RectTransformUtility on a Screen Space Camera canvas with a target texture.
+    let cg=mk("uicam",UnityEngine.RenderMode.ScreenSpaceCamera,cam,UnityEngine.Transform {})
+    UnityEngine.Canvas.ForceUpdateCanvases()
+    let cr2=node("cr2",cg.transform()).GetComponent<UnityEngine.RectTransform>()
+    cr2.setAnchorMin(V2(0.0f32,0.0f32)); cr2.setAnchorMax(V2(0.0f32,0.0f32)); cr2.setPivot(V2(0.0f32,0.0f32))
+    cr2.setSizeDelta(V2(100.0f32,50.0f32)); cr2.setAnchoredPosition(V2(10.0f32,20.0f32))
+    UnityEngine.Canvas.ForceUpdateCanvases()
+    let lp2=UnityEngine.Vector2 {}
+    let wp2=UnityEngine.Vector3 {}
+    let ok3=UnityEngine.RectTransformUtility.ScreenPointToLocalPointInRectangle(cr2,V2(60.0f32,50.0f32),cam,mut lp2)
+    let ok4=UnityEngine.RectTransformUtility.ScreenPointToWorldPointInRectangle(cr2,V2(60.0f32,50.0f32),cam,mut wp2)
+    let ray2=UnityEngine.RectTransformUtility.ScreenPointToRay(cam,V2(60.0f32,50.0f32))
+    put(mut out,"rtu.camera",[b(ok3),v2(lp2),b(ok4),v3(wp2),v2(UnityEngine.RectTransformUtility.WorldToScreenPoint(cam,wp2)),
+        b(UnityEngine.RectTransformUtility.RectangleContainsScreenPoint(cr2,V2(60.0f32,50.0f32),cam)),b(UnityEngine.RectTransformUtility.RectangleContainsScreenPoint(cr2,V2(5.0f32,5.0f32),cam)),
+        rect(UnityEngine.RectTransformUtility.GetScreenRect__RectTransform_Camera(cr2,cam)),rect(UnityEngine.RectTransformUtility.GetScreenRect__RectTransform(cr2)),
+        v3(ray2.origin),v3(ray2.direction),
+        v2(UnityEngine.RectTransformUtility.PixelAdjustPoint(V2(60.0f32,50.0f32),cr2.transform(),cg.GetComponent<UnityEngine.Canvas>())),rect(UnityEngine.RectTransformUtility.PixelAdjustRect(cr2,cg.GetComponent<UnityEngine.Canvas>()))])
+
+    // SetPivotWithCounterAdjust.
+    let sp=node("sp",og.transform()).GetComponent<UnityEngine.RectTransform>()
+    sp.setAnchorMin(V2(0.2f32,0.3f32)); sp.setAnchorMax(V2(0.6f32,0.8f32)); sp.setPivot(V2(0.3f32,0.4f32)); sp.setAnchoredPosition(V2(7.0f32,-9.0f32)); sp.setSizeDelta(V2(12.0f32,14.0f32))
+    let spc=node("spc",sp.transform()).GetComponent<UnityEngine.RectTransform>()
+    spc.setAnchorMin(V2(0.2f32,0.3f32)); spc.setAnchorMax(V2(0.4f32,0.6f32)); spc.setPivot(V2(0.5f32,0.5f32)); spc.setAnchoredPosition(V2(2.0f32,3.0f32)); spc.setSizeDelta(V2(5.0f32,6.0f32))
+    cn(mut out,"sp.before",sp)
+    cn(mut out,"sp.child.before",spc)
+    sp.SetPivotWithCounterAdjust(V2(0.7f32,0.2f32),false)
+    put(mut out,"sp.after",[v2(sp.pivot()),v2(sp.anchoredPosition()),v2(sp.sizeDelta())])
+    cn(mut out,"sp.moved",sp)
+    cn(mut out,"sp.child.moved",spc)
+    sp.SetPivotWithCounterAdjust(V2(0.1f32,0.9f32),true)
+    put(mut out,"sp.after2",[v2(sp.pivot()),v2(sp.anchoredPosition()),v2(sp.sizeDelta())])
+    cn(mut out,"sp.moved2",sp)
+    cn(mut out,"sp.child.moved2",spc)
+
+    // FitInsideCoplanarRectTransform and TryFitInsideCoplanarRectTransform.
+    let targetRect=node("target",og.transform()).GetComponent<UnityEngine.RectTransform>()
+    targetRect.setAnchorMin(V2(0.0f32,0.0f32)); targetRect.setAnchorMax(V2(0.0f32,0.0f32)); targetRect.setPivot(V2(0.0f32,0.0f32)); targetRect.setSizeDelta(V2(100.0f32,80.0f32)); targetRect.setAnchoredPosition(V2(100.0f32,100.0f32))
+    let fit=node("fit",og.transform()).GetComponent<UnityEngine.RectTransform>()
+    fit.setAnchorMin(V2(0.0f32,0.0f32)); fit.setAnchorMax(V2(0.0f32,0.0f32)); fit.setPivot(V2(0.0f32,0.0f32)); fit.setSizeDelta(V2(30.0f32,20.0f32)); fit.setAnchoredPosition(V2(0.0f32,0.0f32))
+    let fitResult=fit.TryFitInsideCoplanarRectTransform(targetRect,false)
+    put(mut out,"fit1",[n(fitResult),v2(fit.anchoredPosition())])
+    cn(mut out,"fit1.corners",fit)
+    fit.setAnchoredPosition(V2(150.0f32,150.0f32))
+    let fitResult2=fit.TryFitInsideCoplanarRectTransform(targetRect,true)
+    put(mut out,"fit2",[n(fitResult2),v2(fit.anchoredPosition())])
+    fit.setAnchoredPosition(V2(120.0f32,110.0f32))
+    let fitResult3=fit.TryFitInsideCoplanarRectTransform(targetRect,false)
+    put(mut out,"fit3",[n(fitResult3),v2(fit.anchoredPosition())])
+    fit.setSizeDelta(V2(200.0f32,20.0f32)); fit.setAnchoredPosition(V2(0.0f32,0.0f32))
+    let fitResult4=fit.TryFitInsideCoplanarRectTransform(targetRect,false)
+    put(mut out,"fit4",[n(fitResult4),v2(fit.sizeDelta()),v2(fit.anchoredPosition())])
+    fit.setSizeDelta(V2(30.0f32,20.0f32)); fit.setAnchoredPosition(V2(0.0f32,0.0f32))
+    setLocalRotation(fit,UnityEngine.Quaternion.Euler(0.0f32,0.0f32,45.0f32))
+    let fitResult5=fit.TryFitInsideCoplanarRectTransform(targetRect,false)
+    put(mut out,"fit5",[n(fitResult5)])
+    setLocalRotation(fit,UnityEngine.Quaternion.Euler(0.0f32,90.0f32,0.0f32))
+    let fitResult6=fit.TryFitInsideCoplanarRectTransform(targetRect,false)
+    put(mut out,"fit6",[n(fitResult6)])
+    setLocalRotation(fit,UnityEngine.Quaternion.identity())
+    targetRect.setSizeDelta(V2(0.0f32,0.0f32))
+    let fitResult7=fit.TryFitInsideCoplanarRectTransform(targetRect,false)
+    put(mut out,"fit7",[n(fitResult7)])
+    targetRect.setSizeDelta(V2(100.0f32,80.0f32))
+    fit.setSizeDelta(V2(300.0f32,20.0f32)); fit.setAnchoredPosition(V2(0.0f32,0.0f32))
+    let fitResult8=fit.FitInsideCoplanarRectTransform(targetRect,true)
+    put(mut out,"fit8",[n(fitResult8),v2(fit.sizeDelta()),v2(fit.anchoredPosition())])
+    fit.setSizeDelta(V2(300.0f32,20.0f32)); fit.setAnchoredPosition(V2(0.0f32,0.0f32))
+    let fitResult9=fit.FitInsideCoplanarRectTransform(targetRect,false)
+    put(mut out,"fit9",[n(fitResult9),v2(fit.sizeDelta()),v2(fit.anchoredPosition())])
+    fit.setAnchoredPosition(V2(150.0f32,150.0f32)); fit.setSizeDelta(V2(30.0f32,20.0f32))
+    let fitResult10=fit.FitInsideCoplanarRectTransform(targetRect,false)
+    put(mut out,"fit10",[n(fitResult10),v2(fit.anchoredPosition())])
+    put(mut out,"drivenprops",[b(fit.drivenByObject().id==0),b(fit.sendChildDimensionsChange())])
+    fit.setSendChildDimensionsChange(false)
+    put(mut out,"drivenprops2",[b(fit.sendChildDimensionsChange())])
+    put(mut out,"drivenprops3",["true"])
+    let gw=fit.GetWorldRect()
+    put(mut out,"worldrect",[f(gw.x),f(gw.y),f(gw.width),f(gw.height)])
+    UnityEngine.UISystemProfilerApi.BeginSample(UnityEngine.UISystemProfilerApi_SampleType.Layout)
+    UnityEngine.UISystemProfilerApi.EndSample(UnityEngine.UISystemProfilerApi_SampleType.Layout)
+    UnityEngine.UISystemProfilerApi.AddMarker("probe",UnityEngine.Object {})
+    put(mut out,"profiler",["true"])
+    UnityEngine.Object.Destroy(camGo)
+    for g in [ovA,ovB,ovC,ovD,w1,w2,cc1,cc2,og,cg] { UnityEngine.Object.Destroy(g) }
+}

@@ -1,0 +1,40 @@
+// The traps of the translation page's links, read through a native library: dead object, id 0, and
+// made-up ids at the largest 28-bit index and at 0xffffffff.
+namespace trap
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {}
+
+// A component whose slot was reused after DestroyImmediate, read through its transform: the generation
+// check traps use_after_free.
+pub fn trapDead() -> u64 {
+    UnityEngine.registerComponent(216, 8)
+    let g = UnityEngine.GameObject.new()
+    let c = g.AddComponent(216)
+    UnityEngine.Object.DestroyImmediate(UnityEngine.Object { id: c.id })
+    g.AddComponent(216)
+    c.transform().id
+}
+// id 0 is never an object: its row word is the page capacity, so the generation check traps.
+pub fn trapZero() -> u64 {
+    let _ = UnityEngine.GameObject.new()
+    let t = UnityEngine.Transform { id: 0 }
+    t.position().x.to_f64().to_u64()
+}
+// A made-up id at the largest 28-bit index (and a 32-bit index that masks to it) reads a row that was
+// never used (zero), so the generation check traps inside the reserved range on Linux and Android and
+// past the capacity elsewhere.
+pub fn trapMade() -> u64 {
+    let _ = UnityEngine.GameObject.new()
+    let t = UnityEngine.Transform { id: 0xffffffffu64 }
+    t.position().x.to_f64().to_u64()
+}
+pub fn trapMadeMax() -> u64 {
+    let _ = UnityEngine.GameObject.new()
+    let t = UnityEngine.Transform { id: 0x0fffffffu64 }
+    t.position().x.to_f64().to_u64()
+}
+// Ten objects, for the resident memory check of the reserved page.
+pub fn ten() -> u64 {
+    for i: u64 in 0..10 { let _ = UnityEngine.GameObject.new() }
+    10
+}

@@ -1,0 +1,141 @@
+// Review round 1 tests of canvas.mjs: live materials over texture changes, resize and camera follow.
+namespace canvascase
+
+fn r2(x:f32,y:f32) -> UnityEngine.Vector2 { UnityEngine.Vector2.new(x,y) }
+fn r3(x:f32,y:f32,z:f32) -> UnityEngine.Vector3 { UnityEngine.Vector3.new(x,y,z) }
+fn solidTex(red:i32,green:i32,blue:i32) -> UnityEngine.Texture2D {
+    let t=UnityEngine.Texture2D.new(4,4,UnityEngine.TextureFormat.RGBA32,false)
+    let c:Vec<UnityEngine.Color32> = []
+    for i:i32 in 0..16 { c.push(UnityEngine.Color32 { r:red.to_u8(),g:green.to_u8(),b:blue.to_u8(),a:255u8 }) }
+    t.SetPixels32__Color32Array(c.view_of())
+    t.Apply()
+    t
+}
+fn reviewQuad() -> UnityEngine.Mesh {
+    let m=UnityEngine.Mesh.new()
+    let vv:Vec<UnityEngine.Vector3> = [r3(-0.5f32,-0.5f32,0.0f32),r3(-0.5f32,0.5f32,0.0f32),r3(0.5f32,0.5f32,0.0f32),r3(0.5f32,-0.5f32,0.0f32)]
+    m.SetVertices(vv.view_of())
+    m.SetTriangles([0i32,1,2,0,2,3],0)
+    let uv:Vec<UnityEngine.Vector2> = [r2(0.0f32,0.0f32),r2(0.0f32,1.0f32),r2(1.0f32,1.0f32),r2(1.0f32,0.0f32)]
+    m.SetUVs(0,uv.view_of())
+    let w=UnityEngine.Color32 { r:255u8,g:255u8,b:255u8,a:255u8 }
+    let col:Vec<UnityEngine.Color32> = [w,w,w,w]
+    m.SetColors__Color32Array(col.view_of())
+    m
+}
+fn reviewNode(parent:UnityEngine.Transform,name:str) -> UnityEngine.GameObject {
+    let g=UnityEngine.GameObject.new(name)
+    let _=g.AddComponent<UnityEngine.RectTransform>()
+    g.transform().SetParent(parent,false)
+    g
+}
+fn reviewPiece(parent:UnityEngine.Transform,x:f32,y:f32,w:f32,h:f32) -> UnityEngine.CanvasRenderer {
+    let g=reviewNode(parent,"p")
+    let rt=g.GetComponent<UnityEngine.RectTransform>()
+    rt.setAnchorMin(r2(0.0f32,0.0f32)); rt.setAnchorMax(r2(0.0f32,0.0f32)); rt.setPivot(r2(0.5f32,0.5f32))
+    rt.setSizeDelta(r2(w,h)); rt.setAnchoredPosition(r2(x,y))
+    let cr=g.AddComponent<UnityEngine.CanvasRenderer>()
+    cr.SetMesh(reviewQuad())
+    cr
+}
+
+fn review(mut out:Vec<str>) {
+    // One material stays alive through 100 texture changes of one canvas renderer, and no change means no remake.
+    let ep=UnityEngine.Player.new(640.0,480.0)
+    let cg=UnityEngine.GameObject.new("c")
+    let _=cg.AddComponent<UnityEngine.RectTransform>()
+    let _=cg.AddComponent<UnityEngine.Canvas>()
+    let cr=reviewPiece(cg.transform(),320.0f32,240.0f32,100.0f32,100.0f32)
+    let t1=solidTex(200,60,60)
+    let t2=solidTex(60,120,220)
+    cr.SetTexture(t1)
+    UnityEngine.Player.frame(mut ep,0.0)
+    for k:i32 in 0..100 {
+        cr.SetTexture(if k%2==0 { t2 } else { t1 })
+        UnityEngine.Player.frame(mut ep,1.0+k.to_f32())
+    }
+    UnityEngine.Player.frame(mut ep,102.0)
+    UnityEngine.Player.frame(mut ep,103.0)
+    put(mut out,"live.materials",[n(UnityEngine.canvasLiveMaterials().to_i32()),n(UnityEngine.canvasMaterialsMade().to_i32())])
+
+    // A ScreenSpaceCamera canvas follows its camera when it moves and zooms, and follows a new target texture.
+    let fcamgo=UnityEngine.GameObject.new("fcam")
+    let fcam=fcamgo.AddComponent<UnityEngine.Camera>()
+    fcam.transform().setPosition(r3(0.0f32,0.0f32,-10.0f32))
+    fcam.setOrthographic(true)
+    fcam.setOrthographicSize(5.0f32)
+    let fcg=UnityEngine.GameObject.new("fc")
+    let _=fcg.AddComponent<UnityEngine.RectTransform>()
+    let fcv=fcg.AddComponent<UnityEngine.Canvas>()
+    fcv.setRenderMode(UnityEngine.RenderMode.ScreenSpaceCamera)
+    fcv.setWorldCamera(fcam)
+    let fcr=reviewPiece(fcg.transform(),320.0f32,240.0f32,100.0f32,100.0f32)
+    fcr.SetTexture(t1)
+    UnityEngine.Player.frame(mut ep,200.0)
+    let builds0=UnityEngine.canvasBuildCount()
+    fcam.transform().setPosition(r3(3.0f32,1.0f32,-10.0f32))
+    fcam.setOrthographicSize(4.0f32)
+    UnityEngine.Player.frame(mut ep,201.0)
+    let builds1=UnityEngine.canvasBuildCount()
+    let ft=fcg.transform()
+    let fp=ft.position()
+    let fs=ft.localScale()
+    let target=UnityEngine.RenderTexture.new(800,400,24)
+    fcam.setTargetTexture(target)
+    UnityEngine.Player.frame(mut ep,202.0)
+    let builds2=UnityEngine.canvasBuildCount()
+    let fs2=ft.localScale()
+    let fpr=fcv.pixelRect()
+    fcam.transform().setRotation(UnityEngine.Quaternion.Euler(0.0f32,0.0f32,20.0f32))
+    UnityEngine.Player.frame(mut ep,203.0)
+    let builds3=UnityEngine.canvasBuildCount()
+    let fq=ft.rotation()
+    fcam.setOrthographic(false)
+    fcam.setFieldOfView(60.0f32)
+    UnityEngine.Player.frame(mut ep,204.0)
+    let builds4=UnityEngine.canvasBuildCount()
+    let fs4=ft.localScale()
+    put(mut out,"follow",[f(fp.x),f(fp.y),f(fp.z),f(fs.x),f(fs.y),f(fs2.x),f(fpr.width),f(fpr.height),
+        n((builds1-builds0).to_i32()),n((builds2-builds1).to_i32()),
+        n((builds3-builds2).to_i32()),n((builds4-builds3).to_i32()),f(fq.z),f(fq.w),f(fs4.x)])
+
+    // A new size of the window solves the root canvas again.
+    let ecg=UnityEngine.GameObject.new("rc")
+    let _=ecg.AddComponent<UnityEngine.RectTransform>()
+    let _=ecg.AddComponent<UnityEngine.Canvas>()
+    let child=reviewNode(ecg.transform(),"tl")
+    let crt=child.GetComponent<UnityEngine.RectTransform>()
+    crt.setAnchorMin(r2(1.0f32,1.0f32)); crt.setAnchorMax(r2(1.0f32,1.0f32)); crt.setPivot(r2(1.0f32,1.0f32))
+    crt.setSizeDelta(r2(20.0f32,20.0f32)); crt.setAnchoredPosition(r2(-10.0f32,10.0f32))
+    let e2=UnityEngine.Player.new(640.0,480.0)
+    UnityEngine.Player.frame(mut e2,300.0)
+    let w:[UnityEngine.Vector3;4]=[UnityEngine.Vector3 {},UnityEngine.Vector3 {},UnityEngine.Vector3 {},UnityEngine.Vector3 {}]
+    crt.GetWorldCorners(mut w)
+    let ax=w[2].x
+    let ay=w[2].y
+    let rb0=UnityEngine.canvasBuildCount()
+    UnityEngine.Player.resize(mut e2,800.0,600.0)
+    UnityEngine.Player.frame(mut e2,301.0)
+    let rb1=UnityEngine.canvasBuildCount()
+    crt.GetWorldCorners(mut w)
+    put(mut out,"resize",[f(ax),f(ay),f(w[2].x),f(w[2].y),n((rb1-rb0).to_i32())])
+
+    // A moving SpriteMask keeps one material over 100 frames.
+    let maskTex=solidTex(255,255,255)
+    let maskSprite=UnityEngine.Sprite.Create(maskTex,UnityEngine.Rect.new(0.0f32,0.0f32,4.0f32,4.0f32),r2(0.5f32,0.5f32),4.0f32,0,UnityEngine.SpriteMeshType.FullRect)
+    let mg=UnityEngine.GameObject.new("mask")
+    let mask=mg.AddComponent<UnityEngine.SpriteMask>()
+    mask.setSprite(maskSprite)
+    let sg=UnityEngine.GameObject.new("masked")
+    let sr=sg.AddComponent<UnityEngine.SpriteRenderer>()
+    sr.setSprite(maskSprite)
+    sr.setMaskInteraction(UnityEngine.SpriteMaskInteraction.VisibleInsideMask)
+    UnityEngine.Player.frame(mut ep,300.0)
+    let mm0=UnityEngine.textureSpriteMaterialsMade()
+    for k:i32 in 0..100 {
+        mg.transform().setPosition(r3(k.to_f32()*0.01f32,0.0f32,0.0f32))
+        UnityEngine.Player.frame(mut ep,301.0+k.to_f32())
+    }
+    let mm1=UnityEngine.textureSpriteMaterialsMade()
+    put(mut out,"mask.materials",[n(mm0.to_i32()),n(mm1.to_i32())])
+}

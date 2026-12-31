@@ -19,7 +19,7 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [013](done/PRD-013-audio.md) | Done · Audio sources, clips, listener and filters | 004 | Sonnet 5.6 high |
 | [014](done/PRD-014-particles.md) | Done · Particle system | 006 | Astra 6.3 medium |
 | [015](done/PRD-015-assets.md) | Done · Resources, JSON and saved data | 004 | Sonnet 5.6 high |
-| [016](PRD-016-canvas.md) | Canvas, RectTransform and text | 009 | After v1 |
+| [016](done/PRD-016-canvas.md) | Canvas, RectTransform and text | 009 | Sonnet 5.6 high |
 | [017](done/PRD-017-navigation.md) | Done · Navigation mesh and agents | 010, 023 | Astra 6.3 medium |
 | [018](PRD-018-speed.md) | Speed gate against the Unity release player | 001 | Sonnet 5.6 high |
 | [019](done/PRD-019-release.md) | Done · Sample game and v1 release | 006, 007, 010, 011, 012, 015, 018 | Sonnet 5.6 high |
@@ -34,5 +34,6 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [028](PRD-028-compiler-threads.md) | Threads for Blood code in the browser | 027 | Astra 6.3 medium |
 | [029](done/PRD-029-cli.md) | Done · One download with a command-line tool | 027 | DeepSeek V4.1 Flash max |
 | [030](done/PRD-030-ci.md) | Done · A light CI: our tests, one picture and a few speed checks | — | DeepSeek V4.1 Flash max |
-| [031](PRD-031-lighting-differences.md) | Seven differences in light and materials that a game shows | — | DeepSeek V4.1 Flash max |
+| [031](PRD-031-lighting-differences.md) | In progress · Seven differences in light and materials that a game shows | — | DeepSeek V4.1 Flash max |
 | [032](done/PRD-032-native-exports.md) | Done · One game on Linux, Windows, macOS, Android and the iOS simulator | 029 | Opus 5.6 high |
+| [033](done/PRD-033-export-from-the-download.md) | Done · The download exports to Windows and Android too | 032 | Opus 5.6 high |

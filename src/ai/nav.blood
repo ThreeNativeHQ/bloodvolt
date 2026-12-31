@@ -80,6 +80,9 @@ struct NavState {
     links:Vec<NavLink> = []
     instances:Vec<SurfaceInstance> = []
     scratch:u64=0
+    agentIds:u64=0
+    agentFlags:u64=0
+    agentCap:u64=0
     filter:NavMeshQueryFilter=NavMeshQueryFilter {}
 }
 pub fn NavMesh.GetAreaCost(areaIndex:i32) -> f32 { navState().edit { s => s.filter.GetAreaCost(areaIndex) } }
