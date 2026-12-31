@@ -96,16 +96,18 @@ def main(argv):
                             str(number), out, SECONDS], check=True)
             return json.load(open(out))[key]["p50"]
 
-        def measure(first_round=0):
-            """One measurement of every case: its own samples and medians, old first in odd rounds."""
-            samples = {name: {"old": [], "new": []} for name, _, _ in cases}
+        def measure(names, first_round=0):
+            """One measurement of the cases in `names`: own samples and medians, old first in odd rounds."""
+            samples = {name: {"old": [], "new": []} for name in names}
             for r in range(rounds):
                 order = ("old", "new") if (r + first_round) % 2 == 0 else ("new", "old")
                 for name, number, key in cases:
+                    if name not in samples:
+                        continue
                     for side in order:
                         samples[name][side].append(run(side, name, number, key))
             result = {}
-            for name, _, _ in cases:
+            for name in names:
                 old_ms = statistics.median(samples[name]["old"])
                 new_ms = statistics.median(samples[name]["new"])
                 result[name] = (old_ms, new_ms, new_ms / old_ms - 1.0)
@@ -118,7 +120,7 @@ def main(argv):
                   f"{'FAIL' if failed else 'pass'}{note}", flush=True)
             return failed
 
-        first = measure()
+        first = measure([name for name, _, _ in cases])
         over = [(name, number, key) for name, number, key in cases if first[name][2] > LIMIT]
         failed = 0
         for name, number, key in cases:
@@ -129,9 +131,9 @@ def main(argv):
             else:
                 failed += line(name, key, first)
         if over:
-            # The second measurement is a measurement of its own: new samples, a new median, and only that median
-            # decides. The rounds continue the alternation of the first ones.
-            second = measure(rounds)
+            # Only a case over the limit is measured a second time, and that measurement is one of its own: new
+            # samples, a new median, and only that median decides. The rounds continue the alternation.
+            second = measure([name for name, _, _ in over], rounds)
             for name, number, key in over:
                 failed += line(name, key, second, " (measured again)")
         print(f"speed: {len(cases) - failed} passed, {failed} failed", flush=True)
