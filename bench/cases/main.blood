@@ -100,7 +100,7 @@ fn Bench.Value(this: Bench, index: u32) -> f64 {
         return if this.sum.sqrMagnitude > 0.0f32 { 1.0 } else { 0.0 }
     }
     if kind == UPDATES {
-        if index == 0 { return 10000.0 }
+        if index == 0 { return 15000.0 }
         return if Counter.calls >= 10000 { 1.0 } else { 0.0 }
     }
     if kind == BOXES {
@@ -285,10 +285,10 @@ fn build(kind: i32, auto: bool) {
             driver.items.push(t)
         }
     }
-    // 10,000 scripts, each on its own object, each with an Update that adds one to a counter.
+    // 15,000 scripts, each on its own object, each with an Update that adds one to a counter: 1.5 times the work in Update.
     if kind == UPDATES {
         let _ = camera(Vector3.new(0, 10, -30), Vector3.zero)
-        for i: u64 in 0..10000 { let _ = GameObject.new("s").AddComponent<Counter>() }
+        for i: u64 in 0..15000 { let _ = GameObject.new("s").AddComponent<Counter>() }
     }
     if kind == CUBES { cubes(mut driver) }
     if kind == BOXES { boxes(mut driver) }
