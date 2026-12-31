@@ -5,7 +5,10 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 work=$1
 shift
 target=linux
-case "$*" in *wasm32*) target=wasm ;; esac
+case "$*" in
+*wasm32*) target=wasm ;;
+*windows-x64* | *macos-arm64* | *android-arm64* | *ios-sim-arm64*) target=other ;;
+esac
 if [ -d "$root/prebuilt/$target" ]; then
     cp -R "$root/prebuilt/$target/." "$work/"
     # This is the edit at the end of tools/link-c.
@@ -18,4 +21,7 @@ cd "$work"
 "$root/tools/codecs/build" "$PWD" "$@"
 "$root/tools/meshopt/build" "$PWD" "$@"
 "$root/tools/platform/build" "$PWD" "$@"
+# A static library of Blood holds no link flags. The link of the iOS app in ThreeBlood takes each lib*.a of the workspace.
+case "$*" in *ios-sim-arm64*) find "$work" -name package.blood -exec sed -i '/^ *common: Link {.*}$/d' {} + ;; esac
+case "$*" in *windows-x64*) for file in */lib/lib*.a; do name=${file##*/lib}; mv "$file" "${file%/*}/${name%.a}.lib"; done ;; esac
 node "$root/tools/lower/hierarchy.mjs" > hierarchy.txt

@@ -206,7 +206,7 @@ restart('PlayerPrefs survives a restart on Linux',
         const config=join(root,'config'), file=join(config,'unity3d/DefaultCompany/restart/prefs')
         const env={...process.env,XDG_CONFIG_HOME:config,STRESS_MODE:'capture',STRESS_FRAMES:'2',STRESS_OUT:join(root,'frame.png')}
         for(const run of [1,2]) {
-            execFileSync(join(root,'linux/threeblood-host'),[join(root,'linux/app.so')],{env,timeout:60000,stdio:'inherit'})
+            execFileSync(join(root,'linux/threeblood-host'), [],{env,timeout:60000,stdio:'inherit'})
             assert.deepEqual(ints(readFileSync(file)),{...loaded,saved:run,quit:run})
         }
         // The camera is at the origin and looks along z with a field of view of 60 degrees at 16:9.

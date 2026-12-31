@@ -35,3 +35,4 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [029](done/PRD-029-cli.md) | Done · One download with a command-line tool | 027 | DeepSeek V4.1 Flash max |
 | [030](PRD-030-ci.md) | A light CI: our tests, one picture and a few speed checks | — | DeepSeek V4.1 Flash max |
 | [031](PRD-031-lighting-differences.md) | Seven differences in light and materials that a game shows | — | DeepSeek V4.1 Flash max |
+| [032](PRD-032-native-exports.md) | One game on Linux, Windows, macOS, Android and the iOS simulator | 029 | Opus 5.6 high |

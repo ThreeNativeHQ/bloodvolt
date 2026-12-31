@@ -19,6 +19,9 @@ if [[ -n ${WEB_SOLVER:-} ]]; then
     flags+=(--target=wasm32-wasip1-threads -matomics -mbulk-memory -pthread)
     target=workers
 fi
+. ../native/target.sh
+web=
+case $target in wasm | workers) web=1 ;; esac
 dir=.cache/$target
 mkdir -p "$dir"
 fetch() { # <url> <sha256> <file>
@@ -28,7 +31,7 @@ fetch() { # <url> <sha256> <file>
     fi
     echo "$2  .cache/$3" | sha256sum -c --quiet
 }
-key=$(cat build bridge.c audio.c ../prefs.c | sha256sum)
+key=$(cat build bridge.c audio.c ../prefs.c ../native/target.sh | sha256sum)
 if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     fetch https://raw.githubusercontent.com/google/wuffs-mirror-release-c/04a296e3ba98e00bcf0476f23a996e409eddc5c6/release/c/wuffs-v0.4.c \
         5b2475dcc2488cace29dc9e62d94b509c2176b8a5e0529387c8c4d369784ad6b wuffs-v0.4.c
@@ -44,7 +47,7 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
         bd569c910a7c465e481fd50af84e2871e81e2154e30ac510d98f953cc0d5a546 dr_flac.h
     fetch https://raw.githubusercontent.com/nothings/stb/2186693/stb_vorbis.c \
         97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764 stb_vorbis.c
-    if [[ $target != linux ]]; then
+    if [[ -n $web ]]; then
         fetch https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sysroot-35.0%2Bm.tar.gz \
             44eae14c5093874a6f1166107a78ee07422dfd054ba9be3d13763852eab2b3e5 sdk
         tar xf .cache/sdk -C .cache
@@ -61,7 +64,7 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
 fi
 mkdir -p "$1/codeclib/lib"
 llvm-ar rcs "$1/codeclib/lib/libcodecs.a" "$dir/bridge.o" "$dir/audio.o" "$dir/prefs.o"
-if [[ $target != linux ]]; then cp "$dir/libwasic.a" "$1/codeclib/lib/"; fi
+if [[ -n $web ]]; then cp "$dir/libwasic.a" "$1/codeclib/lib/"; fi
 cp main.blood "$1/codeclib/"
 sed "s/LIBS/$libs/" package.blood > "$1/codeclib/package.blood"
 ../link-c "$1" codecs.blood

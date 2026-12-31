@@ -1,0 +1,18 @@
+// What the player says about its system, and a setting that stays after the end. test/platforms.mjs reads the lines.
+namespace system
+pub fn root() {}
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    PlayerPrefs.SetInt("runs", PlayerPrefs.GetInt("runs") + 1)
+    PlayerPrefs.Save()
+    Debug.Log("SYSTEM platform ${Application.platform()}")
+    Debug.Log("SYSTEM family ${SystemInfo.operatingSystemFamily()}")
+    Debug.Log("SYSTEM mobile ${Application.isMobilePlatform()}")
+    Debug.Log("SYSTEM system ${SystemInfo.operatingSystem()}")
+    Debug.Log("SYSTEM processors ${SystemInfo.processorCount()}")
+    Debug.Log("SYSTEM memory ${SystemInfo.systemMemorySize()}")
+    Debug.Log("SYSTEM language ${Application.systemLanguage()}")
+    Debug.Log("SYSTEM data ${Application.persistentDataPath()}")
+    Debug.Log("SYSTEM temporary ${Application.temporaryCachePath()}")
+    Debug.Log("SYSTEM runs ${PlayerPrefs.GetInt("runs")}")
+}

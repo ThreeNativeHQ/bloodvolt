@@ -32,7 +32,7 @@ export async function record(dir,seconds) {
         const raw=join(dir,'sound.raw')
         const recorder=spawn('parec',['--device='+nullSink+'.monitor','--format=float32le','--rate='+RATE,'--channels=2','--latency-msec=20',raw],{stdio:'inherit'})
         // The host opens a window, under Xvfb. It refuses a software GPU, so it needs a real one.
-        const host=spawn('xvfb-run',['-a',join(dir,'threeblood-host'),join(dir,'app.so')],{stdio:'inherit',detached:true,env:quiet})
+        const host=spawn('xvfb-run',['-a',join(dir,'threeblood-host')],{stdio:'inherit',detached:true,env:quiet})
         try {
             const sink=nullIndex()
             for(let i=0;i<seconds*2;i++) {

@@ -18,9 +18,12 @@ if [[ -n ${WEB_SOLVER:-} ]]; then
     flags+=(--target=wasm32-wasip1-threads -matomics -mbulk-memory -pthread -U__SIZEOF_INT128__)
     flags+=(-Dpthread_mutex_init=box_mutex_init -Dpthread_mutex_lock=box_mutex_lock -Dpthread_mutex_unlock=box_mutex_unlock)
 fi
+. ../native/target.sh
+web=
+case $target in wasm | workers) web=1 ;; esac
 dir=.cache/$target
 mkdir -p "$dir"
-key=$(cat build shim.c compat/*.h | sha256sum)
+key=$(cat build ../native/target.sh shim.c compat/*.h | sha256sum)
 if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     if [[ ! -d .cache/source ]]; then
         git init -q .cache/source
@@ -38,7 +41,7 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     sources=(.cache/source/src/*.c)
     sources=("${sources[@]/$solver/$dir\/solver.c}")
     flags+=(-I.cache/source/src)
-    if [[ $target != linux ]]; then
+    if [[ -n $web ]]; then
         if [[ ! -f .cache/sdk ]]; then
             curl -fsSL --retry 3 https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sysroot-35.0%2Bm.tar.gz -o .cache/download
             mv .cache/{download,sdk}
@@ -60,7 +63,7 @@ if [[ $target == workers ]]; then
     clang -O3 -I.cache/source/include "${flags[@]}" -c jobs.c -o "$dir/jobs.o"
 fi
 llvm-ar rcs "$1/box/lib/libbox3d.a" "$dir"/*.o
-if [[ $target != linux ]]; then cp "$dir/libwasic.a" "$1/box/lib/"; fi
+if [[ -n $web ]]; then cp "$dir/libwasic.a" "$1/box/lib/"; fi
 cp main.blood "$1/box"
 sed "s/LIBS/$libs/" package.blood > "$1/box/package.blood"
 ../link-c "$1" box3d.blood

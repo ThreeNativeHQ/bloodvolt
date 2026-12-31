@@ -29,7 +29,7 @@ try {
       const readback=i===45||i===52||i===53||i===108
       // The changes of scenes 78 and 81 are in frames 3 and 4.
       const late=i===78 || i===81
-      const run = spawnSync(join(root, 'linux/threeblood-host'), [join(root, 'linux/app.so')], { encoding: 'utf8', timeout: 60000,
+      const run = spawnSync(join(root, 'linux/threeblood-host'), [], { encoding: 'utf8', timeout: 60000,
         env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: String(i), STRESS_FRAMES: readback?'16':late?'6':'3', STRESS_OUT: png } })
       assert.equal(run.status, 0, run.stderr)
       await ready(page)

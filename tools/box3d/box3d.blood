@@ -1,5 +1,5 @@
 namespace std.box3d
-pub extern service Solver {
+pub shareable extern service Solver {
     fn height(samples:[f32],columns:i32,rows:i32,x:f32,y:f32,z:f32) -> u64 = "physics_height";
     fn bake(points:u64,n:u64,indices:u64,m:u64,convex:i32,options:i32) -> u64 = "physics_bake";
     fn query(input:u64,output:u64,size:u64) -> i32 = "physics_query";

@@ -2,7 +2,7 @@
 // authority for C calls to plain functions. So LoadImage and EncodeToJPG keep the signatures of Unity.
 namespace std.codecs
 
-pub extern service Codec {
+pub shareable extern service Codec {
     fn jpegSize(data:[u8],mut out:[u32]) -> i32 = "jpeg_read_size";
     fn jpegRead(data:[u8],mut pixels:[u8]) -> i32 = "jpeg_read";
     fn jpegWrite(pixels:[u8],width:i32,height:i32,channels:i32,quality:i32,mut out:[u8]) -> u64 = "jpeg_write";

@@ -434,7 +434,7 @@ function packagePart() {
       LLVM: 'LLVM.txt', Blood: 'Blood.txt', ThreeBlood: 'ThreeBlood.txt', 'three.js': 'three.js.txt',
       Box3D: 'Box3D.txt', Recast: 'Recast.txt', ACL: 'ACL.txt', stb: 'stb.txt', Wuffs: 'Wuffs.txt',
       dr_libs: 'dr_libs.txt', meshoptimizer: 'meshoptimizer.txt', 'wasi-libc': 'wasi-libc.txt',
-      glibc: 'glibc.txt', libgcc: 'libgcc.txt', 'Rust crates': 'crates.txt',
+      glibc: 'glibc.txt', libgcc: 'libgcc.txt', SDL: 'SDL.txt', 'wgpu-native': 'wgpu-native.txt', 'Rust crates': 'crates.txt',
     })) {
       const path = join(folder, 'licenses', file)
       assert.ok(existsSync(path), 'missing license: ' + label)
@@ -442,13 +442,13 @@ function packagePart() {
     }
     const three = realpathSync(join(root, '.tools/threeblood'))
     const cargo = join(root, '.package/host-home/.cargo/bin/cargo')
-    const tree = spawnSync(cargo, ['tree', '--manifest-path', join(three, 'host/native/Cargo.toml'), '--locked', '--offline',
+    const tree = spawnSync(cargo, ['tree', '--manifest-path', join(three, 'host/native/sound/Cargo.toml'), '--locked', '--offline',
       '-e', 'normal,build', '--target', 'x86_64-unknown-linux-gnu', '--prefix', 'none', '--no-dedupe', '--format', '{p}|{l}'], {
       encoding: 'utf8', maxBuffer: 100 * 1024 * 1024,
       env: {...process.env, CARGO_HOME: join(root, '.package/host-home/.cargo'), RUSTUP_HOME: join(root, '.package/host-home/.rustup')},
     })
     assert.equal(tree.status, 0, 'cargo tree failed:\n' + tree.stderr)
-    const hostCrates = [...tree.stdout.matchAll(/^\s*(\S+) v(\S+)\|/gm)].map(m => `${m[1]} ${m[2]}`).filter(name => !name.startsWith('threeblood-host '))
+    const hostCrates = [...tree.stdout.matchAll(/^\s*(\S+) v(\S+)\|/gm)].map(m => `${m[1]} ${m[2]}`).filter(name => !name.startsWith('threeblood-sound '))
     assert.ok(hostCrates.length > 0, 'cargo tree lists no crate')
     const cratesText = readFileSync(join(folder, 'licenses/crates.txt'), 'utf8')
     const listed = new Set()
@@ -460,7 +460,6 @@ function packagePart() {
     for (const crate of hostCrates) assert.ok(listed.has(crate), 'crates.txt misses ' + crate)
     assert.ok(cratesText.includes('https://crates.io/crates/symphonia/0.5.5'), 'crates.txt names the source of symphonia')
     assert.ok(cratesText.includes('=== MPL-2.0 ===\nMozilla Public License Version 2.0'), 'crates.txt has the MPL-2.0 text')
-    assert.ok(cratesText.includes('=== Unlicense ===\nThis is free and unencumbered software'), 'crates.txt has the Unlicense text')
     const found = spawnSync('grep', ['-rlF', '--', homedir(), folder], {encoding: 'utf8', maxBuffer: 100 * 1024 * 1024})
     assert.equal(found.status, 1, 'a file has the home folder path:\n' + found.stdout + found.stderr)
     const pinned = readdirSync(join(folder, '.tools/threeblood/.tools')).find(name => name.startsWith('blood-'))
@@ -588,7 +587,7 @@ cat /tmp/bad.out
     const output = docker.output
     assert.ok(output.includes('Add this line to your shell profile:'), 'the install script names the PATH line:\n' + output)
     assert.ok(output.includes('the archive has a wrong SHA-256'), 'the changed archive stops the install:\n' + output)
-    for (const file of ['web/index.html', 'web/app.wasm', 'linux/threeblood-host', 'linux/app.so'])
+    for (const file of ['web/index.html', 'web/app.wasm', 'linux/threeblood-host'])
       assert.ok(existsSync(join(out, file)), 'the container copied ' + file)
     await closeServer(good.server)
     good = null
@@ -611,7 +610,7 @@ cat /tmp/bad.out
       assert.equal(type, 'application/wasm')
     }, hook)
     const png = join(dir, 'frame.png')
-    const [command, ...runArgs] = display(join(out, 'linux/threeblood-host'), [join(out, 'linux/app.so')])
+    const [command, ...runArgs] = display(join(out, 'linux/threeblood-host'), [])
     const linux = spawnSync(command, runArgs, {
       cwd: join(out, 'linux'),
       env: {...process.env, STRESS_MODE: 'capture', STRESS_FRAMES: '30', STRESS_OUT: png},

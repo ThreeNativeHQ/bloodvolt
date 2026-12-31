@@ -2,7 +2,7 @@
 // the authority for C calls to plain functions. So Application and SystemInfo keep the signatures of Unity.
 namespace std.platform
 
-pub extern service Platform {
+pub shareable extern service Platform {
     fn number(kind:i32) -> i64 = "platform_number";
     fn text(kind:i32,mut out:[u8]) -> u64 = "platform_text";
     fn log(kind:i32,text:[u8]) = "platform_log";

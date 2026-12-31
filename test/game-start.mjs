@@ -10,7 +10,7 @@ const dir = mkdtempSync(join(tmpdir(), 'game-start-'))
 try {
   for (let i = 0; i < 20; i++) {
     const out = join(dir, i + '.csv')
-    const run = spawnSync(join(player, 'threeblood-host'), [join(player, 'app.so')], {
+    const run = spawnSync(join(player, 'threeblood-host'), [], {
       encoding: 'utf8', timeout: 15000,
       env: { ...process.env, WAYLAND_DISPLAY: '', STRESS_MODE: 'measure', STRESS_UNCAPPED: '1',
         STRESS_SETTLE: '1', STRESS_PROFILE: '1', STRESS_OUT: out }

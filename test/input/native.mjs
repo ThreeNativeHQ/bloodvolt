@@ -22,7 +22,7 @@ try {
   // An event and a round trip after it: the X server has handled the event and the host's connection holds it before
   // the frames are counted. Without it an event sent while the host draws a slow frame lands in the next step.
   const send = (...args) => xdo(...args, 'getmouselocation')
-  host = spawn(join(dir, 'threeblood-host'), [join(dir, 'app.so')], {env, stdio: ['ignore', 'ignore', 'pipe']})
+  host = spawn(join(dir, 'threeblood-host'), [], {env, stdio: ['ignore', 'ignore', 'pipe']})
   let text = ''
   host.stderr.on('data', data => text += data)
   const ended = new Promise(done => host.once('exit', done))

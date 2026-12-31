@@ -25,7 +25,9 @@ cd "$1"
 "$root/tools/libraries" "$PWD" "$@"
 # Packs the animation clips of the app and reads its threeblood.json. This comes after the other C services.
 if [ -d tools/entry ]; then
-    case "$*" in *wasm32*) target=wasm ;; *) target=linux ;; esac
+    target=linux
+    case "$*" in *wasm32*) target=wasm ;; esac
+    for name in windows-x64 macos-arm64 android-arm64 ios-sim-arm64; do case "$*" in *$name*) target=$name ;; esac; done
     "$three/tools/acl/link" "$PWD" "$PWD/tools/entry" "$target"
 fi
 app=$2

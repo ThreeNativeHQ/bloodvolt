@@ -6,5 +6,7 @@ Package {
     ffi: Ffi {
         symbols: []
         common: Link { libs: [LIBS], lib_dirs: ["lib"] }
+        windows: Link { libs: ["advapi32", "iphlpapi"] }
+        macos: Link { frameworks: ["CoreFoundation"] }
     }
 }

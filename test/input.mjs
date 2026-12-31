@@ -350,9 +350,7 @@ async function browser(site) {
       if (kind === 'move') await page.mouse.move(a, b)
       else if (kind === 'key') await page.keyboard[b ? 'down' : 'up'](code(a))
       else if (kind === 'button') await page.mouse[b ? 'down' : 'up']({button: name[a]})
-      // winit reads both the press and the release of an xdotool wheel click, so the Linux host gets two notches. A
-      // real wheel gives one there, because winit drops the button events that X makes from it.
-      else await page.mouse.wheel(...WHEEL[a].map(v => 2 * v))
+      else await page.mouse.wheel(...WHEEL[a])
       await frames()
       steps.push((await lines()).length)
     }

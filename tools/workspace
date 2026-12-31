@@ -1,10 +1,13 @@
 #!/bin/sh
-# tools/workspace <work dir> [<app dir>]   Makes the Blood workspace of a build: std, ThreeBlood, this engine, and the app with its entry.
+# tools/workspace <work dir> [<app dir>] [<target>]   Makes the Blood workspace of a build: std, ThreeBlood, this engine, and the
+# app with its entry. tools/native/build of ThreeBlood gives the target, and tools/lower/build finds it in its own arguments.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 three=$(cd "$root/.tools/threeblood" && pwd -P)
 blood=${BLOOD:-"$three/.tools/blood"}
-"$blood" --version | grep -F 'blood 0.0.23 (#304e45c1' >/dev/null
+# The text after the version is another one on macOS.
+version=$("$blood" --version)
+case $version in "blood 0.0.23 "*) ;; *) echo "this engine needs blood 0.0.23, not $version" >&2; exit 1 ;; esac
 work=$1
 mkdir -p "$work/tools"
 cp -R "$three/src" "$work/threeblood"

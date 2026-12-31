@@ -1,20 +1,25 @@
 #!/bin/sh
-# tools/package-host <output file>   Builds the Debian 11 Linux host and writes it stripped to <output file>
+# tools/package-host <output folder>   Makes the native libraries of ThreeBlood for linux-x64 on Debian 11, so that a game
+# of the download builds without Rust and CMake, and runs with glibc 2.31. The folder replaces .tools/native-linux-x64.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
-[ $# -eq 1 ] || { echo "usage: tools/package-host <output file>" >&2; exit 2; }
+[ $# -eq 1 ] || { echo "usage: tools/package-host <output folder>" >&2; exit 2; }
 out=$1
 pkg=$root/.package
 src=$(cd "$root/.tools/threeblood" && pwd -P)
-mkdir -p "$pkg/host-target" "$pkg/host-home" "$(dirname "$out")"
-docker build -t unityengine-host - <<'EOF'
+"$src/tools/native/setup" linux-x64
+mkdir -p "$pkg/host-target" "$pkg/host-home"
+docker build -q -t unityengine-host - <<'EOF'
 FROM debian:11-slim
 RUN sed -i 's|deb.debian.org|archive.debian.org|g' /etc/apt/sources.list \
   && apt-get -o Acquire::Check-Valid-Until=false update \
   && apt-get install -y --no-install-recommends \
-  build-essential cmake pkg-config libasound2-dev libudev-dev curl ca-certificates \
+  build-essential cmake git pkg-config libasound2-dev libudev-dev curl ca-certificates libpulse-dev libdbus-1-dev \
+  libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
+  libwayland-dev wayland-protocols libegl-dev \
   && rm -rf /var/lib/apt/lists/*
 EOF
+# The crates of wgpu-native are only for the license list.
 docker run --rm --user "$(id -u):$(id -g)" \
   -e HOME=/home/user -e CARGO_HOME=/home/user/.cargo -e RUSTUP_HOME=/home/user/.rustup \
   -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS=8 \
@@ -25,22 +30,23 @@ if [ ! -x "$HOME/.cargo/bin/cargo" ]; then
 fi
 export PATH="$HOME/.cargo/bin:$PATH"
 rustc --version | grep -F "rustc 1.96.0 " >/dev/null
-nice -n 15 cargo build --release --locked --manifest-path /src/host/native/Cargo.toml
-strip -o /target/threeblood-host /target/release/threeblood-host
+nice -n 15 cargo build --release --locked --manifest-path /src/host/native/sound/Cargo.toml
+objcopy --redefine-sym rust_eh_personality=threeblood_eh_personality /target/release/libthreeblood_sound.a /target/libthreeblood_sound.a
+[ -d /target/wgpu-native ] || git clone -q --depth 1 --branch v29.0.1.1 https://github.com/gfx-rs/wgpu-native.git /target/wgpu-native
+cargo fetch --quiet --locked --target x86_64-unknown-linux-gnu --manifest-path /target/wgpu-native/Cargo.toml
+if [ ! -f /target/sdl/libSDL3.a ]; then
+  tar xf /src/.tools/downloads/SDL3-3.4.22.tar.gz -C /target
+  # The options are those of tools/native/setup in ThreeBlood.
+  cmake -S /target/SDL3-3.4.22 -B /target/sdl -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TESTS=OFF \
+    -DSDL_EXAMPLES=OFF -DSDL_RENDER=OFF -DSDL_GPU=OFF -DSDL_CAMERA=OFF > /target/sdl.log 2>&1 \
+    && nice -n 15 cmake --build /target/sdl -j 8 >> /target/sdl.log 2>&1 || { tail -40 /target/sdl.log >&2; exit 1; }
+fi
 '
-cp "$pkg/host-target/threeblood-host" "$out"
-objdump -T "$out" | awk '
-  {
-    s=$0
-    while (match(s, /GLIBC_[0-9]+\.[0-9]+/)) {
-      v=substr(s, RSTART+6, RLENGTH-6)
-      split(v, a, ".")
-      if (!seen || a[1]+0>maj || (a[1]+0==maj && a[2]+0>min)) { seen=1; maj=a[1]+0; min=a[2]+0; max=v }
-      s=substr(s, RSTART+RLENGTH)
-    }
-  }
-  END {
-    if (!seen) { print "error: no GLIBC symbol found in output" > "/dev/stderr"; exit 2 }
-    if (maj>2 || (maj==2 && min>31)) { print "error: binary needs GLIBC_" max ", newer than GLIBC_2.31" > "/dev/stderr"; exit 1 }
-    print "host binary: max GLIBC_" max
-  }'
+rm -rf "${out:?}"
+mkdir -p "$out/lib"
+cp "$src/.tools/native-linux-x64/key" "$src/.tools/native-linux-x64/webgpu.blood" "$out/"
+cp "$src/.tools/native-linux-x64/lib/libwgpu_native.a" "$pkg/host-target/libthreeblood_sound.a" "$pkg/host-target/sdl/libSDL3.a" "$out/lib/"
+strip --strip-debug "$out"/lib/*.a
+# The player uses the ALSA library of its system. The link needs only the names.
+nm -u "$out/lib/libthreeblood_sound.a" 2>/dev/null | grep -o 'snd_[a-z_0-9]*' | sort -u | sed 's/.*/void &(void) {}/' > "$pkg/host-target/asound.c"
+cc -shared -nostdlib -Wl,-soname,libasound.so.2 -o "$out/lib/libasound.so" "$pkg/host-target/asound.c"

@@ -2,7 +2,7 @@
 // PlayerPrefs keeps the signatures of Unity.
 namespace std.prefs
 
-pub extern service File {
+pub shareable extern service File {
     fn read(product:[u8],mut out:[u8]) -> u64 = "prefs_read";
     fn write(product:[u8],data:[u8]) = "prefs_write";
 }

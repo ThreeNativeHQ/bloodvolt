@@ -4,13 +4,13 @@
 
 # Menstrual Blood Engine
 
-**The Unity scripting API in [Blood](https://github.com/anomalyco/blood). One game source, in the browser and on Linux.**
+**The Unity scripting API in [Blood](https://github.com/anomalyco/blood). One game source, in the browser and on Linux, Windows, macOS, Android and the iOS simulator.**
 
 [Quick start](#quick-start) · [Benchmarks](#benchmarks) · [Status](#status) · [Roadmap](ROADMAP.md) · [Differences from Unity](docs/api/differences.md)
 
 <img src="docs/images/game.png" width="800" alt="The sample game: a white knight, three red knights that chase, and a pile of crates">
 
-*The [sample game](examples/game/) on Linux. The same source runs in the browser.*
+*The [sample game](examples/game/) on Linux. The same source runs in the browser and on each system below.*
 
 </div>
 
@@ -21,7 +21,7 @@
 <td align="center" valign="top" width="25%"><img src="docs/images/icons/scripts.svg" width="72" alt=""><br><b>Unity, but Blood</b><br>The names, arguments and callbacks of Unity 6000.7</td>
 <td align="center" valign="top" width="25%"><img src="docs/images/icons/speed.svg" width="72" alt=""><br><b>Fast</b><br>Measured against Unity and Godot release builds</td>
 <td align="center" valign="top" width="25%"><img src="docs/images/icons/tested.svg" width="72" alt=""><br><b>Tested against Unity</b><br>Values and pictures of a real Editor</td>
-<td align="center" valign="top" width="25%"><img src="docs/images/icons/run.svg" width="72" alt=""><br><b>Two targets</b><br>WebGPU in the browser, native code on Linux</td>
+<td align="center" valign="top" width="25%"><img src="docs/images/icons/run.svg" width="72" alt=""><br><b>Six targets</b><br>WebGPU in the browser, and <a href="#export-a-game">native code</a> on five systems</td>
 </tr>
 </table>
 
@@ -110,7 +110,7 @@ Particles are level with Godot, because both engines run them on the graphics ca
 
 <img src="docs/images/icons/start.svg" width="72" align="right" alt="">
 
-You need Linux x86-64, Clang, wasm-ld and llvm-ar 23.1.7, Node 20.19.6 and Rust. The setup script gets the pinned ThreeBlood release and the Blood compiler.
+You need Linux x86-64, Clang, wasm-ld and llvm-ar 23.1.7, Node 20.19.6, Rust and CMake. The setup script gets the pinned ThreeBlood release and the Blood compiler.
 
 ```sh
 git clone https://github.com/ThreeNativeHQ/menstrual-blood.git
@@ -126,7 +126,7 @@ For a Linux window:
 
 ```sh
 tools/native/build examples/ring dist-linux
-dist-linux/threeblood-host dist-linux/app.so
+dist-linux/threeblood-host
 ```
 
 The build packs the animation clips of the `.glb` files in `assets/`, and crowds of 100 or more characters draw from them. To change that, put a `threeblood.json` beside the `package.blood` of the app. These are the defaults:
@@ -157,16 +157,34 @@ engine run
 | `engine run web` | Builds the game and serves it for a WebGPU browser |
 | `engine build web` | Writes the page to `build/web` |
 | `engine build linux` | Writes the player to `build/linux` |
+| `engine build windows`, `macos`, `android` or `ios` | Writes the player for [that system](#export-a-game) |
 | `engine api <words>` | Searches the API, for example `engine api bloom` |
 
 A build error shows the file, line and column in your game. The name `engine` can change before the first release.
 
 Serve `build/web` over HTTPS with the headers `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Physics and navigation use several cores only with them.
 
+## Export a game
+
+`engine build <target>` in a game folder, or `tools/native/build <game> <folder> <target>` in the clone, gives one program with the engine and the game in it:
+
+| `engine build` | Target | Build on | Result | [Tested](.github/workflows/platforms.yml) on |
+|---|---|---|---|---|
+| `web` | | Linux | A page with `app.wasm` | Chromium |
+| `linux` | `linux-x64` | Linux | `threeblood-host` | A desktop and CI |
+| `windows` | `windows-x64` | Linux, with `cargo-xwin` and `lld` | `threeblood-host.exe` and its DLLs | CI, Windows Server 2025 |
+| `macos` | `macos-arm64` | macOS | `threeblood-host` | CI, macOS 15 |
+| `android` | `android-arm64` | Linux, with the Android SDK 36, NDK 28.2 and a JDK | `threeblood.apk`, a debug package | CI, in the emulator |
+| `ios` | `ios-sim-arm64` | macOS | `threeblood-host.app` | CI, in the simulator |
+
+Keep the files of a result together: the assets of the game are beside the program. For macOS and iOS, install the GNU tools with `brew install coreutils findutils flock gnu-sed` and put them first on the `PATH`. A build for an iPhone, and signed packages for the stores, do not exist yet.
+
+On each system, CI plays 5 seconds of the sample game with a fixed clock, compares the picture with the one of Linux, and reads a `PlayerPrefs` value of the run before.
+
 <details>
 <summary><b>Install without Clang, Node and Rust</b></summary>
 
-One archive holds the engine and its compilers. It needs Linux x86-64 with glibc 2.34 or newer, for example Debian 12 or Ubuntu 22.04. There is no public release yet, so build the archive in the clone. This needs the Quick start tools, Docker, rsync and `dpkg-deb`, and downloads about 2 GB:
+One archive holds the engine and its compilers, for `engine build web` and `engine build linux`. It needs Linux x86-64 with glibc 2.34 or newer, for example Debian 12 or Ubuntu 22.04. There is no public release yet, so build the archive in the clone. This needs the Quick start tools, Docker, rsync and `dpkg-deb`, and downloads about 2 GB:
 
 ```sh
 tools/package 0.0.1

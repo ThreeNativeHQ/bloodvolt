@@ -1,11 +1,12 @@
-// What the Linux player asks the system for Application and SystemInfo, its log output and its exit. A browser build
+// What a native player asks the system for Application and SystemInfo, its log output and its exit. A browser build
 // has no imports, so most calls give nothing there. Its log lines wait in a buffer that tools/web/log.js empties.
 #define _GNU_SOURCE // dladdr
 #include <stddef.h>
 #include <stdint.h>
 
 // number: 0 the RuntimePlatform, 1 the processors, 2 the memory in megabytes, 3 the NetworkReachability,
-// 4 a clock in microseconds that only goes up. A browser build has no clock: 0.
+// 4 a clock in microseconds that only goes up, 6 the top clock of the first processor in MHz or 0. A browser build has
+// no clock: 0.
 // text: 0 operating system, 1 host name, 2 processor, 3 its maker, 4 machine id, 5 folder of the app,
 // 6 folder of the settings of the user, 7 temporary folder, 8 locale.
 #ifdef __wasm__
@@ -24,6 +25,92 @@ void platform_log(int32_t kind, const uint8_t *text, size_t length) {
     lines[0] += words * 4;
 }
 void platform_quit(int32_t code) {}
+#elif defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
+#include <windows.h>
+#include <iphlpapi.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int64_t platform_number(int32_t kind) {
+    if (kind == 0) return 2;
+    if (kind == 1) return GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+    if (kind == 2) {
+        MEMORYSTATUSEX memory = {.dwLength = sizeof memory};
+        return GlobalMemoryStatusEx(&memory) ? (int64_t)(memory.ullTotalPhys >> 20) : 0;
+    }
+    if (kind == 3) {
+        static IP_ADAPTER_ADDRESSES list[128];
+        ULONG size = sizeof list;
+        if (GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_UNICAST | GAA_FLAG_SKIP_DNS_SERVER, NULL, list, &size)) return 0;
+        for (IP_ADAPTER_ADDRESSES *at = list; at; at = at->Next)
+            if (at->OperStatus == IfOperStatusUp && at->IfType != IF_TYPE_SOFTWARE_LOOPBACK) return 2;
+        return 0;
+    }
+    if (kind == 6) {
+        DWORD clock = 0, size = sizeof clock;
+        RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"~MHz", RRF_RT_REG_DWORD, NULL, &clock, &size);
+        return clock;
+    }
+    if (kind != 4) return 0;
+    LARGE_INTEGER ticks, rate;
+    QueryPerformanceCounter(&ticks);
+    QueryPerformanceFrequency(&rate);
+    return ticks.QuadPart / rate.QuadPart * 1000000 + ticks.QuadPart % rate.QuadPart * 1000000 / rate.QuadPart;
+}
+
+static void registry(const wchar_t *key, const wchar_t *name, wchar_t *out, DWORD cap) {
+    DWORD size = cap * sizeof *out;
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, NULL, out, &size)) out[0] = 0;
+}
+
+uint64_t platform_text(int32_t kind, uint8_t *out, size_t cap) {
+    wchar_t text[1024] = L"";
+    DWORD size = 1024;
+    if (kind == 0) {
+        // GetVersionEx gives an old number to a program without a manifest.
+        OSVERSIONINFOW info = {.dwOSVersionInfoSize = sizeof info};
+        LONG(WINAPI *version)(OSVERSIONINFOW *) = (void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion");
+        if (version) version(&info);
+        swprintf(text, 1024, L"Windows %lu  (%lu.%lu.%lu) 64bit", info.dwBuildNumber >= 22000 ? 11 : info.dwMajorVersion, info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber);
+    } else if (kind == 1) {
+        if (!GetComputerNameExW(ComputerNameDnsHostname, text, &size)) text[0] = 0;
+    } else if (kind == 2) {
+        registry(L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"ProcessorNameString", text, size);
+    } else if (kind == 3) {
+        registry(L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"VendorIdentifier", text, size);
+    } else if (kind == 4) {
+        registry(L"SOFTWARE\\Microsoft\\Cryptography", L"MachineGuid", text, size);
+    } else if (kind == 5) {
+        GetModuleFileNameW(NULL, text, 1024);
+        wchar_t *end = wcsrchr(text, L'\\');
+        if (end) *end = 0;
+    } else if (kind == 6) {
+        const wchar_t *home = _wgetenv(L"USERPROFILE");
+        if (home) swprintf(text, 1024, L"%ls/AppData/LocalLow", home);
+    } else if (kind == 7) {
+        DWORD length = GetTempPathW(1024, text);
+        if (length && length < 1024) text[length - 1] = 0;
+    } else if (kind == 8) {
+        GetUserDefaultLocaleName(text, 1024);
+    }
+    // Paths have the separator of the other systems, as in Unity.
+    if (kind >= 5 && kind <= 7) for (wchar_t *at = text; *at; at++) if (*at == L'\\') *at = L'/';
+    char bytes[3072];
+    int length = WideCharToMultiByte(CP_UTF8, 0, text, -1, bytes, sizeof bytes, NULL, NULL) - 1;
+    if (length < 0) length = 0;
+    if ((size_t)length > cap) length = (int)cap;
+    memcpy(out, bytes, length);
+    return length;
+}
+
+void platform_log(int32_t kind, const uint8_t *text, size_t length) { fprintf(stderr, "%.*s\n", (int)length, (const char *)text); }
+void platform_quit(int32_t code) {
+    fflush(NULL);
+    TerminateProcess(GetCurrentProcess(), code);
+}
 #else
 #include <dlfcn.h>
 #include <ifaddrs.h>
@@ -31,19 +118,46 @@ void platform_quit(int32_t code) {}
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/sysinfo.h>
 #include <sys/utsname.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#include <CoreFoundation/CoreFoundation.h>
+#include <mach-o/dyld.h>
+#include <sys/sysctl.h>
+#include <sys/syslimits.h>
+static void fact(const char *name, char *out, size_t cap) { if (sysctlbyname(name, out, &cap, NULL, 0)) out[0] = 0; }
+#else
+#include <sys/sysinfo.h>
+#endif
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+extern const char *SDL_GetAndroidInternalStoragePath(void);
+extern const char *SDL_GetAndroidCachePath(void);
+#endif
 
 int64_t platform_number(int32_t kind) {
+#if defined(__ANDROID__)
+    if (kind == 0) return 11;
+#elif defined(__APPLE__)
+    if (kind == 0) return TARGET_OS_IPHONE ? 8 : 1;
+#else
     if (kind == 0) return 13;
+#endif
     if (kind == 4) {
         struct timespec now;
         clock_gettime(CLOCK_MONOTONIC, &now);
         return (int64_t)now.tv_sec * 1000000 + now.tv_nsec / 1000;
     }
     if (kind == 1) return sysconf(_SC_NPROCESSORS_ONLN);
+    if (kind == 6) {
+        long clock = 0;
+        FILE *file = fopen("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq", "r");
+        if (file && fscanf(file, "%ld", &clock) != 1) clock = 0;
+        if (file) fclose(file);
+        return clock / 1000;
+    }
     if (kind == 3) {
         struct ifaddrs *list, *at;
         int up = 0;
@@ -53,18 +167,17 @@ int64_t platform_number(int32_t kind) {
         freeifaddrs(list);
         return up ? 2 : 0;
     }
-    if (kind == 4) {
-        long khz = 0;
-        FILE *file = fopen("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq", "r");
-        if (!file) return 0;
-        if (fscanf(file, "%ld", &khz) != 1) khz = 0;
-        fclose(file);
-        return khz / 1000;
-    }
+#ifdef __APPLE__
+    uint64_t bytes = 0;
+    size_t size = sizeof bytes;
+    return sysctlbyname("hw.memsize", &bytes, &size, NULL, 0) ? 0 : (int64_t)(bytes >> 20);
+#else
     struct sysinfo info;
     return sysinfo(&info) ? 0 : (int64_t)((uint64_t)info.totalram * info.mem_unit >> 20);
+#endif
 }
 
+#ifndef __APPLE__
 // The value of the first line of a file that begins with key, without quotes. An empty key takes the first line.
 static void value(const char *path, const char *key, char *out, size_t cap) {
     out[0] = 0;
@@ -81,9 +194,59 @@ static void value(const char *path, const char *key, char *out, size_t cap) {
     }
     fclose(file);
 }
+#endif
 
 uint64_t platform_text(int32_t kind, uint8_t *out, size_t cap) {
     char text[1024] = "";
+#if defined(__APPLE__)
+    if (kind == 0) {
+        char version[64];
+        fact("kern.osproductversion", version, sizeof version);
+        snprintf(text, sizeof text, TARGET_OS_IPHONE ? "iOS %s" : "Mac OS X %s", version);
+    } else if (kind == 2) {
+        fact("machdep.cpu.brand_string", text, sizeof text);
+    } else if (kind == 3) {
+        snprintf(text, sizeof text, "Apple");
+    } else if (kind == 4) {
+        fact("kern.uuid", text, sizeof text);
+    } else if (kind == 5) {
+        char path[PATH_MAX], real[PATH_MAX];
+        uint32_t size = sizeof path;
+        if (!_NSGetExecutablePath(path, &size) && realpath(path, real)) {
+            char *end = strrchr(real, '/');
+            if (end) *end = 0;
+            snprintf(text, sizeof text, "%s", real);
+        }
+    } else if (kind == 6) {
+        const char *home = getenv("HOME");
+        if (home) snprintf(text, sizeof text, TARGET_OS_IPHONE ? "%s/Documents" : "%s/Library/Application Support", home);
+    } else if (kind == 8) {
+        // A program that a user opens has no LANG.
+        CFLocaleRef locale = CFLocaleCopyCurrent();
+        if (!CFStringGetCString(CFLocaleGetIdentifier(locale), text, sizeof text, kCFStringEncodingUTF8)) text[0] = 0;
+        CFRelease(locale);
+#elif defined(__ANDROID__)
+    if (kind == 0) {
+        char release[PROP_VALUE_MAX] = "", level[PROP_VALUE_MAX] = "";
+        __system_property_get("ro.build.version.release", release);
+        __system_property_get("ro.build.version.sdk", level);
+        snprintf(text, sizeof text, "Android OS %s / API-%s", release, level);
+    } else if (kind == 2) {
+        value("/proc/cpuinfo", "Hardware", text, sizeof text);
+        if (!text[0]) snprintf(text, sizeof text, "ARM64");
+    } else if (kind == 5) {
+        // The files of the app are inside its package.
+    } else if (kind == 6) {
+        const char *folder = SDL_GetAndroidInternalStoragePath();
+        if (folder) snprintf(text, sizeof text, "%s", folder);
+    } else if (kind == 7) {
+        const char *folder = SDL_GetAndroidCachePath();
+        if (folder) snprintf(text, sizeof text, "%s", folder);
+    } else if (kind == 8) {
+        char locale[PROP_VALUE_MAX] = "";
+        if (__system_property_get("persist.sys.locale", locale) < 1) __system_property_get("ro.product.locale", locale);
+        snprintf(text, sizeof text, "%s", locale);
+#else
     if (kind == 0) {
         struct utsname name;
         char distribution[256], version[64];
@@ -92,8 +255,6 @@ uint64_t platform_text(int32_t kind, uint8_t *out, size_t cap) {
         value("/etc/os-release", "VERSION_ID=", version, sizeof version);
         if (!uname(&name)) sscanf(name.release, "%d.%d", &major, &minor);
         snprintf(text, sizeof text, "Linux %d.%d %s %s 64bit", major, minor, distribution, version);
-    } else if (kind == 1) {
-        if (gethostname(text, sizeof text - 1)) text[0] = 0;
     } else if (kind == 2) {
         value("/proc/cpuinfo", "model name", text, sizeof text);
     } else if (kind == 3) {
@@ -112,15 +273,20 @@ uint64_t platform_text(int32_t kind, uint8_t *out, size_t cap) {
         const char *config = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
         if (config && config[0]) snprintf(text, sizeof text, "%s/unity3d", config);
         else if (home) snprintf(text, sizeof text, "%s/.config/unity3d", home);
-    } else if (kind == 7) {
-        const char *temp = getenv("TMPDIR");
-        snprintf(text, sizeof text, "%s", temp && temp[0] ? temp : "/tmp");
     } else if (kind == 8) {
         const char *names[] = {"LC_ALL", "LC_MESSAGES", "LANG"};
         for (int i = 0; i < 3 && !text[0]; i++) {
             const char *locale = getenv(names[i]);
             if (locale) snprintf(text, sizeof text, "%s", locale);
         }
+#endif
+    } else if (kind == 1) {
+        if (gethostname(text, sizeof text - 1)) text[0] = 0;
+    } else if (kind == 7) {
+        const char *temp = getenv("TMPDIR");
+        snprintf(text, sizeof text, "%s", temp && temp[0] ? temp : "/tmp");
+        size_t end = strlen(text);
+        if (end > 1 && text[end - 1] == '/') text[end - 1] = 0;
     }
     size_t length = strlen(text);
     if (length > cap) length = cap;
