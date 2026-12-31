@@ -56,6 +56,7 @@ function tests(arg) {
       const seconds = ((performance.now() - began) / 1000).toFixed(1)
       if (result.status === 0) {
         console.log(`pass ${name} ${seconds} s`)
+        for (const line of readFileSync(log, 'utf8').split('\n')) if (line.startsWith('skip ')) console.log('  ' + line)
       } else {
         failed++
         console.log(result.error?.code === 'ETIMEDOUT' ? `fail ${name}: timeout` : `fail ${name} ${seconds} s`)
