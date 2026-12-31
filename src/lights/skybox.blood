@@ -38,22 +38,23 @@ fn lightSkyMaterial(scene:three.Object3D,m:Material,r:RenderSettingsRow) {
     if m.GetTexture("_MainTex").node() is .Some(cube) {
         scene.setBackgroundNode(.Some(tsl.cubeTexture(cube,tsl.normalWorld)))
     } else {
-        scene.setBackgroundNode(.Some(lightAtmosphere(tsl.normalWorld.negate(),r.skyAxis)))
+        scene.setBackgroundNode(.Some(lightAtmosphere(tsl.normalWorld.negate(),r.skyNow ?? tsl.uniform(lightSkySun(r.skyAxis)),r.skyUp)))
     }
 }
 
 // Choose the brightest active directional light unless the game assigned a sun.
 // The draw list already tracks rotations. Only a lighting change reaches here.
-fn lightSun(s:LightState) -> Vector3 {
+@derive(Copy) struct LightSun { id:u64=0,axis:Vector3=Vector3 {} }
+fn lightSun(s:LightState) -> LightSun {
     let best:f32=-1.0
-    let axis=Vector3 {}
+    let sun=LightSun {}
     for d in s.draws {
         if !d.active || d.kind!=LightType.Directional { continue }
-        if d.id==s.settings.sun.id { axis=d.axis; break }
+        if d.id==s.settings.sun.id { sun=LightSun { id:d.id,axis:d.axis }; break }
         let strength=Light { id:d.id }.intensity()
-        if strength>best { best=strength; axis=d.axis }
+        if strength>best { best=strength; sun=LightSun { id:d.id,axis:d.axis } }
     }
-    axis
+    sun
 }
 
 // Fit of the linear ambient probe at sunrise, daylight and zenith. Rotate the
@@ -88,15 +89,91 @@ fn lightSkyProbe(axis:Vector3) -> Rendering.SphericalHarmonicsL2 {
     sh
 }
 
-// Linear radiance from the elevation profile and Rayleigh angular phase.
-fn lightAtmosphere(ray:tsl.Node,axis:Vector3) -> tsl.Node {
-    if axis.y>=0.0 {
-        let sun=if Vector3.op_Equality(axis,Vector3 {}) { Vector3.forward() } else { axis }
-        return lightSky(ray.negate(),lightVector(-sun.x.to_f64(),-sun.y.to_f64(),sun.z.to_f64()))
+// The same sky as lightAtmosphere, in f64, for the reflection texture that is built on the CPU.
+// The direction is in three's axes: the background node evaluates lightAtmosphere at the negated ray.
+fn lightSat(x:f64) -> f64 { std.f64.minimum(std.f64.maximum(x,0.0),1.0) }
+fn lightSkyMix(a:[f64;3],b:[f64;3],t:f64) -> [f64;3] {
+    let f=lightSat(t)
+    [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f]
+}
+fn lightSkyScalar(dx:f64,dy:f64,dz:f64,sx:f64,sy:f64,sz:f64) -> [f64;3] {
+    let y=-dy
+    let dot=dx*sx+dy*sy+dz*sz
+    let facing=dot*dot-0.48
+    let ground=lightSkyMix([76.0,58.0,29.0],[79.0,61.0,33.0],(y+0.2)/0.14)
+    let horizon=[188.0+17.0*facing,172.0+2.0*facing,101.0-22.0*facing]
+    let sky=lightSkyMix(ground,horizon,(y+0.06)/0.06)
+    let glow=[38.0*facing,38.0*facing,32.0*facing]
+    sky=lightSkyMix(sky,[175.0+36.0*facing,176.0+32.0*facing,134.0+6.0*facing],y/0.05)
+    sky=lightSkyMix(sky,[161.0+glow[0],170.0+glow[1],148.0+glow[2]],(y-0.05)/0.05)
+    sky=lightSkyMix(sky,[137.0+glow[0],152.0+glow[1],151.0+glow[2]],(y-0.1)/0.1)
+    sky=lightSkyMix(sky,[113.0+glow[0],130.0+glow[1],138.0+glow[2]],(y-0.2)/0.15)
+    sky=lightSkyMix(sky,[87.0+glow[0],104.0+glow[1],127.0+glow[2]],(y-0.35)/0.3)
+    let out:[f64;3]=[0.0;3]
+    for i:u64 in 0..3 {
+        let v=(sky[i]/255.0+0.055)/1.055
+        out[i]=std.f64.exp(2.4*std.f64.ln(v))
     }
+    out
+}
+fn lightAtmosphereScalar(rx:f64,ry:f64,rz:f64,axis:Vector3) -> [f64;3] {
+    if axis.y>=0.0 {
+        let zero=Vector3.op_Equality(axis,Vector3 {})
+        let sx=if zero { 0.0 } else { -axis.x.to_f64() }
+        let sy=if zero { 0.0 } else { -axis.y.to_f64() }
+        let sz=if zero { 1.0 } else { axis.z.to_f64() }
+        return lightSkyScalar(-rx,-ry,-rz,sx,sy,sz)
+    }
+    let y=ry
+    let up=std.f64.maximum(y,0.0)
+    let cosine=rx*(-axis.x.to_f64())+ry*(-axis.y.to_f64())+rz*axis.z.to_f64()
+    let extinction:[f64;3]=[1.45+14.3*up+3.3*up*up,1.07+8.9*up+1.5*up*up,1.05+3.87*up+1.15*up*up]
+    let phase=cosine*cosine+1.0
+    let c=std.f64.maximum(cosine,0.0)
+    let disk=if c>0.0 { 8.0*std.f64.exp(1800.0*std.f64.ln(c)) } else { 0.0 }
+    let sky:[f64;3]=[phase/extinction[0]+disk,phase/extinction[1]+disk,phase/extinction[2]+disk]
+    let f=lightSat((y+0.2)/0.15)
+    let ground:[f64;3]=[0.137+0.014*f,0.118+0.022*f,0.104+0.039*f]
+    let horizon:[f64;3]=[0.635,0.795,0.81]
+    let lower=lightSkyMix(ground,horizon,(y+0.0525)/0.033)
+    lightSkyMix(lower,sky,(y+0.0195)/0.0195)
+}
+// The sky as a 128 cubemap with mips: the reflection that Unity bakes from the skybox and samples with the
+// roughness level of a custom reflection texture. Face order and u, v follow the OpenGL cube map.
+fn lightSkyCube(axis:Vector3,into:u64) -> u64 {
+    let size:i32=128
+    let cube=if into!=0 { Cubemap { id:into } } else { Cubemap.new(size,TextureFormat.RGBA32,true) }
+    let px:Vec<Color> = Vec.filled((size*size).to_u64(),Color {})
+    for face:i32 in 0..6 {
+        for y:i32 in 0..size {
+            for x:i32 in 0..size {
+                let a=(x.to_f64()+0.5)/size.to_f64()*2.0-1.0
+                let b=(y.to_f64()+0.5)/size.to_f64()*2.0-1.0
+                let dx:f64=if face==0 { 1.0 } else if face==1 { -1.0 } else if face==5 { -a } else { a }
+                let dy:f64=if face==2 { 1.0 } else if face==3 { -1.0 } else { -b }
+                let dz:f64=if face==4 { 1.0 } else if face==5 { -1.0 } else if face==0 { -a } else if face==1 { a } else if face==2 { b } else { -b }
+                let l=lightAtmosphereScalar(dx,dy,dz,axis)
+                px[(y*size+x).to_u64()]=Color.new(lightSat(l[0]*0.5).to_f32(),lightSat(l[1]*0.5).to_f32(),lightSat(l[2]*0.5).to_f32(),1.0)
+            }
+        }
+        cube.SetPixels(px.view_of(),face)
+    }
+    cube.Apply()
+    cube.id
+}
+
+// Linear radiance from the elevation profile and Rayleigh angular phase.
+// The direction to the sun in the axes of three. Without a sun the sky takes the forward direction.
+fn lightSkySun(axis:Vector3) -> three.Vector3 {
+    if Vector3.op_Equality(axis,Vector3 {}) { return three.Vector3 { x:0.0,y:0.0,z:1.0 } }
+    three.Vector3 { x:-axis.x.to_f64(),y:-axis.y.to_f64(),z:axis.z.to_f64() }
+}
+// The sun is a uniform, so a sun that turns makes no new shader. under: it shines from below the horizon, or there is none.
+fn lightAtmosphere(ray:tsl.Node,sun:tsl.Node,under:bool) -> tsl.Node {
+    if under { return lightSky(ray.negate(),sun) }
     let y=ray.y()
     let up=y.max(0f64)
-    let cosine=ray.dot(lightVector(-axis.x.to_f64(),-axis.y.to_f64(),axis.z.to_f64()))
+    let cosine=ray.dot(sun)
     let extinction=lightVector(1.45,1.07,1.05).add(up.mul(lightVector(14.3,8.9,3.87))).add(up.pow2().mul(lightVector(3.3,1.5,1.15)))
     let phase=cosine.pow2().add(1f64)
     let sky=phase.div(extinction).add(cosine.saturate().pow(1800f64).mul(8f64))

@@ -167,5 +167,195 @@ public static class Scenes {
         GraphicsSettings.lightsUseLinearIntensity=false;
         foreach(var x in new[]{q,b,c.gameObject,l.gameObject,fill.gameObject})Object.Destroy(x);
         yield return null;
+
+        // ---- PRD-031: light and materials ----
+        var sun=new GameObject().AddComponent<Light>();
+        sun.type=LightType.Directional;
+        sun.color=Color.white;
+        sun.intensity=1.25f;
+        sun.shadows=LightShadows.None;
+        sun.transform.rotation=Quaternion.Euler(48,-35,0);
+        var procedural=new Material(Shader.Find("Skybox/Procedural"));
+        procedural.SetFloat("_SunDisk",0);
+        RenderSettings.fog=false;
+        RenderSettings.defaultReflectionMode=DefaultReflectionMode.Skybox;
+        // AC-1: the floor of the PRD-030 scene under the ambient of the procedural sky and the sun.
+        {
+            var cam=new GameObject().AddComponent<Camera>();
+            cam.clearFlags=CameraClearFlags.Skybox;
+            cam.allowHDR=false; cam.allowMSAA=false;
+            cam.fieldOfView=45; cam.nearClipPlane=.3f; cam.farClipPlane=60;
+            cam.transform.position=new Vector3(0,2.3f,-8);
+            cam.transform.rotation=Quaternion.Euler(11,0,0);
+            RenderSettings.ambientMode=AmbientMode.Skybox;
+            RenderSettings.skybox=procedural;
+            RenderSettings.reflectionIntensity=0;
+            DynamicGI.UpdateEnvironment();
+            var floor=GameObject.CreatePrimitive(PrimitiveType.Quad);
+            floor.transform.position=new Vector3(0,0,48);
+            floor.transform.rotation=Quaternion.Euler(90,0,0);
+            floor.transform.localScale=new Vector3(200,200,1);
+            var fm=new Material(Shader.Find("Standard"));
+            fm.color=Color.white;
+            fm.SetFloat("_Glossiness",.15f);
+            fm.SetFloat("_Metallic",0);
+            var tiles=new Texture2D(512,512,TextureFormat.RGBA32,true);
+            var tc=new Color32[512*512];
+            for(int py=0;py<512;py++) for(int px=0;px<512;px++) tc[py*512+px]=((px/64)+(py/64))%2==0?new Color32(150,156,164,255):new Color32(86,94,108,255);
+            tiles.SetPixels32(tc); tiles.Apply();
+            tiles.filterMode=FilterMode.Trilinear; tiles.wrapMode=TextureWrapMode.Repeat;
+            fm.mainTexture=tiles;
+            floor.GetComponent<MeshRenderer>().sharedMaterial=fm;
+            yield return null;
+            o.Picture("scene24",cam,1280,720);
+            Object.Destroy(floor); Object.Destroy(tiles); Object.Destroy(cam.gameObject);
+            yield return null;
+        }
+        // AC-3: premultiplied Standard glass, the scene of the finding of PRD-030.
+        {
+            var cam=new GameObject().AddComponent<Camera>();
+            cam.transform.position=new Vector3(0,2.3f,-8);
+            cam.transform.rotation=Quaternion.Euler(11,0,0);
+            cam.fieldOfView=45; cam.nearClipPlane=.3f; cam.farClipPlane=60;
+            cam.allowHDR=false; cam.allowMSAA=false;
+            cam.clearFlags=CameraClearFlags.Skybox;
+            var amb=new SphericalHarmonicsL2();
+            amb.AddAmbientLight(new Color(.3f,.32f,.38f));
+            RenderSettings.ambientMode=AmbientMode.Custom;
+            RenderSettings.ambientProbe=amb;
+            RenderSettings.skybox=procedural;
+            RenderSettings.reflectionIntensity=1;
+            var floor=GameObject.CreatePrimitive(PrimitiveType.Quad);
+            floor.transform.position=new Vector3(0,0,48);
+            floor.transform.rotation=Quaternion.Euler(90,0,0);
+            floor.transform.localScale=new Vector3(200,200,1);
+            var fm=new Material(Shader.Find("Standard"));
+            fm.color=Color.white;
+            fm.SetFloat("_Glossiness",.15f);
+            fm.SetFloat("_Metallic",0);
+            var tiles=new Texture2D(512,512,TextureFormat.RGBA32,true);
+            var tc=new Color32[512*512];
+            for(int py=0;py<512;py++) for(int px=0;px<512;px++) tc[py*512+px]=((px/64)+(py/64))%2==0?new Color32(150,156,164,255):new Color32(86,94,108,255);
+            tiles.SetPixels32(tc); tiles.Apply();
+            tiles.filterMode=FilterMode.Trilinear; tiles.wrapMode=TextureWrapMode.Repeat;
+            fm.mainTexture=tiles;
+            floor.GetComponent<MeshRenderer>().sharedMaterial=fm;
+            var box=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            box.transform.position=new Vector3(-2.55f,.85f,1.7f);
+            box.transform.rotation=Quaternion.Euler(0,24,0);
+            box.transform.localScale=Vector3.one*1.7f;
+            var gm=new Material(Shader.Find("Standard"));
+            gm.color=new Color(.35f,.72f,.95f,.375f);
+            gm.SetFloat("_Glossiness",.5f);
+            gm.SetFloat("_Metallic",.25f);
+            gm.SetFloat("_Mode",3);
+            gm.SetInt("_SrcBlend",1);
+            gm.SetInt("_DstBlend",10);
+            gm.SetInt("_ZWrite",0);
+            gm.EnableKeyword("_ALPHAPREMULTIPLY_ON");
+            gm.renderQueue=3000;
+            var gr=box.GetComponent<MeshRenderer>();
+            gr.sharedMaterial=gm;
+            gr.shadowCastingMode=ShadowCastingMode.Off;
+            var point=new GameObject().AddComponent<Light>();
+            point.type=LightType.Point;
+            point.transform.position=new Vector3(2.2f,1.3f,-1.6f);
+            point.color=new Color(1f,.55f,.2f);
+            point.intensity=2.2f;
+            point.range=6;
+            var spot=new GameObject().AddComponent<Light>();
+            spot.type=LightType.Spot;
+            spot.transform.position=new Vector3(-1f,4.5f,-3f);
+            spot.transform.rotation=Quaternion.Euler(65,-14,0);
+            spot.color=new Color(.3f,.75f,1f);
+            spot.intensity=3f;
+            spot.range=9;
+            spot.spotAngle=42;
+            DynamicGI.UpdateEnvironment();
+            yield return null;
+            o.Picture("scene37",cam,1280,720);
+            Object.Destroy(floor); Object.Destroy(box); Object.Destroy(tiles); Object.Destroy(point.gameObject); Object.Destroy(spot.gameObject); Object.Destroy(cam.gameObject);
+            yield return null;
+        }
+        // AC-4: a checker of 64 tiles at a grazing angle, Bilinear and Trilinear.
+        {
+            var cam=new GameObject().AddComponent<Camera>();
+            cam.clearFlags=CameraClearFlags.SolidColor;
+            cam.backgroundColor=new Color32(49,77,121,255);
+            cam.allowHDR=false; cam.allowMSAA=false;
+            cam.fieldOfView=45; cam.nearClipPlane=.3f; cam.farClipPlane=60;
+            cam.transform.position=new Vector3(0,2.3f,-8);
+            cam.transform.rotation=Quaternion.Euler(11,0,0);
+            var amb=new SphericalHarmonicsL2();
+            amb.AddAmbientLight(new Color(.3f,.32f,.38f));
+            RenderSettings.ambientMode=AmbientMode.Custom;
+            RenderSettings.ambientProbe=amb;
+            RenderSettings.skybox=null;
+            RenderSettings.reflectionIntensity=0;
+            var floor=GameObject.CreatePrimitive(PrimitiveType.Quad);
+            floor.transform.position=new Vector3(0,0,48);
+            floor.transform.rotation=Quaternion.Euler(90,0,0);
+            floor.transform.localScale=new Vector3(200,200,1);
+            var fm=new Material(Shader.Find("Standard"));
+            fm.color=Color.white;
+            fm.SetFloat("_Glossiness",.15f);
+            fm.SetFloat("_Metallic",0);
+            var tiles=new Texture2D(512,512,TextureFormat.RGBA32,true);
+            var tc=new Color32[512*512];
+            for(int py=0;py<512;py++) for(int px=0;px<512;px++) tc[py*512+px]=((px/8)+(py/8))%2==0?new Color32(150,156,164,255):new Color32(86,94,108,255);
+            tiles.SetPixels32(tc); tiles.Apply();
+            tiles.wrapMode=TextureWrapMode.Repeat;
+            fm.mainTexture=tiles;
+            floor.GetComponent<MeshRenderer>().sharedMaterial=fm;
+            foreach(var mode in new[]{FilterMode.Bilinear,FilterMode.Trilinear}) {
+                tiles.filterMode=mode;
+                yield return null;
+                o.Picture("scene"+(mode==FilterMode.Bilinear?38:39),cam,1280,720);
+            }
+            Object.Destroy(floor); Object.Destroy(tiles); Object.Destroy(cam.gameObject);
+            yield return null;
+        }
+        // AC-3 probe: a Standard quad in mode 2 and 3 over a known background.
+        {
+            var cam=new GameObject().AddComponent<Camera>();
+            cam.clearFlags=CameraClearFlags.SolidColor;
+            cam.backgroundColor=new Color(.5f,.5f,.5f,1);
+            cam.allowHDR=false; cam.allowMSAA=false;
+            cam.orthographic=true; cam.orthographicSize=1;
+            cam.nearClipPlane=.1f; cam.farClipPlane=10;
+            cam.transform.position=new Vector3(0,0,-5);
+            RenderSettings.ambientMode=AmbientMode.Flat;
+            RenderSettings.ambientLight=Color.black;
+            RenderSettings.skybox=null;
+            RenderSettings.reflectionIntensity=0;
+            int k=0;
+            foreach(var (mode,metal,emit) in new System.ValueTuple<int,float,int>[]{(2,0f,0),(3,0f,0),(3,.25f,0),(3,.25f,1)}) {
+                var bq=GameObject.CreatePrimitive(PrimitiveType.Quad);
+                bq.transform.position=new Vector3(-1.2f+.8f*k,0,0);
+                bq.transform.localScale=new Vector3(.8f,.8f,1);
+                var bm=new Material(Shader.Find("Standard"));
+                bm.color=new Color(.8f,.2f,.4f,.5f);
+                bm.SetFloat("_Glossiness",0);
+                bm.SetFloat("_Metallic",metal);
+                bm.SetFloat("_Mode",mode);
+                bm.SetInt("_SrcBlend",mode==3?1:5);
+                bm.SetInt("_DstBlend",10);
+                bm.SetInt("_ZWrite",0);
+                bm.EnableKeyword(mode==3?"_ALPHAPREMULTIPLY_ON":"_ALPHABLEND_ON");
+                if(emit==1) { bm.EnableKeyword("_EMISSION"); bm.SetColor("_EmissionColor",new Color(.5f,.5f,.5f)); }
+                bm.renderQueue=3000;
+                var qr=bq.GetComponent<MeshRenderer>();
+                qr.sharedMaterial=bm;
+                qr.shadowCastingMode=ShadowCastingMode.Off;
+                k++;
+            }
+            yield return null;
+            o.Picture("scene40",cam,1280,720);
+            Object.Destroy(cam.gameObject);
+            yield return null;
+        }
+        Object.Destroy(sun.gameObject);
+        Object.Destroy(procedural);
+        yield return null;
     }
 }

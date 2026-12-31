@@ -1,6 +1,8 @@
 namespace UnityEngine
 
 @derive(Copy) struct AnimValue { hash:i32,number:f32=0.0,integer:i32=0,trigger:bool=false }
+// A Play or CrossFade waits for the next Animator update, as Unity does.
+@derive(Copy) struct AnimPending { hash:i32, layer:i32, time:f32, duration:f32, progress:f32, fixed:bool }
 @derive(Copy) struct AnimCursor {
     entered:bool=false
     current:i32=-1
@@ -43,6 +45,7 @@ struct AnimPlayer {
     deltaRotation:Quaternion=Quaternion.identity()
     angularVelocity:Vector3=Vector3 {}
     mixer:Option<three.AnimationMixer> = .None
+    pendingPlay:Vec<AnimPending> = []
 }
 
 pub fn Animator.setRuntimeAnimatorController(a:Animator,value:RuntimeAnimatorController) {

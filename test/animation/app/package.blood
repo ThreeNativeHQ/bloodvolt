@@ -4,5 +4,5 @@ Package {
     entry: "game.root"
     deps: [Dep { name: "UnityEngine", caps: [] }, Dep { name: "threeblood", caps: [] }]
     caps: []
-    ffi: Ffi { symbols: ["poses","order","allocate","character"] }
+    ffi: Ffi { symbols: ["poses","order","allocate","character","warden"] }
 }

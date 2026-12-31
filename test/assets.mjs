@@ -14,11 +14,14 @@ const golden=JSON.parse(readFileSync('test/golden/assets/values.json'))
 const resources='test/assets/unity/Resources'
 // A rigged model with clips, from the examples of ThreeBlood.
 const rig='.tools/threeblood/examples/stress/assets/mannequin.glb'
+// A rig whose meshes hang under its bones, the warden of the sample game.
+const warden='examples/game/assets/Resources/models/warden.glb'
 function app(name,into) {
     const dir=join(into,name)
     cpSync(join('test/assets',name),dir,{recursive:true})
     cpSync(resources,join(dir,'assets/Resources'),{recursive:true})
     cpSync(rig,join(dir,'assets/Resources/models/mannequin.glb'))
+    cpSync(warden,join(dir,'assets/Resources/models/warden.glb'))
     return dir
 }
 const dir=mkdtempSync(join(tmpdir(),'ua015-'))
@@ -75,6 +78,7 @@ function files(run) {
         run.e.give(...give(Buffer.from('Resources/'+name)),...give(readFileSync(join(root,name))))
     }
     run.e.give(...give(Buffer.from('Resources/models/mannequin.glb')),...give(readFileSync(rig)))
+    run.e.give(...give(Buffer.from('Resources/models/warden.glb')),...give(readFileSync(warden)))
     return run
 }
 test('Resources equals Unity',()=>{
@@ -107,6 +111,8 @@ test('a glTF character is a prefab and 100 clones share its meshes and materials
     // The clone takes the place and the rotation of the call, as in Unity.
     near(got['rig.place'][0],[1,0,0],'rig place'); near(got['rig.place'][1],[0,0,0],'rig turn'); near(got['rig.place'][2],[0,0,0],'prefab turn')
     assert.deepEqual(got['rig.pose'],[true,true,true])
+    // PRD-031 review 1: a mesh under a bone shares the material of the prefab with its clone and draws it.
+    assert.deepEqual(got['rig.sigil'],[true,true,true,true])
     assert.equal(files(game()).e.drawn(),16,'a player draws a rig beside a texture')
 })
 const run=game()

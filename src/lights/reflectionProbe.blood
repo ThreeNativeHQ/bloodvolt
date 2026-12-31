@@ -191,7 +191,7 @@ fn lightCapture(mut player:Player) {
 // Fit to the white cubemap sweep. Perceptual roughness is squared twice
 // for the energy reduction, and the grazing response uses a fifth power.
 // The surface values and the harmonics of the ambient probe come from the caller that shares them.
-fn lightReflection(r:RenderSettingsRow,s:LitSurface,probe:tsl.Node) -> tsl.Node {
+fn lightReflection(r:RenderSettingsRow,s:LitSurface) -> tsl.Node {
     if r.reflectionIntensity==0.0 && componentCount(82)==0 { return tsl.vec3(0f64) }
     let p=s.p
     let v=s.v
@@ -203,13 +203,11 @@ fn lightReflection(r:RenderSettingsRow,s:LitSurface,probe:tsl.Node) -> tsl.Node 
     let radiance=tsl.vec3(0f64)
     if r.defaultReflectionMode==Rendering.DefaultReflectionMode.Custom {
         if r.customReflectionTexture.node() is .Some(map) { radiance=tsl.cubeTexture(map,direction,level).xyz() }
-    } else if r.skybox.id!=0 && r.reflectionIntensity>0.0 {
-        if r.skybox.GetTexture("_MainTex").node() is .Some(map) { radiance=tsl.cubeTexture(map,direction,level).xyz() }
-        else {
-            radiance=lightAtmosphere(direction,r.skyAxis)
-            let diffuse=probe.mul(lightVector(0.83,0.78,0.74))
-            radiance=tsl.mix(radiance.mul(0.92f64),diffuse,p.pow2())
-        }
+    } else if r.skyReflect && r.reflectionIntensity>0.0 {
+        // A cubemap skybox, or the cubemap that the procedural sky bakes, one path with the same roughness level.
+        if r.skybox.id!=0 && r.skybox.GetTexture("_MainTex").node() is .Some(map) { radiance=tsl.cubeTexture(map,direction,level).xyz() }
+        // The baked cube holds half of the sky light, so that 8 bits keep the range up to 2.0.
+        else if r.skyTexture.node() is .Some(baked) { radiance=tsl.cubeTexture(baked,direction,level).xyz().mul(2.0f64) }
     }
     radiance=radiance.mul(r.reflectionIntensity.to_f64())
     for i:u64 in 0..componentCount(82) {

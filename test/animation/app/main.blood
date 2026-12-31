@@ -39,6 +39,7 @@ fn weighted(mut at:u64) {
     legacy(mut at)
     skinCase(mut at)
     controllerCase(mut at)
+    fixedCase(mut at)
     weighted(mut at)
     start
 }

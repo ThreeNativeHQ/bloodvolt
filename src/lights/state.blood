@@ -5,6 +5,8 @@ struct LightState {
     settings:RenderSettingsRow=RenderSettingsRow {}
     dirty:bool=true
     rebuild:bool=true
+    // Bake the sky again: at the start and at DynamicGI.UpdateEnvironment().
+    environment:bool=true
     shadows:bool=false
     linear:bool=false
     temperature:bool=false

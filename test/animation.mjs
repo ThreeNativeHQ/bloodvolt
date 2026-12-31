@@ -5,7 +5,7 @@ import {mkdtempSync, readFileSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 process.chdir(new URL('..',import.meta.url).pathname)
-async function animation({glb,order,golden},a) {
+async function animation({glb,wardenGlb,order,golden},a) {
   a ??= await globalThis.create()
   a.__wasm_call_ctors?.()
   const seq=Number(a.order())
@@ -14,6 +14,11 @@ async function animation({glb,order,golden},a) {
   assert.equal(a.character(ptr,n),0)
   console.log("imported rig OK", [...new Int32Array(a.memory.buffer,seq,4)])
   assert.deepEqual([...new Int32Array(a.memory.buffer,seq,4)],[...order.orderFalse,...order.orderTrue].map(Number))
+  // PRD-031 AC-6: the meshes under the bones of a rig are MeshRenderers with a material a script changes.
+  const wn=BigInt(wardenGlb.length),wp=a.allocate(wn)
+  new Uint8Array(a.memory.buffer,Number(wp),wardenGlb.length).set(wardenGlb)
+  assert.equal(a.warden(wp,wn),0)
+  console.log('sigil MeshRenderer OK')
   const at=Number(a.poses())
   let i=0
   const result=new Float64Array(a.memory.buffer,at)
@@ -27,16 +32,17 @@ async function animation({glb,order,golden},a) {
   }
 }
 const glb=readFileSync(".tools/threeblood/examples/stress/assets/mannequin.glb")
+const wardenGlb=readFileSync("examples/game/assets/Resources/models/warden.glb")
 const order=JSON.parse(readFileSync("test/golden/animation/visual/values.json"))
 const golden=JSON.parse(readFileSync('test/golden/animation/values.json'))
 if(process.argv.includes('--threads')) {
-  await threaded('animation',animation,{glb:[...glb],order,golden})
+  await threaded('animation',animation,{glb:[...glb],wardenGlb:[...wardenGlb],order,golden})
 } else {
   const dir=mkdtempSync(join(tmpdir(),'ua011-'))
   try {
     const file=join(dir,'poses.wasm')
     execFileSync('tools/runtime/build',['test/animation/app','game.root',file],{stdio:'inherit'})
     const {instance:{exports:a}}=await WebAssembly.instantiate(readFileSync(file))
-    await animation({glb,order,golden},a)
+    await animation({glb,wardenGlb,order,golden},a)
   } finally { rmSync(dir,{recursive:true,force:true}) }
 }

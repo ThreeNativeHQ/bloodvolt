@@ -93,16 +93,16 @@ fn lightAmbient(r:RenderSettingsRow,coverage:tsl.Node,s:LitSurface) -> tsl.Node 
     let probe=lightHarmonics(r.ambientProbe)
     let sky=lightColor(r.ambientSkyColor)
     if r.ambientMode==Rendering.AmbientMode.Custom { sky=probe }
-    else if r.ambientMode==Rendering.AmbientMode.Skybox && r.skybox.id!=0 { sky=probe.mul(r.ambientIntensity.to_f64()) }
+    // With a null skybox Unity renders the ambient sky color as a flat light.
+    else if r.ambientMode==Rendering.AmbientMode.Skybox { sky=if r.skybox.id!=0 { probe.mul(r.ambientIntensity.to_f64()) } else { sky } }
     else if r.ambientMode!=Rendering.AmbientMode.Flat {
         let y=tsl.normalWorld.y()
         let middle=lightColor(r.ambientEquatorColor)
         let ground=lightColor(r.ambientGroundColor)
         let equator=middle.mul(0.76f64).add(sky.add(ground).mul(0.12f64))
         sky=tsl.mix(tsl.mix(equator,sky,y.saturate()),ground,y.negate().saturate())
-        if r.ambientMode==Rendering.AmbientMode.Skybox { sky=sky.mul(r.ambientIntensity.to_f64()) }
     }
-    sky.mul(s.diffuse).mul(coverage).add(lightReflection(r,s,probe))
+    sky.mul(s.diffuse).add(lightReflection(r,s)).mul(coverage)
 }
 fn lightFog(r:RenderSettingsRow,rgb:tsl.Node) -> tsl.Node {
     if !r.fog { return rgb }

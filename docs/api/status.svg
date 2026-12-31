@@ -2764,7 +2764,7 @@
 <rect x="671.8" y="932.2" width="6.9" height="7" fill="#0d1117"/>
 <g><title>DrivenTransformProperties: 0 of 1 checked, enum</title><path d="M672.8 933.2h5.1v5.2h-5.1z" fill="#6e7681"/></g>
 <rect x="671.8" y="939.2" width="6.9" height="7" fill="#0d1117"/>
-<g><title>DynamicGI: 0 of 2 checked, class</title><path d="M672.8 940.2h5.1v2.2h-5.1zM672.8 943.1h5.1v2.2h-5.1z" fill="#6e7681"/></g>
+<g><title>DynamicGI: 0 of 2 checked, class</title><path d="M672.8 940.2h5.1v2.2h-5.1z" fill="#d29922"/><path d="M672.8 943.1h5.1v2.2h-5.1z" fill="#6e7681"/></g>
 <rect x="671.8" y="946.1" width="6.9" height="7" fill="#0d1117"/>
 <g><title>ExpressionEvaluator: 0 of 2 checked, class</title><path d="M672.8 947.1h5.1v2.2h-5.1zM672.8 950.1h5.1v2.2h-5.1z" fill="#6e7681"/></g>
 <rect x="671.8" y="953.1" width="6.9" height="7" fill="#0d1117"/>

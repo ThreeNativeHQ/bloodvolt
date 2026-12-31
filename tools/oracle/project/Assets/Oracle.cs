@@ -118,7 +118,8 @@ public class Oracle : MonoBehaviour {
         UnityEditor.EditorApplication.EnterPlaymode();
     }
 
-    // A Linux player of the cases: the canvas system draws only in a real player loop, not in the batch editor.
+    // A Linux player of the cases: a batch editor draws no canvas, and reads a stale default reflection cubemap
+    // (PRD-016, PRD-031 round 2). A player shows what a shipped game sees.
     public static void BuildPlayer() {
         UnityEditor.PlayerSettings.colorSpace = ColorSpace.Linear;
         var scene = UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single);
@@ -131,6 +132,9 @@ public class Oracle : MonoBehaviour {
         var maskShader = Shader.Find("Sprites/Mask");
         if (maskShader != null) UnityEditor.AssetDatabase.CreateAsset(new Material(maskShader), "Assets/Resources/OracleMask.mat");
         Debug.Log("Oracle mask shader " + (maskShader != null ? maskShader.name : "missing"));
+        // PRD-031 round 2: the lights cases name these shaders.
+        foreach (var name in new[] { "Standard", "Skybox/Procedural", "Skybox/Cubemap" })
+            UnityEditor.AssetDatabase.CreateAsset(new Material(Shader.Find(name)), "Assets/Resources/Oracle" + name.Replace("/", "") + ".mat");
         UnityEditor.AssetDatabase.SaveAssets();
         var outPath = Arg("-oraclePlayer");
         var options = new UnityEditor.BuildPlayerOptions {

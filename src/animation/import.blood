@@ -20,6 +20,7 @@ pub fn GameObject.ImportRig(model:three.GLTF) -> GameObject {
     }
     root.setMatrixAutoUpdate(false)
     root.setMatrixWorldAutoUpdate(false)
+    let skinned:Vec<SkinnedMeshRenderer> = []
     root.traverse { body =>
         if !body.isSkinnedMesh() { return }
         let holder=GameObject.new(body.name())
@@ -39,6 +40,35 @@ pub fn GameObject.ImportRig(model:three.GLTF) -> GameObject {
         row.node=body.material()
         m.save(row)
         std.web.store<RenderBinding>(componentData(Component { id:r.id }),RenderBinding { shared:m })
+        skinned.push(r)
+    }
+    // A mesh under a bone is a GameObject with a MeshRenderer, as in Unity.
+    let loose:Vec<three.Object3D> = []
+    root.traverse { body => if body.isMesh() && !body.isSkinnedMesh() { loose.push(body) } }
+    if loose.len()>0 && skinned.len()>0 {
+        let skin=skinned[0]
+        exposeBones(skin)
+        let joints=skin.record().edit { d => d.joints.clone() }
+        let bones=skin.record().edit { d => d.bones.clone() }
+        for body in loose {
+            let holder=GameObject.new(body.name())
+            let t=holder.transform()
+            let p=body.position().get()
+            let q=body.quaternion().get()
+            let s=body.scale().get()
+            t.setLocalPosition(Vector3.new(p.x.to_f32(),p.y.to_f32(),-p.z.to_f32()))
+            t.setLocalRotation(Quaternion.new(-q.x.to_f32(),-q.y.to_f32(),q.z.to_f32(),q.w.to_f32()))
+            t.setLocalScale(Vector3.new(s.x.to_f32(),s.y.to_f32(),s.z.to_f32()))
+            if body.parent() is .Some(parent) { for k:u64 in 0..joints.len() { if joints[k].id()==parent.id() { t.SetParent(bones[k],false); break } } }
+            let m=Material.new(Shader.Find("Standard"))
+            let row=m.row()
+            row.node=body.material()
+            m.save(row)
+            MeshFilter { id:holder.AddComponent(71).id }.setSharedMesh(Mesh.fromGeometry(body.geometry()))
+            let r=holder.AddComponent(72)
+            std.web.store<RenderBinding>(componentData(r),RenderBinding { shared:m })
+            world().edit { w => attachMesh(mut w,holder.id,body) }
+        }
     }
     world().edit { w => attachMesh(mut w,g.id,root) }
     player.record().edit { d => d.mixer=.Some(three.AnimationMixer.new(root)) }
@@ -77,7 +107,7 @@ fn advanceRig(mut d:AnimPlayer,m:three.AnimationMixer,dt:f32) {
     }
     let _=m.update(dt.to_f64())
 }
-fn importedTick(mut d:AnimPlayer,m:three.AnimationMixer,dt:f32) {
+fn importedTick(mut d:AnimPlayer,m:three.AnimationMixer,dt:f32,hold:bool) {
     if d.layers.len()==0 || d.layers[0].current<0 { return }
     let i=d.layers[0].current
     // A plain looping state only needs the ThreeBlood clock. Keep one action alive so
@@ -101,7 +131,7 @@ fn importedTick(mut d:AnimPlayer,m:three.AnimationMixer,dt:f32) {
             return
         }
         d.playing= -1
-        animTick(mut d,g,0,dt)
+        animTick(mut d,g,0,dt,hold)
         let l=d.layers[0]
         let f=l.transition.normalizedTime
         rigState(d,g,m,l.current,l.time,1.0f32-f)
