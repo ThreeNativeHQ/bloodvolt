@@ -13,7 +13,9 @@ case "$*" in
 *android-arm64*)
     target=android-arm64
     ndk=${ANDROID_NDK_HOME:-${ANDROID_HOME:-$HOME/Android/Sdk}/ndk/28.2.13676358}
-    flags=(--target=aarch64-linux-android28 --sysroot="$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot" -fPIC) ;;
+    # The compiler of Google. The code of Clang 23 stops the ARM translator of the Android emulator.
+    PATH=$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH
+    flags=(--target=aarch64-linux-android28 -fPIC) ;;
 *ios-sim-arm64*)
     target=ios-sim-arm64
     flags=(-target arm64-apple-ios17.4-simulator -isysroot "$(xcrun --sdk iphonesimulator --show-sdk-path)") ;;

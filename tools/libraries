@@ -7,7 +7,9 @@ shift
 target=linux
 case "$*" in
 *wasm32*) target=wasm ;;
-*windows-x64* | *macos-arm64* | *android-arm64* | *ios-sim-arm64*) target=other ;;
+*windows-x64*) target=windows-x64 ;;
+*android-arm64*) target=android-arm64 ;;
+*macos-arm64* | *ios-sim-arm64*) target=other ;;
 esac
 if [ -d "$root/prebuilt/$target" ]; then
     cp -R "$root/prebuilt/$target/." "$work/"

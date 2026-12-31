@@ -1,9 +1,9 @@
-// node test/cli.mjs [api|errors|run|package|clean|game]   The command-line tool and the download.
-// Without a part it runs only api, errors and run; package, clean and game need Docker and minutes.
+// node test/cli.mjs [api|errors|run|package|clean|export|game]   The command-line tool and the download.
+// Without a part it runs only api, errors and run; package, clean, export and game need Docker and minutes.
 import assert from 'node:assert/strict'
-import {spawn, spawnSync} from 'node:child_process'
+import {execFileSync, spawn, spawnSync} from 'node:child_process'
 import {createServer} from 'node:http'
-import {chmodSync, closeSync, copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync} from 'node:fs'
+import {chmodSync, closeSync, copyFileSync, cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync} from 'node:fs'
 import {homedir, tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {chromium} from 'playwright'
@@ -430,7 +430,7 @@ function packagePart() {
       LLVM: 'LLVM.txt', Blood: 'Blood.txt', ThreeBlood: 'ThreeBlood.txt', 'three.js': 'three.js.txt',
       Box3D: 'Box3D.txt', Recast: 'Recast.txt', ACL: 'ACL.txt', stb: 'stb.txt', Wuffs: 'Wuffs.txt',
       dr_libs: 'dr_libs.txt', meshoptimizer: 'meshoptimizer.txt', 'wasi-libc': 'wasi-libc.txt',
-      glibc: 'glibc.txt', libgcc: 'libgcc.txt', SDL: 'SDL.txt', 'wgpu-native': 'wgpu-native.txt', 'Rust crates': 'crates.txt',
+      glibc: 'glibc.txt', libgcc: 'libgcc.txt', SDL: 'SDL.txt', 'wgpu-native': 'wgpu-native.txt', DirectXShaderCompiler: 'DirectXShaderCompiler.txt', 'Rust crates': 'crates.txt',
     })) {
       const path = join(folder, 'licenses', file)
       assert.ok(existsSync(path), 'missing license: ' + label)
@@ -439,7 +439,7 @@ function packagePart() {
     const three = realpathSync(join(root, '.tools/threeblood'))
     const cargo = join(root, '.package/host-home/.cargo/bin/cargo')
     const tree = spawnSync(cargo, ['tree', '--manifest-path', join(three, 'host/native/sound/Cargo.toml'), '--locked', '--offline',
-      '-e', 'normal,build', '--target', 'x86_64-unknown-linux-gnu', '--prefix', 'none', '--no-dedupe', '--format', '{p}|{l}'], {
+      '-e', 'normal,build', '--target', 'x86_64-unknown-linux-gnu', '--target', 'x86_64-pc-windows-msvc', '--target', 'aarch64-linux-android', '--prefix', 'none', '--no-dedupe', '--format', '{p}|{l}'], {
       encoding: 'utf8', maxBuffer: 100 * 1024 * 1024,
       env: {...process.env, CARGO_HOME: join(root, '.package/host-home/.cargo'), RUSTUP_HOME: join(root, '.package/host-home/.rustup')},
     })
@@ -464,7 +464,7 @@ function packagePart() {
       ['threeblood/', join(folder, '.tools/threeblood/src')],
       ['std/', join(folder, '.tools/threeblood/.tools', pinned, 'std')],
     ]
-    for (const target of ['wasm', 'linux']) {
+    for (const target of ['wasm', 'linux', 'windows-x64', 'android-arm64']) {
       const prebuilt = join(folder, 'prebuilt', target)
       for (const rel of walkFiles(prebuilt)) {
         for (const [prefix, source] of sources) {
@@ -627,6 +627,64 @@ cat /tmp/bad.out
   }
 }
 
+// A clean Debian 12 with a JDK exports to Windows and Android. The files of Microsoft and Google come from this PC:
+// EXPORT_SETUP=1 gets them with "engine setup" instead, which downloads about 2 GB. EXPORT_OUT keeps the results.
+async function exportPart() {
+  const pkg = ensurePackage()
+  const {dir, folder} = unpackArchive(pkg)
+  const name = `engine-cli-export-${process.pid}`
+  try {
+    const out = join(dir, 'out')
+    mkdirSync(out)
+    execFileSync('docker', ['build', '-q', '-t', 'engine-cli-export', '-'], {input: `FROM debian:12-slim
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates default-jdk-headless unzip && rm -rf /var/lib/apt/lists/*
+`})
+    const real = process.env.EXPORT_SETUP === '1'
+    const kit = process.env.XWIN_CACHE_DIR ?? join(homedir(), '.cache/cargo-xwin'), sdk = process.env.ANDROID_HOME ?? join(homedir(), 'Android/Sdk')
+    const script = `
+engine=/sdk/tools/cli/engine
+for tool in clang lld node cargo gcc; do
+  if command -v "$tool" >/dev/null 2>&1; then echo "found $tool in PATH" >&2; exit 1; fi
+done
+mkdir -p "$HOME"
+cd "$HOME"
+$engine new game
+cd game
+for target in windows android macos ios; do
+  if $engine build $target > /tmp/refused 2>&1; then echo "$target builds without its files" >&2; exit 1; fi
+  sed "s/^/refused: /" /tmp/refused
+  [ ! -e build ] || { echo "$target left build/" >&2; exit 1; }
+done
+if echo n | $engine setup windows; then echo "a refused license installs" >&2; exit 1; fi
+[ ! -e "$HOME/.cache/cargo-xwin/xwin" ] || exit 1
+${real ? '$engine setup windows --accept-license; $engine setup android --accept-license' : 'export XWIN_CACHE_DIR=/kit ANDROID_HOME=/android'}
+$engine build windows
+$engine build android
+cp -R build/. /out/
+`
+    const run = spawnSync('docker', ['run', '--rm', '--name', name, '--user', `${process.getuid()}:${process.getgid()}`, '-e', 'HOME=/tmp/home',
+      '-v', `${folder}:/sdk`, '-v', `${out}:/out`, ...(real ? [] : ['-v', `${kit}:/kit:ro`, '-v', `${sdk}:/android:ro`]),
+      'engine-cli-export', 'sh', '-eu', '-c', script], {encoding: 'utf8', maxBuffer: 100 * 1024 * 1024, timeout: (real ? 45 : 10) * 60000})
+    assert.equal(run.status, 0, `the export failed:\n${run.stdout}${run.stderr}`)
+    for (const line of ['run this one time first: engine setup windows', 'run this one time first: engine setup android',
+      'a build for macos needs a Mac', 'a build for ios needs a Mac']) assert.ok(run.stdout.includes('refused: engine: ' + line), `no message "${line}":\n` + run.stdout)
+    const exe = readFileSync(join(out, 'windows/threeblood-host.exe'))
+    assert.equal(exe.readUInt16LE(exe.readUInt32LE(60) + 4), 0x8664, 'the Windows program is for x64')
+    for (const file of ['SDL3.dll', 'wgpu_native.dll', 'threeblood_sound.dll', 'dxcompiler.dll', 'dxil.dll', 'LICENSE-DirectXShaderCompiler'])
+      assert.ok(existsSync(join(out, 'windows', file)), 'windows/' + file)
+    const apk = execFileSync('unzip', ['-l', join(out, 'android/threeblood.apk')], {encoding: 'utf8'})
+    for (const file of ['classes.dex', 'libmain.so', 'libSDL3.so', 'libwgpu_native.so', 'libthreeblood_sound.so']) assert.ok(apk.includes(file), 'the apk has ' + file)
+    // Code of another Clang than the one of the NDK stops the ARM translator of the Android emulator.
+    const main = execFileSync('unzip', ['-p', join(out, 'android/threeblood.apk'), 'lib/arm64-v8a/libmain.so'], {maxBuffer: 1 << 28})
+    assert.ok(main.includes('Android (') && !main.includes('github.com/llvm/llvm-project'), 'only the compiler of the NDK made libmain.so')
+    if (process.env.EXPORT_OUT) cpSync(out, process.env.EXPORT_OUT, {recursive: true})
+    console.log('export: a clean Debian 12 builds the Windows and the Android game, and each missing part has a message')
+  } finally {
+    spawnSync('docker', ['rm', '-f', name], {stdio: 'ignore'})
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
+
 async function gamePart() {
   const pkg = ensurePackage()
   const {dir, folder} = unpackArchive(pkg)
@@ -656,7 +714,7 @@ async function gamePart() {
   }
 }
 
-const parts = {api, errors, run, package: packagePart, clean: cleanPart, game: gamePart}
+const parts = {api, errors, run, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
 const chosen = process.argv[2] ? [process.argv[2]] : ['api', 'errors', 'run']
 for (const part of chosen) {
   assert.ok(parts[part], 'unknown part: ' + part)

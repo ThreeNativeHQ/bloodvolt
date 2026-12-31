@@ -158,6 +158,7 @@ engine run
 | `engine build web` | Writes the page to `build/web` |
 | `engine build linux` | Writes the player to `build/linux` |
 | `engine build windows`, `macos`, `android` or `ios` | Writes the player for [that system](#export-a-game) |
+| `engine setup windows` or `android` | Gets the files of Microsoft or Google for that export, one time |
 | `engine api <words>` | Searches the API, for example `engine api bloom` |
 
 A build error shows the file, line and column in your game. The name `engine` can change before the first release.
@@ -166,25 +167,34 @@ Serve `build/web` over HTTPS with the headers `Cross-Origin-Opener-Policy: same-
 
 ## Export a game
 
-`engine build <target>` in a game folder, or `tools/native/build <game> <folder> <target>` in the clone, gives one program with the engine and the game in it:
+In a game folder, for example for Windows and Android:
+
+```sh
+engine setup windows   # one time: 650 MB on disk, from Microsoft, and it asks for their license
+engine build windows   # build/windows/threeblood-host.exe
+engine setup android   # one time: 2.6 GB on disk, from Google, and it asks for their license
+engine build android   # build/android/threeblood.apk
+```
+
+Each build gives one program with the engine and the game in it. `tools/native/build <game> <folder> <target>` in the clone does the same.
 
 | `engine build` | Target | Build on | Result | [Tested](.github/workflows/platforms.yml) on |
 |---|---|---|---|---|
 | `web` | | Linux | A page with `app.wasm` | Chromium |
 | `linux` | `linux-x64` | Linux | `threeblood-host` | A desktop and CI |
-| `windows` | `windows-x64` | Linux, with `cargo-xwin` and `lld` | `threeblood-host.exe` and its DLLs | CI, Windows Server 2025 |
-| `macos` | `macos-arm64` | macOS | `threeblood-host` | CI, macOS 15 |
-| `android` | `android-arm64` | Linux, with the Android SDK 36, NDK 28.2 and a JDK | `threeblood.apk`, a debug package | CI, in the emulator |
-| `ios` | `ios-sim-arm64` | macOS | `threeblood-host.app` | CI, in the simulator |
+| `windows` | `windows-x64` | Linux, after `engine setup windows` | `threeblood-host.exe` and its DLLs | CI, Windows Server 2025 |
+| `macos` | `macos-arm64` | A Mac, in the clone | `threeblood-host` | CI, macOS 15 |
+| `android` | `android-arm64` | Linux with a JDK, after `engine setup android` | `threeblood.apk`, a debug package | CI, in the emulator |
+| `ios` | `ios-sim-arm64` | A Mac, in the clone | `threeblood-host.app` | CI, in the simulator |
 
-Keep the files of a result together: the assets of the game are beside the program. For macOS and iOS, install the GNU tools with `brew install coreutils findutils flock gnu-sed` and put them first on the `PATH`. A build for an iPhone, and signed packages for the stores, do not exist yet.
+Give the whole folder to your players, because the assets of the game are beside the program. On Windows they also need the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) of Microsoft, which most PCs with games have. In the clone, the Windows build also needs `lld`. For macOS and iOS, install the GNU tools with `brew install coreutils findutils flock gnu-sed` and put them first on the `PATH`. A build for an iPhone, and signed packages for the stores, do not exist yet.
 
 On each system, CI plays 5 seconds of the sample game with a fixed clock, compares the picture with the one of Linux, and reads a `PlayerPrefs` value of the run before.
 
 <details>
 <summary><b>Install without Clang, Node and Rust</b></summary>
 
-One archive holds the engine and its compilers, for `engine build web` and `engine build linux`. It needs Linux x86-64 with glibc 2.34 or newer, for example Debian 12 or Ubuntu 22.04. There is no public release yet, so build the archive in the clone. This needs the Quick start tools, Docker, rsync and `dpkg-deb`, and downloads about 2 GB:
+One archive holds the engine and its compilers, for the web, Linux, Windows and Android. It needs Linux x86-64 with glibc 2.34 or newer, for example Debian 12 or Ubuntu 22.04. There is no public release yet, so build the archive in the clone. This needs the Quick start tools, `engine setup windows`, `engine setup android`, Docker, rsync and `dpkg-deb`, and downloads about 2 GB:
 
 ```sh
 tools/package 0.0.1
