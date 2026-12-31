@@ -48,9 +48,10 @@ pub fn GameObject.ImportRig(model:three.GLTF) -> GameObject {
     if loose.len()>0 && skinned.len()>0 {
         let skin=skinned[0]
         exposeBones(skin)
-        let joints=skin.record().edit { d => d.joints.clone() }
-        let bones=skin.record().edit { d => d.bones.clone() }
         for body in loose {
+            // The Transform gives the matrix. Else the first frame puts back the offset of the file.
+            body.setMatrixAutoUpdate(false)
+            body.setMatrixWorldAutoUpdate(false)
             let holder=GameObject.new(body.name())
             let t=holder.transform()
             let p=body.position().get()
@@ -59,7 +60,7 @@ pub fn GameObject.ImportRig(model:three.GLTF) -> GameObject {
             t.setLocalPosition(Vector3.new(p.x.to_f32(),p.y.to_f32(),-p.z.to_f32()))
             t.setLocalRotation(Quaternion.new(-q.x.to_f32(),-q.y.to_f32(),q.z.to_f32(),q.w.to_f32()))
             t.setLocalScale(Vector3.new(s.x.to_f32(),s.y.to_f32(),s.z.to_f32()))
-            if body.parent() is .Some(parent) { for k:u64 in 0..joints.len() { if joints[k].id()==parent.id() { t.SetParent(bones[k],false); break } } }
+            if body.parent() is .Some(parent) { t.SetParent(rigNode(skin,parent,g.transform()),false) }
             let m=Material.new(Shader.Find("Standard"))
             let row=m.row()
             row.node=body.material()
@@ -150,23 +151,44 @@ fn readJoint(j:three.Object3D,b:Transform) {
     b.setLocalScale(vec(s.x.to_f32(),s.y.to_f32(),s.z.to_f32()))
     b.setHasChanged(false)
 }
+// The Transform of a node of the model: its bone, the object of the model for the root, or a GameObject that is
+// made once. ponytail: a clip that moves a node above the skeleton does not move its Transform.
+fn rigNode(r:SkinnedMeshRenderer,node:three.Object3D,top:Transform) -> Transform {
+    let known=r.record().edit { d =>
+        let found=Transform {}
+        for k:u64 in 0..d.joints.len() { if d.joints[k].id()==node.id() { found=d.bones[k]; break } }
+        for k:u64 in 0..d.nodes.len() { if d.nodes[k].id()==node.id() { found=d.above[k]; break } }
+        found
+    }
+    if known.id!=0 { return known }
+    let parent=node.parent() ?? return top
+    if parent.isScene() { return top }
+    let t=GameObject.new(node.name()).transform()
+    t.SetParent(rigNode(r,parent,top),false)
+    readJoint(node,t)
+    r.record().edit { d => d.nodes.push(node); d.above.push(t) }
+    t
+}
 fn exposeBones(r:SkinnedMeshRenderer) {
     let body=r.record().edit { d => if d.imported && d.bones.len()==0 { d.body } else { Option.None } } ?? return
     let joints=body.skeleton().bones()
     let parent=Component { id:r.id }.transform().parent()
     let bones:Vec<Transform> = []
     for j in joints { bones.push(GameObject.new(j.name()).transform()) }
+    r.record().edit { d => d.joints=joints.clone(); d.bones=bones.clone() }
     let root=parent
     for i:u64 in 0..joints.len() {
         let above=parent
+        let top=true
         if joints[i].parent() is .Some(p) {
-            for k:u64 in 0..joints.len() { if joints[k].id()==p.id() { above=bones[k]; break } }
+            above=rigNode(r,p,parent)
+            for k:u64 in 0..joints.len() { if joints[k].id()==p.id() { top=false; break } }
         }
-        if above.id==parent.id { root=bones[i] }
+        if top { root=bones[i] }
         bones[i].SetParent(above,false)
         readJoint(joints[i],bones[i])
     }
-    r.record().edit { d => d.joints=joints.clone(); d.bones=bones.clone(); d.rootBone=root }
+    r.record().edit { d => d.rootBone=root }
     let player=Animator { id:parent.gameObject().GetComponent(18).id }
     player.record().edit { d => d.exposed.push(r) }
 }

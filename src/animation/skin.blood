@@ -11,6 +11,9 @@ struct AnimSkin {
     joints:Vec<three.Object3D> = []
     sharedMesh:Mesh=Mesh.none()
     bones:Vec<Transform> = []
+    // The nodes of the model between its root and the bones, and their Transforms.
+    nodes:Vec<three.Object3D> = []
+    above:Vec<Transform> = []
     weights:Vec<f32> = []
     rootBone:Transform=Transform {}
     quality:SkinQuality=SkinQuality.Auto

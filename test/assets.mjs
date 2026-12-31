@@ -113,6 +113,10 @@ test('a glTF character is a prefab and 100 clones share its meshes and materials
     assert.deepEqual(got['rig.pose'],[true,true,true])
     // PRD-031 review 1: a mesh under a bone shares the material of the prefab with its clone and draws it.
     assert.deepEqual(got['rig.sigil'],[true,true,true,true])
+    // The gem of the right shoulder: at the clone, after a frame with speed 0, and after Update(0).
+    for(const at of got['rig.gem'])assert.ok(at[0]>0.2&&at[1]>1&&at[2]>0,'the gem is on the right shoulder in front, not at '+at)
+    // A player with speed 0 draws the gem where its Transform is.
+    for(const [name,[seen,at]] of Object.entries(files(game()).values('gem')))near(seen,at,name)
     assert.equal(files(game()).e.drawn(),16,'a player draws a rig beside a texture')
 })
 const run=game()
