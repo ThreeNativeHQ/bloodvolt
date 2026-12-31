@@ -39,7 +39,7 @@ fn applicationFocusEvents() {
 // A browser opens the tab at the next click. Only http, https and mailto addresses open.
 pub fn Application.OpenURL(url:str) { three.gpu.openURL(url) }
 pub fn Application.isBatchMode() -> bool { false }
-pub fn Application.isMobilePlatform() -> bool { false }
+pub fn Application.isMobilePlatform() -> bool { let p=Application.platform(); p==RuntimePlatform.Android || p==RuntimePlatform.IPhonePlayer }
 pub fn Application.isConsolePlatform() -> bool { false }
 pub fn Application.IsPlaying(obj:Object) -> bool {
     if Object.op_Equality(obj,Object {}) { inputFail("Value cannot be null.") }
@@ -194,11 +194,15 @@ pub const SystemInfo.unsupportedIdentifier:str="n/a"
 fn systemName(kind:i32) -> str { let text=systemText(kind); if text=="" { SystemInfo.unsupportedIdentifier.clone() } else { text } }
 pub fn SystemInfo.operatingSystem() -> str { systemName(0) }
 pub fn SystemInfo.operatingSystemFamily() -> i32 {
-    if Application.platform()==RuntimePlatform.LinuxPlayer { OperatingSystemFamily.Linux } else { OperatingSystemFamily.Other }
+    let p=Application.platform()
+    if p==RuntimePlatform.LinuxPlayer { OperatingSystemFamily.Linux }
+    else if p==RuntimePlatform.WindowsPlayer { OperatingSystemFamily.Windows }
+    else if p==RuntimePlatform.OSXPlayer { OperatingSystemFamily.MacOSX }
+    else { OperatingSystemFamily.Other }
 }
 pub fn SystemInfo.deviceName() -> str { systemName(1) }
 pub fn SystemInfo.deviceModel() -> str { "PC" }
-pub fn SystemInfo.deviceType() -> i32 { DeviceType.Desktop }
+pub fn SystemInfo.deviceType() -> i32 { if Application.isMobilePlatform() { DeviceType.Handheld } else { DeviceType.Desktop } }
 pub fn SystemInfo.deviceUniqueIdentifier() -> str { systemName(4) }
 pub fn SystemInfo.processorType() -> str { systemName(2) }
 pub fn SystemInfo.processorModel() -> str { systemName(2) }

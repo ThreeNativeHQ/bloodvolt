@@ -79,14 +79,14 @@ mkdir -p "$stage/.tools/threeblood/tools/runtime" "$stage/.tools/threeblood/.too
 cp -a "$three/src" "$stage/.tools/threeblood/"
 cp -a "$three/LICENSE" "$stage/.tools/threeblood/"
 cp -a "$three/tools/runtime/state.blood" "$stage/.tools/threeblood/tools/runtime/"
-cp -a "$three/tools/compiler" "$three/tools/acl" "$stage/.tools/threeblood/tools/"
+cp -a "$three/tools/compiler" "$three/tools/acl" "$three/tools/native" "$stage/.tools/threeblood/tools/"
 cp -a "$three/.tools/blood" "$three/.tools/LICENSE" "$three/.tools/THIRD-PARTY-NOTICES.md" "$three/.tools/UNICODE-LICENSE.txt" "$stage/.tools/threeblood/.tools/"
 for dir in std compiler pkg; do
     cp -a "$pinned/$dir" "$stage/.tools/threeblood/.tools/$(basename "$pinned")/"
 done
 cp -a "$pinned/LICENSE" "$pinned/UNICODE-LICENSE.txt" "$stage/.tools/threeblood/.tools/$(basename "$pinned")/"
 mkdir -p "$stage/.tools/threeblood/host"
-cp -a "$three/host/web" "$stage/.tools/threeblood/host/"
+cp -a "$three/host/web" "$three/host/blood" "$stage/.tools/threeblood/host/"
 cp -a "$toolchain" "$stage/toolchain"
 cp -a "$sysroot" "$stage/sysroot"
 export PATH="$stage/toolchain/bin:$PATH"
@@ -124,13 +124,12 @@ for target in wasm linux; do
     rsync -a --checksum --no-times --compare-dest="$gen/ref/" "$gen/full/" "$stage/prebuilt/$target/"
 done
 
-host=$pkg/host/threeblood-host
-"$root/tools/package-host" "$host"
-mkdir -p "$stage/prebuilt/host"
-cp -a "$host" "$stage/prebuilt/host/threeblood-host"
+# The native host is Blood source of ThreeBlood. Its C and Rust libraries are ready.
+"$root/tools/package-host" "$acl/.tools/native-linux-x64"
+mkdir -p "$stage/prebuilt/licenses"
 cp -a "$stage/tools/recast/LICENSE-Recast" "$stage/tools/box3d/LICENSE-Box3D" \
     "$stage/tools/codecs/LICENSE-stb" "$stage/tools/codecs/LICENSE-Wuffs" \
-    "$stage/tools/meshopt/LICENSE-meshoptimizer" "$acl/tools/acl/LICENSE-ACL" "$stage/prebuilt/host/"
+    "$stage/tools/meshopt/LICENSE-meshoptimizer" "$stage/prebuilt/licenses/"
 
 mkdir -p "$stage/licenses"
 if [ ! -f "$pkg/cache/LLVM-LICENSE.TXT" ]; then
@@ -197,11 +196,13 @@ for item in \
     fi
     echo "$sha  $file" | sha256sum -c --quiet
 done
-CARGO_HOME="$pkg/host-home/.cargo" RUSTUP_HOME="$pkg/host-home/.rustup" \
-    "$pkg/host-home/.cargo/bin/cargo" tree \
-    --manifest-path "$three/host/native/Cargo.toml" --locked --offline \
-    -e normal,build --target x86_64-unknown-linux-gnu \
-    --prefix none --no-dedupe --format '{p}|{l}' > "$pkg/work/crates-tree.txt"
+for manifest in "$three/host/native/sound/Cargo.toml" "$pkg/host-target/wgpu-native/Cargo.toml"; do
+    CARGO_HOME="$pkg/host-home/.cargo" RUSTUP_HOME="$pkg/host-home/.rustup" \
+        "$pkg/host-home/.cargo/bin/cargo" tree --manifest-path "$manifest" --locked --offline \
+        -e normal,build --target x86_64-unknown-linux-gnu --prefix none --no-dedupe --format '{p}|{l}'
+done > "$pkg/work/crates-tree.txt"
+cp "$pkg/host-target/SDL3-3.4.22/LICENSE.txt" "$stage/licenses/SDL.txt"
+cat "$pkg/host-target"/wgpu-native/LICENSE* > "$stage/licenses/wgpu-native.txt"
 node --input-type=commonjs -e '
 const fs = require("node:fs")
 const path = require("node:path")
@@ -214,7 +215,7 @@ for (const raw of fs.readFileSync(tree, "utf8").split("\n")) {
   const at = line.indexOf("|")
   if (at < 0) continue
   const m = /^(\S+) v(\S+)/.exec(line.slice(0, at))
-  if (!m || m[1] === "threeblood-host") continue
+  if (!m || line.includes("(/")) continue
   const license = line.slice(at + 1).trim()
   crates.set(m[1] + " " + m[2], {name: m[1], version: m[2], license: license || "-"})
 }
@@ -285,8 +286,9 @@ rm -rf "$stage/tools"
 mv "$tools_new" "$stage/tools"
 
 # Remove build-only files, caches and files that a game build does not read.
-rm -rf "$stage/.tools/threeblood/host"
-rm -rf "$stage/.tools/threeblood/.tools/$(basename "$pinned")/compiler" "$stage/.tools/threeblood/.tools/$(basename "$pinned")/pkg"
+rm -rf "$acl/host/web/gpu"/*.js "$acl/host/web"/*.html
+rm -rf "$stage/.tools/threeblood/.tools/$(basename "$pinned")/compiler"
+find "$stage/.tools/threeblood/.tools/$(basename "$pinned")/pkg" -mindepth 1 -maxdepth 1 ! -name image -exec rm -rf {} +
 rm -rf "$stage"/tools/*/.cache
 for entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do
     [ -e "$entry" ] || continue
@@ -321,6 +323,7 @@ for file in \
     usr/lib/gcc/x86_64-linux-gnu/10/crtendS.o \
     usr/lib/gcc/x86_64-linux-gnu/10/libgcc.a \
     usr/lib/gcc/x86_64-linux-gnu/10/libgcc_s.so \
+    usr/lib/x86_64-linux-gnu/Scrt1.o \
     usr/lib/x86_64-linux-gnu/crti.o \
     usr/lib/x86_64-linux-gnu/crtn.o \
     usr/lib/x86_64-linux-gnu/libc.so \

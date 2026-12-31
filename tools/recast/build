@@ -18,6 +18,9 @@ if [[ -n ${WEB_SOLVER:-} ]]; then
     target=workers
     flags+=(--target=wasm32-wasip1-threads -matomics -mbulk-memory -pthread)
 fi
+. ../native/target.sh
+web=
+case $target in wasm | workers) web=1 ;; esac
 dir=.cache/$target
 mkdir -p "$dir" "$1/navigationlib/lib"
 flags+=(-O3 -DNDEBUG -DDT_VIRTUAL_QUERYFILTER -ffp-contract=off -fno-rtti -fno-threadsafe-statics -fno-exceptions -std=c++17 -I"$dir" -I. -I"$src"/Recast/Include)
@@ -30,7 +33,7 @@ if [[ $target == linux && -f recast.profdata ]] &&
 fi
 rm -f "$dir/probe.o"
 for d in Detour DetourCrowd DetourTileCache; do flags+=(-I"$src/$d/Include"); done
-files=(build bridge.cpp compat/new AreaFilter.h avoid.h avoid_avx2.cpp crowd.patch parallel.h samples.h)
+files=(build bridge.cpp compat/new AreaFilter.h avoid.h avoid_avx2.cpp crowd.patch parallel.h samples.h ../native/target.sh ../native/threads.h)
 if [[ -f recast.profdata ]]; then files+=(recast.profdata); fi
 key=$(cat "${files[@]}" | sha256sum; echo "${profile[*]:-}")
 if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
@@ -65,8 +68,6 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
          /float minPen = minPenalty/i\    if (!debug \&\& vpen + vcpen >= minPenalty) return minPenalty;
          /int nside = 0;/,/for (int i = 0; i < m_nsegments;/c\    int nside = m_ncircles;\n    packed.sample(vcand, vel, nside, side, tmin);\n    if (tmin < tThresold) return minPenalty;\n    for (int i = 0; i < m_nsegments; ++i)
         ' "$src/DetourCrowd/Source/DetourObstacleAvoidance.cpp" > "$dir/DetourObstacleAvoidance.cpp"
-    simd=()
-    if [[ $target != linux ]]; then simd=(-msimd128); fi
     # The AVX2 copy of the avoidance unit, chosen at run time (avoid.h). It stays its own object.
     if [[ $target == linux ]]; then
         { cat "$dir/DetourObstacleAvoidance.cpp"; cat avoid_avx2.cpp; } > "$dir/DetourObstacleAvoidanceAvx2.cpp"
@@ -100,8 +101,8 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
             sed 's|^|#include "|; s|$|"|'
         printf '#include "%s"\n' "$PWD/bridge.cpp"
     } > "$dir/recast.cpp"
-    clang++ "${flags[@]}" "${profile[@]}" "${simd[@]}" -c "$dir/recast.cpp" -o "$dir/recast.o"
-    clang++ "${flags[@]}" "${profile[@]}" "${simd[@]}" -c "$src/Recast/Source/RecastMesh.cpp" -o "$dir/RecastMesh.o"
+    clang++ "${flags[@]}" ${profile[@]+"${profile[@]}"} ${web:+-msimd128} -c "$dir/recast.cpp" -o "$dir/recast.o"
+    clang++ "${flags[@]}" ${profile[@]+"${profile[@]}"} ${web:+-msimd128} -c "$src/Recast/Source/RecastMesh.cpp" -o "$dir/RecastMesh.o"
     echo "$key" > "$dir/key"
 fi
 if [[ $target == linux ]]; then

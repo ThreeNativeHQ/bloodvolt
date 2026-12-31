@@ -62,7 +62,7 @@ try {
         await page.evaluate(i=>sessionStorage.scene=i,i)
         await page.reload()
       }
-      const run = scene==='flight'?{status:0}:spawnSync(join(root, 'linux/threeblood-host'), [join(root, 'linux/app.so')], { encoding: 'utf8', timeout: 60000,
+      const run = scene==='flight'?{status:0}:spawnSync(join(root, 'linux/threeblood-host'), [], { encoding: 'utf8', timeout: 60000,
         env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: String(i), STRESS_STEP: i>=17?'16':'0', STRESS_FRAMES: '3', STRESS_OUT: png } })
       assert.equal(run.status, 0, run.stderr)
       await ready(page)

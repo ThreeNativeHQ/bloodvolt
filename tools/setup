@@ -1,6 +1,7 @@
 #!/bin/sh
 # Gets the pinned dependency into .tools: ThreeBlood with its Blood compiler and standard library.
-#   THREEBLOOD=<checkout> tools/setup   links a local checkout of the same tag, for engine work on both sides
+# tools/threeblood.version is a tag or a commit.
+#   THREEBLOOD=<checkout> tools/setup   links a local checkout of the same version, for engine work on both sides
 set -eu
 cd "$(dirname "$0")/.."
 tag=$(cat tools/threeblood.version)
@@ -9,15 +10,22 @@ if [ -n "${THREEBLOOD:-}" ]; then
     rm -rf .tools/threeblood
     ln -s "$(cd "$THREEBLOOD" && pwd)" .tools/threeblood
 else
-    if [ "$(git -C .tools/threeblood describe --tags 2>/dev/null)" != "$tag" ]; then
+    if [ "$(cat .tools/threeblood/.git/version 2>/dev/null)" != "$tag" ]; then
         rm -rf .tools/threeblood
-        git clone -q --depth 1 --branch "$tag" https://github.com/ThreeNativeHQ/threeblood.git .tools/threeblood
+        git init -q .tools/threeblood
+        git -C .tools/threeblood fetch -q --depth 1 https://github.com/ThreeNativeHQ/threeblood.git "$tag"
+        git -C .tools/threeblood checkout -q FETCH_HEAD
+        echo "$tag" > .tools/threeblood/.git/version
     fi
     cd .tools/threeblood
     mkdir -p .tools
     if [ ! -x .tools/blood ]; then
-        curl -fL https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-linux-x86_64.tar.gz -o .tools/blood.tar.gz
-        echo '22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a  .tools/blood.tar.gz' | sha256sum -c - && tar xf .tools/blood.tar.gz -C .tools
+        case $(uname -s) in
+        Darwin) system=macos-arm64 sum=f211878a859e2c230a952092a10b07979783afc18d68ab321f4ea927c3e34355 ;;
+        *) system=linux-x86_64 sum=22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a ;;
+        esac
+        curl -fL "https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-$system.tar.gz" -o .tools/blood.tar.gz
+        echo "$sum  .tools/blood.tar.gz" | sha256sum -c - && tar xf .tools/blood.tar.gz -C .tools
     fi
     tools/web/setup
 fi

@@ -1,5 +1,5 @@
 namespace std.nav
-pub extern service Engine {
+pub shareable extern service Engine {
     fn triangles(id:u64,vertices:u64,areas:u64) -> i32 = "nav_triangles";
     fn link(id:u64,key:i32,input:u64,area:i32,both:i32) -> i32 = "nav_link";
     fn free(id:u64) = "nav_free";

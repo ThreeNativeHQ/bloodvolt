@@ -16,9 +16,10 @@ if [[ "$*" == *wasm32* ]]; then
     flags=(--target=wasm32-unknown-unknown -mbulk-memory -isystem compat)
 fi
 if [[ -n ${WEB_SOLVER:-} ]]; then flags+=(-matomics -mbulk-memory); target=workers; fi
+. ../native/target.sh
 dir=.cache/$target
 mkdir -p "$dir"
-key=$(cat build shim.cpp compat/*.h | sha256sum)
+key=$(cat build ../native/target.sh shim.cpp compat/*.h | sha256sum)
 if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     if [[ ! -d .cache/source ]]; then
         git init -q .cache/source

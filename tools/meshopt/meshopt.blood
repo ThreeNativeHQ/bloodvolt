@@ -1,5 +1,5 @@
 namespace std.meshopt
-pub extern service Optimizer {
+pub shareable extern service Optimizer {
     fn cache(indices:u64,count:u64,vertices:u64) = "meshopt_cache";
     fn fetch(remap:u64,indices:u64,count:u64,vertices:u64) -> u64 = "meshopt_fetch";
 }

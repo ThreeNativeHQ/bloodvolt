@@ -29,7 +29,7 @@ try {
   await once(lock.stdout,'data')
   const csv=join(dir,'host.csv'),out=join(dir,'unity.txt')
   console.log({load:loadavg()})
-  run(host,[join(dir,'app.so')],
+  run(host,[],
     {STRESS_MODE:'measure',STRESS_SETTLE:'2',STRESS_PROFILE:'5',STRESS_OUT:csv,STRESS_UNCAPPED:'1'})
   const native=stats('native CPU ms',readFileSync(csv,'utf8').trim().split('\n').slice(1).map(row=>Number(row.split(',')[1])))
   console.log({load:loadavg()})

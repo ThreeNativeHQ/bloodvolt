@@ -248,7 +248,7 @@ async function linuxPlay(dir) {
     const env = {...process.env, DISPLAY: ':' + number, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8'}
     delete env.WAYLAND_DISPLAY
     const xdo = (...args) => execFileSync('xdotool', args.map(String), {env}).toString().trim()
-    host = spawn(join(dir, 'native/threeblood-host'), [join(dir, 'native/app.so')], {env, cwd: dir, stdio: ['ignore', 'pipe', 'pipe']})
+    host = spawn(join(dir, 'native/threeblood-host'), [], {env, cwd: dir, stdio: ['ignore', 'pipe', 'pipe']})
     const state = reader()
     let text = '', rest = ''
     for (const stream of [host.stdout, host.stderr]) stream.on('data', data => {

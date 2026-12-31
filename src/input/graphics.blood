@@ -201,4 +201,4 @@ pub fn SystemInfo.hasHiddenSurfaceRemovalOnGPU() -> bool {
     match adapter().vendor { "apple" | "imagination" => true, _ => false }
 }
 // MHz of the first processor at its top speed. 0 in a browser.
-pub fn SystemInfo.processorFrequency() -> i32 { std.platform.number(4).to_i32() }
+pub fn SystemInfo.processorFrequency() -> i32 { std.platform.number(6).to_i32() }

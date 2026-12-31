@@ -1,0 +1,185 @@
+# The native players on each system: 5 seconds of the sample game, the system calls and a setting that stays. The last
+# job compares the pictures with the ones of Linux. The runners draw in software or on virtual GPUs, so it proves no speed.
+# The steps are those of the same workflow in ThreeBlood.
+name: platforms
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: platforms-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  programs:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux-x64, windows-x64, android-arm64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: System packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends lld llvm mesa-vulkan-drivers libvulkan1 libasound2-dev libpulse-dev libudev-dev libdbus-1-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev \
+            wayland-protocols libdecor-0-dev libegl-dev
+      - &setup
+        name: ThreeBlood and Blood
+        run: tools/setup
+      - name: Clang 23
+        # The vector headers of Clang 18 leave out AVX2 for Windows. tools/package uses the same archive.
+        if: matrix.target == 'windows-x64'
+        run: |
+          curl -fsSL --retry 3 https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-Linux-X64.tar.xz -o "$RUNNER_TEMP/llvm.tar.xz"
+          echo "18d3b71c62d87d2593e10fb8043b2c7484f3467fd2628c0055ff4629bfe48d78  $RUNNER_TEMP/llvm.tar.xz" | sha256sum -c -
+          mkdir -p "$HOME/llvm"
+          tar -xJf "$RUNNER_TEMP/llvm.tar.xz" -C "$HOME/llvm" --strip-components=1 \
+            LLVM-23.1.7-Linux-X64/bin/clang-23 LLVM-23.1.7-Linux-X64/bin/lld LLVM-23.1.7-Linux-X64/bin/llvm-ar LLVM-23.1.7-Linux-X64/lib/clang/23/include
+          rm "$RUNNER_TEMP/llvm.tar.xz"
+          ln -s clang-23 "$HOME/llvm/bin/clang"
+          ln -s clang-23 "$HOME/llvm/bin/clang++"
+          for name in ld.lld lld-link wasm-ld; do ln -s lld "$HOME/llvm/bin/$name"; done
+          echo "$HOME/llvm/bin" >> "$GITHUB_PATH"
+      - name: Headers and libraries of Windows
+        if: matrix.target == 'windows-x64'
+        run: |
+          mkdir -p "$HOME/.cargo/bin"
+          curl -fsSL https://github.com/rust-cross/cargo-xwin/releases/download/v0.23.1/cargo-xwin-v0.23.1.x86_64-unknown-linux-musl.tar.gz -o xwin.tar.gz
+          echo 'c492c6dfb7e5ac0eee586b796e0fc950ba13077e7f0bbb046f445d71790d5360  xwin.tar.gz' | sha256sum -c -
+          tar xf xwin.tar.gz -C "$HOME/.cargo/bin"
+          rustup target add x86_64-pc-windows-msvc
+          XWIN_ARCH=x86_64 timeout 1500 cargo xwin cache xwin
+      - name: Rust for Android
+        if: matrix.target == 'android-arm64'
+        run: rustup target add aarch64-linux-android
+      - name: Build
+        run: test/platforms/build ${{ matrix.target }} out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.target != 'linux-x64'
+        with: { name: 'programs-${{ matrix.target }}', path: out, retention-days: 3 }
+      - name: Play
+        if: matrix.target == 'linux-x64'
+        run: node test/platforms.mjs draw linux-x64 out pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.target == 'linux-x64'
+        with: { name: pictures-linux-x64, path: pictures }
+
+  windows:
+    needs: programs
+    if: always() && !cancelled()
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      # The test reads one file of ThreeBlood.
+      - &reader
+        name: PNG reader
+        run: |
+          mkdir -p .tools/threeblood/test
+          curl -fsSL "https://raw.githubusercontent.com/ThreeNativeHQ/threeblood/$(cat tools/threeblood.version)/test/png.mjs" -o .tools/threeblood/test/png.mjs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: programs-windows-x64, path: out }
+      - name: Play
+        run: node test/platforms.mjs draw windows-x64 out pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: pictures-windows-x64, path: pictures }
+
+  android:
+    needs: programs
+    if: always()
+    # The emulator needs KVM, which only the x64 runners have. Its Android 14 image runs ARM64 apps.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      IMAGE: system-images;android-34;google_apis;x86_64
+      ANDROID_AVD_HOME: /home/runner/.android/avd
+    steps:
+      - *checkout
+      - *reader
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: programs-android-arm64, path: out }
+      - name: Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools=$ANDROID_HOME/cmdline-tools/latest/bin
+          mkdir -p "$ANDROID_AVD_HOME"
+          yes | "$tools/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null || true
+          echo no | "$tools/avdmanager" create avd --force --name platforms --package "$IMAGE" --device pixel_6
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd platforms -no-window -no-audio -no-boot-anim -no-snapshot -gpu lavapipe \
+            -memory 4096 -cores 4 > emulator.log 2>&1 &
+          for try in $(seq 300); do
+            [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2> /dev/null)" != 1 ] || break
+            kill -0 $! && [ $try != 300 ] || { cat emulator.log; exit 1; }
+            sleep 2
+          done
+      - name: Play
+        run: node test/platforms.mjs draw android-arm64 out pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: pictures-android-arm64, path: pictures }
+
+  apple:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [macos-arm64, ios-sim-arm64]
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - *checkout
+      - name: GNU tools
+        run: |
+          brew install coreutils findutils flock gnu-sed
+          for tool in coreutils findutils gnu-sed; do echo "$(brew --prefix)/opt/$tool/libexec/gnubin" >> "$GITHUB_PATH"; done
+      - *setup
+      - name: Rust for the simulator
+        if: matrix.target == 'ios-sim-arm64'
+        run: rustup target add aarch64-apple-ios-sim
+      - name: Build
+        run: test/platforms/build ${{ matrix.target }} out
+      - name: Simulator
+        if: matrix.target == 'ios-sim-arm64'
+        run: |
+          device=$(xcrun simctl list devices available -j | node -e '
+            const { devices } = JSON.parse(require("fs").readFileSync(0))
+            console.log(Object.entries(devices).filter(([name]) => name.includes("iOS")).flatMap(([, list]) => list).findLast(one => one.name.startsWith("iPhone")).udid)')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device"
+      - name: Play
+        run: node test/platforms.mjs draw ${{ matrix.target }} out pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: 'pictures-${{ matrix.target }}', path: pictures }
+
+  compare:
+    needs: [programs, windows, android, apple]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *reader
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: pictures-*, path: all }
+      - name: Compare with Linux
+        run: |
+          failed=0
+          for target in windows-x64 android-arm64 macos-arm64 ios-sim-arm64; do
+            echo "== $target"
+            node test/platforms.mjs compare all/pictures-linux-x64 "all/pictures-$target" || failed=1
+          done
+          exit $failed

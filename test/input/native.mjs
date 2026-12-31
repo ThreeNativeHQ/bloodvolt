@@ -6,7 +6,8 @@ import {join} from 'node:path'
 
 const [dir, list] = process.argv.slice(2)
 const wait = ms => new Promise(done => setTimeout(done, ms))
-const server = spawn('Xvfb', ['-displayfd', '3', '-screen', '0', '1280x720x24', '-nolisten', 'tcp'], {stdio: ['ignore', 'ignore', 'ignore', 'pipe']})
+// -r: a slow PC does not repeat a key that is held.
+const server = spawn('Xvfb', ['-displayfd', '3', '-screen', '0', '1280x720x24', '-nolisten', 'tcp', '-r'], {stdio: ['ignore', 'ignore', 'ignore', 'pipe']})
 let host
 try {
   const number = await new Promise((done, fail) => {
@@ -18,7 +19,7 @@ try {
   const env = {...process.env, DISPLAY: ':' + number, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8'}
   delete env.WAYLAND_DISPLAY
   const xdo = (...args) => execFileSync('xdotool', args.map(String), {env}).toString().trim()
-  host = spawn(join(dir, 'threeblood-host'), [join(dir, 'app.so')], {env, stdio: ['ignore', 'ignore', 'pipe']})
+  host = spawn(join(dir, 'threeblood-host'), [], {env, stdio: ['ignore', 'ignore', 'pipe']})
   let text = ''
   host.stderr.on('data', data => text += data)
   const ended = new Promise(done => host.once('exit', done))

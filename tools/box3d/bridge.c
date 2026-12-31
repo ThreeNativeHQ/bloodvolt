@@ -3,10 +3,17 @@
 #include <math.h>
 #include <stdatomic.h>
 #ifndef __wasm__
-#include <sched.h>
+#include "../native/threads.h"
 #endif
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <malloc.h>
+#define aligned_alloc(alignment, size) _aligned_malloc(size, alignment)
+#define freeAligned _aligned_free
+#else
+#define freeAligned free
+#endif
 
 // Matches @repr(C) in solver.blood. Addresses cross Blood's ABI as u64.
 typedef struct {
@@ -78,7 +85,7 @@ static void *take(size_t size, int alignment) {
 }
 static void give(void *p, size_t size) {
     if ((uintptr_t)p - (uintptr_t)storage >= reserved) {
-        free(p);
+        freeAligned(p);
         return;
     }
     unsigned i = bucket(size);
@@ -105,10 +112,7 @@ static int workers(void) {
 #elif defined(__wasm__)
     return 1;
 #else
-    cpu_set_t set;
-    if (sched_getaffinity(0, sizeof set, &set))
-        return 1;
-    int cores = CPU_COUNT(&set) / 2;
+    int cores = usableProcessors() / 2;
     return cores < 1 ? 1 : cores > 8 ? 8 : cores;
 #endif
 }
@@ -481,7 +485,7 @@ uint64_t physics_step(uint64_t bp, uint64_t n, uint64_t sp, uint64_t m, uint64_t
         memset(bins, 0, sizeof bins);
         used = 0;
         if (reserved < n * 8192) {
-            free(storage);
+            freeAligned(storage);
             storage = aligned_alloc(32, n * 8192);
             reserved = storage ? n * 8192 : 0;
         }

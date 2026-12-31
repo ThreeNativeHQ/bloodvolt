@@ -27,7 +27,7 @@ const root = mkdtempSync(join(tmpdir(), 'first-use-')), png = join(root, 'linux.
 try {
     execFileSync(resolve('tools/web/build'), [resolve('test/first-use/app')], {cwd: root, stdio: 'inherit'})
     execFileSync('tools/native/build', ['test/first-use/app', join(root, 'linux')], {stdio: 'inherit'})
-    const run = spawnSync('tools/gpu-lock', ['-s', join(root, 'linux/threeblood-host'), join(root, 'linux/app.so')], {encoding: 'utf8', timeout: 400000,
+    const run = spawnSync('tools/gpu-lock', ['-s', join(root, 'linux/threeblood-host')], {encoding: 'utf8', timeout: 400000,
         env: {...process.env, STRESS_MODE: 'capture', STRESS_FRAMES: '3', STRESS_OUT: png}})
     assert.equal(run.status, 0, run.stderr)
     const lines = run.stderr.split('\n')

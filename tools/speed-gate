@@ -171,7 +171,7 @@ def build(engine, todo):
         for folder, host_case in builds:
             with tempfile.TemporaryDirectory() as app:
                 game_app(app) if folder == "player-game" else blood_app(app, host_case)
-                run_build([os.path.join(ROOT, "tools/native/build"), app, os.path.join(out, folder)])
+                run_build([os.path.join(ROOT, "tools/native", "library" if folder == "server" else "build"), app, os.path.join(out, folder)])
         if "web" in kinds:
             with tempfile.TemporaryDirectory() as app:
                 blood_app(app, -1)
@@ -258,7 +258,7 @@ def launch(engine, player, name, extra=()):
         else:
             times = os.path.join(folder, "frames.csv")
             host = binary(f"blood/player-{name}", "threeblood-host")
-            process(label, [host, binary(f"blood/player-{name}", "app.so")], log,
+            process(label, [host], log,
                     {"STRESS_MODE": "measure", "STRESS_SETTLE": "3", "STRESS_PROFILE": SECONDS.get(name, "5"), "STRESS_OUT": times, "STRESS_UNCAPPED": "1"})
             columns = list(zip(*[[float(x) for x in line.split(",")] for line in open(times).read().split()[1:]]))
             meta = json.load(open(os.path.join(folder, "frames.meta.json")))
@@ -356,7 +356,7 @@ def picture(engine):
                 if view == "web":
                     process("blood stress", ["node", os.path.join(ROOT, "bench/cases/web.mjs"), binary("blood/web/dist"), number, row, "0", out], log)
                 else:
-                    process("blood stress", [binary("blood/player-stress", "threeblood-host"), binary("blood/player-stress", "app.so")], log,
+                    process("blood stress", [binary("blood/player-stress", "threeblood-host")], log,
                             {"STRESS_MODE": "capture", "STRESS_FREEZE": "10", "STRESS_FRAMES": "12", "STRESS_OUT": out})
                 process("blood stress", [sys.executable, os.path.join(ROOT, "bench/cases/drive.py"), binary("blood/server", "app.so"), number, row, "0"], log)
                 built = dict(zip(BUILT, json.load(open(row))["values"]))

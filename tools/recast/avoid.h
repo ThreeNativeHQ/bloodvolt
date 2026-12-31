@@ -2,7 +2,7 @@
 // Runtime dispatch of the avoidance unit to the AVX2 copy (tools/recast/avoid_avx2.cpp). The two copies do
 // the same arithmetic in the same order; only the number of circles held in one vector differs.
 #include "DetourObstacleAvoidance.h"
-#if defined(__x86_64__)
+#if defined(__x86_64__) && defined(__linux__)
 extern "C" int crowdSampleAdaptiveAvx2(void* query, const float* pos, float rad, float vmax, const float* vel,
                                        const float* dvel, float* nvel, const dtObstacleAvoidanceParams* params,
                                        dtObstacleAvoidanceDebugData* debug) __attribute__((noinline));

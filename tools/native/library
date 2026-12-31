@@ -1,0 +1,13 @@
+#!/bin/sh
+# tools/native/library <app dir> <out dir>   Builds the app for Linux without a host: <out dir>/app.so, for tests and
+# speed runs that call its functions with no window (bench/cases/drive.py).
+set -eu
+root=$(cd "$(dirname "$0")/../.." && pwd)
+[ $# -eq 2 ] || { echo "usage: tools/native/library <app dir> <out dir>" >&2; exit 2; }
+work=$(mktemp -d)
+trap 'rm -rf "${work:?}"' EXIT
+mkdir -p "$2"
+"$root/tools/workspace" "$work" "$1"
+"$root/tools/lower/build" "$work" game web.root --release --emit cdylib -o app.so
+cp "$work/app.so" "$2/app.so"
+if [ -d "$work/game/assets" ]; then cp -R "$work/game/assets" "$2/"; fi

@@ -42,7 +42,7 @@ try {
   // Instructions do not change with the load of the machine, so they are the gate. A frame is the difference of two runs.
   const count = (side, frames) => {
     const out = join(root, 'stat.txt')
-    execFileSync('perf', ['stat', '-x,', '-e', 'instructions:u,cycles:u', '-o', out, join(root, `speed-${side}/threeblood-host`), join(root, `speed-${side}/app.so`)],
+    execFileSync('perf', ['stat', '-x,', '-e', 'instructions:u,cycles:u', '-o', out, join(root, `speed-${side}/threeblood-host`)],
       { stdio: 'ignore', timeout: 120000, env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: '0', STRESS_FRAMES: String(frames), STRESS_OUT: join(root, 'p.png') } })
     const text = readFileSync(out, 'utf8')
     return ['instructions', 'cycles'].map(event => Number(text.split('\n').find(row => row.includes(event)).split(',')[0]))
@@ -53,7 +53,7 @@ try {
       const short = count(side, 50), long = count(side, 450)
       frame[side].push(long.map((v, i) => (v - short[i]) / 400))
       const csv = join(root, 'host.csv')
-      execFileSync(join(root, `speed-${side}/threeblood-host`), [join(root, `speed-${side}/app.so`)], { stdio: 'ignore', timeout: 120000,
+      execFileSync(join(root, `speed-${side}/threeblood-host`), [], { stdio: 'ignore', timeout: 120000,
         env: { ...process.env, STRESS_MODE: 'measure', STRESS_SETTLE: '2', STRESS_PROFILE: '3', STRESS_OUT: csv, STRESS_UNCAPPED: '1' } })
       const ms = readFileSync(csv, 'utf8').trim().split('\n').slice(1).map(row => Number(row.split(',')[1])).sort((a, b) => a - b)
       assert.ok(ms.length >= 100, `${side}: ${ms.length} frames`)

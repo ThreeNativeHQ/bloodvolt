@@ -1,7 +1,7 @@
 #!/bin/sh
 # engine <command>   The command-line tool of the engine.
 #   engine new <folder>       Makes a new game from examples/ring.
-#   engine build web|linux    Builds build/web or build/linux.
+#   engine build <target>     Builds build/<target>: web, linux, windows, macos, android or ios.
 #   engine run [web]          Builds and runs the Linux player, or serves the web page.
 #   engine api [words]        Searches the public names of the engine source.
 set -eu
@@ -24,7 +24,7 @@ cleanup() {
 trap 'status=$?; cleanup; exit "$status"' EXIT INT HUP TERM
 
 usage() {
-    echo "usage: $name new <folder> | build web|linux | run [web] | api [words]" >&2
+    echo "usage: $name new <folder> | build web|linux|windows|macos|android|ios | run [web] | api [words]" >&2
     exit 2
 }
 
@@ -61,16 +61,19 @@ build_web() {
     fi
 }
 
-build_linux() {
+# build_native <name> <target>   Writes build/<name>.
+build_native() {
     need_game
+    # The download has the libraries for the browser and for Linux.
+    [ "$2" = linux-x64 ] || [ -d "$root/tools/box3d" ] || fail "a build for $1 needs a clone of the engine: see the README"
     game=$PWD
     mkdir -p "$game/build"
-    tmp=$(mktemp -d "$game/build/.linux.XXXXXX")
+    tmp=$(mktemp -d "$game/build/.$1.XXXXXX")
     log="$tmp/log"
-    if "$root/tools/native/build" "$game" "$tmp/linux" > "$log" 2>&1; then
+    if "$root/tools/native/build" "$game" "$tmp/$1" "$2" > "$log" 2>&1; then
         show_log "$log"
-        rm -rf "$game/build/linux"
-        mv "$tmp/linux" "$game/build/linux"
+        rm -rf "$game/build/$1"
+        mv "$tmp/$1" "$game/build/$1"
     else
         show_log "$log"
         exit 1
@@ -79,9 +82,9 @@ build_linux() {
 
 run_linux() {
     need_game
-    build_linux
+    build_native linux linux-x64
     cleanup
-    exec "build/linux/threeblood-host" "build/linux/app.so"
+    exec "build/linux/threeblood-host"
 }
 
 run_web() {
@@ -325,7 +328,11 @@ case "$command" in
         [ $# -eq 1 ] || usage
         case "$1" in
             web) build_web ;;
-            linux) build_linux ;;
+            linux) build_native linux linux-x64 ;;
+            windows) build_native windows windows-x64 ;;
+            macos) build_native macos macos-arm64 ;;
+            android) build_native android android-arm64 ;;
+            ios) build_native ios ios-sim-arm64 ;;
             *) usage ;;
         esac
         ;;
