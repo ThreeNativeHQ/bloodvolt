@@ -1601,6 +1601,7 @@ on one thread and submit + present on another bounds the drawing side at max(rec
 for empty, 98 for particles, 236 for cubes (which stays app-bound). A small trial of that split in the old host
 did not run: deferring the submit also defers the readback `map_async` and the timer read, and wgpu refuses the
 next submit with a buffer still mapped; the readback and timer paths would have to move first.
+
 ## Boxes and the crowd on several cores (ua026n, 2026-12-31)
 
 Base 3ff25e5 on the CachyOS laptop (i5-7300U, 2 cores, 4 threads), built there with the same toolchain for both
@@ -1815,8 +1816,6 @@ against the four kept changes in one translation unit): 0.2733 → 0.2387, 0.298
 0.3046 → 0.2663, 0.3022 → 0.2646, 0.3076 → 0.2736 and 0.2964 → 0.2711 ms. The new form wins seven of seven pairs, median −11%.
 `bridge.cpp` belongs to the key of the build cache, because the unit includes it.
 
-
-
 ### Review 2, points 6 to 8: the worker-count tables, the barrier and the caller side
 
 **Crowd worker table** (desktop, temporary `CLOCK_MONOTONIC` timers in `parallel.h` and the private
@@ -1953,3 +1952,92 @@ signature.
 Browser boxes pairs on the desktop (Chromium, `bench/cases/web.mjs`, 5 s, load1 7.2-8.1, main dist against the
 head dist with both commits): script p50 ms 1.3050 → 1.2950, 1.3150 → 1.3000, 1.3300 → 1.3000, three of three
 won.
+
+## Review round 2: the depth-less target, the unculled receiver and the scan costs (ua026o, 2026-12-31)
+
+Two faults and a cost, each with a red picture case in test/lights first:
+
+| Case | Fault | Red | Fix | Green |
+|---|---|---:|---|---:|
+| 111 render target without depth | `backdropLate` did not look at the target | 59.73% | `&& !f.rules.flat`: V_FLAT is the target or canvas without a depth buffer | 100.000% |
+| 112 receiver moved by a position node | `receiverReach` trusted the sphere of a mesh without frustum culling | 98.334% | a non-skinned item without I_CULLED returns the full range | 100.000% |
+
+Case 111 draws a background and one opaque 2.5 m box into a `RenderTarget(256, 256, { depthBuffer: false })` and shows the target's texture on a full-screen quad. r188 draws the background first and the box over it; the late background had the sky paint over the box. Case 112 is a ground 8 × 6 × 0.2 moved 30 m away by its material's `positionNode` with `frustumCulled = false`, and a 2.5 m caster at (0, 6, 6) that casts a shadow on it in the third of four cascades (camera far 60 m, splits 0.1, 0.3, 0.6, 1; sun at (0, 0.25, -1) with its shadow camera at the default near 0.5 and far 500, so r188's cascade camera reaches the caster and the ground): the hull ended at the floor's sphere around the origin and the third cascade was skipped.
+
+InstancedMesh and BatchedMesh with frustum culling on use the node's own sphere in `meshWorldSphere` (`instanceSphere` and `batchSphereAt`), the sphere that r188 culls by: made at the first draw, or by computeBoundingSphere. An instance moved without computeBoundingSphere has r188's own limit, so nothing changed there.
+
+The scans: `LightList.cascadeCasts` is set while the lights are collected for a visible directional light that casts shadows with a shadow node, and the hull is computed only for such a frame (lighting on, shadows on, no hooked or meshlet path). `Frame.hides` is set while the mesh path chooses its looks, next to `f.layered`; the backdrop item is left out, `retain` requires it, and `opaqueHides` reads the field, so a frame with a background no longer walks its items. The bone scale of a skinned shadow is read once per render call when a skinned mesh first asks for its shadow LOD, not on every palette write: the characters case writes 120 × 65 rows a frame, which cost 0.05 ms of its main thread in the first build of this round.
+
+`ua026o-main` is ThreeBlood origin/main (521727c, the pin 9acfb8e with the two-thread host) plus the lane's seven commits; origin/ua026o stays at 63b1483. The engine branch merged main ecf9230.
+
+Pairs on the RTX 2080, Vulkan, with the new two-thread host, base origin/main against ua026o-main `dde219e`, three alternating pairs each (load 5 to 10):
+
+| Case | Frame p50 base → new | Main p50 base → new | GPU p50 base → new | FPS base → new |
+|---|---|---|---|---|
+| stress | 1.0878 → 0.8256 (−24.1%) | 0.8246 → 0.8125 (−1.5%) | 1.0502 → 0.7160 (−31.8%) | 909 → 1113 (+22.5%) |
+| game | 0.3669 → 0.3275 (−10.7%) | 0.1808 → 0.1592 (−12.0%) | 0.3219 → 0.2807 (−12.8%) | 2686 → 2962 (+10.3%) |
+| cubes | 0.3493 → 0.3472 (−0.6%) | 0.3386 → 0.3371 (−0.5%) | 0.1064 → 0.1027 (−3.5%) | 2705 → 2680 (−0.9%) |
+| characters | 0.2911 → 0.2913 (+0.1%) | 0.2344 → 0.2172 (−7.4%) | 0.2561 → 0.2551 (−0.4%) | 2813 → 3172 (+12.8%) |
+
+Cubes and characters main are not slower: cubes −0.5% with its GPU as the control (−3.5%); characters −7.4%, whose pairs are 0.2344 against 0.2427, a base run under another job (main 0.8361), and 0.2158 against 0.2142 ms. Stress main is not slower either after the bone scale stopped being read for every palette: the run before it had main 0.9008 → 0.9424 (+4.6%); the pairs with the lazy read are −1.5% (−2.7%, +3.6%, −1.5%), and the frame wins 0.26 ms.
+
+Tests on Debian at `dde219e`: render EXIT 0, lights EXIT 0 (111 cases match r188, kinds 111 and 112 included, native too), shadow EXIT 0, skinned EXIT 0, stress EXIT 1 only on the 600-frame memory growth of v1.4.0. Engine pictures with the new host (10 s, 12 frames): game base against new 0 differing pixels, stress base against new 99.998% within 8 (58 px, max 43), game new against the old-host lane build 0 differing, stress new against the old-host lane build 100.000%, stress new against the r188 golden 89.945% within 8 and 99.326% within 32 (the same as before).
+
+## Review fixes on the main line (ua026p review 1, 2026-12-31, late)
+
+ThreeBlood branch `ua026p-main` from `origin/main` (521727c) with the two ring commits cherry-picked
+(`ebaa2e7` ring, `c497db4` one submit per frame, 4 MiB slots, destroyed old slots, `staging` test); branch
+`ua026p` stays as it was. Engine branch `prd-026p-twice-as-fast` merged `origin/main` (ecf9230, pin ThreeBlood
+9acfb8e, two-thread Blood host); `.tools/threeblood` is the `ua026p-main` worktree.
+
+Browser pairs on the merged engine (base = ThreeBlood 521727c host, new = the ring; `main` p50 ms):
+
+| Run (load) | Case | Base runs | Ring runs | Median | Pairs won |
+|---|---|---|---|---|---:|
+| load 8.8–11.6 | cubes | 0.785 / 1.380 / 1.420 | 0.870 / 0.790 / 0.795 | 1.380 → 0.795 | 2 of 3 |
+| | characters | 1.510 / 1.590 / 0.545 | 0.460 / 0.495 / 0.435 | 1.510 → 0.460 | 3 of 3 |
+| | stress | 1.645 / 1.555 / 1.555 | 1.555 / 1.560 / 1.550 | 1.555 → 1.555 | 0 of 3 |
+| load 9.4–16.5 | cubes | 0.710 / 0.810 / 0.835 | 0.805 / 0.735 / 0.675 | 0.810 → 0.735 | 2 of 3 |
+| | characters | 0.855 / 0.555 / 0.555 | 0.555 / 0.580 / 0.435 | 0.555 → 0.555 | 2 of 3 |
+| | stress | 1.700 / 1.600 / 3.505 | 1.670 / 1.680 / 1.625 | 1.700 → 1.670 | 2 of 3 |
+
+The desktop was at load 9–16 for both runs (other lanes), so the A runs were hit by spikes (cubes 1.38/1.42 with
+1972 and 2571 frames, stress 3.505 with 1398 frames). The clean pairs agree with the quiet run above: characters
+0.555 → 0.435–0.445 ms (−20%), cubes small and mixed, stress equal within noise. `test/gpu.mjs` passes with the
+`staging` phase in the harness (24 cargo tests ok, native pictures match Chromium, staging ok).
+
+## The browser staging ring is rejected (ua026p review 2, 2026-12-31)
+
+The coordinator measured `web2-base` (ThreeBlood origin/main 521727c, plain `writeBuffer`) against `web2-new`
+(`ua026p-main` with the ring, `c497db4`), eight pairs in turn, desktop load 5 to 13, median p50 ms:
+
+| Case | main | pairs won | frame |
+|---|---|---:|---|
+| cubes | 0.7525 → 0.7575 | 5 of 8 | 0.81 → 0.895 |
+| characters | 0.5475 → 0.530 | 6 of 8 | 0.675 → 0.6775 |
+| stress | 1.8425 → 1.7375 | 6 of 8 | 1.975 → 1.9075 |
+
+Cubes has no gain and a slower frame, so the ring is rejected: `ua026p-main` is reset to ThreeBlood
+origin/main (`521727c`), `origin/ua026p` stays as the record (`fc33848`), and the web host keeps plain
+`writeBuffer`. What the ring taught stays above: large writes of the browser host are `writeBuffer`-bound,
+and the submit counts and the staging test showed how the host orders writes and copies.
+
+## Particles in the two-thread host: the draw path is wgpu-native finish and submit (ua026p review 2, 2026-12-31)
+
+Temporary timers in `host/blood` of ThreeBlood origin/main, median µs per frame, `evidence/ua026p-submit.md`:
+
+| Case | main | draw | decode+record | queueWriteBuffer | commandEncoderFinish | scope | queueSubmit | timer | gpuTimes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| empty | 50.9 | 49.3 | 2.4 | 0 | 18.4 | 0.2 | 26.1 | 1.1 | 1.3 |
+| particles | 77.6 | 75.9 | 10.2 | 1 × 20 B, 5.2 | 34.3 | 0.2 | 30.5 | 1.1 | 4.8 |
+| cubes | 307.7 | 122.0 | 64.9 | 1 × 640 KB, 60.6 | 22.7 | 0.2 | 31.5 | 1.1 | 1.5 |
+
+The write is inside the command loop, so decode includes it. Particles: a + b + c + d + f = 50.6–55.8 µs > 42 µs,
+so by the stop rule a submit thread cannot reach the 0.042 ms limit (even with `queueSubmit` at zero the draw
+thread keeps 45.8 µs without `gpuTimes`). Nothing is left to remove in a to d and f: the stream is 22 commands
+with one compute and one render pass, four distinct bind groups per pass none set twice, one write of 20 bytes
+(the two changed words `frame.w` and `gravity.w` around three unchanged zero rows; the value is `deltaTime`), a
+0.2 µs scope, and a timer whose `copyBufferToBuffer` cannot be dropped (wgpu refuses `MAP_READ` with
+`QUERY_RESOLVE`: `Buffer with '' label is invalid` in `wgpuBufferUnmap`). `commandEncoderFinish` and
+`queueSubmit` are wgpu-native's own work and grow with commands and passes (empty 18.4 + 26.1 with 32 commands,
+particles 34.3 + 30.5 with 58, cubes 22.7 + 31.5 with 52). Not reachable from this host's draw path.
