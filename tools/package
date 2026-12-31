@@ -130,8 +130,13 @@ done
 # The native host is Blood source of ThreeBlood. Its C and Rust libraries are ready.
 "$root/tools/package-host" "$acl/.tools/native-linux-x64"
 # The Rust of this PC makes the sound library of the other two. The paths of this PC stay out of it.
+# cargo-xwin links the Clang of this stage into its cache folder, so it gets a folder here. In the one of the user, the link
+# would break each later Windows build after the stage is gone.
+mkdir -p "$pkg/xwin"
+rm -f "$pkg/xwin/clang-cl"
+ln -sfn "${XWIN_CACHE_DIR:-$HOME/.cache/cargo-xwin}/xwin" "$pkg/xwin/xwin"
 sound() { # <cargo command> <Rust target>
-    RUSTFLAGS="--remap-path-prefix=$HOME=/home" CARGO_TARGET_DIR="$pkg/host-target/export" \
+    XWIN_CACHE_DIR="$pkg/xwin" RUSTFLAGS="--remap-path-prefix=$HOME=/home" CARGO_TARGET_DIR="$pkg/host-target/export" \
         $1 --release --locked --quiet --target $2 --manifest-path "$three/host/native/sound/Cargo.toml"
 }
 for target in windows-x64 android-arm64; do
