@@ -88,14 +88,22 @@ fn physicsPackRows(mut w:PhysicsWorld,step:f32) {
     w.links.truncate(0)
     w.filters.truncate(0)
     for b in mut w.bodies {
-        let still=physicsFlag(b.linearVelocity.sqrMagnitude()+b.angularVelocity.sqrMagnitude()<=2.0f32*b.sleepThreshold)
+        let lv=b.linearVelocity
+        let av=b.angularVelocity
+        let lv2=lv.x*lv.x+lv.y*lv.y+lv.z*lv.z
+        let av2=av.x*av.x+av.y*av.y+av.z*av.z
+        let still=if lv2+av2<=2.0f32*b.sleepThreshold {1i32} else {0i32}
         if step>0.0f32 && b.active && !b.asleep && !b.isKinematic { physicsAccelerate(mut b,step,w.gravity) }
         if step>0.0f32 { b.incoming=b.linearVelocity; b.incomingSpin=b.angularVelocity }
         let kind=if !b.active {0i32} else if b.isKinematic {1i32} else {2i32}
         // Box3D tests peak point speed. Allow contact jitter under gravity.
         // In free flight the oracle sleeps at 0.01 m/s but stays awake at 0.015.
-        let sleepSpeed=Mathf.Sqrt(2.0f32*b.sleepThreshold)*(if b.useGravity {1.1f32} else {0.125f32})
-        w.rows.push(PhysicsRow {p:b.position,q:b.rotation,v:if b.isKinematic {Vector3.zero()} else {b.linearVelocity},w:if b.isKinematic {Vector3.zero()} else {b.angularVelocity},asleep:physicsFlag(b.asleep),still,kind,bullet:physicsFlag(b.collisionDetectionMode!=.Discrete),locks:b.constraints,mass:b.mass,sleepSpeed})
+        let sleepSpeed=std.f32.sqrt(2.0f32*b.sleepThreshold)*(if b.useGravity {1.1f32} else {0.125f32})
+        let asleep=if b.asleep {1i32} else {0i32}
+        let bullet=if b.collisionDetectionMode==.Discrete {0i32} else {1i32}
+        let v=if b.isKinematic {Vector3 {}} else {b.linearVelocity}
+        let spin=if b.isKinematic {Vector3 {}} else {b.angularVelocity}
+        w.rows.push(PhysicsRow {p:b.position,q:b.rotation,v,w:spin,asleep,still,kind,bullet,locks:b.constraints,mass:b.mass,sleepSpeed})
     }
     for i:u64 in 0..w.fixtures.len() {
         // Unity reports CCD modification at the swept contact before Box3D resolves it.
@@ -125,7 +133,12 @@ fn physicsPackRows(mut w:PhysicsWorld,step:f32) {
         let exclude=w.ignoredLayers[f.layer.to_u64()] | f.excludeLayers.value | w.bodies[f.body].excludeLayers.value
         // As in Unity, contacts see a CharacterController where it was before its last moves.
         let center=if f.kind==42 {physicsSub(s.c,f.travel)} else {s.c}
-        w.shapes.push(PhysicsShapeRow {mesh,center,half:s.h,arm:if f.kind==70 {f.scale} else {s.arm},q:s.q,radius:s.r,friction:m.dynamicFriction,staticFriction:m.staticFriction,bounce:m.bounciness,body:f.body.to_i32(),kind:if !f.active {0i32} else if f.heightField!=0 {71i32} else if f.kind==70 && f.convex { -70i32 } else {f.kind.to_i32()},sensor:physicsFlag(f.isTrigger),layer:f.layer,exclude,mix:physicsMode(m.frictionCombine)+4*physicsMode(m.bounceCombine)})
+        let fcm=m.frictionCombine
+        let frictionMode=if fcm==.Maximum {3i32} else if fcm==.Multiply {2i32} else if fcm==.Minimum {1i32} else {0i32}
+        let bcm=m.bounceCombine
+        let bounceMode=if bcm==.Maximum {3i32} else if bcm==.Multiply {2i32} else if bcm==.Minimum {1i32} else {0i32}
+        let sensor=if f.isTrigger {1i32} else {0i32}
+        w.shapes.push(PhysicsShapeRow {mesh,center,half:s.h,arm:if f.kind==70 {f.scale} else {s.arm},q:s.q,radius:s.r,friction:m.dynamicFriction,staticFriction:m.staticFriction,bounce:m.bounciness,body:f.body.to_i32(),kind:if !f.active {0i32} else if f.heightField!=0 {71i32} else if f.kind==70 && f.convex { -70i32 } else {f.kind.to_i32()},sensor,layer:f.layer,exclude,mix:frictionMode+4*bounceMode})
     }
     for pair in w.ignored {
         if alive(pair[0]) && alive(pair[1]) { w.filters.push([physicsIndex(pair[0]).to_i32(),physicsIndex(pair[1]).to_i32()]) }
@@ -202,18 +215,37 @@ fn physicsFinish(mut w:PhysicsWorld,step:f32) {
         if link.reaction.magnitude()>w.joints[i].breakForce || link.torque.magnitude()>w.joints[i].breakTorque { w.joints[i].broken=true }
     }
     w.dormant=true
-    for i:u64 in 1..w.bodies.len() {
-        let r=w.rows[i]
-        if r.kind==0 { continue }
-        if r.asleep==0 { w.dormant=false }
-        if w.bodies[i].asleep && r.asleep!=0 { continue }
-        w.bodies[i].previousPosition=w.bodies[i].position
-        w.bodies[i].previousRotation=w.bodies[i].rotation
-        w.bodies[i].position=r.p
-        w.bodies[i].rotation=r.q
-        w.bodies[i].linearVelocity=r.v
-        w.bodies[i].angularVelocity=physicsConstrain(r.w,r.locks>>4)
-        w.bodies[i].asleep=r.asleep!=0
-        w.bodies[i].transform.SetPositionAndRotation(r.p,r.q)
+    let base=translations()
+    let i:u64=0
+    for b in mut w.bodies {
+        if i!=0 {
+            let r=w.rows[i]
+            if r.kind!=0 {
+                if r.asleep==0 { w.dormant=false }
+                if !(b.asleep && r.asleep!=0) {
+                    b.previousPosition=b.position
+                    b.previousRotation=b.rotation
+                    b.position=r.p
+                    b.rotation=r.q
+                    b.linearVelocity=r.v
+                    let mask=r.locks>>4
+                    let spin=r.w
+                    if (mask & 1)!=0 { spin.x=0.0f32 }
+                    if (mask & 2)!=0 { spin.y=0.0f32 }
+                    if (mask & 4)!=0 { spin.z=0.0f32 }
+                    b.angularVelocity=spin
+                    b.asleep=r.asleep!=0
+                    let t=b.transform
+                    let at=addressOf(t,base)
+                    if link(at+PARENT)==0 {
+                        writePosition(base,at,r.p)
+                        let row=basisRow(base,t.id)
+                        std.web.store<Quaternion>(row,r.q)
+                        setBasis(base,at,r.q,std.web.load<Vector3>(row+16))
+                    } else { t.SetPositionAndRotation(r.p,r.q) }
+                }
+            }
+        }
+        i+=1
     }
 }

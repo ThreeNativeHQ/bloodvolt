@@ -1658,6 +1658,142 @@ against the four kept changes in one translation unit): 0.2733 → 0.2387, 0.298
 0.3046 → 0.2663, 0.3022 → 0.2646, 0.3076 → 0.2736 and 0.2964 → 0.2711 ms. The new form wins seven of seven pairs, median −11%.
 `bridge.cpp` belongs to the key of the build cache, because the unit includes it.
 
+### Review 2, points 6 to 8: the worker-count tables, the barrier and the caller side
+
+**Crowd worker table** (desktop, temporary `CLOCK_MONOTONIC` timers in `parallel.h` and the private
+`DetourCrowd.cpp`, 300 agents, medians per update in µs, one 4 s run for each row, load1 7-10 pinned and 5-10
+free):
+
+Pinned to 0-5,12-17 (six physical cores, one L3):
+
+| workers | main p50 ms | phase wall | work sum | work / 1 worker |
+|---:|---:|---:|---:|---:|
+| 1 | 0.8741 | 735.8 | 735.8 | 1.00 |
+| 2 | 0.5650 | 428.8 | 818.0 | 1.11 |
+| 3 | 0.4303 | 296.6 | 816.6 | 1.11 |
+| 4 | 0.3714 | 240.7 | 847.9 | 1.15 |
+| 6 | 0.2893 | 176.5 | 868.5 | 1.18 |
+| 8 | 0.2604 | 143.1 | 876.3 | 1.19 |
+| 12 | 0.2466 | 128.3 | 1014.9 | 1.38 |
+
+Free (unpinned):
+
+| workers | main p50 ms | phase wall | work sum | work / 1 worker |
+|---:|---:|---:|---:|---:|
+| 1 | 0.7693 | 657.3 | 657.3 | 1.00 |
+| 2 | 0.4983 | 379.0 | 726.0 | 1.10 |
+| 3 | 0.4099 | 289.5 | 796.6 | 1.21 |
+| 4 | 0.3372 | 225.6 | 794.8 | 1.21 |
+| 6 | 0.3054 | 175.0 | 857.1 | 1.30 |
+| 8 | 0.2995 | 167.2 | 1006.5 | 1.53 |
+| 12 | 0.2977 | 150.0 | 1156.8 | 1.76 |
+
+Phases at 1 and 12 workers, pinned (µs per update):
+
+| phase | 1 worker | 12 workers wall | 12 workers sum |
+|---|---:|---:|---:|
+| valid (`checkPathValidity`) | 13.7 | 10.0 | 37.7 |
+| neighbours | 97.2 | 19.7 | 131.9 |
+| corners | 257.4 | 38.4 | 337.1 |
+| avoid | 329.4 | 48.3 | 442.8 |
+| move positions | 38.1 | 11.9 | 65.4 |
+
+Serial parts at 12 workers: setup 0.4, move request 1.8, topology 1.8, grid 4.9, offmesh 1.1, steering 3.1,
+integrate 2.9, collisions 6.4, animation 0.3 µs (25.4 at 1 worker).
+
+The work sum at 12 workers is 1.38 times the row of 1 worker when pinned and 1.76 free: at the threshold the
+correction named (1.7) for shared cache lines, and the pinned row is well below it, so no `perf c2c` pass and no
+padding was done; the time went into the serial parts and the barrier instead. Twelve workers pinned are the
+best row (0.2466 ms, against 0.2604 at eight and 0.2893 at six); the Linux pool stays at min(CPUs, 12).
+
+**Box3D worker table** (desktop, temporary timers in the scheduler's task execution, 1,000 boxes, one 500-step
+run for each row, load1 5-10; `solver` is the `b3_taskSolver` stage: wall from the first solver task start to
+the last end, sum of the task times, tasks the scheduler ran in a step):
+
+| workers | pinned script p50 ms | pinned solver wall | pinned solver sum | free script p50 ms | free solver wall | free solver sum |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1.2444 | — | — | 1.2566 | — | — |
+| 2 | 0.9157 | 650.3 | 650.3 | 0.9206 | 645.2 | 645.2 |
+| 4 | 0.6974 | 465.0 | 1385.8 | 0.7104 | 466.8 | 1385.2 |
+| 6 | 0.6478 | 423.4 | 2020.3 | 0.6720 | 447.0 | 2124.3 |
+| 8 | 0.6558 | 438.9 | 2720.9 | 0.9378 | 686.1 | 4129.2 |
+| 12 | 0.6641 | 451.3 | 4125.4 | 0.9461 | 690.0 | 5477.0 |
+
+Six workers are the best single row when pinned (0.6478 ms against 0.6558 at eight, 0.6641 at twelve) and the
+solver stage wall is shortest at six (423.4 µs). The solver's task time sum grows with the worker count while
+the wall stays at 423-451 µs: the extra workers spin inside the solver tasks without shortening the stage. With
+one worker there is no scheduler, so no task row. The worker count stays at the default (up to 8, physical
+cores): six workers won 2 of 3 pairs in two sets (0.6573 → 0.6393, 0.6724 → 0.6497, 0.6309 → 0.6525 and
+0.6568 → 0.6590, 0.6437 → 0.6292, 0.6571 → 0.6505 ms, load1 6.1-6.9), 4 of 6, not three of three.
+
+**The levers.**
+
+- **Neighbours and corners in one parallel phase** (`tools/recast/crowd.patch`): both loops write only the agent
+  they visit and read no state the other writes; one phase and one barrier less per update. Desktop pairs
+  (agents main p50 ms, load1 5.5-6.5): 0.2812 → 0.2704, 0.2728 → 0.2687, 0.2697 → 0.2661, three of three won.
+  `node test/navigation.mjs --native`: 300 agents at the same places after 120 frames, bit for bit. Kept.
+- **Futex pool** (`parallel.h`): one futex word for the pool, one `FUTEX_WAKE` with `INT_MAX` for all workers
+  and a futex wait on `finished` instead of eleven semaphore posts and eleven waits. The wake syscall still
+  costs 7.4-8.1 µs per phase (the kernel wakes eleven threads), so the barrier did not get cheaper: agents pairs
+  0.2552 → 0.2510, 0.2574 → 0.2799, 0.2552 → 0.2514 ms (load1 6.2-7.9, two won, one lost): rejected.
+- **Futex and a 900-round pause spin in the workers** (12.7 µs, to cover the serial gaps between the phases of
+  one update): agents pairs 0.3209 → 0.3994, 0.2971 → 0.3723, 0.2929 → 0.2790 ms (load1 12-16): rejected, the
+  spinning threads steal cycles from the main thread under load, as the earlier unbounded spin did.
+- **The caller side of the boxes** (`src/core/transform.blood`: root fast path in `setRotation` and
+  `Transform.isRoot` for the scale test in `physicsSync`): boxes pairs 0.6464 → 0.6331, 0.6445 → 0.8081,
+  0.6793 → 1.8208 ms (load1 12-16; the third new run hit a stall): rejected. The caller side of the boxes stays
+  as it is (115 µs of sync, pack and finish in the earlier profile).
+
+**Browser pairs on the desktop** (Chromium, `bench/cases/web.mjs`, 5 s, load1 6.4-8.4, main dist against the
+joined-phase dist): agents (main p50 ms) 0.4500 → 0.4450, 0.4550 → 0.4500, 0.4400 → 0.4350, three of three won by
+one 5 µs tick of the page clock; boxes (script p50 ms) 1.3900 → 1.1350, 1.3200 → 1.3450, 1.3500 → 1.3550, equal
+within noise (the crowd change does not touch the boxes case).
+
+**After the merge of `origin/main` `ecf9230` (PRD-032, new pin ThreeBlood `9acfb8e`).** Both main and the head
+were rebuilt with the new pin (`tools/native/library`) and paired again on the desktop (agents main p50 ms,
+load1 8.2-10.1 and 6.3-7.7): 0.3020 → 0.2734, 0.2761 → 0.2995, 0.3031 → 0.2780 and 0.2954 → 0.2796,
+0.2936 → 0.2783, 0.2932 → 0.2835, five of six pairs won (set 2 three of three). `node test/workers.mjs --gpu`
+(the same positions bit for bit with 1, 2, 4, 8 and 0 workers, kinds 4 and 9) passes, and
+`node test/navigation.mjs --native` passes with the new pin.
+
+**The caller side of the boxes** (after the review accepted it as the last part of the lane). Profile of one
+step of the 1,000-box case on the desktop (temporary `clock_gettime` marks in `world.blood`, `solver.blood` and
+`bridge.c`, 500 steps, mean µs per step; the instrumented build's script p50 0.608 ms): sync bodies 11.9, sync
+fixtures 17.7, pack bodies 14.8, pack fixtures 13.1, reset check (`memcmp` of the shapes plus the body types) 3.3,
+body diff loop 19.7, `b3World_Step` 484.0, contacts and body events 18.0, finish 26.5; the events read
+(`physicsSendMessages`) 0.1. The Blood compiler emits every function of a file as its own object, so each
+`std.web.load`, `checkedLink`, `active`, `alive`, `Transform.position` and `world().edit` closure in these loops
+is a real call; that is where the time went.
+
+Kept (boxes script p50 ms, desktop pairs, three of three won each):
+
+- `669d48a`: `physicsSync` runs its two loops inside one `world().edit` and reads the slot fields for active,
+  layer and the parent test; the scale test is a component compare; `physicsPackRows` writes the still, asleep,
+  bullet, sensor and combine flags and the sleep speed without the helper calls; `physicsFinish` walks the
+  bodies with the rows index and zeroes the constrained spin without a call. 0.6378 → 0.5964, 0.6235 → 0.5940,
+  0.6169 → 0.5942 ms (load1 4.9-5.8).
+- `099ada4`: `physicsFinish` writes a root transform directly (`writePosition`, the basis row, `setBasis`)
+  instead of `SetPositionAndRotation`, and `physicsSync` hoists the translation page and reads position,
+  rotation and local scale of a root with `addressOf`, `link` and the basis row. 0.6223 → 0.5968, 0.6259 →
+  0.5926, 0.6222 → 0.6157 ms (load1 5.2-5.8).
+
+Rejected (not three won pairs):
+
+- `physicsAccelerate` written out in scalar arithmetic (load1 9.5-10.2): 0.6139 → 0.6393, 0.6390 → 0.5989,
+  0.6200 → 0.6618 ms, one of three.
+- `physicsSync` with `checkedLink`, `checked`, `alive`, `active`, position, rotation, local scale and
+  `physicsMoment` written out inline (load1 9.6-11.2): 0.5753 → 0.5783, 0.5648 → 0.5658, 0.5725 → 0.5890 ms,
+  none of three.
+
+The bridge (`tools/box3d/bridge.c`) was measured and left as it is: the reset check is 3.3 µs (the `memcmp` of
+all 1,000 shapes, 104 KB), the body diff loop 19.7 µs (`b3Body_SetTransform`, `SetLinearVelocity` and the
+`previous` copy for every moved body), the contacts and body events 18.0 µs (the two Box3D velocity getters for
+every moved body). Those calls are solver calls, and a skipped `memcmp` cannot be told from Blood without a
+signature.
+
+Browser boxes pairs on the desktop (Chromium, `bench/cases/web.mjs`, 5 s, load1 7.2-8.1, main dist against the
+head dist with both commits): script p50 ms 1.3050 → 1.2950, 1.3150 → 1.3000, 1.3300 → 1.3000, three of three
+won.
 ## Review fixes on the main line (ua026p review 1, 2026-12-31, late)
 
 ThreeBlood branch `ua026p-main` from `origin/main` (521727c) with the two ring commits cherry-picked
