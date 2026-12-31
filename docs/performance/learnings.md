@@ -1075,3 +1075,41 @@ Whole falls 16 to 19% in all three pairs, cascade 1 by 41 to 55%, cascade 2 by 7
 Captures frozen at 10 s are byte-identical on both arms for game (35cfae2d8dec1dece1b1755bfe4f82a0) and stress (aaf6f85390196d4898f3dd6b3b953e7e). Pictures: `test/lights/pictures.blood` case 100 puts a rigid caster behind the camera under a low sun so its shadow lands in a near cascade; with the sweep replaced by a test of the sphere alone the picture falls to 96.76%. The skinned test places an animated mannequin behind the view; the first two cascades cull it and the third draws it (cascade shadow draws [0, 0, 2], 22 pixels differ), and the test fails when the skinned cull is removed.
 
 CPU cost of the cull: the Debian laptop never came quiet, other jobs kept it at load 8 to 44. Three alternating pairs through pairs-speed gave app-thread main 7.939 → 8.072 ms, burdened by the load; four pairs of the per-frame CpuTime p10 gave 5.986 → 5.359 ms; the lowest frame over the runs was 3.758 ms base against 3.734 ms cull. No added cost appears above the noise; the test replaces the outline loop the rigid casters already ran.
+
+## Sample game GPU profile and two design trials (ua026m, 2026-12-30)
+
+The game on the Debian laptop's Intel Iris Xe (Vulkan, 1920×1080) is eleven times the RTX 2080 time of ua026k: whole GPU p50 3.87 to 4.03 ms against 0.324 ms, under other lanes' load (12 to 26 on 16 threads). The whole profile below ran there; the kept change was then confirmed on the RTX card with the same probe when the desktop freed up. A temporary native probe host, removed with the lane, wrote a timestamp pair around every render pass, and could replace one WGSL module by hash or discard the MSAA store. Each arm ran two seconds, alternating arms in a session; the tables give the p10 of each pass in µs.
+
+The frame is five passes: four shadow cascades (21, 29, 29 and 29 draws), then the colour pass, 29 draws. The colour pass renders into a 4× MSAA depth buffer and an 8-bit sRGB colour attachment and resolves straight into the canvas; there is no separate tone map pass and no wider target, and the skybox is a full-screen draw inside the colour pass. Base arm, one session:
+
+| Arm | Cascade 1 | Cascade 2 | Cascade 3 | Cascade 4 | Colour | Whole GPU p50 |
+|---|---:|---:|---:|---:|---:|---:|
+| base | 88.5 | 98.1 | 96.6 | 96.1 | 3570.2 | 4030 |
+
+### Ablation of the colour pass (Intel)
+
+One module replaced or one probe switch, two runs each, p10 in µs:
+
+| Arm | Colour p10 | Change | What it removes |
+|---|---:|---:|---|
+| base (six sessions) | 3379 to 4029 | | |
+| all draws off | 332, 183 | −93% | every draw; pass start, clears, resolve and store remain |
+| lit vertex at clip (−2,−2,−2,1) | 889, 905 | −74% | lit raster and fragments; the vertex stage stays |
+| lit fragment returns 0.5 | 1220, 1260 | −67% | the lit shading; raster and interpolation stay |
+| five shadow compare samples return 1.0 | 2323, 2195 | −41% | the five shadow taps with their coordinates |
+| ambient harmonics and sky reflection zero | 3470, 3467 | −7% | the ambient probe and the procedural sky reflection |
+| skybox fragment returns 0.5 | 3899, 3322 | none | skybox |
+| MSAA colour and depth store discarded | 3825, 3447 | none | the stores that the resolve reads |
+| resolve target dropped | 3631, 3563 | −4% | the MSAA resolve |
+| depth and colour clear skipped | 849, 847 | | every fragment sits behind the previous frame's depth, so this repeats the clip row; the clear is inside the all-draws-off row |
+
+Overdraw was not measurable on the Intel card: the pipeline statistics query returned zero invocations for the pass (Mesa does not implement it there). The raster share is bounded from above by the fragment and clip rows instead. Split of the colour pass, about 3.6 ms: pass start, clear, resolve and store 260 µs (7%); vertex and primitive front end of the 29 draws 630 (18%); lit raster and interpolation 343 (9%); shading 2480 (69%), of which the five-tap shadow filter is 1480 (41% of the pass), the Burst and GGX BRDF with the light setup 750 (21%), the ambient harmonics and sky reflection 250 (7%). The game's lit shader has no texture reads (0 `textureSample`; the 11 `textureSampleCompareLevel` are the shadow depth taps, 5 executed per pixel), so mip level, anisotropy and filtering of material textures have nothing to change here.
+
+These proportions are not the RTX ones. ua026k put the RTX colour pass at 290 µs: base 112 (39%), shadow filter 47 (16%), BRDF and setup 67 (23%), ambient and sky 33 (11%). The sample-heavy shadow filter costs far more on the Intel card than on the RTX card, so an arithmetic lever measured here is smaller there and a shadow-sample lever would be larger. The base part has no merge, format or discard lever left: the target is already an 8-bit sRGB canvas with no tone map pass or intermediate target, and the store discard and resolve drop moved nothing (none and −4% on Intel).
+
+### Trials
+
+1. ThreeBlood `src/lights/shade.blood`, the shadow filter: the Vogel disk rotation as one cos and one sin for each pixel, the five tap constants as constants, and the layer, tile size and bounds hoisted out of the five taps. Rigid fragment WGSL 1237 → 1207 lines, `let` 814 → 764, cos 11 → 2, sin 11 → 2, sqrt 13 → 3, divisions 30 → 20, storage loads 56 → 48. Three alternating pairs, colour p10 3762, 3576, 3599 (base) → 3828, 3635, 3620: all three higher, by 0.6 to 1.8%. No gain: the five compare samples dominate, not the trigonometry. Reverted; ThreeBlood stays at v1.2.3.
+2. Engine `src/render/standard.blood` and `src/lights/reflectionProbe.blood`, the lit shader: one `LitSurface` record for each pixel (the material values and the terms shared by the direct, ambient and reflection code: albedo, metalness, the two `(1 − a)` factors, f0 and its complement, the diffuse factor, the material normal, the normalized view), one `lightHarmonics` node shared by the ambient and the sky reflection, and the duplicate `normalize` of the already normalized `materialNormal()` dropped. Rigid fragment WGSL 1237 → 1204 lines, `let` 814 → 781, `normalize` 18 → 16; the 11 `textureSampleCompareLevel`, 2 `pow`, 30 divisions and 13 `sqrt` are unchanged. Capture at 10 s byte-identical to base (d3ced8e583e6d5d9fded0134de6ab9da). Intel, three alternating pairs, colour p10 3570, 3769, 4181 → 3476, 3587, 4059: all three lower, median −4.8%. RTX 2080 confirmation, alternating pairs: the clean pair (4821 and 4809 frames) colour p10 291.9 → 292.9 µs, p50 297.0 → 297.5, whole GPU p50 0.3543 → 0.3545 ms, frame p50 0.410 → 0.411: flat, though a 4% gain would have read as 280 µs. Two further pairs ran into other jobs (332 and 554 frames, frame p50 2.3 to 3.7 ms) and are not comparable (base 290.2 → 346.1, 344.7 → 336.1). Kept: the Intel gain does not carry to the RTX card, but the change removes duplicate work with byte-identical pictures and no cost there. The RTX probe reproduces ua026k: cascades 6.1, 4.3, 4.7, 4.1 µs, colour 291.9 µs p10 against 290 µs.
+
+The largest item left in the game on both cards is the five-tap shadow filter (47 µs on the RTX card). Its two levers were both measured before: a cheaper filter (hardware bilinear compare or fewer taps) moves the shadow edges against the Unity goldens and the r188 reference; a per-cascade coarse shadow that proves the five taps equal costs more than it saves at four cascades (ua026k). AC-7 stays open for the quiet round on the RTX card: the kept change is flat there (291.9 → 292.9 µs colour p10), so the shadow filter remains the only lever of size measured on the gate card.

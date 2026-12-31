@@ -2,32 +2,47 @@ namespace UnityEngine
 
 fn renderFifth(x:tsl.Node) -> tsl.Node { x.pow4().mul(x) }
 
-// Burley diffuse, GGX distribution, joint Smith visibility and Schlick Fresnel.
-// The light uses Unity intensity units. The Lambert and GGX pi factors cancel.
-fn renderDirect(n:tsl.Node,v:tsl.Node,l:tsl.Node,base:tsl.Node,metal:tsl.Node,p:tsl.Node,alpha:tsl.Node) -> tsl.Node {
-    let h=l.add(v).normalize()
-    let nl=n.dot(l).saturate()
-    let nv=n.dot(v).abs()
-    let nh=n.dot(h).saturate()
-    let lh=l.dot(h).saturate()
-    let k=lh.pow2().mul(p).mul(2.0f64).sub(0.5f64)
-    let scatterL=k.mul(renderFifth(nl.oneMinus())).add(1.0f64)
-    let scatterV=k.mul(renderFifth(nv.oneMinus())).add(1.0f64)
-    let diffuse=base.mul(alpha).mul(metal.oneMinus()).mul(0.96f64).mul(scatterL).mul(scatterV)
+// What the lights of a surface read: the two directions of the pixel, the material values, and the
+// terms that only depend on the material. One node for each, so that the shader computes them once.
+@derive(Copy) struct LitSurface {
+    n:tsl.Node, v:tsl.Node, base:tsl.Node, metal:tsl.Node, p:tsl.Node
+    a:tsl.Node, aa:tsl.Node, a1:tsl.Node, aa1:tsl.Node, f0:tsl.Node, f01:tsl.Node, diffuse:tsl.Node
+}
+fn litSurface() -> LitSurface {
+    let base=tsl.materialColor().xyz()
+    let metal=tsl.materialMetalness()
+    let p=tsl.materialRoughness()
     let a=p.pow2().max(0.002f64)
     let aa=a.pow2()
-    let d=nh.pow2().mul(aa.sub(1.0f64)).add(1.0f64)
-    let distribution=aa.div(d.pow2().add(0.0000001f64))
-    let gl=nl.mul(nv.mul(a.oneMinus()).add(a))
-    let gv=nv.mul(nl.mul(a.oneMinus()).add(a))
-    let spec=distribution.mul(0.5f64).div(gl.add(gv).add(0.00001f64))
     let f0=tsl.mix(tsl.vec3(0.04f64),base,metal)
-    let fresnel=f0.add(f0.oneMinus().mul(renderFifth(lh.oneMinus())))
+    // materialNormal() is normalized already: the normal of the vertex stage and its maps.
+    LitSurface { n:tsl.materialNormal(), v:tsl.positionView.negate().normalize(), base, metal, p, a, aa,
+        a1:a.oneMinus(), aa1:aa.sub(1.0f64), f0, f01:f0.oneMinus(), diffuse:base.mul(metal.oneMinus()).mul(0.96f64) }
+}
+
+// Burley diffuse, GGX distribution, joint Smith visibility and Schlick Fresnel.
+// The light uses Unity intensity units. The Lambert and GGX pi factors cancel.
+fn renderDirect(s:LitSurface,l:tsl.Node,alpha:tsl.Node) -> tsl.Node {
+    let h=l.add(s.v).normalize()
+    let nl=s.n.dot(l).saturate()
+    let nv=s.n.dot(s.v).abs()
+    let nh=s.n.dot(h).saturate()
+    let lh=l.dot(h).saturate()
+    let k=lh.pow2().mul(s.p).mul(2.0f64).sub(0.5f64)
+    let scatterL=k.mul(renderFifth(nl.oneMinus())).add(1.0f64)
+    let scatterV=k.mul(renderFifth(nv.oneMinus())).add(1.0f64)
+    let diffuse=s.diffuse.mul(alpha).mul(scatterL).mul(scatterV)
+    let d=nh.pow2().mul(s.aa1).add(1.0f64)
+    let distribution=s.aa.div(d.pow2().add(0.0000001f64))
+    let gl=nl.mul(nv.mul(s.a1).add(s.a))
+    let gv=nv.mul(nl.mul(s.a1).add(s.a))
+    let spec=distribution.mul(0.5f64).div(gl.add(gv).add(0.00001f64))
+    let fresnel=s.f0.add(s.f01.mul(renderFifth(lh.oneMinus())))
     diffuse.add(fresnel.mul(spec)).mul(nl)
 }
 // The point lookup starts half a texel into a 1024-entry squared-distance ramp.
 // The built-in spot cookie has a shallow shoulder before its linear edge.
-fn lightTerm(d:LightDraw,n:tsl.Node,v:tsl.Node,coverage:tsl.Node,legacy:bool,vertex:bool=false) -> tsl.Node {
+fn lightTerm(d:LightDraw,s:LitSurface,coverage:tsl.Node,legacy:bool,vertex:bool=false) -> tsl.Node {
     let l=tsl.positionView
     let flux=d.flux
     if d.kind!=LightType.Directional {
@@ -36,7 +51,7 @@ fn lightTerm(d:LightDraw,n:tsl.Node,v:tsl.Node,coverage:tsl.Node,legacy:bool,ver
         if vertex && d.kind==LightType.Point {
             // Forward vertex lights use smooth distance attenuation without the pixel range cutoff.
             let diffuse=tsl.normalViewGeometry().dot(delta.normalize()).saturate().div(r.mul(25f64).add(1f64))
-            return tsl.materialColor().xyz().mul(tsl.varying(diffuse.mul(flux)))
+            return s.base.mul(tsl.varying(diffuse.mul(flux)))
         }
         let fade=r.oneMinus().div(0.36f64).saturate()
         flux=flux.mul(fade.div(r.sub(0.00048828125f64).max(0f64).mul(25f64).add(1f64)))
@@ -70,15 +85,15 @@ fn lightTerm(d:LightDraw,n:tsl.Node,v:tsl.Node,coverage:tsl.Node,legacy:bool,ver
             }
         }
     }
-    let base=tsl.materialColor().xyz()
-    if legacy { return base.mul(n.dot(l).saturate()).mul(flux) }
-    renderDirect(n,v,l.normalize(),base,tsl.materialMetalness(),tsl.materialRoughness(),coverage).mul(flux)
+    if legacy { return s.base.mul(s.n.dot(l).saturate()).mul(flux) }
+    renderDirect(s,l.normalize(),coverage).mul(flux)
 }
 fn lightColor(c:Color) -> tsl.Node { tsl.color(lightRGB(c.linear())) }
-fn lightAmbient(r:RenderSettingsRow,coverage:tsl.Node) -> tsl.Node {
+fn lightAmbient(r:RenderSettingsRow,coverage:tsl.Node,s:LitSurface) -> tsl.Node {
+    let probe=lightHarmonics(r.ambientProbe)
     let sky=lightColor(r.ambientSkyColor)
-    if r.ambientMode==Rendering.AmbientMode.Custom { sky=lightHarmonics(r.ambientProbe) }
-    else if r.ambientMode==Rendering.AmbientMode.Skybox && r.skybox.id!=0 { sky=lightHarmonics(r.ambientProbe).mul(r.ambientIntensity.to_f64()) }
+    if r.ambientMode==Rendering.AmbientMode.Custom { sky=probe }
+    else if r.ambientMode==Rendering.AmbientMode.Skybox && r.skybox.id!=0 { sky=probe.mul(r.ambientIntensity.to_f64()) }
     else if r.ambientMode!=Rendering.AmbientMode.Flat {
         let y=tsl.normalWorld.y()
         let middle=lightColor(r.ambientEquatorColor)
@@ -87,7 +102,7 @@ fn lightAmbient(r:RenderSettingsRow,coverage:tsl.Node) -> tsl.Node {
         sky=tsl.mix(tsl.mix(equator,sky,y.saturate()),ground,y.negate().saturate())
         if r.ambientMode==Rendering.AmbientMode.Skybox { sky=sky.mul(r.ambientIntensity.to_f64()) }
     }
-    sky.mul(tsl.materialColor().xyz()).mul(tsl.materialMetalness().oneMinus()).mul(0.96f64).mul(coverage).add(lightReflection(r))
+    sky.mul(s.diffuse).mul(coverage).add(lightReflection(r,s,probe))
 }
 fn lightFog(r:RenderSettingsRow,rgb:tsl.Node) -> tsl.Node {
     if !r.fog { return rgb }
@@ -98,20 +113,19 @@ fn lightFog(r:RenderSettingsRow,rgb:tsl.Node) -> tsl.Node {
     tsl.mix(lightColor(r.fogColor),rgb,keep)
 }
 fn renderStandard(s:LightState,mode:i32,layer:u32=0xffffffff) -> tsl.Node {
-    let v=tsl.positionView.negate().normalize()
-    let n=tsl.materialNormal().normalize()
+    let surf=litSurface()
     let alpha=tsl.materialOpacity()
-    let metal=tsl.materialMetalness()
+    let metal=surf.metal
     let coverage=if mode==3 { alpha } else { tsl.float(1f64) }
-    let rgb=lightAmbient(s.settings,coverage)
-    for d in s.attached { rgb=rgb.add(lightTerm(d,n,v,coverage,mode==4)) }
+    let rgb=lightAmbient(s.settings,coverage,surf)
+    for d in s.attached { rgb=rgb.add(lightTerm(d,surf,coverage,mode==4)) }
     let budget=QualitySettings.pixelLightCount()
     for d in s.draws {
         if d.mask & layer==0 { continue }
         let modeHint=if d.id==0 { LightRenderMode.Auto } else { Light { id:d.id }.renderMode() }
         let vertex=modeHint==LightRenderMode.ForceVertex || (modeHint==LightRenderMode.Auto && budget<=0)
         if !vertex { budget-=1 }
-        rgb=rgb.add(lightTerm(d,n,v,coverage,mode==4,vertex))
+        rgb=rgb.add(lightTerm(d,surf,coverage,mode==4,vertex))
     }
     let outAlpha=if mode<2 || mode==4 { tsl.float(1f64) } else if mode==3 { metal.oneMinus().mul(0.96f64).mul(alpha.oneMinus()).oneMinus() } else { alpha }
     let rgba=tsl.vec4(lightFog(s.settings,rgb.add(tsl.materialEmissive())),outAlpha)
@@ -152,18 +166,17 @@ fn lightRefresh(lights:LightState) {
 }
 fn renderShadowModel(lights:LightState,legacy:bool) -> three.LightingModel {
     let settings=lights.settings
-    let ambient=lightAmbient(settings,tsl.float(1f64))
+    let surf=litSurface()
+    let ambient=lightAmbient(settings,tsl.float(1f64),surf)
     for d in lights.draws {
         if !d.node.castShadow() {
-            ambient=ambient.add(lightTerm(d,tsl.materialNormal().normalize(),tsl.positionView.negate().normalize(),tsl.float(1f64),legacy))
+            ambient=ambient.add(lightTerm(d,surf,tsl.float(1f64),legacy))
         }
     }
     let model=three.LightingModel.new()
     model.setDirect({ light,_ =>
-        let n=tsl.materialNormal().normalize()
-        let base=tsl.materialColor().xyz()
-        let brdf=if legacy { base.mul(n.dot(light.lightDirection).saturate()) }
-            else { renderDirect(n,tsl.positionView.negate().normalize(),light.lightDirection,base,tsl.materialMetalness(),tsl.materialRoughness(),tsl.float(1f64)) }
+        let brdf=if legacy { surf.base.mul(surf.n.dot(light.lightDirection).saturate()) }
+            else { renderDirect(surf,light.lightDirection,tsl.float(1f64)) }
         light.reflectedLight.directDiffuse.addAssign(brdf.mul(light.lightColor))
     })
     if settings.fog {
