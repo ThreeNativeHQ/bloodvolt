@@ -1340,3 +1340,217 @@ CPU profile of the particles without a limit, self time as a share of the whole 
 1. In the particle case the browser waits for the graphics process, and the measured main time contains this wait. The characters show the same wait (27.4%). The crowd does not (0.9%): there most of the time is Wasm.
 2. **The particle case cannot reach the native Godot number in Chromium.** The frame with only a camera takes 0.125 ms, more than the 0.083 ms of the complete Godot frame.
 3. At 60 Hz the processor runs at a lower clock, so the other cases take longer. Compare the 60 Hz column with itself only.
+
+## Boxes and the crowd on several cores (ua026n, 2026-12-31)
+
+Base 3ff25e5 on the CachyOS laptop (i5-7300U, 2 cores, 4 threads), built there with the same toolchain for both
+arms. Alternating pairs through `offload.sh` on the cachyos-laptop, `bench/cases/drive.py`: `script` p50 for the
+boxes (500 steps) and `main` p50 for the agents (5 s). Load1 is written beside each pair. The desktop was above
+load 40 all session, so these pairs compare revisions on the laptop only; the official rounds on the Ryzen decide.
+
+### The parallel shape of dtCrowd::update
+
+Temporary monotonic timers around every phase of `dtCrowd::update` and the pre and post loops of `nav_step`
+(not committed), averaged over 256 updates, 300 agents, cachyos-laptop, load1 1.1-2.2, µs per update. `crowd` is
+the whole `dtCrowd::update`, which is the sum of the phases below.
+
+| Phase | µs | Runs on |
+|---|---:|---|
+| checkPathValidity (`valid`) | 67.7 | serial |
+| updateMoveRequest (`move`) | 3.3 | serial |
+| updateTopologyOptimization (`topo`) | 7.2 | serial |
+| proximity grid build (`grid`) | 16.9 | serial |
+| boundary and neighbours (`neigh`) | 98.0 | pool |
+| corners and visibility (`corner`) | 209.5 | pool |
+| off-mesh trigger (`offmesh`) | 1.8 | serial |
+| steering (`steer`) | 5.1 | serial |
+| velocity planning (`avoid`) | 267.5 | pool |
+| integrate (`integ`) | 5.6 | serial |
+| collision iterations (`coll`) | 15.5 | serial |
+| corridor movePosition (`movepos`) | 46.4 | pool |
+| off-mesh update (`offupd`) | 1.5 | serial |
+| whole `dtCrowd::update` | 747.4 | |
+| nav_step pre / post loop | 5.7 / 4.5 | serial |
+
+The serial phases are 125 µs of the 747 (17%); the four pool phases are the rest. `valid` is the largest serial
+phase, then `grid` (17), `coll` (15) and `topo` (7).
+
+1. **`checkPathValidity` on the pool.** Each agent's check writes only its own fields and reads the navmesh, so
+   the loop runs in blocks of four with one navmesh query for each worker, as the other crowd loops do.
+   Kept: agents main p50 ms 0.9506 → 0.8908, 0.9435 → 0.8811, 0.9425 → 0.8753 (load1 0.9-2.2), all three pairs;
+   values equal, `node test/navigation.mjs --native` passed, 300 agents at the same places after 120 frames bit
+   for bit.
+2. **PGO of Detour on Linux.** clang `-fprofile-instr-generate` on the private build of Detour and its bridge,
+   trained by the agents case (5 s, 300 agents), merged with `llvm-profdata merge` into `tools/recast/recast.profdata`
+   and used with `-fprofile-instr-use` (still `-ffp-contract=off`). The profile is relative to `tools/recast`, so
+   every checkout uses it. Kept: agents 0.8794 → 0.8574, 0.8828 → 0.8497, 0.8848 → 0.8523 (load1 1.9-2.1), all
+   three pairs; boxes 2.0874 → 2.0566, 2.0718 → 2.0549, 2.0791 → 2.0693, also three pairs; values equal and
+   `node test/navigation.mjs --native` passed.
+3. **PGO of Box3D on Linux.** The same procedure, trained by the boxes case (500 steps) into
+   `tools/box3d/box3d.profdata`. Out: boxes script p50 ms 2.0792 → 2.0578, 2.0634 → 2.0716, 2.0744 → 2.0806
+   (load1 2.6-3.1), lost two of three pairs. Not kept; the profile is not committed.
+4. **LTO of Detour with its bridge on Linux.** `-flto` for the Linux target of `tools/recast/build` (Detour,
+   Recast and `bridge.cpp` compile as bitcode; the Blood linker runs the LTO codegen; it reads the bitcode of
+   clang 23.1.7 with an LLVM 22 reader and warns once about an attribute). Kept: agents main p50 ms 0.8679 →
+   0.8163, 0.8566 → 0.8125, 0.8506 → 0.8184 against the PGO build (load1 2.8-3.3), all three pairs; values equal
+   and `node test/navigation.mjs --native` passed. Boxes were mixed (2.0895 → 2.0300, 2.0182 → 2.0825, 2.1056 →
+   2.0688): Box3D is not touched by this lever.
+5. **LTO of Box3D with bridge.c.** The same `-flto` for the Linux Box3D build. Out: boxes script p50 ms 2.0987 →
+   2.0709, 2.0590 → 2.0695, 2.0631 → 2.0877 (load1 1.7-1.9), lost two of three pairs. Not kept.
+6. **AVX2 copy of the avoidance unit, chosen at run time.** `tools/recast/samples.h` holds the circles in one
+   vector: four lanes before, eight lanes in the AVX2 copy (`__AVX2__`), so the six circles of a crowd agent fit
+   in one group instead of two. `tools/recast/avoid_avx2.cpp` is appended to a second compile of
+   `DetourObstacleAvoidance.cpp` with `-mavx2` and the class renamed, and `avoid.h` picks it once with a CPUID
+   and XGETBV test (AVX2 bit and YMM state). The arithmetic of each lane and the order of the side sum are
+   unchanged, so the bits are equal. Kept: agents main p50 ms 0.8006 → 0.8000, 0.8218 → 0.7853, 0.8064 → 0.7921
+   (load1 2.9-3.3); four more pairs 0.8137 → 0.7974, 0.8029 → 0.7837, 0.7913 → 0.8019 (one loss), 0.8046 →
+   0.7764 (load1 2.6-3.3): six of seven pairs, median −2.5%. Values equal and `node test/navigation.mjs --native`
+   passed, 300 agents bit for bit. The gain is small because `sample()` divides and takes a square root, which
+   cost the same per lane in 256-bit vectors.
+7. **Box3D stage waits.** Temporary monotonic timers in `physics_world.c` and `scheduler.c` of the private Box3D
+   build (not committed), 1,000 boxes, 500 steps, cachyos-laptop (2 workers: the caller and one thread), µs per
+   step over 100 steps. On Linux the built-in scheduler is used: `b3RunTaskBatch` waits through
+   `b3SchedulerFinishTask`, which polls the task slots and yields, not through the batch semaphore.
+
+   | Stage | µs | | Wait | µs |
+   |---|---:|---|---|---:|
+   | solve | 936 to 1616 | | background worker asleep in sem_wait | 1670 to 1900 |
+   | collide | 142 to 205 | | caller polling in finishTask | 5 to 8 |
+   | finalize | 85 to 97 | | tasks per step | 3.1 to 4.7 |
+   | pairs | 0.4 to 50 | | batches per step | 3.2 to 5.0 |
+   | bullets, sensors | 0 | | | |
+
+   The worker is idle almost the whole step; the caller waits 5 to 8 µs per step for it.
+   - **Spin before the sleep.** 3,000 `pause` iterations polling the task slots before `b3WaitSemaphore` in
+     `b3SchedulerWorkerMain`, Linux target only (the wasm builds use the external task system). Kept: boxes
+     script p50 ms 2.0789 → 2.0305, 2.0886 → 2.0430, 2.0787 → 2.0778, 2.0734 → 2.0520,
+     2.0637 → 2.0840, 2.0800 → 2.0719, 2.0335 → 2.0133, 2.0404 → 1.9865, 2.0510 → 1.9739 (load1 1.6-2.4): eleven
+     of twelve pairs, one loss, median −1.6%. 300 iterations lost one pair of three (2.0814 → 2.0757,
+     2.1002 → 2.0630, 2.0550 → 2.0639) and was not used. Values equal; `node test/physics.mjs` passed on the
+     cachyos-laptop: Linux replay matched twice, Chromium replay matched twice.
+   - **Block size.** `blocksPerWorker` 32 → 8 in `b3StageParallelFor`. Out: boxes script p50 ms 2.0766 → 2.0696,
+     2.0776 → 2.1232, 2.1179 → 2.0673 (load1 2.7-3.0), lost one of three pairs. Not kept.
+
+### Confirmation on the Debian laptop (16 threads)
+
+Base `3ff25e5` and the head (levers 1-5) both built on the Debian laptop with the same toolchain, alternating
+pairs through `offload.sh` (`bench/cases/drive.py`), load1 4.1-5.8. Agents (12 crowd workers) main p50 ms
+0.2932 → 0.2828, 0.3036 → 0.2906, 0.3078 → 0.2956 (all three, median −4.0%). Boxes (8 Box3D workers) script p50 ms
+0.8877 → 0.8754, 0.9264 → 0.8512, 0.8975 → 0.8389 (all three, median −6.5%). Values equal.
+`node test/workers.mjs` on the Debian laptop with `offload.sh --gpu` passed: 1,000 boxes and 300 agents at the
+same places as the Linux native build, bit for bit, with 1, 2, 4 and 8 workers and with no isolation (0).
+
+### Browser build, base against head (Debian laptop)
+
+`bench/cases/web.mjs` in Chromium on the Debian laptop (Intel Iris Xe, load1 5.5-6.5), both web builds made there
+with `tools/web/build`, three alternating pairs each, p50 ms. The browser build has only lever 1 of the five (the
+crowd's `checkPathValidity` on the pool); PGO, LTO, AVX2 and the Box3D spin are Linux only. Agents main 0.590 →
+0.735, 0.750 → 0.720, 0.765 → 0.740; boxes script 1.535 → 1.540, 1.620 → 1.645, 1.625 → 1.615. Mixed within noise
+(the browser's `performance.now()` steps by 5 µs; the load was 5.5-6.5). No browser lever was measured: no quiet
+GPU host was free and the two browser compiler trials of 2026-12-30 are already rejected.
+
+### Review 1: fixes, the parallel shape on 12 workers, the caller side of the boxes
+
+**Fixes from the review.**
+
+- `tools/recast/samples.h`: `CircleSamples` is in an anonymous namespace, so the SSE and the AVX2 copy of the
+  avoidance unit no longer define a weak constructor of the same name with two layouts. `tools/recast/build`
+  compiles the AVX2 unit without `-flto` and checks it with `nm` (llvm-nm or nm): no W or V symbol, and the only
+  T symbol another object needs is `crowdSampleAdaptiveAvx2`. The check fails the build when a weak symbol comes
+  back (verified with the namespace removed).
+- `tools/recast/build`: the LTO codegen is one relocatable link (`clang++ -flto -r -nostdlib`), so `recast.o` and
+  `DetourObstacleAvoidanceAvx2.o` are both ELF objects in `librecast.a` (`file` says ELF for each member); the
+  probe tries `-fuse-ld=lld` first because the Debian clang 23.1.7 has no LLVMgold, and falls back to plain
+  objects when neither linker can read bitcode.
+- `tools/recast/build`: `recast.profdata` is probed with a tiny compile (`-fprofile-instr-use`); a damaged or
+  newer profile makes the probe fail and the build runs without the profile (verified with `garbage` in
+  recast.profdata: the build passed, both members ELF).
+- `tools/box3d`: the spin is `b3SpinHint()` in `spin.h` (pause on x86, yield on ARM, nothing elsewhere), 200
+  rounds, only while `b3World_Step` runs (`b3SchedulerStepping`), and a task the spin claimed gives its semaphore
+  post back with `b3TryWaitSemaphore` (sem_trywait). At 1,000 boxes and 60 steps a second (300 paced steps, Debian
+  laptop, user+sys of the process): base 1.745, 1.741, 1.745 s; new 1.741, 1.762, 1.780 s (+0.2%, +1.2%, +2.0%);
+  the old spin without the fixes: 2.407, 2.386, 2.450 s (+38%). The fixes cost the spin part of its gain: boxes
+  against base 0.9018 → 0.8591, 0.8680 → 0.8570, 0.8671 → 0.8661 ms (two won, one tied); against the previous
+  head (0.8606, 0.8280, 0.8328) the new build is about 3% slower, because the stale posts of the old code kept
+  the worker spinning. 3,000 rounds with the step gate rose 2-5% in CPU time and was not kept.
+
+**The parallel shape of `dtCrowd::update` with 12 workers** (Debian laptop, 16 threads, 300 agents, temporary
+monotonic timers in `parallel.h` and around the serial parts, not committed; medians over 5,347 updates, µs):
+
+| Phase | wall | sum of work | last worker starts | wait at the end |
+|---|---:|---:|---:|---:|
+| valid (checkPathValidity) | 65.2 | 106.4 | 64.2 | 41.4 |
+| neighbours + corners (one phase) | 125.3 | 1372.0 | 0.5 | 12.5 |
+| velocity planning (avoid) | 126.7 | 1329.4 | 0.6 | 18.1 |
+| move positions | 20.8 | 223.0 | 0.5 | 2.0 |
+
+Serial parts per update: setup 1.5, move request + topology + grid 33.0, offmesh + steering 17.3, integrate +
+collisions 28.5, offmesh animation 1.5. The first phase of an update pays the wake (last worker starts 64 µs
+after the main thread), the later phases 0.5 µs: the workers were kept awake across the phases of one update
+(`parallelSleep()` at the end of `nav_step`). The barrier tail (wait) is 12-21 µs per phase. Total work of the
+four phases is 3,030 µs, 252 µs on 12 workers.
+
+- **Join neighbours and corners into one parallel phase.** Both loops write only the agent they visit; kept,
+  it removes one phase and one wake. Against base on the Debian laptop (load1 4-6): agents main p50 ms 0.2870 →
+  0.2814, 0.3057 → 0.2863, 0.2999 → 0.2875 (all three); boxes unchanged (the crowd is not in the boxes case).
+- **Keep the workers awake across an update (spin with pause, sleep after nav_step).** Kept in a short form: 200
+  pause rounds between phases, workers sleep on the semaphore after that, the main thread sleeps on a semaphore
+  and is woken once per phase (an earlier form with an unbounded spin and a spinning main thread won 14% on the
+  desktop at load 0.3 but stalled 7-24 ms per frame at load 5-15, because 12 spinning threads on 6 physical cores
+  with SMT steal the main thread's cycles and a preempted worker waits for a spinning slice). With 200 rounds the
+  agents pairs are as above; the phase-0 wake and the barrier tails remain.
+- **Block size.** Left at 4: 300 agents over 12 workers gives 75 blocks, and the measured tail wait (12-21 µs)
+  is smaller than a block's work (about 18 µs per block of 4 in the two large phases).
+
+**The caller side of the boxes** (1,000 boxes, temporary `bench_mark` timers in `tools/box3d/bridge.c` and
+`src/physics`, desktop, loaded, µs per step): sync bodies 18.6, sync fixtures 34.4, pack rows bodies 14.2, pack
+rows fixtures 15.8, finish 32.6, total 115.6 µs outside `b3World_Step` (the review measured 113 µs of 594). The
+fixture loop does a `parent()` lookup per collider and `physicsFinish` does `SetPositionAndRotation`, whose
+`setRotation` calls `parent()` for every body. A fast root test (`link(at+PARENT)`) and a `setRotation` fast path
+in `src/core/transform.blood` were tried and reverted: boxes pairs against the same build were 0.9514 vs 0.9566,
+0.9353 vs 0.9326, 0.8917 vs 0.9323 ms, inside the noise, and the file belongs to another lane.
+
+**The browser, base against head** (Debian laptop, Intel Iris Xe, `bench/cases/web.mjs`, 5 s, three alternating
+pairs, load1 2.7-3.9, p50 ms; the web builds made on the desktop and copied). Agents main 0.535 → 0.710, 0.720 →
+0.710, 0.725 → 0.715; boxes script 1.515 → 1.515, 1.575 → 1.575, 1.525 → 1.575. Equal within noise: the wasm
+pool (`tools/box3d/jobs.c`) already keeps its workers awake across a step until `parkWorkers`, so the merged
+phase removes only a submit/finish pair there. The desktop card slot was held by other lanes for the whole
+window (a `desk.sh` browser job waited 12 minutes and was cancelled), so the browser pairs ran on the Debian
+laptop with `offload.sh --gpu`. No browser compiler lever was tried this round.
+
+### Review 2: the pool and the spin go out, one translation unit
+
+**Removed.**
+
+- The pool of `parallel.h` (59ffedd) is reverted to the semaphores of origin/main, with the joined
+  neighbours+corners phase and `parallelSleep()`. The review found the race: `job`, `workers` and `finished`
+  change before `phase`; a worker that skips phase N can load phase N, pause, then read `workers` of phase N+1,
+  run that job with seen = N, lose its count to `finished.store(0)` and run it again, so `finished` reaches the
+  end early and the caller returns while a worker still uses its stack. The pairs showed no gain against the
+  previous head either.
+- The Box3D spin is rejected and removed (`spin.h`, `scheduler.patch`; `tools/box3d/build` is origin/main
+  again). The guarded form (200 rounds, step gate, try-wait) gave −4.7%, −1.3%, −0.1% on boxes against base
+  and up to +2% processor time at 1,000 boxes and 60 steps a second: too little for a patch of four Box3D files.
+
+**One translation unit instead of link-time optimization.**
+
+- `tools/recast/build` generates `.cache/<target>/recast.cpp` with `#include` of the private avoidance unit,
+  every `{Recast,Detour,DetourCrowd,DetourTileCache}/Source/*.cpp` (DetourCrowd.cpp, RecastMeshDetail.cpp,
+  DetourTileCache.cpp and DetourTileCacheBuilder.cpp from the private copy) and `bridge.cpp`, and compiles it
+  once with the profile. No `-flto`, no lld, no relocatable link and no probes: the same inlining on every
+  target (the wasm build compiles the same unit). `RecastMesh.cpp` stays its own object because it shares ten
+  file-local helpers with `RecastContour.cpp`; `prev`/`next` of `RecastMeshDetail.cpp`, `computeTileHash` of
+  `DetourTileCache.cpp` and `distancePtSeg`/`prev`/`next` of `DetourTileCacheBuilder.cpp` are renamed with sed
+  in the private copy. The AVX2 avoidance unit stays its own object with its symbol check; `librecast.a` holds
+  `recast.o`, `RecastMesh.o` and `DetourObstacleAvoidanceAvx2.o`, all ELF.
+- `recast.profdata` is trained again with this form (instrumented build, profile runtime linked into
+  `recast.o`, 6 s of the agents case, `llvm-profdata merge`; 831 functions, 146 KB). The probe and the
+  checked-in profile stay.
+- Single unit against the LTO form (Debian laptop, load1 4-9, agents main p50 ms, 14 alternating pairs): 8 of
+  14 pairs faster, median −1.9%, minima 0.3501 (LTO) against 0.3544 (unit, +1.2%). The pair swings are ±20% at
+  that load, so the two forms are equal within noise and the unit is not slower by more than 1%.
+
+**The kept form on the desktop** (Ryzen 5900X, threads 0-5,12-17, load 8 to 12, `bench/cases/drive.py`, `agents`, `main` p50, `main` branch
+against the four kept changes in one translation unit): 0.2733 → 0.2387, 0.2987 → 0.2693, 0.2782 → 0.2579,
+0.3046 → 0.2663, 0.3022 → 0.2646, 0.3076 → 0.2736 and 0.2964 → 0.2711 ms. The new form wins seven of seven pairs, median −11%.
+`bridge.cpp` belongs to the key of the build cache, because the unit includes it.
