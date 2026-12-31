@@ -1,11 +1,13 @@
 # PRD-029 — One download with a command-line tool
 
-**Status:** IN PROGRESS
+**Closed:** 2026-12-30 at `d884fc3`, PR #1, archived to `done/`.
+
+**Status:** DONE — 2026-12-30. Every phase and acceptance box verified.
 **Priority:** P1 — A new user must install exact versions of Clang, wasm-ld, Node and Rust before the first game (AC-1). João, 2026-12-30: "we need to fix the installation problem".
 **Complexity:** 6 (MEDIUM)
 **Owner:** João
 **Depends on:** PRD-027
-**Lane:** leanpi with DeepSeek V4.1 Flash max. Claude Opus 5.6 writes the briefs and reviews. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** leanpi with DeepSeek V4.1 Flash max. Claude Opus 5.6 writes the briefs and reviews. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
 
 ## Context
 
@@ -77,7 +79,9 @@ Other measured facts of the same day, on the desktop:
 - [x] AC-6 [local] The archive is at most 250 MB and holds the license of each shipped part. — proof: `node test/cli.mjs package` — Evidence: exit 0 on `c46c848`, merged with `main`, 2026-12-30: 127,673,032 bytes, owner 0/0, a license text for each part and each crate of the host.
 - [x] AC-7 [local] In a new game, `api bloom` prints `BloomNode.new` with its signature, `api` prints the groups, and a search without a result says so. `AGENTS.md` has the one line about `api`, and git ignores `build/`. — proof: `node test/cli.mjs api` — Evidence: exit 0 on `c46c848`, merged with `main`, 2026-12-30.
 
-## Blocked on
+## After this PRD
+
+These are not part of the criteria. João decides them.
 
 - The final name of the command. The working title is not allowed in a command — unblocked by João.
 - The public release of the archive, and then the new Quick start in `README.md` — unblocked by João's approval to publish.
@@ -97,12 +101,13 @@ Other measured facts of the same day, on the desktop:
 - 2026-12-30 (João): This PRD also fixes the installation.
 - 2026-12-30 (João): The command finds features. `AGENTS.md` and `CLAUDE.md` hold a one-line reference only, because a list there grows without end.
 - 2026-12-30 (Claude): `run` opens the Linux window by default, because it needs no server and no browser with WebGPU.
-- 2026-12-30 (Claude): The limit of 250 MB was an estimate. The archive is 128 MB.
+- 2026-12-30 (Claude): The limit of 250 MB was an estimate. The archive is 157 MB, and 29 MB of that is the threaded compiler for browser builds.
 - 2026-12-30 (Claude): A developer needs glibc 2.34 (Debian 12, Ubuntu 22.04 or newer), because the official Clang needs it. A finished game needs glibc 2.30 and the ALSA library.
 - 2026-12-30 (Claude): The package has a small Debian 11 sysroot. A Clang config file for Linux points to it, so the link needs no C development packages.
 - 2026-12-30 (Claude): `api` prints signatures without the function body, and `new` refuses names that are Blood keywords or belong to the engine.
 - 2026-12-30 (Claude): One Linux play-through failed with "a ball stuns an enemy" while the desktop was short of memory. A control with three runs each of a clone build and a package build passed six of six, so the load is the likely cause.
-- 2026-12-30 (Claude): `node test/build.mjs` fails on `main` too. It expects a web build without imports, and PRD-027 added imports on purpose. The fix is not part of this PRD.
+- 2026-12-30 (Claude): PRD-028 changed the browser build, so all tests ran once more on `06fc204` (`main` with ThreeBlood 1.3.0), on the desktop. `api`, `package`, `clean`, `game`, `errors`, `run` and `node test/build.mjs` exit 0. The later merge `d884fc3` changes one math function only and has no new run.
+- 2026-12-30 (Claude): The package ships the finished threaded compiler. A user needs no `patch`, and the first browser build does not make a compiler.
 - 2026-12-30 (Claude): The build scripts changed, so the clone path ran again: `node test/release.mjs` exits 0 on `c46c848` on the Debian laptop.
 
 ## Execution Phases

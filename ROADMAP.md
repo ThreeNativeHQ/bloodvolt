@@ -82,7 +82,7 @@ graph LR
 | After v1 | [016 Canvas and text](docs/PRDs/PRD-016-canvas.md) | 009 | Sonnet high | `src/canvas/` |
 | 4 | [017 Navigation](docs/PRDs/done/PRD-017-navigation.md) | 010, 023 | Astra medium | `src/ai/` |
 | 5 | [019 Sample game and release](docs/PRDs/PRD-019-release.md) | all | Sonnet high | `examples/game/` |
-| 5 | [029 One download with a command-line tool](docs/PRDs/PRD-029-cli.md) | 027 | DeepSeek max | `tools/cli/`, `tools/package` |
+| 5 | [029 One download with a command-line tool](docs/PRDs/done/PRD-029-cli.md) | 027 | DeepSeek max | `tools/cli/`, `tools/package` |
 
 ## Libraries
 
