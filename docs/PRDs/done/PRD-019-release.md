@@ -1,11 +1,13 @@
 # PRD-019 — Sample game and v1 release
 
-**Status:** IN PROGRESS
+**Closed:** 2026-12-30 at `4b35b97`, archived to `done/`.
+
+**Status:** DONE — 2026-12-30. Every phase and acceptance box verified.
 **Priority:** P1 — One real game proves the parts together.
 **Complexity:** 6 (MEDIUM)
 **Owner:** João
 **Depends on:** PRD-006, PRD-007, PRD-010, PRD-011, PRD-012, PRD-015, PRD-018
-**Lane:** Sonnet 5.6 high. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** Sonnet 5.6 high. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
 
 ## Context
 
@@ -21,10 +23,10 @@ Each PRD tests its own part.
 
 ## Acceptance Criteria
 
-- [x] AC-1 [local] A scripted play-through wins and loses in the browser and on Linux without an error. — `node test/game.mjs browser` on Debian and `node test/game.mjs linux` on the desktop both passed. Each collected five gems, won, restarted with R, stunned a warden and lost. The Unity Editor probe also recorded all nine events.
-- [x] AC-2 [local] Each script of the game has the same structure as its C# twin. `docs/language.md` explains each difference. — proof: `node test/game.mjs` — Evidence: `node test/game.mjs twin` passed for 8 scripts and 33 methods. See [The sample game](../language.md#the-sample-game).
+- [x] AC-1 [local] A scripted play-through wins and loses in the browser and on Linux without an error. — `node test/game.mjs browser` on Debian and `node test/game.mjs linux` on the desktop both passed. Each collected five gems, won, restarted with R, stunned a warden and lost. The Unity Editor probe also recorded all nine events. Repeated on 2026-12-30 with the final build (32ac7d7) on the desktop: `node test/game.mjs` passed in all three parts.
+- [x] AC-2 [local] Each script of the game has the same structure as its C# twin. `docs/language.md` explains each difference. — proof: `node test/game.mjs` — Evidence: `node test/game.mjs twin` passed for 8 scripts and 33 methods. See [The sample game](../../language.md#the-sample-game).
 - [x] AC-3 [local] The game has a p95 frame time below 8.33 ms at 1920×1080 and below the Unity release player. — proof: `tools/speed-gate --round game` — Evidence: Official rounds on the quiet desktop, 2026-12-30, three valid runs each on an invisible screen: frame p50 / p95 0.368 / 0.473 ms here, 0.551 / 0.682 ms in the Unity release player, both at 1920×1080 with 4x MSAA.
-- [x] AC-4 [local] A clean clone builds and runs with the README steps. — `node test/release.mjs` passed on the desktop at 459786c. A clean local clone fetched the pinned tools, ran the ring in WebGPU and Linux, captured a Linux frame and ran the game in WebGPU.
+- [x] AC-4 [local] A clean clone builds and runs with the README steps. — `node test/release.mjs` passed on the desktop at 459786c. A clean local clone fetched the pinned tools, ran the ring in WebGPU and Linux, captured a Linux frame and ran the game in WebGPU. Repeated on 2026-12-30 at 92acd80 with a new clone from GitHub on the Debian laptop: all steps passed.
 - [x] AC-5 [local] The status chart has no gray or amber cell in v1. — proof: `node tools/api-status.mjs --check` — Evidence: 2026-12-30: exit 0. All 4,236 v1 members are checked against Unity. The members that do not apply to a player or to Linux have a written reason in `api/unity/checked/`.
 
 ## Decisions
@@ -38,7 +40,7 @@ Each PRD tests its own part.
 
 #### Phase 1: Game
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** The game and its C# twin.
 
 - [x] The play-through and script comparison pass (AC-1, AC-2). Proof: `node test/game.mjs` in three parts.
@@ -46,7 +48,7 @@ Each PRD tests its own part.
 
 #### Phase 2: Release
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Implementation:** The clean clone check.
 
 - [x] The clean clone passes (AC-4). Proof: `node test/release.mjs`.
