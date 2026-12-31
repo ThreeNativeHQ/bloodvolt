@@ -40,8 +40,8 @@ One small Unity project with a scene for each difference, through `tools/oracle/
   | 34 / 60 | 0.3 | Skybox, sun at 15 degrees | 9.63% | 7.11% |
   | 35 / 61 | 0.5 | Skybox, sun at 15 degrees | 16.16% | 22.16% |
   | 36 / 62 | 0.8 | Skybox, sun at 15 degrees | 8.22% | 8.98% |
-  | 63 | 0.5 | `skybox` null | 59.43% | |
-  Only scene 27 holds the limit, so the ball is not in `test/lights/picture.mjs`. The scenes stay in `test/lights/scenes/main.blood`. The mean difference is at most 3 levels in all cases but 63. The rest is the shape of the blur (our box mips against Unity's filter over the sphere) and the sky function at a low sun. In scene 63 the ball is 10 levels too dark, with an unknown cause. The older numbers of 25% to 61% for the Skybox cases came from a fault in the Unity case: it did not call `DynamicGI.UpdateEnvironment()` after the Custom light.
+  | 63 | 0.5 | `skybox` null | 0.00% | |
+  Scenes 27 and 63 hold the limit. Scene 63 is in `test/lights/picture.mjs`, the other ball scenes are not. The scenes stay in `test/lights/scenes/main.blood`. The mean difference is at most 3 levels in all cases. The rest is the shape of the blur (our box mips against Unity's filter over the sphere) and the sky function at a low sun. Scene 63 had 59.43% because of the same fault in the Unity case as below: no `DynamicGI.UpdateEnvironment()` after `skybox = null`, so Unity showed the ambient light of the case before. The older numbers of 25% to 61% for the Skybox cases came from a fault in the Unity case: it did not call `DynamicGI.UpdateEnvironment()` after the Custom light.
   `node test/first-use.mjs` guards the direction of the sky reflection: 97.88% on main before, 99.08% with this change.
 - [x] AC-3 [local] A Standard material with `_Mode` 3 (`_ALPHAPREMULTIPLY_ON`) has the color of Unity: `[161, 184, 210]` at the test point (now `[173, 216, 255]`). — proof: `node test/lights/picture.mjs` — Evidence: scene 37 glass point `[110,149,188]` against `[113,152,191]` (3 levels); scene 40, 4 premultiplied quads over 0.5 within 3 levels.
 - [x] AC-4 [local] A checker texture with 64 tiles at a grazing angle differs in at most 0.2% of the picture (now 0.88%), Bilinear and Trilinear. — proof: `node test/lights/picture.mjs` — Evidence: scenes 38 and 39, 100.00% of the picture within 8 levels; `anisotropicFiltering = ForceEnable` now filters with 16 samples as Unity does.
@@ -85,4 +85,4 @@ One small Unity project with a scene for each difference, through `tools/oracle/
 #### Phase 2: Light and materials
 **Status:** IN PROGRESS — only AC-2 is open.
 - [x] AC-1, AC-3 and AC-4 pass, and the pictures of `test/render` stay as they were. — proof: `node test/render/picture.mjs` exits 0, lowest picture 0.9906 (scene 74); `test/lights/picture.mjs` passes scenes 0 to 24 and 37 to 40.
-- [ ] AC-2: the ball holds the limit of 2% in one of 25 cases. Next step: a blur over the sphere for the mips of the sky and of realtime probes, then a sky fit at a low sun that keeps scene 24, then the cause of scene 63.
+- [ ] AC-2: the ball holds the limit of 2% in two of 25 cases. Next step: a blur over the sphere for the mips of the sky and of realtime probes, then a sky fit at a low sun that keeps scene 24.
