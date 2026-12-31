@@ -93,6 +93,38 @@ fn triple(v:Vector3) -> str { list([f(v.x),f(v.y),f(v.z)]) }
         if (Object { id:go.id }).name()=="RightSigil" { cloneSigil=r }
     }
     put(mut out,"rig.sigil",[b(prefabSigil.id!=0),b(cloneSigil.id!=0),b(cloneSigil.sharedMaterial()==cloth),b(cloneSigil.node().material()==cloth.node())])
+    let gem=(Component { id:cloneSigil.id }).transform()
+    let still2=clone.GetComponent<Animator>()
+    let y0=gem.position()
+    still2.speed=0.0
+    still2.PlayInFixedTime("Run",0,0.4)
+    UnityEngine.scriptFrame(0.016f32)
+    let y1=gem.position()
+    still2.Update(0.0)
+    let y2=gem.position()
+    put(mut out,"rig.gem",[triple(y0),triple(y1),triple(y2)])
+    object(out)
+}
+
+// Where a player draws the shoulder gem of a warden whose Animator has speed 0, against its Transform.
+@export("gem") pub fn gem() -> u64 {
+    let out:Vec<str> = []
+    let player=UnityEngine.Player.new(640.0,360.0)
+    let warden=Object.Instantiate(Resources.Load<GameObject>("models/warden"))
+    warden.transform().setPosition(Vector3.new(0.3,0.0,0.3))
+    warden.transform().setLocalScale(Vector3.one()*1.5)
+    let anim=warden.GetComponent<Animator>()
+    anim.speed=0.0
+    anim.PlayInFixedTime("Run",0,0.4)
+    for f:i32 in 1..4 {
+        player.frame(16.0*f.to_f64())
+        for r in warden.GetComponentsInChildren<MeshRenderer>(true) {
+            if (Object { id:(Component { id:r.id }).gameObject().id }).name()=="RightSigil" {
+                let m=r.node().matrixWorld().get().elements
+                put(mut out,"drawn$f",[triple(Vector3.new(m[12].to_f32(),m[13].to_f32(),-m[14].to_f32())),triple((Component { id:r.id }).transform().position())])
+            }
+        }
+    }
     object(out)
 }
 
