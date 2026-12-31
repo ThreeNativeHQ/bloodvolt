@@ -103,8 +103,8 @@ try {
           return t
         }
       }
-      // Keep the next manual frame behind asynchronous WebGPU readbacks.
-      if (i===45 || i===52 || i===53) {
+      // Keep the next manual frame behind asynchronous WebGPU readbacks. Scene 108 reads a buffer back as well.
+      if (i===45 || i===52 || i===53 || i===108) {
         const map=GPUBuffer.prototype.mapAsync
         window.reads=[]
         GPUBuffer.prototype.mapAsync=function(...args){

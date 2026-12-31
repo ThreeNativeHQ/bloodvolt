@@ -31,6 +31,7 @@ try {
       for (const time of i===12?[0,16,32,48,64,80,96,112]:[0,16,32]) frames.push(await page.evaluate(async time=>{
         window.stats.draws=0
         await window.tick(time)
+        if(window.reads?.length) await Promise.all(window.reads.splice(0))
         return window.stats.draws
       },time))
       // Scene 13: 1,000 sprites of one texture.
@@ -63,6 +64,14 @@ try {
   },async page=>{
     await hook(page)
     await page.addInitScript(()=>{
+      // Keep the next manual frame behind asynchronous WebGPU readbacks. Scene 12 reads pixels back.
+      const map=GPUBuffer.prototype.mapAsync
+      window.reads=[]
+      GPUBuffer.prototype.mapAsync=function(...args){
+        const ready=map.apply(this,args)
+        if(args[0]===GPUMapMode.READ) window.reads.push(ready)
+        return ready
+      }
       const i=Number(sessionStorage.scene||0)
       const instantiate=WebAssembly.instantiate
       WebAssembly.instantiate=async (...args)=>{
