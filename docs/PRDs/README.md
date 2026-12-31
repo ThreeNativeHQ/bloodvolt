@@ -33,3 +33,4 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [027](PRD-027-browser-workers.md) | Physics and crowds on several cores in the browser | 017, 023, 026 | Astra 6.3 medium |
 | [028](PRD-028-compiler-threads.md) | Threads for Blood code in the browser | 027 | Astra 6.3 medium |
 | [029](done/PRD-029-cli.md) | Done · One download with a command-line tool | 027 | DeepSeek V4.1 Flash max |
+| [031](PRD-031-lighting-differences.md) | Seven differences in light and materials that a game shows | — | DeepSeek V4.1 Flash max |
