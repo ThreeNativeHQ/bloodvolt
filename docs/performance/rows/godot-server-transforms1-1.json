@@ -6,32 +6,32 @@
   "transforms": 10000
  },
  "case": "transforms1",
- "fps": 669.658032497111,
+ "fps": 631.950455084321,
  "frame": {
-  "p50": 1.487,
-  "p95": 1.518
+  "p50": 1.565,
+  "p95": 1.67
  },
- "frames": 3349,
+ "frames": 3160,
  "godot": "4.7.1-stable (official)",
  "gpu": null,
  "graphics": "headless",
  "main": {
-  "p50": 1.487,
-  "p95": 1.518
+  "p50": 1.565,
+  "p95": 1.67
  },
  "render": null,
  "screen": "64x64",
  "script": {
-  "p50": 1.482,
-  "p95": 1.512
+  "p50": 1.56,
+  "p95": 1.661
  },
  "cpus": "0-5,12-17",
  "player": "server",
  "run": 1,
- "date": "2026-12-30 08:01",
+ "date": "2026-12-30 22:25",
  "load": [
-  2.38,
-  2.25
+  4.43,
+  4.14
  ],
  "busy": false
 }

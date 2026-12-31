@@ -1,6 +1,7 @@
 # PRD-018 — Speed gate against the Unity release player
 
-**Status:** IN PROGRESS
+**Status:** PARTIAL
+**Blocker:** `transforms1` misses its limit by 7%, and three Unity cases have runs more than 5% apart.
 **Priority:** P0 — Performance is half of the goal.
 **Complexity:** 6 (MEDIUM)
 **Owner:** João
@@ -22,11 +23,11 @@ ThreeBlood has a stress scene and a gate tool (`tools/stress-gate.py`) with a qu
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] One command builds the release player and runs each micro case. Three runs differ by at most 5% on a quiet machine. — proof: `tools/speed-gate unity --all` — Evidence: open. One `tools/speed-gate unity --all` built both players and ran the cases on 2026-12-29, and it now measures only what is missing. No case has a valid set yet: the headless sets are 5.5% to 13.0% apart (`transforms1` 11.6%, `transforms8` 5.5%, `updates` 13.0%, `boxes` 5.6%, `agents` 8.0%), and the rendered cases have at most 2 quiet runs. Reason: other lanes loaded the desktop (load 5 to 88). Finish with that command on a quiet PC.
-- [ ] AC-2 [local] `docs/performance/README.md` has a table with the Unity numbers of each case, the settings, the machine and the load. — proof: `tools/speed-gate --table` — Evidence: open. [The table](../performance/README.md) has all 9 micro cases, the baseline and the stress scene with settings, machine and load. Each number is marked **not valid** until AC-1 passes.
+- [ ] AC-1 [local] One command builds the release player and runs each micro case. Three runs differ by at most 5% on a quiet machine. — proof: `tools/speed-gate unity --all` — Evidence: The command builds the player and runs each case. 2026-12-30: `tools/speed-gate check` accepts seven of the ten cases. Three runs are more than 5% apart in `boxes` (12.5%), `cubes` (23.5%) and `particles` (14.8%), at a load of 2.5 to 7. João ended the repeats on 2026-12-30.
+- [x] AC-2 [local] `docs/performance/README.md` has a table with the Unity numbers of each case, the settings, the machine and the load. — proof: `tools/speed-gate --table` — Evidence: 2026-12-30. [The table](../performance/README.md) has each case with the settings, the machine and the load. It marks the three cases of AC-1 that are not valid.
 - [x] AC-3 [local] The Unity stress scene matches the ThreeBlood stress picture in content: same objects, camera path and shadow setup. — proof: `tools/speed-gate unity stress --picture` — Evidence: 2026-12-29, built 4,000 trees, 6,000 rocks, 120 houses, 600 props and 120 walkers with the random state 1380539740 of the source scene. At t = 10 s the orbit picture has 99.0% of its pixels within 32 levels of ThreeBlood (87.4% within 8), the close picture 99.2% (82.2% within 8). [Side by side](../performance/stress-compare.png): the light models differ, the objects, places, poses and shadows do not.
 - [x] AC-4 [local] The Blood stress scene has more frames per second than the Unity release player at 1280×720, three valid runs each. — proof: `tools/speed-gate --round` — Evidence: Official rounds on the quiet desktop, 2026-12-30, three valid runs each: frame p50 / p95 1.471 / 1.739 ms here, 2.081 / 2.399 ms in Unity, 2.602 / 3.155 ms in Godot. 1.4 times the frames per second of Unity. The 2× goal is PRD-026 AC-5.
-- [ ] AC-5 [local] 10,000 moving transforms take at most half the time of the Unity IL2CPP player at depth 1 and 8. On 2026-12-29 this engine took 0.136 and 0.210 ms in Wasm, Unity IL2CPP 0.174 and 0.320 ms, Unity Mono 0.347 and 0.490 ms. PRD-003 and PRD-020 passed against Mono only. — proof: `tools/speed-gate --round transforms` — Evidence: Official rounds on the quiet desktop, 2026-12-30, valid runs: depth 1 0.096 ms, Unity IL2CPP 0.184 ms (1.9×, open). Depth 8 0.154 ms, Unity 0.341 ms (2.2×, passes). [the table](../performance/README.md).
+- [ ] AC-5 [local] 10,000 moving transforms take at most half the time of the Unity IL2CPP player at depth 1 and 8. On 2026-12-29 this engine took 0.136 and 0.210 ms in Wasm, Unity IL2CPP 0.174 and 0.320 ms, Unity Mono 0.347 and 0.490 ms. PRD-003 and PRD-020 passed against Mono only. — proof: `tools/speed-gate --round transforms` — Evidence: 2026-12-30, valid runs: depth 8 0.127 ms, Unity IL2CPP 0.320 ms (2.5×, passes). Depth 1 0.096 ms, Unity IL2CPP 0.179 ms (1.87×, misses the limit of 0.089 ms by 7%). [The table](../performance/README.md). Reason: writing the 10,000 root rows is the rest of the cost. A permuted layout of these rows was slower in every pair.
 
 ## Decisions
 
@@ -43,7 +44,7 @@ ThreeBlood has a stress scene and a gate tool (`tools/stress-gate.py`) with a qu
 
 #### Phase 1: Unity player and micro cases
 
-**Status:** IN PROGRESS
+**Status:** PARTIAL
 **Implementation:** Build command, measuring script and the micro cases.
 
 - [ ] The table has all micro cases — covers AC-1, AC-2.
@@ -57,7 +58,7 @@ ThreeBlood has a stress scene and a gate tool (`tools/stress-gate.py`) with a qu
 
 #### Phase 3: The round
 
-**Status:** NOT STARTED
+**Status:** PARTIAL
 **Implementation:** The same scene in Blood, three runs each. Blocked until PRD-007 and PRD-011 are merged.
 
 - [ ] The gate passes — covers AC-4, AC-5.

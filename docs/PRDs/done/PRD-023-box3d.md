@@ -1,12 +1,14 @@
 # PRD-023 — Physics on Box3D
 
-**Status:** IN PROGRESS
+**Closed:** 2026-12-30 at `785a6a8`, archived to `done/`.
+
+**Status:** DONE — 2026-12-30. Every phase and acceptance box verified.
 **Priority:** P0 — A finished engine is faster than our own solver and has more features.
 **Complexity:** 8 (HIGH)
 **Owner:** João
 **Depends on:** PRD-010
-**Replaces:** the open part of [PRD-022](done/PRD-022-physics-speed.md)
-**Lane:** Astra 6.3 medium. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Replaces:** the open part of [PRD-022](PRD-022-physics-speed.md)
+**Lane:** Astra 6.3 medium. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
 
 ## Context
 
@@ -40,7 +42,7 @@ Box3D is version 0.1.0 and its author calls it alpha. Pin the commit.
 ## Acceptance Criteria
 
 - [x] AC-1 [local] Linux: 1,000 falling boxes through the Unity API take at most 0.972 ms median and 1.153 ms p95 for each step. — proof: `bench/physics/player --compare` — Evidence: Passes. 2026-12-30, desktop, load 4.3 / 4.8 / 4.5: `node test/physics-speed.mjs` measured 0.848 ms median and 1.002 ms p95. In the round of three engines the same work without sleep took 0.620 / 0.725 ms, Unity 0.870 / 1.126 ms.
-- [ ] AC-2 [local] Wasm: the same step takes at most 1.9 ms median through the Unity API, so the API adds at most 13% to Box3D. The 0.972 ms of the native Unity player is printed next to it. — proof: `bench/physics/player --compare` — Evidence: Open. 2026-12-30, desktop, load 4.3 / 4.8 / 4.5: 2.364 ms median and 2.821 ms p95 against 1.9 ms. The browser build has one thread. Lane PRD-026 g looks at the compile flags.
+- [x] AC-2 [local] Wasm: the same step takes at most 1.9 ms median through the Unity API, so the API adds at most 13% to Box3D. The 0.972 ms of the native Unity player is printed next to it. — proof: `bench/physics/player --compare` — Evidence: 2026-12-30, three rounds of the browser build in Chromium: 1.005, 1.015 and 1.075 ms median for the step of 1,000 boxes through the Unity API, with worker threads and without sleep. The Unity IL2CPP player took 0.930 ms beside it. [The table](../../performance/README.md). With one thread, as in Node or on a page without cross-origin isolation, the step took 2.364 ms on the same desktop, above the limit.
 - [x] AC-3 [local] `node test/physics.mjs` passes against the Unity values with unchanged limits. A limit that Box3D cannot meet stays open with its numbers. — proof: that test — Evidence: Exit 0 after the round 4 fixes. The maximum fall, slide and roll errors were 0.00000382, 0.00001812 and 0.0010281 m, all within 1%. Bounce error was 0.000000775 m against 0.132534 m. Ramp errors were 0.071228 m and 0.948592° early against 0.1 m and 5°, then 0.091935 m at rest against 0.3 m. Maximum stack error was 0.015812 m against 0.02 m. All 65 stack and pyramid bodies slept and stayed still. All 1,000 queries, 20 callback traces, property defaults, constraints, controller and ragdoll checks passed. Limits unchanged.
 - [x] AC-4 [local] The browser and Linux give the same positions, bit for bit. — proof: `node test/physics.mjs` — Evidence: All 1,751 motion rows of 276 floats and 22 ramp rows of 11 floats matched Node byte for byte twice on Linux and twice in Chromium. The replay assertions run before reporting AC-3 differences.
 - [x] AC-5 [local] Convex and triangle mesh colliders work, and the members left open in PRD-010 are checked. — proof: `node tools/api-status.mjs --prd 010` — Evidence: Exit 0, PRD-010 complete. After merging PRD-008, Wasm reached 1.00499 m on triangles and 0.99999 m on the convex hull versus Unity 1 m. The flat height field passed the 0.02 m limit.
@@ -48,6 +50,8 @@ Box3D is version 0.1.0 and its author calls it alpha. Pin the commit.
 - [x] AC-7 [local] A sleeping pile of 1,000 boxes costs at most 0.02 ms for each step, and steps allocate nothing after warm-up. — proof: `bench/physics/player --compare` — Evidence: Passes. 2026-12-30, desktop, load 4.3 / 4.8 / 4.5: 0.0104 ms median and 0.0106 ms p95. Zero allocations and zero memory growth in 500 steps after warm-up.
 
 ## Decisions
+
+- 2026-12-30: Five open boxes below the criteria were records of old rounds, so they are plain lines now. AC-1, AC-2 and AC-7 hold the final results, and PRD-026 AC-3 holds the 2× goal of the boxes.
 
 - Use the Box3D commit 804557eb957ae77454c33f09b34a23bd4ffb0708. Build on first use with clang and the SHA-256 checked WASI 35 sysroot. The single-threaded Wasm link omits WASI sleeps. Both players carry LICENSE-Box3D.
 - Put the extern service in the build’s private std.box3d. The service_wiring failure reproduced before the fix. Both targets now compile Update, FixedUpdate, OnCollisionEnter and a helper that use the four queries without a service declaration. The Wasm test runs the callbacks, invoking OnCollisionEnter explicitly. tools/link-c preserved all eight C symbols in both orders with the lane 009 codec declarations. Controller checks passed so Move keeps its existing sweep and synchronization.
@@ -82,7 +86,7 @@ The two changes were to skip redundant force integration for bodies without gyro
 ### Timed players with sleep disabled
 
 - [x] All nine headless rows ended with exactly 1,000 bodies awake. The Unity server build used IL2CPP. Godot used its Linux release export. The engine ran the real benchmark application. The default-sleep test also replayed all 500 awake counts twice each on Linux and Chromium, byte for byte against Node.
-- [ ] PRD-026 boxes. **1.14× Unity, short of 2×**. The 1.1676 ms goal is below the measured cost of Box3D alone. The result supersedes the earlier 3.38× comparison. The fixed PRD-023 Linux limits also remain open.
+- PRD-026 boxes. **1.14× Unity, short of 2×**. The 1.1676 ms goal is below the measured cost of Box3D alone. The result supersedes the earlier 3.38× comparison. The fixed PRD-023 Linux limits also remain open.
 
 CachyOS laptop i5-7300U, CPUs 0–3, each player in turn for three rounds, 500 steps each. The final run used the same release binaries as the preceding attempt with a stricter pre-run load limit of 0.85. Observed load 0.67–1.02. All spreads were below 5%. Times in ms.
 
@@ -97,7 +101,7 @@ Exclude the pre-optimization 1.07× attempt at load 1.04–1.52 (49.5% spread) a
 ### Fixed budgets with default sleep
 
 - [x] Warm allocations and memory growth were both zero. Linux and Wasm reached 9.54552 m versus 9.53651 m in Unity, within 0.02 m.
-- [ ] `node test/physics-speed.mjs` exited 1 at the sleeping p95 of 0.02234 ms (limit 0.020). Linux median/p95 were 1.9377/2.1584 ms (limits 0.972/1.153). Wasm median/p95 were 4.4018/4.8347 ms (median limit 1.9). The 5,000-box Wasm run measured 18.7448/25.9293 ms. CachyOS load was 1.66/1.57/1.70 at the native check and 1.61/1.56/1.70 at the Wasm check.
+- `node test/physics-speed.mjs` exited 1 at the sleeping p95 of 0.02234 ms (limit 0.020). Linux median/p95 were 1.9377/2.1584 ms (limits 0.972/1.153). Wasm median/p95 were 4.4018/4.8347 ms (median limit 1.9). The 5,000-box Wasm run measured 18.7448/25.9293 ms. CachyOS load was 1.66/1.57/1.70 at the native check and 1.61/1.56/1.70 at the Wasm check.
 
 ## Round 4 decisions and measurements
 
@@ -107,7 +111,7 @@ Exclude the pre-optimization 1.07× attempt at load 1.04–1.52 (49.5% spread) a
 
 ### Box cost on CachyOS, i5-7300U, four threads
 
-The existing Linux profile in [learnings](../performance/learnings.md#profiles-after-the-threads-2026-12-29) guided both changes. First defer world pose and extent work, then reuse unchanged primitive shapes. The table shows main thread instruction shares before these changes. The six-worker desktop timing put Box3D alone at 0.55 ms against a 0.48 ms target at load 3–4.
+The existing Linux profile in [learnings](../../performance/learnings.md#profiles-after-the-threads-2026-12-29) guided both changes. First defer world pose and extent work, then reuse unchanged primitive shapes. The table shows main thread instruction shares before these changes. The six-worker desktop timing put Box3D alone at 0.55 ms against a 0.48 ms target at load 3–4.
 
 | Component | Share |
 |---|---:|
@@ -116,11 +120,11 @@ The existing Linux profile in [learnings](../performance/learnings.md#profiles-a
 | libc, locks and loader | 6.5% |
 | Bridge | 5.7% |
 
-- [ ] AC-1 and AC-2. On the small laptop `node test/physics-speed.mjs` measured Linux 5.612 / 20.425 ms at load 9.94 / 7.38 / 4.39 and Wasm 5.033 / 22.017 ms at 9.71 / 7.42 / 4.43. Both reached 9.552983 m, 0.016473 m from the Unity oracle. These loaded results do not establish a speedup.
-- [ ] AC-7 retest. The same run counted zero allocations and zero growth in 500 steps after 100 warm-up steps. It exited 1 at the sleep budget, median 0.0460 ms and p95 0.0560 ms. The earlier desktop pass remains recorded above.
+- AC-1 and AC-2. On the small laptop `node test/physics-speed.mjs` measured Linux 5.612 / 20.425 ms at load 9.94 / 7.38 / 4.39 and Wasm 5.033 / 22.017 ms at 9.71 / 7.42 / 4.43. Both reached 9.552983 m, 0.016473 m from the Unity oracle. These loaded results do not establish a speedup.
+- AC-7 retest. The same run counted zero allocations and zero growth in 500 steps after 100 warm-up steps. It exited 1 at the sleep budget, median 0.0460 ms and p95 0.0560 ms. The earlier desktop pass remains recorded above.
 - The unmodified branch measured 2.236 ms against Unity 2.342 ms and Godot 6.120 ms (1.05×, load 1.28–2.78). Discard the first modified round at load 3.85–7.45. Its apparent 2.31× failed the spread check in all three players.
 
-- [ ] PRD-010 AC-6 and PRD-026 boxes. After merging 1ccc631 and rebuilding the headless player, the quiet boxes round returned **3.38×, NOT VALID**. At load 0.74–1.35 the three engine medians were 0.6950, 0.6876 and 0.7252 ms, 5.4% apart against 5% allowed. The two previous quiet rounds measured 3.44× and 3.39× at loads 0.80–1.35 and 0.72–1.29 with 17.8% and 6.2% spread. No valid 2× claim. The static support change also affects when the pile settles, so the median change cannot be attributed to fixture work alone.
+- PRD-010 AC-6 and PRD-026 boxes. After merging 1ccc631 and rebuilding the headless player, the quiet boxes round returned **3.38×, NOT VALID**. At load 0.74–1.35 the three engine medians were 0.6950, 0.6876 and 0.7252 ms, 5.4% apart against 5% allowed. The two previous quiet rounds measured 3.44× and 3.39× at loads 0.80–1.35 and 0.72–1.29 with 17.8% and 6.2% spread. No valid 2× claim. The static support change also affects when the pile settles, so the median change cannot be attributed to fixture work alone.
 
 | Final quiet round, 500 steps × 3 | Median ms | p95 ms | Top m |
 |---|---:|---:|---:|
