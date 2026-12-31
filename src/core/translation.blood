@@ -29,19 +29,19 @@ priv const INHERITED:u32=64
 // further. ThreeBlood uses the words 55 to 63, src/state.blood the word 44.
 priv const PAGE_WORD:u64=45
 @inline(always) fn translations() -> u64 { std.web.spareWord(PAGE_WORD) }
-@inline(always) fn location(base:u64,id:u64) -> u64 { base+idx(id)*64 }
-@inline(always) fn checkedLink(id:u64,base:u64) -> u64 {
+@inline(always) @overflow(wrap) fn location(base:u64,id:u64) -> u64 { base+idx(id)*64 }
+@inline(always) @overflow(wrap) fn checkedLink(id:u64,base:u64) -> u64 {
     if id==0 || base==0 || idx(id)>=std.web.load<u64>(base) { std.web.stale() }
     let at=location(base,id)
     if std.web.load<u64>(at)!=id { std.web.stale() }
     at
 }
-@inline(always) fn addressOf(t:Transform,base:u64) -> u64 {
+@inline(always) @overflow(wrap) fn addressOf(t:Transform,base:u64) -> u64 {
     let at=checkedLink(t.id,base)
     if std.web.load<u32>(at+ROLE)!=1 { std.web.stale() }
     at
 }
-@inline(always) fn objectLink(g:GameObject) -> u64 {
+@inline(always) @overflow(wrap) fn objectLink(g:GameObject) -> u64 {
     let at=checkedLink(g.id,translations())
     if std.web.load<u32>(at+ROLE)!=0 { std.web.stale() }
     at

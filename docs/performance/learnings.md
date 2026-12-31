@@ -1341,6 +1341,109 @@ CPU profile of the particles without a limit, self time as a share of the whole 
 2. **The particle case cannot reach the native Godot number in Chromium.** The frame with only a camera takes 0.125 ms, more than the 0.083 ms of the complete Godot frame.
 3. At 60 Hz the processor runs at a lower clock, so the other cases take longer. Compare the 60 Hz column with itself only.
 
+## Overflow checks in the link path (ua026p, 2026-12-31)
+
+`transforms1` is 56% setter loop and 40% reader loop of `Bench.Step` (ua026l). Each element touches the
+list link of `items` and the link of the Transform, and every link check did its address arithmetic with
+overflow checks: `base + idx(id)*64` emitted a `jb` after the add, and `at + ROLE` emitted `mov; add $0x3c;
+jb` instead of folding the constant into the compare. `@overflow(wrap)` on `location`, `checkedLink`,
+`addressOf`, `objectLink` (`src/core/translation.blood`) and `componentData` (`src/core/component.blood`)
+wraps only those address adds; the generation, bounds and role checks stay.
+
+Server player, desktop under load 9.1 to 11.7, three alternating pairs, `transforms1` script p50:
+0.1093/0.1089/0.1109 base against 0.1001/0.0995/0.0986 wrap (median −9.0%, won 3 of 3), built values equal.
+`perf stat -e instructions:u` over 5 s: 75.36 G base against 76.25 G wrap, which is about 7% fewer
+instructions for each frame because the wrap build ran 9% more frames in the same time. The hot loop's
+role check is now `cmpl $1,0x3c(%rdx)` and the id check `cmp %r15,0x0(%r13,%r15,1)`, with no add or `jb`.
+An earlier attempt that also put the attribute on `Transform.position`, `setLocalPosition` and the other
+public accessors made `Bench.Step` grow from 557 to 816 instructions and won 1 of 3 pairs; the attribute
+belongs on the small inlined helpers only.
+
+## Browser cubes: a mapped staging ring for large writes (ua026p, 2026-12-31)
+
+CPU profile of the browser cubes case (desktop, 1280×720, no frame limit, `web-prof.mjs`, 100 µs samples):
+`writeBuffer` 32.9% of the main thread, wasm functions 46% (bench step, `updateTransforms`, render),
+browser code 7%, `submit` 0.7%, `getCurrentTexture` 0.6%. The 10,000 instance matrices are one
+`GPUQueue.writeBuffer` of 640,000 bytes each frame, and four small uniform writes of 4 to 720 bytes.
+`queue.writeBuffer` copies into a transfer buffer that the GPU process copies again.
+
+ThreeBlood `host/web/gpu/exec.js` (branch `ua026p`, a8375d2): a ring of eight mapped staging buffers
+(`MAP_WRITE | COPY_SRC`, 1 MiB each, made on the first large write and grown when a write is larger). The
+page copies the bytes once with a typed-array `set`, unmaps, and a `copyBufferToBuffer` in the frame's
+encoder moves them on the GPU; the slot is mapped again right after the submit that reads it. Writes
+under 64 KiB, unaligned ones, ones that do not fit the destination, and frames where no slot is mapped
+fall back to `writeBuffer`. A four-slot ring with the re-map behind `onSubmittedWorkDone` starved: 2,655
+of 5,078 large writes fell back, and growing the ring while a slot was encoded destroyed a buffer the
+submit still used (WebGPU validation error). Eight slots and the direct re-map leave 193 of 2,913
+falling back. The profile after the change: `writeBuffer` 10.4% (the small writes), `stageWrite` 2.4%.
+
+Desktop under load 12 to 17 (other lanes), three alternating pairs, browser cubes `main` p50:
+1.345/1.170/1.290 ms base against 1.245/1.010/1.135 ring (median −12.0%, won 3 of 3); built values
+`[10000, 10000, 10000, 10000, 10000, 10000]` in all six runs. The runs are busy, so the quiet round
+decides the browser cubes box (0.775 → 0.664 ms target). The same ring serves every large write of the
+web host, not only instances.
+
+A second ring of sixteen 4 KiB slots for the small uniform writes (4 to 720 bytes each) was measured against
+the eight-slot ring alone: browser cubes `main` p50 1.000/0.810/0.745 → 0.765/0.835/0.685 ms, three
+alternating pairs at load 9.8 to 10.0, won 2 of 3 (−23.5%, +3.1%, −8.1%). Not kept: a lever stays only when
+it wins all three pairs, and the small writes are 10.4% of the profile at most.
+
+## Browser cubes ring: one submit for each large write, a 4 MiB limit and a test (ua026p review 1, 2026-12-31)
+
+The ring kept `if (encoder) submit()` in command 16, so the write after a staged copy submitted the encoder.
+Submits per frame (instrumented dist, desktop): base `writeBuffer` 1.00 in cubes, stress and characters; ring
+a8375d2 stress 1.275 (931 submits for 730 frames), cubes 1.00, characters 1.00; after the fix stress 1.00
+(974 for 974), cubes 1.00 (1539 for 1539), characters 1.00 (1195 for 1195). A `copies` flag marks an encoder
+that holds only staged copies: a staged write joins it; a direct `queue.writeBuffer` submits only when the
+encoder holds anything else or a staged copy of the same buffer overlaps it; `writeTexture` submits only for a
+non-copy encoder. Slots are capped at 4 MiB (larger writes take `writeBuffer`) and old slots are destroyed
+after the submit that reads them instead of being left to the collector. Writes under 64 KiB stay direct.
+
+ThreeBlood `test/gpu/browser.mjs` has a `staging` phase, called from `test/gpu.mjs`: two large writes to one
+buffer, large then small and small then large on an overlapping range, a write after a copy that reads the
+buffer, more large writes than slots (the ninth overlapping the first), growth in the middle of a frame, and a
+buffer destroyed in the same frame after a write. The bytes must equal `writeBuffer`'s. With the ordering
+removed (`if (encoder && !copies) submit()`, the `copies` branch and the overlap check) the phase fails:
+`growth, buffer: byte 0 is 5, not 133`.
+
+Browser pairs at the quiet load of the review (desktop, load 5.5–8.5, three alternating pairs, base `writeBuffer`
+against the fixed ring, `main` p50 in ms):
+
+| Case | Base runs | Ring runs | Median | Pairs won | Target |
+|---|---|---|---|---|---:|
+| cubes | 0.805 / 0.715 / 0.680 | 0.760 / 0.630 / 0.755 | 0.715 → 0.755 | 2 of 3 | 0.664, not reached by either |
+| characters | 0.555 / 0.550 / 0.660 | 0.415 / 0.445 / 0.535 | 0.555 → 0.445 (−19.8%) | 3 of 3 | 0.533, passed with the ring |
+| stress | 1.600 / 1.615 / 1.765 | 1.620 / 1.675 / 1.640 | 1.615 → 1.640 (+1.5%) | 0 of 3 | — |
+
+The ring is a clear win for characters (its 120 instance matrices, 122,880 bytes, take the staged path) and
+mixed for cubes and stress at quiet load, where `writeBuffer` is cheap. Built values equal in all 18 runs.
+
+## Particles: the checkpoint is on the shorter thread (ua026p review 1, 2026-12-31)
+
+`particleCheckpoint` was 13.7% of the app thread's samples in the player profile, so the review asked whether
+the work could go where it fits better. Two answers, both measured:
+
+- The server build does not run the checkpoint (particles main p50 0.0104 ms there, base 0.0104/0.0102/0.0104
+  against 0.0101/0.0099/0.0103 in place).
+- In the player, the app thread is the shorter thread: 28.5 µs against 101.9 µs of drawing (frame table in
+  `evidence/ua026p-frame.md`). `main` is the longer thread, so work removed from the app thread does not move
+  it. In-place checkpoint (field stores, no modulo) against base, three alternating pairs at load 4.5–5.1:
+  main 0.0817/0.0831/0.0813 → 0.0824/0.0819/0.0817, median 0.0817 → 0.0819, won 1 of 3. Not kept.
+
+The particles gap (0.081 → 0.042) is the draw thread: the GPU is the longer side (gpu 0.168 ms) and the draw
+thread waits on it, so a lever there must be in the host or in what the GPU draws.
+
+## What a frame waits for: the longer thread (ua026p review 1, 2026-12-31)
+
+`evidence/ua026p-frame.md` has the tables. Old host (two threads), longer thread per case: empty is the draw
+thread (133 µs against 13 µs of app), particles the draw thread (197 against 29), cubes the app thread (359
+against 236). New host (one thread): acquire + app + run + present = 158.5 / 576.8 / 216.0 µs for empty /
+cubes / particles, with the app at 21 / 370 / 41 µs and run + present at 61 + 49, 236 + 49, 98 + 51. So moving
+the app work of particles (the checkpoint) moves nothing — main is the draw thread — and a split with recording
+on one thread and submit + present on another bounds the drawing side at max(record, submit + present): 61 µs
+for empty, 98 for particles, 236 for cubes (which stays app-bound). A small trial of that split in the old host
+did not run: deferring the submit also defers the readback `map_async` and the timer read, and wgpu refuses the
+next submit with a buffer still mapped; the readback and timer paths would have to move first.
 ## Boxes and the crowd on several cores (ua026n, 2026-12-31)
 
 Base 3ff25e5 on the CachyOS laptop (i5-7300U, 2 cores, 4 threads), built there with the same toolchain for both
@@ -1554,3 +1657,42 @@ laptop with `offload.sh --gpu`. No browser compiler lever was tried this round.
 against the four kept changes in one translation unit): 0.2733 → 0.2387, 0.2987 → 0.2693, 0.2782 → 0.2579,
 0.3046 → 0.2663, 0.3022 → 0.2646, 0.3076 → 0.2736 and 0.2964 → 0.2711 ms. The new form wins seven of seven pairs, median −11%.
 `bridge.cpp` belongs to the key of the build cache, because the unit includes it.
+
+## Review fixes on the main line (ua026p review 1, 2026-12-31, late)
+
+ThreeBlood branch `ua026p-main` from `origin/main` (521727c) with the two ring commits cherry-picked
+(`ebaa2e7` ring, `c497db4` one submit per frame, 4 MiB slots, destroyed old slots, `staging` test); branch
+`ua026p` stays as it was. Engine branch `prd-026p-twice-as-fast` merged `origin/main` (ecf9230, pin ThreeBlood
+9acfb8e, two-thread Blood host); `.tools/threeblood` is the `ua026p-main` worktree.
+
+Browser pairs on the merged engine (base = ThreeBlood 521727c host, new = the ring; `main` p50 ms):
+
+| Run (load) | Case | Base runs | Ring runs | Median | Pairs won |
+|---|---|---|---|---|---:|
+| load 8.8–11.6 | cubes | 0.785 / 1.380 / 1.420 | 0.870 / 0.790 / 0.795 | 1.380 → 0.795 | 2 of 3 |
+| | characters | 1.510 / 1.590 / 0.545 | 0.460 / 0.495 / 0.435 | 1.510 → 0.460 | 3 of 3 |
+| | stress | 1.645 / 1.555 / 1.555 | 1.555 / 1.560 / 1.550 | 1.555 → 1.555 | 0 of 3 |
+| load 9.4–16.5 | cubes | 0.710 / 0.810 / 0.835 | 0.805 / 0.735 / 0.675 | 0.810 → 0.735 | 2 of 3 |
+| | characters | 0.855 / 0.555 / 0.555 | 0.555 / 0.580 / 0.435 | 0.555 → 0.555 | 2 of 3 |
+| | stress | 1.700 / 1.600 / 3.505 | 1.670 / 1.680 / 1.625 | 1.700 → 1.670 | 2 of 3 |
+
+The desktop was at load 9–16 for both runs (other lanes), so the A runs were hit by spikes (cubes 1.38/1.42 with
+1972 and 2571 frames, stress 3.505 with 1398 frames). The clean pairs agree with the quiet run above: characters
+0.555 → 0.435–0.445 ms (−20%), cubes small and mixed, stress equal within noise. `test/gpu.mjs` passes with the
+`staging` phase in the harness (24 cargo tests ok, native pictures match Chromium, staging ok).
+
+## The browser staging ring is rejected (ua026p review 2, 2026-12-31)
+
+The coordinator measured `web2-base` (ThreeBlood origin/main 521727c, plain `writeBuffer`) against `web2-new`
+(`ua026p-main` with the ring, `c497db4`), eight pairs in turn, desktop load 5 to 13, median p50 ms:
+
+| Case | main | pairs won | frame |
+|---|---|---:|---|
+| cubes | 0.7525 → 0.7575 | 5 of 8 | 0.81 → 0.895 |
+| characters | 0.5475 → 0.530 | 6 of 8 | 0.675 → 0.6775 |
+| stress | 1.8425 → 1.7375 | 6 of 8 | 1.975 → 1.9075 |
+
+Cubes has no gain and a slower frame, so the ring is rejected: `ua026p-main` is reset to ThreeBlood
+origin/main (`521727c`), `origin/ua026p` stays as the record (`fc33848`), and the web host keeps plain
+`writeBuffer`. What the ring taught stays above: large writes of the browser host are `writeBuffer`-bound,
+and the submit counts and the staging test showed how the host orders writes and copies.
