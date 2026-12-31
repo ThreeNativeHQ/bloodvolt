@@ -23,6 +23,11 @@ if [ ! -x "$lower" ]; then
 fi
 cd "$1"
 "$root/tools/libraries" "$PWD" "$@"
+# Packs the animation clips of the app and reads its threeblood.json. This comes after the other C services.
+if [ -d tools/entry ]; then
+    case "$*" in *wasm32*) target=wasm ;; *) target=linux ;; esac
+    "$three/tools/acl/link" "$PWD" "$PWD/tools/entry" "$target"
+fi
 app=$2
 shift 2
 engine=$(find threeblood src -name "*.blood" ! -name package.blood | sort)

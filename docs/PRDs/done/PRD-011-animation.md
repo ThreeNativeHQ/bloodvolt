@@ -38,6 +38,8 @@ ThreeBlood has a fused pass that samples and skins 120 characters in one go. Uni
 
 ## Decisions
 
+2026-12-30 (João): use the packed clips of ThreeBlood 1.4.0 for crowds. AC-5 stays as it was: ACL is not exact enough for a pose that a script reads. ThreeBlood uses it only for the rows that the GPU draws, at most 0.5 mm from the exact pose, and a script still reads the exact bones. With 120 walking characters, five alternating pairs with packing off and on gave a main thread p50 of 0.207 and 0.211 ms on Linux, which is noise, and 0.670 and 0.555 ms in the browser. These are not official rounds.
+
 Build the graph before assigning it to the Animator. `RuntimeAnimatorController.new()` creates the base layer. `AddParameter`, `AddLayer`, `Mask`, `AddState` and `AddTransition` replace the Editor asset. Edges compare a parameter to an integer value. `BlendTree` mixes two clips from 0 to 1. Use `AddStateMachineBehaviour` and `AddStateMachine` for state and group callbacks. The generic rig does not run humanoid IK.
 
 Use component IDs in SetCurve. Bind Transform channels, light intensity and blend shape weights directly. Register other scalar accessors with `AnimationClip.RegisterProperty`. WeightedPose keeps the flat-end regression that failed on ThreeBlood 1.0.1. Sampling stays on ThreeBlood 1.0.2, including script-created clips.

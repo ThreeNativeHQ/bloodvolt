@@ -128,6 +128,12 @@ tools/native/build examples/ring dist-linux
 dist-linux/threeblood-host dist-linux/app.so
 ```
 
+The build packs the animation clips of the `.glb` files in `assets/`, and crowds of 100 or more characters draw from them. To change that, put a `threeblood.json` beside the `package.blood` of the app. These are the defaults:
+
+```json
+{ "animation": { "compression": true, "crowd": 100, "maxError": 0.0005 } }
+```
+
 More examples: [hello](examples/hello/main.blood) is the smallest app, [game](examples/game/) is the sample game.
 
 ## Make your own game

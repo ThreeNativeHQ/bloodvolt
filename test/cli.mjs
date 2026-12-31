@@ -428,7 +428,7 @@ function packagePart() {
   try {
     for (const [label, file] of Object.entries({
       LLVM: 'LLVM.txt', Blood: 'Blood.txt', ThreeBlood: 'ThreeBlood.txt', 'three.js': 'three.js.txt',
-      Box3D: 'Box3D.txt', Recast: 'Recast.txt', stb: 'stb.txt', Wuffs: 'Wuffs.txt',
+      Box3D: 'Box3D.txt', Recast: 'Recast.txt', ACL: 'ACL.txt', stb: 'stb.txt', Wuffs: 'Wuffs.txt',
       dr_libs: 'dr_libs.txt', meshoptimizer: 'meshoptimizer.txt', 'wasi-libc': 'wasi-libc.txt',
       glibc: 'glibc.txt', libgcc: 'libgcc.txt', 'Rust crates': 'crates.txt',
     })) {
