@@ -119,7 +119,7 @@ cd my-game
 engine run
 ```
 
-[Make your own game](#make-your-own-game) has all commands. To remove the engine, delete `~/.local/share/unityengine` and `~/.local/bin/engine`.
+If the shell does not find `engine`, run `export PATH="$HOME/.local/bin:$PATH"` and add that line to your shell profile. [Make your own game](#make-your-own-game) has all commands. To remove the engine, delete `~/.local/share/unityengine` and `~/.local/bin/engine`.
 
 ### Build from the source
 
