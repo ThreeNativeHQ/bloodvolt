@@ -1323,3 +1323,20 @@ These proportions are not the RTX ones. ua026k put the RTX colour pass at 290 µ
 2. Engine `src/render/standard.blood` and `src/lights/reflectionProbe.blood`, the lit shader: one `LitSurface` record for each pixel (the material values and the terms shared by the direct, ambient and reflection code: albedo, metalness, the two `(1 − a)` factors, f0 and its complement, the diffuse factor, the material normal, the normalized view), one `lightHarmonics` node shared by the ambient and the sky reflection, and the duplicate `normalize` of the already normalized `materialNormal()` dropped. Rigid fragment WGSL 1237 → 1204 lines, `let` 814 → 781, `normalize` 18 → 16; the 11 `textureSampleCompareLevel`, 2 `pow`, 30 divisions and 13 `sqrt` are unchanged. Capture at 10 s byte-identical to base (d3ced8e583e6d5d9fded0134de6ab9da). Intel, three alternating pairs, colour p10 3570, 3769, 4181 → 3476, 3587, 4059: all three lower, median −4.8%. RTX 2080 confirmation, alternating pairs: the clean pair (4821 and 4809 frames) colour p10 291.9 → 292.9 µs, p50 297.0 → 297.5, whole GPU p50 0.3543 → 0.3545 ms, frame p50 0.410 → 0.411: flat, though a 4% gain would have read as 280 µs. Two further pairs ran into other jobs (332 and 554 frames, frame p50 2.3 to 3.7 ms) and are not comparable (base 290.2 → 346.1, 344.7 → 336.1). Kept: the Intel gain does not carry to the RTX card, but the change removes duplicate work with byte-identical pictures and no cost there. The RTX probe reproduces ua026k: cascades 6.1, 4.3, 4.7, 4.1 µs, colour 291.9 µs p10 against 290 µs.
 
 The largest item left in the game on both cards is the five-tap shadow filter (47 µs on the RTX card). Its two levers were both measured before: a cheaper filter (hardware bilinear compare or fewer taps) moves the shadow edges against the Unity goldens and the r188 reference; a per-cascade coarse shadow that proves the five taps equal costs more than it saves at four cascades (ua026k). AC-7 stays open for the quiet round on the RTX card: the kept change is flat there (291.9 → 292.9 µs colour p10), so the shadow filter remains the only lever of size measured on the gate card.
+
+## What the browser main thread waits for (2026-12-30)
+
+The browser rounds have no frame limit, so Chromium draws about 920 to 1,080 pictures per second and its own work becomes the limit. The final build at 32ac7d7, RTX 2080, 1280×720, invisible screen. Main thread p50 in ms, 6 to 8 s for each run, one run each, so these are not official rows.
+
+| Case | No frame limit (the rounds) | 60 Hz limit | Native Godot, main thread |
+|---|---:|---:|---:|
+| Camera only | 0.125 | 0.185 | |
+| 100,000 particles | 0.605 | 0.310 | 0.083 |
+| 120 characters | 0.590 | 0.975 | |
+| 300 agents | 0.555 | 1.535 | |
+
+CPU profile of the particles without a limit, self time as a share of the whole time: `getCurrentTexture` 27.2%, `submit` 21.9%, other browser code 35.0%. The largest Wasm function takes 4.2%. With the 60 Hz limit `getCurrentTexture` falls to 0.1%.
+
+1. In the particle case the browser waits for the graphics process, and the measured main time contains this wait. The characters show the same wait (27.4%). The crowd does not (0.9%): there most of the time is Wasm.
+2. **The particle case cannot reach the native Godot number in Chromium.** The frame with only a camera takes 0.125 ms, more than the 0.083 ms of the complete Godot frame.
+3. At 60 Hz the processor runs at a lower clock, so the other cases take longer. Compare the 60 Hz column with itself only.
