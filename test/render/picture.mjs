@@ -57,8 +57,6 @@ try {
       if(process.env.SHOTS) copyFileSync(png,join(process.env.SHOTS,'scene'+i+'.png'))
       const reference=readFileSync('test/golden/render/'+(i>=116?'residency/scene'+i:i>=108?'randomWrite/scene'+i:i===107?'attachments/scene107':i===106?'slices/scene106':i>=90?'qualityEffects/scene'+i:i>=82?'primitives/scene'+i:late?'instancing/scene'+i:i>=79?'realtime/scene'+i:i===77?'qualityDraw/scene77':i>=59?'draw/scene'+i:i>=54?'batching/scene'+i:i===20?'chart':i===28?'viewport/scene28':i===53?'cubemap/scene53':i===52?'compute/scene52':i===47?'cubemap/scene47':i===46?'blit/scene46':i===45?'compute/scene45':i>=36?'immediate/scene'+i:i>=32?'commands/'+['both','one','early','empty'][i-32]:i===31?'submit/scene31':i>=29?'drawing/scene'+i:'scene'+i)+'.png').toString('base64')
       for(const [name,image] of [['browser',web],['Linux',readFileSync(png).toString('base64')]]){
-        // SwiftShader resolves the 4x MSAA edges of the 16 bars differently: worst picture scene 57 browser 0.9833.
-        if(process.env.STRESS_CPU_ADAPTER && name==='browser' && (i===57 || i===58)) { console.log(i,name,'skipped: 0.9833 of Unity with a software driver'); continue }
         const match=await page.evaluate(async ([a,b,w,h,msaa,instancing])=>{
           async function pixels(s){
             const bitmap=await createImageBitmap(await (await fetch('data:image/png;base64,'+s)).blob())
@@ -86,6 +84,8 @@ try {
           return same/(w*h)
         },[reference,image,...((i===20||i===57||i===58||i>=59)?[1280,720]:[640,360]),i===57 || i===58,late])
         console.log(i,name,match)
+        // SwiftShader resolves the 4x MSAA edges of the 16 bars differently: 0.9833 of the Unity picture for both scenes.
+        if(process.env.STRESS_CPU_ADAPTER && name==='browser' && (i===57 || i===58)) { console.log(`skip scene ${i} browser: ${match} of Unity, SwiftShader resolves 4x MSAA in another way`); continue }
         // The two Unity stripe pictures differ on less than 1% of the frame.
         if(i===93 || i===94) assert.ok(match>=.998, "Grazing-angle filtering "+i+" "+name)
         if(match<minimum) worst='scene '+i+' '+name+' '+match
