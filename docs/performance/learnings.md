@@ -961,6 +961,216 @@ win. The second set lost its first pair and depth eight regressed in four
 of six pairs. Keep the original setter and the benchmark unchanged.
 
 
+## Root transform profile (ua026l, 2026-12-30)
+
+Desktop Ryzen 5900X, 602c960, ThreeBlood 1.2.2. The native release server ran
+under desk.sh with `perf record --no-inherit -e instructions:u -c 60000 --delay 3000`
+and `python3 bench/cases/drive.py dist-speed/blood/server/app.so CASE OUT 1`.
+These are caller samples under load, unsuitable for a speed comparison.
+
+| Case | Load at start | Observation |
+|---|---:|---|
+| transforms1 | 10.09 | 65,971 samples. Setter loop 56.39%, reader loop 39.67%, including list access and arithmetic |
+| boxes | unrecorded here | 500 steps, 1,000 awake, top 9.545475 m. The renderers also require dirty transform publication |
+| cubes | 10.00 | 10,000 instances. 5.96% of samples at the first of four consecutive YMM stores to the stack at 0x345fec |
+
+For this server binary, perf reports file offsets. Add 0x1000 for objdump.
+The loop estimates sum rounded percentages in [0x2d5c80,0x2d5f00) and
+[0x2d5f00,0x2d6208). Samples at the jumps after the generation comparisons
+were 10.14% and 11.50%. Sampling skid prevents assigning this to branch cost.
+The setter writes offsets 8, 12, 16 and 44. The root reader checks parent at
+32 and reads offsets 8, 12 and 16. Both check the ID at 0 and role at 60.
+Each aligned 64-byte row fits one cache line. Consecutive GameObject and
+Transform pairs put successive transforms 128 bytes apart. Test packing
+even and odd rows separately within each page while keeping generation checks.
+
+## Root layout, column jobs and physics copies (ua026l, 2026-12-30)
+
+Three alternating pairs per change on the CachyOS laptop (i5-7300U, 2 cores,
+4 threads), through `laptop.sh --small` and `pairs-speed.py`, load 0.9–4.1.
+Both arms were built on that laptop with the same toolchain. Each cell is the
+p50 of one arm in ms; `main` is the step and the frame, `script` the step.
+The server player is headless and draws nothing. The desktop stayed above
+load five all afternoon, so there is no pairs result from the Ryzen.
+
+| Change | Case and number | Base | Change | Median change | Pairs |
+|---|---|---|---|---:|---|
+| Row permutation | transforms1:server script | .1692, .1775, .1691 | .1766, .1771, .1768 | +4.5% | lost 3 of 3 |
+| Row permutation | cubes:server main | 1.226, 1.224, 1.228 | 1.339, 1.331, 1.335 | +8.9% | lost 3 of 3 |
+| Column packing | cubes:server main | 1.236, 1.231, 1.232 | 1.241, 1.229, 1.232 | −0.0% | no win, 2 cores |
+| Column packing | cubes:server main | 1.232, 1.230, 1.223 | 1.228, 1.239, 1.236 | +0.5% | no win, 2 cores |
+| Column packing | transforms1:server script | .1652, .1691, .1673 | .1698, .1655, .1652 | −1.1% | noise |
+| Column packing | transforms8:server script | .2478, .2371, .2444 | .2453, .2412, .2394 | −1.3% | noise |
+| Physics copies | boxes:server script | 1.990, 1.987, 1.992 | 1.991, 1.994, 1.987 | +0.1% | no win, 2 cores |
+| Physics copies | transforms1:server script | .1753, .1651, .1680 | .1661, .1646, .1677 | −1.1% | noise |
+| Layout, packing, copies | cubes:server main | 1.222, 1.224, 1.227 | 1.164, 1.166, 1.164 | −4.9% | won 3 of 3 |
+| Layout, packing, copies | cubes:server main | 1.218, 1.232, 1.231 | 1.173, 1.165, 1.168 | −5.1% | won 3 of 3 |
+| Layout, packing, copies | transforms1:server script | .1738, .1718, .1686 | .1821, .1886, .1767 | +6.0% | lost 3 of 3 |
+| Layout, packing, copies | boxes:server script | 2.060, 2.114, 2.088 | 2.055, 2.150, 2.095 | +0.3% | lost 2 of 3 |
+
+- **Row permutation.** `location` rotates the low six bits of the slot index,
+  so a 64-slot page holds 32 GameObject rows and then 32 Transform rows. Values
+  of cases 1, 2, 4 and 5 were equal to the base, and frames 12 and 60 of the
+  cube player were byte-identical. It costs about 5 instructions per access:
+  transforms1 loses 4.5% to 6% in every pair, and the serial dirty loop of the
+  cube frame loses 8.9%. The 10,000 rows still touch 10,000 lines, so the
+  packing saves no line per access.
+- **Column packing.** A `ColumnJob` per 128 dirty transforms, run on the pool
+  of `tools/recast/parallel.h` through `nav_rigs`; each job calls
+  `dequeueMatrix` and `setMatrixAt`. It engaged (threads 1 → 4 on the laptop,
+  6 → 17 on the desktop) and changed nothing on its own: 0.0% and +0.5% in two
+  runs of three pairs. No win on 2 cores, not decided on many cores: the pool
+  exists for 8 to 12 threads.
+- **Physics copies.** `physicsFinish` copies the rows to the body columns and
+  the transform rows in 32-body jobs on the same pool when every body is awake,
+  is a root and has no child. Boxes did not move: +0.1% (that is 1.990 to
+  1.991 ms). No win on 2 cores, not decided on many cores. Box3D's own step
+  was 0.481 ms of the 0.620 ms desktop boxes time (ua026g), so a copy of about
+  6% of the caller's work cannot reach the 0.4615 ms limit.
+- Only the three changes together moved the cube headless frame, 5% in every
+  pair of two runs, while they lost transforms1 6% in every pair. The row
+  permutation is rejected. The packing and the copies are not decided on many
+  cores and stay as candidate code on the side branch `prd-026l-pack`; the
+  sections below measure them on 16 threads.
+
+## Many cores and the drawn player (ua026l, 2026-12-30)
+
+The 2-core CachyOS laptop could not decide the column packing or the parallel
+physics copies. The Debian laptop (16 threads; the gate pins to CPUs 0-15;
+`parallelWorkers()` 12; `laptop.sh`) ran three alternating pairs per case at
+load 3.1-4.8, both arms built there with the same toolchain. The Ryzen
+desktop (RTX 2080; `desk.sh`; `PAIR_LOAD=60`) ran six alternating pairs with
+the load beside each value. Thread counts are `threadprobe.py` reading the
+server app before and after three frames of the case: cubes base 1, packing
+12; boxes base 1 → 8 (Box3D's own workers), copies 19.
+
+| Change | Case and number | Base | Change | Median change | Pairs |
+|---|---|---|---|---:|---|
+| Column packing | cubes:server main, Debian | .724, .6737, .4861 | .659, .5803, .4152 | −13.9% | won 3 of 3 |
+| Column packing | cubes:server main, Debian | .4671, .4605, .4604 | .4123, .4188, .4041 | −10.5% | won 3 of 3 |
+| Column packing | cubes:server script, Debian | .1709, .1659, .1675 | .1748, .1795, .1699 | +4.3% | noise |
+| Column packing | cubes:player main, Debian | .5049, .528, .5195 | .6156, .6675, .666 | +28.2% | lost 3 of 3 |
+| Column packing | cubes:player main, Debian | .5101, 1.091, 1.003 | .6687, .6358, .9432 | −33.4% | lost 1, won 2; base spread 2.1× |
+| Column packing | cubes:player main, Debian | .7619, .5223 | 1.378, .781, .6433 | +21.6% | lost 2; first base skipped at load 8.4 |
+| Column packing | cubes:player main, Debian, host 1 thread | .6719, .6861 | .89, .8598 | +29.7% | lost 2, won 1 |
+| Physics copies | boxes:server script, Debian | .946, .8992, .9144 | 1.036, .9801, .9436 | +7.2% | lost 3 of 3 |
+| Column packing | cubes player main, desktop | .5955, .7539, .7403, .7161, 1.721, .7729 | .7357, .8751, .8655, .6529, 2.611, 1.795 | +16.5% | lost 5 of 6 |
+| Column packing | cubes:server main, desktop | .5515, 1.017, .7896, .6141, .5864, .6073 | 1.821, 1.479, 3.12, 1.207, .6543, .7173 | +119.9% | lost 6 of 6 |
+
+Desktop loads (1 minute, before each run): player base 35.6, 40.7, 40.8,
+33.9, 32.9, 44.5 and packing 35.3, 43.1, 39.8, 36.7, 38.2, 40.6; server base
+30.6, 45.3, 50, 57.8, 52.2, 47.4 and packing 28.9, 37.7, 50.6, 53.9, 50.7,
+48.5. The desktop server step also rose, .2314 → .3519 (+52.1%).
+
+- **Column packing.** On 16 threads the pool shortens the headless cube
+  frame: main .6737 → .5803 and .4605 → .4123, all six pairs of two runs,
+  while the step does not move. The saving is the frame part, main minus
+  script, .293 → .238 ms: the serial publication of the 10,000 root rows.
+  The drawn player loses on the same laptop: .5195 → .666 (+28.2%, three of
+  three) in the steady run, .6421 → .781 (+21.6%) in the third, and with the
+  host on one thread (`STRESS_THREADS=1`, main is the frame and then the
+  draw) .6861 → .89 (+29.7%). The first player run had a base spread of 2.1×
+  (.5101 to 1.091) and won two pairs of three while other jobs loaded the
+  laptop. The desktop lost 5 of 6 pairs in the player at load 33-45, and all
+  six in the server at load 29-58, where 11 workers on a machine two to three
+  times over its 16 threads wait for a core longer than the serial loop
+  takes.
+- **Where the time goes in the drawn player.** Its number is
+  max(app_ms, draw_ms): the app thread's step, frame and packet copy, and the
+  host's draw thread. A profile of the desktop player (`perf record -e
+  cycles:u -c 300000`, `STRESS_MODE=measure`, 2 s settle and 3 s profile, both
+  arms in one desk.sh job at load about 35) has the same shares in both arms:
+  app.so 64%, libc 12%, the NVIDIA driver 12%, the host 5.5%, `[unknown]`
+  3.6-4.1%. With the packing the same window has 10.6% more user cycles (46.3k
+  to 51.2k samples): the app side 33.3k to 37.6k (+12.8%) and the host thread
+  13.0k to 14.0k (+7.8%). The extra cycles are spread over the same libraries
+  and functions, not a new loop. The code says why: every `setMatrixAt` of a
+  batched root writes its 64 bytes of `BW_MATRICES` and calls `batchChanged`,
+  `put64(part+BW_REVISION, get64(part+BW_REVISION)+1)` in `batched.blood`,
+  10,000 read-modify-writes to one cache line per frame, and the app thread
+  then reads the 640 KB back to write the upload words and the draw thread
+  reads it for the draw. On one core those lines and that word stay in its
+  cache; across 12 workers they cross cores every frame, which costs more
+  than the 55 µs the parallel publication saves.
+- **Physics copies.** They lose boxes:server on 16 threads, script .9144 →
+  .9801 (+7.2%, three of three) and main 1.293 → 1.37 (+6.0%), with the pool
+  taking the machine from 8 threads to 19: the validation of 1,000 bodies,
+  `queueBodyRoots` and 32 job pushes cost more than the copy saves. Box3D's
+  own step is 0.481 ms of the 0.620 ms desktop boxes time (ua026g) and the
+  copy is about 6% of the caller's instructions. Rejected and dropped from
+  `prd-026l-pack`.
+- **Verdict.** Neither change is committed. The column packing wins the
+  headless cube server on Debian but loses the drawn cube player on both
+  machines and the server under desktop load: mixed, and undecided under load
+  with these numbers. It stays as candidate code on `prd-026l-pack` at
+  4ccfae3 (column packing only). AC-3 and AC-4 stay open.
+
+## A bulk write of instance matrices (ua026l, 2026-12-30)
+
+ThreeBlood v1.3.1 (`cpu-pack` 6af87a8; the coordinator cuts the tag at the release). The drawn cube player spent its main
+thread in 10,000 `setMatrixAt` calls that each increment the batch revision
+word, and in a stage copy of the same matrices. `Object3D.writeMatrices(first,
+count)` returns the address of `count` instance matrices and marks them for
+upload once; `GpuCache.instances` uploads the attribute memory itself.
+`updateTransforms` writes the dirty roots of one instance group into those
+matrix words, marks the batch once and clears QUEUED. Roots with rotation or
+scale, a parent, an anchor or in another order fall back to the normal pass.
+
+Values equal for cases 1, 2, 4 and 5; the cube player pictures at frames 12
+(427043 bytes) and 60 (428030 bytes) byte-identical. With rotated roots
+allowed in the pass (below) the box pictures at frames 12 (24902 bytes) and
+60 (30240 bytes) are identical too.
+
+| Change | Case and number | Base | Change | Median change | Pairs |
+|---|---|---|---|---:|---|
+| Bulk write | cubes:player main, desktop | .5202, .4961, .5323, .4888, .4881, .4707 | .3672, .3622, .3474, .355, .3595, .343 | −27.5% | won 6 of 6 |
+| Bulk write | cubes:player frame, desktop | .5221, .498, .5359, .4902, .4891, .4715 | .3694, .364, .3487, .3566, .3611, .344 | −27.4% | won 6 of 6 |
+| Bulk write | cubes:player gpu, desktop | .1099, .1411, .1577, .1317, .1269, .1346 | .1031, .1047, .1031, .1028, .1046, .1029 | −22.6% | won 5 of 6 |
+| Bulk write | cubes:player main, Debian | .5193, .5067, .5134 | .5583, .4991, .5237 | +2.0% | lost 2, won 1 |
+| Bulk write | cubes:player frame, Debian | 1.726, 2.113, 2.032 | 1.864, 1.844, 1.886 | −8.2% | lost 1, won 2 |
+| Bulk write | cubes:player gpu, Debian | 1.195, 1.511, 1.418 | 1.263, 1.263, 1.325 | −10.9% | lost 1, won 2 |
+| Bulk write | cubes:player main, Debian, lowest | .5144, .5467 | .513, .527 | −3.5% | 2 pairs at load 1.0-1.1 |
+| Bulk write, rotated roots | boxes:player main, desktop | 1.7, 1.567, 1.685, 1.496, 1.515, 1.532 | 1.708, 1.595, 1.509, 1.495, 1.578, 1.513 | −0.2% | mixed |
+| Bulk write, rotated roots | boxes:player main, Debian | 2.217, 2.211, 2.245 | 2.216, 2.206, 2.238 | −0.0% | flat |
+| Bulk write, rotated roots | cubes:player main, Debian | .5127, .5121, .5157 | .5842, .5821, .5903 | +13.9% | lost 3 of 3 |
+
+Desktop player loads (PAIR_LOAD=60, before each run): cubes base 29.2, 22.6,
+22.2, 16.9, 16.1, 12.7 and bulk write 27, 24.2, 20.6, 18.3, 15.2, 14.8;
+boxes base 12.5, 11.5, 9.5, 7.1, 6.7, 5.5 and bulk write 11.2, 11.4, 9.4,
+8.1, 6, 5.6. Debian cubes loads 4.6/3.2/3.0 against 3.8/3.3/2.9 for the
+three pairs, 1.0-1.1 for the two lowest, and 0.7-0.9 for the final build
+(rotated roots allowed); boxes 0.9/1.5/2.2 against 0.8/1.4/1.9.
+
+- **Bulk write.** On the Ryzen desktop the drawn cube player loses 27% of its
+  main thread time and its frame time in all six pairs, the gpu 22.6% (five of
+  six). On the 16-thread Debian laptop the main thread stays where it was
+  (+2.0% in three pairs at load 2.9-4.6, −0.3% and −3.6% in the two lowest at
+  load 1.0-1.1) while its gpu drops 10.9% and its frame 8.2% in two of three:
+  that player is bound by its Intel graphics card at 1.3-1.5 ms, and its
+  faster path on the CPU is smaller than the desktop's, where the revision
+  word and the draw thread share a cache line every 0.5 ms.
+- **Rotated roots.** Allowing rotation, scale and any order of instance
+  indices (a span from the lowest to the highest index) so the 1,000 boxes
+  take the same path changes nothing there (boxes:player −0.2% desktop,
+  −0.0% Debian: the box step is 1.55 ms and the transform pass is 1,000 roots
+  of it) and makes the cube player 13.9% slower on the Debian laptop in all
+  three pairs at load 0.7-0.9; the extra read of the pose and instance per
+  root costs more than the pass saves. Reverted. Boxes and roots that are not
+  a plain instance group keep the normal pass.
+- **Direct upload.** Only `writeMatrices` leaves its matrices in the attribute for the direct upload
+  (word 3 is 2); every other writer stages a copy. An open direct upload is kept with the
+  place of its command in the command stream, and a later write (`writeMatrices`,
+  `setMatrixAt`, `setInstanceMatrix`, the float array), dispose, resize or count change of
+  the same attribute in the same frame copies the old matrices into the stage and points
+  that command there first, and removes the part from the frame's list of open uploads,
+  so the flush never writes into a part that a dispose freed and another object owns
+  (a disposed child frees its part when it leaves its parent, so the test removes it
+  from the scene too). Without it, one frame with two render calls and a move between
+  them drew the second positions in the first picture.
+- **Verdict.** Keep the bulk write: ThreeBlood v1.3.1 and the engine pass,
+  committed together. AC-4's cubes box stays open: the quiet official rounds
+  decide it (main 0.357 ms on the desktop, Godot 0.650 ms). AC-3 stays open.
+
 ## GPU pass checkpoint (ua026k, 2026-12-30)
 
 ThreeBlood v1.2.2, RTX 2080, Vulkan. Diagnostic runs under load, ineligible for the quiet gate. A temporary native host recorded render pass beginning and end timestamps and the whole encoder interval. One second settle and three seconds measured, retaining the last three quarters of five-pass samples. Independent medians in µs exclude gaps between passes from the individual columns.

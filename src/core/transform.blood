@@ -62,38 +62,73 @@ fn refresh(base:u64,at:u64) -> u64 {
     }
     row
 }
+// The dirty roots of one instance group, in instance order and all roots without rotation or scale, written
+// straight into the instance matrix memory of their batch with one upload mark. False when any entry does not
+// match; the normal pass then runs over all of them.
+fn writeRoots(mut w:World, base:u64) -> bool {
+    let n=w.dirty.len()
+    if n<2 || w.recheck.len()!=0 { return false }
+    let group=0u32
+    for i:u64 in 0..n {
+        let tid=w.dirty[i]
+        if !valid(w,tid) { return false }
+        let at=addressOf(Transform { id:tid },base)
+        if link(at+PARENT)!=0 || (std.web.load<u32>(at+FLAGS) & BASIS)!=0 { return false }
+        let r=w.slots[idx(tid)].row
+        if w.poses[r].anchor is .Some(_) { return false }
+        if !w.poses[r].rendererEnabled || !active(w,w.slots[idx(tid)].owner) { return false }
+        if w.poses[r].instance is .Some(entry) {
+            if i==0 { group=entry.group }
+            if group==0 || entry.group!=group || entry.index.to_u64()!=i { return false }
+        } else { return false }
+    }
+    let to=w.groups[group.to_u64()-1].batch.writeMatrices(0u32,n.to_u32())
+    if to==0 { return false }
+    let i:u64=0
+    while i<n {
+        let at=location(base,w.dirty[i])
+        let flags=std.web.load<u32>(at+FLAGS)
+        std.web.store<u32>(at+FLAGS,flags & (0xffffffffu32-QUEUED))
+        let p=resolvePosition(base,at)
+        std.web.store<[f32;16]>(to+i*64,[1.0f32,0.0f32,0.0f32,0.0f32,0.0f32,1.0f32,0.0f32,0.0f32,0.0f32,0.0f32,1.0f32,0.0f32,p.x,p.y,-p.z,1.0f32])
+        i+=1
+    }
+    true
+}
 pub fn updateTransforms() {
     skinFrame()
     world().edit { w =>
         let base=translations()
-        // The group whose instance matrices are already marked for upload. One mark covers all its members.
-        let marked:u32=0
-        for j:u64 in 0..w.dirty.len() {
-            let tid=w.dirty[j]
-            if valid(w,tid) {
-                let id=w.slots[idx(tid)].owner
-                let r=w.slots[idx(tid)].row
-                let matrix=dequeueMatrix(base,Transform { id:tid })
-                if w.poses[r].anchor is .Some(anchor) {
-                    anchor.setMatrixWorld(matrix)
-                    anchor.setVisible(active(w,id))
-                }
-                if w.poses[r].instance is .Some(entry) {
-                    let _=entry.batch.setMatrixAt(entry.index,matrix)
-                    let show=w.poses[r].rendererEnabled && active(w,id)
-                    if entry.group==0 { entry.batch.setVisibleAt(entry.index,show) }
-                    else {
-                        if entry.group!=marked { entry.batch.instanceMatrix().setNeedsUpdate(true); marked=entry.group }
-                        // The node leaves the group as it is: hide it for the pass that puts it back into the scene.
-                        if !show { if w.poses[r].mesh is .Some(mesh) { mesh.setVisible(false) } }
-                        if !show || matrix.determinant()<0.0 { recheck(mut w,tid) }
+        if !writeRoots(mut w,base) {
+            // The group whose instance matrices are already marked for upload. One mark covers all its members.
+            let marked:u32=0
+            for j:u64 in 0..w.dirty.len() {
+                let tid=w.dirty[j]
+                if valid(w,tid) {
+                    let id=w.slots[idx(tid)].owner
+                    let r=w.slots[idx(tid)].row
+                    let matrix=dequeueMatrix(base,Transform { id:tid })
+                    if w.poses[r].anchor is .Some(anchor) {
+                        anchor.setMatrixWorld(matrix)
+                        anchor.setVisible(active(w,id))
                     }
-                } else if w.poses[r].mesh is .Some(mesh) {
-                    mesh.setMatrixWorld(matrix)
-                    mesh.setVisible(w.poses[r].rendererEnabled && active(w,id))
-                    // A sprite has a group for its node.
-                    if mesh.isGroup() { textureSpritesChanged() }
-                    if w.poses[r].waiting && w.poses[r].rendererEnabled && active(w,id) { recheck(mut w,tid) }
+                    if w.poses[r].instance is .Some(entry) {
+                        let _=entry.batch.setMatrixAt(entry.index,matrix)
+                        let show=w.poses[r].rendererEnabled && active(w,id)
+                        if entry.group==0 { entry.batch.setVisibleAt(entry.index,show) }
+                        else {
+                            if entry.group!=marked { entry.batch.instanceMatrix().setNeedsUpdate(true); marked=entry.group }
+                            // The node leaves the group as it is: hide it for the pass that puts it back into the scene.
+                            if !show { if w.poses[r].mesh is .Some(mesh) { mesh.setVisible(false) } }
+                            if !show || matrix.determinant()<0.0 { recheck(mut w,tid) }
+                        }
+                    } else if w.poses[r].mesh is .Some(mesh) {
+                        mesh.setMatrixWorld(matrix)
+                        mesh.setVisible(w.poses[r].rendererEnabled && active(w,id))
+                        // A sprite has a group for its node.
+                        if mesh.isGroup() { textureSpritesChanged() }
+                        if w.poses[r].waiting && w.poses[r].rendererEnabled && active(w,id) { recheck(mut w,tid) }
+                    }
                 }
             }
         }
