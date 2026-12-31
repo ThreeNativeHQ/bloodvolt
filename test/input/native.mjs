@@ -6,7 +6,9 @@ import {join} from 'node:path'
 
 const [dir, list] = process.argv.slice(2)
 const wait = ms => new Promise(done => setTimeout(done, ms))
-const server = spawn('Xvfb', ['-displayfd', '3', '-screen', '0', '1280x720x24', '-nolisten', 'tcp'], {stdio: ['ignore', 'ignore', 'ignore', 'pipe']})
+// -r: no auto-repeat. X repeats a key held longer than 660 ms and types its character again.
+// -r: no auto-repeat. X repeats a key held longer than 660 ms and types its character again.
+const server = spawn('Xvfb', ['-r', '-displayfd', '3', '-screen', '0', '1280x720x24', '-nolisten', 'tcp'], {stdio: ['ignore', 'ignore', 'ignore', 'pipe']})
 let host
 try {
   const number = await new Promise((done, fail) => {
@@ -18,6 +20,9 @@ try {
   const env = {...process.env, DISPLAY: ':' + number, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8'}
   delete env.WAYLAND_DISPLAY
   const xdo = (...args) => execFileSync('xdotool', args.map(String), {env}).toString().trim()
+  // An event and a round trip after it: the X server has handled the event and the host's connection holds it before
+  // the frames are counted. Without it an event sent while the host draws a slow frame lands in the next step.
+  const send = (...args) => xdo(...args, 'getmouselocation')
   host = spawn(join(dir, 'threeblood-host'), [join(dir, 'app.so')], {env, stdio: ['ignore', 'ignore', 'pipe']})
   let text = ''
   host.stderr.on('data', data => text += data)
@@ -45,23 +50,22 @@ try {
   const steps = [logged().length]
   for (const event of JSON.parse(readFileSync(list, 'utf8'))) {
     const [kind, a, b] = event
-    if (kind === 'move') xdo('mousemove', '--window', window, a, b)
+    if (kind === 'move') send('mousemove', '--window', window, a, b)
     // By name, xdotool also presses the left key of the pair for a right one, so those go by their evdev keycodes.
-    else if (kind === 'key') xdo(b ? 'keydown' : 'keyup', {Shift_R: 62, Control_R: 105, Alt_R: 108}[a] ?? a)
-    else if (kind === 'button') xdo(b ? 'mousedown' : 'mouseup', a)
-    else if (kind === 'wheel') xdo('click', a)
+    else if (kind === 'key') send(b ? 'keydown' : 'keyup', {Shift_R: 62, Control_R: 105, Alt_R: 108}[a] ?? a)
+    else if (kind === 'button') send(b ? 'mousedown' : 'mouseup', a)
+    else if (kind === 'wheel') send('click', a)
     // Waits for the answer number b of the kind a, so that a slow frame never takes two questions at once.
     else if (kind === 'until') await until(() => text.split(a + ' ').length > b, `no ${a} line ${b}`)
     // Where X has the window now.
     else if (kind === 'geometry') text += '\nGEOMETRY ' + xdo('getwindowgeometry', window).match(/Position: (-?\d+),(-?\d+)/).slice(1).join(' ') + '\n'
-    else if (kind === 'rel') xdo('mousemove_relative', '--', a, b)
+    else if (kind === 'rel') send('mousemove_relative', '--', a, b)
     // A virtual gamepad: an empty line of events adds it, "quit" removes it.
     else if (kind === 'pad') {
       if (!pad) { pad = spawn('python3', ['test/input/player/pad.py'], {stdio: ['pipe', 'ignore', 'inherit']}); await wait(3000) }
       if (a) pad.stdin.write(a + '\n')
       await wait(500)
     }
-    await wait(150)
     await processed()
     steps.push(logged().length)
   }

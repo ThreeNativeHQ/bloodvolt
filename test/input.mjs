@@ -473,7 +473,9 @@ try {
       const web = await browser(site)
       assert.ok(web.log.length > 60, 'a short browser log: ' + web.log)
       // The lines before the first event differ: a page learns where the pointer is with that event.
-      assert.deepEqual(byEvent(native.log, native.steps), byEvent(web.log, web.steps), 'AC-3')
+      // Row i is the lines of event i of hostEvents(); the last row is the lines after the last event.
+      const events = hostEvents()
+      byEvent(native.log, native.steps).forEach((row, i) => assert.deepEqual(row, byEvent(web.log, web.steps)[i], 'AC-3, event ' + i + ' ' + JSON.stringify(events[i])))
       console.log('AC-3 browser and Linux wrote the same for each of', web.steps.length - 1, 'events')
     }
   }
