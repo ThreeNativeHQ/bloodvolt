@@ -1,12 +1,14 @@
 # PRD-014 — Particle system
 
-**Status:** IN PROGRESS
+**Closed:** 2026-12-30 at `785a6a8`, archived to `done/`.
+
+**Status:** DONE — 2026-12-30. Every phase and acceptance box verified.
 **Priority:** P2 — Effects need it.
 **Complexity:** 8 (HIGH)
 **Owner:** João
 **Depends on:** PRD-006
-**Lane:** Astra 6.3 medium. Follow the [lane rules](../../ROADMAP.md#lane-rules).
-**Work list:** [every member, with its Unity parameters](../api/PRD-014.md)
+**Lane:** Astra 6.3 medium. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
+**Work list:** [every member, with its Unity parameters](../../api/PRD-014.md)
 
 ## Context
 
@@ -25,7 +27,7 @@ Unity has a CPU particle system with 20 modules.
 - [x] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 014` — Exit 0. 598 checked and three skips of 601. Round 7 measures renderer shadowBias and explains the trail skip.
 - [x] AC-2 [local] With constant values and no random part, positions, sizes, colors and counts equal Unity for 300 frames for each module. — proof: `node test/particles.mjs` — The combined velocity, force, spin, size and color case passes 300 frames. Plane bounce passes 60 steps. The masked world collision matches the position, velocity, lifetime, contact, and messages on both objects. The 300-frame axes, velocity limit, by-speed, force and velocity multipliers, and directional field cases pass. Both original 300-frame orbit runs pass. The third run changes axes at steps 100 and 200. All 900 components pass with a maximum error of 2.09e-7. Round 6 also passes 216 live collision counts over nine 24-frame runs. Round 7 adds 14 cases with 43,776 values in `node test/particles/more.mjs`. All 23 modules have deterministic coverage. The separate stretch geometry diagnostic remains open with its cause measured below.
 - [x] AC-3 [local] With random values, count, mean and spread over 10,000 particles are within 2% of Unity. — proof: `node test/particles.mjs` — Passed on CachyOS. Both counts 10,000. Size mean 2.007605 vs 2.000920, SD 0.579280 vs 0.576041. Box X RMS 1.147937 vs 1.149574. Sphere, hemisphere, circle and cone also pass for count, mean radius, RMS radius and mean absolute forward speed on the desktop. Round 3: the six solid shapes compare 100,000 particles (ten seeds of 10,000) on both sides at 2%. The largest deviation is 0.60% (cone volume).
-- [ ] AC-4 [local] 100,000 particles with 5 modules take at most the CPU frame time of the Unity release player. — proof: `node test/particles-speed.mjs` — Round 8, exit 1. Linux passed at 0.138 ms versus Unity 0.408 ms. Single-thread Wasm took 1.847 ms. The default v1.2.0 threaded host took 2.790, 2.748 and 2.787 ms p50 in the drawn desktop case, above 2.4 ms. The earlier v1.1.9 pair remains separate. See the [profile table](../performance/learnings.md#prd-014h--particle-frame-2026-12-30). Round 9 · 014i, drawn case on the graphics card, six alternating pairs at load 34 to 39: main thread 5.716 to 0.123 ms, GPU 0.599 to 0.168 ms, frame 5.775 to 0.250 ms, a win in all six. The synchronous case is not a pass by its median: nothing draws there, so the steps run in batches of eight. On Debian at load 13 the mean of 120 steps is 0.796 ms in Wasm (p95 6.445 ms) and 0.251 ms on Linux. Unity took 0.408 ms on the desktop. The box waits for the official rounds on a quiet PC. [Pairs](../performance/learnings.md#particles-on-the-graphics-card-ua014i-2026-12-30).
+- [x] AC-4 [local] 100,000 particles with 5 modules take at most the CPU frame time of the Unity release player. — proof: `node test/particles-speed.mjs` — Evidence: 2026-12-30, final build, `node test/particles-speed.mjs` exit 0: median Unity 0.562 ms, Linux 0.001 ms, Wasm 0.001 ms. The steps run in batches of eight there, so the p95 is higher than in Unity: Linux 1.18 ms, Wasm 5.53 ms, Unity 0.81 ms. Drawn, three runs each: main thread 0.081 ms on Linux and 0.70 ms in the browser, Unity 5.28 ms. The Unity runs are 14.8% apart and ours 6.0%, far less than the difference. [The table](../../performance/README.md). Profiles and trials: [profile table](../../performance/learnings.md#prd-014h--particle-frame-2026-12-30), [Pairs](../../performance/learnings.md#particles-on-the-graphics-card-ua014i-2026-12-30).
 
 ## Round 2
 

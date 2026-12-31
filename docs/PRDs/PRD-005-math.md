@@ -1,6 +1,7 @@
 # PRD-005 — Math: vectors, quaternions, matrices, curves, random
 
-**Status:** IN PROGRESS — AC-1 and AC-3 pass. AC-5 fails. AC-2 and AC-4 are open for the reasons below.
+**Status:** PARTIAL
+**Blocker:** AC-2 and AC-4 miss the strict limit in 118 values, and AC-5 is 1.2× slower than `three`. The reasons are beside each box.
 **Priority:** P0 — Each other PRD uses these types.
 **Complexity:** 5 (MEDIUM)
 **Owner:** João
@@ -25,10 +26,10 @@
 ## Acceptance Criteria
 
 - [x] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 005` — Evidence (2026-12-29): complete, exit 0. 6 members are `skip` with a reason in `api/unity/checked/005.txt`.
-- [ ] AC-2 [local] Each function has at least 20 random inputs and the edge cases (zero, NaN, infinity, parallel, opposite) with the results of Unity. Floats differ by at most 1e-5 relative plus 1e-6 absolute. — proof: `node test/math.mjs` — Evidence (2026-12-29): 13105 cases, 308086 values pass, with the two looser limits of the Decisions. Outside the strict limit: 50 of 20000 `AnimationCurve.Evaluate` values (worst 2.0e-5) and 68 of 11200 `Gradient.Evaluate` values (worst one 8-bit step).
+- [ ] AC-2 [local] Each function has at least 20 random inputs and the edge cases (zero, NaN, infinity, parallel, opposite) with the results of Unity. Floats differ by at most 1e-5 relative plus 1e-6 absolute. — proof: `node test/math.mjs` — Evidence: 2026-12-29: 13,105 cases with 308,086 values pass with the two looser limits of the Decisions. Outside the strict limit stay 50 of 20,000 `AnimationCurve.Evaluate` values (worst 2.0e-5) and 68 of 11,200 `Gradient.Evaluate` values (worst one 8-bit step). Reason: the public documentation does not give the order of the operations in Unity, and the tried orders do not give these values.
 - [x] AC-3 [local] `Random` gives the first 1,000 values of Unity for 5 seeds, for `value`, `Range`, `insideUnitSphere`, `rotation` and `ColorHSV`. — proof: `node test/math.mjs` — Evidence (2026-12-29): `node test/math.mjs '^Random'`, 65 cases, 90500 values equal to Unity (seeds 0, 1, 42, -1, int.MaxValue).
 - [ ] AC-4 [local] Curves and gradients give the Unity values at 200 points for 20 curves with each wrap mode. — proof: `node test/math.mjs` — Evidence (2026-12-29): 20 curves with 5 wrap modes and 20 gradients with 3 modes, 200 points each, pass with the two looser limits of the Decisions. Open for the same 118 values as AC-2.
-- [ ] AC-5 [local] One million `Matrix4x4 * Matrix4x4` and `Quaternion * Vector3` calls do not allocate and are not slower than the 32-bit functions of `three` in the same build. — proof: `node test/math-speed.mjs` — Evidence (2026-12-29, Ryzen 9 5900X, load 4.0 to 5.5, default `--release` build, median of 21 runs of 1,000,000 calls, 3 repeats): **FAILS**. No allocation. `Matrix4x4 *` 9.9 to 10.6 ms against 5.4 to 6.1 ms (ratio 1.71 to 1.84). `Quaternion * Vector3` 5.1 to 5.5 ms against 4.0 to 4.3 ms (ratio 1.28 to 1.30). After the product reads and writes whole columns in memory: ratio 1.08 and 1.12 on the laptop, where the old code had 1.48 in the same test. Paired `f64` sums made the rotation slower (2.06 against 1.77). On 2026-12-30, on a quiet laptop (i5-7300U, 3 runs): `Matrix4x4 *` 11.77 ms against 10.05 ms (1.17), `Quaternion * Vector3` 8.05 ms against 6.93 ms (1.16, it was 1.55). The rotation now adds in 32 bits, and all 13,105 Unity cases stay equal. The shorter cross product form reaches 1.00, but gives `Infinity` where Unity gives `NaN` for a rotation with an infinite part, so it stays out. Two more redesigns of each stayed slower (see Decisions).
+- [ ] AC-5 [local] One million `Matrix4x4 * Matrix4x4` and `Quaternion * Vector3` calls do not allocate and are not slower than the 32-bit functions of `three` in the same build. — proof: `node test/math-speed.mjs` — Evidence: **Fails**, no allocation. 2026-12-30, desktop, load 9: `Matrix4x4 *` 7.29 ms against 5.89 ms (1.24), `Quaternion * Vector3` 4.99 ms against 4.25 ms (1.18). Quiet laptop: 1.17 and 1.16. Reason: Unity computes some sums in 64 bits and gives `NaN` for a rotation with an infinite part. The faster form of `three` gives `Infinity` there, so it stays out.
 
 ## Decisions
 
@@ -49,14 +50,14 @@
 
 #### Phase 1: Vectors, quaternions, matrices, Mathf
 
-**Status:** IN PROGRESS
+**Status:** PARTIAL
 **Implementation:** Structs, operators and functions.
 
 - [ ] Random inputs equal Unity — covers AC-2, AC-5.
 
 #### Phase 2: Shapes, colors, random, curves
 
-**Status:** IN PROGRESS
+**Status:** PARTIAL
 **Implementation:** The rest of the work list.
 
 - [ ] The work list is complete — covers AC-1, AC-3, AC-4.

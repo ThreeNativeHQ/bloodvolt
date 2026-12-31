@@ -14,7 +14,7 @@ There is no physics engine in Blood. Unity uses PhysX. Equal contact forces for 
 
 ## Solution
 
-- Replaced on 2026-12-29: [PRD-023](../PRD-023-box3d.md) uses Box3D in place of our own solver.
+- Replaced on 2026-12-29: [PRD-023](PRD-023-box3d.md) uses Box3D in place of our own solver.
 - `Rigidbody` with forces, modes, drag, constraints, interpolation, kinematic moves. `BoxCollider`, `SphereCollider`, `CapsuleCollider`, `MeshCollider`, triggers, `PhysicsMaterial` with the Unity combine rules.
 - All `Physics` queries with their overloads and `NonAlloc` forms. Layers and ignored pairs. Collision and trigger messages to scripts in the Unity order.
 - `CharacterController`, `FixedJoint`, `HingeJoint`, `SpringJoint`, `ConfigurableJoint`, `CharacterJoint`, `WheelCollider` friction data only.
@@ -25,7 +25,7 @@ There is no physics engine in Blood. Unity uses PhysX. Equal contact forces for 
 
 ## Acceptance Criteria
 
-- [x] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 010` — Evidence: 367 of 367 checked, exit 0, with the mesh colliders of [PRD-023](../PRD-023-box3d.md) (2026-12-29). Checks include defaults and enum names. They do not cover every overload or flag.
+- [x] AC-1 [local] Every member in the work list is checked against Unity with the Unity parameters, or has a written reason. — proof: `node tools/api-status.mjs --prd 010` — Evidence: 367 of 367 checked, exit 0, with the mesh colliders of [PRD-023](PRD-023-box3d.md) (2026-12-29). Checks include defaults and enum names. They do not cover every overload or flag.
 - [x] AC-2 [local] Free fall, slides, bounces and rolls follow Unity within 1% of the traveled distance for 5 s, with the documented material values. — proof: `node test/physics.mjs` — Evidence: Passed all 250 steps. Maximum errors in metres for fall, slide, bounce and roll were 0.00000382, 0.000262, 0.00000108 and 0.0000321 respectively.
 - [x] AC-3 [local] A stack of 10 boxes, a pyramid of 55 boxes and a ragdoll come to rest, stay at rest for 30 s and end within 2 cm of Unity for the stack. — proof: `node test/physics.mjs` — Evidence: The stack, pyramid and three-body CharacterJoint ragdoll slept unchanged for 1,500 steps. Peak stack error was 9.713 mm at six engine substeps.
 - [x] AC-4 [local] 1,000 random ray, sphere, box, capsule and overlap queries give the hits of Unity: same colliders, distance within 1 mm, normal within 1 degree. — proof: `node test/physics.mjs` — Evidence: 1,000 seeded casts and overlaps against box, sphere and capsule fixtures passed, including All and NonAlloc. Cast direction was downward. Mesh waits for PRD-008.

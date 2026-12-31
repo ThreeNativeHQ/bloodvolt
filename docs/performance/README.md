@@ -32,16 +32,16 @@ engine (`stress`: frames per second), and it counts only when all runs are valid
 
 | Case | Compare | Unity | Godot | This engine, Linux | This engine, browser | Factor | In the browser |
 |---|---|---:|---:|---:|---:|---|---|
-| `transforms1` | script | 0.171 / 0.180 | 1.494 / 1.512 | 0.096 / 0.101 | 0.170 / 0.245 | 1.8× | 1.0× |
-| `transforms8` | script | 0.341 / 0.352 | 1.883 / 1.930 | 0.154 / 0.160 | 0.250 / 0.330 | 2.2× | 1.4× |
-| `updates` | main | 0.378 / 0.385 | 0.709 / 0.830 | 0.046 / 0.050 | 0.140 / 0.685 | 8.2× | 2.7× |
-| `boxes` | script | 0.923 / 1.155 | 1.872 / 2.150 | 0.620 / 0.725 | 1.930 / 2.490 | 1.5× | 0.5× |
-| `cubes` | main | 2.318 / 2.527 | 0.637 / 0.689 | 0.443 / 0.461 | 0.765 / 0.975 † | 1.4× | 0.7× (**not valid**: blood: 14.9% apart) |
-| `characters` | main | 0.508 / 0.600 | 1.705 / 1.764 | 0.189 / 0.226 † | 0.530 / 1.215 † | 2.7× (**not valid**: blood: 6.8% apart) | 0.9× (**not valid**: blood: 9.9% apart) |
-| `particles` | main | 5.299 / 6.767 † | 0.090 / 0.111 † | 2.918 / 4.023 † | 24.440 / 27.705 † | 0.0× (**not valid**: unity: 12.1% apart; godot: 6.4% apart; blood: 26.7% apart) | 0.0× (**not valid**: unity: 12.1% apart; godot: 6.4% apart; blood: 10.2% apart) |
-| `agents` | main | 0.673 / 0.749 | 0.341 / 0.558 † | 0.350 / 0.388 † | 1.255 / 1.600 | 1.0× (**not valid**: godot: 8.0% apart; blood: 6.4% apart) | 0.3× (**not valid**: godot: 8.0% apart) |
-| `stress` | frame | 2.081 / 2.399 | 2.602 / 3.155 | 1.471 / 1.739 | 1.875 / 2.355 † | 1.4× | 1.0× (**not valid**: blood: 11.8% apart) |
-| `game` | frame | 0.551 / 0.779 | – | 0.367 / 0.605 | – | 1.5× | – |
+| `transforms1` | script | 0.179 / 0.191 | 1.560 / 1.661 † | 0.096 / 0.113 | 0.165 / 0.255 † | 1.9× (**not valid**: godot: 5.1% apart) | 1.1× (**not valid**: godot: 5.1% apart; blood: 9.1% apart) |
+| `transforms8` | script | 0.320 / 0.332 | 1.781 / 1.885 | 0.127 / 0.133 | 0.215 / 0.300 | 2.5× | 1.5× |
+| `updates` | main | 0.368 / 0.376 | 0.641 / 0.662 | 0.045 / 0.050 | 0.135 / 0.695 | 8.1× | 2.7× |
+| `boxes` | script | 0.907 / 1.247 † | 1.924 / 2.403 † | 0.594 / 0.693 | 1.005 / 1.280 † | 1.6× (**not valid**: unity: 12.5% apart; godot: 9.2% apart) | 0.9× (**not valid**: unity: 12.5% apart; godot: 9.2% apart; blood: 6.9% apart) |
+| `cubes` | main | 2.470 / 2.759 † | 0.663 / 0.902 † | 0.325 / 0.447 † | 0.775 / 1.240 | 1.9× (**not valid**: unity: 23.5% apart; godot: 7.2% apart; blood: 7.1% apart) | 0.9× (**not valid**: unity: 23.5% apart; godot: 7.2% apart) |
+| `characters` | main | 0.533 / 0.701 | 1.733 / 1.992 | 0.199 / 0.270 | 0.490 / 1.290 † | 2.7× | 1.0× (**not valid**: blood: 12.6% apart) |
+| `particles` | main | 5.184 / 6.229 † | 0.082 / 0.128 † | 0.078 / 0.101 † | 0.705 / 0.995 | 1.0× (**not valid**: unity: 14.8% apart; godot: 6.0% apart; blood: 6.0% apart) | 0.1× (**not valid**: unity: 14.8% apart; godot: 6.0% apart) |
+| `agents` | main | 0.661 / 0.740 | 0.366 / 0.567 | 0.270 / 0.342 | 0.480 / 0.590 | 1.4× | 0.8× |
+| `stress` | frame | 2.055 / 2.353 | 2.550 / 3.055 | 1.066 / 1.293 | 1.665 / 2.165 | 1.9× | 1.2× |
+| `game` | frame | 0.555 / 0.713 | – | 0.378 / 0.483 | – | 1.5× | – |
 
 ## Unity gate numbers
 
@@ -53,16 +53,16 @@ fastest quiet run, because other load only makes a run slower: read it as provis
 | Case | What it does | Compare | Mono player | IL2CPP headless | Runs apart |
 |---|---|---|---|---|---|
 | `empty` | Camera only, the baseline | main | 0.084 / 0.118 | – | player: 3 runs, 1.0% |
-| `transforms1` | 10,000 transforms at depth 1: set every localPosition, then read every position | script | 0.344 / 0.441 | 0.171 / 0.180 | player: 3 runs, 2.8%, server: 3 runs, 2.0% |
-| `transforms8` | 10,000 transforms in chains of 8: set every localPosition, then read every position | script | 0.495 / 0.646 | 0.341 / 0.352 | player: 3 runs, 3.5%, server: 3 runs, 0.9% |
-| `updates` | 10,000 scripts with `Update` | main | 1.016 / 1.340 | 0.378 / 0.385 | player: 3 runs, 3.6%, server: 3 runs, 3.9% |
-| `boxes` | 1,000 falling boxes with sleep disabled, one `Physics.Simulate(0.02f)`, steps 1 to 500 | script | 0.954 / 1.201 | 0.923 / 1.155 | player: 3 runs, 0.8%, server: 3 runs, 1.7% |
-| `cubes` | 10,000 moving cubes, one instanced material | main | 2.318 / 2.527 | – | player: 3 runs, 1.6% |
-| `characters` | 120 animated characters | main | 0.508 / 0.600 | – | player: 3 runs, 1.6% |
-| `particles` | 100,000 particles, 5 modules | main | 5.299 / 6.767 | – | player: **not valid**, 12.1% apart |
-| `agents` | 300 agents on a navigation mesh with 100 obstacles | main | 0.936 / 1.033 | 0.673 / 0.749 | player: 3 runs, 2.3%, server: 3 runs, 1.7% |
-| `stress` | The stress scene, orbit camera | frame | 2.081 / 2.399 | – | player: 3 runs, 0.9% |
-| `game` | The sample game at 1920×1080, no input: three wardens chase the player | frame | 0.551 / 0.779 | – | player: 3 runs, 2.1% |
+| `transforms1` | 10,000 transforms at depth 1: set every localPosition, then read every position | script | 0.344 / 0.441 | 0.179 / 0.191 | player: 3 runs, 2.8%, server: 3 runs, 3.5% |
+| `transforms8` | 10,000 transforms in chains of 8: set every localPosition, then read every position | script | 0.495 / 0.646 | 0.320 / 0.332 | player: 3 runs, 3.5%, server: 3 runs, 2.2% |
+| `updates` | 10,000 scripts with `Update` | main | 1.016 / 1.340 | 0.368 / 0.376 | player: 3 runs, 3.6%, server: 3 runs, 1.1% |
+| `boxes` | 1,000 falling boxes with sleep disabled, one `Physics.Simulate(0.02f)`, steps 1 to 500 | script | 0.954 / 1.201 | 0.907 / 1.247 | player: 3 runs, 0.8%, server: **not valid**, 12.5% apart |
+| `cubes` | 10,000 moving cubes, one instanced material | main | 2.470 / 2.759 | – | player: **not valid**, 23.5% apart |
+| `characters` | 120 animated characters | main | 0.533 / 0.701 | – | player: 3 runs, 4.2% |
+| `particles` | 100,000 particles, 5 modules | main | 5.184 / 6.229 | – | player: **not valid**, 14.8% apart |
+| `agents` | 300 agents on a navigation mesh with 100 obstacles | main | 0.936 / 1.033 | 0.661 / 0.740 | player: 3 runs, 2.3%, server: 3 runs, 2.8% |
+| `stress` | The stress scene, orbit camera | frame | 2.055 / 2.353 | – | player: 3 runs, 0.4% |
+| `game` | The sample game at 1920×1080, no input: three wardens chase the player | frame | 0.555 / 0.713 | – | player: 3 runs, 1.3% |
 
 ## Frame detail of the Unity release player
 
@@ -73,9 +73,9 @@ fastest quiet run, because other load only makes a run slower: read it as provis
 | `transforms8` | 1556 | 0.598 / 0.795 | 0.495 / 0.646 | 0.578 / 0.766 | 0.042 / 0.064 | 0.153 / 0.159 | 3.3–7.2 |
 | `updates` | 916 | 1.037 / 1.363 | – | 1.016 / 1.340 | 0.042 / 0.063 | 0.189 / 0.235 | 1.6–2.2 |
 | `boxes` | 786 | 1.273 / 1.535 | 0.954 / 1.201 | 1.253 / 1.500 | 0.072 / 0.106 | 0.141 / 0.157 | 5.5–6.7 |
-| `cubes` | 392 | 2.521 / 2.790 | 0.671 / 0.732 | 2.318 / 2.527 | 0.159 / 0.288 | 0.611 / 0.673 | 2.3–4.6 |
-| `characters` | 1463 | 0.674 / 0.787 | – | 0.508 / 0.600 | 0.056 / 0.209 | 0.655 / 0.693 | 2.3–5.6 |
-| `particles` | 93 | 10.809 / 13.076 | – | 5.299 / 6.767 | 3.592 / 4.737 | 3.579 / 4.571 | 2.6–5.6 |
+| `cubes` | 368 | 2.686 / 3.036 | 0.700 / 0.799 | 2.470 / 2.759 | 0.189 / 0.400 | 0.456 / 1.439 | 3.9–5.1 |
+| `characters` | 1400 | 0.681 / 0.901 | – | 0.533 / 0.701 | 0.057 / 0.163 | 0.656 / 0.675 | 2.4–6.2 |
+| `particles` | 92 | 10.735 / 12.461 | – | 5.184 / 6.229 | 3.607 / 4.690 | 3.549 / 4.566 | 3.0–3.8 |
 | `agents` | 1042 | 0.952 / 1.052 | 0.039 / 0.055 | 0.936 / 1.033 | 0.070 / 0.099 | 0.265 / 0.280 | 4.6–9.1 |
-| `stress` | 469 | 2.081 / 2.399 | 0.134 / 0.365 | 1.197 / 1.680 | 1.046 / 1.314 | 2.060 / 2.318 | 3.5–7.5 |
-| `game` | 1749 | 0.551 / 0.779 | – | 0.278 / 0.346 | 0.312 / 0.392 | 0.525 / 0.712 | 3.1–5.2 |
+| `stress` | 478 | 2.055 / 2.353 | 0.130 / 0.367 | 1.149 / 1.681 | 1.061 / 1.192 | 2.038 / 2.196 | 1.9–5.2 |
+| `game` | 1763 | 0.555 / 0.713 | – | 0.272 / 0.340 | 0.319 / 0.367 | 0.534 / 0.550 | 3.0–4.7 |
