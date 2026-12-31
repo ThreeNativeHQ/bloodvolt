@@ -224,6 +224,14 @@ node test/scripts.mjs
 
 `test/` has one test for each area. The [gates](ROADMAP.md#gates) give the limits. To write new results, use `tools/oracle/run <cases> <out>` with an installed Editor.
 
+On GitHub, and here without Unity, `tools/ci` runs the tests in parts:
+
+```sh
+tools/ci tests        # each test/*.mjs that needs no Unity, a graphics card or a quiet PC; on CI one part: tests <part>/13
+tools/ci picture      # the smoke scene against the Unity picture, and each feature removed in turn
+tools/ci speed        # the counts of the smoke scene, and this commit against the merge base of origin/main
+```
+
 ## More
 
 [Charter](CHARTER.md) · [Roadmap](ROADMAP.md) · [PRD index](docs/PRDs/README.md) · [Libraries](ROADMAP.md#libraries)

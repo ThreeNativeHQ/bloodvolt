@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // tools/ci tests [part/parts]   Runs each test/*.mjs that does not need Unity, a graphics card or a quiet PC.
 // tools/ci picture   Runs the picture of the smoke scene and the check that each missing feature fails it.
+// tools/ci speed   Runs the counts of the smoke scene and the comparison of the merge base with this commit.
 // Prints one line for each test with its result and seconds, the end of the log of a failed test, and exits 1 when one failed.
 import { spawnSync } from 'node:child_process'
 import { closeSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs'
@@ -23,13 +24,13 @@ const skip = {
   'render-speed': 'measures against the Unity player, needs a quiet PC and the graphics card',
   'script-speed': 'measures against the Unity Editor, needs a quiet PC',
   'scripts-speed': 'measures time, needs a quiet PC',
-  'smoke': 'the picture of the smoke scene runs as its own part: tools/ci picture',
+  'smoke': 'the smoke scene runs as its own parts: tools/ci picture and tools/ci speed',
   'transform-speed': 'measures time, needs a quiet PC',
   'release': 'clones the repository and repeats the setup',
 }
 
 function usage() {
-  console.error('usage: tools/ci tests [part/parts] | picture')
+  console.error('usage: tools/ci tests [part/parts] | picture | speed')
   process.exit(2)
 }
 
@@ -92,7 +93,27 @@ function picture() {
   process.exitCode = failed ? 1 : 0
 }
 
+function speed() {
+  process.chdir(root)
+  const start = performance.now()
+  let failed = 0
+  const steps = [['counts', process.execPath, ['test/smoke.mjs', 'counts']], ['compare', 'python3', ['tools/speed-compare']]]
+  for (const [name, program, args] of steps) {
+    const began = performance.now()
+    const result = spawnSync(program, args, { cwd: root, stdio: 'inherit', timeout: 1200000 })
+    const seconds = ((performance.now() - began) / 1000).toFixed(1)
+    if (result.status === 0) console.log(`pass ${name} ${seconds} s`)
+    else {
+      failed++
+      console.log(result.error?.code === 'ETIMEDOUT' ? `fail ${name}: timeout` : `fail ${name} ${seconds} s`)
+    }
+  }
+  console.log(`speed: ${steps.length - failed} passed, ${failed} failed, ${((performance.now() - start) / 1000).toFixed(1)} s`)
+  process.exitCode = failed ? 1 : 0
+}
+
 const [command, arg, ...rest] = process.argv.slice(2)
 if (command === 'tests' && rest.length === 0) tests(arg)
 else if (command === 'picture' && arg === undefined) picture()
+else if (command === 'speed' && arg === undefined) speed()
 else usage()

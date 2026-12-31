@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""tools/speed-compare [--rounds N]   PRD-030 AC-5: the old build against the new build on the same machine.
+
+The old commit is BASE_COMMIT from the environment (a push to main: the commit before the push), else the merge
+base with origin/main. The old tree is a temporary git worktree outside the checkout; it builds with the ThreeBlood
+version its tools/threeblood.version pins, and when both commits pin the same version they share .tools. Both trees
+build the app of bench/cases the way tools/speed-gate does (blood_app) and run it with bench/cases/drive.py, which
+needs no graphics card. Old and new run in turn, old first in odd rounds and new first in even rounds. The median
+of each side is compared on the time that tools/speed-gate uses for the case (script or main). A case more than
+25% slower is measured again and fails when it is over the limit again.
+"""
+import importlib.machinery, importlib.util, json, os, statistics, subprocess, sys, tempfile
+
+sys.dont_write_bytecode = True
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CASES = ("transforms1", "updates", "boxes", "agents")
+LIMIT = 0.25
+ROUNDS = int(os.environ.get("SPEED_ROUNDS", "3"))
+SECONDS = os.environ.get("SPEED_SECONDS", "5")
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", ROOT, *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def base_commit():
+    base = os.environ.get("BASE_COMMIT", "").strip()
+    if base and set(base) != {"0"}:
+        return base
+    return git("merge-base", "HEAD", "origin/main")
+
+
+def speed_gate(tree):
+    """The module of tools/speed-gate of one tree: its build of bench/cases (blood_app) and its cases."""
+    loader = importlib.machinery.SourceFileLoader("speed_gate", os.path.join(tree, "tools/speed-gate"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("speed_gate", loader))
+    loader.exec_module(module)
+    return module
+
+
+def main(argv):
+    rounds = ROUNDS
+    if "--rounds" in argv:
+        rounds = int(argv[argv.index("--rounds") + 1])
+    base = base_commit()
+    print(f"speed-compare: old {base[:12]} {git('log', '-1', '--format=%s', base)}", flush=True)
+    work = tempfile.mkdtemp(prefix="ci-speed-")
+    old = os.path.join(work, "old")
+    try:
+        subprocess.run(["git", "-C", ROOT, "worktree", "add", "--detach", "-q", old, base], check=True)
+        old_tag = open(os.path.join(old, "tools/threeblood.version")).read().strip()
+        new_tag = open(os.path.join(ROOT, "tools/threeblood.version")).read().strip()
+        # The files that the build reads: the engine, the tools (with the ThreeBlood version), the cases and the examples.
+        same = subprocess.run(["git", "-C", ROOT, "diff", "--quiet", base, "HEAD", "--", "src", "tools", "bench", "examples"]).returncode == 0
+        same = same and not git("status", "--porcelain", "--", "src", "tools", "bench", "examples")
+        trees = {"new": ROOT}
+        if same:
+            # Equal builds: one build is both sides, and the comparison is still a run of the gate.
+            trees["old"] = ROOT
+            print("speed-compare: no file of the build differs, one build for both sides", flush=True)
+        else:
+            trees["old"] = old
+            if old_tag == new_tag:
+                os.symlink(os.path.realpath(os.path.join(ROOT, ".tools")), os.path.join(old, ".tools"))
+                print(f"speed-compare: both pin ThreeBlood {new_tag}, sharing .tools", flush=True)
+            else:
+                print(f"speed-compare: ThreeBlood {old_tag} for the old build, {new_tag} for the new one", flush=True)
+                subprocess.run([os.path.join(old, "tools/setup")], cwd=old, check=True)
+            # The caches of the C libraries and of the lower compiler are keyed by the hash of their source: the old
+            # worktree uses the ones of this checkout instead of fetching and building them again.
+            for path in [".blood"] + [f"tools/{name}/.cache" for name in ("box3d", "recast", "codecs", "meshopt")]:
+                source, target = os.path.join(ROOT, path), os.path.join(old, path)
+                if os.path.isdir(source) and not os.path.exists(target):
+                    os.symlink(source, target)
+        builds = {}
+        for side, tree in trees.items():
+            folder = os.path.join(work, f"app-{side}")
+            os.makedirs(folder)
+            speed_gate(tree).blood_app(folder, -1)
+            out = os.path.join(work, f"build-{side}")
+            subprocess.run([os.path.join(tree, "tools/native/build"), folder, out], check=True, cwd=tree)
+            builds[side] = out
+        gate = speed_gate(ROOT)
+        cases = [(name, gate.NUMBERS[name], gate.CASES[name][1]) for name in CASES]
+
+        def run(side, name, number, key):
+            tree = trees[side]
+            out = os.path.join(work, f"row-{side}-{name}.json")
+            subprocess.run([sys.executable, os.path.join(tree, "bench/cases/drive.py"), os.path.join(builds[side], "app.so"),
+                            str(number), out, SECONDS], check=True)
+            return json.load(open(out))[key]["p50"]
+
+        results = {name: {"old": [], "new": []} for name, _, _ in cases}
+
+        def measure(name, number, key, first):
+            for r in range(rounds):
+                order = ("old", "new") if (r + first) % 2 == 0 else ("new", "old")
+                for side in order:
+                    results[name][side].append(run(side, name, number, key))
+
+        def change(name):
+            old_ms = statistics.median(results[name]["old"])
+            new_ms = statistics.median(results[name]["new"])
+            return old_ms, new_ms, new_ms / old_ms - 1.0
+
+        def line(name, key, again):
+            old_ms, new_ms, change_percent = change(name)
+            failed = change_percent > LIMIT
+            print(f"{name:12} {key:6} old {old_ms:8.3f} ms  new {new_ms:8.3f} ms  {change_percent * 100:+6.1f}%  "
+                  f"{'FAIL' if failed else 'pass'}{' (measured again)' if again else ''}", flush=True)
+            return failed
+
+        for r in range(rounds):
+            order = ("old", "new") if r % 2 == 0 else ("new", "old")
+            for name, number, key in cases:
+                for side in order:
+                    results[name][side].append(run(side, name, number, key))
+        over = [(name, number, key) for name, number, key in cases if change(name)[2] > LIMIT]
+        failed = 0
+        for name, number, key in cases:
+            if any(name == over_name for over_name, _, _ in over):
+                old_ms, new_ms, change_percent = change(name)
+                print(f"{name:12} {key:6} old {old_ms:8.3f} ms  new {new_ms:8.3f} ms  {change_percent * 100:+6.1f}%  "
+                      f"over the limit, measured again", flush=True)
+            else:
+                failed += line(name, key, False)
+        for name, number, key in over:
+            measure(name, number, key, rounds)
+            failed += line(name, key, True)
+        print(f"speed: {len(cases) - failed} passed, {failed} failed", flush=True)
+        return 1 if failed else 0
+    finally:
+        subprocess.run(["git", "-C", ROOT, "worktree", "remove", "--force", old], capture_output=True)
+        subprocess.run(["git", "-C", ROOT, "worktree", "prune"], capture_output=True)
+        import shutil
+        shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
