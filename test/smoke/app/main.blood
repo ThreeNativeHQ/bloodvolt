@@ -76,7 +76,10 @@ fn Build(mask:i32) {
     RenderSettings.setAmbientProbe(ambient)
     RenderSettings.setFog(false)
     RenderSettings.setDefaultReflectionMode(UnityEngine.Rendering.DefaultReflectionMode.Skybox)
-    RenderSettings.setReflectionIntensity(1.0)
+    // The reflection comes from the sky: without the sky there is none. Unity keeps the old probe when the
+    // skybox is set to null, the engine drops the reflection, so the scene turns the reflection off.
+    let reflection:f32=if on(mask,Sky) { 1.0 } else { 0.0 }
+    RenderSettings.setReflectionIntensity(reflection)
     RenderSettings.setSkybox(null)
     if on(mask,Sky) {
         let sky=Material.new(Shader.Find("Skybox/Procedural"))

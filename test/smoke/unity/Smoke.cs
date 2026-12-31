@@ -142,7 +142,9 @@ public static class Smoke {
         RenderSettings.ambientProbe = ambient;
         RenderSettings.fog = false;
         RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
-        RenderSettings.reflectionIntensity = 1;
+        // The reflection comes from the sky: without the sky there is none. Unity keeps the old probe when the
+        // skybox is set to null, the engine drops the reflection, so the scene turns the reflection off.
+        RenderSettings.reflectionIntensity = on(mask, Sky) ? 1 : 0;
         RenderSettings.skybox = null;
         if (on(mask, Sky)) {
             var sky = new Material(Shader.Find("Skybox/Procedural"));
