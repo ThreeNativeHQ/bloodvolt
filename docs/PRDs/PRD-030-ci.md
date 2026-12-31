@@ -1,0 +1,131 @@
+# PRD-030 — A light CI: our tests, one picture and a few speed checks
+
+**Status:** IN PROGRESS
+**Priority:** P1 — Several lanes land on `main` each day, and only a person or an agent that remembers the tests stops a regression.
+**Complexity:** 5 (MEDIUM)
+**Owner:** João
+**Depends on:** None
+**Lane:** DeepSeek V4.1 Flash max. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+
+## Context
+
+João, 2026-12-30: "create a PRD for our CI, we should lock in some performance smoke tests", "not something heavy, just our test runs, then some smoke tests for things that cannot regress", "pixel checks in a scene covering many major features".
+
+What exists:
+
+- `test/` has one file for each area. They compare with Unity results in `test/golden/`, so they need no Unity. No command runs all of them.
+- `tools/speed-gate` and most `test/*-speed.mjs` need a quiet desktop, an NVIDIA card or the Unity player. A free runner has none of these.
+- The stress scene covers sun shadows, animated characters and many objects. It has no texture, transparency, particle, physics, sky or small light.
+- The repository has no workflow.
+
+Checked on 2026-12-30:
+
+| Fact | Result |
+|---|---|
+| Do jobs start? | ✅ This repository is public. An `ubuntu-24.04` job passed today in ThreeBlood, which is public too. A `macos-15` job there got no runner. |
+| `tools/setup` on the Debian laptop | ✅ 15 s |
+| Tools that a build needs | ⚠️ The README lists Clang and `wasm-ld` 23.1.7. The builds also need `llvm-ar`. Without it, each test that builds stops with `llvm-ar: command not found`. |
+| Size of LLVM 23.1.7 for Linux | ⚠️ 1.9 GB as `.tar.xz`. `tools/package` already takes only the needed programs from it. |
+| Linux pictures without a graphics card | ⚠️ The host stops with `refusing the CPU adapter llvmpipe`. The variable `STRESS_CPU_ADAPTER` of the pinned ThreeBlood host permits it. The equality with Unity is **unverified**. |
+| Browser pictures with lavapipe under Xvfb | ❌ Chromium loses the WebGPU device or gives empty pictures in `build`, `lights`, `objects`, `render` and `game browser`. SwiftShader is **unverified**. |
+| Tests that passed on 4 laptop cores without a card | ✅ `math` 23 s, `scripts` 28 s, `physics` 69 s, `particles` 13 s, `navigation` 49 s, `animation` 23 s, `gameplay` 34 s |
+| Tests that failed there | ⚠️ `build` 385 s with the Rust build, `lights` 111 s, `objects` 170 s, `render` 179 s, `mesh` 98 s, `assets` 209 s (1 of 8 parts), `game browser` 87 s, `game linux` 101 s. `language` failed after 2 s with `unbound_name: UnityEngine` in `std/nav.blood`, which has no relation to the card. |
+| Noise of equal builds with `drive.py`, 5 runs of 1 s | ✅ Largest difference: `transforms1` 9%, `updates` 4%, `boxes` 4%, `agents` 1% |
+
+## Solution
+
+**One command, `tools/ci`, for a PC and for GitHub.** The workflow only installs the tools and calls it. A lane runs the same command before it lands, so no work waits for GitHub.
+
+| Part | What it runs | What it stops |
+|---|---|---|
+| `tools/ci tests` | Each `test/*.mjs`, except a short list with one reason for each file | Wrong values, wrong API, broken builds |
+| `tools/ci picture` | One scene with many features, in the browser and on Linux, against the Unity picture | Broken rendering |
+| `tools/ci speed` | Exact counts, then the new build against the old build on the same machine | Slower code, more work for each frame |
+
+**Tests.** The command finds the files itself, so a new test runs without a change here. The list of exceptions starts with the files that need Unity, NVIDIA or a quiet PC: `animation-speed`, `game-start`, `math-speed`, `object-speed`, `particles-speed`, `physics-speed`, `render-speed`, `script-speed`, `scripts-speed`, `transform-speed`. `release` repeats the setup, so it stays out too.
+
+**Picture.** A new small scene in `test/smoke/`, with a C# twin that `tools/oracle/run` draws in Unity. One fixed moment, 1280×720:
+
+- a textured floor, a metal sphere, a transparent cube, a sprite and a line
+- a sun with shadows, a point light, a spot light and a sky
+- the animated warden of the sample game at a fixed time of its clip
+- boxes at rest after a fixed number of physics steps
+- particles at given positions, so that no random number changes the picture
+
+A software driver draws it: Mesa lavapipe for Linux, and lavapipe or SwiftShader for Chromium. The limit is the one of the roadmap: 99% of the pixels within 8 levels of Unity. A failed run keeps both pictures and their difference as a download.
+
+**Speed.** A free runner is a shared machine, so a limit in milliseconds gives false alarms. Two kinds of checks do not depend on the machine:
+
+1. **Exact counts** of the smoke scene after warm-up: draw calls, uploaded bytes, new GPU buffers, host calls, Wasm imports and memory growth. `test/reference/gpu.mjs` counts all but the growth already. A higher count fails. A planned change edits the numbers in the same commit.
+2. **New against old.** The command builds the merge base and the new commit, then runs `bench/cases/drive.py` for both in turn: `transforms1`, `updates`, `boxes`, `agents`. It needs no graphics card. It fails when the median of the new build is more than 25% slower, twice in a row.
+
+The 25% is a start value. Phase 3 measures equal builds first and changes the limit if the noise needs it. Small losses stay the work of the official rounds in `tools/speed-gate`.
+
+**Workflow.** `.github/workflows/ci.yml`: Ubuntu 24.04, on each pull request and each push to `main`. Three jobs run side by side, one for each part. A new push cancels the old run. It has read access only, no secrets, and actions pinned by commit. It caches the needed LLVM programs, the ThreeBlood tools, the Rust build and the Playwright browser.
+
+**Files this lane owns:** `.github/workflows/ci.yml`, `tools/ci`, `test/smoke/`, `test/smoke.mjs`, `test/golden/smoke/`
+
+It also moves the LLVM download of `tools/package` into a script that both use, and adds `llvm-ar` to the README.
+
+### Risks
+
+1. ⚠️ Software drivers can differ from the graphics card at edges and in shadows. Phase 2 tests this first. If the picture stays under 99%, find the feature that differs and record it. Do not lower the limit for the whole picture.
+2. ⚠️ Chromium can refuse WebGPU without a card. Then the browser half runs with SwiftShader (`--use-webgpu-adapter=swiftshader`).
+3. ⚠️ GitHub deletes caches that nobody uses for 7 days. The next run then downloads 1.9 GB again.
+
+## Non-Goals
+
+- Official speed numbers, or a comparison with Unity and Godot. `tools/speed-gate` on the quiet desktop does that.
+- macOS, Windows, phones and paid or own runners.
+- Releases, deploys and packages.
+- A rule on GitHub that blocks a merge. João can switch it on later.
+
+## Acceptance Criteria
+
+- [ ] AC-1 [local] `tools/ci tests` runs each test file that is not on the list of exceptions, prints one line with result and time for each, and exits 1 when one fails. — proof: `tools/ci tests` — Evidence: pending.
+- [ ] AC-2 [local] The smoke scene equals the Unity picture on at least 99% of the pixels within 8 levels, in the browser and on Linux, with a software driver. — proof: `tools/ci picture` — Evidence: pending.
+- [ ] AC-3 [local] The picture check fails when one feature of the scene is missing. The test removes each feature in turn. — proof: `node test/smoke.mjs features` — Evidence: pending.
+- [ ] AC-4 [local] The counts of the smoke scene are equal to the recorded ones, and one extra draw call for each frame fails. — proof: `tools/ci speed` — Evidence: pending.
+- [ ] AC-5 [shared] Ten comparisons of two equal builds pass on the GitHub runner, and a build with 1.5 times the work in `Update` fails. — proof: workflow `ci`, job `speed`, started by hand — Evidence: pending.
+- [ ] AC-6 [shared] A pull request gets a result from all three jobs in at most 15 minutes with a filled cache. — proof: workflow `ci` on the pull request of this PRD — Evidence: pending.
+
+## Integration Ledger
+
+| Capability | Reachable consumer/trigger | Replaces / disposition | Evidence |
+|---|---|---|---|
+| One command for all checks | A lane or the workflow → `tools/ci` → `test/*.mjs` | Nothing. The single test commands stay. | AC-1 |
+| Checks on GitHub | Pull request or push → `.github/workflows/ci.yml` → `tools/ci` | Nothing | AC-6 |
+| LLVM download | `tools/package` and the workflow → one script | The lines in `tools/package` move | AC-6, `node test/cli.mjs` |
+
+## Decisions
+
+- 2026-12-30 (João): Keep it light: our tests and a few smoke tests. The scene is our choice.
+- 2026-12-30 (Claude): The rule "ignore CI" is about unpaid runners. Linux runners are free for a public repository, and jobs start. The local command stays the proof for a lane, so a GitHub failure outside our control blocks nobody.
+- 2026-12-30 (Claude): A new scene, not the stress scene. The stress scene misses most features, and 10,000 objects are slow on a software driver.
+- 2026-12-30 (Claude): No limits in milliseconds. A shared runner changes its speed from run to run.
+
+## Execution Phases
+
+#### Phase 1: One command and the workflow
+
+**Status:** NOT STARTED
+**Files:** `tools/ci`, `.github/workflows/ci.yml`, the shared LLVM script, `tools/package`, `README.md`
+**Implementation:** Write `tools/ci tests` and the list of exceptions with reasons. Run it on 4 cores with no graphics card. Then write the workflow with this one job. Record the time of each test, and split the job only if it takes more than 15 minutes.
+
+- [ ] The tests run with one command here and on GitHub — proof: `tools/ci tests` and workflow `ci`, job `tests` — covers AC-1.
+
+#### Phase 2: The picture
+
+**Status:** NOT STARTED
+**Files:** `test/smoke/`, `test/smoke.mjs`, `test/golden/smoke/`, `tools/ci`
+**Implementation:** First run `test/lights.mjs` with lavapipe only, which tells if a software driver is good enough. Then write the scene and its C# twin, draw it in Unity and compare. Add the job.
+
+- [ ] The smoke scene equals Unity without a graphics card, and each missing feature fails — proof: `tools/ci picture`, `node test/smoke.mjs features` — covers AC-2, AC-3.
+
+#### Phase 3: The speed checks
+
+**Status:** NOT STARTED
+**Files:** `tools/ci`, `test/smoke.mjs`, `test/golden/smoke/counts.json`
+**Implementation:** Add the counts. Then add the comparison of two builds, measure equal builds on the runner, and set the limit from that noise.
+
+- [ ] More work for each frame and slower code fail, and equal builds pass — proof: `tools/ci speed` and workflow `ci`, job `speed` — covers AC-4, AC-5, AC-6.
