@@ -271,7 +271,7 @@ public static class Smoke {
             var cloth = Paint(0.85f, 0.7f, 0.5f, 0.2f, 0);
             foreach (var skin in warden.GetComponentsInChildren<SkinnedMeshRenderer>()) skin.sharedMaterial = cloth;
             var anim = warden.GetComponent<Animator>();
-            // Unity applies the fixed time at its next update; the engine applies it in the call.
+            // The fixed time counts from the next update of the Animator.
             anim.PlayInFixedTime("Run", 0, 0.45f);
             anim.Update(0);
             anim.speed = 0;
