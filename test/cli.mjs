@@ -69,7 +69,8 @@ async function waitForOutput(child, test, what, timeout = 400000) {
   throw Error(what + ' timed out:\n' + child.output)
 }
 
-const pkgVersion = '0.0.1-test'
+// PACKAGE_VERSION=0.1.0 tests the archive of that release in .package.
+const pkgVersion = process.env.PACKAGE_VERSION ?? '0.0.1-test'
 const pkgArchive = join(root, '.package', `unityengine-${pkgVersion}-linux-x64.tar.xz`)
 const pkgInstaller = join(root, '.package/install.sh')
 

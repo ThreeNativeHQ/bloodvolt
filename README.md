@@ -110,6 +110,19 @@ Particles are level with Godot, because both engines run them on the graphics ca
 
 <img src="docs/images/icons/start.svg" width="72" align="right" alt="">
 
+Install the engine on Linux x86-64, make a game and play it. This needs glibc 2.34 or newer (Debian 12, Ubuntu 22.04) and no compiler:
+
+```sh
+curl -fsSL https://github.com/ThreeNativeHQ/menstrual-blood/releases/latest/download/install.sh | sh
+engine new my-game
+cd my-game
+engine run
+```
+
+[Make your own game](#make-your-own-game) has all commands. To remove the engine, delete `~/.local/share/unityengine` and `~/.local/bin/engine`.
+
+### Build from the source
+
 You need Linux x86-64, Clang and wasm-ld 23.1.7, Node 20.19.6, Rust and CMake. The setup script gets the pinned ThreeBlood release and the Blood compiler.
 
 ```sh
@@ -139,7 +152,7 @@ More examples: [hello](examples/hello/main.blood) is the smallest app, [game](ex
 
 ## Make your own game
 
-The command `engine` makes, runs and builds a game in its own folder, outside this repository. After the Quick start setup, run this in the clone:
+The command `engine` makes, runs and builds a game in its own folder. The [installer](#quick-start) puts it on your `PATH`. In a clone, run this after the setup:
 
 ```sh
 export PATH="$PWD/tools/cli:$PATH"
@@ -161,7 +174,7 @@ engine run
 | `engine setup windows` or `android` | Gets the files of Microsoft or Google for that export, one time |
 | `engine api <words>` | Searches the API, for example `engine api bloom` |
 
-A build error shows the file, line and column in your game. The name `engine` can change before the first release.
+A build error shows the file, line and column in your game. The name `engine` can still change before version 1.0.
 
 Serve `build/web` over HTTPS with the headers `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Physics and navigation use several cores only with them.
 
@@ -192,16 +205,16 @@ Give the whole folder to your players, because the assets of the game are beside
 On each system, CI plays 5 seconds of the sample game with a fixed clock, compares the picture with the one of Linux, and reads a `PlayerPrefs` value of the run before.
 
 <details>
-<summary><b>Install without Clang, Node and Rust</b></summary>
+<summary><b>Build the download yourself</b></summary>
 
-One archive holds the engine and its compilers, for the web, Linux, Windows and Android. It needs Linux x86-64 with glibc 2.34 or newer, for example Debian 12 or Ubuntu 22.04. There is no public release yet, so build the archive in the clone. This needs the Quick start tools, `engine setup windows`, `engine setup android`, Docker, rsync and `dpkg-deb`, and downloads about 2 GB:
+The [releases](https://github.com/ThreeNativeHQ/menstrual-blood/releases) have one archive with the engine and its compilers, for the web, Linux, Windows and Android. To build it in the clone, you need the tools of [Build from the source](#build-from-the-source), `engine setup windows`, `engine setup android`, Docker, rsync and `dpkg-deb`. The build downloads about 2 GB:
 
 ```sh
 tools/package 0.0.1
 ENGINE_URL="file://$PWD/.package" .package/install.sh
 ```
 
-The script installs to `~/.local/share/unityengine` and links `~/.local/bin/engine`. To install on another PC, copy the archive and `install.sh` from `.package` to one folder there, and set `ENGINE_URL` to that folder.
+`ENGINE_URL` is the folder or address with the archive.
 
 </details>
 
