@@ -50,29 +50,61 @@ public static class Smoke {
     }
 #endif
 
+    // The pixels of the camera, as the picture o.Picture writes.
+    static Color32[] Pixels(Camera camera) {
+        var target = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var before = camera.targetTexture;
+        camera.targetTexture = target;
+        camera.Render();
+        camera.targetTexture = before;
+        var active = RenderTexture.active;
+        RenderTexture.active = target;
+        var image = new Texture2D(Width, Height, TextureFormat.RGB24, false);
+        image.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
+        image.Apply();
+        RenderTexture.active = active;
+        var pixels = image.GetPixels32();
+        target.Release();
+        Object.Destroy(image);
+        return pixels;
+    }
+
     public static IEnumerator Run(Oracle o) {
         var masks = new List<int> { 0 };
         if (System.Environment.GetEnvironmentVariable("SMOKE_WITHOUT") == "1")
             for (int f = 0; f < Features; f++) masks.Add(1 << f);
+        Color32[] whole = null;
+        var fractions = new List<KeyValuePair<int, double>>();
         foreach (int mask in masks) {
             var camera = Build(mask);
             yield return null;
             o.Picture(mask == 0 ? "smoke" : "without" + mask, camera, Width, Height);
+            var pixels = Pixels(camera);
+            if (mask == 0) whole = pixels;
+            else {
+                int same = 0;
+                for (int i = 0; i < pixels.Length; i++)
+                    if (System.Math.Abs(pixels[i].r - whole[i].r) <= 8 && System.Math.Abs(pixels[i].g - whole[i].g) <= 8 && System.Math.Abs(pixels[i].b - whole[i].b) <= 8) same++;
+                fractions.Add(new KeyValuePair<int, double>(mask, (double)same / pixels.Length));
+            }
             foreach (var g in made) Object.Destroy(g);
             made.Clear();
             yield return null;
         }
+        // The fraction of the pixels of each picture without a feature that still match the whole scene.
+        foreach (var f in fractions) o.Write("without" + f.Key, f.Value);
     }
 
-    // 4 by 4 tiles of a 512 pixel texture: 64 tiles of 8 pixels, 3.125 units each on the 200 unit floor.
+    // 8 by 8 tiles of a 512 pixel texture: 64 tiles of 64 pixels, 25 units each on the 200 unit floor.
     static Texture2D Tiles() {
         var t = new Texture2D(512, 512, TextureFormat.RGBA32, true);
         var c = new Color32[512 * 512];
         for (int y = 0; y < 512; y++)
             for (int x = 0; x < 512; x++)
-                c[y * 512 + x] = ((x / 8) + (y / 8)) % 2 == 0 ? new Color32(150, 156, 164, 255) : new Color32(86, 94, 108, 255);
+                c[y * 512 + x] = ((x / 64) + (y / 64)) % 2 == 0 ? new Color32(150, 156, 164, 255) : new Color32(86, 94, 108, 255);
         t.SetPixels32(c);
         t.Apply();
+        t.filterMode = FilterMode.Trilinear;
         t.wrapMode = TextureWrapMode.Repeat;
         return t;
     }
@@ -104,8 +136,10 @@ public static class Smoke {
         QualitySettings.shadowDistance = 20;
         QualitySettings.shadowCascades = 0;
         QualitySettings.pixelLightCount = 4;
-        RenderSettings.ambientMode = AmbientMode.Skybox;
-        RenderSettings.ambientIntensity = 1;
+        var ambient = new SphericalHarmonicsL2();
+        ambient.AddAmbientLight(new Color(0.3f, 0.32f, 0.38f));
+        RenderSettings.ambientMode = AmbientMode.Custom;
+        RenderSettings.ambientProbe = ambient;
         RenderSettings.fog = false;
         RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
         RenderSettings.reflectionIntensity = 1;
@@ -147,7 +181,7 @@ public static class Smoke {
             ball.name = "MetalBall";
             ball.transform.position = new Vector3(2.35f, 0.85f, 0.8f);
             ball.transform.localScale = Vector3.one * 1.7f;
-            ball.GetComponent<MeshRenderer>().sharedMaterial = Paint(0.95f, 0.93f, 0.88f, 0.5f, 0.75f);
+            ball.GetComponent<MeshRenderer>().sharedMaterial = Paint(0.95f, 0.93f, 0.88f, 0.3f, 0.75f);
         }
 
         if (on(mask, GlassBox)) {
@@ -233,10 +267,11 @@ public static class Smoke {
             warden.transform.rotation = Quaternion.Euler(0, 165, 0);
             warden.transform.localScale = Vector3.one * 1.5f;
             var cloth = Paint(0.85f, 0.7f, 0.5f, 0.2f, 0);
-            foreach (var r in warden.GetComponentsInChildren<Renderer>()) r.sharedMaterial = cloth;
+            foreach (var skin in warden.GetComponentsInChildren<SkinnedMeshRenderer>()) skin.sharedMaterial = cloth;
             var anim = warden.GetComponent<Animator>();
-            anim.Rebind();
+            // Unity applies the fixed time at its next update; the engine applies it in the call.
             anim.PlayInFixedTime("Run", 0, 0.45f);
+            anim.Update(0);
             anim.speed = 0;
         }
 

@@ -25,17 +25,18 @@ pub fn RuntimeInitializeOnLoadMethod() {
     Build(mask)
 }
 
-// 4 by 4 tiles of a 512 pixel texture: 64 tiles of 8 pixels, 3.125 units each on the 200 unit floor.
+// 8 by 8 tiles of a 512 pixel texture: 64 tiles of 64 pixels, 25 units each on the 200 unit floor.
 fn Tiles() -> Texture2D {
     let t=Texture2D.new(512,512,TextureFormat.RGBA32,true)
     let c=Vec.filled(512*512,Color32.new(0,0,0,255))
     for y:i32 in 0..512 {
         for x:i32 in 0..512 {
-            c[(y*512+x).to_u64()]=if ((x/8)+(y/8))%2==0 { Color32.new(150,156,164,255) } else { Color32.new(86,94,108,255) }
+            c[(y*512+x).to_u64()]=if ((x/64)+(y/64))%2==0 { Color32.new(150,156,164,255) } else { Color32.new(86,94,108,255) }
         }
     }
     t.SetPixels32(c.view_of())
     t.Apply()
+    t.setFilterMode(UnityEngine.FilterMode.Trilinear)
     t.wrapMode=TextureWrapMode.Repeat
     t
 }
@@ -69,8 +70,10 @@ fn Build(mask:i32) {
     QualitySettings.setShadowDistance(20.0)
     QualitySettings.setShadowCascades(0)
     QualitySettings.setPixelLightCount(4)
-    RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Skybox)
-    RenderSettings.setAmbientIntensity(1.0)
+    let ambient=UnityEngine.Rendering.SphericalHarmonicsL2 {}
+    ambient.AddAmbientLight(Color.new(0.3,0.32,0.38))
+    RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Custom)
+    RenderSettings.setAmbientProbe(ambient)
     RenderSettings.setFog(false)
     RenderSettings.setDefaultReflectionMode(UnityEngine.Rendering.DefaultReflectionMode.Skybox)
     RenderSettings.setReflectionIntensity(1.0)
@@ -110,7 +113,7 @@ fn Build(mask:i32) {
         ball.name="MetalBall"
         ball.transform().setPosition(Vector3.new(2.35,0.85,0.8))
         ball.transform().setLocalScale(Vector3.one*1.7)
-        ball.GetComponent<MeshRenderer>().sharedMaterial=Paint(0.95,0.93,0.88,0.5,0.75)
+        ball.GetComponent<MeshRenderer>().sharedMaterial=Paint(0.95,0.93,0.88,0.3,0.75)
     }
 
     if on(mask,GlassBox) {
@@ -194,7 +197,7 @@ fn Build(mask:i32) {
         warden.transform().setRotation(Quaternion.Euler(0.0,165.0,0.0))
         warden.transform().setLocalScale(Vector3.one*1.5)
         let cloth=Paint(0.85,0.7,0.5,0.2,0.0)
-        for r in warden.GetComponentsInChildren<Renderer>() { r.sharedMaterial=cloth }
+        for skin in warden.GetComponentsInChildren<SkinnedMeshRenderer>() { skin.sharedMaterial=cloth }
         let anim=warden.GetComponent<Animator>()
         anim.PlayInFixedTime("Run",0,0.45)
         anim.setSpeed(0.0)

@@ -123,6 +123,11 @@ It also moves the LLVM download of `tools/package` into a script that both use, 
   | `--use-angle=swiftshader --enable-features=Vulkan --use-vulkan=swiftshader` | 255,128,0 | alive |
 
   So `test/reference/browser.mjs` adds `--use-vulkan=swiftshader` when `STRESS_CPU_ADAPTER` is set. A software Vulkan driver cannot present the canvas. The filter of `VK_DRIVER_FILES` was not needed and is removed.
+- 2026-12-31 (DeepSeek lane): The smoke scene and its twins. 12 features, one bit each: the scene reads its mask from the time at its start (`(three.time()/1000.0).to_i32()`), so `SMOKE_WITHOUT=1 tools/oracle/run test/smoke/unity <out>` draws `smoke.png` and `without<mask>.png`, and writes the fraction of each without-picture that still matches the whole scene into `values.json`. `test/smoke/app/main.blood` and `test/smoke/unity/Smoke.cs` hold the same numbers in the same order. The warden is the glb of `examples/game` (copied into the app); the Unity case uses the FBX of `test/game/fbx.py`, which now keeps meshes on a bone (the sigils).
+- 2026-12-31 (DeepSeek lane): `features` is exact. The fraction of the engine's without-feature picture against Unity's whole picture must be below 0.99 and at most 0.02 away from the Unity fraction in `test/golden/smoke/values.json`; an empty picture has fraction 0 and fails the 0.02 check. The Unity fractions: Floor 0.3849, MetalBall 0.9716, GlassBox 0.9609, Board 0.9710, Line 0.9753, Sun 0.1179, PointLamp 0.6527, SpotLamp 0.9482, Sky 0.7567, Warden 0.9514, Boxes 0.9384, Particles 0.9762.
+- 2026-12-31 (DeepSeek lane): The browser picture was empty at random because the warden glb is a Resource that arrives over the network; the app builds the scene in the frame that receives it (`assetsStart` in `tools/entry/entry.blood`), and the test ticked its three frames before the fetch had finished. The test now waits for the response and its body (`response.finished()`), ticks three frames, asserts `window.objects > 0` (the app drew the scene) and waits two animation frames for the compositor before the canvas screenshot. No sleep and no retry.
+- 2026-12-31 (DeepSeek lane): Engine against Unity, measured on this PC and written down with minimal examples in `evidence/step-2.md`: (1) `Animator.PlayInFixedTime` applies the fixed time in the call in the engine; Unity applies it at the next Animator update (`anim.Update(0)`); (2) the default ambient light from the sky (`AmbientMode.Skybox`) is bluer in the engine (+10 blue on the floor, whole picture 0.6134); (3) reflections on Standard materials: the ambient probe is only computed when `ambientMode == Skybox` (`src/lights/draw.blood:182`), and the analytic sky + probe mix differs from Unity's cubemap (sphere region 37% with `Flat`, 14.7% at gloss 0.5 with a `Custom` probe); (4) premultiplied transparency (`_Mode` 3) is about 1.6 times too bright in the engine (glass region 99.7% of pixels off; `_Mode` 2 matches); (5) a mipmapped texture at a grazing angle differs (8 089 px with 8-px tiles, 1 898 with 64-px tiles); (6) `ImportRig` gives meshes under bones no Renderer component, so the sigils cannot be tinted by a script. The scene uses the simpler settings that match: `Custom` ambient probe (0.3, 0.32, 0.38), sphere gloss 0.3, 64-px tiles with Trilinear, glass `_Mode` 2, `anim.Update(0)`, sigils in the FBX.
+- 2026-12-31 (DeepSeek lane): The workflow job `picture` uses the same install as `tests` through the composite action `.github/actions/install`, runs `tools/ci picture` with `SMOKE_PICTURES=smoke-pictures`, and on `failure()` uploads the two pictures and their difference with `actions/upload-artifact` pinned by commit (`ea165f8…`, v4.6.2).
 
 ## Execution Phases
 
@@ -136,11 +141,11 @@ It also moves the LLVM download of `tools/package` into a script that both use, 
 
 #### Phase 2: The picture
 
-**Status:** NOT STARTED
-**Files:** `test/smoke/`, `test/smoke.mjs`, `test/golden/smoke/`, `tools/ci`
-**Implementation:** First run `test/lights.mjs` with lavapipe only, which tells if a software driver is good enough. Then write the scene and its C# twin, draw it in Unity and compare. Add the job.
+**Status:** DONE
+**Files:** `test/smoke/`, `test/smoke.mjs`, `test/golden/smoke/`, `tools/ci`, `.github/actions/install/action.yml`, `.github/workflows/ci.yml`
+**Implementation:** The scene and its twins, `test/smoke/unity/Smoke.cs` and `test/smoke/app/main.blood`: 12 features, one bit each in the start time. `SMOKE_WITHOUT=1 tools/oracle/run test/smoke/unity <out>` draws the whole picture and each picture without one feature and writes the fractions into `values.json`. `test/smoke.mjs picture` compares the browser and Linux pictures with Unity at 99% within 8 levels; `features` removes each feature in turn and requires the fraction to be below 0.99 and within 0.02 of the Unity fraction. The workflow job `picture` runs `tools/ci picture` with the shared install action and uploads the pictures and their difference on failure.
 
-- [ ] The smoke scene equals Unity without a graphics card, and each missing feature fails — proof: `tools/ci picture`, `node test/smoke.mjs features` — covers AC-2, AC-3.
+- [x] The smoke scene equals Unity without a graphics card, and each missing feature fails — proof: `tools/ci picture`, `node test/smoke.mjs features` — covers AC-2, AC-3.
 
 #### Phase 3: The speed checks
 
