@@ -18,4 +18,6 @@ fi
 ln -sf clang-23 "$dir/bin/clang"
 ln -sf clang-23 "$dir/bin/clang++"
 ln -sf lld "$dir/bin/ld.lld"
+ln -sf lld "$dir/bin/ld.lld-23"
 ln -sf lld "$dir/bin/wasm-ld"
+ln -sf lld "$dir/bin/wasm-ld-23"

@@ -23,10 +23,16 @@ export async function browser(root, run, before) {
   await once(server, 'listening')
   let chrome
   try {
-    const args = ['--enable-unsafe-webgpu','--use-angle=vulkan','--enable-features=Vulkan']
     // A machine without a graphics card, such as the CI runner, draws with SwiftShader.
-    if (process.env.STRESS_CPU_ADAPTER) args.push('--use-webgpu-adapter=swiftshader')
-    chrome = await chromium.launch({args})
+    const soft = !!process.env.STRESS_CPU_ADAPTER
+    const args = ['--enable-unsafe-webgpu','--use-angle=' + (soft ? 'swiftshader' : 'vulkan'),'--enable-features=Vulkan']
+    const launch = {args}
+    if (soft) {
+      args.push('--use-webgpu-adapter=swiftshader')
+      // The Vulkan driver file of the Linux host loses the canvas of the browser.
+      launch.env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== 'VK_DRIVER_FILES'))
+    }
+    chrome = await chromium.launch(launch)
     const page = await chrome.newPage()
     page.on("pageerror", e => console.error(e))
     page.on("console", m => { if (m.type() === "error") console.error(m.text()) })
