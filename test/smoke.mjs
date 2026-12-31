@@ -45,18 +45,19 @@ try {
   await browser(join(dir, 'dist'), async page => {
     for (const mask of command === 'picture' ? [0] : features.map((_, bit) => 1 << bit)) {
       const label = mask ? 'without-' + features[Math.log2(mask)] : 'smoke'
-      // The warden model comes over the network. The app builds the scene in the frame that receives it and draws
-      // it in that frame; the scene keeps the same picture in every frame after it.
-      const model = page.waitForResponse(response => response.url().endsWith('/assets/Resources/models/warden.glb'))
       await page.evaluate(mask => sessionStorage.mask = mask, mask)
       await page.reload()
-      await (await model).finished()
       const run = spawnSync(join(dir, 'linux/threeblood-host'), [join(dir, 'linux/app.so')], { encoding: 'utf8', timeout: 60000,
         env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: String(mask), STRESS_FRAMES: '3', STRESS_OUT: png } })
       assert.equal(run.status, 0, run.stderr)
       await ready(page)
-      // The scene reads its mask from the time at its start: 0 draws all, 1 << k removes feature k.
-      for (const frame of [0, 1, 2]) await page.evaluate(time => window.tick(time), mask * 1000 + frame * 16)
+      // The warden model is a Resource: the app asks for it in its first frame, the host fetches it and pushes the
+      // bytes into the next frame, which builds the scene and draws it. Wait for the body of the response, then
+      // draw three frames; the scene reads its mask from the time at its start, so all three stay in its window.
+      const model = page.waitForResponse(response => response.url().endsWith('/assets/Resources/models/warden.glb'))
+      await page.evaluate(time => window.tick(time), mask * 1000)
+      await (await model).finished()
+      for (const frame of [1, 2, 3]) await page.evaluate(time => window.tick(time), mask * 1000 + frame * 16)
       // The tick returned after the GPU work of its frame; the app must have drawn the scene, not an empty canvas.
       assert.ok(await page.evaluate(() => window.objects) > 0, `${label}: the app drew nothing`)
       // The canvas shows a frame after the compositor took it: two animation frames carry it to the screen.
