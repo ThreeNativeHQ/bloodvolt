@@ -40,6 +40,12 @@ let lock
 async function prepare(page) {
   await hook(page)
   await page.addInitScript(() => {
+    const { writeTexture } = GPUQueue.prototype
+    GPUQueue.prototype.writeTexture = function (...args) {
+      const [width, height] = [args[3].width ?? args[3][0], args[3].height ?? args[3][1]]
+      if (width === 16 && height === 1) window.wardenPicture = true
+      return writeTexture.apply(this, args)
+    }
     const mask = Number(sessionStorage.mask || 0)
     const instantiate = WebAssembly.instantiate
     WebAssembly.instantiate = async (...args) => {
@@ -62,6 +68,14 @@ async function start(page, mask) {
   await page.evaluate(time => window.tick(time), mask * 1000)
   await (await model).finished()
   for (const frame of [1, 2, 3]) await page.evaluate(time => window.tick(time), mask * 1000 + frame * 16)
+  // The browser decodes the picture of the warden (16 x 1 pixels) beside the frames, and a later frame uploads it.
+  if (mask !== 1 << features.indexOf('Warden')) {
+    const end = Date.now() + 30000
+    while (!await page.evaluate(() => window.wardenPicture)) {
+      assert.ok(Date.now() < end, 'the picture of the warden did not arrive')
+      await page.evaluate(time => window.tick(time), mask * 1000 + 48)
+    }
+  }
   // The tick returned after the GPU work of its frame; the app must have drawn the scene, not an empty canvas.
   assert.ok(await page.evaluate(() => window.objects) > 0, `${mask ? 'without-' + features[Math.log2(mask)] : 'smoke'}: the app drew nothing`)
 }

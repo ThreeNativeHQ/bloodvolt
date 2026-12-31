@@ -139,6 +139,7 @@ It also moves the LLVM download of `tools/package` into a script that both use, 
 - 2026-12-31 (DeepSeek lane): With ThreeBlood `9acfb8e` the native host is one program and there is no `app.so` beside it: `test/smoke.mjs` starts the host with no argument, `tools/speed-compare` builds the app for `drive.py` with `tools/native/library`, and the install builds the host once so that the cache of `.tools/threeblood` holds wgpu-native, SDL 3, the sound library and the Blood source.
 - 2026-12-31 (DeepSeek lane): `test/platforms.mjs` is on the skip list of `tools/ci tests`: it needs arguments and runs in its own workflow, `.github/workflows/platforms.yml`.
 - 2026-12-31 (DeepSeek lane): `workflow_dispatch` runs only when the workflow is on main, so the ten equal-build comparisons and the red run came from temporary commits in the pull request.
+- 2026-12-31 (Claude): The browser decodes the 16×1 picture of the warden beside the frames, so its 64 bytes sometimes arrived in a measured frame (672, then 608 bytes). The start of the smoke test now draws frames until that picture is uploaded.
 
 ## Engine differences found by the scene
 
