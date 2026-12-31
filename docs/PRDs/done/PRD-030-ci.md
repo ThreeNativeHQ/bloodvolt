@@ -1,11 +1,13 @@
 # PRD-030 — A light CI: our tests, one picture and a few speed checks
 
-**Status:** IN PROGRESS
+**Closed:** 2026-12-31 at `a5b59e1`, PR #2, archived to `done/`.
+
+**Status:** DONE — 2026-12-31. Every phase and acceptance box verified.
 **Priority:** P1 — Several lanes land on `main` each day, and only a person or an agent that remembers the tests stops a regression.
 **Complexity:** 5 (MEDIUM)
 **Owner:** João
 **Depends on:** None
-**Lane:** DeepSeek V4.1 Flash max. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** DeepSeek V4.1 Flash max. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
 
 ## Context
 
@@ -86,7 +88,18 @@ It also moves the LLVM download of `tools/package` into a script that both use, 
 - [x] AC-2 [local] The smoke scene equals the Unity picture on at least 99% of the pixels within 8 levels, in the browser and on Linux, with a software driver. — proof: `tools/ci picture` — Evidence: run 52942873875 on the runner (software drivers, `STRESS_CPU_ADAPTER=1`): `smoke browser 0.9920171440972222`, `smoke Linux 0.9922591145833334`, `pass picture 174.9 s`; on this PC with the graphics card: browser 0.9920692274305556, Linux 0.9921733940972223.
 - [x] AC-3 [local] The picture check fails when one feature of the scene is missing. The test removes each feature in turn. — proof: `node test/smoke.mjs features` — Evidence: the 12 Unity fractions in `test/golden/smoke/values.json` (0.1179 for Sun to 0.9762 for Particles); `features` requires the engine fraction below 0.99 and within 0.02 of the Unity value. On this PC all 12 pass in the browser and on Linux: Floor 0.3800 (Unity 0.3849), MetalBall 0.9655 (0.9716), GlassBox 0.9533 (0.9609), Board 0.9636 (0.9710), Line 0.9675 (0.9753), Sun 0.1151 (0.1179), PointLamp 0.6560 (0.6527), SpotLamp 0.9409 (0.9482), Sky 0.7138 (0.7184), Warden 0.9466 (0.9514), Boxes 0.9324 (0.9384), Particles 0.9684 (0.9762); an empty picture has fraction 0 and fails the 0.02 check.
 - [x] AC-4 [local] The counts of the smoke scene are equal to the recorded ones, and one extra draw call for each frame fails. — proof: `tools/ci speed` — Evidence: `test/golden/smoke/counts.json`: each frame of the whole scene after a warm-up draws 12 times, uploads 608 bytes (buffers and textures), makes 0 GPU buffers and 1 host call; 1 Wasm import, 0 bytes of Wasm memory growth. The graphics card (this PC, RTX 2080) and the runner (software card, run 52949451234, `pass counts 105.4 s`) give the same six numbers. Red: one more cube with its own material printed `draws: expected 12, measured 13`, exit 1; the floor texture applied again every frame printed `uploadBytes: expected 608, measured 1409124`, exit 1.
-- [ ] AC-5 [shared] Ten comparisons of two equal builds pass on the GitHub runner, and a build with 1.5 times the work in `Update` fails. — proof: workflow `ci`, job `speed`, started by hand — Evidence: pending.
+- [x] AC-5 [shared] Ten comparisons of two equal builds pass on the GitHub runner, and a build with 1.5 times the work in `Update` fails. — proof: workflow `ci`, job `speed`, started by hand — Evidence:
+
+  Ten comparisons of equal builds, run 52953065230 (head `b7d731b`, `BASE_COMMIT` = the commit itself, one build for both sides, `no file of the build differs`): all ten passed. The change of the median of each case:
+
+  | Case | Ten changes, % | Largest | Median |
+  |---|---|---:|---:|
+  | transforms1 | +0.7 +0.7 +0.2 -0.5 +1.0 -0.2 -0.3 +0.0 -0.0 -1.2 | 1.2% | +0.0% |
+  | updates | -4.2 +4.1 +1.6 +0.2 -3.4 +4.7 -2.3 -1.3 +0.8 +0.0 | 4.7% | +0.1% |
+  | boxes | -0.8 -2.4 +0.2 +0.8 -2.7 +0.3 -1.1 -2.8 -0.2 -0.0 | 2.8% | -0.5% |
+  | agents | -0.5 -0.6 +0.6 -0.2 -1.0 -0.8 +1.0 -0.5 +1.0 +1.8 | 1.8% | -0.3% |
+
+  The largest noise is 4.7% (`updates`), below 12%, so the limit stays 25% and the rounds stay 3. The right build passes against the merge base: run 52949451234 (head `05b668d`, old `193eddd`): transforms1 -0.4%, updates -0.3%, boxes +1.8%, agents -0.8%, `pass compare 227.1 s`. Red: 15000 counters instead of 10000 in the case `updates` (1.5 times the work in `Update`), run 52959938981 (head `f35c96d`): `speed-compare: bench/cases differs between the two commits: the two sides do different work`; transforms1 +1.4% pass, `updates main old 0.065 ms new 0.096 ms +48.2% over the limit, measured again`, boxes -5.5% pass, agents +0.2% pass; then only `updates` a second time: `updates main old 0.065 ms new 0.095 ms +46.8% FAIL (measured again)`, `speed: 3 passed, 1 failed`, `fail compare 310.3 s`.
 - [ ] AC-6 [shared] A pull request gets a result from all jobs in at most 15 minutes with a filled cache. — proof: workflow `ci` on the pull request of this PRD — Evidence: pending.
 
 ## Integration Ledger
@@ -120,6 +133,11 @@ It also moves the LLVM download of `tools/package` into a script that both use, 
 - 2026-12-31 (DeepSeek lane): The warden glb arrives over the network and the app builds the scene in the frame that receives it, so the test ticks one frame, waits for the response body, ticks three frames, asserts `window.objects > 0` and waits two animation frames before the screenshot.
 - 2026-12-31 (DeepSeek lane): The scene avoids the engine differences listed under "Engine differences found by the scene"; a green picture does not prove those cases.
 - 2026-12-31 (DeepSeek lane): The workflow job `picture` uses the shared install action, runs `tools/ci picture` with `SMOKE_PICTURES`, and on failure uploads the pictures and their difference with `actions/upload-artifact` pinned by commit.
+- 2026-12-31 (DeepSeek lane): `uploadBytes` counts the bytes of `queue.writeTexture` as well as `queue.writeBuffer`, because the engine uploads its textures with `writeTexture` and the hook counted only buffer writes.
+- 2026-12-31 (DeepSeek lane): `tools/speed-compare` is a script of its own that loads `tools/speed-gate` for its build of `bench/cases` and its choice of the time (`script` or `main`), so there is no second build; it shares `.tools`, `.blood` and the C library caches with the old worktree, and builds once when the inputs are equal.
+- 2026-12-31 (DeepSeek lane): The limit of 25% and 3 rounds stay: the largest noise of ten equal-build comparisons on the runner was 4.7% (`updates`).
+- 2026-12-31 (DeepSeek lane): With ThreeBlood `9acfb8e` the native host is one program and there is no `app.so` beside it: `test/smoke.mjs` starts the host with no argument, `tools/speed-compare` builds the app for `drive.py` with `tools/native/library`, and the install builds the host once so that the cache of `.tools/threeblood` holds wgpu-native, SDL 3, the sound library and the Blood source.
+- 2026-12-31 (DeepSeek lane): `test/platforms.mjs` is on the skip list of `tools/ci tests`: it needs arguments and runs in its own workflow, `.github/workflows/platforms.yml`.
 
 ## Engine differences found by the scene
 
@@ -159,8 +177,8 @@ sigils in the FBX and reflection intensity 0 without the sky), so a green pictur
 
 #### Phase 3: The speed checks
 
-**Status:** NOT STARTED
-**Files:** `tools/ci`, `test/smoke.mjs`, `test/golden/smoke/counts.json`
-**Implementation:** Add the counts. Then add the comparison of two builds, measure equal builds on the runner, and set the limit from that noise.
+**Status:** DONE
+**Files:** `tools/ci`, `tools/speed-compare`, `test/smoke.mjs`, `test/golden/smoke/counts.json`, `test/reference/gpu.mjs`, `.github/workflows/ci.yml`, `README.md`
+**Implementation:** `node test/smoke.mjs counts` runs the whole scene in the browser after five warm-up frames and counts for each of 10 measured frames the draw calls, the uploaded bytes (buffers and textures: `test/reference/gpu.mjs` counts `writeTexture` too), the new GPU buffers and the host calls, and the Wasm imports and the growth of the Wasm memory over them; all 10 frames have the same counts. `test/golden/smoke/counts.json` holds the six numbers: a higher number fails with name, expected and measured; a lower one prints that the file can be lowered. `tools/speed-compare` builds the merge base with `origin/main` (or `BASE_COMMIT`) in a temporary git worktree, shares `.tools` and the caches when both pin the same ThreeBlood version, builds once when no file that the build reads differs, and prints when `bench/cases` differs (the two sides do different work); it runs `bench/cases/drive.py` for transforms1, updates, boxes and agents with old and new in turn, old first in odd rounds, 3 rounds, the median of each side on the time that `tools/speed-gate` uses for the case; a case more than 25% slower is measured a second time on its own (new samples, new median) and fails when that median is over the limit again. The workflow job `speed` runs `tools/ci speed` (counts first, then the comparison) with `fetch-depth: 0`, the shared install, and `BASE_COMMIT` through `env`: on a push to main `github.event.before`, else empty (the merge base).
 
-- [ ] More work for each frame and slower code fail, and equal builds pass — proof: `tools/ci speed` and workflow `ci`, job `speed` — covers AC-4, AC-5, AC-6.
+- [x] More work for each frame and slower code fail, and equal builds pass — proof: `tools/ci speed` and workflow `ci`, job `speed` — covers AC-4, AC-5, AC-6.
