@@ -100,7 +100,6 @@ fn lightUpdate(mut d:LightDraw,r:LightRow,active:bool,cascades:i32,distance:f32,
 }
 fn lightFrame(mut player:Player) {
     let count=componentCount(67)
-    lightCapture(mut player)
     lightState().edit { s =>
         let rebuild=s.rebuild || count!=s.draws.len()
         let checkSun=false
@@ -201,6 +200,8 @@ fn lightFrame(mut player:Player) {
         }
         s.dirty=false
     }
+    // After the sky of this frame: a probe renders the scene as the frame sets it, the backdrop included.
+    lightCapture(mut player)
 }
 
 // One node for each light and type, so that a handle of the game stays the node that the light uses.

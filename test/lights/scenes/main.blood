@@ -141,6 +141,13 @@ fn SunTurn.Update(mut this:SunTurn) {
     }
 }
 
+// PRD-031: a keyword that a game enables on the skybox after the first frame changes the visible sky.
+pub struct DiskLater { component:Component,frame:i32=0 }
+fn DiskLater.Update(mut this:DiskLater) {
+    this.frame+=1
+    if this.frame==2 { UnityEngine.RenderSettings.skybox().EnableKeyword("_SUNDISK_HIGH_QUALITY") }
+}
+
 // PRD-031: light and materials.
 fn checkerTiles(tile:i32,filter:i32) -> UnityEngine.Texture2D {
     let t=UnityEngine.Texture2D.new(512,512,UnityEngine.TextureFormat.RGBA32,true)
@@ -205,11 +212,31 @@ fn prd031(i:i32) {
         if i==50 { let _=sun.gameObject().AddComponent<SunTurn>() }
         return
     }
-    if i==25 || i==48 {
-        // The metal ball of the PRD-030 scene under the sky, gloss 0.3, skybox ambient. Scene 48 is scene 25 after
-        // the sun turned 100 times with a render each time and came back. PRD-031 round 2: the ball pictures of
-        // the Unity editor and player reflect a fixed default cubemap (ReflectionProbe.defaultTexture), so their
-        // AC-2 picture comparison is out of the test; only the sun-turn texture check stays here.
+    if i==64 || i==65 {
+        // The sun disk: 64 is the simple one, that a new scene has too, and 65 gets its keyword after the first frame.
+        let cam=UnityEngine.GameObject.new().AddComponent<Camera>()
+        cam.setClearFlags(1)
+        cam.setAllowHDR(false)
+        cam.setAllowMSAA(false)
+        cam.setFieldOfView(20.0)
+        cam.transform().setRotation(UnityEngine.Quaternion.Euler(-30.0,180.0,0.0))
+        sun.transform().setRotation(UnityEngine.Quaternion.Euler(30.0,0.0,0.0))
+        UnityEngine.RenderSettings.setSkybox(procedural)
+        if i==64 { procedural.EnableKeyword("_SUNDISK_SIMPLE") } else { let _=sun.gameObject().AddComponent<DiskLater>() }
+        return
+    }
+    if (i>=25 && i<=36) || (i>=51 && i<=62) || i==48 || i==63 {
+        // AC-2: the metal ball of the PRD-030 scene with the reflection of the real sky. Scenes 25
+        // to 36 carry the same realtime ReflectionProbe as the Unity case: ViaScripting, clearFlags Skybox,
+        // cullingMask 0, a box around the ball, RenderProbe() once. Scenes 51 to 62 have no probe: the engine's
+        // own sky reflection (the baked cubemap). k 0 to 8: sun (48,-35), gloss 0.3, 0.5, 0.8 with AmbientMode
+        // Skybox, Flat, Custom. k 9 to 11: sun (15,110), the same gloss values with AmbientMode Skybox.
+        // Scene 48 is scene 25 after the sun turned 100 times with a render each time and came back.
+        let k=if i==48 { 0 } else if i<=36 { i-25 } else if i==63 { 3 } else { i-51 }
+        let probe=i<=36 || i==48 || i==63
+        let slot=if k<9 { k%3 } else { 0 }
+        let gloss=if k<9 { [0.3f32,0.5f32,0.8f32][(k/3).to_u64()] } else { [0.3f32,0.5f32,0.8f32][(k-9).to_u64()] }
+        sun.transform().setRotation(if k>=9 { UnityEngine.Quaternion.Euler(15.0,110.0,0.0) } else { UnityEngine.Quaternion.Euler(48.0,-35.0,0.0) })
         let cam=UnityEngine.GameObject.new().AddComponent<Camera>()
         cam.setClearFlags(2)
         cam.backgroundColor=UnityEngine.Color.new(0.19215686,0.3019608,0.47450981,1.0)
@@ -226,11 +253,43 @@ fn prd031(i:i32) {
         let bm=UnityEngine.Material.new(UnityEngine.Shader.Find("Standard"))
         bm.color=UnityEngine.Color.new(0.6,0.58,0.55)
         bm.SetFloat("_Metallic",0.75)
-        bm.SetFloat("_Glossiness",0.3)
+        bm.SetFloat("_Glossiness",gloss)
         let _=ball.GetComponent<MeshRenderer>().setSharedMaterial(bm)
         UnityEngine.RenderSettings.setReflectionIntensity(1.0)
-        UnityEngine.RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Skybox)
-        UnityEngine.RenderSettings.setSkybox(procedural)
+        if slot==0 {
+            UnityEngine.RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Skybox)
+            UnityEngine.RenderSettings.setSkybox(procedural)
+        }
+        if slot==1 {
+            UnityEngine.RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Flat)
+            UnityEngine.RenderSettings.setAmbientLight(UnityEngine.Color.new(0.3,0.32,0.38))
+            UnityEngine.RenderSettings.setSkybox(procedural)
+        }
+        if slot==2 {
+            let sh=UnityEngine.Rendering.SphericalHarmonicsL2 {}
+            sh.AddAmbientLight(UnityEngine.Color.new(0.3,0.32,0.38))
+            UnityEngine.RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Custom)
+            UnityEngine.RenderSettings.setAmbientProbe(sh)
+            UnityEngine.RenderSettings.setSkybox(procedural)
+        }
+        // Scene 63: RenderSettings.skybox is null, as in the Unity case ballNull.
+        if i==63 { UnityEngine.RenderSettings.setSkybox(UnityEngine.Material {}) }
+        if probe {
+            let pg=UnityEngine.GameObject.new("probe")
+            pg.transform().setPosition(UnityEngine.Vector3.new(2.35,0.85,0.8))
+            let p=pg.AddComponent<ReflectionProbe>()
+            p.setMode(UnityEngine.Rendering.ReflectionProbeMode.Realtime)
+            p.setRefreshMode(UnityEngine.Rendering.ReflectionProbeRefreshMode.ViaScripting)
+            p.setClearFlags(UnityEngine.Rendering.ReflectionProbeClearFlags.Skybox)
+            p.setCullingMask(0)
+            p.setSize(UnityEngine.Vector3.new(10.0,10.0,10.0))
+            p.setResolution(128)
+            p.setHdr(true)
+            p.setTimeSlicingMode(UnityEngine.Rendering.ReflectionProbeTimeSlicingMode.NoTimeSlicing)
+            p.setNearClipPlane(0.3)
+            p.setFarClipPlane(60.0)
+            let _=p.RenderProbe()
+        }
         if i==48 { let _=sun.gameObject().AddComponent<SunTurn>() }
         return
     }

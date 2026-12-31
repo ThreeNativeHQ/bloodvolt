@@ -17,7 +17,7 @@ try {
   console.log({load:loadavg()})
   let minimum=1, textures25=0, web25='', pipelines25=0
   await browser(join(root, 'dist'), async page => {
-    for(const i of [...Array.from({length:25},(_,k)=>k),25,37,38,39,40,48,49,50]){
+    for(const i of [...Array.from({length:25},(_,k)=>k),25,37,38,39,40,48,49,50,64,65]){
       if(i) {
         await page.evaluate(i=>sessionStorage.scene=i,i)
         await page.reload()
