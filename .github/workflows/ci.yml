@@ -1,0 +1,60 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    env:
+      # The runner has no graphics card: the Linux host draws with lavapipe and the browser with SwiftShader.
+      STRESS_CPU_ADAPTER: '1'
+      VK_DRIVER_FILES: /usr/share/vulkan/icd.d/lvp_icd.json
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Cache LLVM
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/llvm
+          key: llvm-23.1.7-linux-x64
+      - name: Cache ThreeBlood
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .tools/threeblood
+          key: threeblood-${{ hashFiles('tools/threeblood.version') }}
+      - name: Cache the Rust build of the host
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .tools/threeblood/host/native/target
+          key: host-target-${{ hashFiles('tools/threeblood.version') }}
+      - name: Cache the Playwright browser
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ hashFiles('package-lock.json') }}
+      - name: Install the tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers xvfb xdotool libasound2-dev libudev-dev
+          tools/llvm "$RUNNER_TEMP/llvm" "$RUNNER_TEMP/llvm.tar.xz"
+          echo "$RUNNER_TEMP/llvm/bin" >> "$GITHUB_PATH"
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+          tools/setup
+      - name: Tests
+        run: tools/ci tests ${{ matrix.part }}/3

@@ -1,0 +1,21 @@
+#!/bin/sh
+# tools/llvm <dir> <archive>   Puts clang, lld and llvm-ar 23.1.7 into <dir> from the official archive.
+# Downloads the archive to <archive> when it is missing. Does nothing when <dir> already holds them.
+set -eu
+[ $# -eq 2 ] || { echo "usage: tools/llvm <dir> <archive>" >&2; exit 2; }
+dir=$1
+archive=$2
+if [ ! -x "$dir/bin/clang-23" ] || [ ! -x "$dir/bin/lld" ] || [ ! -x "$dir/bin/llvm-ar" ] || [ ! -d "$dir/lib/clang/23/include" ]; then
+    [ -f "$archive" ] || curl -fsSL --retry 3 https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-Linux-X64.tar.xz -o "$archive"
+    echo '18d3b71c62d87d2593e10fb8043b2c7484f3467fd2628c0055ff4629bfe48d78  '"$archive" | sha256sum -c --quiet
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    tar -xJf "$archive" -C "$dir" --strip-components=1 \
+        LLVM-23.1.7-Linux-X64/bin/clang-23 LLVM-23.1.7-Linux-X64/bin/lld LLVM-23.1.7-Linux-X64/bin/llvm-ar \
+        LLVM-23.1.7-Linux-X64/lib/clang/23/include
+    strip "$dir/bin/clang-23" "$dir/bin/lld" "$dir/bin/llvm-ar"
+fi
+ln -sf clang-23 "$dir/bin/clang"
+ln -sf clang-23 "$dir/bin/clang++"
+ln -sf lld "$dir/bin/ld.lld"
+ln -sf lld "$dir/bin/wasm-ld"

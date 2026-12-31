@@ -109,7 +109,7 @@ In the browser the engine has one thread. There the boxes, the crowd, the partic
 
 <img src="docs/images/icons/start.svg" width="72" align="right" alt="">
 
-You need Linux x86-64, Clang and wasm-ld 23.1.7, Node 20.19.6 and Rust. The setup script gets the pinned ThreeBlood release and the Blood compiler.
+You need Linux x86-64, Clang, wasm-ld and llvm-ar 23.1.7, Node 20.19.6 and Rust. The setup script gets the pinned ThreeBlood release and the Blood compiler.
 
 ```sh
 git clone https://github.com/ThreeNativeHQ/menstrual-blood.git

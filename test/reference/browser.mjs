@@ -23,7 +23,10 @@ export async function browser(root, run, before) {
   await once(server, 'listening')
   let chrome
   try {
-    chrome = await chromium.launch({args:['--enable-unsafe-webgpu','--use-angle=vulkan','--enable-features=Vulkan']})
+    const args = ['--enable-unsafe-webgpu','--use-angle=vulkan','--enable-features=Vulkan']
+    // A machine without a graphics card, such as the CI runner, draws with SwiftShader.
+    if (process.env.STRESS_CPU_ADAPTER) args.push('--use-webgpu-adapter=swiftshader')
+    chrome = await chromium.launch({args})
     const page = await chrome.newPage()
     page.on("pageerror", e => console.error(e))
     page.on("console", m => { if (m.type() === "error") console.error(m.text()) })

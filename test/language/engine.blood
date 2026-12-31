@@ -30,6 +30,8 @@ pub fn HideFlags.op_BitwiseOr(a: HideFlags,b: HideFlags) -> HideFlags { HideFlag
 @derive(Copy) pub struct ParticleSystem { id: u64 }
 @derive(Copy) pub struct ParticleSystem_MainModule { duration: f32 }
 pub fn ParticleSystem.main(p: ParticleSystem) -> ParticleSystem_MainModule { ParticleSystem_MainModule { duration: 5.0 } }
+// The particle job callback that tools/recast/nav.blood names; this build has no particles.
+pub fn particleRunJob(at: u64) {}
 pub fn Collider.enabled(c: Collider) -> bool { c.id != 0 }
 pub fn GameObject.new__String(name: str) -> GameObject { if name == "Player" { GameObject { id: 1 } } else { GameObject.new() } }
 pub fn GameObject.new() -> GameObject { setStateRoot(6,stateRoot(6)+1); GameObject { id: stateRoot(6) } }
