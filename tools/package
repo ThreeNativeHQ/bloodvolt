@@ -15,25 +15,7 @@ three=$(cd "$root/.tools/threeblood" && pwd -P)
 pinned=$three/.tools/blood-037eb2aa20363c98c916fedfe5dfd4d4d20b1e56
 mkdir -p "$pkg/cache/debs" "$pkg/stage" "$pkg/work"
 
-if [ ! -f "$llvm" ]; then
-    curl -fsSL --retry 3 https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-Linux-X64.tar.xz -o "$llvm"
-fi
-echo '18d3b71c62d87d2593e10fb8043b2c7484f3467fd2628c0055ff4629bfe48d78  '"$llvm" | sha256sum -c --quiet
-if [ ! -x "$toolchain/bin/clang-23" ] || [ ! -x "$toolchain/bin/lld" ] || [ ! -x "$toolchain/bin/llvm-ar" ]; then
-    rm -rf "$toolchain"
-    mkdir -p "$toolchain"
-    tar -xJf "$llvm" -C "$toolchain" --strip-components=1 \
-        LLVM-23.1.7-Linux-X64/bin/clang-23 LLVM-23.1.7-Linux-X64/bin/lld LLVM-23.1.7-Linux-X64/bin/llvm-ar \
-        LLVM-23.1.7-Linux-X64/lib/clang/23/include
-    strip "$toolchain/bin/clang-23" "$toolchain/bin/lld" "$toolchain/bin/llvm-ar"
-fi
-if [ ! -d "$toolchain/lib/clang/23/include" ]; then
-    tar -xJf "$llvm" -C "$toolchain" --strip-components=1 LLVM-23.1.7-Linux-X64/lib/clang/23/include
-fi
-ln -sf clang-23 "$toolchain/bin/clang"
-ln -sf clang-23 "$toolchain/bin/clang++"
-ln -sf lld "$toolchain/bin/ld.lld"
-ln -sf lld "$toolchain/bin/wasm-ld"
+"$root/tools/llvm" "$toolchain" "$llvm"
 ln -sf lld "$toolchain/bin/lld-link"
 printf '%s\n' '--sysroot=<CFGDIR>/../../sysroot' > "$toolchain/bin/x86_64-unknown-linux-gnu.cfg"
 

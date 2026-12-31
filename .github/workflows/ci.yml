@@ -1,0 +1,66 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The runner has no graphics card: the Linux host draws with lavapipe and the browser with SwiftShader.
+  STRESS_CPU_ADAPTER: '1'
+  VK_DRIVER_FILES: /usr/share/vulkan/icd.d/lvp_icd.json
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/install
+      - name: Tests
+        run: tools/ci tests ${{ matrix.part }}/13
+
+  picture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/install
+      - name: Picture
+        run: tools/ci picture
+        env:
+          SMOKE_PICTURES: smoke-pictures
+      - name: Keep the pictures
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: smoke-pictures
+          path: smoke-pictures
+          if-no-files-found: ignore
+
+  speed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # The merge base with origin/main and the commit before a push are not in a shallow clone.
+          fetch-depth: 0
+      - uses: ./.github/actions/install
+      - name: Speed
+        run: tools/ci speed
+        env:
+          # On a push to main the old commit is the commit before the push; else tools/speed-compare takes the merge base.
+          BASE_COMMIT: ${{ github.event_name == 'push' && github.event.before || '' }}

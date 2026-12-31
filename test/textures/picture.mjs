@@ -15,7 +15,7 @@ try {
   lock=spawn("tools/gpu-lock",["-s","sh","-c","echo ready; cat >/dev/null"])
   await once(lock.stdout,"data")
   console.log({load:loadavg()})
-  let minimum=1
+  let minimum=1, worst=''
   await browser(join(root, 'dist'), async page => {
     for(let i=0;i<=13;i++){
       if(i) {
@@ -31,6 +31,7 @@ try {
       for (const time of i===12?[0,16,32,48,64,80,96,112]:[0,16,32]) frames.push(await page.evaluate(async time=>{
         window.stats.draws=0
         await window.tick(time)
+        if(window.reads?.length) await Promise.all(window.reads.splice(0))
         return window.stats.draws
       },time))
       // Scene 13: 1,000 sprites of one texture.
@@ -56,12 +57,21 @@ try {
           return same/(w*h)
         },[reference,image,1280,720])
         console.log(i,name,match)
+        if(match<minimum) worst='scene '+i+' '+name+' '+match
         minimum=Math.min(minimum,match)
       }
     }
   },async page=>{
     await hook(page)
     await page.addInitScript(()=>{
+      // Keep the next manual frame behind asynchronous WebGPU readbacks. Scene 12 reads pixels back.
+      const map=GPUBuffer.prototype.mapAsync
+      window.reads=[]
+      GPUBuffer.prototype.mapAsync=function(...args){
+        const ready=map.apply(this,args)
+        if(args[0]===GPUMapMode.READ) window.reads.push(ready)
+        return ready
+      }
       const i=Number(sessionStorage.scene||0)
       const instantiate=WebAssembly.instantiate
       WebAssembly.instantiate=async (...args)=>{
@@ -72,5 +82,5 @@ try {
       }
     })
   })
-  assert.ok(minimum>=.99,'worst picture '+minimum)
+  assert.ok(minimum>=.99,'worst picture '+worst)
 }finally{lock?.stdin.end();rmSync(root,{recursive:true,force:true})}

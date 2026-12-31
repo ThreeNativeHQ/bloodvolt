@@ -310,6 +310,11 @@ if (part === 'unity') unityPlay()
 if (!part || part === 'twin') twin()
 for (const [name, run] of [['browser', browserPlay], ['linux', linuxPlay]]) {
   if (part && part !== name) continue
+  // The play-through draws every frame of the game in real time; a software driver needs many minutes for it.
+  if (name === 'browser' && process.env.STRESS_CPU_ADAPTER) {
+    console.log('skip browser: the play-through draws thousands of frames; with a software driver it takes more than 10 minutes')
+    continue
+  }
   const dir = mkdtempSync(join(tmpdir(), 'ue-game-'))
   try {
     probed(join(dir, 'app'))

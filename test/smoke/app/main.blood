@@ -1,0 +1,261 @@
+// PRD-030: the smoke scene of the CI picture check, drawn by the engine at 1280 x 720.
+// test/smoke/unity/Smoke.cs is the Unity twin: the same features, the same numbers, in the same order.
+// One number at the start of the scene removes features: 0 draws them all, bit k removes feature k.
+namespace smoke
+pub fn root() {}
+
+// The features of the scene: one bit each.
+const Floor:i32=0
+const MetalBall:i32=1
+const GlassBox:i32=2
+const Board:i32=3
+const Line:i32=4
+const Sun:i32=5
+const PointLamp:i32=6
+const SpotLamp:i32=7
+const Sky:i32=8
+const Warden:i32=9
+const Boxes:i32=10
+const Particles:i32=11
+
+fn on(mask:i32,feature:i32) -> bool { (mask & (1i32 << feature)) == 0 }
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let mask=(three.time()/1000.0).to_i32()
+    Build(mask)
+}
+
+// 8 by 8 tiles of a 512 pixel texture: 64 tiles of 64 pixels, 25 units each on the 200 unit floor.
+fn Tiles() -> Texture2D {
+    let t=Texture2D.new(512,512,TextureFormat.RGBA32,true)
+    let c=Vec.filled(512*512,Color32.new(0,0,0,255))
+    for y:i32 in 0..512 {
+        for x:i32 in 0..512 {
+            c[(y*512+x).to_u64()]=if ((x/64)+(y/64))%2==0 { Color32.new(150,156,164,255) } else { Color32.new(86,94,108,255) }
+        }
+    }
+    t.SetPixels32(c.view_of())
+    t.Apply()
+    t.setFilterMode(UnityEngine.FilterMode.Trilinear)
+    t.wrapMode=TextureWrapMode.Repeat
+    t
+}
+
+// A yellow disc of 52 pixels in the 64 pixel square of a sprite.
+fn Disc() -> Texture2D {
+    let t=Texture2D.new(64,64,TextureFormat.RGBA32,false)
+    let c=Vec.filled(64*64,Color32.new(0,0,0,0))
+    for y:i32 in 0..64 {
+        for x:i32 in 0..64 {
+            let dx=x.to_f32()-31.5
+            let dy=y.to_f32()-31.5
+            c[(y*64+x).to_u64()]=if Mathf.Sqrt(dx*dx+dy*dy)<=26.0 { Color32.new(242,198,60,255) } else { Color32.new(0,0,0,0) }
+        }
+    }
+    t.SetPixels32(c.view_of())
+    t.Apply()
+    t
+}
+
+fn Paint(r:f32,g:f32,b:f32,gloss:f32=0.15,metal:f32=0.0) -> Material {
+    let m=Material.new(Shader.Find("Standard"))
+    m.color=Color.new(r,g,b,1.0)
+    m.SetFloat("_Glossiness",gloss)
+    m.SetFloat("_Metallic",metal)
+    m
+}
+
+fn Build(mask:i32) {
+    QualitySettings.setShadows(ShadowQuality.All)
+    QualitySettings.setShadowDistance(20.0)
+    QualitySettings.setShadowCascades(0)
+    QualitySettings.setPixelLightCount(4)
+    let ambient=UnityEngine.Rendering.SphericalHarmonicsL2 {}
+    ambient.AddAmbientLight(Color.new(0.3,0.32,0.38))
+    RenderSettings.setAmbientMode(UnityEngine.Rendering.AmbientMode.Custom)
+    RenderSettings.setAmbientProbe(ambient)
+    RenderSettings.setFog(false)
+    RenderSettings.setDefaultReflectionMode(UnityEngine.Rendering.DefaultReflectionMode.Skybox)
+    // The reflection comes from the sky: without the sky there is none. Unity keeps the old probe when the
+    // skybox is set to null, the engine drops the reflection, so the scene turns the reflection off.
+    let reflection:f32=if on(mask,Sky) { 1.0 } else { 0.0 }
+    RenderSettings.setReflectionIntensity(reflection)
+    RenderSettings.setSkybox(null)
+    if on(mask,Sky) {
+        let sky=Material.new(Shader.Find("Skybox/Procedural"))
+        sky.SetFloat("_SunDisk",0.0)
+        RenderSettings.setSkybox(sky)
+    }
+    // Unity calls DynamicGI.UpdateEnvironment here; setSkybox rebuilds the ambient and the reflection of the engine.
+    Physics.setSimulationMode(SimulationMode.Script)
+
+    let camera=GameObject.new("Camera").AddComponent<Camera>()
+    camera.transform().setPosition(Vector3.new(0.0,2.3,-8.0))
+    camera.transform().setRotation(Quaternion.Euler(11.0,0.0,0.0))
+    camera.setFieldOfView(45.0)
+    camera.setNearClipPlane(0.3)
+    camera.setFarClipPlane(60.0)
+    camera.setAllowHDR(false)
+    camera.setAllowMSAA(false)
+    camera.setClearFlags(if on(mask,Sky) { CameraClearFlags.Skybox } else { CameraClearFlags.SolidColor })
+    camera.setBackgroundColor(Color.new(0.04,0.05,0.09))
+
+    if on(mask,Floor) {
+        let q=GameObject.CreatePrimitive(PrimitiveType.Quad)
+        q.name="Floor"
+        q.transform().setPosition(Vector3.new(0.0,0.0,48.0))
+        q.transform().setRotation(Quaternion.Euler(90.0,0.0,0.0))
+        q.transform().setLocalScale(Vector3.new(200.0,200.0,1.0))
+        let m=Paint(1.0,1.0,1.0)
+        m.mainTexture=Tiles()
+        q.GetComponent<MeshRenderer>().sharedMaterial=m
+    }
+
+    if on(mask,MetalBall) {
+        let ball=GameObject.CreatePrimitive(PrimitiveType.Sphere)
+        ball.name="MetalBall"
+        ball.transform().setPosition(Vector3.new(2.35,0.85,0.8))
+        ball.transform().setLocalScale(Vector3.one*1.7)
+        ball.GetComponent<MeshRenderer>().sharedMaterial=Paint(0.95,0.93,0.88,0.3,0.75)
+    }
+
+    if on(mask,GlassBox) {
+        let box=GameObject.CreatePrimitive(PrimitiveType.Cube)
+        box.name="GlassBox"
+        box.transform().setPosition(Vector3.new(-2.55,0.85,1.7))
+        box.transform().setRotation(Quaternion.Euler(0.0,24.0,0.0))
+        box.transform().setLocalScale(Vector3.one*1.7)
+        let m=Paint(0.35,0.72,0.95,0.5,0.25)
+        m.color=Color.new(0.35,0.72,0.95,0.375)
+        m.SetFloat("_Mode",2.0)
+        m.SetInt("_SrcBlend",5)
+        m.SetInt("_DstBlend",10)
+        m.SetInt("_ZWrite",0)
+        m.EnableKeyword("_ALPHABLEND_ON")
+        m.renderQueue=3000
+        let r=box.GetComponent<MeshRenderer>()
+        r.sharedMaterial=m
+        r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off
+    }
+
+    if on(mask,Board) {
+        let g=GameObject.new("Board")
+        g.transform().setPosition(Vector3.new(-4.0,2.5,1.2))
+        g.transform().setLocalScale(Vector3.one*1.3)
+        let r=g.AddComponent<SpriteRenderer>()
+        r.sprite=Sprite.Create(Disc(),Rect.new(0.0,0.0,64.0,64.0),Vector2.new(0.5,0.5),32.0)
+    }
+
+    if on(mask,Line) {
+        let g=GameObject.new("Line")
+        let l=g.AddComponent<LineRenderer>()
+        l.useWorldSpace=true
+        l.positionCount=2
+        l.SetPositions([Vector3.new(-3.4,0.15,-2.5),Vector3.new(-3.4,3.15,0.5)])
+        l.startWidth=0.4
+        l.endWidth=0.4
+        let m=Material.new(Shader.Find("Unlit/Color"))
+        m.color=Color.new(0.95,0.32,0.26,1.0)
+        l.sharedMaterial=m
+    }
+
+    if on(mask,Sun) {
+        let g=GameObject.new("Sun")
+        let l=g.AddComponent<Light>()
+        l.type=LightType.Directional
+        g.transform().setRotation(Quaternion.Euler(48.0,-35.0,0.0))
+        l.color=Color.white()
+        l.intensity=1.25
+        l.shadows=LightShadows.Hard
+    }
+
+    if on(mask,PointLamp) {
+        let g=GameObject.new("PointLamp")
+        g.transform().setPosition(Vector3.new(2.2,1.3,-1.6))
+        let l=g.AddComponent<Light>()
+        l.type=LightType.Point
+        l.color=Color.new(1.0,0.55,0.2,1.0)
+        l.intensity=2.2
+        l.range=6.0
+        l.shadows=LightShadows.None
+    }
+
+    if on(mask,SpotLamp) {
+        let g=GameObject.new("SpotLamp")
+        g.transform().setPosition(Vector3.new(-1.0,4.5,-3.0))
+        g.transform().setRotation(Quaternion.Euler(65.0,-14.0,0.0))
+        let l=g.AddComponent<Light>()
+        l.type=LightType.Spot
+        l.color=Color.new(0.3,0.75,1.0,1.0)
+        l.intensity=3.0
+        l.range=9.0
+        l.spotAngle=42.0
+        l.shadows=LightShadows.None
+    }
+
+    if on(mask,Warden) {
+        let warden=Object.Instantiate(Resources.Load<GameObject>("models/warden"))
+        warden.name="Warden"
+        warden.transform().setPosition(Vector3.new(0.3,0.0,0.3))
+        warden.transform().setRotation(Quaternion.Euler(0.0,165.0,0.0))
+        warden.transform().setLocalScale(Vector3.one*1.5)
+        let cloth=Paint(0.85,0.7,0.5,0.2,0.0)
+        for skin in warden.GetComponentsInChildren<SkinnedMeshRenderer>() { skin.sharedMaterial=cloth }
+        let anim=warden.GetComponent<Animator>()
+        // The fixed time counts from the next update of the Animator.
+        anim.PlayInFixedTime("Run",0,0.45)
+        anim.Update(0.0)
+        anim.setSpeed(0.0)
+    }
+
+    if on(mask,Boxes) {
+        let wood=Paint(0.78,0.45,0.24,0.2,0.0)
+        Box(Vector3.new(4.4,0.75,-0.8),1.1,wood)
+        Box(Vector3.new(4.35,1.65,-0.8),0.65,wood)
+        Box(Vector3.new(3.2,0.65,-1.0),0.9,wood)
+        for i:i32 in 0..90 { Physics.Simulate(1.0f32/60.0f32) }
+    }
+
+    if on(mask,Particles) {
+        let g=GameObject.new("Particles")
+        let p=g.AddComponent<ParticleSystem>()
+        p.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear)
+        let main=p.main
+        main.setLoop(false)
+        main.setPlayOnAwake(false)
+        main.setStartLifetime(10.0)
+        main.setStartSpeed(0.0)
+        main.setStartSize(0.55)
+        main.setSimulationSpace(ParticleSystemSimulationSpace.World)
+        let emission=p.emission
+        emission.setEnabled(false)
+        let shape=p.shape
+        shape.setEnabled(false)
+        let r=g.GetComponent<ParticleSystemRenderer>()
+        r.renderMode=ParticleSystemRenderMode.Billboard
+        let m=Material.new(Shader.Find("Unlit/Color"))
+        m.color=Color.new(1.0,0.85,0.2,1.0)
+        r.sharedMaterial=m
+        let at=[Vector3.new(-1.5,2.9,0.4),Vector3.new(-0.9,3.4,1.0),Vector3.new(-0.2,2.8,0.2),Vector3.new(0.5,3.3,0.9),
+            Vector3.new(1.2,2.8,0.1),Vector3.new(1.8,3.2,0.7),Vector3.new(-1.2,2.2,1.4),Vector3.new(1.0,2.4,1.5)]
+        let a=[UnityEngine.ParticleSystem_Particle {} for k:i32 in 0..8]
+        for k:i32 in 0..8 {
+            a[k].position=at[k]
+            a[k].velocity=Vector3.zero()
+            a[k].startColor=Color32.new(255,255,255,255)
+            a[k].startSize=0.55
+            a[k].startLifetime=10.0
+            a[k].remainingLifetime=10.0
+        }
+        p.SetParticles(a,8)
+    }
+}
+
+fn Box(at:Vector3,side:f32,paint:Material) {
+    let b=GameObject.CreatePrimitive(PrimitiveType.Cube)
+    b.name="Box"
+    b.transform().setPosition(at)
+    b.transform().setLocalScale(Vector3.one*side)
+    b.GetComponent<MeshRenderer>().sharedMaterial=paint
+    let _=b.AddComponent<Rigidbody>()
+}

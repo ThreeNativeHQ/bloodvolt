@@ -7,11 +7,14 @@ import {chmodSync, closeSync, copyFileSync, cpSync, createReadStream, existsSync
 import {homedir, tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {chromium} from 'playwright'
-import {browser} from './reference/browser.mjs'
+import {browser, gpuArgs} from './reference/browser.mjs'
 import {hook, ready} from './reference/gpu.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const engine = join(root, 'tools/cli/engine')
+// The invisible display of this PC, or Xvfb where it is missing.
+const hidden = (process.env.PATH ?? '').split(':').some(dir => existsSync(join(dir, 'hidden-display')))
+const display = (command, args) => hidden ? ['hidden-display', command, ...args] : ['xvfb-run', '-a', command, ...args]
 const sleep = ms => new Promise(done => setTimeout(done, ms))
 
 function tool(args, options = {}) {
@@ -359,7 +362,7 @@ async function run() {
     processes.push(web)
     await waitForOutput(web, text => /http:\/\/127\.0\.0\.1:\d+/.test(text), 'engine run web')
     const address = web.output.match(/http:\/\/127\.0\.0\.1:\d+\/?/)[0]
-    const chrome = await chromium.launch({args: ['--enable-unsafe-webgpu', '--use-angle=vulkan', '--enable-features=Vulkan']})
+    const chrome = await chromium.launch({args: gpuArgs})
     try {
       const page = await chrome.newPage()
       const errors = []
@@ -387,7 +390,8 @@ async function run() {
     await stopProcess(web)
 
     const png = join(dir, 'frame.png')
-    const linux = await startProcess('hidden-display', [engine, 'run'], {
+    const [command, ...runArgs] = display(engine, ['run'])
+    const linux = await startProcess(command, runArgs, {
       cwd: game,
       env: {...process.env, STRESS_MODE: 'capture', STRESS_FRAMES: '30', STRESS_OUT: png},
     })
@@ -607,7 +611,8 @@ cat /tmp/bad.out
       assert.equal(type, 'application/wasm')
     }, hook)
     const png = join(dir, 'frame.png')
-    const linux = spawnSync('hidden-display', [join(out, 'linux/threeblood-host')], {
+    const [command, ...runArgs] = display(join(out, 'linux/threeblood-host'), [])
+    const linux = spawnSync(command, runArgs, {
       cwd: join(out, 'linux'),
       env: {...process.env, STRESS_MODE: 'capture', STRESS_FRAMES: '30', STRESS_OUT: png},
       encoding: 'utf8', maxBuffer: 100 * 1024 * 1024, timeout: 600000,

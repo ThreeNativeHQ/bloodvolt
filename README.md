@@ -123,7 +123,7 @@ If the shell does not find `engine`, run `export PATH="$HOME/.local/bin:$PATH"` 
 
 ### Build from the source
 
-You need Linux x86-64, Clang and wasm-ld 23.1.7, Node 20.19.6, Rust and CMake. The setup script gets the pinned ThreeBlood release and the Blood compiler.
+You need Linux x86-64, Clang, wasm-ld and llvm-ar 23.1.7, Node 20.19.6, Rust and CMake. The setup script gets the pinned ThreeBlood release and the Blood compiler.
 
 ```sh
 git clone https://github.com/ThreeNativeHQ/menstrual-blood.git
@@ -264,6 +264,14 @@ node test/scripts.mjs
 ```
 
 `test/` has one test for each area. The [gates](ROADMAP.md#gates) give the limits. To write new results, use `tools/oracle/run <cases> <out>` with an installed Editor.
+
+On GitHub, and here without Unity, `tools/ci` runs the tests in parts:
+
+```sh
+tools/ci tests        # each test/*.mjs that needs no Unity, a graphics card or a quiet PC; on CI one part: tests <part>/13
+tools/ci picture      # the smoke scene against the Unity picture, and each feature removed in turn
+tools/ci speed        # the counts of the smoke scene, and this commit against the merge base of origin/main
+```
 
 ## More
 

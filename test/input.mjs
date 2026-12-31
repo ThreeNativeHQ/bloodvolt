@@ -5,7 +5,7 @@
 import {execFileSync} from 'node:child_process'
 import {closeSync, cpSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {createServer} from 'node:http'
-import {hostname, cpus, tmpdir, totalmem} from 'node:os'
+import {hostname, cpus, homedir, tmpdir, totalmem} from 'node:os'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import {drive} from './input/drive.js'
@@ -394,7 +394,9 @@ function compareValues(got) {
   delete unity['Input.GetAccelerationEvent']
   // The test app has its own name and folder.
   assert.equal(got['Application.productName'], 'game')
-  assert.equal(got['Application.persistentDataPath'], unity['Application.persistentDataPath'].replace(/probe$/, 'game'))
+  // The golden holds the home folder of the machine that recorded it.
+  const home = homedir()
+  assert.equal(got['Application.persistentDataPath'], unity['Application.persistentDataPath'].replace(/^.*\/\.config\//, home + '/.config/').replace(/probe$/, 'game'))
   assert.equal(got['Application.temporaryCachePath'], unity['Application.temporaryCachePath'].replace(/probe$/, 'game'))
   assert.equal(got['Application.streamingAssetsPath'], got['Application.dataPath'] + '/StreamingAssets')
   assert.ok(got['Application.dataPath'].startsWith(work))
@@ -469,7 +471,10 @@ try {
       const web = await browser(site)
       assert.ok(web.log.length > 60, 'a short browser log: ' + web.log)
       // The lines before the first event differ: a page learns where the pointer is with that event.
-      assert.deepEqual(byEvent(native.log, native.steps), byEvent(web.log, web.steps), 'AC-3')
+      // Row i is the lines of event i of hostEvents(); the last row is the lines after the last event.
+      const events = hostEvents(), linux = byEvent(native.log, native.steps), page = byEvent(web.log, web.steps)
+      assert.equal(linux.length, page.length, 'AC-3')
+      linux.forEach((row, i) => assert.deepEqual(row, page[i], 'AC-3, event ' + i + ' ' + JSON.stringify(events[i])))
       console.log('AC-3 browser and Linux wrote the same for each of', web.steps.length - 1, 'events')
     }
   }
