@@ -42,6 +42,7 @@ async function prepare(page) {
   await page.addInitScript(() => {
     const { writeTexture } = GPUQueue.prototype
     GPUQueue.prototype.writeTexture = function (...args) {
+      window.queue = this
       const [width, height] = [args[3].width ?? args[3][0], args[3].height ?? args[3][1]]
       if (width === 16 && height === 1) window.wardenPicture = true
       return writeTexture.apply(this, args)
@@ -73,7 +74,8 @@ async function start(page, mask) {
     const end = Date.now() + 30000
     while (!await page.evaluate(() => window.wardenPicture)) {
       assert.ok(Date.now() < end, 'the picture of the warden did not arrive')
-      await page.evaluate(time => window.tick(time), mask * 1000 + 48)
+      // One frame at a time: without a graphics card, frames in a queue would delay the picture for minutes.
+      await page.evaluate(async time => { window.tick(time); await window.queue.onSubmittedWorkDone() }, mask * 1000 + 48)
     }
   }
   // The tick returned after the GPU work of its frame; the app must have drawn the scene, not an empty canvas.
