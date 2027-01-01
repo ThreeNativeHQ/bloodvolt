@@ -73,7 +73,10 @@ pub fn MonoBehaviour.StartCoroutine(b:MonoBehaviour,routine:fn(MonoBehaviour,i32
         s.routines.push(Routine { id:s.sequence,owner:b,step:routine })
         (s.sequence,s.routines.len()-1)
     }
+    // StartCoroutine runs the child immediately, even inside a test step.
+    let inStep=setTestStep(false)
     resume(index)
+    if inStep { let _=setTestStep(true) }
     Coroutine { id }
 }
 pub fn MonoBehaviour.StopCoroutine(b:MonoBehaviour,routine:Coroutine) {

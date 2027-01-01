@@ -3,7 +3,7 @@
 [Install the engine](../README.md#quick-start) first. [Writing Unity scripts in Blood](language.md) explains the language, and `engine api <words>` searches the API.
 
 > [!NOTE]
-> This guide describes the newest source. Release 0.1.1 does not have `engine init`, `engine check`, `engine shot` and the MCP servers yet, and its new game has no `project.json`, `scripts/` and `assets/Resources/`. To use them now, [build from source](../CONTRIBUTING.md#build-from-source).
+> This guide describes the newest source. Release 0.1.1 does not have `engine init`, `engine check`, `engine shot`, `engine test` and the MCP servers yet, and its new game has no `project.json`, `scripts/` and `assets/Resources/`. To use them now, [build from source](../CONTRIBUTING.md#build-from-source).
 
 ## Make your own game
 
@@ -33,6 +33,7 @@ engine run
 | `engine build web` | Writes the page to `build/web` |
 | `engine build web --single` | Also writes `build/<name>.html`, one page that opens with a double click. It uses one processor core, so the folder is the fast form. It needs Node.js |
 | `engine build linux` | Writes the player to `build/linux` |
+| `engine test [name]` | Linux only. Runs one test or all tests in `tests/` |
 | `engine shot <file.png> [seconds]` | Builds the game and saves a picture after 2 seconds, or after the number of seconds you give, without input |
 | `engine build windows`, `macos`, `android`, `ios` or `iphone` | Writes the player for [that system](#export-a-game) |
 | `engine setup windows` or `android` | Gets the files of Microsoft or Google for that export, one time |
@@ -44,6 +45,30 @@ An error of `engine check` or of a build shows the file, line and column in your
 Serve `build/web` over HTTPS with the headers `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Physics and navigation use several cores only with them.
 
 To remove the engine, delete `~/.local/share/unityengine` and `~/.local/bin/engine`.
+
+## Play a test
+
+Create `tests/input.blood` beside `main.blood`. Use the namespace from `main.blood`. Run `engine test JumpKey` to play this example, or `engine test` to play every test.
+
+```blood
+namespace my_game
+
+pub fn JumpKey(b: MonoBehaviour, step: i32) -> YieldInstruction {
+    if step == 0 {
+        InputTestFixture.PressAndRelease(KeyCode.Space)
+        return yieldReturn(null)
+    }
+    Assertions.Assert.IsTrue(Input.GetKeyDown(KeyCode.Space), "Space was not pressed")
+    ScreenCapture.CaptureScreenshot("jump.png")
+    finishRoutine()
+}
+```
+
+Each public function in `tests/**/*.blood` needs a unique name and the signature above. Keep helper functions private. `Press`, `Release` and `PressAndRelease` take effect at the start of the next frame. Normal builds leave out `tests/`.
+
+The command builds once and runs each test in its own process with fixed time steps and a fixed seed. Finish within 30 seconds of game time with at least one assertion. Only assertions made during a test step count, including synchronous helpers and listeners but excluding other coroutines. Even with the game paused, a test times out after 3,600 capture frames, including loading frames. Failed assertions, errors and exceptions fail the test, including errors during startup. The command exits with 1 if any test fails.
+
+Open `build/tests/jump.png` to see the requested frame. Use a distinct PNG filename for each picture. On failure the command replays the test to save `build/tests/<name>.png`. A replay runs game code again, so keep tests deterministic.
 
 ## App settings
 
