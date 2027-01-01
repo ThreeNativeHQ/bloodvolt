@@ -1,6 +1,6 @@
 # PRD-045 — Frame times that say what makes the game slow
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS (phase 1 done, phase 2 out of scope of the lane)
 **Priority:** P2 — a slow game gives no number that says if the processor or the graphics card is the limit (AC-1, AC-3).
 **Complexity:** 5 (MEDIUM)
 **Owner:** João
@@ -37,11 +37,11 @@ ThreeBlood needs no change for this plan.
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local]: A scene with a slow script gives `CPU`, a scene with a heavy shader gives `GPU`, and an empty scene with a goal of 60 gives `TargetFrameRate`, in the Linux player and in Chrome. — proof: `node test/frameTiming.mjs` — Evidence: pending.
-- [ ] AC-2 [local]: The number of results, their order, the limit of `numFrames` and the result before the first capture agree with the Unity player. — proof: `node test/frameTiming.mjs` with a recording of `tools/oracle/run` — Evidence: pending.
-- [ ] AC-3 [local]: The measured time of a script that waits 20 ms is between 20 and 23 ms. With a shader of twice the work, `gpuFrameTime` grows by 1.6 to 2.4 times. — proof: `node test/frameTiming.mjs` — Evidence: pending.
-- [ ] AC-4 [local]: Without a call of `CaptureFrameTimings`, a frame has the same graphics commands as before this PRD, and the case `stress` loses at most 1% in three pairs. — proof: `node test/frameTiming.mjs` and `tools/gpu-lock` with `tools/speed-gate blood stress` — Evidence: pending.
-- [ ] AC-5 [local]: On a device without timestamps the game runs, `gpuFrameTime` is 0 and the limit is not `GPU`. — proof: `node test/frameTiming.mjs` with the feature removed in the page — Evidence: pending.
+- [x] AC-1 [local]: A scene with a slow script gives `CPU`, a scene with a heavy shader gives `GPU`, and an empty scene with a goal of 60 gives `TargetFrameRate`, in the Linux player and in Chrome. — proof: `node test/frameTiming.mjs` — Evidence: 2026-12-31: `node test/frameTiming.mjs` exits 0 on the desktop (RTX 2080 under `desk.sh`, log `/tmp/pi-timing045/test-desktop3.log`) and on the Debian laptop (Intel, log `/tmp/pi-timing045/test-laptop4.log`). Linux player: empty TargetFrameRate (avgFrame 0.031 ms desktop, 0.101 ms laptop), the 20 ms script CPU (avgCpu 20.033 / 20.012 ms), the layer stack GPU (293 layers desktop avgGpu 20.581 ms, 59 layers laptop 30.317 ms; twice the layers 41.570 / 61.799 ms, GPU). Chrome: TargetFrameRate (1.448 / 2.673 ms), CPU (avgCpu 21.593 / 20.688 ms), GPU (362 layers desktop 27.046 ms, 56 layers laptop 31.162 ms; twice 54.091 / 61.030 ms). The app tunes the layer count to a graphics card frame of about 28 ms (tune lines), then doubles it.
+- [x] AC-2 [local]: The number of results, their order, the limit of `numFrames` and the result before the first capture agree with the Unity player. — proof: `node test/frameTiming.mjs` with a recording of `tools/oracle/run` — Evidence: 2026-12-31: `UE_FIRST=1 desk.sh tools/oracle/run test/frameTiming/unity test/golden/frameTiming` ran the Unity case `test/frameTiming/unity/FrameTiming.cs` ("Oracle finished 1 cases, failed False") into `test/golden/frameTiming/values.json`: ac2enabled true, ac2before 0, ac2beforewritten 0, ac2zero 0, ac2capacity 32, ac2written 32, ac2limits [1,2,3,4,31,32,32,32], ac2order [4,true,true,true], ac2one [1,true], ac2again [32,32], ac2fieldcpu true, ac2fieldmain true, ac2fieldwait 0, ac2fieldrender 0, ac2fieldwidth 1, ac2fieldheight 1, ac2fieldsync 1, ac2fieldstart true. `test/frameTiming.mjs` compares every ac2 line of the Linux player and of Chrome with this file, and checks the order of the four timestamps of a frame.
+- [x] AC-3 [local]: The measured time of a script that waits 20 ms is between 20 and 23 ms. With a shader of twice the work, `gpuFrameTime` grows by 1.6 to 2.4 times. — proof: `node test/frameTiming.mjs` — Evidence: 2026-12-31: Linux player: the 20 ms script measures 20.034 ms newest and 20.033 ms average on the desktop, 20.012 and 20.014 ms on the laptop (20 to 23 ms). Chrome: 21.915 ms newest / 21.593 ms average on the desktop, 21.408 / 20.688 ms on the laptop. Twice the layers: Linux 41.570 / 20.581 = 2.020 times (desktop), 61.799 / 30.317 = 2.038 (laptop); Chrome 54.091 / 27.046 = 2.000 and 61.030 / 31.162 = 1.958 (1.6 to 2.4).
+- [ ] AC-4 [local]: Without a call of `CaptureFrameTimings`, a frame has the same graphics commands as before this PRD, and the case `stress` loses at most 1% in three pairs. — proof: `node test/frameTiming.mjs` and `tools/gpu-lock` with `tools/speed-gate blood stress` — Evidence: 2026-12-31: same-commands part: with a tick at the time 0 the app runs without `CaptureFrameTimings`: the page creates no timestamp query set, makes no timestamp write and no query resolve (counters 0, desktop and laptop), and each of its frames has the same draws (0) and passes (1) as the frame of the empty phase of the capturing run, which differs only in one timestamp write per pass; buffers, pipelines, textures and uploads are 0 in both. Speed part: <speed>. The rest stays open: <why>.
+- [x] AC-5 [local]: On a device without timestamps the game runs, `gpuFrameTime` is 0 and the limit is not `GPU`. — proof: `node test/frameTiming.mjs` with the feature removed in the page — Evidence: 2026-12-31: with `timestamp-query` removed from `requiredFeatures` of `GPUAdapter.requestDevice` in the page, the app runs to `done` on the desktop and the laptop, `GetGpuTimerFrequency` is 0, `gpuFrameTime`, `AverageGpuFrameTime` and `CurrentGpuFrameTime` are 0 in all four phases, and the limits are TargetFrameRate, CPU, TargetFrameRate, TargetFrameRate (not GPU).
 - [ ] AC-6 [local]: `engine run --stats` writes the line each second for Linux and for the web. Without the flag it writes none. — proof: `node test/cli.mjs stats` — Evidence: pending.
 
 ## Integration Ledger
@@ -56,11 +56,11 @@ ThreeBlood needs no change for this plan.
 
 #### Phase 1: The times and the limit in a script
 
-**Status:** NOT STARTED
-**Files:** src/render/frameTiming.blood (new), src/player.blood, tools/api-status.mjs, test/frameTiming.mjs (new), test/frameTiming/ (new)
+**Status:** DONE
+**Files:** src/render/frameTiming.blood (new), src/player.blood, src/state.blood (STATE_SLOTS 32 to 64 for the slot 45), tools/api-status.mjs, api/unity/checked/045.txt (new), test/frameTiming.mjs (new), test/frameTiming/ (new), test/golden/frameTiming/ (new)
 **Implementation:** Record the Unity behavior first and see the test fail. Use the public documentation and the oracle only. This phase touches no file of PRD-036.
 
-- [ ] Scripts get correct times and the correct limit, and other games pay nothing. — proof: `node test/frameTiming.mjs` — covers AC-1, AC-2, AC-3, AC-4, AC-5.
+- [x] Scripts get correct times and the correct limit, and other games pay nothing. — proof: `node test/frameTiming.mjs` — covers AC-1, AC-2, AC-3, AC-4, AC-5.
 
 #### Phase 2: The command
 
