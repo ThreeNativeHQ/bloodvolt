@@ -1,6 +1,6 @@
 # PRD-035 — The download works on a Mac and exports to macOS and iOS
 
-**Status:** NOT STARTED
+**Status:** BLOCKED
 **Priority:** P3 — a Mac user must clone and compile the engine today. João does not want to export now, only to know that it works (AC-1).
 **Complexity:** 4 (MEDIUM)
 **Owner:** João
@@ -30,15 +30,15 @@ Read in the scripts on 2026-12-31, not yet run: `engine` uses `sha256sum`, `tool
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [shared]: With only Xcode on the `PATH` (no Rust, CMake, Node or Homebrew), `install.sh`, `engine new`, `engine build macos` and `engine build ios` work from the archive. — proof: job `mac-download` in `platforms.yml` — Evidence: pending.
-- [ ] AC-2 [shared]: The sample game exported by the download gives the picture of Linux on macOS and in the iOS simulator. — proof: `node test/platforms.mjs` in the same job, then the job `compare` — Evidence: pending.
-- [ ] AC-3 [shared]: The sample game links for a real iPhone with the target `ios-arm64` of ThreeBlood. It does not run. — proof: job `apple` in `platforms.yml`, `xcrun vtool -show-build` says `IOS` — Evidence: pending.
-- [ ] AC-4 [local]: The Linux download still installs, and exports to Windows and Android. — proof: `node test/cli.mjs package && node test/cli.mjs export` — Evidence: pending.
-- [ ] AC-5 [shared]: The Mac archive has the license of each part and no path of the build computer. — proof: the package test in the job `mac-download` — Evidence: pending.
+- [x] AC-1 [shared]: With only Xcode on the `PATH` (no Rust, CMake, Node or Homebrew), `install.sh`, `engine new`, `engine build macos` and `engine build ios` work from the archive. — proof: job `mac-download` in `platforms.yml` — Evidence: Run 53092707168, job 164407816081. Xcode and the system tools built the new game, the sample and the system test for both targets.
+- [x] AC-2 [shared]: The sample game exported by the download gives the picture of Linux on macOS and in the iOS simulator. — proof: `node test/platforms.mjs` in the same job, then the job `compare` — Evidence: Run 53092707168, job 164418821638. Both downloads scored 100.00% within 8 levels of Linux. The scene filled 84%.
+- [ ] AC-3 [shared]: The sample game links for a real iPhone with the target `ios-arm64` of ThreeBlood. It does not run. — proof: job `apple` in `platforms.yml`, `xcrun vtool -show-build` says `IOS` — Open. ThreeBlood 1.6.0 has no `ios-arm64` case in `tools/acl/build`. The sample has GLB models. On a Mac, run `tools/native/build examples/game out ios-arm64` after the next release.
+- [x] AC-4 [local]: The Linux download still installs, and exports to Windows and Android. — proof: `node test/cli.mjs package && node test/cli.mjs export` — Evidence: At a004e77, both commands passed on Linux. The archive was 204313936 bytes. Debian 12 built the Windows and Android games.
+- [x] AC-5 [shared]: The Mac archive has the license of each part and no path of the build computer. — proof: the package test in the job `mac-download` — Evidence: Run 53092707168, job 164407816081. The package test checked the licenses, numeric owners and build paths in the extracted files.
 
 ## Blocked on
 
-- A run on a real iPhone. — unblocked by João, with an iPhone, a Mac with Xcode and an Apple account.
+- AC-3 needs a ThreeBlood release that builds the ACL decoder for `ios-arm64`. A device run is out of scope.
 
 ## Integration Ledger
 
@@ -51,16 +51,16 @@ Read in the scripts on 2026-12-31, not yet run: `engine` uses `sha256sum`, `tool
 
 #### Phase 1: A game builds from ready libraries with the tools of macOS
 
-**Status:** NOT STARTED
+**Status:** BLOCKED
 **Files:** tools/threeblood.version, tools/native/target.sh, tools/libraries, tools/workspace, tools/lower/build, tools/cli/engine, .github/workflows/platforms.yml
-**Implementation:** Take the new ThreeBlood release. Give macOS and the simulator their own names in `tools/libraries`, because both are `other` today. Remove the GNU tools from the CI job `apple` first, and record what fails.
+**Implementation:** Take the new ThreeBlood release. Give macOS and the simulator their own names in `tools/libraries`, because both are `other` today. Remove the GNU tools from the CI job `apple` first, and record what fails. Run 53086615614, job 164388380447, failed in BSD sed with `invalid command code f` before the simulator build finished.
 
-- [ ] The job `apple` is green without the Homebrew tools, and it links the game for a real iPhone. — proof: job `apple` in `platforms.yml` — covers AC-3.
+- [ ] The job `apple` is green without the Homebrew tools, and it links the game for a real iPhone. — proof: job `apple` in `platforms.yml` — covers AC-3. Run 53092707168 passed on macOS and the simulator without the GNU tools. The device link stays open.
 
 #### Phase 2: The archive installs and exports on a clean `PATH`
 
-**Status:** NOT STARTED
+**Status:** DONE
 **Files:** tools/package-mac, tools/cli/install.sh, tools/cli/engine, test/cli.mjs, .github/workflows/platforms.yml, README.md
 **Implementation:** Reuse the license list of `tools/package`. The export step runs with a `PATH` of only system folders.
 
-- [ ] The job `mac-download` installs the archive and exports both games. — proof: job `mac-download` in `platforms.yml` — covers AC-1, AC-2, AC-4, AC-5.
+- [x] The job `mac-download` installs the archive and exports both games. — proof: job `mac-download` in `platforms.yml` — covers AC-1, AC-2, AC-4, AC-5. Run 53092707168 passed all nine jobs. Artifact 18383836070 has the installer and the archive. The SHA-256 matches.

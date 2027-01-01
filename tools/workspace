@@ -29,7 +29,7 @@ if [ $# -gt 1 ]; then
     name=${name#*\"} name=${name%\"}
     # ThreeBlood is always available to a game, with or without it in its package.blood.
     grep -q 'name: "threeblood"' "$work/game/package.blood" ||
-        sed -i 's/deps: \[/deps: [Dep { name: "threeblood", caps: [] }, /' "$work/game/package.blood"
+        sed -i.bak 's/deps: \[/deps: [Dep { name: "threeblood", caps: [] }, /' "$work/game/package.blood"
     mkdir "$work/tools/entry"
     for file in entry package; do
         sed "s/GAME/$name/g" "$root/tools/entry/$file.blood" > "$work/tools/entry/$file.blood"
@@ -46,7 +46,8 @@ if [ $# -gt 1 ]; then
     # (test/first-use) starts with the default sky and its environment lighting.
     case "$(cd "$2" && pwd -P)" in
         "$root"/test/*/scenes|"$root"/test/objects/cubes|"$root"/test/animation/pictures|"$root"/test/light-events/app|"$root"/test/probes/app|"$root"/test/bridge/app|"$root"/test/particles/*)
-            sed -i '/let player = UnityEngine.Player.new/a\    UnityEngine.RenderSettings.setSkybox(UnityEngine.Material {})' "$work/tools/entry/entry.blood" ;;
+            sed -i.bak '/let player = UnityEngine.Player.new/a\
+    UnityEngine.RenderSettings.setSkybox(UnityEngine.Material {})' "$work/tools/entry/entry.blood" ;;
     esac
     members="$members, \"game\", \"tools/entry\""
     "$root/tools/resources" "$2" "$work"
@@ -55,7 +56,7 @@ if [ $# -gt 1 ]; then
         [ -f "$file" ] || continue
         sed "s/GAME/$name/g" "$file" > "$work/tools/entry/$(basename "$file" .entry).blood"
         for symbol in $(sed -n 's/^@export("\([A-Za-z0-9_]*\)").*/\1/p' "$file"); do
-            sed -i "s/\"dispose\"/\"dispose\", \"$symbol\"/" "$work/tools/entry/package.blood"
+            sed -i.bak "s/\"dispose\"/\"dispose\", \"$symbol\"/" "$work/tools/entry/package.blood"
         done
     done
 fi
