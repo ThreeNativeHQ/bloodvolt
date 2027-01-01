@@ -84,9 +84,9 @@ sound() { # <cargo command> <Rust target>
         $1 --release --locked --quiet --target $2 --manifest-path "$three/host/native/sound/Cargo.toml"
 }
 for target in windows-x64 android-arm64; do
-    "$three/tools/native/setup" $target
-    cp -a "$three/.tools/native-$target" "$acl/.tools/"
+    "$acl/tools/native/setup" $target
 done
+rm -rf "$acl/.tools/downloads"
 sound 'cargo xwin build' x86_64-pc-windows-msvc
 cp "$pkg/host-target/export/x86_64-pc-windows-msvc/release/threeblood_sound.dll" "$acl/.tools/native-windows-x64/"
 cp "$pkg/host-target/export/x86_64-pc-windows-msvc/release/threeblood_sound.dll.lib" "$acl/.tools/native-windows-x64/lib/threeblood_sound.lib"

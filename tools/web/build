@@ -16,7 +16,7 @@ if [ -d "$root/prebuilt/page" ]; then
     cp "$work/app.wasm" dist/
 else
     host=$root/.tools/threeblood/host/web
-    cp "$work/app.wasm" "$host"/gpu/*.* "$host/input.js" "$root/tools/web/prefs.js" "$root/tools/web/log.js" dist/
+    cp "$work/app.wasm" "$host"/gpu/*.* "$host/input.js" "$root/tools/web/prefs.js" "$root/tools/web/log.js" "$root/tools/web/timing.js" dist/
     cp "${THREEBLOOD:-$root/.tools/threeblood}"/host/web/gpu/thread*.js dist/
     node "$root/tools/web/hook.mjs" dist/app.js
     # The optional frame worker also requires isolation.

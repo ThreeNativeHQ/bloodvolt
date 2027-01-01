@@ -1,15 +1,23 @@
 #!/bin/sh
 # engine <command>   The command-line tool of the engine.
-#   engine new <folder>       Makes a new game from examples/ring.
+#   engine new <folder> [--game]  Makes a new game from examples/ring, or with --game from examples/game with its tests.
 #   engine init               Writes the missing files of the project in this folder, and keeps each file that exists.
-#   engine build <target>     Builds build/<target>: web, linux, windows, macos, android or ios.
+#   engine check              Finds type errors without a build.
+#   engine build <target>     Builds build/<target>: web, linux, windows, macos, android, ios or iphone.
+#   engine build web --single Also writes build/<name>.html. This page uses one processor core: the folder is the fast form.
 #   engine setup <target>     Gets the files of Microsoft for windows, or those of Google for android. One time for each user.
-#   engine run [web]          Builds and runs the Linux player, or serves the web page.
+#   engine run [web] [--stats]  Builds and runs the Linux player, or serves the web page. --stats writes one line
+#                             each second to the log: frames per second, processor ms, graphics card ms, the limit.
+#   engine test [name]        Plays one test or all tests in tests/ on Linux.
 #   engine shot <file> [s]    Builds the Linux player and saves a picture after s seconds without input.
 #   engine api [words]        Searches the public names of the engine source.
 set -eu
 
 name=$(basename "$0")
+if [ "${1:-}" = test ] && [ "$(uname -s)" != Linux ]; then
+    echo "$name: test requires Linux" >&2
+    exit 1
+fi
 script=$(readlink -f "$0")
 root=$(cd "$(dirname "$script")/../.." && pwd)
 if [ -d "$root/toolchain/bin" ]; then
@@ -27,7 +35,7 @@ cleanup() {
 trap 'status=$?; cleanup; exit "$status"' EXIT INT HUP TERM
 
 usage() {
-    echo "usage: $name new <folder> | init | build web|linux|windows|macos|android|ios | setup windows|android | run [web] | shot <file.png> [seconds] | api [words]" >&2
+    echo "usage: $name new <folder> [--game] | init | check | build web [--single]|linux|windows|macos|android|ios|iphone | setup windows|android | run [web] [--stats] | test [name] (Linux only) | shot <file.png> [seconds] | api [words]" >&2
     exit 2
 }
 
@@ -48,16 +56,25 @@ show_log() {
         -e "s|^game/\([^:()]*\.blood\):|$escaped/\1:|" "$1"
 }
 
+# build_web [--single]
 build_web() {
     need_game
     game=$PWD
+    if [ "${1:-}" = --single ]; then
+        command -v node >/dev/null 2>&1 || fail "--single needs Node.js, install it from https://nodejs.org (Debian and Ubuntu: sudo apt install nodejs)"
+        project_read "$game"
+    fi
     mkdir -p "$game/build"
     tmp=$(mktemp -d "$game/build/.web.XXXXXX")
     log="$tmp/log"
     if (cd "$tmp" && "$root/tools/web/build" "$game" > "$log" 2>&1); then
         show_log "$log"
+        # The page comes from the output of this build: another build of the game can replace build/web at any time.
+        # A failure here keeps the last good folder and page.
+        [ "${1:-}" != --single ] || node "$root/tools/web/single" "$tmp/dist" "$tmp/page.html"
         rm -rf "$game/build/web"
         mv "$tmp/dist" "$game/build/web"
+        [ "${1:-}" != --single ] || mv -f "$tmp/page.html" "$game/build/$pkg.html"
     else
         show_log "$log"
         exit 1
@@ -89,7 +106,7 @@ need_system() {
         android)
             need_android_tools
             [ -z "$(android_packages)" ] || fail "run this one time first: $name setup android" ;;
-        macos|ios)
+        macos|ios|iphone)
             [ "$(uname -s)" = Darwin ] || fail "a build for $1 needs a Mac with Xcode" ;;
     esac
 }
@@ -156,6 +173,24 @@ setup_android() {
     echo "ready: $name build android"
 }
 
+# The steps of a build for this system up to the compiler, in a temporary folder that holds no program afterwards.
+check_game() {
+    need_game
+    game=$PWD
+    tmp=$(mktemp -d)
+    log="$tmp/log"
+    # The Mac download has the C libraries of its own targets only.
+    target=
+    [ "$(uname -s)" != Darwin ] || target=macos-arm64
+    # shellcheck disable=SC2086
+    if "$root/tools/workspace" "$tmp" "$game" > "$log" 2>&1 && "$root/tools/lower/build" "$tmp" game check $target >> "$log" 2>&1; then
+        show_log "$log"
+    else
+        show_log "$log"
+        exit 1
+    fi
+}
+
 # build_native <name> <target>   Writes build/<name>.
 build_native() {
     need_game
@@ -186,7 +221,7 @@ run_web() {
     command -v python3 >/dev/null 2>&1 || fail "python3 is needed to serve the web page"
     build_web
     cleanup
-    exec python3 "$root/tools/cli/serve.py" "$PWD/build/web"
+    exec python3 "$root/tools/cli/serve.py" "$PWD/build/web" "$@"
 }
 
 # project_name <raw>   Sets $pkg to the Blood package name of raw, or stops.
@@ -221,7 +256,23 @@ say_kept() {
     echo "kept: $1"
 }
 
-# project_write <folder> <init>   Writes the files of a game project: all of them, or with init only the missing ones.
+# copy_game <folder>   Writes main.blood, scripts/ and assets/ from examples/game, and the play tests of it.
+copy_game() {
+    mkdir -p -- "$1/tests"
+    for file in "$root"/examples/game/*.blood "$root"/tools/cli/tests/*.blood; do
+        case "$file" in
+            */examples/game/package.blood) continue ;;
+            */examples/game/main.blood) to=main.blood ;;
+            */tools/cli/tests/*) to=tests/${file##*/} ;;
+            *) to=scripts/${file##*/} ;;
+        esac
+        # The comment of main.blood names the sample and its C# files, which the project does not get.
+        sed -e "s/^namespace game\$/namespace $pkg/" -e 's/Gem Run: collect/Collect/' -e 's| Each script has its C# twin in unity/\.||' "$file" > "$1/$to"
+    done
+    cp -R -- "$root/examples/game/assets/." "$1/assets/"
+}
+
+# project_write <folder> <init> [--game]   Writes the files of a game project: all of them, or with init only the missing ones.
 project_write() {
     dir=$1
     init=$2
@@ -232,7 +283,7 @@ project_write() {
     if [ -e "$dir/package.blood" ]; then say_kept package.blood; else
         sed -e "s/\"ring\"/\"$pkg\"/" -e "s/ring\.root/$pkg.root/" "$root/examples/ring/package.blood" > "$dir/package.blood"
     fi
-    if [ -e "$dir/main.blood" ]; then say_kept main.blood; else
+    if [ -e "$dir/main.blood" ]; then say_kept main.blood; elif [ "${3:-}" = --game ]; then copy_game "$dir"; else
         sed -e "s/^namespace ring\$/namespace $pkg/" "$root/examples/ring/main.blood" > "$dir/main.blood"
         # An existing game gets no sample script: spinner.blood only comes with a new main.blood.
         if [ -e "$dir/scripts/spinner.blood" ]; then say_kept scripts/spinner.blood; else
@@ -267,7 +318,7 @@ new_game() {
     fi
     project_name "$(basename -- "$real")"
     mkdir -p -- "$folder"
-    project_write "$folder" 0
+    project_write "$folder" 0 "${2:-}"
     quoted=$(printf '%s' "$folder" | sed "s/'/'\\\\''/g")
     if [ "$(uname -s)" = Darwin ]; then echo "cd -- '$quoted' && $name build macos"
     else echo "cd -- '$quoted' && $name run"; fi
@@ -506,22 +557,27 @@ command=$1
 shift
 case "$command" in
     new)
-        [ $# -eq 1 ] || usage
-        new_game "$1"
+        [ $# -eq 1 ] || { [ $# -eq 2 ] && [ "$2" = --game ]; } || usage
+        new_game "$@"
         ;;
     init)
         [ $# -eq 0 ] || usage
         init_game
         ;;
+    check)
+        [ $# -eq 0 ] || usage
+        check_game
+        ;;
     build)
-        [ $# -eq 1 ] || usage
+        [ $# -eq 1 ] || { [ $# -eq 2 ] && [ "$1 $2" = "web --single" ]; } || usage
         case "$1" in
-            web) build_web ;;
+            web) build_web "${2:-}" ;;
             linux) build_native linux linux-x64 ;;
             windows) build_native windows windows-x64 ;;
             macos) build_native macos macos-arm64 ;;
             android) build_native android android-arm64 ;;
             ios) build_native ios ios-sim-arm64 ;;
+            iphone) build_native iphone ios-arm64 ;;
             *) usage ;;
         esac
         ;;
@@ -534,12 +590,19 @@ case "$command" in
         esac
         ;;
     run)
-        [ $# -le 1 ] || usage
-        case "${1:-}" in
+        case "$*" in
             "") run_linux ;;
+            --stats) ENGINE_STATS=1; export ENGINE_STATS; run_linux ;;
             web) run_web ;;
+            "web --stats") run_web '?stats' ;;
             *) usage ;;
         esac
+        ;;
+    test)
+        [ "$#" -le 1 ] || usage
+        check_game
+        cleanup
+        exec "$root/tools/cli/test" "$@"
         ;;
     shot)
         shot "$@"

@@ -41,6 +41,14 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
     for (_, src) in files { if src.contains("JsonUtility") { table.json = true } }
     for t in trees { table.learnNames(t) }
     for i: u64 in 0..trees.len() { table.learn(trees[i], i < first) }
+    for i: u64 in first..trees.len() {
+        for item in trees[i].items {
+            if item.kind is .Struct { .. } {
+                let ty = "${itemNs(trees[i], item)}.${item.name}"
+                if table.shapes.contains("${ty}Statics") { table.statics.push(ty) }
+            }
+        }
+    }
     for script in table.scripts {
         table.componentIds.insert(script.clone(), "$next")
         next += 1
@@ -142,15 +150,13 @@ priv fn lowerFile(mut w: Work, t: blood.Surface, end: u64) -> Vec<Piece> {
                     else { local.push(part.clone()) }
                 }
             }
-            if item.name == "RuntimeInitializeOnLoadMethod" && w.table.scripts.len() > 0 {
+            if item.name == "RuntimeInitializeOnLoadMethod" && w.table.scripts.len() + w.table.statics.len() > 0 {
                 let init = "{ "
                 let statics = ""
-                for script in w.table.scripts {
-                    init.push(w.table.registration(script))
-                    if w.table.shapes.contains("${script}Statics") { statics.push("${script}__initStatics(); ") }
-                }
+                for script in w.table.scripts { init.push(w.table.registration(script)) }
+                for owner in w.table.statics { statics.push("${owner}__initStatics(); ") }
                 if statics != "" {
-                    init.push("if UnityEngine.stateRoot(2) == 0 { UnityEngine.setStateRoot(2, std.web.cells<u64>(${w.table.scripts.len()})); $statics }; ")
+                    init.push("if UnityEngine.stateRoot(2) == 0 { UnityEngine.setStateRoot(2, std.web.cells<u64>(${w.table.statics.len()})); $statics }; ")
                 }
                 out.pieces = joined([text(init)], out.pieces)
                 out.pieces.push(text(" }"))
@@ -167,10 +173,14 @@ priv fn lowerFile(mut w: Work, t: blood.Surface, end: u64) -> Vec<Piece> {
         let ns = itemNs(t, item)
         if item.kind is .Struct { .. } {
             let ty = "$ns.${item.name}"
+            for index: u64 in 0..w.table.statics.len() {
+                if ty != w.table.statics[index] { continue }
+                out.push(text("\nnamespace $ns\n"))
+                out.push(text(w.table.staticSource(ty,item.name,index)))
+            }
             for index: u64 in 0..w.table.scripts.len() {
                 if ty != w.table.scripts[index] { continue }
                 out.push(text(w.table.scriptSource(ty,ns,item.name)))
-                out.push(text(w.table.staticSource(ty,item.name,index)))
                 if w.table.has(ty,"OnTriggerEnter") {
                     out.push(text("pub fn ${item.name}__OnTriggerEnter(mut instance: $ty, other: UnityEngine.Collider) { instance.OnTriggerEnter(other) }\n"))
                 }

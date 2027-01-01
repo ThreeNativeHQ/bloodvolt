@@ -1,0 +1,152 @@
+#!/bin/sh
+# engine test [name] — build once and isolate tests in fresh Linux players.
+set -eu
+root=$(cd "$(dirname "$0")/../.." && pwd)
+fail() { echo "engine test: $*" >&2; exit 1; }
+# Allow ten times the 30 seconds of game time for software rendering.
+seconds=${ENGINE_TEST_TIMEOUT:-300}
+case "$seconds" in 0*|*[!0-9]*) fail "invalid ENGINE_TEST_TIMEOUT" ;; esac
+[ "$seconds" -le 300 ] || fail "invalid ENGINE_TEST_TIMEOUT"
+[ -d tests ] || fail "no tests in tests/"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT HUP TERM
+# Blood reserves tests/ and *_test.blood for its own unit tests. Give each
+# play test a plain name in the temporary build, including nested files.
+mkdir "$work/probes"
+find tests -type f -name '*.blood' > "$work/files"
+LC_ALL=C sort -o "$work/files" "$work/files"
+i=0
+while IFS= read -r file; do
+    case "$file" in tests/*.blood) ;; *) fail "invalid test path: $file" ;; esac
+    i=$((i+1))
+    cp "$file" "$work/probes/$i.blood"
+    awk -f "$root/tools/cli/tests.awk" "$file" || exit 1
+done < "$work/files" > "$work/list"
+[ -s "$work/list" ] || fail "no tests in tests/"
+awk 'seen[$1]++ { print "engine test: duplicate test " $1; exit 1 }' "$work/list" >&2 || exit 1
+cut -d' ' -f1 "$work/list" > "$work/names"
+if [ "$#" -eq 1 ]; then
+    case "$1" in ''|*[!A-Za-z0-9_]*) fail "invalid test name" ;; esac
+    grep -Fxq -- "$1" "$work/names" || fail "unknown test $1"
+    printf '%s\n' "$1" > "$work/names"
+fi
+
+# The component must be in the game package so the script rewriter registers it.
+cat > "$work/runner.blood" <<'BLOOD'
+pub struct EngineTestHost { component:Component }
+pub fn engineInstallTests() {
+    let runner=GameObject.new("Test runner")
+    Object.DontDestroyOnLoad(Object { id:runner.id })
+    runner.AddComponent<EngineTestHost>()
+}
+fn EngineTestHost.Start(this:EngineTestHost) {
+    TestRunner.start(MonoBehaviour { id:this.component.id },engineFindTest)
+}
+fn engineFindTest(name:str) -> Option<fn(MonoBehaviour,i32) -> YieldInstruction> {
+    match name {
+BLOOD
+awk '{print "        \"" $1 "\" => .Some(" $2 ")"}' "$work/list" >> "$work/runner.blood"
+printf '        _ => .None\n    }\n}\n' >> "$work/runner.blood"
+# Keep timing diagnostics separate from the player's result and frame log.
+record() {
+    log=$1
+    shift
+    code=0
+    if [ -n "${ENGINE_TEST_TIMINGS:-}" ]; then start=$(date +%s%3N); fi
+    "$@" > "$work/$log" 2>&1 || code=$?
+    if [ -n "${ENGINE_TEST_TIMINGS:-}" ]; then
+        echo "timing $log ${name:-} $(( $(date +%s%3N) - start )) ms load $(cut -d' ' -f1-3 /proc/loadavg)" >&2
+    fi
+    return "$code"
+}
+if ! ENGINE_TEST_RUNNER="$work" record build "$root/tools/native/build" "$PWD" "$work/player"; then
+    # Probe numbers follow the sorted file list. Copying preserves line and column.
+    awk 'NR==FNR { path[NR]=ENVIRON["PWD"] "/" $0; next }
+        {
+            while (match($0, /game\/engine-probes\/[0-9]+\.blood/)) {
+                split(substr($0,RSTART,RLENGTH), parts, "/")
+                printf "%s%s", substr($0,1,RSTART-1), path[parts[3]+0]
+                $0=substr($0,RSTART+RLENGTH)
+            }
+            print
+        }' "$work/files" "$work/build" >&2
+    exit 1
+fi
+
+export STRESS_MODE=capture STRESS_FREEZE=0 STRESS_STEP=16.667 STRESS_SEED=40 STRESS_HOLD=0
+unset ENGINE_TEST_REPLAY
+frame_limit=3600
+player=$work/player/threeblood-host
+mkdir -p build/tests
+
+play() {
+    home=$(mktemp -d "$work/home.XXXXXXXX") || return 1
+    mkdir "$home/tmp" || return 1
+    HOME="$home" XDG_CONFIG_HOME="$home/.config" record "$1" timeout --kill-after=2 "$seconds" env TMPDIR="$home/tmp" "$player" </dev/null
+}
+
+# The last capture frame is the only one the host writes. Count host frames,
+# including frames spent waiting for assets before the first script Update.
+picture() {
+    frames=$1
+    file=$2
+    case "$file" in ''|*[!A-Za-z0-9_.-]*|.*) return 1 ;; esac
+    case "$file" in *.png) ;; *) return 1 ;; esac
+    [ "$frames" -ge 1 ] && [ "$frames" -le "$frame_limit" ] || return 1
+    rm -f "$work/frame.png"
+    ENGINE_TEST_REPLAY="$3" STRESS_FRAMES="$frames" STRESS_OUT="$work/frame.png" play replay || {
+        case $? in 124|137) echo "Replay of $name did not respond for $seconds seconds" >&2 ;; esac
+        return 1
+    }
+    [ -s "$work/frame.png" ] && [ "$(grep -cx ENGINE_FRAME "$work/replay")" = "$frames" ] || return 1
+    mv -fT "$work/frame.png" "build/tests/$file"
+}
+
+failed=0
+while IFS= read -r name; do
+    export ENGINE_TEST="$name"
+    # Leave loading frames before the runner starts its own 30 second clock.
+    status=0
+    STRESS_FRAMES="$frame_limit" STRESS_OUT="$work/end.png" play log || status=$?
+    case "$status" in
+        124|137)
+            failed=1
+            echo "TEST $name did not respond for $seconds seconds"
+            grep -Ev '^(TEST |ENGINE_FRAME$|ENGINE_SHOT )' "$work/log" >&2 || :
+            continue ;;
+    esac
+    result=$(grep '^TEST ' "$work/log" || :)
+    reason="failed without a valid result (exit $status)"
+    replay=1
+    if [ "$status" = 101 ] && grep -q 'NullReferenceException:' "$work/log"; then
+        reason=NullReferenceException
+        replay=2
+    elif [ "$status" = 0 ] && [ -z "$result" ] && [ "$(grep -cx ENGINE_FRAME "$work/log")" = "$frame_limit" ]; then
+        reason="timeout after $frame_limit capture frames"
+    elif [ "$(grep -c '^TEST ' "$work/log")" = 1 ]; then
+        if [ "$status" = 0 ] && printf '%s\n' "$result" | grep -Eq "^TEST $name passed frame [1-9][0-9]*$"; then
+            reason=
+        elif [ "$status" = 1 ] && printf '%s\n' "$result" | grep -Eq "^TEST $name .+ frame [0-9]+$" && ! echo "$result" | grep -q ' passed '; then
+            reason=${result#"TEST $name "}
+        fi
+    fi
+
+    awk '/^ENGINE_FRAME$/ { n++ } /^ENGINE_SHOT / { print n, substr($0,13) }' "$work/log" > "$work/shots"
+    while read -r frame file; do
+        if ! picture "$frame" "$file" 1; then
+            echo "could not capture $file on frame $frame" >&2
+            reason=${reason:-screenshot failed}
+        fi
+    done < "$work/shots"
+    if [ -z "$reason" ]; then
+        echo "$result"
+    else
+        failed=1
+        echo "TEST $name $reason"
+        grep -Ev '^(TEST |ENGINE_FRAME$|ENGINE_SHOT )' "$work/log" >&2 || :
+        picture "$(grep -cx ENGINE_FRAME "$work/log")" "$name.png" "$replay" ||
+            echo "could not capture $name.png" >&2
+    fi
+done < "$work/names"
+exit "$failed"

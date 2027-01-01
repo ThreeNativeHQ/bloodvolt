@@ -3,7 +3,7 @@
 [Install the engine](../README.md#quick-start) first. [Writing Unity scripts in Blood](language.md) explains the language, and `engine api <words>` searches the API.
 
 > [!NOTE]
-> This guide describes the newest source. Release 0.1.1 does not have `engine init`, `engine shot` and the MCP servers yet, and its new game has no `project.json`, `scripts/` and `assets/Resources/`. To use them now, [build from source](../CONTRIBUTING.md#build-from-source).
+> This guide describes the newest source. Release 0.1.1 does not have `engine init`, `engine check`, `engine shot`, `engine test`, `engine new --game` and the MCP servers yet, and its new game has no `project.json`, `scripts/` and `assets/Resources/`. To use them now, [build from source](../CONTRIBUTING.md#build-from-source).
 
 ## Make your own game
 
@@ -25,22 +25,65 @@ engine run
 | Command | What it does |
 |---|---|
 | `engine new <folder>` | Makes a new game with the full project, from the ring example |
+| `engine new <folder> --game` | The same project with a complete small game: player, enemies, gems, sound, a win, a loss and a restart. `tests/` has one test that wins and one that loses |
 | `engine init` | Writes each missing file of the project in this folder, and keeps each file that exists |
+| `engine check` | Finds type errors without a build, in a few seconds, and writes nothing in the game |
 | `engine run` | Builds the game and opens it in a Linux window |
 | `engine run web` | Builds the game and serves it for a WebGPU browser. This needs Python 3 |
+| `engine run --stats` or `engine run web --stats` | Also writes one line each second to the log or the browser console: frames per second, processor time, graphics card time and the limit |
 | `engine build web` | Writes the page to `build/web` |
+| `engine build web --single` | Also writes `build/<name>.html`, one page that opens with a double click. It uses one processor core, so the folder is the fast form. It needs Node.js |
 | `engine build linux` | Writes the player to `build/linux` |
+| `engine test [name]` | Linux only. Runs one test or all tests in `tests/` |
 | `engine shot <file.png> [seconds]` | Builds the game and saves a picture after 2 seconds, or after the number of seconds you give, without input |
-| `engine build windows`, `macos`, `android` or `ios` | Writes the player for [that system](#export-a-game) |
+| `engine build windows`, `macos`, `android`, `ios` or `iphone` | Writes the player for [that system](#export-a-game) |
 | `engine setup windows` or `android` | Gets the files of Microsoft or Google for that export, one time |
 | `engine api <words>` | Searches the API, for example `engine api bloom` |
 | `engine api` | Shows the number of names, the folder of the source and the paths of the three guides |
 
-A build error shows the file, line and column in your game. The name `engine` can still change before version 1.0.
+An error of `engine check` or of a build shows the file, line and column in your game. The name `engine` can still change before version 1.0.
 
 Serve `build/web` over HTTPS with the headers `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Physics and navigation use several cores only with them.
 
 To remove the engine, delete `~/.local/share/unityengine` and `~/.local/bin/engine`.
+
+## Play a test
+
+Create `tests/input.blood` beside `main.blood`. Use the namespace from `main.blood`. Run `engine test JumpKey` to play this example, or `engine test` to play every test.
+
+```blood
+namespace my_game
+
+pub fn JumpKey(b: MonoBehaviour, step: i32) -> YieldInstruction {
+    if step == 0 {
+        InputTestFixture.PressAndRelease(KeyCode.Space)
+        return yieldReturn(null)
+    }
+    Assertions.Assert.IsTrue(Input.GetKeyDown(KeyCode.Space), "Space was not pressed")
+    ScreenCapture.CaptureScreenshot("jump.png")
+    finishRoutine()
+}
+```
+
+Each public function in `tests/**/*.blood` needs a unique name and the signature above. Keep helper functions private. `finishRoutine()` is a value, so inside an `if` block write `return finishRoutine()`. To keep a value from one step to the next, use [a static](language.md). `Press`, `Release` and `PressAndRelease` take effect at the start of the next frame. Normal builds leave out `tests/`.
+
+The command builds once and runs each test in its own process with fixed time steps and a fixed seed. Finish within 30 seconds of game time with at least one assertion. Only assertions made during a test step count, including synchronous helpers and listeners but excluding other coroutines. Even with the game paused, a test times out after 3,600 capture frames, including loading frames. Failed assertions, errors and exceptions fail the test, including errors during startup. The command exits with 1 if any test fails.
+
+Open `build/tests/jump.png` to see the requested frame. Use a distinct PNG filename for each picture. On failure the command replays the test to save `build/tests/<name>.png`. A replay runs game code again, so keep tests deterministic.
+
+## App settings
+
+Add an `app` section to `threeblood.json` beside `package.blood`. Keep any `animation` section in the same file.
+
+```json
+{ "app": { "name": "Gem Run", "id": "com.example.gemrun", "company": "Example Studio", "version": "2.3.4", "build": 42, "icon": "art/icon.png" } }
+```
+
+Use a PNG inside the game folder. Use at least two parts in the id. Start each part with an ASCII letter and use only letters and digits after it. Use one to three numbers separated by dots for the version. Increase the whole number in `build` for each release.
+
+Read the values with `Application.productName`, `Application.identifier`, `Application.companyName` and `Application.version`. A change to the company or product name moves the save folder. Copy old saves before you change either name. Use the path from `Application.persistentDataPath`. The engine escapes characters and names that Windows reserves, such as a colon or `NUL`. Without `app`, the game keeps its package name, empty identifier, `DefaultCompany`, version `1.0` and old save folder.
+
+For a signed Android release, set `ANDROID_KEY` to the full path of your keystore and `ANDROID_KEY_PASSWORD` to its password in the build environment. Run `engine build android`. Back up the key and password in a safe place. You need the same key for updates. Keep both out of the project and version control. Without the key the build makes a debug package.
 
 ## Animation settings
 
@@ -69,10 +112,11 @@ Each build gives one program with the engine and the game in it. `tools/native/b
 | `linux` | `linux-x64` | Linux | `threeblood-host` | A desktop and CI |
 | `windows` | `windows-x64` | Linux, after `engine setup windows` | `threeblood-host.exe` and its DLLs | CI, Windows Server 2025 |
 | `macos` | `macos-arm64` | Apple silicon with Xcode | `threeblood-host` | CI, macOS 15 |
-| `android` | `android-arm64` | Linux with a JDK, after `engine setup android` | `threeblood.apk`, a debug package | CI, in the emulator |
+| `android` | `android-arm64` | Linux with a JDK, after `engine setup android` | `threeblood.apk`, debug or signed release | CI, in the emulator |
 | `ios` | `ios-sim-arm64` | Apple silicon with Xcode | `threeblood-host.app` | CI, in the simulator |
+| `iphone` | `ios-arm64` | Apple silicon with Xcode | Unsigned `build/iphone/threeblood-host.app` | Link only |
 
-Give the whole folder to your players, because the assets of the game are beside the program. On Windows they also need the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) of Microsoft, which most PCs with games have. In the clone, the Windows build also needs `lld`. The iOS export is for the simulator only. Store packages are untested.
+Give the whole folder to your players, because the assets of the game are beside the program. On Windows they also need the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) of Microsoft, which most PCs with games have. In the clone, the Windows build also needs `lld`. Sign the iPhone app before you install it. Store packages are untested.
 
 ### Test the Mac download
 

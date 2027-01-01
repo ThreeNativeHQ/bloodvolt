@@ -1,0 +1,86 @@
+namespace probe
+pub fn root() {}
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let bytes=Vec.filled(512,0u8)
+    let length=std.platform.text(9,mut bytes.slice_mut(0,512))
+    bytes.truncate(length)
+    let name=bytes.into_str() ?? ""
+    if name=="EarlyError" { Debug.LogError("startup error") }
+    if name=="EarlyAssert" { Assertions.Assert.IsTrue(false,"startup assertion") }
+    if name=="EarlyException" { UnityEngine.applicationLog(.Exception,"startup exception") }
+    let _=GameObject.new("Floor").AddComponent<BoxCollider>()
+    for y in [1.0f32,3.0f32] {
+        let box=GameObject.new(if y>2.0 { "Top" } else { "Base" })
+        box.transform.position=Vector3.new(0,y,0)
+        let _=box.AddComponent<BoxCollider>()
+        let _=box.AddComponent<Rigidbody>()
+    }
+    GameObject.new("Player").AddComponent<Player>()
+}
+
+pub struct Player { component:Component }
+fn bits(p:Vector3) -> str {
+    "${std.f32.to_bits(p.x)} ${std.f32.to_bits(p.y)} ${std.f32.to_bits(p.z)}"
+}
+fn Player.Update(mut this:Player) {
+    if Time.frameCount==2 { InputTestFixture.Press(KeyCode.D) }
+    if Time.frameCount==12 { InputTestFixture.Release(KeyCode.D) }
+    if Input.GetKey(KeyCode.D) { transform.position+=Vector3.right }
+    if Time.frameCount==60 {
+        let top=GameObject.Find("Top").transform.position
+        let baseBox=GameObject.Find("Base").transform.position
+        if top.y>1.9 && top.y<2.1 && baseBox.y>0.9 && baseBox.y<1.1 {
+            Debug.Log("positions ${bits(top)} ${bits(baseBox)} ${bits(transform.position)}")
+        }
+    }
+}
+
+fn Player.Start(this:Player) {
+    let b=MonoBehaviour { id:this.component.id }
+    TestRunner.start(b,findTest)
+}
+
+fn findTest(name:str) -> Option<fn(MonoBehaviour,i32) -> YieldInstruction> {
+    match name {
+        "Move" | "EarlyError" | "EarlyAssert" | "EarlyException" => .Some(Move)
+        "Empty" => .Some(Empty)
+        "Wrong" => .Some(Wrong)
+        "Error" => .Some(LoggedError)
+        "Exception" => .Some(LoggedException)
+        "Null" => .Some(NullObject)
+        "Timeout" => .Some(Timeout)
+        _ => .None
+    }
+}
+fn Move(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    if step==0 {
+        InputTestFixture.PressAndRelease(KeyCode.D)
+        return yieldReturn(null)
+    }
+    Assertions.Assert.IsTrue(GameObject.Find("Player").transform.position.x==1.0,"player did not move")
+    finishRoutine()
+}
+fn Empty(b:MonoBehaviour,step:i32) -> YieldInstruction { finishRoutine() }
+fn Wrong(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    Assertions.Assert.IsFalse(true,"wrong")
+    finishRoutine()
+}
+fn LoggedError(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    Assertions.Assert.IsTrue(true)
+    Debug.LogError("broken")
+    finishRoutine()
+}
+fn LoggedException(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    Assertions.Assert.IsTrue(true)
+    UnityEngine.applicationLog(.Exception,"exception")
+    finishRoutine()
+}
+fn NullObject(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    Debug.Log(GameObject.Find("Missing").transform.position)
+    finishRoutine()
+}
+fn Timeout(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    Assertions.Assert.IsTrue(true)
+    WaitForSeconds.new(31.0)
+}
