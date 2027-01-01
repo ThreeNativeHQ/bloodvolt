@@ -34,8 +34,11 @@ fn meshLevelPlan(mesh: Mesh) -> MeshLevelPlan {
 pub fn meshLevelErrors(mesh: Mesh) -> Vec<f32> { meshState(mesh.id).edit { s => s.levels.errors.clone() } }
 // A script changed the mesh: the levels of the engine do not fit it.
 fn levelsDrop(mut s: MeshState, geometry: three.BufferGeometry) {
-    // A level of a script sets a draw range on the geometry of the mesh. The next level pass sets it again.
-    geometry.setDrawRange(0.0, std.f64.INFINITY)
+    // Level 0 of a script is a draw range. A draw without a level pass, such as Graphics.DrawMesh, draws that alone.
+    if hasRangeLevels(s) {
+        let first = lodRange(s, 0, 0)
+        geometry.setDrawRange(first.indexStart.to_f64(), first.indexCount.to_f64())
+    } else { geometry.setDrawRange(0.0, std.f64.INFINITY) }
     levelsRetire(mut s)
     s.levels.made.clear()
     s.levels.errors.clear()
@@ -71,8 +74,8 @@ fn meshLevelGeometry(mesh: Mesh, level: i32) -> three.BufferGeometry {
             mesh.geometry.setDrawRange(first.indexStart.to_f64(), first.indexCount.to_f64())
             if k == 0 { return mesh.geometry }
             let range = lodRange(s, 0, level)
-            let all = index.count()
-            if range.indexStart == 0u32 && range.indexCount.to_f64() == all && first.indexStart == 0u32 && first.indexCount.to_f64() == all { return mesh.geometry }
+            // The list can hold more than level 0, so a level that has its range draws with it.
+            if range.indexStart == first.indexStart && range.indexCount == first.indexCount { return mesh.geometry }
             for i: u64 in 0..range.indexCount.to_u64() {
                 let at = range.indexStart.to_u64() + i
                 if at.to_f64() < index.count() { part.push(index.getX(at.to_f64()).to_u32()) }

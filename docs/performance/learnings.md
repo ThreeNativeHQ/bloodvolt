@@ -2521,4 +2521,7 @@ largest level whose error is below half a pixel. All objects of a mesh share one
 - A level lives on a node and can go at any script change. Copy the full mesh, not what the node draws: `Instantiate`
   and static batching copied a level that the next pass disposed. The draw range of a `SetLods` level lives on the
   shared mesh, so one drawn copy hides a missing range for all of them: test with one copy for each mesh.
+- A range into a list is only as good as each writer of that list. `syncIndex` wrote level 0 alone, so each later
+  write of a mesh (a copy, `MarkModified`, a buffer write, `lodCount`) emptied the other levels. A review named one
+  caller. Repair the writer, and test more than one caller.
 - `app.wasm` of the sample game grows by 0.8% with the simplifier and the level code.

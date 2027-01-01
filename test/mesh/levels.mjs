@@ -128,6 +128,10 @@ async function crowd() {
             assert.equal(await read(112), 4 * FULL, 'a copy that appears draws more than its full mesh')
             assert.equal(await read(124), 1, 'level 0 of the square is one triangle')
             assert.equal(await read(126), 2, 'lodCount 1 keeps the draw range of the old level 0')
+            const written = { 'lodCount 2': [132, QUARTER * 4], 'MeshFilter.mesh': [138, QUARTER * 4], MarkModified: [144, QUARTER * 4], 'DrawMesh alone': [150, FULL] }
+            for (const entry of Object.values(written)) entry.push(await read(entry[0]))
+            for (const [what, [, want, drew]] of Object.entries(written)) console.log(`${what}: ${drew} triangles, ${want} expected`)
+            for (const [what, [, want, drew]] of Object.entries(written)) assert.equal(drew, want, `${what} loses a level`)
             assert.equal(await page.locator('p').textContent(), '')
         }, async page => { await hook(page); await count(page) })
     } finally { rmSync(root, { recursive: true, force: true }) }
