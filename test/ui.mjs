@@ -183,7 +183,7 @@ const tests = {
   },
   // Twenty changes, one after the other, draw only the changed elements. The picture is the same as with all of them at once.
   async changes() {
-    const dir = mkdtempSync(join(tmpdir(), 'ua037-changes-')), shots = []
+    const dir = mkdtempSync(join(tmpdir(), 'ua037-changes-')), shots = [], wrong = [], moved = []
     try {
       execFileSync(resolve('tools/web/build'), [resolve('test/ui/changes')], { cwd: dir, stdio: 'inherit' })
       await browser(join(dir, 'dist'), async page => {
@@ -194,13 +194,27 @@ const tests = {
         // Step n is in frame 4 * n + 4, and frame 0 waits for the files.
         for (let k = 0; k < 90; k++) { await frame(k * 16); if (k >= 6 && k % 4 === 2 && shots.length < 20) await shot() }
         for (let n = 1; n <= 20; n++) { await open(n * 100000); for (let k = 0; k < 6; k++) await frame(n * 100000 + k * 16); await shot() }
+        // The pixels that differ by more than one level. One level is rounding: a glyph can have another place in the
+        // atlas, and the software driver of CI then rounds an edge pixel the other way.
+        const far = (a, b) => page.evaluate(async pictures => {
+          const [x, y] = await Promise.all(pictures.map(async data => {
+            const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob(), { colorSpaceConversion: 'none' })
+            const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')
+            ctx.drawImage(image, 0, 0)
+            return ctx.getImageData(0, 0, image.width, image.height).data
+          }))
+          return x.length === y.length ? x.reduce((n, v, i) => n + (Math.abs(v - y[i]) > 1), 0) : Infinity
+        }, [a.toString('base64'), b.toString('base64')])
+        for (let n = 0; n < 20; n++) {
+          if (await far(shots[n], shots[20 + n])) wrong.push(n)
+          if (n && await far(shots[n], shots[n - 1])) moved.push(n)
+        }
       }, async page => {
         await hook(page)
         await startAt(page)
       })
-      const wrong = Array.from({ length: 20 }, (_, n) => n).filter(n => !shots[n].equals(shots[20 + n]))
       if (process.env.UI_SHEETS) for (const n of wrong) for (const i of [0, 20]) writeFileSync(join(process.env.UI_SHEETS, `changes-${n}-${i ? 'once' : 'steps'}.png`), shots[i + n])
-      assert.ok(shots.slice(1, 20).filter((shot, n) => !shot.equals(shots[n])).length === 19, 'a step changed nothing')
+      assert.equal(moved.length, 19, 'a step changed nothing')
       assert.deepEqual(wrong, [], 'steps with another picture')
     } finally { rmSync(dir, { recursive: true }) }
   },
