@@ -57,10 +57,10 @@ function appDir(hostCase) {
   return work
 }
 
-function buildWeb() {
-  const work = appDir(-1)
+function buildWeb(variant) {
+  const work = appDir(variant ? VARIANTS[variant].case : -1)
   try {
-    const web = join(out, 'web')
+    const web = join(out, variant ? `${variant}/web` : 'web')
     mkdirSync(web, { recursive: true })
     execFileSync(join(root, 'tools/web/build'), [work], { cwd: web, stdio: 'inherit' })
   } finally {
@@ -259,7 +259,7 @@ function picture(kind, path) {
 
 const [command, ...rest] = process.argv.slice(2)
 if (command === 'build') build(rest)
-else if (command === 'build-web') buildWeb()
+else if (command === 'build-web') buildWeb(rest[0])
 else if (command === 'speed') {
   // speed <first> <second> [rounds] [seconds]
   const rounds = Number(rest[2] ?? 3), seconds = Number(rest[3] ?? 5)
