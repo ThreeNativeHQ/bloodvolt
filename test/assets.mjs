@@ -87,6 +87,22 @@ function compressedBytes() {
     return {draco,meshopt,ktx2}
 }
 const compressed=compressedBytes()
+// A white quad whose color is only in COLOR_0, as in most low-poly models. With a skin it loads as a rig.
+function coloredQuad(color,rig) {
+    const floats=(...v)=>Buffer.from(Float32Array.from(v).buffer), four=v=>[v,v,v,v].flat()
+    const parts=[floats(-1,-1,0,1,-1,0,1,1,0,-1,1,0),floats(...four([0,0,-1])),
+        rig?Buffer.from(four(color.map(c=>c*255).concat(255))):floats(...four(color)),
+        Buffer.from(Uint16Array.from([0,2,1,0,3,2]).buffer),Buffer.alloc(16),floats(...four([1,0,0,0]))]
+    let at=0
+    const bufferViews=parts.map(b=>{ const v={buffer:0,byteOffset:at,byteLength:b.length}; at+=b.length; return v })
+    const accessors=[{bufferView:0,componentType:5126,count:4,type:'VEC3',min:[-1,-1,0],max:[1,1,0]},{bufferView:1,componentType:5126,count:4,type:'VEC3'},
+        rig?{bufferView:2,componentType:5121,normalized:true,count:4,type:'VEC4'}:{bufferView:2,componentType:5126,count:4,type:'VEC3'},
+        {bufferView:3,componentType:5123,count:6,type:'SCALAR'},{bufferView:4,componentType:5121,count:4,type:'VEC4'},{bufferView:5,componentType:5126,count:4,type:'VEC4'}]
+    return glb({asset:{version:'2.0'},scene:0,scenes:[{nodes:rig?[0,1]:[0]}],nodes:rig?[{mesh:0,skin:0,name:'Quad'},{name:'Bone'}]:[{mesh:0,name:'Quad'}],
+        ...rig?{skins:[{joints:[1]}]}:{},
+        meshes:[{primitives:[{attributes:{POSITION:0,NORMAL:1,COLOR_0:2,...rig?{JOINTS_0:4,WEIGHTS_0:5}:{}},indices:3,material:0}]}],
+        materials:[{pbrMetallicRoughness:{metallicFactor:0,roughnessFactor:1}}],accessors,bufferViews,buffers:[{byteLength:at}]},Buffer.concat(parts))
+}
 function app(name,into) {
     const dir=join(into,name)
     cpSync(join('test/assets',name),dir,{recursive:true})
@@ -328,10 +344,12 @@ restart('PlayerPrefs survives a restart on Linux',
         assert.ok(Math.abs(middle[0]-112)<40 && Math.abs(middle[1]-96)<50 && Math.abs(middle[2]-200)<20,'the quad does not show the texture: '+middle)
     })
 // The KTX2 model draws its red picture in the browser and on Linux, not only the shape of its quad.
-test('the KTX2 model shows its texture in the browser and on Linux',{timeout:900000},async()=>{
+test('the KTX2 model shows its texture, and two models their vertex colors, in the browser and on Linux',{timeout:900000},async()=>{
     const root=mkdtempSync(join(tmpdir(),'ua015-compressed-'))
     try {
         const source=app('compressed',root)
+        writeFileSync(join(source,'assets/Resources/models/colored.glb'),coloredQuad([0,1,0],false))
+        writeFileSync(join(source,'assets/Resources/models/colored_rig.glb'),coloredQuad([0,0,1],true))
         execFileSync(resolve('tools/web/build'),[source],{cwd:root,stdio:'inherit'})
         execFileSync('tools/native/build',[source,join(root,'linux')],{stdio:'inherit'})
         const shots=process.env.ASSETS_SHOTS
@@ -339,6 +357,9 @@ test('the KTX2 model shows its texture in the browser and on Linux',{timeout:900
         const red=(at,where)=>{
             const [r,g,b]=at(0.5,0.5)
             assert.ok(r>60 && r>g*2 && r>b*2,where+' is not the red texture: '+[r,g,b])
+            const left=at(0.15,0.5), right=at(0.85,0.5)
+            assert.ok(left[1]>60 && left[1]>left[0]*2 && left[1]>left[2]*2,where+' has no green vertex colors on the model: '+left)
+            assert.ok(right[2]>60 && right[2]>right[0]*2 && right[2]>right[1]*2,where+' has no blue vertex colors on the rig: '+right)
         }
         const png=join(root,'linux.png')
         const env={...process.env,XDG_CONFIG_HOME:join(root,'config'),STRESS_MODE:'capture',STRESS_FRAMES:'2',STRESS_OUT:png}

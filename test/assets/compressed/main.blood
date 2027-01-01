@@ -1,10 +1,14 @@
-// The compressed model of the picture test: the KTX2 quad of Resources in front of the default camera.
+// The models of the picture test in front of the default camera: the KTX2 quad, and on its sides a model and a rig with vertex colors.
 namespace compressedcase
 pub fn root() {}
 pub fn RuntimeInitializeOnLoadMethod() {
     let copy=Object.Instantiate(Resources.Load<GameObject>("models/compressed_ktx2"))
     copy.transform.position=Vector3.new(0.0,0.0,5.0)
     copy.transform.localScale=Vector3.new(2.0,2.0,2.0)
+    let left=Object.Instantiate(Resources.Load<GameObject>("models/colored"))
+    left.transform.position=Vector3.new(-3.6,0.0,5.0)
+    let right=Object.Instantiate(Resources.Load<GameObject>("models/colored_rig"))
+    right.transform.position=Vector3.new(3.6,0.0,5.0)
     let light=GameObject.new("Sun").AddComponent<Light>()
     light.type=LightType.Directional
 }
