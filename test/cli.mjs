@@ -1391,6 +1391,56 @@ function testPart() {
       assert.doesNotMatch(testError, /engine-probes/)
       console.log('Type errors reported at main.blood:4 and tests/play.blood:3')
     }
+    if (!group || group === 'isolation') {
+      const home = join(dir, 'fake home')
+      const config = join(home, 'config')
+      const folder = join(config, 'unity3d/DefaultCompany/playtest')
+      mkdirSync(folder, {recursive:true})
+      const prefs = join(folder, 'prefs')
+      const original = Buffer.from([1, 1,0,0,0, 120, 42,0,0,0]) // integer x = 42
+      writeFileSync(prefs, original)
+      writeFileSync(file, `namespace playtest
+pub fn Save(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    if PlayerPrefs.HasKey("saved") { std.platform.quit(1) }
+    PlayerPrefs.SetInt("saved",1)
+    PlayerPrefs.Save()
+    ScreenCapture.CaptureScreenshot("clean.png")
+    Assertions.Assert.IsFalse(PlayerPrefs.HasKey("x"),"read existing save")
+    finishRoutine()
+}
+pub fn Clean(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    Assertions.Assert.IsFalse(PlayerPrefs.HasKey("saved"),"read previous test save")
+    finishRoutine()
+}
+fn cameraError(c:UnityEngine.Camera) { Debug.LogError("camera error") }
+pub fn CameraError(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    let _=GameObject.new("Camera").AddComponent<Camera>()
+    UnityEngine.Camera.setOnPostRender(.Some(cameraError))
+    Assertions.Assert.IsTrue(true)
+    finishRoutine()
+}
+fn lateError(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    if step==0 { return yieldReturn(WaitForEndOfFrame.new()) }
+    Debug.LogError("end of frame error")
+    finishRoutine()
+}
+pub fn EndError(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    let _=b.StartCoroutine(lateError)
+    Assertions.Assert.IsTrue(true)
+    finishRoutine()
+}`)
+      const env = {...process.env, HOME:home, XDG_CONFIG_HOME:config}
+      env.RUSTUP_HOME ??= join(process.env.HOME, '.rustup')
+      env.CARGO_HOME ??= join(process.env.HOME, '.cargo')
+      const log = run('', 1, /^TEST /m, env)
+      console.log(log)
+      assert.deepEqual(readFileSync(prefs), original)
+      assert.match(log, /^TEST Save passed frame 1$/m)
+      assert.match(log, /^TEST Clean passed frame 1$/m)
+      assert.ok(statSync(join(cwd, 'build/tests/clean.png')).size > 0)
+      assert.match(log, /^TEST CameraError logged error frame 1$/m)
+      assert.match(log, /^TEST EndError logged error frame 1$/m)
+    }
     if (!group || group === 'move') {
       writeFileSync(file, move)
       run('Move', 0, /^TEST Move passed frame 2$/m)
