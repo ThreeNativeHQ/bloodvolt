@@ -19,6 +19,8 @@ function walk(dir, prefix) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = prefix ? prefix + '/' + entry.name : entry.name
     if (entry.isDirectory()) { walk(join(dir, entry.name), path); continue }
+    // A symlink could carry a file of outside the folder into a page that is shared.
+    if (!entry.isFile()) throw Error(path + ' is not a regular file or folder')
     const bytes = readFileSync(join(dir, entry.name))
     let value
     try { value = decoder.decode(bytes) } catch {}

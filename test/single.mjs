@@ -4,10 +4,10 @@
 // of PlayerPrefs is there after a reload (AC-2). A text asset with </script>, <!-- and letters outside ASCII arrives
 // byte for byte (AC-3). The file is at most 1.4 times the gzip size of its folder (AC-4).
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { chromium } from 'playwright'
@@ -212,5 +212,18 @@ try {
     assert.deepEqual(errors, [], 'the page wrote an error')
     console.log('AC-2 PlayerPrefs kept its value over the reload')
   } finally { await chrome.close() }
+
+  // A symlink inside the build could pull a file of outside the folder into the page: the tool refuses it.
+  {
+    const bad = join(work, 'symlink'), outside = join(work, 'outside.txt'), never = join(work, 'never.html')
+    cpSync(folder, bad, { recursive: true })
+    writeFileSync(outside, 'outside the build')
+    symlinkSync(outside, join(bad, 'assets/outside.txt'))
+    const run = spawnSync(resolve('tools/web/single'), [bad, never], { encoding: 'utf8' })
+    assert.notEqual(run.status, 0, 'the tool accepted a symlink')
+    assert.match(run.stderr, /assets\/outside\.txt/)
+    assert.ok(!existsSync(never), 'the tool wrote a page before it refused the symlink')
+    console.log('a symlink in the build is refused before any page is written')
+  }
   console.log('PASS')
 } finally { rmSync(work, { recursive: true, force: true }) }
