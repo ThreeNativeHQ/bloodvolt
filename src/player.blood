@@ -20,6 +20,7 @@ pub fn Player.new(width: f64, height: f64) -> Player {
     Player { scene, camera: three.PerspectiveCamera.new(60.0, width / height, 0.3, 1000.0), renderer:shared, previous:three.time() }
 }
 pub fn Player.frame(mut player: Player, time: f64) {
+    networkFrame()
     // The game starts when the files of assets/Resources are in memory.
     if assetsPending() { player.previous=time; return }
     let dt=if time>player.previous { (time-player.previous)*0.001 } else { 0.0 }
