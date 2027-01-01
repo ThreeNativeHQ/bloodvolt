@@ -129,15 +129,20 @@ fn uiNearest(s:Ui,id:u64,kind:i32) -> u64 {
     while at!=0 { if s.nodes[uiAt(at)].kind==kind { return at }; at=s.nodes[uiAt(at)].parent }
     0
 }
+// In a document that is on: the topmost parent, or the element itself, is the root of one.
+fn uiAttached(s:Ui,id:u64) -> bool {
+    if id==0 { return false }
+    let at=id
+    while s.nodes[uiAt(at)].parent!=0 { at=s.nodes[uiAt(at)].parent }
+    for d in s.documents { if d.root==at { return true } }
+    false
+}
 // On the screen: in a document, and not under a hidden element.
 fn uiOnScreen(s:Ui,id:u64) -> bool {
+    if !uiAttached(s,id) { return false }
     let at=id
-    while at!=0 {
-        if s.nodes[uiAt(at)].look.hidden { return false }
-        if s.nodes[uiAt(at)].parent==0 { for d in s.documents { if d.root==at { return true } }; return false }
-        at=s.nodes[uiAt(at)].parent
-    }
-    false
+    while at!=0 { if s.nodes[uiAt(at)].look.hidden { return false }; at=s.nodes[uiAt(at)].parent }
+    true
 }
 // The element can take input: in a document, shown, visible, enabled and not ignored by the pointer. A scroll view that
 // the pointer ignores still scrolls, because the drag starts on its content.
@@ -563,8 +568,9 @@ fn uiTimers() {
         let out:Vec<UiTimer> = []
         for i:u64 in 0..s.input.timers.len() {
             let t=s.input.timers[i].clone()
-            // As in Unity, it stops with its element.
-            if !t.on || now<t.next || (t.owner!=0 && !alive(t.owner)) || uiPath(s,t.element).len()<2 { continue }
+            // As in Unity, it stops while its element is in no document. A hidden or disabled element stops nothing
+            // (test/golden/ui/attached.json).
+            if !t.on || now<t.next || (t.owner!=0 && !alive(t.owner)) || !uiAttached(s,t.element) { continue }
             out.push(t.clone())
             s.input.timers[i].next=now+t.every
             s.input.timers[i].on=t.every>0.0 && (t.until==0.0 || now<t.until)
@@ -580,13 +586,9 @@ fn uiTimers() {
 fn uiGone() {
     let (focus,keep)=ui().edit { s =>
         let id=s.input.focus
-        if id!=0 && !uiCanFocus(s,id) && uiPath(s,id).len()>0 {
+        if id!=0 && !uiCanFocus(s,id) {
             // One that is not in a document hears nothing.
-            let path=uiPath(s,id)
-            let root=path[path.len()-1]
-            let inside=false
-            for d in s.documents { if d.root==root { inside=true } }
-            if !inside { s.input.focus=0; uiStateOf(mut s,id,tailwind.FOCUS,false); return (0u64,true) }
+            if !uiAttached(s,id) { s.input.focus=0; uiStateOf(mut s,id,tailwind.FOCUS,false); return (0u64,true) }
             return (id,false)
         }
         (id,true)

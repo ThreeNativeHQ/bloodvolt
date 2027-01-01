@@ -4,7 +4,7 @@ namespace game
 pub fn root() {}
 pub struct Item { name: str = "", amount: i32 = 0 }
 pub struct Table { component: Component, items: Vec<Item> = Vec.new(), hits: Vec<i32> = Vec.new() }
-pub struct TableStatics { text: str = "", at: u64 = 0, page: VisualElement = null, panel: PanelSettings = null, counts: Vec<i32> = [], paused: IVisualElementScheduledItem = null, again: IVisualElementScheduledItem = null, away: VisualElement = null }
+pub struct TableStatics { text: str = "", at: u64 = 0, page: VisualElement = null, panel: PanelSettings = null, counts: Vec<i32> = [], paused: IVisualElementScheduledItem = null, again: IVisualElementScheduledItem = null, away: VisualElement = null, top: VisualElement = null }
 fn named(name: str, amount: i32 = 1) -> Item { Item { name: name, amount: amount } }
 fn texts(a: str, b: str, c: str) -> Vec<str> { let all = [a, b]; all.push(c); all }
 fn say(word: str) { Table.text = if Table.text == "" { word.clone() } else { "${Table.text} $word" } }
@@ -275,6 +275,39 @@ pub fn op(step: i32, arg: i32) {
         let _ = key(first, "d", 10.0, 40.0)
         let _ = key(second, "b", 10.0, 40.0)
     }
+    // As test/ui-input/attach/Attach.cs: one repeated call on each kind of element. arg 1: the document goes on again.
+    if step == 33 {
+        let root = GameObject.Find("ui").GetComponent<UIDocument>().rootVisualElement
+        Table.top = root
+        Table.counts = []
+        for i: i32 in 0..7 { Table.counts.push(0) }
+        let child = VisualElement.new()
+        root.Add(child)
+        let outer = VisualElement.new()
+        let deep = VisualElement.new()
+        outer.Add(deep)
+        Table.away = outer
+        let gone = VisualElement.new()
+        gone.style.display = DisplayStyle.None
+        root.Add(gone)
+        let under = VisualElement.new()
+        gone.Add(under)
+        let unseen = VisualElement.new()
+        unseen.style.visibility = Visibility.Hidden
+        root.Add(unseen)
+        let off = VisualElement.new()
+        off.SetEnabled(false)
+        root.Add(off)
+        root.schedule.Execute({ => Table.counts[0] += 1 }).Every(20)
+        child.schedule.Execute({ => Table.counts[1] += 1 }).Every(20)
+        deep.schedule.Execute({ => Table.counts[2] += 1 }).Every(20)
+        gone.schedule.Execute({ => Table.counts[3] += 1 }).Every(20)
+        under.schedule.Execute({ => Table.counts[4] += 1 }).Every(20)
+        unseen.schedule.Execute({ => Table.counts[5] += 1 }).Every(20)
+        off.schedule.Execute({ => Table.counts[6] += 1 }).Every(20)
+    }
+    if step == 34 { Table.top.Add(Table.away) }
+    if step == 35 { GameObject.Find("ui").GetComponent<UIDocument>().enabled = arg == 1 }
     // A new screen with a row that keeps a long text for its listener.
     if step == 30 {
         let document = GameObject.Find("ui").GetComponent<UIDocument>()
@@ -300,6 +333,12 @@ pub fn ask(what: i32) -> u64 {
         text = "${a.x} ${a.y} ${a.width} ${a.height} ${b.x} ${b.y} ${b.width} ${b.height}"
     }
     if what == 7 { let r = Table.page.parent.worldBound; text = "${r.width} ${r.height}" }
+    // Which calls ran since the last question, and whether the document still has its first root.
+    if what == 9 {
+        text = ""
+        for i: i32 in 0..7 { text = "$text${Table.counts[i] > 0} "; Table.counts[i] = 0 }
+        text = "$text${GameObject.Find("ui").GetComponent<UIDocument>().rootVisualElement == Table.top}"
+    }
     if what == 8 { text = ""; for n in Table.counts { text = "$text$n " }; text = "$text${Table.paused.isActive} ${Table.again.isActive}" }
     if what == 4 || what == 5 {
         let style = Table.page.Q<Button>("a").resolvedStyle

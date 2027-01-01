@@ -13,6 +13,7 @@ process.chdir(root)
 const { input, textWords, real } = await import(join(root, '.tools/threeblood/host/web/input.js'))
 const unity = JSON.parse(readFileSync('test/golden/ui/events.json', 'utf8')), panel = JSON.parse(readFileSync('test/golden/ui/panel.json', 'utf8'))
 const clip = JSON.parse(readFileSync('test/golden/ui/clipped.json', 'utf8'))
+const attached = JSON.parse(readFileSync('test/golden/ui/attached.json', 'utf8'))
 
 function build() {
   const dir = mkdtempSync(join(tmpdir(), 'ua038-')), app = join(dir, 'app'), site = join(dir, 'site')
@@ -139,6 +140,17 @@ const tests = {
         assert.equal(u.log().includes(`${name}.clicked`), clip[`${kind} ${how}`].includes('clicked'), `${kind} ${how}`)
       }
     }
+  },
+  // element.schedule runs on an element of a document that is on, hidden or disabled ones too, as in Unity.
+  async attached() {
+    const t = await open()
+    const ran = () => { t.frame(30); return t.ask(9).split(' ').map(word => word === 'true') }
+    const same = (names, mine) => assert.deepEqual(Object.fromEntries(names.map((name, i) => [name, mine[i]])), Object.fromEntries(names.map(name => [name, attached[name]])))
+    const turn = on => { t.op(35, on); t.frame(); t.ask(9) }
+    t.op(33); same(['root', 'child', 'detached, two levels', 'display none', 'in display none', 'visibility hidden', 'disabled'], ran())
+    t.op(34); assert.equal(ran()[2], attached['detached, then added'], 'detached, then added')
+    turn(0); same(['document off: root', 'document off: child'], ran())
+    turn(1); const after = ran(); same(['document on again: old root', 'document on again: old child'], after); assert.equal(after[7], attached['document on again: same root'], 'same root')
   },
   // A screen that is replaced: during a drag of a scroll view, and with listeners that keep a value.
   async replaced() {
