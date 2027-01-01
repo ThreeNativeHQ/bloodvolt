@@ -4,7 +4,8 @@
 
 **The Unity API you know, faster than Unity.**<br>
 A cross-platform 3D game engine, 1.5 to 8 times faster than Unity in [seven of ten benchmarks](#benchmarks) on Linux.<br>
-You write [Blood](https://github.com/anomalyco/blood) in place of C#, and one source runs in the browser and as a native program.
+You write [Blood](https://github.com/anomalyco/blood) in place of C#, and one source runs in the browser and as a native program.<br>
+Built on [ThreeBlood](https://github.com/ThreeNativeHQ/threeblood), our 3D renderer.
 
 [![Join the Discord](https://img.shields.io/badge/Discord-join-ff0000?logo=discord&logoColor=white&labelColor=000000)](https://discord.gg/WbZjUc32D3)
 [![Release](https://img.shields.io/github/v/release/ThreeNativeHQ/bloodvolt?color=ff0000&labelColor=000000)](https://github.com/ThreeNativeHQ/bloodvolt/releases/latest)
@@ -126,6 +127,19 @@ You or your agent can make a complete game from the terminal. No editor is neces
 
 \* In the newest source, not in release 0.1.1. To use it now, [build from source](CONTRIBUTING.md#build-from-source) and [put `engine` on your `PATH`](docs/guide.md#make-your-own-game). The MCP servers need Node 20.19 or newer, and `devtools` needs Chrome. The release download needs no Node. [All commands](docs/guide.md#make-your-own-game)
 
+## BloodVolt and ThreeBlood
+
+Both are [ThreeNative](https://github.com/ThreeNativeHQ) projects, written in Blood. ThreeBlood is the foundation, and BloodVolt is the full game engine on top of it.
+
+| | [ThreeBlood](https://github.com/ThreeNativeHQ/threeblood) | **BloodVolt** |
+|---|---|---|
+| **What it is** | The 3D renderer | The full game engine |
+| **API** | Three.js | Unity |
+| **You get** | Scenes, cameras, lights, materials, shaders, model files, animation clips and sound, in the browser and on each system | All of that, plus game objects, scripts, physics, `Animator`, input, navigation, particles, UI, tests and the `engine` command |
+| **Take it for** | A 3D picture, a viewer, or your own engine | A game |
+
+You install only BloodVolt. It has its own ThreeBlood inside, and your game can [call it directly](docs/threeblood.md).
+
 ## Why the Unity and Three.js APIs
 
 A new engine normally brings a new API, and on the first day nobody knows it. Many developers know Unity and Three.js already, and AI models know both from public code and documentation. So you or your agent can write a game from memory.
@@ -133,7 +147,7 @@ A new engine normally brings a new API, and on the first day nobody knows it. Ma
 | Layer | API | What it does here |
 |---|---|---|
 | **The game** | Unity | Objects, scripts, physics, animation, sound and input. It covers a complete game, and its rules are well documented. |
-| **The picture** | Three.js, in [ThreeBlood](https://github.com/ThreeNativeHQ/threeblood) | ThreeBlood, our version of Three.js in Blood, draws what your Unity calls describe. So we do not write a second renderer. You call it directly only when the Unity API is not enough. |
+| **The picture** | Three.js, in ThreeBlood | ThreeBlood draws what your Unity calls describe, so we do not write a second renderer. You call it directly only when the Unity API is not enough. |
 
 - **A clear target.** Each call has a reference. We run the same scene in Unity or Three.js and compare the values and the pictures.
 - **No dead end for the picture.** When the Unity API cannot draw what you need, call Three.js in the same file, for example for [your own shader](docs/threeblood.md).
@@ -248,7 +262,8 @@ Did a call behave differently than in Unity? [Open an issue](https://github.com/
 
 | Repository | What it does |
 |---|---|
-| [threeblood](https://github.com/ThreeNativeHQ/threeblood) | The Three.js API in Blood: the renderer under BloodVolt |
+| **bloodvolt** | The full game engine with the Unity API. You are here |
+| [threeblood](https://github.com/ThreeNativeHQ/threeblood) | The 3D renderer with the Three.js API, and the foundation of BloodVolt |
 | [threenative-engine](https://github.com/ThreeNativeHQ/threenative-engine) | Three.js-first game framework for WebGPU, with the same source on web and native |
 | [threenative-gamedev-skills](https://github.com/ThreeNativeHQ/threenative-gamedev-skills) | Agent skills for animation, texturing, level art and performance |
 | [threenative-asset-mcp](https://github.com/ThreeNativeHQ/threenative-asset-mcp) | MCP server that finds, inspects, converts and downloads game assets |
