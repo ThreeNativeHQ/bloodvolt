@@ -73,7 +73,6 @@ struct FrameTimingSummary {
 }
 
 priv const FRAME_TIMING_SLOT: u64 = 45
-priv const FRAME_TIMING_BLOCK: u64 = 46
 // The latest frames that GetLatestTimings keeps, as Unity does.
 priv const FRAME_TIMING_CAPACITY: u64 = 32
 // Timers of the graphics card. A result comes some frames after the passes of its frame.
@@ -83,7 +82,12 @@ priv const FRAME_TIMING_RETIRE: u64 = 120
 // A frame waits this many frames for the time of the graphics card before it is given as 0.
 priv const FRAME_TIMING_WAIT: u32 = 16
 
-fn frameTimingState() -> std.web.Ref<FrameTimingState> { std.web.Ref.from_id<FrameTimingState>(stateRoot(FRAME_TIMING_SLOT)) }
+// The id of the FrameTimingState, which the block of the slot holds (frameTimingBlock): 0 before the first capture.
+fn frameTimingId() -> u64 {
+    let block=stateRoot(FRAME_TIMING_SLOT)
+    if block==0u64 { 0u64 } else { std.web.load<u64>(block+32) }
+}
+fn frameTimingState() -> std.web.Ref<FrameTimingState> { std.web.Ref.from_id<FrameTimingState>(frameTimingId()) }
 // Microseconds of the clock of the platform: 0 in a page.
 fn frameTimingClock() -> u64 { let t=std.platform.number(4); if t>0 { t.to_u64() } else { 0u64 } }
 
@@ -155,7 +159,7 @@ fn frameTimingSettle(mut s: FrameTimingState) {
 // The start of the work of a frame. Called by the player after its first checks; does nothing until the first
 // CaptureFrameTimings.
 pub fn frameTimingBegin(time: f64) {
-    if stateRoot(FRAME_TIMING_SLOT)==0u64 { return }
+    if frameTimingId()==0u64 { return }
     let fps=frameTimingState().edit { s => frameTimingFrameStart(mut s,time); frameTimingRate(mut s,time) }
     if fps>0.0 { frameTimingLine(fps) }
 }
@@ -231,22 +235,24 @@ fn frameTimingTimer(mut s: FrameTimingState) {
     s.activeSlot=free.to_u32()
     s.active=true
 }
-// Four numbers that stay at one address for the web host (tools/web/timing.js): 1 while the game captures, the start
-// and the end of the last frame call in milliseconds, which the host writes, and 1 when the host asks for the stats line.
+// The one block of this PRD, at one address. First four numbers for the web host (tools/web/timing.js): 1 while the game
+// captures, the start and the end of the last frame call in milliseconds, which the host writes, and 1 when the host asks
+// for the stats line. Then the id of the FrameTimingState.
 pub fn frameTimingBlock() -> u64 {
-    if stateRoot(FRAME_TIMING_BLOCK)==0u64 {
-        let block=std.web.cells<f64>(4)
+    if stateRoot(FRAME_TIMING_SLOT)==0u64 {
+        let block=std.web.cells<f64>(5)
         std.web.store<f64>(block,0.0)
         std.web.store<f64>(block+8,0.0)
         std.web.store<f64>(block+16,0.0)
         std.web.store<f64>(block+24,0.0)
-        setStateRoot(FRAME_TIMING_BLOCK,block)
+        std.web.store<u64>(block+32,0u64)
+        setStateRoot(FRAME_TIMING_SLOT,block)
     }
-    stateRoot(FRAME_TIMING_BLOCK)
+    stateRoot(FRAME_TIMING_SLOT)
 }
 // The end of the work of Player.frame: its rendering passes are in.
 pub fn frameTimingEnd() {
-    if stateRoot(FRAME_TIMING_SLOT)==0u64 { return }
+    if frameTimingId()==0u64 { return }
     frameTimingState().edit { s =>
         if s.clock { s.submitTick=frameTimingClock() }
         if s.active {
@@ -257,13 +263,13 @@ pub fn frameTimingEnd() {
 }
 // The start of Player.flush: the host gets the commands of the frame after it.
 pub fn frameTimingPresent() {
-    if stateRoot(FRAME_TIMING_SLOT)==0u64 { return }
+    if frameTimingId()==0u64 { return }
     frameTimingState().edit { s => if s.clock { s.presentTick=frameTimingClock() } }
 }
 // The end of the frame, after the flush. On Linux the frame is complete here; a page completes its frame at the
 // start of the next one.
 pub fn frameTimingComplete() {
-    if stateRoot(FRAME_TIMING_SLOT)==0u64 { return }
+    if frameTimingId()==0u64 { return }
     frameTimingState().edit { s =>
         if s.clock {
             s.endTick=frameTimingClock()
@@ -278,7 +284,7 @@ pub fn frameTimingComplete() {
 
 // The averages of the frames that the ring holds and the newest of them.
 pub fn frameTimingSummary() -> FrameTimingSummary {
-    if stateRoot(FRAME_TIMING_SLOT)==0u64 { return FrameTimingSummary {} }
+    if frameTimingId()==0u64 { return FrameTimingSummary {} }
     frameTimingState().edit { s =>
         let sum=FrameTimingSummary {}
         let n=s.rows.len()
@@ -354,7 +360,7 @@ fn frameTimingLimit() -> UnityEngine.AdaptivePerformance.PerformanceBottleneck {
 }
 
 pub fn FrameTimingManager.CaptureFrameTimings() {
-    if stateRoot(FRAME_TIMING_SLOT)==0u64 {
+    if frameTimingId()==0u64 {
         let clock=frameTimingClock()>0u64
         let timed=three.hasDeviceFeature("timestamp-query")
         let state=FrameTimingState { clock:clock, timed:timed }
@@ -364,15 +370,16 @@ pub fn FrameTimingManager.CaptureFrameTimings() {
                 state.timerSeq.push(0u64)
             }
         }
-        setStateRoot(FRAME_TIMING_SLOT,std.web.Ref.new(state).id())
-        std.web.store<f64>(frameTimingBlock(),1.0)
+        let block=frameTimingBlock()
+        std.web.store<u64>(block+32,std.web.Ref.new(state).id())
+        std.web.store<f64>(block,1.0)
     }
     // The request is for the next full frame: its timer starts at the frame's entry.
     frameTimingState().edit { s => s.request=true }
 }
 // The newest timings first, as many as numFrames and the ring have. Entries past the count are left as they were.
 pub fn FrameTimingManager.GetLatestTimings(numFrames: u32, mut timings: [FrameTiming]) -> u32 {
-    if stateRoot(FRAME_TIMING_SLOT)==0u64 { return 0u32 }
+    if frameTimingId()==0u64 { return 0u32 }
     frameTimingState().edit { s =>
         let count=numFrames.to_u64()
         if count>s.rows.len() { count=s.rows.len() }
