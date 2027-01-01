@@ -6,7 +6,7 @@ pub fn Mesh.new() -> Mesh { Mesh { id: newMeshState() } }
 fn Mesh.change(mesh: Mesh, work: (mut MeshState) -> u64) {
     meshState(mesh.id).edit { s =>
         let changed = work(mut s)
-        if changed != 0 { syncGeometry(s, mesh.geometry, changed); levelsRetire(mut s) }
+        if changed != 0 { syncGeometry(s, mesh.geometry, changed); levelsDrop(mut s) }
     }
 }
 fn Mesh.read<T>(mesh: Mesh, work: MeshState -> T) -> T { meshState(mesh.id).edit { s => work(s) } }
@@ -588,7 +588,7 @@ pub fn Mesh.setLodCount(mesh: Mesh, value: i32) {
             if count == 1 { s.lods.truncate(0) }
         }
         s.lodCount = count
-        levelsRetire(mut s)
+        levelsDrop(mut s)
     }
 }
 pub fn Mesh.lodSelectionCurve(mesh: Mesh) -> Mesh_LodSelectionCurve { mesh.read { s => s.lodCurve } }
@@ -603,7 +603,7 @@ pub fn Mesh.SetLod(mesh: Mesh, submesh: i32, level: i32, levelRange: MeshLodRang
     meshState(mesh.id).edit { s =>
         if !hasSub(s, submesh) || level < 0 || level >= s.lodCount { return }
         putLod(mut s, submesh.to_u64(), level.to_u64(), levelRange)
-        levelsRetire(mut s)
+        levelsDrop(mut s)
     }
 }
 pub fn Mesh.GetLod(mesh: Mesh, subMeshIndex: i32, levelIndex: i32) -> MeshLodRange {
@@ -616,7 +616,7 @@ pub fn Mesh.SetLods__Range(mesh: Mesh, levels: [MeshLodRange], start: i32, count
     meshState(mesh.id).edit { s =>
         if !hasSub(s, submesh) { return }
         for i: u64 in 0..at[1] { putLod(mut s, submesh.to_u64(), i, levels[at[0] + i]) }
-        levelsRetire(mut s)
+        levelsDrop(mut s)
     }
 }
 pub fn Mesh.GetLods(mesh: Mesh, submesh: i32) -> Vec<MeshLodRange> {

@@ -1,0 +1,67 @@
+// Loaded models with levels, one object on the screen in each scene, for test/mesh.mjs levels (PRD-042). A scene
+// lasts three frames. test/mesh/levels.mjs writes the two models into assets/Resources and compares the pictures.
+namespace loaded
+pub fn root() {}
+pub struct Driver { component: Component }
+@derive(Copy) pub struct Scene { model: u64, z: f32, forced: bool }
+pub struct State {
+    objects: Vec<GameObject> = []
+    scenes: Vec<Scene> = []
+}
+fn state() -> std.web.Ref<State> { std.web.Ref.from_id<State>(std.web.load<u64>(UnityEngine.stateRoot(29))) }
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let camera = GameObject.new("Camera").AddComponent<Camera>()
+    camera.fieldOfView = 60
+    camera.nearClipPlane = 0.1f32
+    camera.farClipPlane = 30000
+    camera.clearFlags = CameraClearFlags.SolidColor
+    camera.backgroundColor = Color.new(0.1f32, 0.1f32, 0.15f32, 1.0f32)
+    let sun = GameObject.new("Sun").AddComponent<Light>()
+    sun.type = LightType.Directional
+    sun.transform.rotation = Quaternion.Euler(40, -30, 0)
+    let names: Vec<str> = ["models/tinted", "models/checked"]
+    let s = State {}
+    for m: u64 in 0..2 {
+        let object = Object.Instantiate(Resources.Load<GameObject>(names[m]), Vector3.new(0, 0, 10), Quaternion.identity())
+        s.objects.push(object)
+        let mesh = object.GetComponentInChildren<MeshFilter>(true).sharedMesh()
+        // Scripts see the mesh of the file (AC-8).
+        Debug.Log("mesh $m lodCount ${mesh.lodCount()} triangles ${mesh.triangles.len()} vertices ${mesh.vertexCount()}")
+        let errors = UnityEngine.meshLevelErrors(mesh)
+        let depth = mesh.bounds().extents.z
+        // The model fills the height of the screen, and an eighth of it.
+        s.scenes.push(Scene { model: m, z: 1.7320508f32, forced: false })
+        Debug.Log("scene ${s.scenes.len() - 1} model $m full")
+        s.scenes.push(Scene { model: m, z: 13.8564f32, forced: false })
+        Debug.Log("scene ${s.scenes.len() - 1} model $m eighth")
+        // Just behind the distance where each level starts: half a pixel of error, the most that it shows.
+        for k: u64 in 0..errors.len() {
+            let z = errors[k] * camera.projectionMatrix().m11 * camera.pixelHeight().to_f32() * 1.002f32 + depth
+            s.scenes.push(Scene { model: m, z, forced: false })
+            Debug.Log("scene ${s.scenes.len() - 1} model $m level ${k + 1} distance $z error ${errors[k]}")
+            s.scenes.push(Scene { model: m, z, forced: true })
+            Debug.Log("scene ${s.scenes.len() - 1} model $m forced ${k + 1}")
+        }
+    }
+    let at = std.web.cells<u64>(1)
+    std.web.store<u64>(at, std.web.Ref.new(move s).id())
+    UnityEngine.setStateRoot(29, at)
+    let _ = GameObject.new("Driver").AddComponent<Driver>()
+}
+
+fn Driver.Update(mut this: Driver) {
+    let frame = Time.frameCount
+    // Both models are on the screen in the first frames, so that their textures and mipmaps are ready.
+    if frame == 5 { state().edit { s => for m: u64 in 0..s.objects.len() { s.objects[m].SetActive(false) } } }
+    if frame < 10 { return }
+    state().edit { s =>
+        let i = ((frame - 10) / 3).to_u64()
+        if i >= s.scenes.len() { return }
+        let scene = s.scenes[i]
+        for m: u64 in 0..s.objects.len() { s.objects[m].SetActive(m == scene.model) }
+        let object = s.objects[scene.model]
+        object.transform.position = Vector3.new(0, 0, scene.z)
+        object.GetComponentInChildren<MeshRenderer>(true).forceMeshLod = if scene.forced { 0i16 } else { -1i16 }
+    }
+}

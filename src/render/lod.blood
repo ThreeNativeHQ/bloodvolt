@@ -215,7 +215,31 @@ fn renderScriptLevel(c:Camera,r:Renderer,plan:MeshLevelPlan) -> i32 {
     }
     std.num.clamp(level,0i32,plan.lodCount-1)
 }
+// The view of a camera for the levels of the engine: m11 is 1 over the tangent of half the vertical field of view,
+// or 1 over the orthographic size.
+@derive(Copy) struct RenderLevelView { position:Vector3=Vector3 {}, pixels:f32=0.0, orthographic:bool=false }
+fn renderLevelView(c:Camera) -> RenderLevelView {
+    RenderLevelView { position:c.transform().position(),pixels:c.projectionMatrix().m11*c.pixelHeight().to_f32(),orthographic:c.orthographic() }
+}
+// The largest level of the engine whose error is below half a pixel at the nearest point of the bounds of the object.
+fn renderInnerLevel(view:RenderLevelView,t:Transform,plan:MeshLevelPlan) -> i32 {
+    let m=t.localToWorldMatrix()
+    let b=plan.bounds
+    let center=m.MultiplyPoint3x4(b.center)
+    let e=b.extents
+    // The distance from the camera to the box of the object.
+    let dx=Mathf.Max(0.0,Mathf.Abs(view.position.x-center.x)-(Mathf.Abs(m.m00)*e.x+Mathf.Abs(m.m01)*e.y+Mathf.Abs(m.m02)*e.z))
+    let dy=Mathf.Max(0.0,Mathf.Abs(view.position.y-center.y)-(Mathf.Abs(m.m10)*e.x+Mathf.Abs(m.m11)*e.y+Mathf.Abs(m.m12)*e.z))
+    let dz=Mathf.Max(0.0,Mathf.Abs(view.position.z-center.z)-(Mathf.Abs(m.m20)*e.x+Mathf.Abs(m.m21)*e.y+Mathf.Abs(m.m22)*e.z))
+    let scale=Mathf.Sqrt(Mathf.Max(m.m00*m.m00+m.m10*m.m10+m.m20*m.m20,Mathf.Max(m.m01*m.m01+m.m11*m.m11+m.m21*m.m21,m.m02*m.m02+m.m12*m.m12+m.m22*m.m22)))
+    // e * scale * m11 / distance is the error as a part of half the screen height, and half a pixel is 1 / height.
+    let limit=if view.orthographic { 1.0f32 } else { Mathf.Sqrt(dx*dx+dy*dy+dz*dz) }
+    let level=0i32
+    for k:u64 in 0..plan.made { if plan.errors[k]*scale*view.pixels<limit { level=k.to_i32()+1 } }
+    level
+}
 fn renderMeshLevels(c:Camera) {
+    let view=if renderTrackedFilters()>0 { renderLevelView(c) } else { RenderLevelView {} }
     let i=renderTrackedFilters()
     while i>0 {
         i-=1
@@ -252,7 +276,9 @@ fn renderMeshLevels(c:Camera) {
         let shown=world().edit { w => if w.poses[poseIndex(w,g.id)].mesh is .Some(node) { node.visible() } else { false } }
         // A hidden object keeps the whole mesh, so a prefab makes no level.
         if shown && plan.subs==1 && r.id!=0 && r.sharedMaterial().id!=0 {
-            next=meshLevelGeometry(mesh,renderScriptLevel(c,r,plan))
+            let level=if plan.lodCount>1 { renderScriptLevel(c,r,plan) }
+                else if r.forceMeshLod()<0 { renderInnerLevel(view,g.transform(),plan) } else { 0i32 }
+            next=meshLevelGeometry(mesh,level)
         }
         renderLevelGeometry(g.id,next)
     }

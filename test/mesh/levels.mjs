@@ -2,7 +2,8 @@
 // test/mesh.mjs runs this as its part "levels".
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { crc32, deflateSync, inflateSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { browser } from '../reference/browser.mjs'
@@ -113,4 +114,229 @@ async function crowd() {
     } finally { rmSync(root, { recursive: true, force: true }) }
 }
 
-export async function levels() { await crowd() }
+// A PNG of 8 by 8 squares in two colors.
+function checker(size = 256) {
+    const raw = Buffer.alloc((size * 3 + 1) * size)
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const light = ((x * 8 / size | 0) + (y * 8 / size | 0)) % 2
+        raw.set(light ? [235, 220, 180] : [50, 70, 120], y * (size * 3 + 1) + 1 + x * 3)
+    }
+    const chunk = (name, data) => {
+        const body = Buffer.concat([Buffer.from(name), data]), out = Buffer.alloc(body.length + 8)
+        out.writeUInt32BE(data.length, 0)
+        body.copy(out, 4)
+        out.writeUInt32BE(crc32(body), body.length + 4)
+        return out
+    }
+    const head = Buffer.alloc(13)
+    head.writeUInt32BE(size, 0)
+    head.writeUInt32BE(size, 4)
+    head.set([8, 2], 8)
+    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
+}
+
+// A bumpy sphere of 40,960 triangles as a .glb file, with vertex colors or with a texture.
+const RINGS = 128, SEGMENTS = 160
+export function bumpy(textured) {
+    const positions = [], uv = [], colors = [], indices = []
+    for (let r = 0; r <= RINGS; r++) for (let s = 0; s <= SEGMENTS; s++) {
+        const a = Math.PI * r / RINGS, b = 2 * Math.PI * (s % SEGMENTS) / SEGMENTS
+        const d = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)]
+        // Large bumps, and fine ones that a level with half the triangles changes by more than half a pixel up close.
+        const radius = 1 + 0.08 * Math.sin(5 * d[0]) * Math.sin(5 * d[1] + 1) * Math.sin(5 * d[2] + 2)
+            + 0.015 * Math.sin(24 * d[0]) * Math.sin(24 * d[1]) * Math.sin(24 * d[2])
+        positions.push(...d.map(v => v * radius))
+        uv.push(s / SEGMENTS, r / RINGS)
+        colors.push(...d.map(v => 0.5 + 0.45 * v))
+    }
+    for (let r = 0; r < RINGS; r++) for (let s = 0; s < SEGMENTS; s++) {
+        const at = r * (SEGMENTS + 1) + s, below = at + SEGMENTS + 1
+        // The first and the last ring are one point: one triangle for each segment.
+        if (r > 0) indices.push(at, at + 1, below)
+        if (r < RINGS - 1) indices.push(at + 1, below + 1, below)
+    }
+    // Smooth normals, equal at the seam and at the poles.
+    const sums = new Map(), key = v => positions.slice(v * 3, v * 3 + 3).map(x => x.toFixed(6)).join()
+    for (let t = 0; t < indices.length; t += 3) {
+        const [p, q, w] = [0, 1, 2].map(c => positions.slice(indices[t + c] * 3, indices[t + c] * 3 + 3))
+        const u = q.map((x, k) => x - p[k]), v = w.map((x, k) => x - p[k])
+        const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+        for (let c = 0; c < 3; c++) {
+            const at = key(indices[t + c])
+            sums.set(at, (sums.get(at) ?? [0, 0, 0]).map((x, k) => x + n[k]))
+        }
+    }
+    const normals = []
+    for (let v = 0; v < positions.length / 3; v++) {
+        const n = sums.get(key(v)) ?? [0, 1, 0], length = Math.hypot(...n) || 1
+        normals.push(...n.map(x => x / length))
+    }
+    const parts = [], views = [], accessors = []
+    let length = 0
+    const view = bytes => {
+        views.push({ buffer: 0, byteOffset: length, byteLength: bytes.length })
+        parts.push(bytes, Buffer.alloc((4 - bytes.length % 4) % 4))
+        length += bytes.length + (4 - bytes.length % 4) % 4
+        return views.length - 1
+    }
+    const add = (values, type, size, extra = {}) => {
+        const array = type === 5123 ? new Uint16Array(values) : new Float32Array(values)
+        accessors.push({ bufferView: view(Buffer.from(array.buffer)), componentType: type, count: values.length / size, type: ['', 'SCALAR', 'VEC2', 'VEC3'][size], ...extra })
+        return accessors.length - 1
+    }
+    const reach = f => [0, 1, 2].map(k => positions.reduce((best, x, i) => i % 3 === k ? f(best, x) : best, f === Math.min ? Infinity : -Infinity))
+    const attributes = { POSITION: add(positions, 5126, 3, { min: reach(Math.min), max: reach(Math.max) }), NORMAL: add(normals, 5126, 3) }
+    if (textured) attributes.TEXCOORD_0 = add(uv, 5126, 2)
+    else attributes.COLOR_0 = add(colors, 5126, 3)
+    const primitive = { attributes, indices: add(indices, 5123, 1), material: 0 }
+    const material = { pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor: 0.8, ...textured ? { baseColorTexture: { index: 0 } } : {} } }
+    const json = {
+        asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name: 'Bumpy' }],
+        meshes: [{ primitives: [primitive] }], materials: [material], accessors,
+    }
+    if (textured) {
+        json.images = [{ bufferView: view(checker()), mimeType: 'image/png' }]
+        json.textures = [{ source: 0 }]
+    }
+    json.bufferViews = views
+    json.buffers = [{ byteLength: length }]
+    const text = Buffer.from(JSON.stringify(json))
+    const head = Buffer.concat([text, Buffer.alloc((4 - text.length % 4) % 4, 0x20)])
+    const bin = Buffer.concat(parts)
+    const out = Buffer.alloc(12 + 8 + head.length + 8 + bin.length)
+    out.write('glTF', 0)
+    out.writeUInt32LE(2, 4)
+    out.writeUInt32LE(out.length, 8)
+    out.writeUInt32LE(head.length, 12)
+    out.write('JSON', 16)
+    head.copy(out, 20)
+    out.writeUInt32LE(bin.length, 20 + head.length)
+    out.writeUInt32LE(0x004e4942, 24 + head.length)
+    bin.copy(out, 28 + head.length)
+    return out
+}
+
+// The red, green and blue of each pixel of a PNG file with 8 bits a channel.
+export function pixels(d) {
+    const width = d.readUInt32BE(16), height = d.readUInt32BE(20), n = d[25] === 6 ? 4 : 3, line = width * n, data = []
+    for (let at = 8; at < d.length; at += 12 + d.readUInt32BE(at)) if (d.toString('ascii', at + 4, at + 8) === 'IDAT') data.push(d.subarray(at + 8, at + 8 + d.readUInt32BE(at)))
+    const raw = inflateSync(Buffer.concat(data)), rows = Buffer.alloc(line * height)
+    for (let y = 0; y < height; y++) for (let x = 0; x < line; x++) {
+        const a = x >= n ? rows[y * line + x - n] : 0, b = y ? rows[(y - 1) * line + x] : 0, c = x >= n && y ? rows[(y - 1) * line + x - n] : 0, p = a + b - c
+        const paeth = Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a : Math.abs(p - b) <= Math.abs(p - c) ? b : c
+        rows[y * line + x] = raw[y * (line + 1) + 1 + x] + [0, a, b, (a + b) >> 1, paeth][raw[y * (line + 1)]]
+    }
+    return { width, height, n, rows }
+}
+
+// The share of pixels within 8 levels: of the whole picture, and of the box of the model in the full picture.
+export function compare(level, full) {
+    const a = pixels(level), b = pixels(full)
+    assert.deepEqual([a.width, a.height], [b.width, b.height])
+    const differs = (x, i, y, j) => Math.max(...[0, 1, 2].map(c => Math.abs(x.rows[i * x.n + c] - y.rows[j * y.n + c])))
+    let left = b.width, right = -1, top = b.height, bottom = -1
+    for (let y = 0; y < b.height; y++) for (let x = 0; x < b.width; x++) if (differs(b, y * b.width + x, b, 0) > 8) {
+        left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y)
+    }
+    let off = 0, inside = 0
+    for (let i = 0; i < a.width * a.height; i++) {
+        if (differs(a, i, b, i) <= 8) continue
+        off++
+        const x = i % a.width, y = i / a.width | 0
+        if (x >= left && x <= right && y >= top && y <= bottom) inside++
+    }
+    const size = right < 0 ? [0, 0] : [right - left + 1, bottom - top + 1]
+    return { picture: 1 - off / (a.width * a.height), box: 1 - inside / (size[0] * size[1] || 1), size }
+}
+
+const TRIANGLES = 2 * SEGMENTS * (RINGS - 1)
+
+async function loaded() {
+    const root = mkdtempSync(join(tmpdir(), 'ua042-loaded-'))
+    try {
+        const app = join(root, 'loaded')
+        cpSync('test/mesh/loaded', app, { recursive: true })
+        // The copy is outside the repository, so the builds need the files of the project.
+        execFileSync(resolve('tools/cli/engine'), ['init'], { cwd: app, stdio: 'ignore' })
+        mkdirSync(join(app, 'assets/Resources/models'), { recursive: true })
+        writeFileSync(join(app, 'assets/Resources/models/tinted.glb'), bumpy(false))
+        writeFileSync(join(app, 'assets/Resources/models/checked.glb'), bumpy(true))
+        execFileSync(resolve('tools/web/build'), [app], { cwd: root, stdio: 'inherit' })
+        execFileSync(resolve('tools/native/build'), [app, join(root, 'linux')], { stdio: 'inherit' })
+        const shots = process.env.MESH_SHOTS
+        if (shots) mkdirSync(shots, { recursive: true })
+        const save = (name, png) => { if (shots) writeFileSync(join(shots, name + '.png'), png) }
+        const scenes = [], meshes = []
+        const results = []
+        const check = (where, scene, got) => {
+            const name = `${where} ${scene.model ? 'checked' : 'tinted'} level ${scene.level} (${got.size[0]}x${got.size[1]} px): ${(100 * got.picture).toFixed(3)}% of the picture, ${(100 * got.box).toFixed(2)}% of the box of the model within 8 levels`
+            console.log(name)
+            // The levels that start far away show the model on a few pixels, or on none: the near ones must show it.
+            if (scene.level <= 4) assert.ok(got.size[1] > 20, `no model in the picture: ${name}`)
+            results.push({ name, ...got })
+        }
+        await browser(join(root, 'dist'), async page => {
+            await ready(page)
+            const frame = frames(page)
+            let at = 0, last
+            const until = async n => { while (at < n) { last = await frame(); at++; await page.waitForTimeout(at < 10 ? 100 : 0) } return last }
+            // The frames before the first scene draw no model: what they draw is the output pass.
+            const base = Math.round((await until(8)).triangles)
+            assert.deepEqual(meshes, [0, 1].map(m => `mesh ${m} lodCount 1 triangles ${TRIANGLES * 3} vertices ${(RINGS + 1) * (SEGMENTS + 1)}`), 'scripts see the mesh of the file')
+            assert.ok(scenes.length > 4, 'no level was made')
+            const pictures = []
+            for (const [i, scene] of scenes.entries()) {
+                // The first frame of the scene moves the object, and the picture of the second one is taken.
+                const drew = await until(10 + i * 3 + 1)
+                const shot = await page.locator('canvas').screenshot()
+                save(`browser-${scene.model ? 'checked' : 'tinted'}-${scene.kind}-${scene.level}`, shot)
+                pictures[i] = { shot, triangles: Math.round(drew.triangles) }
+            }
+            for (const [i, scene] of scenes.entries()) {
+                const triangles = pictures[i].triangles - base
+                if (scene.kind === 'full') assert.equal(triangles, TRIANGLES, 'a model that fills the screen draws all its triangles (AC-1)')
+                if (scene.kind === 'eighth') {
+                    assert.ok(triangles <= TRIANGLES / 4, `${triangles} of ${TRIANGLES} triangles at an eighth of the screen height (AC-1)`)
+                    console.log(`${scene.model ? 'checked' : 'tinted'} at an eighth of the screen height: ${triangles} of ${TRIANGLES} triangles`)
+                }
+                if (scene.kind === 'level') {
+                    assert.ok(triangles < TRIANGLES, `level ${scene.level} draws ${triangles}`)
+                    assert.equal(pictures[i + 1].triangles - base, TRIANGLES, 'forceMeshLod 0 draws the full mesh')
+                    check('browser', scene, compare(pictures[i].shot, pictures[i + 1].shot))
+                }
+            }
+            assert.equal(await page.locator('p').textContent(), '')
+        }, async page => {
+            await page.setViewportSize({ width: 1280, height: 720 })
+            page.on('console', m => {
+                const text = m.text()
+                const scene = text.match(/scene (\d+) model (\d) (full|eighth|level|forced) ?(\d*)/)
+                if (scene) scenes[+scene[1]] = { model: +scene[2], kind: scene[3], level: +scene[4] }
+                if (text.includes('lodCount')) meshes.push(text.slice(text.indexOf('mesh ')))
+                if (/scene|mesh/.test(text)) console.log(text)
+            })
+            await hook(page)
+            await count(page)
+        })
+        // The same pictures on Linux: one run of the player for each, at the middle frame of the scene.
+        const shot = i => {
+            const png = join(root, `scene-${i}.png`)
+            execFileSync(join(root, 'linux/threeblood-host'), [], {
+                env: { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), STRESS_MODE: 'capture', STRESS_FRAMES: String(11 + i * 3), STRESS_STEP: '16', STRESS_OUT: png },
+                timeout: 60000, stdio: 'ignore',
+            })
+            return readFileSync(png)
+        }
+        for (const [i, scene] of scenes.entries()) {
+            if (scene.kind !== 'level') continue
+            const level = shot(i), full = shot(i + 1)
+            save(`linux-${scene.model ? 'checked' : 'tinted'}-level-${scene.level}`, level)
+            save(`linux-${scene.model ? 'checked' : 'tinted'}-forced-${scene.level}`, full)
+            check('Linux', scene, compare(level, full))
+        }
+        const worst = results.reduce((a, b) => a.picture < b.picture ? a : b)
+        assert.ok(worst.picture >= 0.995, worst.name)
+    } finally { rmSync(root, { recursive: true, force: true }) }
+}
+
+export async function levels() { await crowd(); await loaded() }

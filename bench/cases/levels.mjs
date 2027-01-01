@@ -49,6 +49,8 @@ function appDir(hostCase) {
   const text = readFileSync(main, 'utf8')
   if (!text.includes('const HOST_CASE: i32 = -1')) throw Error('no HOST_CASE in main.blood')
   writeFileSync(main, text.replace('const HOST_CASE: i32 = -1', `const HOST_CASE: i32 = ${hostCase}`))
+  // The app is outside the repository, so a build needs the files of a project. init keeps the files that exist.
+  execFileSync(join(root, 'tools/cli/engine'), ['init'], { cwd: work, stdio: 'ignore' })
   return work
 }
 

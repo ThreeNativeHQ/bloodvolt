@@ -56,6 +56,8 @@ fn assetsMesh(geometry:three.BufferGeometry,name:str,mut shared:assetsShared) ->
     } else { mesh.RecalculateNormals() }
     mesh.RecalculateBounds()
     if geometry.getAttribute("modelColor") is .Some(colors) { let _=mesh.geometry.setAttribute("modelColor",colors) }
+    // The mesh is complete: levels for it, which scripts do not see. A mesh with skin or morph targets gets none.
+    if !geometry.hasAttribute("skinIndex") && geometry.morphAttributes().len()==0 { meshMakeLevels(mesh) }
     mesh
 }
 // The material draws with the glTF material, so its textures arrive when the loader has them.
