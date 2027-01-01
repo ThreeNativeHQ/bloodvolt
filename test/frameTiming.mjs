@@ -84,8 +84,7 @@ function ac1Linux(logs, where, start) {
 }
 function ac1Browser(logs, where, start) {
   assert.equal(logs.filter(l => l === 'done').length, 1, where + ': done')
-  assert.match(start, /^start clock false /, where + ': a page has no clock')
-  assert.match(start, / gpu 1000000000$/, where + ': the device has timestamps')
+  assert.match(start, /^start clock false spin \d+ gpu 1000000000 cpu 1000000 /, where + ': a page has no clock and the device has timestamps')
   return check(logs, where)
 }
 
@@ -105,21 +104,24 @@ if (!process.argv[2] || process.argv[2] === 'all') {
 
     // Chrome: a page without a clock inside a frame. The test drives the ticks with the time of the page.
     await browser(join(dir, 'dist'), async page => {
-      const { logs } = await drive(page, {})
+      const { logs, snaps, realStart } = await drive(page, {})
       const result = ac1Browser(logs, 'Chrome', logs.find(l => l.startsWith('start ')) ?? '')
       const cpu = result.phases.cpu
       assert.ok(cpu.newestCpu >= 20 && cpu.newestCpu <= 23, `Chrome: the slow script measured ${cpu.newestCpu} ms`)
       assert.ok(cpu.avgCpu >= 20 && cpu.avgCpu <= 23, `Chrome: the average of the slow script is ${cpu.avgCpu} ms`)
       const counters = await page.evaluate(() => ({ queries: window.__queries, passes: window.__passes, stamps: window.__timestampPasses, resolves: window.__resolves }))
       assert.ok(counters.queries > 0 && counters.stamps > 0, 'Chrome: the captured run writes timestamps')
-      console.log('Chrome counters', counters)
-    }, page => prepare(page, { timestamps: true }))
+      // The frames of the empty phase of the capturing run, 10 frames into the phase, for AC-4.
+      globalThis.captureFrames = []
+      for (let i = realStart + 10; i < realStart + 40; i++) globalThis.captureFrames.push(statsDelta(snaps[i], snaps[i - 1]))
+      console.log('Chrome counters', counters, 'empty phase frame', globalThis.captureFrames[0])
+    }, page => setup(page, { timestamps: true }))
 
     // AC-5: the page without timestamp-query.
     await browser(join(dir, 'dist'), async page => {
       const { logs } = await drive(page, {})
       assert.equal(logs.filter(l => l === 'done').length, 1, 'no timestamps: done')
-      assert.match(logs.find(l => l.startsWith('start ')) ?? '', / gpu 0$/, 'no timestamps: GetGpuTimerFrequency is 0')
+      assert.match(logs.find(l => l.startsWith('start ')) ?? '', /^start clock false spin \d+ gpu 0 cpu 1000000 /, 'no timestamps: GetGpuTimerFrequency is 0')
       const phases = parsePhases(logs)
       for (const name of ['empty', 'cpu', 'gpu', 'gpu2']) {
         const p = phases[name]
@@ -130,7 +132,7 @@ if (!process.argv[2] || process.argv[2] === 'all') {
         assert.notEqual(p.limit, 'GPU', `no timestamps: ${name} limit is ${p.limit}`)
       }
       console.log('no timestamps limits', Object.fromEntries(Object.entries(phases).map(([k, v]) => [k, v.limit])))
-    }, page => prepare(page, { timestamps: false }))
+    }, page => setup(page, { timestamps: false }))
 
     // AC-4: frames without CaptureFrameTimings: no timer, no timestamp write, the same commands.
     await browser(join(dir, 'dist'), async page => {
@@ -150,10 +152,20 @@ if (!process.argv[2] || process.argv[2] === 'all') {
         assert.equal(d.textures, 0, 'idle: no new texture in a frame')
         assert.equal(d.uploadBytes, 0, 'idle: no upload in a frame')
         assert.equal(d.draws, deltas[0].draws, 'idle: the same draws in every frame')
+        assert.equal(d.passes, deltas[0].passes, 'idle: the same passes in every frame')
+        assert.equal(d.stamps, 0, 'idle: no pass writes timestamps')
+      }
+      // AC-4: the same graphics commands without CaptureFrameTimings. The capturing run adds timestamp writes only.
+      const capture = globalThis.captureFrames
+      assert.ok(capture && capture.length === 30, 'the empty phase of the capturing run')
+      for (const c of capture) {
+        assert.equal(c.draws, deltas[0].draws, 'AC-4: draws with and without CaptureFrameTimings')
+        assert.equal(c.passes, deltas[0].passes, 'AC-4: passes with and without CaptureFrameTimings')
+        assert.equal(c.buffers, 0, 'AC-4: no new buffer in a captured frame')
+        assert.ok(c.stamps > 0, 'AC-4: the captured frame writes the timestamp of its pass')
       }
       console.log('idle per frame', deltas[0], 'counters', c)
-      globalThis.idleDraws = deltas[0].draws
-    }, page => { hook(page); return prepare(page, { timestamps: true }) })
+    }, page => setup(page, { timestamps: true }))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -171,10 +183,11 @@ function parsePhases(logs) {
   return phases
 }
 function statsDelta(b, a) {
-  return { calls: b.calls - a.calls, buffers: b.buffers - a.buffers, pipelines: b.pipelines - a.pipelines, textures: b.textures - a.textures, uploadBytes: b.uploadBytes - a.uploadBytes, draws: b.draws - a.draws }
+  return { calls: b.calls - a.calls, buffers: b.buffers - a.buffers, pipelines: b.pipelines - a.pipelines, textures: b.textures - a.textures, uploadBytes: b.uploadBytes - a.uploadBytes, draws: b.draws - a.draws, passes: b.passes - a.passes, stamps: b.stamps - a.stamps }
 }
 
-// The page side: a page clock, the query sets and the passes of the page, and the drive of the app's frames.
+// The page side: the query sets and the passes of the page, and the drive of the app's frames.
+const setup = async (page, { timestamps }) => { await hook(page); return prepare(page, { timestamps }) }
 function prepare(page, { timestamps }) {
   return page.addInitScript(({ timestamps }) => {
     const logs = []
@@ -218,7 +231,7 @@ async function drive(page, { idle = false } = {}) {
     const sleep = ms => new Promise(r => setTimeout(r, ms))
     const done = async () => { if (window.queue) await window.queue.onSubmittedWorkDone() }
     const snaps = []
-    const snap = () => { if (window.stats) snaps.push({ ...window.stats }) }
+    const snap = () => { if (window.stats) snaps.push({ ...window.stats, passes: window.__passes, stamps: window.__timestampPasses }) }
     if (idle) {
       // A tick at the time 0 runs the app without CaptureFrameTimings.
       for (let i = 0; i < 60 && !logs.includes('done'); i++) {
@@ -229,14 +242,14 @@ async function drive(page, { idle = false } = {}) {
       }
       return { logs, snaps }
     }
-    let t = 0, real = false, base = 0, t0 = 0
+    let t = 0, real = false, base = 0, t0 = 0, realStart = 0
     for (let i = 0; i < 1200 && !logs.includes('done'); i++) {
       if (!real) t += 16; else t = base + (performance.now() - t0)
       await window.tick(t)
       await done()
       snap()
-      if (!real && logs.some(l => l.startsWith('ac2 again'))) { real = true; base = t + 1000; t0 = performance.now() }
+      if (!real && logs.some(l => l.startsWith('ac2 again'))) { real = true; base = t + 1000; t0 = performance.now(); realStart = snaps.length }
     }
-    return { logs, snaps }
+    return { logs, snaps, realStart }
   }, idle)
 }
