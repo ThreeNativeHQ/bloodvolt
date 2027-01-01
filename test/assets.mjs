@@ -2,12 +2,13 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
-import {readFileSync,mkdtempSync,rmSync,readdirSync,statSync,cpSync} from 'node:fs'
+import {readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync,readdirSync,statSync,cpSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {inflateSync} from 'node:zlib'
 import {resolve} from 'node:path'
 import {browser} from './reference/browser.mjs'
+import {hook,ready} from './reference/gpu.mjs'
 
 const golden=JSON.parse(readFileSync('test/golden/assets/values.json'))
 // The files of Resources are next to the Unity case. A build takes a copy of an app with them: Blood takes no links.
@@ -16,12 +17,84 @@ const resources='test/assets/unity/Resources'
 const rig='.tools/threeblood/examples/stress/assets/mannequin.glb'
 // A rig whose meshes hang under its bones, the warden of the sample game.
 const warden='examples/game/assets/Resources/models/warden.glb'
+// Three compressed models, built from the fixtures of ThreeBlood so that the test adds no asset with a license.
+function glb(json,bin) {
+    const text=Buffer.from(JSON.stringify(json)), jpad=(4-text.length%4)%4, bpad=(4-bin.length%4)%4
+    const jchunk=Buffer.concat([text,Buffer.alloc(jpad,0x20)]), bchunk=Buffer.concat([bin,Buffer.alloc(bpad)])
+    const out=Buffer.alloc(20+jchunk.length+8+bchunk.length)
+    out.writeUInt32LE(0x46546c67,0); out.writeUInt32LE(2,4); out.writeUInt32LE(out.length,8)
+    out.writeUInt32LE(jchunk.length,12); out.writeUInt32LE(0x4e4f534a,16); jchunk.copy(out,20)
+    const at=20+jchunk.length
+    out.writeUInt32LE(bchunk.length,at); out.writeUInt32LE(0x004e4942,at+4); bchunk.copy(out,at+8)
+    return out
+}
+function compressedBytes() {
+    // KHR_draco_mesh_compression: the 9 vertices and 8 triangles of the ThreeBlood cube fixture.
+    const drc=readFileSync('.tools/threeblood/test/decoders/fixtures/cube_sequential.drc')
+    const draco=glb({
+        asset:{version:'2.0'}, scene:0, scenes:[{nodes:[0]}], nodes:[{mesh:0,name:'Draco'}],
+        meshes:[{name:'Draco',primitives:[{attributes:{POSITION:0,NORMAL:1,TEXCOORD_0:2},material:0,
+            extensions:{KHR_draco_mesh_compression:{bufferView:0,attributes:{POSITION:0,NORMAL:1,TEXCOORD_0:2}}}}]}],
+        materials:[{pbrMetallicRoughness:{baseColorFactor:[1,0.5,0.25,1],metallicFactor:0,roughnessFactor:1}}],
+        accessors:[{componentType:5126,count:9,type:'VEC3',min:[-0.5,-0.5,-0.5],max:[0.5,0.5,0.5]},
+            {componentType:5126,count:9,type:'VEC3'},{componentType:5126,count:9,type:'VEC2'}],
+        bufferViews:[{buffer:0,byteOffset:0,byteLength:drc.length}], buffers:[{byteLength:drc.length}],
+        extensionsUsed:['KHR_draco_mesh_compression'], extensionsRequired:['KHR_draco_mesh_compression']
+    },drc)
+    // EXT_meshopt_compression: 17 positions in the file and the 17 vertices of the meshopt fixture for the uv.
+    const streams=JSON.parse(readFileSync('.tools/threeblood/test/gltf/meshopt.json','utf8'))
+    const stream=streams.find(c=>c.name==='vertices 17x8 v0 level 0'), packed=Buffer.from(stream.data,'base64')
+    const positions=new Float32Array(17*3)
+    for(let i=0;i<17;i++) { positions[i*3]=i%5-2; positions[i*3+1]=Math.floor(i/5)-1; positions[i*3+2]=0 }
+    const posBytes=Buffer.from(positions.buffer), uvBytes=Buffer.alloc(17*8), indexBytes=Buffer.from(new Uint16Array([0,1,2,3,4,5]).buffer)
+    const bin=Buffer.concat([posBytes,uvBytes,indexBytes])
+    const meshopt=glb({
+        asset:{version:'2.0'}, scene:0, scenes:[{nodes:[0]}], nodes:[{mesh:0,name:'Meshopt'}],
+        meshes:[{name:'Meshopt',primitives:[{attributes:{POSITION:0,TEXCOORD_0:1},indices:2,material:0}]}],
+        materials:[{pbrMetallicRoughness:{baseColorFactor:[0.25,0.5,1,1],metallicFactor:0,roughnessFactor:1}}],
+        accessors:[{bufferView:0,componentType:5126,count:17,type:'VEC3',min:[-2,-1,0],max:[2,2,0]},
+            {bufferView:1,componentType:5126,count:17,type:'VEC2'},
+            {bufferView:2,componentType:5123,count:6,type:'SCALAR'}],
+        bufferViews:[{buffer:0,byteOffset:0,byteLength:posBytes.length},
+            {buffer:0,byteOffset:posBytes.length,byteLength:uvBytes.length,byteStride:8,target:34962,
+                extensions:{EXT_meshopt_compression:{buffer:1,byteOffset:0,byteLength:packed.length,byteStride:8,count:17,mode:'ATTRIBUTES',filter:'NONE'}}},
+            {buffer:0,byteOffset:posBytes.length+uvBytes.length,byteLength:indexBytes.length,target:34963}],
+        buffers:[{byteLength:bin.length},{byteLength:packed.length,uri:'data:application/octet-stream;base64,'+packed.toString('base64')}],
+        extensionsUsed:['EXT_meshopt_compression'], extensionsRequired:['EXT_meshopt_compression']
+    },bin)
+    // KHR_texture_basisu: a quad with the red texture of the ThreeBlood KTX2 fixtures.
+    const ktx2File=readFileSync('.tools/threeblood/test/decoders/fixtures/ktx2/red_etc1s.ktx2')
+    const quadPos=Buffer.from(Float32Array.from([-1,-1,0,1,-1,0,1,1,0,-1,1,0]).buffer)
+    // The front of the quad faces the camera: -z in the model, toward a camera at the origin that looks along +z.
+    const quadNormal=Buffer.from(Float32Array.from([0,0,-1,0,0,-1,0,0,-1,0,0,-1]).buffer)
+    const quadUv=Buffer.from(Float32Array.from([0,0,1,0,1,1,0,1]).buffer)
+    const quadIndex=Buffer.from(Uint16Array.from([0,2,1,0,3,2]).buffer)
+    const kbin=Buffer.concat([quadPos,quadNormal,quadUv,quadIndex,ktx2File])
+    const ktx2=glb({
+        asset:{version:'2.0'}, scene:0, scenes:[{nodes:[0]}], nodes:[{mesh:0,name:'Ktx2'}],
+        meshes:[{name:'Ktx2',primitives:[{attributes:{POSITION:0,NORMAL:1,TEXCOORD_0:2},indices:3,material:0}]}],
+        materials:[{pbrMetallicRoughness:{baseColorTexture:{index:0},baseColorFactor:[1,1,1,1],metallicFactor:0,roughnessFactor:1}}],
+        accessors:[{bufferView:0,componentType:5126,count:4,type:'VEC3',min:[-1,-1,0],max:[1,1,0]},
+            {bufferView:1,componentType:5126,count:4,type:'VEC3'},{bufferView:2,componentType:5126,count:4,type:'VEC2'},
+            {bufferView:3,componentType:5123,count:6,type:'SCALAR'}],
+        bufferViews:[{buffer:0,byteOffset:0,byteLength:48,target:34962},{buffer:0,byteOffset:48,byteLength:48,target:34962},
+            {buffer:0,byteOffset:96,byteLength:32,target:34962},{buffer:0,byteOffset:128,byteLength:12,target:34963},
+            {buffer:0,byteOffset:140,byteLength:ktx2File.length}],
+        buffers:[{byteLength:kbin.length}], images:[{bufferView:4,mimeType:'image/ktx2'}],
+        textures:[{extensions:{KHR_texture_basisu:{source:0}}}],
+        extensionsUsed:['KHR_texture_basisu'], extensionsRequired:['KHR_texture_basisu']
+    },kbin)
+    return {draco,meshopt,ktx2}
+}
+const compressed=compressedBytes()
 function app(name,into) {
     const dir=join(into,name)
     cpSync(join('test/assets',name),dir,{recursive:true})
     cpSync(resources,join(dir,'assets/Resources'),{recursive:true})
     cpSync(rig,join(dir,'assets/Resources/models/mannequin.glb'))
     cpSync(warden,join(dir,'assets/Resources/models/warden.glb'))
+    mkdirSync(join(dir,'assets/Resources/models'),{recursive:true})
+    for(const [name,bytes] of Object.entries(compressed)) writeFileSync(join(dir,`assets/Resources/models/compressed_${name}.glb`),bytes)
     return dir
 }
 const dir=mkdtempSync(join(tmpdir(),'ua015-'))
@@ -79,8 +152,26 @@ function files(run) {
     }
     run.e.give(...give(Buffer.from('Resources/models/mannequin.glb')),...give(readFileSync(rig)))
     run.e.give(...give(Buffer.from('Resources/models/warden.glb')),...give(readFileSync(warden)))
+    for(const [name,bytes] of Object.entries(compressed)) run.e.give(...give(Buffer.from(`Resources/models/compressed_${name}.glb`)),...give(bytes))
     return run
 }
+// The text that the loader without decoders gives for each compressed model.
+function loaderErrors(run,models) {
+    const out={}
+    for(const [name,bytes] of Object.entries(models)) {
+        const at=run.e.cells(BigInt(bytes.length))
+        new Uint8Array(run.e.memory.buffer).set(bytes,Number(at))
+        const packed=Number(run.e.loaderError(at,BigInt(bytes.length))), length=new DataView(run.e.memory.buffer).getUint32(packed,true)
+        out[name]=new TextDecoder().decode(new Uint8Array(run.e.memory.buffer,packed+4,length))
+    }
+    return out
+}
+test('Resources loads compressed models',()=>{
+    const run=files(game())
+    const got=run.values('compressed')
+    assert.deepEqual(got,{draco:[true,9,1],meshopt:[true,17,1],ktx2:[true,4,1]},
+        'compressed models: '+JSON.stringify(loaderErrors(run,compressed)))
+})
 test('Resources equals Unity',()=>{
     const want=section('#resources')
     // This engine has no GetType: an Object is its name.
@@ -163,8 +254,9 @@ test('TextAsset equals Unity',()=>{
 })
 
 // The color at a place of a PNG, as parts of its width and height.
-function picture(file) {
-    const d=readFileSync(file), width=d.readUInt32BE(16), height=d.readUInt32BE(20), n=d[25]===6?4:3, line=width*n, data=[]
+function picture(file) { return pixels(readFileSync(file)) }
+function pixels(d) {
+    const width=d.readUInt32BE(16), height=d.readUInt32BE(20), n=d[25]===6?4:3, line=width*n, data=[]
     for(let at=8;at<d.length;at+=12+d.readUInt32BE(at)) if(d.toString('ascii',at+4,at+8)==='IDAT') data.push(d.subarray(at+8,at+8+d.readUInt32BE(at)))
     const raw=inflateSync(Buffer.concat(data)), rows=Buffer.alloc(line*height)
     for(let y=0;y<height;y++) for(let x=0;x<line;x++) {
@@ -235,3 +327,38 @@ restart('PlayerPrefs survives a restart on Linux',
         const middle=at(0.256,0.5)
         assert.ok(Math.abs(middle[0]-112)<40 && Math.abs(middle[1]-96)<50 && Math.abs(middle[2]-200)<20,'the quad does not show the texture: '+middle)
     })
+// The KTX2 model draws its red picture in the browser and on Linux, not only the shape of its quad.
+test('the KTX2 model shows its texture in the browser and on Linux',{timeout:900000},async()=>{
+    const root=mkdtempSync(join(tmpdir(),'ua015-compressed-'))
+    try {
+        const source=app('compressed',root)
+        execFileSync(resolve('tools/web/build'),[source],{cwd:root,stdio:'inherit'})
+        execFileSync('tools/native/build',[source,join(root,'linux')],{stdio:'inherit'})
+        const shots=process.env.ASSETS_SHOTS
+        if(shots) mkdirSync(shots,{recursive:true})
+        const red=(at,where)=>{
+            const [r,g,b]=at(0.5,0.5)
+            assert.ok(r>60 && r>g*2 && r>b*2,where+' is not the red texture: '+[r,g,b])
+        }
+        const png=join(root,'linux.png')
+        const env={...process.env,XDG_CONFIG_HOME:join(root,'config'),STRESS_MODE:'capture',STRESS_FRAMES:'2',STRESS_OUT:png}
+        execFileSync(join(root,'linux/threeblood-host'),[],{env,timeout:60000,stdio:'inherit'})
+        if(shots) cpSync(png,join(shots,'compressed-linux.png'))
+        red(picture(png),'the Linux picture')
+        await browser(join(root,'dist'),async page=>{
+            await page.setViewportSize({width:1280,height:720})
+            await ready(page)
+            let shot
+            for(let i=0;i<60;i++) {
+                await page.evaluate(async time=>{ await window.tick(time) },16*(i+1))
+                shot=await page.locator('canvas').screenshot()
+                const [r,g,b]=pixels(shot)(0.5,0.5)
+                if(r>60 && r>g*2 && r>b*2) break
+                await page.waitForTimeout(50)
+            }
+            assert.equal(await page.locator('p').textContent(),'')
+            if(shots) writeFileSync(join(shots,'compressed-browser.png'),shot)
+            red(pixels(shot),'the browser picture')
+        },async page=>{ await hook(page) })
+    } finally { rmSync(root,{recursive:true,force:true}) }
+})

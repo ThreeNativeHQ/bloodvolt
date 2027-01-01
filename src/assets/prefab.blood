@@ -149,7 +149,15 @@ fn assetsRigShare(from:Transform,to:Transform) {
 }
 // The GameObject of the prefab, 0 when the file is not a model that the loader reads.
 fn assetsPrefab(data:[u8],name:str) -> u64 {
-    let made=try three.GLTFLoader.parseAsync(three.GLTFLoader.new(),data,"Resources/")
+    let loader=three.GLTFLoader.new()
+    let _=loader.setDRACOLoader(.Some(three.DRACOLoader.new()))
+    let ktx2=three.KTX2Loader.new()
+    // The KTX2 decoder reads the compressed formats of the graphics card from the renderer of the player.
+    if stateRoot(24)!=0 { let _=ThreeBlood.renderer().edit { r => ktx2.detectSupport(r) } }
+    else { let _=ktx2.detectSupport(three.WebGPURenderer.new()) }
+    let _=loader.setKTX2Loader(.Some(ktx2))
+    let _=loader.setMeshoptDecoder(.Some(three.MeshoptDecoder))
+    let made=try three.GLTFLoader.parseAsync(loader,data,"Resources/")
     if made is .Ok(gltf) {
         if gltf.animations.len()>0 || assetsSkinned(gltf.scene) { return assetsRigPrefab(gltf,name) }
         let shared=assetsShared {}
