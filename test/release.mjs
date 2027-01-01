@@ -1,4 +1,4 @@
-// node test/release.mjs   A clean clone builds and runs with the commands of the Quick start in README.md, and it
+// node test/release.mjs   A clean clone builds and runs with the commands of "Build from source" in CONTRIBUTING.md, and it
 // builds the sample game. The clone is of the committed state. It needs the network and a WebGPU card.
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
@@ -9,8 +9,8 @@ import {browser} from './reference/browser.mjs'
 import {hook, ready} from './reference/gpu.mjs'
 
 const root = resolve(import.meta.dirname, '..')
-const section = readFileSync(join(root, 'README.md'), 'utf8').split('\n## Quick start\n')[1]?.split('\n## ')[0]
-assert.ok(section, 'README.md has a Quick start')
+const section = readFileSync(join(root, 'CONTRIBUTING.md'), 'utf8').split('\n## Build from source\n')[1]?.split('\n## ')[0]
+assert.ok(section, 'CONTRIBUTING.md has the build steps')
 const commands = [...section.matchAll(/```sh\n([\s\S]*?)```/g)].flatMap(block => block[1].trim().split('\n'))
 
 const dir = mkdtempSync(join(tmpdir(), 'ue-release-')), clone = join(dir, 'clone')
@@ -51,7 +51,7 @@ try {
       continue
     } else if (command.startsWith('python3 -m http.server ')) {
       // The test has its own server.
-      await page(join(clone, 'dist'), 'the example of the Quick start')
+      await page(join(clone, 'dist'), 'the ring example')
       seen.add('page')
     } else if (command.startsWith('tools/')) {
       shell(command)
@@ -62,15 +62,15 @@ try {
       shell(`STRESS_MODE=capture STRESS_FRAMES=30 STRESS_OUT=${out} xvfb-run -a -s '-screen 0 1280x720x24' ${command}`)
       // A picture of one color compresses to a few thousand bytes.
       assert.ok(existsSync(out) && statSync(out).size > 10000, 'the Linux player drew no picture')
-      console.log('the example of the Quick start runs on Linux')
+      console.log('the ring example runs on Linux')
       seen.add('linux')
     }
   }
   for (const step of ['clone', 'tools/setup', 'tools/web/build', 'page', 'tools/native/build', 'linux'])
-    assert.ok(seen.has(step), 'the Quick start has no step for ' + step)
+    assert.ok(seen.has(step), 'the build steps have no step for ' + step)
   shell('rm -rf dist && tools/web/build examples/game')
   await page(join(clone, 'dist'), 'the sample game')
-  console.log('release: a clean clone builds and runs with the README steps')
+  console.log('release: a clean clone builds and runs with the steps of CONTRIBUTING.md')
 } finally {
   rmSync(dir, {recursive: true, force: true})
 }
