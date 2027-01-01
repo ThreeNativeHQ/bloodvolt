@@ -94,7 +94,8 @@ function probed(dir) {
     let ok: i32 = 0
     if same { ok = 1 }
     let count = data.len()
-    Debug.Log("weird \${ok} \${count}")`))
+    Debug.Log("weird \${ok} \${count}")
+`))
   return asset
 }
 
