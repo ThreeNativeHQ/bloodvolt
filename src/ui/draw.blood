@@ -12,7 +12,7 @@ struct UiAtlas { letters:Vec<UiLetter> = [],texture:u64=0,size:i32=0,x:i32=0,y:i
 
 // A rounded box that cuts its children. An element inside `safe` needs no cut.
 struct UiClip { x0:f32=0.0f32,y0:f32=0.0f32,x1:f32=0.0f32,y1:f32=0.0f32,safe:f32=0.0f32,cells:Vec<ClipCell>=[] }
-struct UiPen { batches:Vec<CanvasPending>=[],clips:Vec<UiClip>=[],verts:Vec<ClipVert>=[],index:Vec<u32>=[],texture:u64=0,white:f32=0.0f32,height:f32=0.0f32 }
+struct UiPen { batches:Vec<CanvasPending>=[],clips:Vec<UiClip>=[],verts:Vec<ClipVert>=[],index:Vec<u32>=[],texture:u64=0,white:f32=0.0f32,height:f32=0.0f32,filters:Vec<[f32;4]>=[] }
 @derive(Copy) struct UiPoint { x:f32=0.0f32,y:f32=0.0f32,nx:f32=0.0f32,ny:f32=0.0f32,edge:u64=0,corner:u64=0 }
 
 // ---- the atlas ----
@@ -100,6 +100,22 @@ fn uiOut(mut b:CanvasPending,v:ClipVert,fade:f32,height:f32) {
     b.position.push(v.x); b.position.push(height-v.y); b.position.push(uiByte(v.r).to_f32()*65536.0f32+uiByte(v.g).to_f32()*256.0f32+uiByte(v.b).to_f32())
     b.color.push(v.u); b.color.push(v.v); b.color.push(v.a*fade)
 }
+// The filters of an element and its parents on the color of a vertex, in sRGB as in CSS. The last one is the inner one.
+// ponytail: a picture is a white vertex with a texture, so only a brightness below 1 changes it.
+fn uiFilter(filters:Vec<[f32;4]>,v:ClipVert) -> ClipVert {
+    let c:[f32;3]=[v.r,v.g,v.b]
+    let i=filters.len()
+    while i>0 {
+        i-=1
+        let f=filters[i]
+        for k:u64 in 0..3 { c[k]=std.num.min(std.num.min(c[k]*f[0],1.0f32)*f[1]+0.5f32-0.5f32*f[1],1.0f32); c[k]=std.num.max(c[k],0.0f32) }
+        for share in [1.0f32-std.num.min(f[2],1.0f32),f[3]] {
+            let gray=c[0]*0.2126f32+c[1]*0.7152f32+c[2]*0.0722f32
+            for k:u64 in 0..3 { c[k]=std.num.min(std.num.max(gray+(c[k]-gray)*share,0.0f32),1.0f32) }
+        }
+    }
+    ClipVert { r:c[0],g:c[1],b:c[2],..v }
+}
 // Cuts a polygon with the clips from `level` up, and writes what is left.
 fn uiCut(mut p:UiPen,at:u64,poly:Vec<ClipVert>,level:u64,need:Vec<bool>) {
     if poly.len()<3 { return }
@@ -129,6 +145,7 @@ fn uiCut(mut p:UiPen,at:u64,poly:Vec<ClipVert>,level:u64,need:Vec<bool>) {
 // Writes the triangles in verts and index to the last batch, or to a new one for another texture.
 fn uiFlush(mut p:UiPen,texture:u64) {
     if p.index.len()>0 {
+        if p.filters.len()>0 { for i:u64 in 0..p.verts.len() { p.verts[i]=uiFilter(p.filters,p.verts[i]) } }
         let n=p.batches.len()
         if n==0 || p.batches[n-1].texture!=texture { p.batches.push(CanvasPending { texture,overlay:true }); n+=1 }
         let at=n-1
@@ -338,7 +355,7 @@ fn uiGradient(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,look:UiLook,alpha:f32) {
                 let t=std.num.min(std.num.max(((v.x-cx)*dx+(v.y-cy)*dy)/long+0.5f32,0.0f32),1.0f32)
                 let c=if t<0.5f32 { uiMix(from,mid,t*2.0f32) } else { uiMix(mid,to,t*2.0f32-1.0f32) }
                 // The soft edge of the shape is in the alpha of its vertex.
-                p.verts.push(uiVert(v.x,v.y,c,alpha*v.a,white))
+                p.verts.push(ClipVert { u:v.u,v:v.v,..uiVert(v.x,v.y,c,alpha*v.a,white) })
             }
             for j:u64 in 1..poly.len()-1 { p.index.push(base); p.index.push(base+j.to_u32()); p.index.push(base+j.to_u32()+1u32) }
         }
@@ -369,19 +386,8 @@ fn uiBlur(x:f32,y:f32,x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4],sigma:f32) -> f32 {
 }
 // How far a round corner moves the side in, at a distance from the end of the side.
 fn uiCorner(d:f32,r:f32) -> f32 { if d>=r { 0.0f32 } else { r-Mathf.Sqrt(std.num.max(r*r-(r-d)*(r-d),0.0f32)) } }
-// A black shadow outside a box, as CSS shows it: a strip around the box, from its outline to where the blur ends.
-fn uiShade(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4],down:f32,blur:f32,spread:f32,strength:f32,alpha:f32) {
-    let sigma=blur*0.5f32
-    let sx0=x0-spread
-    let sx1=x1+spread
-    let sy0=y0-spread+down
-    let sy1=y1+spread+down
-    if sx1<=sx0 || sy1<=sy0 { return }
-    let big:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
-    for k:u64 in 0..4 { if r[k]>0.0f32 { big[k]=std.num.max(r[k]+spread,0.0f32) } }
-    let reach=std.num.max(sigma*3.0f32+spread+down,1.0f32)
-    let rings:i32=16
-    // Points around the box: each corner, and more near the ends of each side, where the shadow changes.
+// Points around a box: each corner, and more near the ends of each side, where a shadow changes.
+fn uiAround(x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4],sigma:f32) -> Vec<UiPoint> {
     let line:Vec<UiPoint> = []
     let sides:[f32;2]=[y1-y0,x1-x0]
     for k:u64 in 0..4 {
@@ -404,21 +410,66 @@ fn uiShade(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4],down:f32,blur:f32,s
             line.push(UiPoint { x:last.x+way[0]*d,y:last.y+way[1]*d,nx:last.nx,ny:last.ny,corner:k })
         }
     }
-    let n=line.len().to_u32()
+    line
+}
+// CSS mixes sRGB values. This is the alpha that gives the same with linear colors: for a dark color on a bright place,
+// and for a bright color on a dark place.
+fn uiShadeAlpha(color:u32,level:f32) -> f32 {
+    let bright=(((color>>24)&255u32).to_f32()*0.2126f32+((color>>16)&255u32).to_f32()*0.7152f32+((color>>8)&255u32).to_f32()*0.0722f32)/255.0f32
+    (1.0f32-Mathf.Pow(1.0f32-level,2.2f32))*(1.0f32-bright)+Mathf.Pow(level,2.2f32)*bright
+}
+// A shadow as CSS shows it. cast: x, y, blur, spread, and 1 for a shadow inside the box. The alpha of the color is its strength.
+// Outside, it is a strip around the box, from its outline to where the blur ends. Inside, it goes to the middle of the box.
+fn uiShade(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4],cast:[f32;5],color:u32,alpha:f32) {
+    let inside=cast[4]!=0.0f32
+    let over=cast[0]
+    let down=cast[1]
+    let spread=if inside { 0.0f32-cast[3] } else { cast[3] }
+    let sigma=std.num.max(cast[2]*0.5f32,0.25f32)
+    let strength=(color&255u32).to_f32()/255.0f32
+    let sx0=x0-spread+over
+    let sx1=x1+spread+over
+    let sy0=y0-spread+down
+    let sy1=y1+spread+down
+    if strength<=0.0f32 || (!inside && (sx1<=sx0 || sy1<=sy0)) { return }
+    let big:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
+    for k:u64 in 0..4 { if r[k]>0.0f32 { big[k]=std.num.max(r[k]+spread,0.0f32) } }
+    let far=std.num.max(Mathf.Abs(over),Mathf.Abs(down))+Mathf.Abs(spread)
+    let half=std.num.min(x1-x0,y1-y0)*0.5f32
+    let reach=std.num.max(sigma*3.0f32+(if inside { far } else { std.num.max(spread+std.num.max(Mathf.Abs(over),Mathf.Abs(down)),0.0f32) }),1.0f32)
+    if inside { reach=std.num.min(reach,half) }
+    // A sharp shadow has its edge between two rings, so it gets more of them.
+    let rings:i32=if cast[2]<2.0f32 { 48 } else { 16 }
+    let n=0u32
     let base=p.verts.len().to_u32()
     let white=p.white
+    let paint=color|255u32
+    let outline=uiAround(x0,y0,x1,y1,r,sigma)
     for k:i32 in 0..rings+1 {
-        let out=reach*Mathf.Pow(k.to_f32()/rings.to_f32(),1.5f32)
+        let part=k.to_f32()/rings.to_f32()
+        let out=reach*(if cast[2]<2.0f32 { part } else { Mathf.Pow(part,1.5f32) })
+        let line=outline.clone()
+        if inside {
+            // Smaller boxes, one in the other.
+            let small:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
+            for c:u64 in 0..4 { small[c]=std.num.max(r[c]-out,0.0f32) }
+            line=uiAround(x0+out,y0+out,x1-out,y1-out,small,sigma)
+        }
+        n=line.len().to_u32()
         for q in line {
-            // The first ring is half a pixel inside, under the soft edge of a round corner.
-            let d=if k==0 { 0.0f32-std.num.min(r[q.corner],0.5f32) } else { out }
+            // The first ring outside is half a pixel inside, under the soft edge of a round corner.
+            let d=if inside { 0.0f32 } else if k==0 { 0.0f32-std.num.min(r[q.corner],0.5f32) } else { out }
             let x=q.x+q.nx*d
             let y=q.y+q.ny*d
-            let level=if k==rings { 0.0f32 } else { uiBlur(x,y,sx0,sy0,sx1,sy1,big,sigma) }
-            // CSS mixes sRGB values. This is the alpha that gives the same black with linear colors.
-            p.verts.push(uiVert(x,y,255u32,(1.0f32-Mathf.Pow(1.0f32-strength*level,2.2f32))*alpha,white))
+            let level=if k==rings && !inside { 0.0f32 } else if sx1<=sx0 || sy1<=sy0 { 0.0f32 } else { uiBlur(x,y,sx0,sy0,sx1,sy1,big,sigma) }
+            if inside { level=1.0f32-level }
+            p.verts.push(uiVert(x,y,paint,uiShadeAlpha(color,strength*level)*alpha,white))
         }
         if k>0 { uiStrip(mut p,base+(k.to_u32()-1u32)*n,base+k.to_u32()*n,n) }
+    }
+    if inside {
+        let last=base+rings.to_u32()*n
+        for i:u32 in 1..n-1 { p.index.push(last); p.index.push(last+i); p.index.push(last+i+1u32) }
     }
 }
 // The cells of a rounded clip: the inside, and a soft edge of one pixel along each piece of the outline.
@@ -455,6 +506,7 @@ fn uiClipOf(x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4]) -> UiClip {
 
 // ---- text ----
 
+const uiSlant:f32=0.25f32
 // Writes a line of text. x is the left end, and y the baseline. A blur of `soft` pixels draws its shadow.
 fn uiWrite(mut p:UiPen,mut s:Ui,text:str,x:f32,y:f32,style:UiStyle,scale:f32,color:u32,alpha:f32,soft:f32=0.0f32) {
     let face:u64=if style.bold { 1 } else { 0 }
@@ -484,12 +536,31 @@ fn uiWrite(mut p:UiPen,mut s:Ui,text:str,x:f32,y:f32,style:UiStyle,scale:f32,col
         let u1=(g.x+g.w).to_f32()/side
         let v0=g.y.to_f32()/side
         let v1=(g.y+g.h).to_f32()/side
-        p.verts.push(ClipVert { x:left,y:top,u:u0,v:v1,..paint })
-        p.verts.push(ClipVert { x:right,y:top,u:u1,v:v1,..paint })
-        p.verts.push(ClipVert { x:right,y:low,u:u1,v:v0,..paint })
-        p.verts.push(ClipVert { x:left,y:low,u:u0,v:v0,..paint })
+        // Italic letters are the upright ones, moved to the right above the baseline, as in a browser without an italic font.
+        let high=if style.italic { (base-top)*uiSlant } else { 0.0f32 }
+        let deep=if style.italic { (base-low)*uiSlant } else { 0.0f32 }
+        p.verts.push(ClipVert { x:left+high,y:top,u:u0,v:v1,..paint })
+        p.verts.push(ClipVert { x:right+high,y:top,u:u1,v:v1,..paint })
+        p.verts.push(ClipVert { x:right+deep,y:low,u:u1,v:v0,..paint })
+        p.verts.push(ClipVert { x:left+deep,y:low,u:u0,v:v0,..paint })
         for v in [0u32,1u32,2u32,0u32,2u32,3u32] { p.index.push(n+v) }
     }
+}
+// The letters of a text that fit before three dots.
+fn uiDots(mut s:Ui,text:str,style:UiStyle,w:f32) -> UiLine {
+    let dots=uiWidth(mut s,"…",style)
+    let cut=""
+    let at=0u64
+    while at<text.len {
+        let (_,step)=textCode(text,at)
+        let more="$cut${text[at..at+step]}"
+        if uiWidth(mut s,more,style)+dots>w+0.01f32 { break }
+        cut=more
+        at+=step
+    }
+    let line="$cut…"
+    let width=uiWidth(mut s,line,style)
+    UiLine { text:line,width }
 }
 // The share of the free space before a text: justify or align of its element, as for a child.
 fn uiShare(v:f32) -> f32 { if v==1.0f32 || v==4.0f32 || v==5.0f32 { 0.5f32 } else if v==2.0f32 { 1.0f32 } else { 0.0f32 } }
@@ -499,20 +570,9 @@ fn uiText(mut p:UiPen,mut s:Ui,row:u64,x:f32,y:f32,w:f32,h:f32,scale:f32,alpha:f
     let text=uiShownText(s.nodes[row].text,look)
     let wrap=!look.nowrap && s.nodes[row].kind!=uiToggle
     let lines=uiLines(mut s,text,style,w,wrap)
-    if look.truncate && lines[0].width>w+0.01f32 {
-        // The letters that fit before three dots.
-        let dots=uiWidth(mut s,"…",style)
-        let cut=""
-        let at=0u64
-        while at<text.len {
-            let (_,step)=textCode(text,at)
-            let more="$cut${text[at..at+step]}"
-            if uiWidth(mut s,more,style)+dots>w { break }
-            cut=more
-            at+=step
-        }
-        lines=[UiLine { text:"$cut…",width:w }]
-    }
+    let most=look.clamp.to_i32().to_u64()
+    if most>0 && lines.len()>most { let last=uiDots(mut s,lines[most-1].text,style,w); lines.truncate(most); lines[most-1]=last }
+    else if look.truncate && lines[0].width>w+0.01f32 { let first=uiDots(mut s,text,style,w); lines=[first] }
     let widest=0.0f32
     for line in lines { widest=std.num.max(widest,line.width) }
     let high=uiLineHeight(look)
@@ -533,7 +593,12 @@ fn uiText(mut p:UiPen,mut s:Ui,row:u64,x:f32,y:f32,w:f32,h:f32,scale:f32,alpha:f
         let line=lines[i]
         let from=left+(block-line.width)*(if look.align==1 { 0.5f32 } else if look.align==2 { 1.0f32 } else { 0.0f32 })
         let base=top+high*i.to_f32()+Mathf.Floor((high-ascent-descent)*0.5f32)+ascent
-        if look.shadow>8 && look.background&255u32==0u32 {
+        if look.shadow==15 && look.background&255u32==0u32 {
+            let c=if look.tinted { look.tint } else { look.castColor }
+            uiWrite(mut p,mut s,line.text,(from+look.cast[0])*scale,(base+look.cast[1])*scale,style,scale,c|255u32,
+                uiShadeAlpha(c,(c&255u32).to_f32()/255.0f32)*alpha*(look.color&255u32).to_f32()/255.0f32,look.cast[2]*scale)
+        }
+        if look.shadow>8 && look.shadow<15 && look.background&255u32==0u32 {
             // The filter drop-shadow of Tailwind: down, blur, strength. 2xl has one.
             let v=look.shadow-8
             let (a,c)=if v==1 { ((1.0f32,1.0f32,0.05f32),(0.0f32,0.0f32,0.0f32)) } else if v==2 { ((1.0f32,2.0f32,0.1f32),(1.0f32,1.0f32,0.06f32)) }
@@ -544,7 +609,23 @@ fn uiText(mut p:UiPen,mut s:Ui,row:u64,x:f32,y:f32,w:f32,h:f32,scale:f32,alpha:f
                 if strength>0.0f32 { uiWrite(mut p,mut s,line.text,(from)*scale,(base+down)*scale,style,scale,255u32,dark,soft*scale) }
             }
         }
+        if look.clipText && look.gradient>0 {
+            // The background shows only where the letters are.
+            uiFlush(mut p,s.atlas.texture)
+            uiWrite(mut p,mut s,line.text,(from)*scale,(base)*scale,style,scale,0xffffffffu32,1.0f32)
+            let f=uiFrameOf(s,row)
+            uiGradient(mut p,f.x0,f.y0,f.x1,f.y1,look,alpha)
+            uiFlush(mut p,s.atlas.texture)
+        }
         uiWrite(mut p,mut s,line.text,(from)*scale,(base)*scale,style,scale,look.color,alpha)
+        if look.line>0 && line.width>0.0f32 {
+            // As Chromium places them: a tenth of the size thick. Under the text, half of that below the baseline. Through it,
+            // a third of the ascent of Inter above the baseline.
+            let thick=std.num.max(Mathf.Floor(look.size*0.1f32*scale),1.0f32)
+            let from_base=if look.line==1 { std.num.max(Mathf.Ceil(look.size*0.05f32),1.0f32) } else { 0.0f32-look.size*0.3729f32 }
+            let high=Mathf.Floor(Mathf.Floor(base*scale+0.5f32)+from_base*scale+0.5f32)
+            uiFill(mut p,from*scale,high,(from+line.width)*scale,high+thick,[0.0f32,0.0f32,0.0f32,0.0f32],look.color,alpha)
+        }
     }
 }
 
@@ -573,6 +654,13 @@ fn uiClipAt(s:Ui,row:u64) -> Option<UiClip> {
     if f.x1-f.b[2]<=f.x0+f.b[0] || f.y1-f.b[3]<=f.y0+f.b[1] { return .None }
     .Some(uiClipOf(f.x0+f.b[0],f.y0+f.b[1],f.x1-f.b[2],f.y1-f.b[3],inner))
 }
+// How far the value is from the low end to the high end, 0 to 1.
+fn uiPart(s:Ui,row:u64) -> f32 {
+    let range=s.nodes[row].high-s.nodes[row].low
+    if range==0.0f32 { 0.0f32 } else { std.num.min(std.num.max((s.nodes[row].value-s.nodes[row].low)/range,0.0f32),1.0f32) }
+}
+fn uiCastOf(look:UiLook,scale:f32) -> [f32;5] { [look.cast[0]*scale,look.cast[1]*scale,look.cast[2]*scale,look.cast[3]*scale,look.cast[4]] }
+fn uiFiltered(look:UiLook) -> bool { look.filter[0]!=1.0f32 || look.filter[1]!=1.0f32 || look.filter[2]!=0.0f32 || look.filter[3]!=1.0f32 }
 // An element without its children.
 fn uiDrawOwn(mut p:UiPen,mut s:Ui,row:u64,faded:f32) {
     let look=s.nodes[row].look
@@ -593,19 +681,45 @@ fn uiDrawOwn(mut p:UiPen,mut s:Ui,row:u64,faded:f32) {
             let (a,c)=if v==1 { ((1.0f32,2.0f32,0.0f32),(0.0f32,0.0f32,0.0f32)) } else if v==2 { ((1.0f32,3.0f32,0.0f32),(1.0f32,2.0f32,-1.0f32)) }
                 else if v==3 { ((4.0f32,6.0f32,-1.0f32),(2.0f32,4.0f32,-2.0f32)) } else if v==4 { ((10.0f32,15.0f32,-3.0f32),(4.0f32,6.0f32,-4.0f32)) }
                 else if v==5 { ((20.0f32,25.0f32,-5.0f32),(8.0f32,10.0f32,-6.0f32)) } else { ((25.0f32,50.0f32,-12.0f32),(0.0f32,0.0f32,0.0f32)) }
-            let strength=if v==1 { 0.05f32 } else if v==6 { 0.25f32 } else { 0.1f32 }
-            for (down,blur,spread) in [c,a] { if blur>0.0f32 { uiShade(mut p,x0,y0,x1,y1,r,down*scale,blur*scale,spread*scale,strength,faded) } }
+            let color=if look.tinted { look.tint } else if v==7 { look.castColor } else if v==1 { 13u32 } else if v==6 { 64u32 } else { 26u32 }
+            if v<7 { for (down,blur,spread) in [c,a] { if blur>0.0f32 { uiShade(mut p,x0,y0,x1,y1,r,[0.0f32,down*scale,blur*scale,spread*scale,0.0f32],color,faded) } } }
+            else if look.cast[4]==0.0f32 { uiShade(mut p,x0,y0,x1,y1,r,uiCastOf(look,scale),color,faded) }
             uiFlush(mut p,atlas)
         }
         if look.ring>0.0f32 {
             let w=look.ring*scale
             let big:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
             for k:u64 in 0..4 { if r[k]>0.0f32 { big[k]=r[k]+w } }
-            uiBorder(mut p,x0-w,y0-w,x1+w,y1+w,big,[w,w,w,w],[look.ringColor,look.ringColor,look.ringColor,look.ringColor],faded,false)
+            let gap=look.ringOffset*scale
+            if gap>0.0f32 && !look.ringInset {
+                let c=look.ringOffsetColor
+                let round=big
+                for k:u64 in 0..4 { if r[k]>0.0f32 { round[k]=r[k]+gap; big[k]=r[k]+gap+w } }
+                uiBorder(mut p,x0-gap,y0-gap,x1+gap,y1+gap,round,[gap,gap,gap,gap],[c,c,c,c],faded,false)
+            }
+            let far=w+gap
+            if !look.ringInset { uiBorder(mut p,x0-far,y0-far,x1+far,y1+far,big,[w,w,w,w],[look.ringColor,look.ringColor,look.ringColor,look.ringColor],faded,false) }
             uiFlush(mut p,atlas)
         }
         if (look.background&255u32)!=0u32 { uiFill(mut p,x0,y0,x1,y1,r,look.background,faded); uiFlush(mut p,atlas) }
-        if look.gradient>0 { uiFill(mut p,x0,y0,x1,y1,r,0xffffffffu32,1.0f32); uiGradient(mut p,x0,y0,x1,y1,look,faded); uiFlush(mut p,atlas) }
+        if look.gradient>0 && !look.clipText { uiFill(mut p,x0,y0,x1,y1,r,0xffffffffu32,1.0f32); uiGradient(mut p,x0,y0,x1,y1,look,faded); uiFlush(mut p,atlas) }
+        if s.nodes[row].kind==uiProgress {
+            if (look.background&255u32)==0u32 && look.gradient<=0 { uiFill(mut p,x0,y0,x1,y1,r,0x64748b80u32,faded) }
+            let wide=(x1-x0-b[0]-b[2])*uiPart(s,row)
+            let round:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
+            for k:u64 in 0..4 { round[k]=std.num.min(std.num.max(r[k]-b[k],0.0f32),wide*0.5f32) }
+            if wide>0.0f32 { uiFill(mut p,x0+b[0],y0+b[1],x0+b[0]+wide,y1-b[3],round,0x0ea5e9ffu32,faded) }
+            uiFlush(mut p,atlas)
+        }
+        // Inside the border and over the background: a shadow, and a ring.
+        if (look.shadow==7 && look.cast[4]!=0.0f32) || (look.ring>0.0f32 && look.ringInset) {
+            let round:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
+            for k:u64 in 0..4 { round[k]=std.num.max(r[k]-std.num.max(b[k],b[(k+1)%4]),0.0f32) }
+            let w=look.ring*scale
+            if look.shadow==7 && look.cast[4]!=0.0f32 { uiShade(mut p,x0+b[0],y0+b[1],x1-b[2],y1-b[3],round,uiCastOf(look,scale),if look.tinted { look.tint } else { look.castColor },faded) }
+            if look.ring>0.0f32 && look.ringInset { uiBorder(mut p,x0+b[0],y0+b[1],x1-b[2],y1-b[3],round,[w,w,w,w],[look.ringColor,look.ringColor,look.ringColor,look.ringColor],faded,false) }
+            uiFlush(mut p,atlas)
+        }
         uiBorder(mut p,x0,y0,x1,y1,r,b,look.border,faded,look.dashed)
         uiFlush(mut p,atlas)
         // overflow-hidden also cuts what the element itself shows. Its box, border and shadow stay.
@@ -626,8 +740,20 @@ fn uiMark(p:UiPen) -> (u64,u64,u64) {
 fn uiDrawNode(mut p:UiPen,mut s:Ui,id:u64,alpha:f32) {
     let row=uiAt(id)
     let look=s.nodes[row].look
-    let faded=alpha*look.opacity
+    let faded=alpha*look.opacity*s.nodes[row].beat
     if look.hidden || faded<=0.0f32 { return }
+    if uiFiltered(look) {
+        p.filters.push(look.filter)
+        uiDrawTree(mut p,mut s,id,faded)
+        let n=p.filters.len()-1
+        p.filters.truncate(n)
+        return
+    }
+    uiDrawTree(mut p,mut s,id,faded)
+}
+fn uiDrawTree(mut p:UiPen,mut s:Ui,id:u64,faded:f32) {
+    let row=uiAt(id)
+    let look=s.nodes[row].look
     let (n0,v0,i0)=uiMark(p)
     uiDrawOwn(mut p,mut s,row,faded)
     let (n1,v1,i1)=uiMark(p)
@@ -709,10 +835,8 @@ fn uiContent(mut p:UiPen,mut s:Ui,row:u64,scale:f32,alpha:f32) {
         } else { let b=std.num.max(scale,1.0f32); let c=0x94a3b8ffu32; uiRing(mut p,bx,by,bx+box,by+box,[r,r,r,r],[b,b,b,b],[c,c,c,c],alpha) }
         uiFlush(mut p,atlas)
     }
-    if kind==uiSlider {
-        let low=s.nodes[row].low
-        let range=s.nodes[row].high-low
-        let part=if range==0.0f32 { 0.0f32 } else { std.num.min(std.num.max((s.nodes[row].value-low)/range,0.0f32),1.0f32) }
+    if uiSlides(kind) {
+        let part=uiPart(s,row)
         let mid=(y+h*0.5f32)*scale
         let half=2.0f32*scale
         let knob=8.0f32*scale
@@ -790,10 +914,16 @@ fn uiPatch(mut s:Ui) -> bool {
         if span.part<0 { return false }
         let p=UiPen { texture:s.atlas.texture,white:2.0f32/s.atlas.size.to_f32(),height:Screen.height().to_f32() }
         let up=s.nodes[row].parent
+        // The outer filter is first.
+        let filters:Vec<[f32;4]> = []
+        if uiFiltered(s.nodes[row].look) { filters.push(s.nodes[row].look.filter) }
         while up!=0 {
+            if uiFiltered(s.nodes[uiAt(up)].look) { filters.push(s.nodes[uiAt(up)].look.filter) }
             if s.nodes[uiAt(up)].look.clip { let Some(clip)=uiClipAt(s,uiAt(up)) else { return false }; p.clips.push(move clip) }
             up=s.nodes[uiAt(up)].parent
         }
+        filters.reverse()
+        p.filters=filters
         let faded=s.nodes[row].alpha
         uiDrawOwn(mut p,mut s,row,faded)
         if s.atlas.full || p.batches.len()>1 { return false }

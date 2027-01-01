@@ -37,6 +37,13 @@ fn classes(e: VisualElement) -> str {
     let deep = box("deep", b)
     let twin = box("twin", deep)
     let twin2 = box("twin", c)
+    let score: i32 = 1234567
+    let kg: f32 = 2.45
+    let even: f32 = 3.0
+    let tie: f32 = 0.125
+    let low: f32 = -0.04
+    let debt: i32 = -1500
+    write("numbers|${score.ToString("N0")}|${score.ToString()}|${kg.ToString("F1")}|${kg.ToString("0.00")}|${kg.ToString()}|${even.ToString()}|${tie.ToString("F2")}|${low.ToString("F1")}|${debt.ToString("N0")}|${score.ToString("D9")}|${even.ToString("F0")}")
     write("children|${names(page)}|${page.childCount}|${page.IndexOf(c)}|${page.IndexOf(deep)}")
     let d = VisualElement.new()
     d.name = "d"
@@ -163,8 +170,10 @@ fn classes(e: VisualElement) -> str {
     Log.text = ""
     let document = GameObject.new("more").AddComponent<UIDocument>()
     let page = document.rootVisualElement
-    page.Add((VisualTreeAsset { id: UnityEngine.assetsTree(file, "more") }).Instantiate())
-    write("texts|${names(page.at(0))}|${page.Q<Label>("points").text}|${page.at(0).childCount}")
+    page.Add((VisualTreeAsset { id: UnityEngine.assetsTree(file, "more") }).CloneTree())
+    let panel = ScriptableObject.CreateInstance<PanelSettings>()
+    panel.fallbackDpi = 72.0
+    write("texts|${names(page.at(0))}|${page.Q<Label>("points").text}|${page.at(0).childCount}|${panel.fallbackDpi}")
     let list = ScrollView.new()
     list.style.height = 100.0
     page.Add(list)
@@ -301,6 +310,11 @@ fn classes(e: VisualElement) -> str {
     first.Add(slider)
     first.Add(scrollView)
     first.Add(image)
+    let sliderInt = SliderInt.new()
+    let progressBar = ProgressBar.new()
+    first.Add(sliderInt)
+    first.Add(progressBar)
+    let iVisualElementScheduler = visualElement.schedule
     let iStyle = visualElement.style
     let owner = Component {}
     let picture = Image.new()
@@ -463,6 +477,30 @@ fn classes(e: VisualElement) -> str {
         iStyle.setVisibility(1)
         iStyle.setUnityFontStyleAndWeight(1)
         iStyle.setUnityTextAlign(1)
+        sliderInt.setLowValue(1)
+        sliderInt.setHighValue(1)
+        sliderInt.SetValueWithoutNotify(1)
+        sliderInt.setValue(1)
+        sliderInt.RegisterValueChangedCallback({ e => Log.heard = "" })
+        sliderInt.hearRegisterValueChangedCallback(owner, { c, e => Log.heard = "" })
+        progressBar.setTitle("x")
+        progressBar.setLowValue(1.0)
+        progressBar.setHighValue(1.0)
+        progressBar.setValue(1.0)
+        progressBar.SetValueWithoutNotify(1.0)
+        visualElement.RegisterCallback<ClickEvent>({ e => Log.heard = "" })
+        visualElement.hearRegisterCallback<ClickEvent>(owner, { c, e => Log.heard = "" })
+        visualElement.hearRegisterCallbackWith(owner, { c: Component, e: ClickEvent, a: i32 => Log.heard = "" }, 3)
+        visualElement.hearUnregisterCallback<ClickEvent>(owner, { c, e => Log.heard = "" })
+        visualElement.setFocusable(true)
+        visualElement.setTabIndex(1)
+        visualElement.Focus()
+        visualElement.Blur()
+        visualElement.CapturePointer(1)
+        visualElement.ReleasePointer(1)
+        scrollView.ScrollTo(visualElement)
+        iVisualElementScheduler.Execute({ => Log.heard = "" }).Every(1000)
+        iVisualElementScheduler.hearExecute(owner, { c => Log.heard = "" }).Every(1000)
         UnityEngine.uiFrame()
     }
     write("${UnityEngine.uiCounts()}, builds ${UnityEngine.uiBuildCount()}")
@@ -493,6 +531,11 @@ fn classes(e: VisualElement) -> str {
     first.Add(slider)
     first.Add(scrollView)
     first.Add(image)
+    let sliderInt = SliderInt.new()
+    let progressBar = ProgressBar.new()
+    first.Add(sliderInt)
+    first.Add(progressBar)
+    let iVisualElementScheduler = visualElement.schedule
     let iStyle = visualElement.style
     let owner = Component {}
     let picture = Image.new()
@@ -509,6 +552,8 @@ fn classes(e: VisualElement) -> str {
         slider.Add(Label.new("child"))
         scrollView.Add(Label.new("child"))
         image.Add(Label.new("child"))
+        sliderInt.Add(Label.new("child"))
+        progressBar.Add(Label.new("child"))
     }
     if state == 2 {
         visualElement.style.display = DisplayStyle.None
@@ -519,6 +564,8 @@ fn classes(e: VisualElement) -> str {
         slider.style.display = DisplayStyle.None
         scrollView.style.display = DisplayStyle.None
         image.style.display = DisplayStyle.None
+        sliderInt.style.display = DisplayStyle.None
+        progressBar.style.display = DisplayStyle.None
     }
     if frames > 0 {
     visualElement.setName("x")
@@ -1817,6 +1864,206 @@ fn classes(e: VisualElement) -> str {
         UnityEngine.uiFrame()
     }
     if UnityEngine.uiBuildCount() != b141 { write("iStyle.setUnityTextAlign(1)") }
+    sliderInt.setLowValue(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b142 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        sliderInt.setLowValue(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b142 { write("sliderInt.setLowValue(1)") }
+    sliderInt.setHighValue(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b143 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        sliderInt.setHighValue(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b143 { write("sliderInt.setHighValue(1)") }
+    sliderInt.SetValueWithoutNotify(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b144 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        sliderInt.SetValueWithoutNotify(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b144 { write("sliderInt.SetValueWithoutNotify(1)") }
+    sliderInt.setValue(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b145 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        sliderInt.setValue(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b145 { write("sliderInt.setValue(1)") }
+    sliderInt.RegisterValueChangedCallback({ e => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b146 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        sliderInt.RegisterValueChangedCallback({ e => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b146 { write("sliderInt.RegisterValueChangedCallback") }
+    sliderInt.hearRegisterValueChangedCallback(owner, { c, e => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b147 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        sliderInt.hearRegisterValueChangedCallback(owner, { c, e => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b147 { write("sliderInt.hearRegisterValueChangedCallback(owner") }
+    progressBar.setTitle("x")
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b148 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        progressBar.setTitle("x")
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b148 { write("progressBar.setTitle('x')") }
+    progressBar.setLowValue(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b149 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        progressBar.setLowValue(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b149 { write("progressBar.setLowValue(1.0)") }
+    }
+    if frames > 0 {
+    progressBar.setHighValue(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b150 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        progressBar.setHighValue(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b150 { write("progressBar.setHighValue(1.0)") }
+    progressBar.setValue(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b151 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        progressBar.setValue(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b151 { write("progressBar.setValue(1.0)") }
+    progressBar.SetValueWithoutNotify(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b152 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        progressBar.SetValueWithoutNotify(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b152 { write("progressBar.SetValueWithoutNotify(1.0)") }
+    visualElement.RegisterCallback<ClickEvent>({ e => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b153 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.RegisterCallback<ClickEvent>({ e => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b153 { write("visualElement.RegisterCallback<ClickEvent>") }
+    visualElement.hearRegisterCallback<ClickEvent>(owner, { c, e => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b154 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.hearRegisterCallback<ClickEvent>(owner, { c, e => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b154 { write("visualElement.hearRegisterCallback<ClickEvent>(owner") }
+    visualElement.hearRegisterCallbackWith(owner, { c: Component, e: ClickEvent, a: i32 => Log.heard = "" }, 3)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b155 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.hearRegisterCallbackWith(owner, { c: Component, e: ClickEvent, a: i32 => Log.heard = "" }, 3)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b155 { write("visualElement.hearRegisterCallbackWith(owner") }
+    visualElement.hearUnregisterCallback<ClickEvent>(owner, { c, e => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b156 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.hearUnregisterCallback<ClickEvent>(owner, { c, e => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b156 { write("visualElement.hearUnregisterCallback<ClickEvent>(owner") }
+    visualElement.setFocusable(true)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b157 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.setFocusable(true)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b157 { write("visualElement.setFocusable(true)") }
+    visualElement.setTabIndex(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b158 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.setTabIndex(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b158 { write("visualElement.setTabIndex(1)") }
+    visualElement.Focus()
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b159 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.Focus()
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b159 { write("visualElement.Focus()") }
+    visualElement.Blur()
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b160 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.Blur()
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b160 { write("visualElement.Blur()") }
+    visualElement.CapturePointer(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b161 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.CapturePointer(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b161 { write("visualElement.CapturePointer(1)") }
+    visualElement.ReleasePointer(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b162 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.ReleasePointer(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b162 { write("visualElement.ReleasePointer(1)") }
+    scrollView.ScrollTo(visualElement)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b163 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        scrollView.ScrollTo(visualElement)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b163 { write("scrollView.ScrollTo(visualElement)") }
     }
     write("end")
 }

@@ -10,7 +10,7 @@ const soft = !!process.env.STRESS_CPU_ADAPTER
 export const gpuArgs = ['--enable-unsafe-webgpu','--use-angle=' + (soft ? 'swiftshader' : 'vulkan'),'--enable-features=Vulkan',
   ...soft ? ['--use-vulkan=swiftshader','--use-webgpu-adapter=swiftshader'] : []]
 
-export async function browser(root, run, before) {
+export async function browser(root, run, before, phone, watch) {
   const server = createServer(async (req, res) => {
     res.setHeader("Cross-Origin-Opener-Policy", "same-origin")
     res.setHeader("Cross-Origin-Embedder-Policy", "require-corp")
@@ -30,11 +30,12 @@ export async function browser(root, run, before) {
   let chrome
   try {
     chrome = await chromium.launch({args: gpuArgs})
-    const page = await chrome.newPage()
+    const page = await chrome.newPage(phone)
     page.on("pageerror", e => console.error(e))
     page.on("console", m => { if (m.type() === "error") console.error(m.text()) })
     await before?.(page)
-    await page.goto('http://127.0.0.1:' + server.address().port + (before ? '/index.html' : '/'))
+    await watch?.(page)
+    await page.goto('http://127.0.0.1:' + server.address().port + (before || watch ? '/index.html' : '/'))
     await run(page)
   } finally {
     await chrome?.close()
