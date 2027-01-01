@@ -1,0 +1,217 @@
+// What a game writes for the events of UI Toolkit: RegisterCallback, the event classes, the focus and the capture of a
+// pointer. events.blood sends the events. An event is the number of its row there, which lasts for the next 64 events.
+namespace UnityEngine.UIElements
+
+pub trait uiEvent {
+    fn uiEventOf(id:u64) -> Self
+    fn uiEventKind(x:Self) -> i32
+}
+@derive(Copy,Eq) pub struct EventBase { id:u64=0 }
+@derive(Copy,Eq) pub struct PointerEventBase { id:u64=0 }
+@derive(Copy,Eq) pub struct FocusEventBase { id:u64=0 }
+@derive(Copy,Eq) pub struct KeyboardEventBase { id:u64=0 }
+@derive(Copy,Eq) pub struct PointerDownEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct PointerUpEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct PointerMoveEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct PointerCancelEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct ClickEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct PointerEnterEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct PointerLeaveEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct PointerCaptureEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct PointerCaptureOutEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct MouseEnterEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct MouseLeaveEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct WheelEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct FocusInEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct FocusOutEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct FocusEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct BlurEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct NavigationMoveEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct NavigationSubmitEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct NavigationCancelEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct KeyDownEvent { id:u64=0 }
+@derive(Copy,Eq) pub struct KeyUpEvent { id:u64=0 }
+impl uiEvent for PointerDownEvent { fn uiEventOf(id:u64) -> PointerDownEvent { PointerDownEvent { id } } fn uiEventKind(x:PointerDownEvent) -> i32 { UnityEngine.uiDown } }
+impl uiEvent for PointerUpEvent { fn uiEventOf(id:u64) -> PointerUpEvent { PointerUpEvent { id } } fn uiEventKind(x:PointerUpEvent) -> i32 { UnityEngine.uiUp } }
+impl uiEvent for PointerMoveEvent { fn uiEventOf(id:u64) -> PointerMoveEvent { PointerMoveEvent { id } } fn uiEventKind(x:PointerMoveEvent) -> i32 { UnityEngine.uiMoved } }
+impl uiEvent for PointerCancelEvent { fn uiEventOf(id:u64) -> PointerCancelEvent { PointerCancelEvent { id } } fn uiEventKind(x:PointerCancelEvent) -> i32 { UnityEngine.uiCancel } }
+impl uiEvent for ClickEvent { fn uiEventOf(id:u64) -> ClickEvent { ClickEvent { id } } fn uiEventKind(x:ClickEvent) -> i32 { UnityEngine.uiClicked } }
+impl uiEvent for PointerEnterEvent { fn uiEventOf(id:u64) -> PointerEnterEvent { PointerEnterEvent { id } } fn uiEventKind(x:PointerEnterEvent) -> i32 { UnityEngine.uiEnter } }
+impl uiEvent for PointerLeaveEvent { fn uiEventOf(id:u64) -> PointerLeaveEvent { PointerLeaveEvent { id } } fn uiEventKind(x:PointerLeaveEvent) -> i32 { UnityEngine.uiLeave } }
+impl uiEvent for PointerCaptureEvent { fn uiEventOf(id:u64) -> PointerCaptureEvent { PointerCaptureEvent { id } } fn uiEventKind(x:PointerCaptureEvent) -> i32 { UnityEngine.uiCapture } }
+impl uiEvent for PointerCaptureOutEvent { fn uiEventOf(id:u64) -> PointerCaptureOutEvent { PointerCaptureOutEvent { id } } fn uiEventKind(x:PointerCaptureOutEvent) -> i32 { UnityEngine.uiCaptureOut } }
+impl uiEvent for MouseEnterEvent { fn uiEventOf(id:u64) -> MouseEnterEvent { MouseEnterEvent { id } } fn uiEventKind(x:MouseEnterEvent) -> i32 { UnityEngine.uiEnter } }
+impl uiEvent for MouseLeaveEvent { fn uiEventOf(id:u64) -> MouseLeaveEvent { MouseLeaveEvent { id } } fn uiEventKind(x:MouseLeaveEvent) -> i32 { UnityEngine.uiLeave } }
+impl uiEvent for WheelEvent { fn uiEventOf(id:u64) -> WheelEvent { WheelEvent { id } } fn uiEventKind(x:WheelEvent) -> i32 { UnityEngine.uiWheel } }
+impl uiEvent for FocusInEvent { fn uiEventOf(id:u64) -> FocusInEvent { FocusInEvent { id } } fn uiEventKind(x:FocusInEvent) -> i32 { UnityEngine.uiFocusIn } }
+impl uiEvent for FocusOutEvent { fn uiEventOf(id:u64) -> FocusOutEvent { FocusOutEvent { id } } fn uiEventKind(x:FocusOutEvent) -> i32 { UnityEngine.uiFocusOut } }
+impl uiEvent for FocusEvent { fn uiEventOf(id:u64) -> FocusEvent { FocusEvent { id } } fn uiEventKind(x:FocusEvent) -> i32 { UnityEngine.uiFocused } }
+impl uiEvent for BlurEvent { fn uiEventOf(id:u64) -> BlurEvent { BlurEvent { id } } fn uiEventKind(x:BlurEvent) -> i32 { UnityEngine.uiBlurred } }
+impl uiEvent for NavigationMoveEvent { fn uiEventOf(id:u64) -> NavigationMoveEvent { NavigationMoveEvent { id } } fn uiEventKind(x:NavigationMoveEvent) -> i32 { UnityEngine.uiNavMove } }
+impl uiEvent for NavigationSubmitEvent { fn uiEventOf(id:u64) -> NavigationSubmitEvent { NavigationSubmitEvent { id } } fn uiEventKind(x:NavigationSubmitEvent) -> i32 { UnityEngine.uiNavSubmit } }
+impl uiEvent for NavigationCancelEvent { fn uiEventOf(id:u64) -> NavigationCancelEvent { NavigationCancelEvent { id } } fn uiEventKind(x:NavigationCancelEvent) -> i32 { UnityEngine.uiNavCancel } }
+impl uiEvent for KeyDownEvent { fn uiEventOf(id:u64) -> KeyDownEvent { KeyDownEvent { id } } fn uiEventKind(x:KeyDownEvent) -> i32 { UnityEngine.uiKeyDown } }
+impl uiEvent for KeyUpEvent { fn uiEventOf(id:u64) -> KeyUpEvent { KeyUpEvent { id } } fn uiEventKind(x:KeyUpEvent) -> i32 { UnityEngine.uiKeyUp } }
+pub struct TrickleDown {}
+pub const TrickleDown.NoTrickleDown:i32=0
+pub const TrickleDown.TrickleDown:i32=1
+pub struct PointerId {}
+pub const PointerId.mousePointerId:i32=0
+pub const PointerId.touchPointerIdBase:i32=1
+pub const PointerId.invalidPointerId:i32=-1
+pub struct PointerType {}
+pub const PointerType.mouse:str="mouse"
+pub const PointerType.touch:str="touch"
+pub struct NavigationMoveEvent.Direction {}
+pub const NavigationMoveEvent.Direction.None:i32=0
+pub const NavigationMoveEvent.Direction.Left:i32=1
+pub const NavigationMoveEvent.Direction.Up:i32=2
+pub const NavigationMoveEvent.Direction.Right:i32=3
+pub const NavigationMoveEvent.Direction.Down:i32=4
+pub const NavigationMoveEvent.Direction.Next:i32=5
+pub const NavigationMoveEvent.Direction.Previous:i32=6
+
+// ---- listeners ----
+
+// The words of a function value, to find it again: Blood has no == for one. Only the method of a script has the same words at
+// each use, so the build step refuses any other function in UnregisterCallback.
+struct Held<T> { call:T }
+fn wordsOf<T>(move call:T) -> Vec<u32> {
+    let size=std.mem.size_of<Held<T>>()
+    let p=std.web.cells<Held<T>>(1)
+    std.web.store<Held<T>>(p,Held<T> { call })
+    let out:Vec<u32> = []
+    for i:u64 in 0..size/4 { out.push(std.web.load<u32>(p+i*4)) }
+    std.web.drop(p)
+    out
+}
+fn listen(e:VisualElement,down:i32,move h:UnityEngine.UiHear) {
+    UnityEngine.uiChange(e.id,{ s,i =>
+        h.down=down==TrickleDown.TrickleDown
+        // As in Unity, the same function a second time is one listener.
+        for (at,old) in s.input.hears { if at==e.id && old.kind==h.kind && old.down==h.down && old.owner==h.owner && old.words==h.words { return } }
+        s.input.kinds=s.input.kinds|(1u32<<h.kind.to_u32())
+        s.input.hears.push((e.id,h.clone()))
+    })
+}
+fn unlisten(e:VisualElement,kind:i32,down:i32,owner:u64,words:Vec<u32>) {
+    rows().edit({ s => s.input.hears.retain { x => let (at,h)=x; at!=e.id || h.kind!=kind || h.down!=(down==TrickleDown.TrickleDown) || h.owner!=owner || h.words!=words } })
+}
+fn kindOf<T:uiEvent>() -> i32 { let none:T=uiEvent.uiEventOf(0); uiEvent.uiEventKind(none) }
+// The same function with the type EventBase. Each event struct is one u64, so the call is the same.
+fn erased<T,U>(move call:T) -> U {
+    let p=std.web.cells<Held<T>>(1)
+    std.web.store<Held<T>>(p,Held<T> { call })
+    let out=std.web.load<Held<U>>(p)
+    std.web.drop(p)
+    out.call
+}
+pub fn VisualElement.RegisterCallback<T:uiEvent>(e:VisualElement,callback:fn(T) -> (),useTrickleDown:i32=0) {
+    listen(e,useTrickleDown,UnityEngine.UiHear { kind:kindOf<T>(),down:false,owner:0,words:wordsOf(callback),free:.Some(erased<fn(T) -> (),fn(EventBase) -> ()>(callback)) })
+}
+pub fn VisualElement.hearRegisterCallback<T:uiEvent>(e:VisualElement,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,T) -> (),useTrickleDown:i32=0) {
+    listen(e,useTrickleDown,UnityEngine.UiHear { kind:kindOf<T>(),down:false,owner:owner.id,words:wordsOf(callback),
+        method:.Some(erased<fn(UnityEngine.Component,T) -> (),fn(UnityEngine.Component,EventBase) -> ()>(callback)) })
+}
+// RegisterCallback<ClickEvent,i32>(this.OnRow,3): the build step sends the form with a value here.
+struct With<A> { call:fn(UnityEngine.Component,EventBase,A) -> (),value:A }
+pub fn VisualElement.hearRegisterCallbackWith<T:uiEvent,A>(e:VisualElement,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,T,A) -> (),move userArgs:A,useTrickleDown:i32=0) {
+    if gone(e.id) { return }
+    // The listener owns these bytes. UnregisterCallback cannot name such a listener, so only a freed screen ends it.
+    let at=std.web.cells<With<A>>(1)
+    std.web.store<With<A>>(at,With<A> { call:erased<fn(UnityEngine.Component,T,A) -> (),fn(UnityEngine.Component,EventBase,A) -> ()>(callback),value:userArgs })
+    listen(e,useTrickleDown,UnityEngine.UiHear { kind:kindOf<T>(),down:false,owner:owner.id,words:[at.to_u32()],with:.Some({ c,ev,own => callWith<A>(c,ev,own) }),at,end:.Some({ own => endWith<A>(own) }) })
+}
+// The load takes the value out and the store puts it back, so its text is freed by neither.
+fn callWith<A>(c:UnityEngine.Component,e:EventBase,at:u64) {
+    let w=std.web.load<With<A>>(at)
+    let call=w.call
+    call(c,e,w.value)
+    std.web.store<With<A>>(at,w)
+}
+// The value goes out of the bytes for the last time, so its text is freed too.
+fn endWith<A>(at:u64) { let _last=std.web.load<With<A>>(at); std.web.drop(at) }
+pub fn VisualElement.hearUnregisterCallback<T:uiEvent>(e:VisualElement,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,T) -> (),useTrickleDown:i32=0) {
+    unlisten(e,kindOf<T>(),useTrickleDown,owner.id,wordsOf(callback))
+}
+
+// ---- what an event says ----
+
+fn of(id:u64) -> UnityEngine.UiEvent { rows().edit({ s => UnityEngine.uiEventRow(s,id) }) }
+pub fn EventBase.target(e:EventBase) -> VisualElement { VisualElement { id:of(e.id).target } }
+pub fn EventBase.currentTarget(e:EventBase) -> VisualElement { VisualElement { id:of(e.id).current } }
+pub fn EventBase.StopPropagation(e:EventBase) { UnityEngine.uiStop(e.id,1) }
+pub fn EventBase.StopImmediatePropagation(e:EventBase) { UnityEngine.uiStop(e.id,2) }
+pub fn EventBase.isPropagationStopped(e:EventBase) -> bool { of(e.id).stop>0 }
+
+pub fn PointerEventBase.pointerId(e:PointerEventBase) -> i32 { of(e.id).pointer }
+pub fn PointerEventBase.pointerType(e:PointerEventBase) -> str { if of(e.id).touch { PointerType.touch } else { PointerType.mouse } }
+pub fn PointerEventBase.isPrimary(e:PointerEventBase) -> bool { of(e.id).pointer<=1 }
+pub fn PointerEventBase.button(e:PointerEventBase) -> i32 { of(e.id).button }
+pub fn PointerEventBase.pressedButtons(e:PointerEventBase) -> i32 { of(e.id).buttons }
+pub fn PointerEventBase.clickCount(e:PointerEventBase) -> i32 { of(e.id).clicks }
+pub fn PointerEventBase.position(e:PointerEventBase) -> UnityEngine.Vector3 { let v=of(e.id); UnityEngine.Vector3 { x:v.x,y:v.y,z:0.0f32 } }
+pub fn PointerEventBase.deltaPosition(e:PointerEventBase) -> UnityEngine.Vector3 { let v=of(e.id); UnityEngine.Vector3 { x:v.dx,y:v.dy,z:0.0f32 } }
+pub fn PointerEventBase.localPosition(e:PointerEventBase) -> UnityEngine.Vector3 {
+    let v=of(e.id)
+    if v.current==0 { return e.position() }
+    rows().edit({ s => let n=UnityEngine.uiAt(v.current); let z=std.num.max(s.nodes[n].zoom,0.001f32); UnityEngine.Vector3 { x:(v.x-s.nodes[n].x)/z,y:(v.y-s.nodes[n].y)/z,z:0.0f32 } })
+}
+pub fn PointerCaptureEvent.pointerId(e:PointerCaptureEvent) -> i32 { of(e.id).pointer }
+pub fn PointerCaptureOutEvent.pointerId(e:PointerCaptureOutEvent) -> i32 { of(e.id).pointer }
+pub fn WheelEvent.delta(e:WheelEvent) -> UnityEngine.Vector3 { UnityEngine.Vector3 { x:0.0f32,y:of(e.id).dy,z:0.0f32 } }
+pub fn WheelEvent.mousePosition(e:WheelEvent) -> UnityEngine.Vector2 { let v=of(e.id); UnityEngine.Vector2 { x:v.x,y:v.y } }
+pub fn FocusEventBase.relatedTarget(e:FocusEventBase) -> VisualElement { VisualElement { id:of(e.id).related } }
+pub fn KeyboardEventBase.keyCode(e:KeyboardEventBase) -> i32 { of(e.id).key }
+pub fn KeyboardEventBase.shiftKey(e:KeyboardEventBase) -> bool { UnityEngine.Input.GetKey(UnityEngine.KeyCode.LeftShift) || UnityEngine.Input.GetKey(UnityEngine.KeyCode.RightShift) }
+pub fn KeyboardEventBase.ctrlKey(e:KeyboardEventBase) -> bool { UnityEngine.Input.GetKey(UnityEngine.KeyCode.LeftControl) || UnityEngine.Input.GetKey(UnityEngine.KeyCode.RightControl) }
+pub fn KeyboardEventBase.altKey(e:KeyboardEventBase) -> bool { UnityEngine.Input.GetKey(UnityEngine.KeyCode.LeftAlt) || UnityEngine.Input.GetKey(UnityEngine.KeyCode.RightAlt) }
+pub fn NavigationMoveEvent.direction(e:NavigationMoveEvent) -> i32 { of(e.id).direction }
+
+// ---- the focus and the pointer ----
+
+pub fn VisualElement.Focus(e:VisualElement) { UnityEngine.uiFresh(); if rows().edit({ s => UnityEngine.uiRow(s,e.id)!=0 && UnityEngine.uiCanFocus(s,e.id) }) { UnityEngine.uiFocusTo(e.id) } }
+pub fn VisualElement.Blur(e:VisualElement) { if rows().edit({ s => s.input.focus==e.id }) { UnityEngine.uiFocusTo(0) } }
+pub fn VisualElement.focusable(e:VisualElement) -> bool { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].focusable }) }
+pub fn VisualElement.setFocusable(e:VisualElement,value:bool) { UnityEngine.uiChange(e.id,{ s,i => s.nodes[i].focusable=value }) }
+pub fn VisualElement.canGrabFocus(e:VisualElement) -> bool { UnityEngine.uiFresh(); rows().edit({ s => UnityEngine.uiRow(s,e.id)!=0 && UnityEngine.uiCanFocus(s,e.id) }) }
+pub fn VisualElement.tabIndex(e:VisualElement) -> i32 { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].tab }) }
+pub fn VisualElement.setTabIndex(e:VisualElement,value:i32) { UnityEngine.uiChange(e.id,{ s,i => s.nodes[i].tab=value }) }
+@derive(Copy,Eq) pub struct FocusController { id:u64=0 }
+pub fn VisualElement.focusController(e:VisualElement) -> FocusController { FocusController { id:1 } }
+pub fn FocusController.focusedElement(c:FocusController) -> VisualElement { VisualElement { id:rows().edit({ s => s.input.focus }) } }
+
+pub fn VisualElement.CapturePointer(e:VisualElement,pointerId:i32) { UnityEngine.uiChange(e.id,{ s,row => let i=UnityEngine.uiPointerAt(mut s,pointerId); s.input.pointers[i].captured=e.id }) }
+pub fn VisualElement.ReleasePointer(e:VisualElement,pointerId:i32) { rows().edit({ s => let i=UnityEngine.uiPointerAt(mut s,pointerId); if s.input.pointers[i].captured==e.id { s.input.pointers[i].captured=0 } }) }
+pub fn VisualElement.HasPointerCapture(e:VisualElement,pointerId:i32) -> bool { rows().edit({ s => let i=UnityEngine.uiPointerAt(mut s,pointerId); s.input.pointers[i].captured==e.id }) }
+pub fn ScrollView.ScrollTo(v:ScrollView,child:VisualElement) { if rows().edit({ s => UnityEngine.uiRow(s,child.id)!=0 }) { UnityEngine.uiReveal(child.id) } }
+
+// ---- element.schedule ----
+
+@derive(Copy,Eq) pub struct IVisualElementScheduler { id:u64=0 }
+@derive(Copy,Eq) pub struct IVisualElementScheduledItem { id:u64=0 }
+pub fn VisualElement.schedule(e:VisualElement) -> IVisualElementScheduler { IVisualElementScheduler { id:e.id } }
+// ponytail: after 256 timers the stopped ones go, so a very old one cannot resume.
+fn timer(move t:UnityEngine.UiTimer) -> IVisualElementScheduledItem {
+    let id=rows().edit({ s => s.input.timed+=1; if s.input.timers.len()>=256 { s.input.timers.retain { x => x.on } }; s.input.timed })
+    t.id=id
+    rows().edit({ s => if UnityEngine.uiRow(s,t.element)!=0 { s.input.timers.push(t.clone()) } })
+    IVisualElementScheduledItem { id }
+}
+pub fn IVisualElementScheduler.Execute(s:IVisualElementScheduler,updateEvent:fn() -> ()) -> IVisualElementScheduledItem { timer(UnityEngine.UiTimer { id:0,element:s.id,owner:0,free:.Some(updateEvent) }) }
+pub fn IVisualElementScheduler.hearExecute(s:IVisualElementScheduler,owner:UnityEngine.Component,updateEvent:fn(UnityEngine.Component) -> ()) -> IVisualElementScheduledItem { timer(UnityEngine.UiTimer { id:0,element:s.id,owner:owner.id,method:.Some(updateEvent) }) }
+// The times are in milliseconds.
+fn later(ms:i32) -> f64 { UnityEngine.Time.realtimeSinceStartupAsDouble()+ms.to_f64()/1000.0 }
+pub fn IVisualElementScheduledItem.StartingIn(i:IVisualElementScheduledItem,delayMs:i32) -> IVisualElementScheduledItem { let next=later(delayMs); rows().edit({ s => for k:u64 in 0..s.input.timers.len() { if s.input.timers[k].id==i.id { s.input.timers[k].next=next } } }); i }
+pub fn IVisualElementScheduledItem.Every(i:IVisualElementScheduledItem,intervalMs:i32) -> IVisualElementScheduledItem { rows().edit({ s => for k:u64 in 0..s.input.timers.len() { if s.input.timers[k].id==i.id { s.input.timers[k].every=std.num.max(intervalMs,1).to_f64()/1000.0 } } }); i }
+pub fn IVisualElementScheduledItem.ForDuration(i:IVisualElementScheduledItem,durationMs:i32) -> IVisualElementScheduledItem { let until=later(durationMs); rows().edit({ s => for k:u64 in 0..s.input.timers.len() { if s.input.timers[k].id==i.id { s.input.timers[k].until=until } } }); i }
+pub fn IVisualElementScheduledItem.ExecuteLater(i:IVisualElementScheduledItem,delayMs:i32) { let _=i.StartingIn(delayMs); i.Resume() }
+pub fn IVisualElementScheduledItem.Resume(i:IVisualElementScheduledItem) { rows().edit({ s => for k:u64 in 0..s.input.timers.len() { if s.input.timers[k].id==i.id { s.input.timers[k].on=true } } }) }
+pub fn IVisualElementScheduledItem.Pause(i:IVisualElementScheduledItem) { rows().edit({ s => for k:u64 in 0..s.input.timers.len() { if s.input.timers[k].id==i.id { s.input.timers[k].on=false } } }) }
+pub fn IVisualElementScheduledItem.isActive(i:IVisualElementScheduledItem) -> bool { rows().edit({ s => let on=false; for t in s.input.timers { if t.id==i.id { on=t.on } }; on }) }
+
+// A point of the element itself, as evt.localPosition.
+pub fn VisualElement.ContainsPoint(e:VisualElement,localPoint:UnityEngine.Vector2) -> bool {
+    let r=e.worldBound()
+    localPoint.x>=0.0f32 && localPoint.y>=0.0f32 && localPoint.x<r.width && localPoint.y<r.height
+}

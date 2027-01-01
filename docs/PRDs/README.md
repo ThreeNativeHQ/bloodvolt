@@ -41,7 +41,7 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [035](done/PRD-035-mac-download.md) | Done · The download works on a Mac and exports to macOS and iOS | 033, ThreeBlood 032 | — |
 | [036](done/PRD-036-project-scaffold.md) | Done · Each game starts from `engine init`, with its folders and its agent instructions | 029 | DeepSeek V4.1 Flash max |
 | [037](done/PRD-037-game-ui.md) | Done · A HUD from a UXML file with Tailwind classes | 016, 012, 032, 036 | Opus 5.6 high |
-| [038](PRD-038-ui-input.md) | A menu that works on every system | 037 | Opus 5.6 high |
+| [038](done/PRD-038-ui-input.md) | Done · A menu that works on every system | 037 | Opus 5.6 high |
 | [039](PRD-039-touch-controls.md) | Gestures, text field, joystick and vibration | 038 | Opus 5.6 high |
 | [040](done/PRD-040-engine-test.md) | Done · `engine test` plays a game with keys and proves that it works | 036, 043 for integration | Astra 6.3 medium |
 | [043](done/PRD-043-engine-check.md) | Done · `engine check` finds type errors without a build | 036 | DeepSeek V4.1 Flash max |
