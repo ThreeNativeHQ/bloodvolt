@@ -53,3 +53,4 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [052](PRD-052-stricter-game-tests.md) | Game tests that catch more, and a stats line with draw calls | 040, 045 | Sonnet 5.6 high |
 | [053](PRD-053-record-and-replay.md) | Record a game session and play it again | 052 | Opus 5.6 high |
 | [054](PRD-054-inspect-a-running-game.md) | Agents read and change a running game | 015, 040 | Opus 5.6 high |
+| [055](PRD-055-network-transport.md) | A game plays online with the Unity Transport API, over UDP with a WebSocket fallback | ThreeBlood 042 | Opus 5.6 high |

@@ -96,6 +96,7 @@ graph LR
 | 8 | [052 Stricter game tests](docs/PRDs/PRD-052-stricter-game-tests.md) | 040, 045 | Sonnet high | `tools/cli/test`, `src/render/frameTiming.blood` |
 | 8 | [053 Record and replay](docs/PRDs/PRD-053-record-and-replay.md) | 052 | Opus high | `src/scripting/replay.blood`, `tools/cli/` |
 | 8 | [054 Inspect a running game](docs/PRDs/PRD-054-inspect-a-running-game.md) | 015, 040 | Opus high | `src/scripting/inspect.blood`, `tools/lower/` |
+| 8 | [055 Network transport](docs/PRDs/PRD-055-network-transport.md) | ThreeBlood 042 | Opus high | `src/net/`, `tools/cli/engine` |
 
 ## Libraries
 
