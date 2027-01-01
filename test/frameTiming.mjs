@@ -161,7 +161,9 @@ if (!process.argv[2] || process.argv[2] === 'all') {
       for (const c of capture) {
         assert.equal(c.draws, deltas[0].draws, 'AC-4: draws with and without CaptureFrameTimings')
         assert.equal(c.passes, deltas[0].passes, 'AC-4: passes with and without CaptureFrameTimings')
-        assert.equal(c.buffers, 0, 'AC-4: no new buffer in a captured frame')
+        assert.equal(c.pipelines, 0, 'AC-4: no new pipeline in a captured frame')
+        assert.equal(c.textures, 0, 'AC-4: no new texture in a captured frame')
+        assert.equal(c.uploadBytes, 0, 'AC-4: no upload in a captured frame')
         assert.ok(c.stamps > 0, 'AC-4: the captured frame writes the timestamp of its pass')
       }
       console.log('idle per frame', deltas[0], 'counters', c)

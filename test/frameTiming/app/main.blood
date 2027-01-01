@@ -284,7 +284,7 @@ fn Probe.Update(mut this: Probe) {
                 this.Churn(this.spin)
             } else {
                 let elapsed=(Time.realtimeSinceStartupAsDouble()-this.calT)*1000.0
-                if elapsed>0.5 { this.spin=std.num.max((this.spin.to_f64()*21.0/elapsed).to_i64(),1000i64) }
+                if elapsed>0.5 { this.spin=std.num.max((this.spin.to_f64()*21.3/elapsed).to_i64(),1000i64) }
             }
         }
         FrameTimingManager.CaptureFrameTimings()
