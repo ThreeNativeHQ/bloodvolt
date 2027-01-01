@@ -12,6 +12,7 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std.sys.I
 priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, std.Malformed, blood.Rejected } {
     let trees: Vec<blood.Surface> = Vec.new()
     let files: Vec<(str, str)> = Vec.new()
+    let sources: Vec<str> = Vec.new()
     let first: u64 = 0
     let app = false
     let failed = false
@@ -30,6 +31,7 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
         // A syntax error is a compiler error of the build. It has its own message there.
         let tree = blood.parse(if app { parseable(src) } else { src.clone() }) catch { _ => return }
         trees.push(move tree)
+        sources.push(src.clone())
         if app { files.push((args[i].clone(), move src)) }
     }
     let table = Table {}
@@ -46,7 +48,7 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
     }
     for (_, src) in files { if src.contains("JsonUtility") { table.json = true } }
     for t in trees { table.learnNames(t) }
-    for i: u64 in 0..trees.len() { table.learn(trees[i], i < first) }
+    for i: u64 in 0..trees.len() { table.learn(trees[i], i < first, sources[i]) }
     for script in table.scripts {
         table.componentIds.insert(script.clone(), "$next")
         next += 1

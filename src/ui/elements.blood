@@ -63,7 +63,9 @@ pub fn VisualElement.IndexOf(e:VisualElement,element:VisualElement) -> i32 {
 }
 // True for the element itself too, as in Unity.
 pub fn VisualElement.Contains(e:VisualElement,child:VisualElement) -> bool {
-    let at=child.id
+    // Measured: an element does not contain itself.
+    if child.id==0 { return false }
+    let at=child.parent().id
     while at!=0 { if at==e.id { return true }; at=(VisualElement { id:at }).parent().id }
     false
 }
@@ -99,11 +101,11 @@ pub fn VisualElement.worldBound(e:VisualElement) -> UnityEngine.Rect {
     rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); let n=s.nodes[i].zoom; UnityEngine.Rect { x:s.nodes[i].x,y:s.nodes[i].y,width:s.nodes[i].w*n,height:s.nodes[i].h*n } })
 }
 
-// The first element below `e` in the order of the file. C# also takes Q("name") and Q(className: "x") without a type.
+// The element itself, or the first one below it in the order of the file. C# also takes Q("name") and Q(className: "x") without a type.
 fn find<T:uiElement>(s:UnityEngine.Ui,id:u64,none:T,name:str,className:str) -> u64 {
-    for child in s.nodes[id-1].children {
-        let n=child-1
-        if uiElement.uiFits(none,s.nodes[n].kind) && (name=="" || s.nodes[n].name==name) && (className=="" || UnityEngine.uiHasClass(s,n,className)) { return child }
+    let n=id-1
+    if uiElement.uiFits(none,s.nodes[n].kind) && (name=="" || s.nodes[n].name==name) && (className=="" || UnityEngine.uiHasClass(s,n,className)) { return id }
+    for child in s.nodes[n].children {
         let below=find(s,child,none,name,className)
         if below!=0 { return below }
     }

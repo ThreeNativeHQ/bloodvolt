@@ -989,6 +989,21 @@ fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: bl
                 if w.table.method(o.ty, setter) is .Some(f) {
                     let ty = if f.params.len() > 1 { f.params[1].ty.clone() } else { "" }
                     for generic in f.generics { if ty == generic { ty = "*" } }
+                    // style.width takes a number, a Length, a StyleLength or a StyleKeyword: C# converts each of them.
+                    let owner = "${w.table.owner(o.ty, setter)}.$setter"
+                    let list = w.table.overloads.get_cloned(owner) ?? []
+                    if list.len() > 1 && !compound {
+                        let given = w.emit(t, right, "", false)
+                        if w.path(t, right).contains("StyleKeyword.") {
+                            for form in list {
+                                let of = (w.table.funs.get_cloned(form) ?? continue).params[1].ty.clone()
+                                if of.starts_with("UnityEngine.UIElements.Style") { given = Out { pieces: joined([text("$of.new__StyleKeyword(")], joined(given.pieces, [text(")")])), ty: of } }
+                            }
+                        }
+                        if w.table.choose(owner, [given.clone()], 1) is .Some(choice) && choice.path != owner {
+                            return w.store(o, ".${choice.path[owner.len-setter.len..choice.path.len]}(", "", given, Vec.new(), simple(t, right))
+                        }
+                    }
                     let v = w.value(t, right, ty)
                     return w.store(o, ".$setter(", if compound { ".$name() $sign " } else { "" }, v, Vec.new(), simple(t, right))
                 }

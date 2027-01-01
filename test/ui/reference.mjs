@@ -231,10 +231,11 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:${pageBackg
 
   // ---- The translucent colors in the Unity Editor ----
   mkdirSync(join(temp, 'unity'))
-  cpSync(join(root, 'test/ui/unity/Screens.cs'), join(temp, 'unity/Screens.cs'))
+  for (const file of ['Screens.cs', 'Tree.cs']) cpSync(join(root, 'test/ui/unity', file), join(temp, 'unity', file))
   writeFileSync(join(temp, 'unity/Data.cs'), 'public static class Data { public static System.Collections.Generic.Dictionary<string, string> Screens = new() {\n'
     + Object.entries(unity).map(([name, rows]) => `{"${name}", @"${rows.join('\n')}"},`).join('\n') + '\n}; }\n')
   execFileSync(join(root, 'tools/oracle/run'), [join(temp, 'unity'), join(temp, 'out')], {stdio: 'inherit'})
+  cpSync(join(temp, 'out/values.json'), join(goldenDir, 'unity.json'))
   for (const name of Object.keys(unity)) cpSync(join(temp, 'out', name + '-unity.png'), join(goldenDir, name + '-unity.png'))
 
   // ---- Proof: pause at 1280x720 ----

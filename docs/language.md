@@ -30,6 +30,7 @@ Each row names a check in [the game](../test/language/game/main.blood), the [tut
 | `play.clicked += () => Show(true);` | `play.clicked += { => this.Show(true) }`. A listener can use its script and its event, and no local of the method. | listeners |
 | `play.clicked += StartGame;` | `play.clicked += this.StartGame` | listeners |
 | `slider.RegisterValueChangedCallback(e => volume = e.newValue);` | `slider.RegisterValueChangedCallback({ e => this.volume = e.newValue })` | listeners |
+| `root.Q(className: "card"); card.style.width = Length.Percent(50);` | The same text without `;`. Arguments by name come last, and not inside a `"${...}"`. | unity |
 | `string title = "Score";` | `title: str = "Score"`, then `this.title = "Coins"` | text |
 | `Label label;` with a string field | `label: Label = Label { text: "" }` | text |
 | `int? last;` | `last: Option<i32> = .None`, then `this.last = .Some(points)` | last |

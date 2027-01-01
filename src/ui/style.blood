@@ -267,3 +267,15 @@ pub struct ScrollViewMode {}
 pub const ScrollViewMode.Horizontal:i32=1
 pub const ScrollViewMode.Vertical:i32=0
 pub const ScrollViewMode.VerticalAndHorizontal:i32=2
+pub fn IResolvedStyle.marginLeft(r:IResolvedStyle) -> f32 { slotOf(r,tailwind.MARGIN,0) }
+pub fn IResolvedStyle.marginTop(r:IResolvedStyle) -> f32 { slotOf(r,tailwind.MARGIN,1) }
+pub fn IResolvedStyle.marginRight(r:IResolvedStyle) -> f32 { slotOf(r,tailwind.MARGIN,2) }
+pub fn IResolvedStyle.marginBottom(r:IResolvedStyle) -> f32 { slotOf(r,tailwind.MARGIN,3) }
+pub fn IResolvedStyle.paddingLeft(r:IResolvedStyle) -> f32 { slotOf(r,tailwind.PADDING,0) }
+pub fn IResolvedStyle.paddingTop(r:IResolvedStyle) -> f32 { slotOf(r,tailwind.PADDING,1) }
+pub fn IResolvedStyle.paddingRight(r:IResolvedStyle) -> f32 { slotOf(r,tailwind.PADDING,2) }
+pub fn IResolvedStyle.paddingBottom(r:IResolvedStyle) -> f32 { slotOf(r,tailwind.PADDING,3) }
+pub fn IResolvedStyle.borderLeftWidth(r:IResolvedStyle) -> f32 { slotOf(r,tailwind.BORDER,0) }
+pub fn IResolvedStyle.borderTopWidth(r:IResolvedStyle) -> f32 { slotOf(r,tailwind.BORDER,1) }
+pub fn IResolvedStyle.borderRightWidth(r:IResolvedStyle) -> f32 { slotOf(r,tailwind.BORDER,2) }
+pub fn IResolvedStyle.borderBottomWidth(r:IResolvedStyle) -> f32 { slotOf(r,tailwind.BORDER,3) }

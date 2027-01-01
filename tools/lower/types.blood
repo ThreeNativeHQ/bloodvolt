@@ -2,7 +2,7 @@
 // Vec<three.Object3D>. "" is an unknown type and "int" is an integer literal without a type.
 namespace lower
 
-struct Param { name: str, ty: str, edits: bool = false, optional: bool = false }
+struct Param { name: str, ty: str, edits: bool = false, optional: bool = false, default: str = "" }
 // whole: the generic parameter takes plain numbers as u32, such as color.set(0xff0000) and setIndex([0, 1, 2]).
 struct Fun { params: Vec<Param>, ret: str, generics: Vec<str>, whole: bool = false }
 struct Shape { fields: Vec<Param> }
@@ -157,7 +157,7 @@ fn Table.learnNames(mut d: Table, t: blood.Surface) {
     }
 }
 // An app does not see the private members of the engine.
-fn Table.learn(mut d: Table, t: blood.Surface, engine: bool) {
+fn Table.learn(mut d: Table, t: blood.Surface, engine: bool, src: str) {
     for item in t.items {
         if engine && item.private_item { continue }
         let ns = itemNs(t, item)
@@ -183,7 +183,7 @@ fn Table.learn(mut d: Table, t: blood.Surface, engine: bool) {
             }
             .Const { ty, .. } => { d.values.insert(full, d.typeOf(t, ty, ns)) }
             .Fn { .. } => {
-                let f = d.signature(t, item, ns)
+                let f = d.signature(t, item, ns, src)
                 if !engine && (functionType(.Some(f.clone())) == LISTENER || (!item.name.contains(".") && f.params.len()==0 && f.ret=="()" && d.names.contains("UnityEngine.MonoBehaviour"))) { d.listeners.insert(full.clone(), true) }
                 if ns == "UnityEngine" || ns.starts_with("UnityEngine.") {
                     let key = full.split("__")[0].clone()
@@ -214,7 +214,7 @@ fn jsonCandidate(item: blood.SurfaceItem) -> bool {
         _ => false
     }
 }
-fn Table.signature(d: Table, t: blood.Surface, item: blood.SurfaceItem, ns: str) -> Fun {
+fn Table.signature(d: Table, t: blood.Surface, item: blood.SurfaceItem, ns: str, src: str="") -> Fun {
     let out = Fun { params: Vec.new(), ret: "()", generics: Vec.new() }
     if item.kind is .Fn { generics, params, ret, .. } {
         for g in generics {
@@ -224,7 +224,10 @@ fn Table.signature(d: Table, t: blood.Surface, item: blood.SurfaceItem, ns: str)
                 if name.ends_with("ColorSource") || name.ends_with("BufferIndexSource") { out.whole = true }
             }
         }
-        for p in params { out.params.push(Param { name: p.name.clone(), ty: d.typeOf(t, p.ty, ns), edits: p.binder is .Mut, optional: p.default is .Some(_) }) }
+        for p in params {
+            let default = if p.default is .Some(id) { if src == "" { "" } else { sub(src, lo(t,id), hi(t,id)) } } else { "" }
+            out.params.push(Param { name: p.name.clone(), ty: d.typeOf(t, p.ty, ns), edits: p.binder is .Mut, optional: p.default is .Some(_), default })
+        }
         if ret is .Some(id) { out.ret = d.typeOf(t, id, ns) }
     }
     out

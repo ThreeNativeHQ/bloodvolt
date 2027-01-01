@@ -361,6 +361,8 @@ fn uiRestyle(mut s:Ui,id:u64,up:UiLook,first:bool) {
         if (rule.state&state)!=rule.state || rule.from>s.width { continue }
         uiApply(mut look,mut slots,rule,s)
     }
+    // Rows that wrap start at the top in UI Toolkit. Those of the class flex-wrap share the height, as in a browser.
+    if slots[5].value==0.0f32 && slots[4].value==4.0f32 { slots[4].value=1.0f32 }
     for i:u64 in 0..s.nodes[row].inline.len() { let rule=s.nodes[row].inline[i]; uiApply(mut look,mut slots,rule,s) }
     // As in a browser, an element in a column does not become lower than its content. uiLeast does this for a row.
     // ponytail: one with a height of its own, or with flex-1, still can.

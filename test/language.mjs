@@ -36,10 +36,10 @@ try {
   const tutorial = JSON.parse(readFileSync('test/golden/language/tutorial/values.json'))
   const docs = readFileSync('docs/language.md','utf8')
   const rows = docs.split('\n## ', 1)[0].split('\n').filter(row => row.startsWith('| ')).slice(1)
-  assert.equal(rows.length,38)
+  assert.equal(rows.length,39)
   for (const row of rows) {
     for (const proof of row.split('|').at(-2).trim().split(', ')) {
-      assert.ok(Object.hasOwn(golden, proof) || Object.hasOwn(tutorial, proof) || ['bad0','steps','listeners'].includes(proof), row)
+      assert.ok(Object.hasOwn(golden, proof) || Object.hasOwn(tutorial, proof) || ['bad0','steps','listeners','unity'].includes(proof), row)
     }
   }
   const output = readFileSync(join(work,'game/main.blood'),'utf8')
@@ -69,6 +69,7 @@ try {
   })
   const hash = createHash('sha256')
   for (const file of readdirSync('tools/lower').filter(name => name.endsWith('.blood')).sort()) hash.update(readFileSync('tools/lower/'+file))
+  hash.update(readFileSync('src/ui/tailwind.blood'))
   const lower = resolve('.blood/lower-'+hash.digest('hex').slice(0,12))
   const failure = spawnSync(lower,['rewrite','src/engine.blood','--',...files],{cwd:work,encoding:'utf8'})
   assert.notEqual(failure.status,0)

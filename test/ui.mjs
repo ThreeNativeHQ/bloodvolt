@@ -183,6 +183,22 @@ const tests = {
       assert.equal(failed.length, 0)
     } finally { rmSync(dir, { recursive: true, force: true }) }
   },
+  // The tree, `Q`, the class list, styles in code and values equal UI Toolkit in the Unity Editor (PRD-037, AC-4).
+  unity() {
+    const golden = JSON.parse(readFileSync('test/golden/ui/unity.json', 'utf8')), ours = {}, wrong = []
+    const app = build('tree'), at = Number(app.blood_alloc(1, 1))
+    app.run(at, 1)
+    // Blood writes 3.0 for the number that C# writes as 3.
+    for (const line of text(app).trimEnd().split('\n')) { const [name, ...values] = line.split('|'); ours[name] = values.map(v => v.replace(/(\d)\.0(?!\d)/g, '$1')) }
+    assert.deepEqual(Object.keys(ours).sort(), Object.keys(golden).sort())
+    for (const [name, value] of Object.entries(golden)) {
+      const values = Array.isArray(value) ? value : [value]
+      const same = values.length === ours[name].length && values.every((v, i) => typeof v === 'number' ? Math.abs(v - Number(ours[name][i])) <= 0.5 : String(v).toLowerCase() === ours[name][i].toLowerCase())
+      if (!same) wrong.push(`${name}: ours ${ours[name]} Unity ${values}`)
+    }
+    for (const line of wrong) console.log('  ' + line)
+    assert.equal(wrong.length, 0, `${wrong.length} of ${Object.keys(golden).length} lines`)
+  },
   // A wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).
   check() {
     const dir = mkdtempSync(join(tmpdir(), 'ua037-check-')), app = join(dir, 'pictures'), file = join(app, 'assets/Resources/hud.uxml')

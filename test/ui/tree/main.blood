@@ -1,0 +1,167 @@
+// The same steps as test/ui/unity/Tree.cs: tree, queries, classes, styles in code and values. One line for each o.Write:
+// the name and the values with | between them.
+namespace tree
+pub struct LogStatics { text: str = "", heard: str = "" }
+pub struct Log { component: Component }
+pub fn RuntimeInitializeOnLoadMethod() {}
+pub fn root() {}
+fn write(line: str) { Log.text = "${Log.text}$line\n" }
+fn box(name: str, parent: VisualElement) -> VisualElement {
+    let e = VisualElement.new()
+    e.name = name
+    parent.Add(e)
+    e
+}
+fn names(e: VisualElement) -> str {
+    let out = ""
+    for c in e.Children() { out = if out == "" { c.name } else { "$out,${c.name}" } }
+    out
+}
+fn classes(e: VisualElement) -> str {
+    let out = ""
+    for c in e.GetClasses() { out = if out == "" { c.clone() } else { "$out,$c" } }
+    out
+}
+@export("run") pub fn run(list: [u8]) {
+    RuntimeInitializeOnLoadMethod()
+    let player = UnityEngine.Player.new(800.0, 600.0)
+    let document = GameObject.new("ui").AddComponent<UIDocument>()
+    let page = box("page", document.rootVisualElement)
+    page.style.width = 800.0
+    page.style.height = 600.0
+    page.style.position = Position.Absolute
+
+    let a = box("a", page)
+    let b = box("b", page)
+    let c = box("c", page)
+    let deep = box("deep", b)
+    let twin = box("twin", deep)
+    let twin2 = box("twin", c)
+    write("children|${names(page)}|${page.childCount}|${page.IndexOf(c)}|${page.IndexOf(deep)}")
+    let d = VisualElement.new()
+    d.name = "d"
+    page.Insert(1, d)
+    write("insert|${names(page)}|${d.parent.name}|${page.at(1).name}|${page.ElementAt(2).name}")
+    c.SendToBack()
+    write("back|${names(page)}")
+    c.BringToFront()
+    write("front|${names(page)}")
+    a.Add(d)
+    write("moved|${names(page)}|${names(a)}|${page.Contains(d)}|${b.Contains(d)}|${page.Contains(page)}")
+    a.Remove(d)
+    write("removed|${a.childCount}|${d.parent == null}")
+    page.RemoveAt(0)
+    write("removeAt|${names(page)}|${a.parent == null}")
+    page.Insert(0, a)
+    d.RemoveFromHierarchy()
+    write("removeFromHierarchy|${d.parent == null}")
+
+    twin.AddToClassList("font-bold")
+    twin2.AddToClassList("font-bold")
+    twin2.AddToClassList("hidden")
+    write("q|${page.Q("twin") == twin}|${page.Q<VisualElement>("deep").name}|${page.Q("none") == null}|${page.Q<Label>("twin") == null}")
+    let bold = page.Q(className: "font-bold")
+    write("qClass|${page.Q(null, "hidden") == twin2}|${bold == twin}|${page.Q("twin", "hidden") == twin2}|${page.Q("page") == page}")
+    twin.AddToClassList("font-bold")
+    write("classTwice|${twin.GetClasses().len()}")
+    twin.ToggleInClassList("font-bold")
+    write("toggleOff|${twin.ClassListContains("font-bold")}")
+    twin.ToggleInClassList("font-bold")
+    write("toggleOn|${twin.ClassListContains("font-bold")}")
+    twin.EnableInClassList("font-bold", false)
+    twin.EnableInClassList("flex", true)
+    write("enable|${classes(twin)}")
+    twin.ClearClassList()
+    write("clear|${twin.GetClasses().len()}")
+    twin2.RemoveFromClassList("hidden")
+    write("removeClass|${classes(twin2)}")
+    b.SetEnabled(false)
+    write("enabled|${b.enabledSelf}|${deep.enabledSelf}|${deep.enabledInHierarchy}|${c.enabledInHierarchy}")
+
+    a.style.flexDirection = FlexDirection.Row
+    a.style.height = 120.0
+    a.style.paddingLeft = 10.0
+    a.style.paddingTop = 6.0
+    a.style.borderLeftWidth = 4.0
+    a.style.borderTopWidth = 2.0
+    a.style.justifyContent = Justify.SpaceBetween
+    a.style.alignItems = Align.Center
+    let x = box("x", a)
+    x.style.width = 50.0
+    x.style.height = 40.0
+    let y = box("y", a)
+    y.style.width = Length.Percent(25.0)
+    y.style.height = Length.Percent(50.0)
+    y.style.marginRight = 12.0
+    let z = box("z", a)
+    z.style.flexGrow = 1.0
+    z.style.maxWidth = 90.0
+    z.style.alignSelf = Align.Stretch
+    z.style.marginTop = 3.0
+    b.style.flexGrow = 1.0
+    b.style.flexDirection = FlexDirection.RowReverse
+    b.style.flexWrap = Wrap.Wrap
+    for i: i32 in 0..5 {
+        let w = box("w$i", b)
+        w.style.width = 210.0
+        w.style.height = 30.0
+        w.style.flexShrink = 0.0
+    }
+    deep.style.position = Position.Absolute
+    deep.style.right = 20.0
+    deep.style.bottom = Length.Percent(10.0)
+    deep.style.width = 60.0
+    deep.style.minHeight = 25.0
+    c.style.flexGrow = 2.0
+    c.style.flexBasis = 50.0
+    c.style.minHeight = 20.0
+    let auto = box("auto", c)
+    auto.style.width = StyleKeyword.Auto
+    auto.style.height = 10.0
+    auto.style.marginLeft = StyleKeyword.Auto
+    auto.style.maxWidth = 100.0
+    let gone = box("gone", c)
+    gone.style.display = DisplayStyle.None
+    gone.style.height = 44.0
+    let last = box("last", c)
+    last.style.height = 12.0
+    last.style.width = 30.0
+    for e in [page, a, x, y, z, b, deep, b.at(1), b.at(2), b.at(3), b.at(4), b.at(5), c, auto, last] {
+        let r = e.worldBound
+        let l = e.layout
+        write("box ${e.name}|${r.x}|${r.y}|${r.width}|${r.height}|${l.x}|${l.y}")
+    }
+    write("resolved|${a.resolvedStyle.paddingLeft}|${a.resolvedStyle.borderLeftWidth}|${y.resolvedStyle.width}|${y.resolvedStyle.marginRight}|${z.resolvedStyle.flexGrow}|${x.resolvedStyle.opacity}")
+    x.style.width = StyleKeyword.Null
+    z.style.maxWidth = StyleKeyword.None
+    write("unset|${x.resolvedStyle.width}|${z.worldBound.x}|${z.worldBound.width}")
+
+    let slider = Slider.new(0.0, 10.0)
+    slider.value = 3.0
+    page.Add(slider)
+    slider.RegisterValueChangedCallback({ e => Log.heard = "${Log.heard}${e.previousValue}>${e.newValue} " })
+    slider.value = 7.0
+    slider.value = 7.0
+    slider.value = 99.0
+    slider.SetValueWithoutNotify(2.0)
+    write("slider|${Log.heard}|${slider.value}|${slider.lowValue}|${slider.highValue}")
+    Log.heard = ""
+    let toggle = Toggle.new("Sound")
+    page.Add(toggle)
+    toggle.RegisterValueChangedCallback({ e => Log.heard = "${Log.heard}${e.previousValue}>${e.newValue} " })
+    toggle.value = true
+    toggle.value = true
+    toggle.SetValueWithoutNotify(false)
+    toggle.value = true
+    write("toggle|${Log.heard}|${toggle.value}|${toggle.label}")
+    let label = Label.new("one")
+    label.text = "two"
+    write("label|${label.text}|${Button.new().text}")
+}
+@export("text") pub fn text() -> u64 {
+    let t = Log.text
+    let p = std.web.cells<u8>(t.len)
+    for i: u64 in 0..t.len { std.web.store<u8>(p + i, t.byte(i)) }
+    p
+}
+@export("length") pub fn length() -> u64 { Log.text.len }
