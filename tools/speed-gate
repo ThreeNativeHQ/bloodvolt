@@ -456,9 +456,9 @@ def arm(name, engine, player):
             "why": verdict(found, key)[1]}
 
 
-def factor(name, web=False):
+def factor(name, web=False, misses=None):
     """(factor against the faster rival, passes, why it does not count). This engine must be at least twice as
-    fast, in the browser at least as fast. None: an engine has no run."""
+    fast, in the browser at least as fast. None: an engine has no run. `misses` gets the reason of a miss on the GPU."""
     player = "server" if "server" in CASES[name][2] else "player"
     names = RIVALS.get(name, ENGINES)
     rivals = [arm(name, engine, player) for engine in names if engine != "blood"]
@@ -479,19 +479,22 @@ def factor(name, web=False):
                 why.append("missing GPU time")
             elif ours["gpu"] > faster["gpu"]:
                 passes = False
+                if misses is not None:
+                    misses.append(f"GPU p50 {ours['gpu']:.3f} ms, the faster rival {faster['gpu']:.3f} ms")
     why += [f"{engine}: {r['why']}" for engine, r in zip(names, [*rivals, ours]) if r["why"]]
     return times, passes and not why, "; ".join(why)
 
 
 def show(name, web=False):
     """One line for the factor of a case. True when the case passes."""
-    result = factor(name, web)
+    misses = []
+    result = factor(name, web, misses)
     if result is None:
         print(f"{name}: no factor, an engine has no run")
         return False
     times, passes, why = result
     print(f"{name}: {times:.2f}x the faster rival{' in the browser' if web else ''}, need {1 if web else 2}x: "
-          + ("pass" if passes else f"NOT VALID ({why})" if why else "MISSED"))
+          + ("pass" if passes else f"NOT VALID ({why})" if why else "MISSED" + "".join(f" ({miss})" for miss in misses)))
     return passes
 
 
@@ -561,8 +564,10 @@ def three_engines():
             cells.append(time_of if valid or time_of == "–" else time_of + " †")
         factors = []
         for web in (False, True):
-            result = factor(name, web)
-            factors.append("–" if result is None else f"{result[0]:.1f}×" + (f" (**not valid**: {result[2]})" if result[2] else ""))
+            misses = []
+            result = factor(name, web, misses)
+            factors.append("–" if result is None else f"{result[0]:.1f}×" + (f" (**not valid**: {result[2]})" if result[2] else "")
+                           + "".join(f" (**missed**: {miss})" for miss in misses))
         out.append(f"| `{name}` | {key} | {' | '.join(cells)} | {' | '.join(factors)} |")
     return out
 

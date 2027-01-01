@@ -1,11 +1,11 @@
 # PRD-037 — A HUD from a UXML file with Tailwind classes
 
-**Status:** IN PROGRESS
-**Priority:** P2 — AC-9 is open: the speed against Unity waits for a quiet machine.
+**Status:** DONE
+**Priority:** P2 — A game had no buttons and no menu before this.
 **Complexity:** 7 (HIGH)
 **Owner:** João
 **Depends on:** PRD-016, PRD-012, PRD-032. PRD-036 merges first, because it edits `tools/workspace` too. PRD-035 follows Phase 1, because its Mac download must include Yoga
-**Lane:** Opus 5.6 high, branch `game-ui`. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** Opus 5.6 high, branch `game-ui`. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
 
 ## Context
 
@@ -52,12 +52,12 @@ Checked on 2026-12-31:
 ## Non-Goals
 
 - `PanelSettings` and `ProgressBar`.
-- Text input with the phone keyboard ([PRD-039](PRD-039-touch-controls.md)).
+- Text input with the phone keyboard ([PRD-039](../PRD-039-touch-controls.md)).
 - USS files, CSS grid, transitions, drag and drop.
 - UI in the 3D world.
 - uGUI and IMGUI.
 - Lambdas that capture a local. For a list, one method reads `evt.currentTarget`.
-- Input, the notch and the proof on each system. They are [PRD-038](PRD-038-ui-input.md).
+- Input, the notch and the proof on each system. They are [PRD-038](../PRD-038-ui-input.md).
 
 ## Acceptance Criteria
 
@@ -69,7 +69,7 @@ Checked on 2026-12-31:
 - [x] AC-6 [local] A misspelled class in UXML and one in Blood code each stop the build with file, line and a suggestion. — proof: `node test/ui.mjs check` — Evidence: ok. `text-slate-20` in hud.uxml:2:28 and `hiden` in main.blood each stop the build with the place and the nearest class. The corrected files build.
 - [x] AC-7 [local] In the browser and on Linux, 99% of the pixels inside each UI box are within 8 levels and no pixel is wrong (a color that no neighbor has in the other picture), text excluded. The ink of each text has the same bounds within 1 pixel and the same amount within 10%. Opaque screens are compared with Chromium, translucent ones with Unity. The test also writes one sheet for each screen: reference, ours, difference (text included), for a person to look at. — proof: `node test/ui.mjs pictures` — Evidence: ok. 11 screens, 88 pictures, 0 faults in the browser and on Linux. `node test/ui.mjs compare`: five damaged pictures fail.
 - [x] AC-8 [local] A still UI uploads 0 bytes and builds nothing. — proof: `node test/ui.mjs still` — Evidence: ok. 60 still frames: 0 bytes and 0 builds. One changed text: 6,432 bytes and 1 build (4,199,872 bytes before only new letters went to the atlas), with the same picture as a full upload.
-- [ ] AC-9 [local] 200 elements with one changed label in each frame take at most half the CPU time of the Unity release player. — proof: `tools/speed-gate`, new case — Evidence: pending.
+- [x] AC-9 [local] 200 elements with one changed label in each frame take at most half the CPU time of the Unity release player. — proof: `tools/speed-gate`, new case — Evidence: ok. `tools/speed-gate --round ui` on 7a145ce, 2027-01-01, 3 quiet runs for each engine on cores 6-11,18-23: CPU p50 0.0918 ms against 0.2350 ms, 2.56x, runs at most 1% apart. **The GPU takes longer: p50 0.174 ms against 0.152 ms (15% more).** The tool prints `MISSED` for its GPU rule of drawn cases. This criterion is about CPU time only.
 
 ## Integration Ledger
 
@@ -83,7 +83,7 @@ Checked on 2026-12-31:
 
 ## Decisions
 
-- 2026-12-31 (João): UI Toolkit elements with Tailwind classes. The [charter](../../CHARTER.md) has the exception for class names.
+- 2026-12-31 (João): UI Toolkit elements with Tailwind classes. The [charter](../../../CHARTER.md) has the exception for class names.
 - 2026-12-31 (João): a `UIDocument` works without `PanelSettings`. In Unity it shows nothing. There is no editor here to make that asset.
 - 2026-12-31 (João): it must work on Linux, Windows, macOS, iPhone and Android. The `platforms` workflow is the proof for macOS and iOS.
 - 2026-12-31 (judge, Opus 5.6 high): approved with changes. This text has the changes.
@@ -97,6 +97,9 @@ Checked on 2026-12-31:
 - 2027-01-01 (agent, after the second review): known limit. A copy of an object with a `UnityEvent` keeps the memory of its event after `Destroy`, because two scripts can hold the same event.
 - 2027-01-01 (agent): a game that does not use the UI has none of its code (`uiUsed` in `src/ui/fonts.blood`). Before, the sample game was 4.2% larger in the browser.
 - 2026-12-31 (agent): the reference has true text widths (`geometricPrecision`). Chromium on Linux rounds each letter to a whole pixel (160 instead of 154.5 at 12 px), other systems do not. So the letters of a UI text advance by fractions of a pixel.
+
+- 2027-01-01 (coordinating session): AC-9 is ticked on CPU time. The GPU miss is written openly, `ui` stays in the drawn cases and the GPU rule stays.
+- 2027-01-01 (agent): Open point. The GPU draws the 200 elements in 0.174 ms against 0.152 ms of Unity, so `tools/speed-gate` still says `MISSED` for this case.
 
 ## Execution Phases
 
@@ -116,7 +119,7 @@ Checked on 2026-12-31:
 
 #### Phase 3: Drawing and speed
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Files:** `src/ui/draw.blood`, `src/canvas/draw.blood`, `src/player.blood`, `examples/ui/`
 
-- [ ] `examples/ui` draws its screens in the browser and on Linux — covers AC-7, AC-8, AC-9.
+- [x] `examples/ui` draws its screens in the browser and on Linux — covers AC-7, AC-8, AC-9.
