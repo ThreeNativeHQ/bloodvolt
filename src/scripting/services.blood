@@ -71,41 +71,67 @@ namespace UnityEngine.Events
 @derive(Copy,Eq) pub enum PersistentListenerMode { EventDefined, Void, Object, Int, Float, String, Bool }
 @derive(Copy,Eq) pub enum UnityEventCallState { Off, EditorAndRuntime, RuntimeOnly }
 struct Persistent { target:UnityEngine.Object,method:str,state:UnityEventCallState=UnityEventCallState.RuntimeOnly }
-pub struct UnityEvent { priv calls:Vec<fn() -> ()> = [], priv persistent:Vec<Persistent> = [] }
-pub fn UnityEvent.bind(mut e:UnityEvent,target:UnityEngine.Object,method:str) {
-    e.persistent.push(Persistent { target,method:method.clone() })
+// A listener is a function of its own, or a method of a script with its owner: the build step gives each script method a
+// function that takes the component (tools/lower/scripts.blood).
+struct Call { owner:UnityEngine.Component=UnityEngine.Component {}, free:Option<fn() -> ()> = .None, method:Option<fn(UnityEngine.Component) -> ()> = .None }
+struct EventRow { calls:Vec<Call> = [], persistent:Vec<Persistent> = [] }
+// A class in C#, so a handle: a script field and its copies are one event.
+// ponytail: the row of an event stays for the whole game. Free it with its script if games make many events.
+@derive(Copy,Eq) pub struct UnityEvent { id:u64=0 }
+fn rowOf(e:UnityEvent) -> std.web.Ref<EventRow> {
+    assert e.id!=0
+    std.web.Ref.from_id<EventRow>(e.id)
 }
-pub fn UnityEvent.new() -> UnityEvent { UnityEvent {} }
-pub fn UnityEvent.AddListener(mut e:UnityEvent,call:fn() -> ()) { e.calls.push(call) }
-// Blood function values have no equality operator. Compare the stored function words.
-struct Listener { call:fn() -> () }
-pub fn UnityEvent.RemoveListener(mut e:UnityEvent,call:fn() -> ()) {
-    let size=std.mem.size_of<Listener>()
-    let p=std.web.cells<Listener>(2)
-    std.web.store<Listener>(p,Listener { call })
-    e.calls.retain { f =>
-        std.web.store<Listener>(p+size,Listener { call:f })
-        let different=false
-        for i:u64 in 0..size/4 { if std.web.load<u32>(p+i*4)!=std.web.load<u32>(p+size+i*4) { different=true } }
-        different
-    }
+pub fn UnityEvent.new() -> UnityEvent { UnityEvent { id:std.web.Ref.new(EventRow {}).id() } }
+pub fn UnityEvent.bind(e:UnityEvent,target:UnityEngine.Object,method:str) {
+    rowOf(e).edit { r => r.persistent.push(Persistent { target,method:method.clone() }) }
+}
+pub fn UnityEvent.AddListener(e:UnityEvent,call:fn() -> ()) { rowOf(e).edit { r => r.calls.push(Call { free:.Some(call) }) } }
+pub fn UnityEvent.hearAddListener(e:UnityEvent,owner:UnityEngine.Component,call:fn(UnityEngine.Component) -> ()) {
+    rowOf(e).edit { r => r.calls.push(Call { owner,method:.Some(call) }) }
+}
+// Blood function values have no equality operator. Compare the stored words.
+fn sameWords<T>(move a:T,move b:T) -> bool {
+    let size=std.mem.size_of<T>()
+    let p=std.web.cells<T>(2)
+    std.web.store<T>(p,move a)
+    std.web.store<T>(p+size,move b)
+    let same=true
+    for i:u64 in 0..size/4 { if std.web.load<u32>(p+i*4)!=std.web.load<u32>(p+size+i*4) { same=false } }
     std.web.drop(p)
+    same
+}
+struct Listener { call:fn() -> () }
+struct Method { call:fn(UnityEngine.Component) -> () }
+pub fn UnityEvent.RemoveListener(e:UnityEvent,call:fn() -> ()) {
+    rowOf(e).edit { r => r.calls.retain { c => if c.free is .Some(f) { !sameWords(Listener { call:f },Listener { call }) } else { true } } }
+}
+pub fn UnityEvent.hearRemoveListener(e:UnityEvent,owner:UnityEngine.Component,call:fn(UnityEngine.Component) -> ()) {
+    rowOf(e).edit { r => r.calls.retain { c =>
+        if c.method is .Some(f) { c.owner.id!=owner.id || !sameWords(Method { call:f },Method { call }) } else { true }
+    } }
 }
 pub fn UnityEvent.Invoke(e:UnityEvent) {
-    for entry in e.persistent {
+    // Copies: a listener can add or remove listeners.
+    let persistent=rowOf(e).edit { r => r.persistent.clone() }
+    for entry in persistent {
         if entry.state!=UnityEventCallState.Off && UnityEngine.alive(entry.target.id) {
             UnityEngine.dispatchMethod(UnityEngine.Component { id:entry.target.id },entry.method)
         }
     }
-    for f in e.calls { f() }
+    let calls=rowOf(e).edit { r => r.calls.clone() }
+    for c in calls {
+        if c.free is .Some(f) { f() }
+        if c.method is .Some(f) { if UnityEngine.alive(c.owner.id) { f(c.owner) } }
+    }
 }
 pub struct UnityEventBase {}
-pub fn UnityEventBase.GetPersistentEventCount(e:UnityEvent) -> i32 { e.persistent.len().to_i32() }
-pub fn UnityEventBase.GetPersistentListenerState(e:UnityEvent,index:i32) -> UnityEventCallState { e.persistent[index.to_u64()].state }
-pub fn UnityEventBase.SetPersistentListenerState(mut e:UnityEvent,index:i32,state:UnityEventCallState) { e.persistent[index.to_u64()].state=state }
-pub fn UnityEventBase.GetPersistentTarget(e:UnityEvent,index:i32) -> UnityEngine.Object { e.persistent[index.to_u64()].target }
-pub fn UnityEventBase.GetPersistentMethodName(e:UnityEvent,index:i32) -> str { e.persistent[index.to_u64()].method.clone() }
-pub fn UnityEventBase.RemoveAllListeners(mut e:UnityEvent) { e.calls.clear() }
+pub fn UnityEventBase.GetPersistentEventCount(e:UnityEvent) -> i32 { rowOf(e).edit { r => r.persistent.len().to_i32() } }
+pub fn UnityEventBase.GetPersistentListenerState(e:UnityEvent,index:i32) -> UnityEventCallState { rowOf(e).edit { r => r.persistent[index.to_u64()].state } }
+pub fn UnityEventBase.SetPersistentListenerState(mut e:UnityEvent,index:i32,state:UnityEventCallState) { rowOf(e).edit { r => r.persistent[index.to_u64()].state=state } }
+pub fn UnityEventBase.GetPersistentTarget(e:UnityEvent,index:i32) -> UnityEngine.Object { rowOf(e).edit { r => r.persistent[index.to_u64()].target } }
+pub fn UnityEventBase.GetPersistentMethodName(e:UnityEvent,index:i32) -> str { rowOf(e).edit { r => r.persistent[index.to_u64()].method.clone() } }
+pub fn UnityEventBase.RemoveAllListeners(mut e:UnityEvent) { rowOf(e).edit { r => r.calls.clear() } }
 
 namespace UnityEngine.Pool
 struct Inventory<T> { count:i32=0,items:Vec<T> }

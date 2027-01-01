@@ -1,0 +1,18 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="leaderboard" class="absolute inset-0 flex flex-col gap-5 p-6 bg-slate-950">
+        <ui:VisualElement class="flex flex-col gap-1">
+            <ui:Label text="Leaderboard" class="text-3xl font-black text-white" />
+            <ui:Label text="Top 10 this week" class="text-sm text-slate-400" />
+        </ui:VisualElement>
+
+        <ui:VisualElement class="flex flex-row items-center px-4 pb-2 border-b border-slate-800">
+            <ui:Label text="RANK" class="w-16 text-xs font-semibold tracking-widest text-slate-500" />
+            <ui:Label text="PLAYER" class="grow text-xs font-semibold tracking-widest text-slate-500" />
+            <ui:Label text="SCORE" class="w-28 text-right text-xs font-semibold tracking-widest text-slate-500" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="rows" class="flex flex-col gap-2 grow" />
+
+        <ui:Button name="back" text="Back" class="py-3 rounded-xl bg-sky-600 hover:bg-sky-500 active:bg-sky-700 text-base font-semibold text-white" />
+    </ui:VisualElement>
+</ui:UXML>

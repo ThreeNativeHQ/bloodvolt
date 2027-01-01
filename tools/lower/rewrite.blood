@@ -939,6 +939,20 @@ fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: bl
                 b.ty = "UnityEngine.Component"
             }
             let o = w.open(move b, name)
+            // An event of C#: button.clicked += this.StartGame, and -= to remove it.
+            if compound && (sign == "+" || sign == "-") {
+                let event = "${if sign == "+" { "add" } else { "remove" }}${capital(name)}"
+                let owner = w.table.owner(o.ty,event)
+                if owner != "" {
+                    if owner != o.ty { o = handle(move o,owner) }
+                    let heard = w.heard(t,right)
+                    let pieces = joined([text("$owner.${if heard.len() == 0 { event.clone() } else { "hear${capital(event)}" }}(")],o.pieces)
+                    if heard.len() == 0 { heard.push(w.value(t,right,"fn()->()")) }
+                    for v in heard { pieces.push(text(", ")); append(mut pieces,v.pieces) }
+                    pieces.push(text(")"))
+                    return Out { pieces, ty: "()" }
+                }
+            }
             if o.ty.starts_with("UnityEngine.") {
                 if w.table.field(o.ty,name) is .Some(_) {
                     if !o.place { w.fail(hi(t,place)-name.len,"cannot write ${o.ty}.$name through a value property") }

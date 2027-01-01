@@ -1,0 +1,49 @@
+// Listeners that are methods of a script. C#: onPlay.AddListener(this.StartGame).
+namespace listeners
+
+pub struct LogStatics { text: str = "" }
+pub struct Log { component: Component }
+
+pub struct Menu { component: Component, title: str = "", onPlay: Events.UnityEvent = Events.UnityEvent.new() }
+fn Menu.StartGame(mut this: Menu) { Log.text = "${Log.text}start ${this.title};" }
+fn Menu.Listen(mut this: Menu) { this.onPlay.AddListener(this.StartGame) }
+fn Menu.Forget(mut this: Menu) { this.onPlay.RemoveListener(this.StartGame) }
+
+pub struct Sound { component: Component }
+fn Sound.Play(mut this: Sound) { Log.text = "${Log.text}sound;" }
+
+fn free() { Log.text = "${Log.text}free;" }
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let a = GameObject.new("a").AddComponent<Menu>()
+    let b = GameObject.new("b").AddComponent<Menu>()
+    a.title = "A"
+    b.title = "B"
+    a.Listen()
+    b.Listen()
+    // Each script has its own event, and the order is the order of the calls.
+    let sound = GameObject.new("s").AddComponent<Sound>()
+    a.onPlay.AddListener(free)
+    a.onPlay.AddListener(sound.Play)
+    a.onPlay.AddListener(b.StartGame)
+    a.onPlay.Invoke()
+    Log.text = "${Log.text}|"
+    b.onPlay.Invoke()
+    Log.text = "${Log.text}|"
+    // Only the listener of this object goes away.
+    a.Forget()
+    a.onPlay.RemoveListener(free)
+    a.onPlay.Invoke()
+    Log.text = "${Log.text}|"
+    Object.DestroyImmediate(b.component.gameObject)
+    a.onPlay.Invoke()
+}
+@export("run") pub fn run() { RuntimeInitializeOnLoadMethod() }
+@export("text") pub fn text() -> u64 {
+    let t = Log.text
+    let p = std.web.cells<u8>(t.len)
+    for i: u64 in 0..t.len { std.web.store<u8>(p + i, t.byte(i)) }
+    p
+}
+@export("length") pub fn length() -> u64 { Log.text.len }
+pub fn root() {}

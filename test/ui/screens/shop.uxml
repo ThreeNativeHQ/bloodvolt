@@ -1,0 +1,17 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="shop" class="absolute inset-0 flex flex-col gap-5 p-6 bg-slate-950">
+        <ui:VisualElement class="flex flex-row items-center justify-between">
+            <ui:Label text="Shop" class="text-3xl font-black text-white" />
+            <ui:VisualElement class="flex flex-row items-center gap-2 px-4 py-2 rounded-full bg-slate-800 border border-amber-500/40">
+                <ui:VisualElement class="w-3 h-3 rounded-full bg-amber-400" />
+                <ui:Label name="coins" text="0" class="text-base font-bold text-amber-300" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:Label text="Spend your coins on gear and potions." class="text-sm text-slate-400" />
+
+        <ui:ScrollView name="items" mode="Vertical" class="grow" />
+
+        <ui:Button name="close" text="Close" class="py-3 rounded-xl bg-slate-800 border border-slate-700 text-base font-semibold text-white hover:bg-slate-700 active:bg-slate-600" />
+    </ui:VisualElement>
+</ui:UXML>
