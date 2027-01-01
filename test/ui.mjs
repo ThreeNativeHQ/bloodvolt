@@ -31,6 +31,13 @@ function refused(app, from, to) {
     return run.stdout + run.stderr
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
+// Gives a list to a test program and reads its lines.
+function answers(app, bytes) {
+  const at = Number(app.blood_alloc(bytes.length, 1))
+  new Uint8Array(app.memory.buffer).set(bytes, at)
+  app.run(at, bytes.length)
+  return text(app).trimEnd().split('\n').map(line => line.trimEnd())
+}
 const text = app => Buffer.from(app.memory.buffer, Number(app.text()), Number(app.length())).toString()
 
 const tests = {
@@ -69,12 +76,22 @@ const tests = {
       '-p-4 ? p-4', 'columns-3 ?', 'grid ?',
     ]
     const bytes = Buffer.from([...names, ...expected.map(line => line.split(' ')[0])].join('\n'))
-    const at = Number(app.blood_alloc(bytes.length, 1))
-    new Uint8Array(app.memory.buffer).set(bytes, at)
-    app.run(at, bytes.length)
-    const lines = text(app).trimEnd().split('\n').map(line => line.trimEnd())
+    const lines = answers(app, bytes)
     assert.deepEqual(lines.slice(0, names.size).filter(line => line.includes(' ?')), [])
     assert.deepEqual(lines.slice(names.size), expected)
+  },
+  // Each text has the width that it has in Chromium.
+  text() {
+    const app = build('text'), sizes = { xs: 12, sm: 14, base: 16, lg: 18, xl: 20, '2xl': 24, '3xl': 30, '4xl': 36, '5xl': 48, '6xl': 60, '7xl': 72, '8xl': 96, '9xl': 128 }
+    const cases = []
+    for (const [name, entry] of Object.entries(JSON.parse(readFileSync('test/golden/ui/text.json', 'utf8'))))
+      for (const weight of ['regular', 'bold']) for (const [line, width] of Object.entries(entry[weight]))
+        cases.push({ list: `${sizes[name.slice(5)]}|${weight}|${line}`, width })
+    assert.equal(cases.length, 130)
+    const ours = answers(app, Buffer.from(cases.map(c => c.list).join('\n'))).map(Number)
+    const off = cases.map((c, i) => Math.abs(ours[i] - c.width)), most = Math.max(...off)
+    console.log(`130 texts, at most ${most.toFixed(3)} pixels from Chromium (${cases[off.indexOf(most)].list})`)
+    assert.ok(most <= 1)
   },
   // The comparison itself: it accepts the reference and rejects each damaged copy of it, in the right box.
   async compare() {

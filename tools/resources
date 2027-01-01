@@ -1,6 +1,11 @@
 #!/bin/sh
 # tools/resources <app dir> <work dir>   Writes the files of assets/Resources into the engine of a build.
 set -eu
+if grep -rqE --include='*.blood' --include='*.uxml' 'UIElements|UIDocument' "$1"; then
+    fonts=$(cd "$(dirname "$0")/../src/ui/fonts" && pwd)
+    printf 'namespace UnityEngine\n\nfn uiFontData(bold:bool) -> str { if bold { "%s" } else { "%s" } }\n' \
+        "$(base64 "$fonts/Inter-Bold.ttf" | tr -d '\n')" "$(base64 "$fonts/Inter-Regular.ttf" | tr -d '\n')" > "$2/src/ui/fonts.blood"
+fi
 [ -d "$1/assets/Resources" ] || exit 0
 list=$(cd "$1/assets/Resources" && find . -type f ! -name '*.meta' | sed 's|^\./||' | LC_ALL=C sort -f)
 # The ThreeBlood loader takes these characters only.

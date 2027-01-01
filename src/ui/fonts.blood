@@ -1,0 +1,5 @@
+// The two fonts of the UI, in base64. tools/resources writes them here in the build of a game that uses the UI, so that
+// another game does not carry them.
+namespace UnityEngine
+
+fn uiFontData(bold:bool) -> str { "" }

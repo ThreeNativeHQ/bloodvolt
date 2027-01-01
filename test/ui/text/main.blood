@@ -1,0 +1,21 @@
+// The width of each line "size|bold|text" of a list, for test/ui.mjs. UIElements
+namespace text
+pub struct LogStatics { text: str = "" }
+pub struct Log { component: Component }
+pub fn RuntimeInitializeOnLoadMethod() {}
+pub fn root() {}
+@export("run") pub fn run(list: [u8]) {
+    RuntimeInitializeOnLoadMethod()
+    for line in (std.text.from_utf8_lossy(list)).split("\n") {
+        let part = line.split("|")
+        let size = std.num.parse_i32(part[0]) catch { _ => 0 }
+        Log.text = "${Log.text}${UnityEngine.uiTextWidth(part[2], UnityEngine.UiStyle { size: size.to_f32(), bold: part[1] == "bold" })}\n"
+    }
+}
+@export("text") pub fn text() -> u64 {
+    let t = Log.text
+    let p = std.web.cells<u8>(t.len)
+    for i: u64 in 0..t.len { std.web.store<u8>(p + i, t.byte(i)) }
+    p
+}
+@export("length") pub fn length() -> u64 { Log.text.len }
