@@ -24,7 +24,6 @@ pub fn TestRunner.start(owner:MonoBehaviour,find:fn(str) -> Option<fn(MonoBehavi
     if early==0 { testResult("logged error before the test",1); return }
     if early==1 { testResult("failed assertion before the test",1); return }
     if early==4 { testResult("logged exception before the test",1); return }
-    Application.onBeforeRender(testFrame)
     let _=owner.StartCoroutine(testStep)
 }
 
@@ -54,15 +53,6 @@ fn testLog(message:str,stack:str,kind:LogType) {
     if kind==.Exception { testResult("logged exception",1) }
 }
 
-fn testFrame() {
-    let (deadline,finished,count)=inputState().edit { s => (s.testRun.deadline,s.testRun.finished,s.testRun.assertions) }
-    if Time.timeAsDouble()>=deadline { testResult("timeout after 30 seconds",1) }
-    else if finished {
-        if count==0 { testResult("no assertion",1) }
-        else { testResult("passed",0) }
-    }
-}
-
 fn testResult(reason:str,code:i32) {
     if (inputState().edit { s => s.testRun.replay!=0 }) { return }
     let name=inputState().edit { s => s.testRun.name.clone() }
@@ -72,6 +62,13 @@ fn testResult(reason:str,code:i32) {
 
 // Only the generated test entry calls this, once per host frame including asset loading.
 pub fn testCaptureFrame() {
+    // The previous frame has rendered and run WaitForEndOfFrame. Its number is still current.
+    let (deadline,finished,count)=inputState().edit { s => (s.testRun.deadline,s.testRun.finished,s.testRun.assertions) }
+    if deadline>0.0 && Time.timeAsDouble()>=deadline { testResult("timeout after 30 seconds",1) }
+    else if finished {
+        if count==0 { testResult("no assertion",1) }
+        else { testResult("passed",0) }
+    }
     inputState().edit { s => s.captureFrame+=1 }
     std.platform.log(3,"ENGINE_FRAME")
 }

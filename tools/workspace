@@ -37,9 +37,11 @@ if [ $# -gt 1 ]; then
     if [ -n "${ENGINE_TEST_RUNNER:-}" ]; then
         cp -R "$ENGINE_TEST_RUNNER/probes" "$work/game/engine-probes"
         { echo "namespace $name"; cat "$ENGINE_TEST_RUNNER/runner.blood"; } > "$work/game/engine-test.blood"
+        sed -i.bak "s/RuntimeInitializeOnLoadMethod()/RuntimeInitializeOnLoadMethod(); $name.engineInstallTests()/" "$work/tools/entry/entry.blood"
+    fi
+    if [ -n "${ENGINE_TEST_RUNNER:-}" ] || [ "$(cd "$2" && pwd -P)" = "$root/test/testing/app" ]; then
         sed -i.bak '/three.gpu.receive/a\
     UnityEngine.testCaptureFrame()' "$work/tools/entry/entry.blood"
-        sed -i.bak "s/RuntimeInitializeOnLoadMethod()/RuntimeInitializeOnLoadMethod(); $name.engineInstallTests()/" "$work/tools/entry/entry.blood"
     fi
     # The app builds replace this file with the settings of threeblood.json and the packed clips of the app.
     printf 'namespace web\npriv fn configure() {}\n' > "$work/tools/entry/config.blood"
