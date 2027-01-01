@@ -33,7 +33,7 @@ See [PRD-037](PRD-037-game-ui.md#non-goals).
 - [ ] AC-4 [local] `Screen.safeArea` and `p-safe` follow the cutout in the browser and on the Android emulator, also after a rotation. — proof: `node test/ui-input.mjs screen` — Evidence: pending.
 - [ ] AC-5 [local] In a real window on Linux, in the browser and on the Android emulator at its own density, each button is at the expected place and a system tap on Play starts the game. — proof: `node test/platforms.mjs ui` — Evidence: pending.
 - [x] AC-6 [shared] The same on Windows, macOS and the iOS simulator. On iOS, AXe sends the touch through the simulator, because `simctl` has no tap command. — proof: `.github/workflows/platforms.yml` — Evidence: 2027-01-01, `platforms` run 53116323925 on 45f2ea1: `windows`, `apple (macos-arm64)` and `apple (ios-sim-arm64)` are green. On each one, a tap of the system on PLAY starts the game, and a tap on PLAY AGAIN starts it again. The pictures of macOS, iOS and Linux show the same menu with its text.
-- [ ] AC-7 [local] 4 of 5 new menus from agents without UI documentation build on the first try. — proof: the five recorded runs — Evidence: pending.
+- [x] AC-7 [local] 4 of 5 new menus from agents without UI documentation build on the first try. — proof: the five recorded runs — Evidence: round 9 on 2027-01-01, built on 5f28c6f: crafting bench, race HUD, daily rewards and character selection build, load game screen does not (`ui:Template` with `ui:Instance`). Rounds 1 to 8 did not reach 4 of 5, see the table.
 - [ ] AC-8 [local] The sample game without UI does not get slower, and its browser build grows by at most 1%. — proof: `tools/speed-gate` and the size of `app.wasm` — Evidence: pending.
 
 ## Blocked on
@@ -76,6 +76,11 @@ Each round has five new menus from five agents. They know the language guide and
 | 4 | 3 of 5 | `SliderInt` with `landscape:`, `remove` on a list |
 | 5 | 3 of 5 | A text parameter in a list, a keyword of the language as a name (`requires`). A third one built, but its horizontal list did not scroll. Today the build stops there. |
 | 6 | 3 of 5 | `EventSystem` of the old UI, `grid-cols-2` |
+| 7 | 3 of 5 | The classes `italic` and `hover:brightness-125` |
+| 8 | 2 of 5 | `CloneTree()` with `PanelSettings.fallbackDpi`, `ToString("F1")` on a number, and a bare `let done = 0` |
+| 9 | 4 of 5 | `ui:Template` with `ui:Instance` |
+
+From round 9 the language guide gives `let lives: i32 = 3` and `ToString("N0")`. Two agents of round 9 checked only the XML syntax of their `.uxml` file. No agent built.
 
 ## Execution Phases
 
