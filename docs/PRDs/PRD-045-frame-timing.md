@@ -1,6 +1,6 @@
 # PRD-045 — Frame times that say what makes the game slow
 
-**Status:** IN PROGRESS (phase 1 done, phase 2 out of scope of the lane)
+**Status:** IN PROGRESS (phases 1 and 2 done, the speed part of AC-4 open)
 **Priority:** P2 — a slow game gives no number that says if the processor or the graphics card is the limit (AC-1, AC-3).
 **Complexity:** 5 (MEDIUM)
 **Owner:** João
@@ -42,7 +42,7 @@ ThreeBlood needs no change for this plan.
 - [x] AC-3 [local]: The measured time of a script that waits 20 ms is between 20 and 23 ms. With a shader of twice the work, `gpuFrameTime` grows by 1.6 to 2.4 times. — proof: `node test/frameTiming.mjs` — Evidence: Linux player: the 20 ms script measures 20.083 ms newest and 20.373 ms average (20 to 23 ms). Chrome: 20.180 ms newest and 20.199 ms average; a page has no clock for the script, so the test makes each engine frame call of that phase 20 ms longer. Twice the layers: Linux 53.457 / 28.376 = 1.884 times, Chrome 58.034 / 29.039 = 1.998 (1.6 to 2.4).
 - [ ] AC-4 [local]: Without a call of `CaptureFrameTimings`, a frame has the same graphics commands as before this PRD, and the case `stress` loses at most 1% in three pairs. — proof: `node test/frameTiming.mjs` and `tools/gpu-lock` with `tools/speed-gate blood stress` — Evidence: 2026-12-31: same-commands part: with a tick at the time 0 the app runs without `CaptureFrameTimings`: the page creates no timestamp query set, makes no timestamp write and no query resolve (counters 0, desktop and laptop), and each of its frames has the same draws (0) and passes (1) as the frame of the empty phase of the capturing run, which has the same pipelines, textures and uploads (0) and adds one timestamp write per pass; a captured frame can also create the staging buffer that the ThreeBlood web host makes for each read of the timer results, an idle frame creates none. Speed part: `SPEED_WAIT=150 desk.sh tools/speed-gate blood stress` on 2026-12-31 20:06 (load 5.3 to 7.9, the 6 stress rows deleted and put back after) gave player p50 0.8574 / 0.8331 / 0.8634 ms and web 1.785 / 1.88 / 1.85 ms against the committed rows of 2026-12-30 (load 3.0 to 4.5) 1.0602 / 1.0663 / 1.0707 ms player and 1.680 / 1.615 / 1.665 ms web: the player 21% faster, the web 7 to 16% slower. That was not a quiet hour and no paired build of the base was measured, so the 1% of three pairs is not shown. The speed part stays open: the coordinator runs the pairs in a quiet hour.
 - [x] AC-5 [local]: On a device without timestamps the game runs, `gpuFrameTime` is 0 and the limit is not `GPU`. — proof: `node test/frameTiming.mjs` with the feature removed in the page — Evidence: With `timestamp-query` removed from `requiredFeatures` of `GPUAdapter.requestDevice` in the page, the app runs to `done`, `GetGpuTimerFrequency` is 0, `gpuFrameTime`, `AverageGpuFrameTime` and `CurrentGpuFrameTime` are 0 in all four phases, one call still gives the processor time of the next frame, and the limits are TargetFrameRate, CPU, TargetFrameRate, TargetFrameRate (not GPU).
-- [ ] AC-6 [local]: `engine run --stats` writes the line each second for Linux and for the web. Without the flag it writes none. — proof: `node test/cli.mjs stats` — Evidence: pending.
+- [x] AC-6 [local]: `engine run --stats` writes the line each second for Linux and for the web. Without the flag it writes none. — proof: `node test/cli.mjs stats` — Evidence: 2027-01-01, Debian laptop (Intel card). Red before the code: `engine run web --stats` printed the usage line. Green: web `stats: 60 fps, cpu 0.3 ms, gpu 2.7 ms, limit TargetFrameRate` (1017 and 1017 ms between lines), Linux `stats: 60 fps, cpu 0.1 ms, gpu 1.9 ms, limit TargetFrameRate` (1001 and 1001 ms). A page without `timestamp-query` writes `gpu n/a`. Without the flag: no line in the page after 150 frames of 2.5 seconds and no line from the player after 150 frames with a fixed step, and `app.wasm` has the same bytes with and without the flag. With `STRESS_CPU_ADAPTER=1` the part also passes (web 8 fps, gpu 130.9 ms, 1016 and 1063 ms between lines).
 
 **Where the test runs.** `node test/frameTiming.mjs` runs all of it and needs a graphics card. `tools/ci` runs only the `browser` part (`node test/frameTiming.mjs browser`: the vsync run and the late run) and prints why it skips the `card` part. The `card` part holds AC-1 to AC-5 and runs only on a PC with a card: with the software drivers of CI (lavapipe, SwiftShader) twice the layers gave 3.81 times the graphics time and the 20 ms script averaged 23.8 ms. The Linux player starts on an invisible display (`hidden-display` or `xvfb-run -a`).
 
@@ -56,6 +56,7 @@ ThreeBlood needs no change for this plan.
 
 ## Decisions
 
+- 2027-01-01 (engineering): the option is a setting at run time, which `Player.new` reads one time: on Linux the variable `ENGINE_STATS`, in a page `?stats` in the address (a third number in the shared block). So the build has no other form with the flag, and a game without it pays nothing in a frame. The line goes to the log of the host, not to `Debug.Log`, so a game does not receive it. Limit: the frame worker of `?threads=2` does not see the address of the page, so it writes no line.
 - 2026-12-31 (engineering): the page and the game share two numbers in memory for the processor time (`frameTimingBlock`, `tools/web/timing.js`), as the log and PlayerPrefs do. Two own exports were two more calls in each frame, and the charter allows one. `test/frameTiming.mjs` counts the calls.
 
 ## Execution Phases
@@ -70,8 +71,8 @@ ThreeBlood needs no change for this plan.
 
 #### Phase 2: The command
 
-**Status:** NOT STARTED
-**Files:** tools/cli/engine, tools/entry/entry.blood, test/cli.mjs, docs/guide.md
+**Status:** DONE
+**Files:** tools/cli/engine, tools/cli/serve.py, src/render/frameTiming.blood, src/player.blood, tools/platform/bridge.c, tools/web/timing.js, tools/ci, test/cli.mjs, docs/guide.md
 **Implementation:** Start after PRD-036 and PRD-043 are on `main`.
 
-- [ ] The flag writes the line for both targets. — proof: `node test/cli.mjs stats` — covers AC-6.
+- [x] The flag writes the line for both targets. — proof: `node test/cli.mjs stats` — covers AC-6.
