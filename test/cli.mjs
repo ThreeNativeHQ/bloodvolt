@@ -1377,6 +1377,10 @@ pub fn Twice(b:MonoBehaviour,step:i32) -> YieldInstruction {
       console.log('AC-5 red cube absent on frame 1, present on frame 2 and in the failure picture')
     }
     if (!group || group === 'discovery') {
+      writeFileSync(join(dir, 'uname'), '#!/bin/sh\necho Darwin\n', {mode:0o755})
+      const mac = tool(['test'], {cwd:dir, env:{...process.env, PATH:dir + ':' + process.env.PATH}})
+      assert.equal(mac.status, 1)
+      assert.equal(mac.stdout + mac.stderr, 'engine: test requires Linux\n')
       rmSync(tests, {recursive:true})
       run('', 1, /no tests/i)
       mkdirSync(tests)

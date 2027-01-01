@@ -30,7 +30,7 @@ engine run
 | `engine run web` | Builds the game and serves it for a WebGPU browser. This needs Python 3 |
 | `engine build web` | Writes the page to `build/web` |
 | `engine build linux` | Writes the player to `build/linux` |
-| `engine test [name]` | Runs one test or all tests in `tests/` in the Linux player |
+| `engine test [name]` | Linux only. Runs one test or all tests in `tests/` |
 | `engine shot <file.png> [seconds]` | Builds the game and saves a picture after 2 seconds, or after the number of seconds you give, without input |
 | `engine build windows`, `macos`, `android` or `ios` | Writes the player for [that system](#export-a-game) |
 | `engine setup windows` or `android` | Gets the files of Microsoft or Google for that export, one time |
