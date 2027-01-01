@@ -412,4 +412,36 @@ async function loaded() {
     } finally { rmSync(root, { recursive: true, force: true }) }
 }
 
-export async function levels() { await crowd(); await loaded() }
+// A clone of a node without geometry: copyTree must not read one.
+export async function clones() {
+    const root = mkdtempSync(join(tmpdir(), 'ua042-clones-'))
+    try {
+        const app = join(root, 'clones')
+        cpSync('test/mesh/clones', app, { recursive: true })
+        execFileSync(resolve('tools/cli/engine'), ['init'], { cwd: app, stdio: 'ignore' })
+        mkdirSync(join(app, 'assets/Resources/models'), { recursive: true })
+        cpSync('.tools/threeblood/examples/stress/assets/mannequin.glb', join(app, 'assets/Resources/models/mannequin.glb'))
+        execFileSync(resolve('tools/web/build'), [app], { cwd: root, stdio: 'inherit' })
+        const logs = []
+        await browser(join(root, 'dist'), async page => {
+            await ready(page)
+            const frame = frames(page)
+            let at = 0, last
+            const until = async n => { while (at < n) { last = await frame(); at++; await page.waitForTimeout(at < 12 ? 100 : 0) } return Math.round(last.triangles) }
+            const drawn = [await until(3), await until(9), await until(14), await until(20)]
+            const text = await page.locator('p').textContent()
+            console.log(`clones: ${drawn.join(', ')} triangles, logs: ${logs.join(', ')}, error text: '${text}'`)
+            assert.equal(text, '')
+            assert.deepEqual(logs, ['character clone made', 'sprite clone made'])
+            // The clone of a loaded character draws nothing, before PRD-042 too: this part only checks that the app goes on.
+            assert.ok(drawn[1] > drawn[0] && drawn[3] >= drawn[2] + 4, `the character, then the sprite and its clone: ${drawn.join(', ')}`)
+            assert.deepEqual(await page.evaluate(() => window.gpu.errors.slice(0, 3)), [])
+        }, async page => {
+            page.on('console', m => { if (m.text().includes('clone made')) logs.push(m.text()) })
+            await hook(page)
+            await count(page)
+        })
+    } finally { rmSync(root, { recursive: true, force: true }) }
+}
+
+export async function levels() { await clones(); await crowd(); await loaded() }
