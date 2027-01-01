@@ -34,7 +34,7 @@ You write the scripts in [Blood](https://github.com/anomalyco/blood), a fast com
 
 ## Quick start
 
-You need Linux x86-64 with glibc 2.34 or newer (Debian 12, Ubuntu 22.04) and a graphics card with Vulkan. The download has about 200 MB.
+You need Linux x86-64 with glibc 2.34 or newer (Debian 12, Ubuntu 22.04) and a graphics card with Vulkan. The download is about 200 MB.
 
 ```sh
 curl -fsSL https://github.com/ThreeNativeHQ/menstrual-blood/releases/latest/download/install.sh | sh
