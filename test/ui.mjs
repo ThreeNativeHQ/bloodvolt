@@ -124,6 +124,8 @@ const tests = {
         assert.deepEqual(await canvas(), [1170, 2532, 0, 0, 390, 844])
         // The phone turns.
         await page.sizeTo(844, 390)
+        // A software driver needs more than a few frames until the page has its new size.
+        for (let i = 0; i < 100 && (await canvas())[0] !== 2532; i++) await frames(1)
         await frames(4)
         assert.deepEqual(await canvas(), [2532, 1170, 0, 0, 844, 390])
       }, async page => {
