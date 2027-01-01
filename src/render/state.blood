@@ -2,6 +2,13 @@ namespace UnityEngine
 struct RenderState {
     writeSlots:[RenderWriteSlot;8]=[RenderWriteSlot {};8]
     meshLevels:Vec<RenderMeshLevel> = []
+    // Level geometries that the next level pass disposes.
+    retiredLevels:Vec<three.BufferGeometry> = []
+    // For a level pass that looks at a part of the entries (src/render/lod.blood).
+    levelsChanged:bool=false
+    levelCamera:u64=0
+    levelView:RenderLevelView=RenderLevelView {}
+    levelPass:u64=0
     mipGroups:Vec<RenderMipGroup> = []
     procedural:Vec<RenderPrimitive> = []
     primitiveCount:u64=0
