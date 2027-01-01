@@ -4,8 +4,16 @@
 
 # Menstrual Blood Engine
 
-**A code-only 3D game engine with the scripting API of Unity.**<br>
-You write the scripts in [Blood](https://github.com/anomalyco/blood), a fast compiled language, in place of C#. One source runs in the browser, on desktop and on Android.
+**The Unity API you know, faster than Unity.**<br>
+A cross-platform 3D game engine, 1.5 to 8 times faster than Unity in [seven of ten benchmarks](#benchmarks) on Linux.<br>
+You write [Blood](https://github.com/anomalyco/blood) in place of C#, and one source runs in the browser and as a native program.
+
+![Web: WebGPU](https://img.shields.io/badge/Web-WebGPU-005a9c)
+![Linux: x64](https://img.shields.io/badge/Linux-x64-e5a50a)
+![Windows: x64](https://img.shields.io/badge/Windows-x64-0078d4)
+![macOS: arm64](https://img.shields.io/badge/macOS-arm64-555555)
+![Android: arm64](https://img.shields.io/badge/Android-arm64-34a853)
+![iOS: simulator](https://img.shields.io/badge/iOS-simulator-8e8e93)
 
 [![CI](https://github.com/ThreeNativeHQ/menstrual-blood/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThreeNativeHQ/menstrual-blood/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ThreeNativeHQ/menstrual-blood)](https://github.com/ThreeNativeHQ/menstrual-blood/releases/latest)
@@ -19,6 +27,19 @@ You write the scripts in [Blood](https://github.com/anomalyco/blood), a fast com
 
 *1,200 lanterns, each with its own script, on a sea that mirrors the scene. Written with the Unity API only.*
 
+<table>
+<tr>
+<td align="center" valign="top" width="50%"><b>923 FPS</b><br>in the town and forest. Unity: 478, Godot: 381</td>
+<td align="center" valign="top" width="50%"><b>8.1×</b><br>faster than Unity with 10,000 scripts</td>
+</tr>
+<tr>
+<td align="center" valign="top" width="50%"><b>2.7×</b><br>faster than Unity with 120 animated characters</td>
+<td align="center" valign="top" width="50%"><b>6 targets</b><br>from one source, without a change in the game</td>
+</tr>
+</table>
+
+*Release builds on Linux, one machine, median of three runs. This engine keeps the shadows of still objects between frames. [All numbers and limits](#benchmarks)*
+
 </div>
 
 > [!WARNING]
@@ -27,10 +48,8 @@ You write the scripts in [Blood](https://github.com/anomalyco/blood), a fast com
 ## Why
 
 - **You know the API already.** `GameObject`, `Transform`, `Rigidbody`, `Animator`, `ParticleSystem`, `NavMeshAgent` and coroutines have the names, arguments and callbacks of Unity.
-- **It is checked, not guessed.** A real Unity Editor writes the expected values and pictures. The tests compare this engine with them.
-- **It is fast.** On Linux it is 1.5 to 8 times faster than the Unity release player in [seven of ten benchmark cases](#benchmarks). The other three have no valid result yet.
-- **One command builds a game.** The Linux download contains the compilers, and you need no account.
-- **It is ready for AI agents.** A new game has an `AGENTS.md` with the rules, and `engine api <words>` searches the API.
+- **Checked, not guessed.** A real Unity Editor writes the expected values and pictures. The tests compare this engine with them.
+- **Ready for AI agents.** A new game has an `AGENTS.md` with the rules, and `engine api <words>` searches the API.
 
 ## Quick start
 
@@ -79,15 +98,43 @@ The pictures match too. This is the town and forest of the benchmarks, in both e
 |:---:|:---:|
 | <img src="docs/performance/stress-unity-orbit.png" alt="A town with red roofs in a pine forest, drawn by Unity"> | <img src="docs/performance/stress-blood-orbit.png" alt="The same town and forest, drawn by this engine"> |
 
-[ThreeBlood](https://github.com/ThreeNativeHQ/threeblood) draws the picture. A game can use [every part of it](docs/threeblood.md) in the same file, for example for a custom shader.
+## Why the Unity and Three.js APIs
+
+A new engine normally brings a new API, and on the first day nobody knows it. Many developers know Unity and Three.js already, and AI models know both from public code and documentation. So you or your agent can write a game from memory.
+
+| Layer | API | What it does here |
+|---|---|---|
+| **The game** | Unity | Objects, scripts, physics, animation, sound and input. It covers a complete game, and its rules are well documented. |
+| **The picture** | Three.js, in [ThreeBlood](https://github.com/ThreeNativeHQ/threeblood) | ThreeBlood, our version of Three.js in Blood, draws what your Unity calls describe. So we do not write a second renderer. You call it directly only when the Unity API is not enough. |
+
+- **A clear target.** Each call has a reference. We run the same scene in Unity or Three.js and compare the values and the pictures.
+- **No dead end for the picture.** When the Unity API cannot draw what you need, call Three.js in the same file, for example for [your own shader](docs/threeblood.md).
+- **The same outside, a new inside.** We keep the names and the behavior. The data layout, the scheduling and the work on the graphics card are our own, and the speed comes from there.
 
 ## Benchmarks
+
+One scene with 4,000 trees, 6,000 rocks, 120 houses and 120 animated characters, at 1280×720 with 4× MSAA and shadows:
+
+| Engine | FPS |
+|---|---:|
+| **This engine, native Linux** | **923** |
+| **This engine, in Chromium** | **571** |
+| Unity 6000.7 release player, native Linux | 478 |
+| Godot 4.7.1, native Linux | 381 |
+
+**In this scene, the browser version is faster than the native Unity player.**
+
+Two conditions of this comparison:
+- **Shadows:** this engine keeps the shadows of objects that do not move. Godot draws all of them again in each frame. We did not measure how Unity does this, or how much of the gap comes from it.
+- **Mono:** the Unity player uses Mono, because our Unity Editor has no IL2CPP module for the Linux desktop. The graphics card limits its frame here (2.03 of 2.05 ms), not the scripts.
+
+The chart has all ten cases:
 
 ![Speed of this engine and of Godot against Unity in ten cases, on a log scale](docs/performance/benchmarks.svg)
 
 Release builds on Linux, Ryzen 9 5900X and GeForce RTX 2080, median of three runs, 2026-12-30. Unity DOTS and Burst are not in the comparison.
 
-- **Hollow bars are not valid results yet.** Their runs are too far apart.
+- **Hollow bars are not valid results yet.** Their runs are too far apart. Three of the ten cases have no valid result against Unity.
 - **Particles:** this engine and Godot run them on the graphics card, and Unity runs them on the processor. That is the reason for the large bar.
 - **In the browser it is not faster everywhere.** The 300 agents, the particles, the falling boxes and the drawn cubes are slower there than in native Unity or Godot.
 
@@ -120,6 +167,8 @@ Release builds on Linux, Ryzen 9 5900X and GeForce RTX 2080, median of three run
 [Settings, times and limits](docs/performance/README.md) · [What made it faster, and what did not](docs/performance/learnings.md)
 
 ## Platforms
+
+Write the game one time. `engine build <target>` makes each version.
 
 | `engine build` | Result | Build on | Tested on |
 |---|---|---|---|
