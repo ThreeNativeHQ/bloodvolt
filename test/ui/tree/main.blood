@@ -310,6 +310,11 @@ fn classes(e: VisualElement) -> str {
     first.Add(slider)
     first.Add(scrollView)
     first.Add(image)
+    let sliderInt = SliderInt.new()
+    let progressBar = ProgressBar.new()
+    first.Add(sliderInt)
+    first.Add(progressBar)
+    let iVisualElementScheduler = visualElement.schedule
     let iStyle = visualElement.style
     let owner = Component {}
     let picture = Image.new()
@@ -471,10 +476,1569 @@ fn classes(e: VisualElement) -> str {
         iStyle.setVisibility(1)
         iStyle.setUnityFontStyleAndWeight(1)
         iStyle.setUnityTextAlign(1)
+        sliderInt.setLowValue(1)
+        sliderInt.setHighValue(1)
+        sliderInt.SetValueWithoutNotify(1)
+        sliderInt.setValue(1)
+        sliderInt.RegisterValueChangedCallback({ e => Log.heard = "" })
+        sliderInt.hearRegisterValueChangedCallback(owner, { c, e => Log.heard = "" })
+        progressBar.setTitle("x")
+        progressBar.setLowValue(1.0)
+        progressBar.setHighValue(1.0)
+        progressBar.setValue(1.0)
+        progressBar.SetValueWithoutNotify(1.0)
+        visualElement.RegisterCallback<ClickEvent>({ e => Log.heard = "" })
+        visualElement.hearRegisterCallback<ClickEvent>(owner, { c, e => Log.heard = "" })
+        visualElement.hearRegisterCallbackWith(owner, { c: Component, e: ClickEvent, a: i32 => Log.heard = "" }, 3)
+        visualElement.hearUnregisterCallback<ClickEvent>(owner, { c, e => Log.heard = "" })
+        visualElement.setFocusable(true)
+        visualElement.setTabIndex(1)
+        visualElement.Focus()
+        visualElement.Blur()
+        visualElement.CapturePointer(1)
+        visualElement.ReleasePointer(1)
+        scrollView.ScrollTo(visualElement)
+        iVisualElementScheduler.Execute({ => Log.heard = "" }).Every(1000)
+        iVisualElementScheduler.hearExecute(owner, { c => Log.heard = "" }).Every(1000)
         UnityEngine.uiFrame()
     }
     write("${UnityEngine.uiCounts()}, builds ${UnityEngine.uiBuildCount()}")
     write("now|${live.text}|${live.childCount}|${document.rootVisualElement.childCount}|${live.enabledSelf}")
+}
+
+// Each public function that changes an element, on an element of the screen, with the value that it has already.
+@export("same") pub fn same(file: [u8], frames: i32) {
+    Log.text = ""
+    let document = GameObject.new("same").AddComponent<UIDocument>()
+    let visualTreeAsset = VisualTreeAsset { id: UnityEngine.assetsTree(file, "one") }
+    document.visualTreeAsset = visualTreeAsset
+    let first = document.rootVisualElement
+    let visualElement = VisualElement.new()
+    let textElement = TextElement.new()
+    let label = Label.new("old")
+    let button = Button.new()
+    let toggle = Toggle.new()
+    let slider = Slider.new()
+    let scrollView = ScrollView.new()
+    let image = Image.new()
+    first.Add(visualElement)
+    first.Add(textElement)
+    first.Add(label)
+    first.Add(button)
+    first.Add(toggle)
+    first.Add(slider)
+    first.Add(scrollView)
+    first.Add(image)
+    let sliderInt = SliderInt.new()
+    let progressBar = ProgressBar.new()
+    first.Add(sliderInt)
+    first.Add(progressBar)
+    let iVisualElementScheduler = visualElement.schedule
+    let iStyle = visualElement.style
+    let owner = Component {}
+    let picture = Image.new()
+    UnityEngine.uiFrame()
+    let live = Label.new("now")
+    first.Add(live)
+    if frames > 0 {
+    visualElement.setName("x")
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b0 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.setName("x")
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b0 { write("visualElement.setName('x')") }
+    visualElement.Add(live)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b1 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.Add(live)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b1 { write("visualElement.Add(live)") }
+    visualElement.Insert(1, live)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b2 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.Insert(1, live)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b2 { write("visualElement.Insert(1, live)") }
+    visualElement.Remove(live)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b3 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.Remove(live)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b3 { write("visualElement.Remove(live)") }
+    visualElement.Remove(visualElement)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b4 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.Remove(visualElement)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b4 { write("visualElement.Remove(visualElement)") }
+    live.Remove(visualElement)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b5 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        live.Remove(visualElement)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b5 { write("live.Remove(visualElement)") }
+    visualElement.RemoveFromHierarchy()
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b6 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.RemoveFromHierarchy()
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b6 { write("visualElement.RemoveFromHierarchy()") }
+    visualElement.Clear()
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b7 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.Clear()
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b7 { write("visualElement.Clear()") }
+    visualElement.BringToFront()
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b8 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.BringToFront()
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b8 { write("visualElement.BringToFront()") }
+    visualElement.SendToBack()
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b9 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.SendToBack()
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b9 { write("visualElement.SendToBack()") }
+    visualElement.AddToClassList("hidden")
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b10 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.AddToClassList("hidden")
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b10 { write("visualElement.AddToClassList('hidden')") }
+    visualElement.RemoveFromClassList("hidden")
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b11 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.RemoveFromClassList("hidden")
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b11 { write("visualElement.RemoveFromClassList('hidden')") }
+    visualElement.EnableInClassList("hidden", true)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b12 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.EnableInClassList("hidden", true)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b12 { write("visualElement.EnableInClassList('hidden', true)") }
+    visualElement.ClearClassList()
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b13 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.ClearClassList()
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b13 { write("visualElement.ClearClassList()") }
+    visualElement.SetEnabled(true)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b14 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.SetEnabled(true)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b14 { write("visualElement.SetEnabled(true)") }
+    }
+    if frames > 0 {
+    visualElement.setEnabledSelf(true)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b15 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.setEnabledSelf(true)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b15 { write("visualElement.setEnabledSelf(true)") }
+    visualElement.setVisible(true)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b16 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.setVisible(true)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b16 { write("visualElement.setVisible(true)") }
+    visualElement.setPickingMode(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b17 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.setPickingMode(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b17 { write("visualElement.setPickingMode(1)") }
+    textElement.setText("x")
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b18 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        textElement.setText("x")
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b18 { write("textElement.setText('x')") }
+    button.addClicked({ => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b19 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        button.addClicked({ => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b19 { write("button.addClicked") }
+    button.removeClicked({ => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b20 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        button.removeClicked({ => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b20 { write("button.removeClicked") }
+    button.hearAddClicked(owner, { c => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b21 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        button.hearAddClicked(owner, { c => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b21 { write("button.hearAddClicked(owner") }
+    button.hearRemoveClicked(owner, { c => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b22 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        button.hearRemoveClicked(owner, { c => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b22 { write("button.hearRemoveClicked(owner") }
+    toggle.setLabel("x")
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b23 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        toggle.setLabel("x")
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b23 { write("toggle.setLabel('x')") }
+    toggle.setText("x")
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b24 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        toggle.setText("x")
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b24 { write("toggle.setText('x')") }
+    toggle.SetValueWithoutNotify(true)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b25 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        toggle.SetValueWithoutNotify(true)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b25 { write("toggle.SetValueWithoutNotify(true)") }
+    toggle.setValue(true)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b26 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        toggle.setValue(true)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b26 { write("toggle.setValue(true)") }
+    toggle.RegisterValueChangedCallback({ e => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b27 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        toggle.RegisterValueChangedCallback({ e => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b27 { write("toggle.RegisterValueChangedCallback") }
+    toggle.hearRegisterValueChangedCallback(owner, { c, e => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b28 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        toggle.hearRegisterValueChangedCallback(owner, { c, e => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b28 { write("toggle.hearRegisterValueChangedCallback(owner") }
+    slider.setLowValue(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b29 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        slider.setLowValue(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b29 { write("slider.setLowValue(1.0)") }
+    }
+    if frames > 0 {
+    slider.setHighValue(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b30 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        slider.setHighValue(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b30 { write("slider.setHighValue(1.0)") }
+    slider.SetValueWithoutNotify(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b31 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        slider.SetValueWithoutNotify(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b31 { write("slider.SetValueWithoutNotify(1.0)") }
+    slider.setValue(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b32 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        slider.setValue(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b32 { write("slider.setValue(1.0)") }
+    slider.SetValueWithoutNotify(5.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b33 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        slider.SetValueWithoutNotify(5.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b33 { write("slider.SetValueWithoutNotify(5.0)") }
+    slider.RegisterValueChangedCallback({ e => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b34 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        slider.RegisterValueChangedCallback({ e => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b34 { write("slider.RegisterValueChangedCallback") }
+    slider.hearRegisterValueChangedCallback(owner, { c, e => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b35 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        slider.hearRegisterValueChangedCallback(owner, { c, e => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b35 { write("slider.hearRegisterValueChangedCallback(owner") }
+    scrollView.setScrollOffset(Vector2.new(0, 1))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b36 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        scrollView.setScrollOffset(Vector2.new(0, 1))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b36 { write("scrollView.setScrollOffset(Vector2.new(0, 1))") }
+    image.setImage(picture.image)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b37 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        image.setImage(picture.image)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b37 { write("image.setImage(picture.image)") }
+    iStyle.setWidth(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b38 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setWidth(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b38 { write("iStyle.setWidth(1.0)") }
+    iStyle.setWidth__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b39 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setWidth__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b39 { write("iStyle.setWidth__Length(Length.Percent(1.0))") }
+    iStyle.setWidth__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b40 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setWidth__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b40 { write("iStyle.setWidth__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setHeight(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b41 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setHeight(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b41 { write("iStyle.setHeight(1.0)") }
+    iStyle.setHeight__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b42 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setHeight__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b42 { write("iStyle.setHeight__Length(Length.Percent(1.0))") }
+    iStyle.setHeight__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b43 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setHeight__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b43 { write("iStyle.setHeight__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setMinWidth(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b44 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMinWidth(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b44 { write("iStyle.setMinWidth(1.0)") }
+    }
+    if frames > 0 {
+    iStyle.setMinWidth__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b45 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMinWidth__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b45 { write("iStyle.setMinWidth__Length(Length.Percent(1.0))") }
+    iStyle.setMinWidth__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b46 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMinWidth__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b46 { write("iStyle.setMinWidth__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setMinHeight(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b47 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMinHeight(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b47 { write("iStyle.setMinHeight(1.0)") }
+    iStyle.setMinHeight__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b48 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMinHeight__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b48 { write("iStyle.setMinHeight__Length(Length.Percent(1.0))") }
+    iStyle.setMinHeight__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b49 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMinHeight__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b49 { write("iStyle.setMinHeight__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setMaxWidth(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b50 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMaxWidth(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b50 { write("iStyle.setMaxWidth(1.0)") }
+    iStyle.setMaxWidth__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b51 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMaxWidth__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b51 { write("iStyle.setMaxWidth__Length(Length.Percent(1.0))") }
+    iStyle.setMaxWidth__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b52 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMaxWidth__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b52 { write("iStyle.setMaxWidth__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setMaxHeight(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b53 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMaxHeight(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b53 { write("iStyle.setMaxHeight(1.0)") }
+    iStyle.setMaxHeight__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b54 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMaxHeight__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b54 { write("iStyle.setMaxHeight__Length(Length.Percent(1.0))") }
+    iStyle.setMaxHeight__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b55 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMaxHeight__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b55 { write("iStyle.setMaxHeight__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setLeft(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b56 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setLeft(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b56 { write("iStyle.setLeft(1.0)") }
+    iStyle.setLeft__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b57 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setLeft__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b57 { write("iStyle.setLeft__Length(Length.Percent(1.0))") }
+    iStyle.setLeft__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b58 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setLeft__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b58 { write("iStyle.setLeft__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setTop(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b59 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setTop(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b59 { write("iStyle.setTop(1.0)") }
+    }
+    if frames > 0 {
+    iStyle.setTop__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b60 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setTop__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b60 { write("iStyle.setTop__Length(Length.Percent(1.0))") }
+    iStyle.setTop__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b61 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setTop__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b61 { write("iStyle.setTop__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setRight(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b62 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setRight(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b62 { write("iStyle.setRight(1.0)") }
+    iStyle.setRight__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b63 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setRight__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b63 { write("iStyle.setRight__Length(Length.Percent(1.0))") }
+    iStyle.setRight__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b64 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setRight__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b64 { write("iStyle.setRight__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setBottom(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b65 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBottom(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b65 { write("iStyle.setBottom(1.0)") }
+    iStyle.setBottom__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b66 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBottom__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b66 { write("iStyle.setBottom__Length(Length.Percent(1.0))") }
+    iStyle.setBottom__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b67 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBottom__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b67 { write("iStyle.setBottom__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setFlexBasis(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b68 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setFlexBasis(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b68 { write("iStyle.setFlexBasis(1.0)") }
+    iStyle.setFlexBasis__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b69 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setFlexBasis__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b69 { write("iStyle.setFlexBasis__Length(Length.Percent(1.0))") }
+    iStyle.setFlexBasis__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b70 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setFlexBasis__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b70 { write("iStyle.setFlexBasis__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setColumnGap(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b71 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setColumnGap(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b71 { write("iStyle.setColumnGap(1.0)") }
+    iStyle.setColumnGap__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b72 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setColumnGap__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b72 { write("iStyle.setColumnGap__Length(Length.Percent(1.0))") }
+    iStyle.setColumnGap__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b73 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setColumnGap__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b73 { write("iStyle.setColumnGap__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setRowGap(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b74 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setRowGap(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b74 { write("iStyle.setRowGap(1.0)") }
+    }
+    if frames > 0 {
+    iStyle.setRowGap__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b75 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setRowGap__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b75 { write("iStyle.setRowGap__Length(Length.Percent(1.0))") }
+    iStyle.setRowGap__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b76 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setRowGap__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b76 { write("iStyle.setRowGap__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setFontSize(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b77 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setFontSize(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b77 { write("iStyle.setFontSize(1.0)") }
+    iStyle.setFontSize__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b78 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setFontSize__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b78 { write("iStyle.setFontSize__Length(Length.Percent(1.0))") }
+    iStyle.setFontSize__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b79 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setFontSize__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b79 { write("iStyle.setFontSize__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setMarginLeft(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b80 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMarginLeft(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b80 { write("iStyle.setMarginLeft(1.0)") }
+    iStyle.setMarginLeft__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b81 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMarginLeft__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b81 { write("iStyle.setMarginLeft__Length(Length.Percent(1.0))") }
+    iStyle.setMarginLeft__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b82 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMarginLeft__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b82 { write("iStyle.setMarginLeft__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setMarginTop(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b83 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMarginTop(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b83 { write("iStyle.setMarginTop(1.0)") }
+    iStyle.setMarginTop__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b84 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMarginTop__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b84 { write("iStyle.setMarginTop__Length(Length.Percent(1.0))") }
+    iStyle.setMarginTop__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b85 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMarginTop__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b85 { write("iStyle.setMarginTop__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setMarginRight(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b86 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMarginRight(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b86 { write("iStyle.setMarginRight(1.0)") }
+    iStyle.setMarginRight__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b87 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMarginRight__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b87 { write("iStyle.setMarginRight__Length(Length.Percent(1.0))") }
+    iStyle.setMarginRight__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b88 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMarginRight__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b88 { write("iStyle.setMarginRight__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setMarginBottom(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b89 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMarginBottom(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b89 { write("iStyle.setMarginBottom(1.0)") }
+    }
+    if frames > 0 {
+    iStyle.setMarginBottom__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b90 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMarginBottom__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b90 { write("iStyle.setMarginBottom__Length(Length.Percent(1.0))") }
+    iStyle.setMarginBottom__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b91 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setMarginBottom__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b91 { write("iStyle.setMarginBottom__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setPaddingLeft(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b92 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setPaddingLeft(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b92 { write("iStyle.setPaddingLeft(1.0)") }
+    iStyle.setPaddingLeft__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b93 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setPaddingLeft__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b93 { write("iStyle.setPaddingLeft__Length(Length.Percent(1.0))") }
+    iStyle.setPaddingLeft__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b94 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setPaddingLeft__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b94 { write("iStyle.setPaddingLeft__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setPaddingTop(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b95 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setPaddingTop(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b95 { write("iStyle.setPaddingTop(1.0)") }
+    iStyle.setPaddingTop__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b96 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setPaddingTop__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b96 { write("iStyle.setPaddingTop__Length(Length.Percent(1.0))") }
+    iStyle.setPaddingTop__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b97 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setPaddingTop__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b97 { write("iStyle.setPaddingTop__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setPaddingRight(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b98 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setPaddingRight(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b98 { write("iStyle.setPaddingRight(1.0)") }
+    iStyle.setPaddingRight__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b99 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setPaddingRight__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b99 { write("iStyle.setPaddingRight__Length(Length.Percent(1.0))") }
+    iStyle.setPaddingRight__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b100 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setPaddingRight__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b100 { write("iStyle.setPaddingRight__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setPaddingBottom(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b101 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setPaddingBottom(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b101 { write("iStyle.setPaddingBottom(1.0)") }
+    iStyle.setPaddingBottom__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b102 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setPaddingBottom__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b102 { write("iStyle.setPaddingBottom__Length(Length.Percent(1.0))") }
+    iStyle.setPaddingBottom__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b103 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setPaddingBottom__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b103 { write("iStyle.setPaddingBottom__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setBorderTopLeftRadius(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b104 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderTopLeftRadius(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b104 { write("iStyle.setBorderTopLeftRadius(1.0)") }
+    }
+    if frames > 0 {
+    iStyle.setBorderTopLeftRadius__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b105 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderTopLeftRadius__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b105 { write("iStyle.setBorderTopLeftRadius__Length(Length.Percent(1.0))") }
+    iStyle.setBorderTopLeftRadius__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b106 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderTopLeftRadius__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b106 { write("iStyle.setBorderTopLeftRadius__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setBorderTopRightRadius(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b107 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderTopRightRadius(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b107 { write("iStyle.setBorderTopRightRadius(1.0)") }
+    iStyle.setBorderTopRightRadius__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b108 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderTopRightRadius__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b108 { write("iStyle.setBorderTopRightRadius__Length(Length.Percent(1.0))") }
+    iStyle.setBorderTopRightRadius__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b109 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderTopRightRadius__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b109 { write("iStyle.setBorderTopRightRadius__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setBorderBottomRightRadius(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b110 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderBottomRightRadius(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b110 { write("iStyle.setBorderBottomRightRadius(1.0)") }
+    iStyle.setBorderBottomRightRadius__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b111 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderBottomRightRadius__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b111 { write("iStyle.setBorderBottomRightRadius__Length(Length.Percent(1.0))") }
+    iStyle.setBorderBottomRightRadius__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b112 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderBottomRightRadius__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b112 { write("iStyle.setBorderBottomRightRadius__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setBorderBottomLeftRadius(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b113 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderBottomLeftRadius(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b113 { write("iStyle.setBorderBottomLeftRadius(1.0)") }
+    iStyle.setBorderBottomLeftRadius__Length(Length.Percent(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b114 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderBottomLeftRadius__Length(Length.Percent(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b114 { write("iStyle.setBorderBottomLeftRadius__Length(Length.Percent(1.0))") }
+    iStyle.setBorderBottomLeftRadius__StyleLength(StyleLength.new(1.0))
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b115 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderBottomLeftRadius__StyleLength(StyleLength.new(1.0))
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b115 { write("iStyle.setBorderBottomLeftRadius__StyleLength(StyleLength.new(1.0))") }
+    iStyle.setFlexGrow(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b116 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setFlexGrow(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b116 { write("iStyle.setFlexGrow(1.0)") }
+    iStyle.setFlexShrink(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b117 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setFlexShrink(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b117 { write("iStyle.setFlexShrink(1.0)") }
+    iStyle.setOpacity(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b118 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setOpacity(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b118 { write("iStyle.setOpacity(1.0)") }
+    iStyle.setBorderLeftWidth(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b119 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderLeftWidth(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b119 { write("iStyle.setBorderLeftWidth(1.0)") }
+    }
+    if frames > 0 {
+    iStyle.setBorderTopWidth(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b120 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderTopWidth(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b120 { write("iStyle.setBorderTopWidth(1.0)") }
+    iStyle.setBorderRightWidth(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b121 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderRightWidth(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b121 { write("iStyle.setBorderRightWidth(1.0)") }
+    iStyle.setBorderBottomWidth(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b122 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderBottomWidth(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b122 { write("iStyle.setBorderBottomWidth(1.0)") }
+    iStyle.setColor(Color.red)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b123 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setColor(Color.red)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b123 { write("iStyle.setColor(Color.red)") }
+    iStyle.setBackgroundColor(Color.red)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b124 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBackgroundColor(Color.red)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b124 { write("iStyle.setBackgroundColor(Color.red)") }
+    iStyle.setBorderLeftColor(Color.red)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b125 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderLeftColor(Color.red)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b125 { write("iStyle.setBorderLeftColor(Color.red)") }
+    iStyle.setBorderTopColor(Color.red)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b126 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderTopColor(Color.red)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b126 { write("iStyle.setBorderTopColor(Color.red)") }
+    iStyle.setBorderRightColor(Color.red)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b127 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderRightColor(Color.red)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b127 { write("iStyle.setBorderRightColor(Color.red)") }
+    iStyle.setBorderBottomColor(Color.red)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b128 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setBorderBottomColor(Color.red)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b128 { write("iStyle.setBorderBottomColor(Color.red)") }
+    iStyle.setFlexDirection(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b129 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setFlexDirection(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b129 { write("iStyle.setFlexDirection(1)") }
+    iStyle.setJustifyContent(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b130 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setJustifyContent(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b130 { write("iStyle.setJustifyContent(1)") }
+    iStyle.setAlignItems(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b131 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setAlignItems(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b131 { write("iStyle.setAlignItems(1)") }
+    iStyle.setAlignSelf(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b132 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setAlignSelf(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b132 { write("iStyle.setAlignSelf(1)") }
+    iStyle.setAlignContent(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b133 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setAlignContent(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b133 { write("iStyle.setAlignContent(1)") }
+    iStyle.setFlexWrap(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b134 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setFlexWrap(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b134 { write("iStyle.setFlexWrap(1)") }
+    }
+    if frames > 0 {
+    iStyle.setDisplay(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b135 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setDisplay(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b135 { write("iStyle.setDisplay(1)") }
+    iStyle.setOverflow(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b136 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setOverflow(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b136 { write("iStyle.setOverflow(1)") }
+    iStyle.setWhiteSpace(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b137 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setWhiteSpace(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b137 { write("iStyle.setWhiteSpace(1)") }
+    iStyle.setPosition(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b138 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setPosition(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b138 { write("iStyle.setPosition(1)") }
+    iStyle.setVisibility(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b139 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setVisibility(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b139 { write("iStyle.setVisibility(1)") }
+    iStyle.setUnityFontStyleAndWeight(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b140 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setUnityFontStyleAndWeight(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b140 { write("iStyle.setUnityFontStyleAndWeight(1)") }
+    iStyle.setUnityTextAlign(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b141 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        iStyle.setUnityTextAlign(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b141 { write("iStyle.setUnityTextAlign(1)") }
+    sliderInt.setLowValue(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b142 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        sliderInt.setLowValue(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b142 { write("sliderInt.setLowValue(1)") }
+    sliderInt.setHighValue(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b143 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        sliderInt.setHighValue(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b143 { write("sliderInt.setHighValue(1)") }
+    sliderInt.SetValueWithoutNotify(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b144 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        sliderInt.SetValueWithoutNotify(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b144 { write("sliderInt.SetValueWithoutNotify(1)") }
+    sliderInt.setValue(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b145 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        sliderInt.setValue(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b145 { write("sliderInt.setValue(1)") }
+    sliderInt.RegisterValueChangedCallback({ e => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b146 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        sliderInt.RegisterValueChangedCallback({ e => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b146 { write("sliderInt.RegisterValueChangedCallback") }
+    sliderInt.hearRegisterValueChangedCallback(owner, { c, e => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b147 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        sliderInt.hearRegisterValueChangedCallback(owner, { c, e => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b147 { write("sliderInt.hearRegisterValueChangedCallback(owner") }
+    progressBar.setTitle("x")
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b148 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        progressBar.setTitle("x")
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b148 { write("progressBar.setTitle('x')") }
+    progressBar.setLowValue(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b149 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        progressBar.setLowValue(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b149 { write("progressBar.setLowValue(1.0)") }
+    }
+    if frames > 0 {
+    progressBar.setHighValue(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b150 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        progressBar.setHighValue(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b150 { write("progressBar.setHighValue(1.0)") }
+    progressBar.setValue(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b151 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        progressBar.setValue(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b151 { write("progressBar.setValue(1.0)") }
+    progressBar.SetValueWithoutNotify(1.0)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b152 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        progressBar.SetValueWithoutNotify(1.0)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b152 { write("progressBar.SetValueWithoutNotify(1.0)") }
+    visualElement.RegisterCallback<ClickEvent>({ e => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b153 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.RegisterCallback<ClickEvent>({ e => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b153 { write("visualElement.RegisterCallback<ClickEvent>") }
+    visualElement.hearRegisterCallback<ClickEvent>(owner, { c, e => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b154 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.hearRegisterCallback<ClickEvent>(owner, { c, e => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b154 { write("visualElement.hearRegisterCallback<ClickEvent>(owner") }
+    visualElement.hearRegisterCallbackWith(owner, { c: Component, e: ClickEvent, a: i32 => Log.heard = "" }, 3)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b155 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.hearRegisterCallbackWith(owner, { c: Component, e: ClickEvent, a: i32 => Log.heard = "" }, 3)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b155 { write("visualElement.hearRegisterCallbackWith(owner") }
+    visualElement.hearUnregisterCallback<ClickEvent>(owner, { c, e => Log.heard = "" })
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b156 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.hearUnregisterCallback<ClickEvent>(owner, { c, e => Log.heard = "" })
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b156 { write("visualElement.hearUnregisterCallback<ClickEvent>(owner") }
+    visualElement.setFocusable(true)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b157 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.setFocusable(true)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b157 { write("visualElement.setFocusable(true)") }
+    visualElement.setTabIndex(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b158 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.setTabIndex(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b158 { write("visualElement.setTabIndex(1)") }
+    visualElement.Focus()
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b159 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.Focus()
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b159 { write("visualElement.Focus()") }
+    visualElement.Blur()
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b160 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.Blur()
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b160 { write("visualElement.Blur()") }
+    visualElement.CapturePointer(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b161 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.CapturePointer(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b161 { write("visualElement.CapturePointer(1)") }
+    visualElement.ReleasePointer(1)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b162 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        visualElement.ReleasePointer(1)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b162 { write("visualElement.ReleasePointer(1)") }
+    scrollView.ScrollTo(visualElement)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    let b163 = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        scrollView.ScrollTo(visualElement)
+        UnityEngine.uiFrame()
+    }
+    if UnityEngine.uiBuildCount() != b163 { write("scrollView.ScrollTo(visualElement)") }
+    }
+    write("end")
 }
 
 @export("text") pub fn text() -> u64 {

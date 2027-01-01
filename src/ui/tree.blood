@@ -293,6 +293,9 @@ fn uiDetach(mut s:Ui,id:u64) {
 fn uiInsert(mut s:Ui,parent:u64,index:u64,child:u64) {
     let row=uiRow(s,parent)
     if row==0 || uiRow(s,child)==0 { return }
+    // The child is in that place already.
+    let count=s.nodes[row].children.len()
+    if count>0 && s.nodes[row].children[std.num.min(index,count-1)]==child { return }
     uiDetach(mut s,child)
     // An element with children does not measure its text.
     if s.nodes[row].children.len()==0 { uiNoText(s.nodes[row].yoga) }

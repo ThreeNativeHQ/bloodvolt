@@ -116,6 +116,7 @@ pub fn VisualElement.hearRegisterCallback<T:uiEvent>(e:VisualElement,owner:Unity
 // RegisterCallback<ClickEvent,i32>(this.OnRow,3): the build step sends the form with a value here.
 struct With<A> { call:fn(UnityEngine.Component,EventBase,A) -> (),value:A }
 pub fn VisualElement.hearRegisterCallbackWith<T:uiEvent,A>(e:VisualElement,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,T,A) -> (),move userArgs:A,useTrickleDown:i32=0) {
+    if gone(e.id) { return }
     // ponytail: these bytes stay until the game ends. Free them in unlisten if a screen makes thousands of rows.
     let at=std.web.cells<With<A>>(1)
     std.web.store<With<A>>(at,With<A> { call:erased<fn(UnityEngine.Component,T,A) -> (),fn(UnityEngine.Component,EventBase,A) -> ()>(callback),value:userArgs })

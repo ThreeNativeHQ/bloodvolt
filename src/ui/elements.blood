@@ -204,7 +204,7 @@ pub fn Toggle.setLabel(t:Toggle,value:str) { (TextElement { id:t.id }).setText(v
 pub fn Toggle.text(t:Toggle) -> str { t.label() }
 pub fn Toggle.setText(t:Toggle,value:str) { t.setLabel(value) }
 pub fn Toggle.value(t:Toggle) -> bool { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].value!=0.0f32 }) }
-pub fn Toggle.SetValueWithoutNotify(t:Toggle,newValue:bool) { UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].value=if newValue { 1.0f32 } else { 0.0f32 }; UnityEngine.uiTouch(mut s,i); s.stale.push(t.id) }) }
+pub fn Toggle.SetValueWithoutNotify(t:Toggle,newValue:bool) { UnityEngine.uiChange(t.id,{ s,i => let value=if newValue { 1.0f32 } else { 0.0f32 }; if s.nodes[i].value!=value { s.nodes[i].value=value; UnityEngine.uiTouch(mut s,i); s.stale.push(t.id) } }) }
 pub fn Toggle.setValue(t:Toggle,value:bool) { let old=t.value(); if old!=value { t.SetValueWithoutNotify(value); changed(t.id,old,value) } }
 pub fn Toggle.RegisterValueChangedCallback(t:Toggle,callback:fn(ChangeEvent<bool>) -> ()) -> bool { if !gone(t.id) { changes<bool>(t.id).edit { r => r.calls.push(ChangeCall { free:.Some(callback) }) } }; true }
 pub fn Toggle.hearRegisterValueChangedCallback(t:Toggle,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,ChangeEvent<bool>) -> ()) -> bool {
@@ -218,16 +218,16 @@ pub fn Slider.new(start:f32=0.0f32,end:f32=10.0f32) -> Slider {
     t
 }
 pub fn Slider.lowValue(t:Slider) -> f32 { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].low }) }
-pub fn Slider.setLowValue(t:Slider,value:f32) { UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].low=value; UnityEngine.uiTouch(mut s,i) }); t.setValue(t.value()) }
+pub fn Slider.setLowValue(t:Slider,value:f32) { UnityEngine.uiChange(t.id,{ s,i => if s.nodes[i].low!=value { s.nodes[i].low=value; UnityEngine.uiTouch(mut s,i) } }); t.setValue(t.value()) }
 pub fn Slider.highValue(t:Slider) -> f32 { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].high }) }
-pub fn Slider.setHighValue(t:Slider,value:f32) { UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].high=value; UnityEngine.uiTouch(mut s,i) }); t.setValue(t.value()) }
+pub fn Slider.setHighValue(t:Slider,value:f32) { UnityEngine.uiChange(t.id,{ s,i => if s.nodes[i].high!=value { s.nodes[i].high=value; UnityEngine.uiTouch(mut s,i) } }); t.setValue(t.value()) }
 pub fn Slider.value(t:Slider) -> f32 { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].value }) }
 pub fn Slider.SetValueWithoutNotify(t:Slider,newValue:f32) {
     UnityEngine.uiChange(t.id,{ s,i =>
         let low=std.num.min(s.nodes[i].low,s.nodes[i].high)
         let high=std.num.max(s.nodes[i].low,s.nodes[i].high)
-        s.nodes[i].value=std.num.min(std.num.max(newValue,low),high)
-        UnityEngine.uiTouch(mut s,i)
+        let value=std.num.min(std.num.max(newValue,low),high)
+        if s.nodes[i].value!=value { s.nodes[i].value=value; UnityEngine.uiTouch(mut s,i) }
     })
 }
 pub fn Slider.setValue(t:Slider,value:f32) {
@@ -250,7 +250,7 @@ pub fn ScrollView.setScrollOffset(v:ScrollView,value:UnityEngine.Vector2) { if !
 
 pub fn Image.new() -> Image { Image { id:UnityEngine.uiMake(UnityEngine.uiImage) } }
 pub fn Image.image(x:Image) -> UnityEngine.Texture { rows().edit({ s => let i=UnityEngine.uiRow(s,x.id); UnityEngine.Texture { id:s.nodes[i].texture } }) }
-pub fn Image.setImage(x:Image,value:UnityEngine.Texture) { UnityEngine.uiChange(x.id,{ s,i => s.nodes[i].texture=value.id; UnityEngine.uiMeasure(mut s,i); s.dirty=true }) }
+pub fn Image.setImage(x:Image,value:UnityEngine.Texture) { UnityEngine.uiChange(x.id,{ s,i => if s.nodes[i].texture!=value.id { s.nodes[i].texture=value.id; UnityEngine.uiMeasure(mut s,i); s.dirty=true } }) }
 
 // A slider of whole numbers. It has the row of a Slider.
 pub fn SliderInt.new(start:i32=0,end:i32=10) -> SliderInt {
@@ -259,9 +259,9 @@ pub fn SliderInt.new(start:i32=0,end:i32=10) -> SliderInt {
     t
 }
 pub fn SliderInt.lowValue(t:SliderInt) -> i32 { (Slider { id:t.id }).lowValue().to_i32() }
-pub fn SliderInt.setLowValue(t:SliderInt,value:i32) { UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].low=value.to_f32() }); t.setValue(t.value()) }
+pub fn SliderInt.setLowValue(t:SliderInt,value:i32) { UnityEngine.uiChange(t.id,{ s,i => if s.nodes[i].low!=value.to_f32() { s.nodes[i].low=value.to_f32() } }); t.setValue(t.value()) }
 pub fn SliderInt.highValue(t:SliderInt) -> i32 { (Slider { id:t.id }).highValue().to_i32() }
-pub fn SliderInt.setHighValue(t:SliderInt,value:i32) { UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].high=value.to_f32() }); t.setValue(t.value()) }
+pub fn SliderInt.setHighValue(t:SliderInt,value:i32) { UnityEngine.uiChange(t.id,{ s,i => if s.nodes[i].high!=value.to_f32() { s.nodes[i].high=value.to_f32() } }); t.setValue(t.value()) }
 pub fn SliderInt.value(t:SliderInt) -> i32 { (Slider { id:t.id }).value().to_i32() }
 pub fn SliderInt.SetValueWithoutNotify(t:SliderInt,newValue:i32) { (Slider { id:t.id }).SetValueWithoutNotify(newValue.to_f32()) }
 pub fn SliderInt.setValue(t:SliderInt,value:i32) {
@@ -269,8 +269,9 @@ pub fn SliderInt.setValue(t:SliderInt,value:i32) {
     t.SetValueWithoutNotify(value)
     if t.value()!=old { changed<i32>(t.id,old,t.value()) }
 }
-pub fn SliderInt.RegisterValueChangedCallback(t:SliderInt,callback:fn(ChangeEvent<i32>) -> ()) -> bool { changes<i32>(t.id).edit { r => r.calls.push(ChangeCall { free:.Some(callback) }) }; true }
+pub fn SliderInt.RegisterValueChangedCallback(t:SliderInt,callback:fn(ChangeEvent<i32>) -> ()) -> bool { if gone(t.id) { return true }; changes<i32>(t.id).edit { r => r.calls.push(ChangeCall { free:.Some(callback) }) }; true }
 pub fn SliderInt.hearRegisterValueChangedCallback(t:SliderInt,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,ChangeEvent<i32>) -> ()) -> bool {
+    if gone(t.id) { return true }
     changes<i32>(t.id).edit { r => r.calls.push(ChangeCall { owner,method:.Some(callback) }) }
     true
 }
@@ -284,11 +285,11 @@ pub fn ProgressBar.new() -> ProgressBar {
 pub fn ProgressBar.title(t:ProgressBar) -> str { (TextElement { id:t.id }).text() }
 pub fn ProgressBar.setTitle(t:ProgressBar,value:str) { (TextElement { id:t.id }).setText(value) }
 pub fn ProgressBar.lowValue(t:ProgressBar) -> f32 { (Slider { id:t.id }).lowValue() }
-pub fn ProgressBar.setLowValue(t:ProgressBar,value:f32) { UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].low=value; UnityEngine.uiTouch(mut s,i) }) }
+pub fn ProgressBar.setLowValue(t:ProgressBar,value:f32) { UnityEngine.uiChange(t.id,{ s,i => if s.nodes[i].low!=value { s.nodes[i].low=value; UnityEngine.uiTouch(mut s,i) } }) }
 pub fn ProgressBar.highValue(t:ProgressBar) -> f32 { (Slider { id:t.id }).highValue() }
-pub fn ProgressBar.setHighValue(t:ProgressBar,value:f32) { UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].high=value; UnityEngine.uiTouch(mut s,i) }) }
+pub fn ProgressBar.setHighValue(t:ProgressBar,value:f32) { UnityEngine.uiChange(t.id,{ s,i => if s.nodes[i].high!=value { s.nodes[i].high=value; UnityEngine.uiTouch(mut s,i) } }) }
 pub fn ProgressBar.value(t:ProgressBar) -> f32 { (Slider { id:t.id }).value() }
-pub fn ProgressBar.setValue(t:ProgressBar,value:f32) { UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].value=value; UnityEngine.uiTouch(mut s,i) }) }
+pub fn ProgressBar.setValue(t:ProgressBar,value:f32) { UnityEngine.uiChange(t.id,{ s,i => if s.nodes[i].value!=value { s.nodes[i].value=value; UnityEngine.uiTouch(mut s,i) } }) }
 pub fn ProgressBar.SetValueWithoutNotify(t:ProgressBar,newValue:f32) { t.setValue(newValue) }
 
 // ---- UIDocument ----
