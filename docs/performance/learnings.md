@@ -2454,7 +2454,10 @@ Scene B, the stress scene, `stress-full` (case 6) against `stress-quarter` (case
 Draws 617 for both; triangles 2,289,795 against 955,569 (−58.3%). The first full run (frame p50 1.4235, main 1.3556)
 is the odd one and its spread shows in the frame and main columns; the GPU p50s stay 3.4% apart. The stress frame is
 main-thread bound (main 0.906 ms against GPU 0.712 ms), so a GPU saving of 0.16 ms barely moves the frame: quarter
-characters do not make the stress case faster unless the main thread follows (PRD-042 phase 3, AC-6).
+characters do not make the stress case faster unless the main thread follows (PRD-042 phase 3, AC-6). After the
+`test/workers.mjs` fix (`benchStats` is installed for the new kinds only, so `stress-full` is built again without the
+hook), a second pair at load 25 to 28 gave GPU p50 0.7245 against 0.5570 ms (−23.1%), spread 29.4% and 29.5% — as
+large as the effect, so that run is not decided on its own; its medians match the quiet pair, which stands.
 
 Step 6, the copies: 500 copies of `tree0` (19,949 triangles each), shared mesh against `Mesh.SetLods`:
 
