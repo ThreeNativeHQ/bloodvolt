@@ -106,6 +106,8 @@ function coloredQuad(color,rig) {
 function app(name,into) {
     const dir=join(into,name)
     cpSync(join('test/assets',name),dir,{recursive:true})
+    // The copy is outside the repository, so the builds need the files of the project.
+    execFileSync(resolve('tools/cli/engine'),['init'],{cwd:dir,stdio:'inherit'})
     cpSync(resources,join(dir,'assets/Resources'),{recursive:true})
     cpSync(rig,join(dir,'assets/Resources/models/mannequin.glb'))
     cpSync(warden,join(dir,'assets/Resources/models/warden.glb'))

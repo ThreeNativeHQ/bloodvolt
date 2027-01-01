@@ -101,6 +101,8 @@ function twin() {
 // A copy of the game that also logs where the player and the enemies are, so that the test can steer.
 function probed(dir) {
   cpSync(game, dir, {recursive: true, filter: from => !from.endsWith('/unity')})
+  // The copy is outside the repository, so the build needs the files of the project.
+  execFileSync(join(process.env.ENGINE_ROOT || root, 'tools/cli/engine'), ['init'], {cwd: dir, stdio: ['ignore', 'ignore', 'inherit']})
   for (const [file, fn, word] of [['playerController.blood', 'PlayerController.Update', 'at'], ['enemy.blood', 'Enemy.Update', 'foe']]) {
     const text = readFileSync(join(dir, file), 'utf8'), head = new RegExp(`^fn ${fn.replace('.', '\\.')}\\(.*\\{$`, 'm')
     assert.match(text, head)

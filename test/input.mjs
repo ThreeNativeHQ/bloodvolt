@@ -426,6 +426,8 @@ function compareValues(got) {
 try {
   const app = join(work, 'app')
   cpSync('test/input/app', app, {recursive: true})
+  // The copy is outside the repository, so the build needs the files of the project.
+  execFileSync(join(root, 'tools/cli/engine'), ['init'], {cwd: app, stdio: ['ignore', 'ignore', 'inherit']})
   // The Linux run quits on F10 and prints the values at its start. The other runs call these through the entry.
   const linux = join(work, 'linux')
   cpSync(app, linux, {recursive: true})
