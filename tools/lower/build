@@ -1,6 +1,7 @@
 #!/bin/sh
 # tools/lower/build <workspace> <app dir> <blood build arguments>
 # Rewrites the C#-like syntax of the app files, then builds. Errors show the lines and columns of the source.
+# With "check" as the first Blood build argument, it finds the errors and builds nothing. A target after it picks the libraries.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 three=$(cd "$root/.tools/threeblood" && pwd -P)
@@ -38,7 +39,7 @@ files=$(find "$app" -name '*.blood' ! -name package.blood | sort)
 "$lower" rewrite $engine -- $files >&2
 # The workspace is temporary, so its compiler store is too. In ~/.cache/blood each build leaves 80 MB that no prune counts.
 # One compiler or Unity run at a time on this PC, with a low priority: several at once slow every lane and spoil speed numbers.
-set -- build --db "$PWD/.store" "$@"
+if [ "$1" = check ]; then set -- check --db "$PWD/.store" --all-errors "$app"; else set -- build --db "$PWD/.store" "$@"; fi
 if [ -n "${WEB_SOLVER:-}" ]; then
     export BLOOD_TOOLS="$three/.tools" THREEBLOOD_CACHE="$root/.blood"
     blood=${THREEBLOOD:-$three}/tools/compiler/build

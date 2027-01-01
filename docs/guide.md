@@ -3,7 +3,7 @@
 [Install the engine](../README.md#quick-start) first. [Writing Unity scripts in Blood](language.md) explains the language, and `engine api <words>` searches the API.
 
 > [!NOTE]
-> This guide describes the newest source. Release 0.1.1 does not have `engine init`, `engine shot`, `engine test` and the MCP servers yet, and its new game has no `project.json`, `scripts/` and `assets/Resources/`. To use them now, [build from source](../CONTRIBUTING.md#build-from-source).
+> This guide describes the newest source. Release 0.1.1 does not have `engine init`, `engine check`, `engine shot`, `engine test` and the MCP servers yet, and its new game has no `project.json`, `scripts/` and `assets/Resources/`. To use them now, [build from source](../CONTRIBUTING.md#build-from-source).
 
 ## Make your own game
 
@@ -26,6 +26,7 @@ engine run
 |---|---|
 | `engine new <folder>` | Makes a new game with the full project, from the ring example |
 | `engine init` | Writes each missing file of the project in this folder, and keeps each file that exists |
+| `engine check` | Finds type errors without a build, in a few seconds, and writes nothing in the game |
 | `engine run` | Builds the game and opens it in a Linux window |
 | `engine run web` | Builds the game and serves it for a WebGPU browser. This needs Python 3 |
 | `engine build web` | Writes the page to `build/web` |
@@ -37,7 +38,7 @@ engine run
 | `engine api <words>` | Searches the API, for example `engine api bloom` |
 | `engine api` | Shows the number of names, the folder of the source and the paths of the three guides |
 
-A build error shows the file, line and column in your game. The name `engine` can still change before version 1.0.
+An error of `engine check` or of a build shows the file, line and column in your game. The name `engine` can still change before version 1.0.
 
 Serve `build/web` over HTTPS with the headers `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Physics and navigation use several cores only with them.
 
