@@ -2,20 +2,16 @@
 
 Read [CHARTER.md](CHARTER.md) before planning, editing or reviewing. Its principles are non-negotiable. Then read the [roadmap](ROADMAP.md) for the order, the API rules and the lane rules.
 
-## The name is temporary
+## The name
 
-**The folder name of this project is a working title and a joke. It will change.** The name is allowed in two places only:
+**The engine is BloodVolt** (João, 2027-01-01). Write `BloodVolt` in text, and `bloodvolt` in an address or a folder.
 
-- `README.md`: the title, the text and the clone command.
-- The address of the GitHub repository, in any file.
+- Use it in `README.md`, in the docs, and in what people see about the project. The logo and the icons are in `docs/images`: white `#ffffff` and red `#ff0000` on black, flat shapes, one red lightning bolt or drop in each icon.
+- Public text follows [docs/positioning.md](docs/positioning.md): the promise, its proof, and what we do not claim.
+- Keep `UnityEngine` for the API and its Blood package, and `engine` for the command. Games and scripts depend on both.
+- The first working title is in no file. `node test/naming.mjs` checks this rule.
 
-Use it nowhere else:
-
-- Not in code: no function, type, variable, namespace, package, file, folder, asset or test name.
-- Not in output: no log text, error message, window title, page title or build artifact.
-- Not in other names: no branch, tag, commit message, PRD, container, temp folder, lock, service or environment variable.
-
-Say `UnityEngine` for the API and its Blood package, and "this engine" in text. Find the project root from the script's own path, so that a rename of the folder breaks nothing. `node test/naming.mjs` checks this rule.
+Find the project root from the script's own path with `pwd -P`, so that a rename of the folder breaks nothing.
 
 ## Working rules
 
