@@ -7,6 +7,12 @@ namespace UnityEngine
 struct assetsRigAsset { id:u64=0, model:three.GLTF }
 struct assetsShared { geometries:Vec<three.BufferGeometry> = [], meshes:Vec<Mesh> = [], sources:Vec<three.Material> = [], materials:Vec<Material> = [] }
 
+// The Standard shader of a loaded model multiplies its color with this attribute. Mesh.colors of a script does not tint.
+fn assetsColors(geometry:three.BufferGeometry) {
+    let colors=geometry.getAttribute("color") ?? return
+    let _=geometry.setAttribute("modelColor",colors)
+    let _=geometry.deleteAttribute("color")
+}
 fn assetsMesh(geometry:three.BufferGeometry,name:str,mut shared:assetsShared) -> Mesh {
     for i:u64 in 0..shared.geometries.len() { if shared.geometries[i]==geometry { return shared.meshes[i] } }
     let mesh=Mesh.new()
@@ -49,6 +55,7 @@ fn assetsMesh(geometry:three.BufferGeometry,name:str,mut shared:assetsShared) ->
         mesh.setNormals(values.view_of())
     } else { mesh.RecalculateNormals() }
     mesh.RecalculateBounds()
+    if geometry.getAttribute("modelColor") is .Some(colors) { let _=mesh.geometry.setAttribute("modelColor",colors) }
     mesh
 }
 // The material draws with the glTF material, so its textures arrive when the loader has them.
@@ -159,6 +166,7 @@ fn assetsPrefab(data:[u8],name:str) -> u64 {
     let _=loader.setMeshoptDecoder(.Some(three.MeshoptDecoder))
     let made=try three.GLTFLoader.parseAsync(loader,data,"Resources/")
     if made is .Ok(gltf) {
+        gltf.scene.traverse { node => if node.isMesh() { assetsColors(node.geometry()) } }
         if gltf.animations.len()>0 || assetsSkinned(gltf.scene) { return assetsRigPrefab(gltf,name) }
         let shared=assetsShared {}
         let root=assetsNode(gltf.scene,Transform {},name,mut shared)
