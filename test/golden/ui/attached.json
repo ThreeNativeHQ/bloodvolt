@@ -1,0 +1,15 @@
+{
+"root":true,
+"child":true,
+"detached, two levels":false,
+"display none":true,
+"in display none":true,
+"visibility hidden":true,
+"disabled":true,
+"detached, then added":true,
+"document off: root":false,
+"document off: child":false,
+"document on again: old root":false,
+"document on again: old child":false,
+"document on again: same root":false
+}

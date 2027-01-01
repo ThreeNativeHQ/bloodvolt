@@ -2,7 +2,8 @@ namespace UnityEngine
 // Gamepads, from input record 28 with the standard layout of the Gamepad API. The buttons have the numbers of the Unity
 // Linux player, which test/input/player/Probe.cs measures with a virtual pad.
 
-struct Pad { connected:bool=false,name:str="",buttons:u32=0u32,x:f32=0.0,y:f32=0.0 }
+// across and along: the direction pad, 1 is right and up. In Unity it is an axis without a name, so only the UI uses it.
+struct Pad { connected:bool=false,name:str="",buttons:u32=0u32,x:f32=0.0,y:f32=0.0,across:f32=0.0,along:f32=0.0 }
 
 // The Unity button of each button of the standard layout. The triggers and the direction pad are axes in Unity.
 fn padButton(standard:u64) -> i32 {
@@ -37,6 +38,9 @@ fn inputPadRecord(mut s:InputState,record:three.gpu.Record) {
     s.pads[slot].connected=connected
     s.pads[slot].name=record.text(6+2*(axes+count))
     s.pads[slot].buttons=buttons
+    let ways=if connected { pressed>>12 } else { 0u32 }
+    s.pads[slot].across=((ways>>3)&1).to_f32()-((ways>>2)&1).to_f32()
+    s.pads[slot].along=(ways&1).to_f32()-((ways>>1)&1).to_f32()
     s.pads[slot].x=if connected && axes>0 { padDead(inputReal(record,6).to_f32()) } else { 0.0f32 }
     // The standard layout has y down.
     s.pads[slot].y=if connected && axes>1 { padDead(-inputReal(record,8).to_f32()) } else { 0.0f32 }
@@ -58,6 +62,11 @@ fn padStick(s:InputState,source:u8) -> f32 {
         if std.f32.abs(next)>std.f32.abs(value) { value=next }
     }
     value
+}
+// The way that a gamepad points at in a menu: its direction pad, or its left stick.
+fn padWay(s:InputState) -> (f32,f32) {
+    for p in s.pads { if p.across!=0.0f32 || p.along!=0.0f32 { return (p.across,p.along) } }
+    (padStick(s,4u8),padStick(s,5u8))
 }
 // The dead value 0.19 of the joystick rows of a new project. As Unity, the rest of the way counts from 0 to 1, and
 // GetAxisRaw has it too.

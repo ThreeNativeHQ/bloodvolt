@@ -1,14 +1,14 @@
-# Contributing
+# Contributing to BloodVolt
 
-Bug reports and pull requests are welcome. For a large change, open an issue first, so that we can agree on the plan.
+Bug reports and pull requests are welcome. This project has a [code of conduct](CODE_OF_CONDUCT.md). Ask questions on [Discord](https://discord.gg/WbZjUc32D3). For a large change, open an issue first, so that we can agree on the plan.
 
 ## Report a bug
 
-The goal is the behavior of Unity 6000.7. If a call behaves differently and [the list of differences](docs/api/differences.md) does not have it, [open an issue](https://github.com/ThreeNativeHQ/menstrual-blood/issues/new) with:
+The goal is the behavior of Unity 6000.7. If a call behaves differently and [the list of differences](docs/api/differences.md) does not have it, [open an issue](https://github.com/ThreeNativeHQ/bloodvolt/issues/new) with:
 
 1. The smallest script that shows the problem.
-2. What Unity does, and what this engine does.
-3. Your system, and the version of the engine.
+2. What Unity does, and what BloodVolt does.
+3. Your system, and the version of BloodVolt.
 
 ## Clean room
 
@@ -19,8 +19,8 @@ The goal is the behavior of Unity 6000.7. If a call behaves differently and [the
 You need Linux x86-64, Clang, wasm-ld and llvm-ar 23.1.7, Node 20.19.6, Rust and CMake. The setup script gets the pinned ThreeBlood release and the Blood compiler.
 
 ```sh
-git clone https://github.com/ThreeNativeHQ/menstrual-blood.git engine
-cd engine
+git clone https://github.com/ThreeNativeHQ/bloodvolt.git
+cd bloodvolt
 tools/setup
 tools/web/build examples/ring
 python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
@@ -67,7 +67,7 @@ The [roadmap](ROADMAP.md) has the order of the work, and the [PRD index](docs/PR
 
 ## Build the download
 
-The [releases](https://github.com/ThreeNativeHQ/menstrual-blood/releases) have one archive with the engine and its compilers, for the web, Linux, Windows and Android. To build it in the clone, you need the tools of [Build from source](#build-from-source), `engine setup windows`, `engine setup android`, Docker, rsync and `dpkg-deb`. The build downloads about 2 GB:
+The [releases](https://github.com/ThreeNativeHQ/bloodvolt/releases) have one archive with the engine and its compilers, for the web, Linux, Windows and Android. To build it in the clone, you need the tools of [Build from source](#build-from-source), `engine setup windows`, `engine setup android`, Docker, rsync and `dpkg-deb`. The build downloads about 2 GB:
 
 ```sh
 tools/package 0.0.1

@@ -20,6 +20,11 @@ public static class Tree {
         var page = Box("page", document.rootVisualElement);
         page.style.width = 800; page.style.height = 600; page.style.position = Position.Absolute;
 
+        // ToString of a number with the formats of C#.
+        int score = 1234567, debt = -1500;
+        float kg = 2.45f, even = 3.0f, tie = 0.125f, low = -0.04f;
+        o.Write("numbers", score.ToString("N0"), score.ToString(), kg.ToString("F1"), kg.ToString("0.00"), kg.ToString(), even.ToString(), tie.ToString("F2"), low.ToString("F1"), debt.ToString("N0"), score.ToString("D9"), even.ToString("F0"));
+
         // The tree.
         var a = Box("a", page); var b = Box("b", page); var c = Box("c", page);
         var deep = Box("deep", b); var twin = Box("twin", deep); var twin2 = Box("twin", c);
