@@ -22,7 +22,7 @@ if [ $# -gt 1 ]; then
     mkdir -p "$work/game"
     for entry in "$2"/* "$2"/.[!.]* "$2"/..?*; do
         [ -e "$entry" ] || continue
-        case "${entry##*/}" in downloads|build|dist*) continue ;; esac
+        case "${entry##*/}" in downloads|build|tests|dist*) continue ;; esac
         cp -R "$entry" "$work/game/"
     done
     name=$(grep -m1 -o 'name: "[A-Za-z0-9_]*"' "$2/package.blood")
@@ -34,6 +34,15 @@ if [ $# -gt 1 ]; then
     for file in entry package; do
         sed "s/GAME/$name/g" "$root/tools/entry/$file.blood" > "$work/tools/entry/$file.blood"
     done
+    if [ -n "${ENGINE_TEST_RUNNER:-}" ]; then
+        cp -R "$ENGINE_TEST_RUNNER/probes" "$work/game/engine-probes"
+        { echo "namespace $name"; cat "$ENGINE_TEST_RUNNER/runner.blood"; } > "$work/game/engine-test.blood"
+        sed -i.bak "s/RuntimeInitializeOnLoadMethod()/RuntimeInitializeOnLoadMethod(); $name.engineInstallTests()/" "$work/tools/entry/entry.blood"
+    fi
+    if [ -n "${ENGINE_TEST_RUNNER:-}" ] || [ "$(cd "$2" && pwd -P)" = "$root/test/testing/app" ]; then
+        sed -i.bak '/three.gpu.receive/a\
+    UnityEngine.testCaptureFrame()' "$work/tools/entry/entry.blood"
+    fi
     # The app builds replace this file with the settings of threeblood.json and the packed clips of the app.
     printf 'namespace web\npriv fn configure() {}\n' > "$work/tools/entry/config.blood"
     # These picture apps match the oracle's untitled play scene. Only a new scene
