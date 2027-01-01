@@ -1,0 +1,131 @@
+// A copy of a character in the scene draws, has a skeleton of its own and plays.
+namespace assetcase
+
+// One frame of the player, and the triangles that its camera drew.
+fn shown(mut player:UnityEngine.Player,mut time:Vec<f64>) -> i32 {
+    time[0]+=100.0
+    ThreeBlood.renderer().edit { r => r.info.autoReset=false; r.info.reset() }
+    player.frame(time[0])
+    let commands:Vec<u32> = Vec.filled(262144,0u32)
+    let _=player.flush(mut commands.view_of_mut())
+    ThreeBlood.renderer().edit { r => r.info.render.triangles.to_i32() }
+}
+// The pose of the skeleton that the renderer draws, not of its Transforms.
+fn pose(g:GameObject) -> f64 {
+    let sum=0.0
+    let node=(Renderer { id:g.GetComponent<Animator>().id }).node()
+    node.traverse { body =>
+        if !body.isSkinnedMesh() { return }
+        let k=1.0
+        for bone in body.skeleton().bones() {
+            let q=bone.quaternion().get()
+            sum+=k*(q.x+2.0*q.y+3.0*q.z)
+            k+=1.0
+        }
+    }
+    sum
+}
+fn bonesOf(g:GameObject) -> Vec<Transform> { g.GetComponentsInChildren<SkinnedMeshRenderer>(true)[0].bones }
+fn own(g:GameObject) -> bool {
+    let bones=bonesOf(g)
+    let all=bones.len()>0
+    for bone in bones { all=all && bone.IsChildOf(g.transform) }
+    all
+}
+fn at(g:GameObject,x:f32) -> GameObject { g.transform.position=Vector3.new(x,0.0,0.0); g }
+
+// A skin that a script made: the copy uses its own bone and has no second mesh.
+@export("flag") pub fn flag() -> u64 {
+    let out:Vec<str> = []
+    let player=UnityEngine.Player.new(640.0,360.0)
+    let camera=GameObject.new("Camera")
+    let _=camera.AddComponent<Camera>()
+    camera.transform.position=Vector3.new(0.0,0.0,-6.0)
+    let time:Vec<f64> = [0.0]
+    let original=GameObject.new("flag")
+    original.SetActive(false)
+    let bone=GameObject.new("bone").transform
+    bone.SetParent(original.transform,false)
+    let mesh=Mesh.new()
+    let points:Vec<Vector3> = [Vector3.new(0.0,0.0,0.0),Vector3.new(0.0,1.0,0.0),Vector3.new(1.0,1.0,0.0),Vector3.new(1.0,0.0,0.0)]
+    let triangles:Vec<i32> = [0,1,2,0,2,3]
+    let weights:Vec<BoneWeight> = []
+    for i:u64 in 0..4 { weights.push(BoneWeight { weight0:1.0f32 }) }
+    let poses:Vec<Matrix4x4> = [Matrix4x4.identity()]
+    mesh.vertices=points.view_of()
+    mesh.triangles=triangles.view_of()
+    mesh.boneWeights=weights.view_of()
+    mesh.bindposes=poses.view_of()
+    let skin=original.AddComponent<SkinnedMeshRenderer>()
+    let bones:Vec<Transform> = [bone]
+    skin.bones=bones.view_of()
+    skin.rootBone=bone
+    skin.sharedMesh=mesh
+    let empty=shown(player,mut time)
+    original.SetActive(true)
+    let _=shown(player,mut time)
+    let one=shown(player,mut time)-empty
+    let copy=Object.Instantiate(original)
+    let _=shown(player,mut time)
+    let two=shown(player,mut time)-empty
+    let other=copy.GetComponent<SkinnedMeshRenderer>()
+    put(mut out,"drawn",[n(one),n(two)])
+    put(mut out,"own",[b(other.bones[0].IsChildOf(copy.transform)),b(other.rootBone.IsChildOf(copy.transform))])
+    object(out)
+}
+
+@export("copies") pub fn copies() -> u64 {
+    let out:Vec<str> = []
+    let player=UnityEngine.Player.new(640.0,360.0)
+    let camera=GameObject.new("Camera")
+    let _=camera.AddComponent<Camera>()
+    camera.transform.position=Vector3.new(0.0,1.0,-12.0)
+    let time:Vec<f64> = [0.0]
+    for name in ["mannequin","warden"] {
+        let prefab=Resources.Load<GameObject>("models/$name")
+        let clip=if name=="warden" { "Run" } else { "Walk_Loop" }
+        let empty=shown(player,mut time)
+        let hero=Object.Instantiate(prefab)
+        let one=shown(player,mut time)-empty
+        let copy=at(Object.Instantiate(hero),2.0)
+        let two=shown(player,mut time)-empty
+        let second=at(Object.Instantiate(copy),-2.0)
+        let three=shown(player,mut time)-empty
+        put(mut out,"$name.drawn",[n(one),n(two),n(three)])
+        // Move one skeleton: the other one stays.
+        for g in [hero,copy,second] { g.GetComponent<Animator>().enabled=false }
+        let mine=bonesOf(hero)
+        let theirs=bonesOf(copy)
+        let _=shown(player,mut time)
+        let a=pose(hero)
+        let c=pose(copy)
+        let k=mine.len()/2
+        mine[k].Rotate(0.0,0.0,40.0)
+        let _=shown(player,mut time)
+        put(mut out,"$name.bones",[b(own(hero) && own(copy) && own(second)),b(mine.len()==theirs.len() && mine[k]!=theirs[k]),b(pose(hero)!=a),b(pose(copy)==c)])
+        let d=pose(copy)
+        copy.GetComponent<Animator>().enabled=true
+        copy.GetComponent<Animator>().Play(clip,0,0.25)
+        let _=shown(player,mut time)
+        let _=shown(player,mut time)
+        let e=pose(copy)
+        Object.DestroyImmediate(hero)
+        let left=shown(player,mut time)-empty
+        let _=shown(player,mut time)
+        put(mut out,"$name.plays",[b(e!=d),b(pose(copy)!=e),n(left)])
+        // As in Unity, the copy of an inactive object is inactive.
+        copy.SetActive(false)
+        let off=Object.Instantiate(copy)
+        let hidden=shown(player,mut time)-empty
+        let was=off.activeSelf
+        let _=at(off,4.0)
+        off.SetActive(true)
+        let on=shown(player,mut time)-empty
+        let f=pose(off)
+        let _=shown(player,mut time)
+        put(mut out,"$name.inactive",[b(was),n(hidden),n(on),b(own(off)),b(pose(off)!=f)])
+        for g in [copy,second,off] { Object.DestroyImmediate(g) }
+        put(mut out,"$name.gone",[n(shown(player,mut time)-empty)])
+    }
+    object(out)
+}

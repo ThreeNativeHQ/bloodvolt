@@ -22,10 +22,12 @@ fn copyTree(g:GameObject,parent:Transform,mut pairs:Vec<Pair>) -> GameObject {
     copy.setLayer(g.layer())
     copy.setIsStatic(g.isStatic())
     copy.SetActive(g.activeSelf())
+    let rig=animationIsRig(g)
     world().edit { w =>
         let from=poseIndex(w,g.id)
         if w.poses[from].mesh is .Some(mesh) {
-            let duplicate=mesh.duplicate(false)
+            // The root of an imported rig holds its skinned meshes and its skeleton: the copy takes the whole tree.
+            let duplicate=if rig { three.SkeletonUtils.duplicate(mesh) } else { mesh.duplicate(false) }
             attachMesh(mut w,copy.id,duplicate)
         }
     }
@@ -44,9 +46,6 @@ fn remap(pairs:[Pair],id:u64) -> u64 {
 }
 pub fn Object.Instantiate(original:Object) -> Object {
     let id=world().edit { w => ownerOf(w,original.id) }
-    // A rig of Resources imports again (src/assets/prefab.blood). copyTree would share its skeleton.
-    let rig=if id==original.id { assetsRigClone(id) } else { 0u64 }
-    if rig!=0 { return Object { id:rig } }
     let pairs:Vec<Pair> = []
     let copy=copyTree(GameObject { id },Transform {},mut pairs)
     world().edit { w =>
@@ -77,6 +76,7 @@ pub fn Object.Instantiate(original:Object) -> Object {
             }
         }
     }
+    animationCloned(pairs.view_of())
     // A clone of a prefab of Resources is active (src/assets/prefab.blood).
     assetsCloned(id,copy.id)
     Object { id:remap(pairs.view_of(),original.id) }

@@ -228,6 +228,19 @@ test('a glTF character is a prefab and 100 clones share its meshes and materials
     for(const [name,[seen,at]] of Object.entries(files(game()).values('gem')))near(seen,at,name)
     assert.equal(files(game()).e.drawn(),16,'a player draws a rig beside a texture')
 })
+test('a copy of a character in the scene draws, has its own bones and plays',()=>{
+    assert.deepEqual(files(game()).values('flag'),{drawn:[2,4],own:[true,true]},'a skin that a script made')
+    const got=files(game()).values('copies')
+    for(const name of ['mannequin','warden']) {
+        const [one]=got[name+'.drawn']
+        assert.ok(one>0,name+': the character of the prefab draws nothing')
+        assert.deepEqual(got[name+'.drawn'],[one,2*one,3*one],name+': triangles of the character, its copy and the copy of the copy')
+        assert.deepEqual(got[name+'.bones'],[true,true,true,true],name+': own bones')
+        assert.deepEqual(got[name+'.plays'],[true,true,2*one],name+': the copy plays after the original is destroyed')
+        assert.deepEqual(got[name+'.inactive'],[false,one,2*one,true,true],name+': the copy of an inactive character')
+        assert.equal(got[name+'.gone'],0,name+': a destroyed copy stays in the picture')
+    }
+})
 const run=game()
 const json=run.values('json'), prefs=run.values('prefs'), texts=run.values('text')
 // Unity imports each file again (Vorbis, quality 100), so its samples are close to the file, not equal.
