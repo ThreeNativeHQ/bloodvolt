@@ -4,10 +4,10 @@ struct RenderState {
     meshLevels:Vec<RenderMeshLevel> = []
     // The levels of each skinned geometry that was loaded (src/animation/import.blood).
     rigLevels:Vec<RigLevels> = []
-    // Level geometries that the next level pass parks, and the parked ones, the oldest first. A level of the same
-    // shape is written into a parked one (src/mesh/levels.blood).
+    // Whether the game took a node of the engine (src/bridge.blood), so that it can hold a level geometry.
+    nodesGiven:bool=false
+    // Level geometries that the next level pass retires.
     retiredLevels:Vec<RetiredLevel> = []
-    spareLevels:Vec<three.BufferGeometry> = []
     // For a level pass that looks at a part of the entries (src/render/lod.blood).
     levelsChanged:bool=false
     levelCamera:u64=0

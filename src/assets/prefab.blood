@@ -162,7 +162,7 @@ fn assetsPrefab(data:[u8],name:str) -> u64 {
     let _=loader.setDRACOLoader(.Some(three.DRACOLoader.new()))
     let ktx2=three.KTX2Loader.new()
     // The KTX2 decoder reads the compressed formats of the graphics card from the renderer of the player.
-    if stateRoot(24)!=0 { let _=ThreeBlood.renderer().edit { r => ktx2.detectSupport(r) } }
+    if stateRoot(24)!=0 { let _=bridgeRenderer().edit { r => ktx2.detectSupport(r) } }
     else { let _=ktx2.detectSupport(three.WebGPURenderer.new()) }
     let _=loader.setKTX2Loader(.Some(ktx2))
     let _=loader.setMeshoptDecoder(.Some(three.MeshoptDecoder))

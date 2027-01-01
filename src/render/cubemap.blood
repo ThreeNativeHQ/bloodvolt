@@ -18,8 +18,8 @@ pub fn Camera.RenderToCubemap(c:Camera,cubemap:RenderTexture,faceMask:i32=63,ste
     let pos=c.transform().position()
     rig.position().set(pos.x.to_f64(),pos.y.to_f64(),-pos.z.to_f64())
     rig.updateMatrixWorld()
-    let scene=ThreeBlood.scene()
-    ThreeBlood.renderer().edit { renderer =>
+    let scene=bridgeScene()
+    bridgeRenderer().edit { renderer =>
         let old=renderer.getRenderTarget()
         let face=renderer.getActiveCubeFace()
         let mip=renderer.getActiveMipmapLevel()
@@ -55,7 +55,7 @@ pub fn Camera.RenderToCubemap__Cubemap(c:Camera,cubemap:Cubemap,faceMask:i32=63)
     if !c.RenderToCubemap(s.captureTarget,faceMask) { return false }
     let width=size.to_u32()
     let gpu=textureCameraTarget(s.captureTarget,Rect.new(0.0,0.0,size.to_f32(),size.to_f32())) ?? return false
-    ThreeBlood.renderer().edit { renderer =>
+    bridgeRenderer().edit { renderer =>
         for face:u32 in 0..6 {
             if (faceMask.to_u32() & (1u32<<face))==0 { continue }
             let buffer=renderer.readRenderTargetPixelsAsync(gpu,0,0,width,width,0,face)

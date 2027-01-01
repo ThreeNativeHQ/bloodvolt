@@ -13,12 +13,25 @@ fn bridge() -> std.web.Ref<Bridge> { std.web.Ref.from_id<Bridge>(stateRoot(24)) 
 // The player calls this once, before the game starts.
 fn bridgeStart(renderer: u64) { setStateRoot(24, std.web.Ref.new(Bridge { renderer }).id()) }
 
+// Whether the game takes a node of the engine. Each public way to one calls bridgeGiven(): then a script can hold a
+// level of detail, and the level pass disposes none (src/render/lod.blood). The engine itself calls bridgeScene()
+// and bridgeRenderer(), which give nothing to the game.
+fn bridgeGiven() { renderState().edit { s => s.nodesGiven=true } }
 pub fn ThreeBlood.scene() -> three.Object3D {
+    bridgeGiven()
+    bridgeScene()
+}
+fn bridgeScene() -> three.Object3D {
     let held = world().edit { w => w.renderScene }
     if held is .Some(scene) { return scene }
     std.web.stale(); three.Object3D.new()
 }
-pub fn ThreeBlood.renderer() -> std.web.Ref<three.WebGPURenderer> { std.web.Ref.from_id<three.WebGPURenderer>(bridge().edit { b => b.renderer }) }
+// A sort callback of the renderer gets the node and the geometry of each draw, so this is a way to a node too.
+pub fn ThreeBlood.renderer() -> std.web.Ref<three.WebGPURenderer> {
+    bridgeGiven()
+    bridgeRenderer()
+}
+fn bridgeRenderer() -> std.web.Ref<three.WebGPURenderer> { std.web.Ref.from_id<three.WebGPURenderer>(bridge().edit { b => b.renderer }) }
 // One callback for each: a second call replaces the first.
 pub fn ThreeBlood.onBeforeRender(callback: fn(Camera) -> ()) { bridge().edit { b => b.before = .Some(callback) } }
 pub fn ThreeBlood.onAfterRender(callback: fn(Camera) -> ()) { bridge().edit { b => b.after = .Some(callback) } }
@@ -36,6 +49,7 @@ fn bridgeAfter(camera: Camera) {
 
 // A node of its own that follows the Transform and hides with the GameObject. A game adds its objects to it.
 pub fn GameObject.object3D(g: GameObject) -> three.Object3D {
+    bridgeGiven()
     world().edit { w =>
         let row = poseIndex(w, g.id)
         if w.poses[row].anchor is .Some(anchor) { return anchor }
@@ -48,14 +62,19 @@ pub fn GameObject.object3D(g: GameObject) -> three.Object3D {
     }
 }
 // The camera that draws for this Camera, at its place now.
-pub fn Camera.object3D(c: Camera) -> three.Object3D { c.drawNode() }
+pub fn Camera.object3D(c: Camera) -> three.Object3D {
+    bridgeGiven()
+    c.drawNode()
+}
 // The light node of ThreeBlood. The Unity Light writes its color, place and shadow to it again when they change.
 pub fn Light.object3D(h: Light) -> three.Object3D {
+    bridgeGiven()
     let kind = h.type()
     lightState().edit { s => lightNode(mut s, h.id, kind) }
 }
 // The object that draws this renderer.
 pub fn Renderer.object3D(r: Renderer) -> three.Object3D {
+    bridgeGiven()
     let part = Component { id: r.id }
     let g = part.gameObject()
     if r.binding().shared.id != 0 {
