@@ -1,0 +1,193 @@
+# PRD-036 — Each game starts from `engine init`, with its folders and its agent instructions
+
+**Status:** NOT STARTED
+**Priority:** P1 — AC-1 to AC-8 are open: today a game gets no folders and seven lines for its AI agent, and a folder without them still builds.
+**Complexity:** 1 (LOW)
+**Owner:** João
+**Depends on:** [PRD-029](done/PRD-029-cli.md)
+**Lane:** branch `project-scaffold`. Follow the [lane rules](../../ROADMAP.md#lane-rules). [PRD-035](PRD-035-mac-download.md) edits `tools/cli/engine`, `tools/workspace` and `test/cli.mjs` too, so run the two one after the other.
+
+## Context
+
+João, 2026-12-31: the command-line tool must make the full project (folders, `AGENTS.md`, `CLAUDE.md`). The engine works only with such a project. Without it, the build stops and points to `init`. The agent files have the same instructions, in fewer than 60 lines: Unity names first, ThreeBlood as the fallback, pure Blood last, and how to use the tool. Their other content is free, if it helps an agent to make the best game possible.
+
+Read and run on 2026-12-31, commit `a1c085c`:
+
+| Fact | Source |
+|---|---|
+| `engine new <folder>` writes `package.blood`, `main.blood`, `AGENTS.md` (7 lines), `CLAUDE.md` (`@AGENTS.md`) and `.gitignore`. It makes no folders | `tools/cli/engine:190` |
+| `engine new` refuses a folder with files, so it cannot repair a project | `tools/cli/engine:192` |
+| `engine build` and `engine run` check only that `package.blood` exists. A project written by hand passes | `tools/cli/engine:37` |
+| `tools/web/build` called directly skips that check. Without `package.blood` it stops with a bare `grep` error, exit 2 | run of `tools/workspace` |
+| Each app build calls `tools/workspace <work> <app>` | `tools/web/build:10`, `tools/native/library:10`, `tools/native/build` of ThreeBlood |
+| The discovery command exists: `engine api <words>`. It prints source paths without the folder of the engine, and it does not name the two guides, so an agent in a game folder cannot open them | `tools/cli/engine:223` |
+| The archive has the guides `docs/language.md` and `docs/threeblood.md` | `tools/package:307` |
+| The Linux player can save a picture after a number of frames, and `test/cli.mjs run` uses it. Only its `STRESS_*` variables start it | `host/blood/main.blood:41` of ThreeBlood |
+| The build reads `.blood` files in subfolders. `src/` does this. No game in the repository does, so a game is unproven | `tools/lower/build`, `src/ai/` |
+
+## Solution
+
+### The project
+
+```
+my-game/
+  project.json         { "scaffold": 1 }, written only by the tool
+  package.blood         name and dependencies
+  main.blood            starts the game: RuntimeInitializeOnLoadMethod
+  scripts/             one file for each script, for example spinner.blood
+  assets/Resources/    models, textures and sounds for Resources.Load
+  AGENTS.md            the instructions for AI agents
+  CLAUDE.md            @AGENTS.md
+  .gitignore           /build/
+```
+
+`examples/ring` stays the template. Its `Spinner` moves to `examples/ring/scripts/spinner.blood`, so the example shows the layout.
+
+### The commands
+
+| Command | Result |
+|---|---|
+| `engine new <folder>` | As today: makes the folder, refuses one with files, and writes the full project |
+| `engine init` | Writes the missing files of the project in the current folder. It keeps each file that exists and prints `kept: <file>` for it |
+
+Rules of `init`:
+
+- The name comes from `package.blood`, else from the namespace of `main.blood`, else from the folder. The name rules of `engine new` apply.
+- It writes `scripts/spinner.blood` only together with a new `main.blood`. An existing game gets no sample script.
+- To get the instructions of a newer engine, delete `AGENTS.md` and run `engine init`.
+
+`new` and `init` share one function.
+
+`engine shot <file.png> [seconds]` is new too, because an agent that sees its game makes a better one. It builds the Linux player and starts its picture mode, which exists: `STRESS_MODE=capture`, with `STRESS_FREEZE=0`, `STRESS_STEP=16.667` and 60 `STRESS_FRAMES` for each second. The default is 2 seconds. Without the step, the clock of that mode stands still.
+
+### The check
+
+One script, `tools/cli/check <folder>`, needs these files: `project.json` with a known `scaffold` number, `package.blood`, `main.blood`, `AGENTS.md` and `CLAUDE.md`. If one is missing, it exits 1:
+
+```
+engine: AGENTS.md is missing in /home/me/my-game. Run this in that folder: engine init
+```
+
+- `tools/workspace` calls it for each app, so a direct call of `tools/web/build` or `tools/native/build` stops too.
+- `engine build` and `engine run` call it first, before they make `build/`.
+- It does not check `scripts/` and `assets/`, because Git does not keep empty folders. It does not check the text of `AGENTS.md`, so a user can add rules for the game.
+- The apps in `examples/`, `test/` and `bench/` of the engine's own folder are exempt. There is no flag or environment variable that skips the check.
+- Tests that build a copy outside the repository run `engine init` in the copy. Known: `test/game.mjs` and `test/input.mjs`. Check `tools/speed-compare`, which builds two commits.
+
+**Limit:** the check stops a mistake, not a person who writes all five files by hand or assembles a Blood workspace without our tools.
+
+### Discovery
+
+`engine api` without words also prints the full paths of the two guides and the folder of the source paths. `engine api <words>` stays as it is.
+
+### The text of `AGENTS.md`
+
+`tools/cli/AGENTS.md` becomes this. `@NAME@` is the name of the command. `CLAUDE.md` stays `@AGENTS.md`: Claude Code loads that file, so both have the same instructions and cannot drift apart.
+
+```markdown
+# Game project
+
+This game is written in Blood with the Unity scripting API. Write only Blood: no C#, JavaScript, HTML or shader files.
+
+## Which API to use
+
+Take the first one that works:
+
+1. **Unity API.** Use the names, arguments and callbacks of Unity 6000.7 from memory: `GameObject`, `Rigidbody`, `Physics.Raycast`, `Update`, `OnTriggerEnter`. No import is necessary.
+2. **ThreeBlood**, the three.js API in Blood: `three.*` and `tsl.*`, in the same file. Use it for what Unity does not have here, for example bloom.
+3. **Pure Blood**, when the two have nothing.
+
+Before you go to the next step, or write your own system, run `@NAME@ api <words>`, for example `@NAME@ api raycast`. It shows each public name with its parameters.
+Name your own code as a Unity developer does: `PlayerController`, `EnemySpawner`, `TakeDamage`.
+
+`@NAME@ api` prints the paths of two guides. Read `language.md` before your first script: it shows each C# form in Blood. Read `threeblood.md` before you use `three.*`: the Z axis flips.
+
+## A script
+
+    pub struct Mover { component: Component, speed: f32 = 5.0 }
+
+    fn Mover.Update(mut this: Mover) {
+        transform.position += Vector3.up * this.speed * Time.deltaTime
+    }
+
+Add it with `gameObject.AddComponent<Mover>()`. `RuntimeInitializeOnLoadMethod` in `main.blood` makes the first scene.
+
+## Files
+
+- `scripts/`: one file for each script, with the same `namespace` line as `main.blood`.
+- `assets/Resources/`: models (`.glb`), textures, sounds and fonts (`.ttf`) for `Resources.Load`.
+- Keep `project.json`, `AGENTS.md` and `CLAUDE.md`. A build stops without them, and `@NAME@ init` writes a missing one again.
+
+## Make a good game
+
+- First make one small loop that is fun: a goal, a danger, a win, a loss and a key to start again. Then add content.
+- Answer each action at once: a sound, particles, a short camera shake. `AudioClip.Create` makes sounds without files.
+- Move the camera in `LateUpdate` and smooth it. Use `Time.deltaTime` in `Update`, and apply forces in `FixedUpdate`.
+- Do not leave gray boxes: choose few colors, a directional light with soft shadows, and a sky or fog.
+- Show the score and the keys with `TextMesh` and a font. The buttons and layouts of `UnityEngine.UI` do not exist.
+- Put each number that you tune in a field with a default. Get components one time in `Start`, share materials and reuse bullets.
+
+## Check your work
+
+1. `@NAME@ build linux` after each change. An error shows the file, line and column.
+2. `@NAME@ shot shot.png 5` plays 5 seconds without input and saves the picture. Open it, and fix what looks wrong before you say that it is done.
+3. `@NAME@ run` opens the game in a window, `@NAME@ run web` serves it for a browser, and `@NAME@ build web` writes `build/web`.
+```
+
+## Non-Goals
+
+- Templates to choose from, or questions during `init`.
+- Unity folder names (`Assets/`, `ProjectSettings/`), scene files and `.meta` files.
+- An automatic update of `AGENTS.md` in an existing game.
+- Input for `engine shot`, a video, or a picture of the web page.
+- A new layout for `examples/game` and the test apps.
+- A new name for `engine` or `engine api`.
+
+## Acceptance Criteria
+
+- [ ] AC-1 [local]: `engine new my-game` writes each file and folder of the layout, and the game builds for the web and Linux without a change, with `Spinner` in `scripts/`. — proof: `node test/cli.mjs api && node test/cli.mjs run` — Evidence: pending.
+- [ ] AC-2 [local]: With each of the five files removed in turn, `engine build web`, `engine run`, `tools/web/build` and `tools/native/build` exit with a code other than 0, name the file and `engine init`, and write no output. — proof: `node test/cli.mjs scaffold` — Evidence: pending.
+- [ ] AC-3 [local]: `engine init` repairs each case of AC-2, and a project of release 0.1.0. It changes no byte of a file that exists. — proof: `node test/cli.mjs scaffold` — Evidence: pending.
+- [ ] AC-4 [local]: `AGENTS.md` of a new game has fewer than 60 lines, names the three APIs in order and `api <words>`, and its script example compiles. `CLAUDE.md` is `@AGENTS.md`. — proof: `node test/cli.mjs scaffold` — Evidence: pending.
+- [ ] AC-5 [local]: The guide paths that `engine api` prints exist, in a clone and in the installed download. — proof: `node test/cli.mjs api && node test/cli.mjs clean` — Evidence: pending.
+- [ ] AC-6 [local]: The apps of the repository still build, and the tests that build a copy pass. — proof: `node test/game.mjs && node test/input.mjs && node test/first-use.mjs` — Evidence: pending.
+- [ ] AC-7 [local]: The download makes, checks and builds a project in a clean Debian container. — proof: `node test/cli.mjs clean` — Evidence: pending.
+- [ ] AC-8 [local]: `engine shot a.png 1` and `engine shot b.png 3` in a new game write two different pictures with more than one color, and open no window on the desktop. — proof: `node test/cli.mjs run` — Evidence: pending.
+
+## Integration Ledger
+
+| Capability | Consumer path | Disposition | Evidence |
+|---|---|---|---|
+| Full project | `engine new`, `engine init` → one function in `tools/cli/engine` | Replaces the body of `new_game` | AC-1, AC-3 |
+| Check | `engine build`, `engine run` → `tools/cli/check`, and each app build → `tools/workspace` → `tools/cli/check` | Replaces `need_game` | AC-2, AC-6 |
+| Picture | `engine shot` → `build_native` → the picture mode of the player | New command on a mode that exists | AC-8 |
+| Guide paths | `engine api` → `api_search` | Added to the output without words | AC-5 |
+
+## Decisions
+
+- 2026-12-31 (João): the layout is `scripts/` and `assets/`, not the Unity folders. The build copies `assets/` into the player, so scripts stay out of it.
+- 2026-12-31 (João): a build stops when any scaffold file is missing, also `AGENTS.md` or `CLAUDE.md`. Their text is free.
+- 2026-12-31 (coordinator): `engine init` is a second command, because `engine new` refuses a folder with files and the error message needs a command that repairs.
+- 2026-12-31 (coordinator): this replaces the rule of PRD-029 that `AGENTS.md` has one line about discovery. The list of names still stays in `engine api`.
+
+- 2026-12-31 (João): the text of the agent files is free, if it helps an agent to make the best games and stays under 60 lines.
+- 2026-12-31 (coordinator): `engine shot` joins this PRD, because "look at your game" is the instruction with the most value and has no usable command today.
+
+## Execution Phases
+
+#### Phase 1: `new` and `init` write the full project
+
+**Status:** NOT STARTED
+**Files:** tools/cli/engine, tools/cli/AGENTS.md, examples/ring/main.blood, examples/ring/scripts/spinner.blood, test/cli.mjs, README.md
+**Implementation:** First move `Spinner` and build the ring for both targets. If a script in a subfolder does not build, stop and record the error here, because the layout depends on it. Then write the red test part `scaffold`, the shared function, `engine shot` and the text. The picture mode makes no window (`host/blood/main.blood:263` of ThreeBlood). Change the check "at most 8 lines" in `test/cli.mjs`. Update the command table, the quick start and the link to the `Spinner` source in the README.
+
+- [ ] A new game has the layout and builds, and `init` repairs a project. — proof: `node test/cli.mjs api && node test/cli.mjs scaffold && node test/cli.mjs run` — covers AC-1, AC-3, AC-4, AC-5, AC-8.
+
+#### Phase 2: A build without the project stops
+
+**Status:** NOT STARTED
+**Files:** tools/cli/check, tools/cli/engine, tools/workspace, test/cli.mjs, test/game.mjs, test/input.mjs
+**Implementation:** Write the red cases first: today a folder with only `package.blood` and `main.blood` builds. Add the check and its two callers, then find each test and tool that builds a copy outside the repository. `tools/package` copies all of `tools/cli`, so the archive needs no change.
+
+- [ ] Each missing file stops each way to build, and the repository still builds its own apps. — proof: `node test/cli.mjs scaffold && node test/game.mjs && node test/input.mjs && node test/first-use.mjs` — covers AC-2, AC-6.
+- [ ] The download does the same. — proof: `node test/cli.mjs clean` — covers AC-7.
