@@ -200,7 +200,7 @@ fn Probe.Ac2(this: Probe) {
     Debug.Log("ac2 fieldheight ${fixed(last.heightScale.to_f64())}")
     Debug.Log("ac2 fieldsync ${last.syncInterval}")
     Debug.Log("ac2 fieldstart ${word(last.frameStartTimestamp>0u64)}")
-    Debug.Log("stamps ${last.frameStartTimestamp} ${last.firstSubmitTimestamp} ${last.cpuTimePresentCalled} ${last.cpuTimeFrameComplete}")
+    Debug.Log("stamps ${last.frameStartTimestamp} ${last.firstSubmitTimestamp} ${last.cpuTimePresentCalled} ${last.cpuTimeFrameComplete} ${fixed(last.cpuFrameTime)}")
 }
 
 // One line per phase: its limit, the averages and the latest frame of PerformanceStatus.FrameTiming, the newest

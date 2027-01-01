@@ -29,6 +29,14 @@ const hidden = (process.env.PATH ?? '').split(':').some(dir => existsSync(join(d
 const golden = JSON.parse(readFileSync('test/golden/frameTiming/values.json'))
 const app = resolve('test/frameTiming/app')
 const dir = mkdtempSync(join(tmpdir(), 'frame-timing-'))
+// The four timestamps of one frame are in order, and the frame ends when its work ends: the wait for the next frame of
+// the display is not in it.
+function stamps(logs, where) {
+  const line = logs.find(l => l.startsWith('stamps ')) ?? ''
+  const [st0, st1, st2, st3, cpu] = line.split(/\s+/).slice(1).map(Number)
+  assert.ok(st0 > 0 && st0 <= st1 && st1 <= st2 && st2 <= st3 && st3 > st0, `${where}: the timestamps of a frame are in order: ${line}`)
+  assert.ok(Math.abs((st3 - st0) / 1000 - cpu) <= 0.002, `${where}: the frame ends ${(st3 - st0) / 1000} ms after its start, its work takes ${cpu} ms`)
+}
 const check = (logs, where) => {
   const by = (word) => logs.filter(l => l.startsWith(word))
   for (const line of logs) if (/^(start|phase|ring|idle|tune|once|gpu layers) /.test(line) || line === 'done') console.log(where + ':', line)
@@ -39,9 +47,7 @@ const check = (logs, where) => {
   const start = by('start ')
   assert.equal(start.length, 1, where + ': one start line')
   assert.match(start[0], / gpu \d+ cpu 1000000 vsync [\d.]+$/, where + ': the frequencies and the refresh rate')
-  const stamps = logs.find(l => l.startsWith('stamps ')) ?? ''
-  const [st0, st1, st2, st3] = stamps.split(/\s+/).slice(1).map(Number)
-  assert.ok(st0 > 0 && st0 <= st1 && st1 <= st2 && st2 <= st3 && st3 > st0, `${where}: the timestamps of a frame are in order: ${stamps}`)
+  stamps(logs, where)
   const phases = {}, rings = {}
   for (const line of by('phase ')) {
     const [, name, limit, ...rest] = line.split(/\s+/)
@@ -107,6 +113,7 @@ async function vsync() {
       const { logs } = await drive(page, { until: 'phase cpu ', hz })
       const cpu = parsePhases(logs).cpu
       const name = `vsync ${hz || 60} Hz`
+      stamps(logs, name)
       assert.ok(cpu, name + ': phase cpu')
       assert.ok(cpu.avgCpu > 1000 / 60 * 1.05, `${name}: the script (${cpu.avgCpu} ms) misses 60 frames a second`)
       assert.equal(cpu.limit, limit, `${name}: every 2nd refresh`)
