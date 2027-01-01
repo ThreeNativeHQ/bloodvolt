@@ -221,7 +221,7 @@ fn frameTimingTimer(mut s: FrameTimingState) {
     for i:u64 in 0..s.timers.len() {
         frameTimingAttach(mut s,i)
         if s.timerSeq[i]!=0u64 && s.seq-s.timerSeq[i]>FRAME_TIMING_RETIRE {
-            s.timers[i]=bridgeRenderer().edit { r => three.GPUTimer.new(r) }
+            s.timers[i]=ThreeBlood.renderer().edit { r => three.GPUTimer.new(r) }
             s.timerSeq[i]=0u64
         }
         if free==FRAME_TIMING_TIMERS && s.timerSeq[i]==0u64 { free=i }
@@ -366,7 +366,7 @@ pub fn FrameTimingManager.CaptureFrameTimings() {
         let state=FrameTimingState { clock:clock, timed:timed }
         if timed {
             for _i:u64 in 0..FRAME_TIMING_TIMERS {
-                state.timers.push(bridgeRenderer().edit { r => three.GPUTimer.new(r) })
+                state.timers.push(ThreeBlood.renderer().edit { r => three.GPUTimer.new(r) })
                 state.timerSeq.push(0u64)
             }
         }

@@ -486,7 +486,7 @@ fn canvasOverlayScene(mut s:CanvasState) -> three.Object3D {
 
 fn canvasSyncBatches(batches:Vec<CanvasPending>) {
     let state=canvasState()
-    let scene=bridgeScene()
+    let scene=ThreeBlood.scene()
     let n=batches.len()
     let have=state.edit { s => s.batches.len() }
     let overlayScene=state.edit { s => canvasOverlayScene(mut s) }
@@ -725,7 +725,7 @@ pub fn canvasOverlay() {
     let camera=state.edit { s => s.camera } ?? return
     let w=renderState().edit { s => s.width.to_f64() }
     let h=renderState().edit { s => s.height.to_f64() }
-    bridgeRenderer().edit { r =>
+    ThreeBlood.renderer().edit { r =>
         let previous=r.getRenderTarget()
         let before=three.Vector4.new(0.0,0.0,0.0,0.0)
         let _=r.getViewport(mut before)

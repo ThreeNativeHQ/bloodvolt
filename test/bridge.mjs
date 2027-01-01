@@ -64,14 +64,16 @@ async function handle() {
     })
   } finally { rmSync(root, { recursive: true, force: true }) }
 }
-// A geometry that a game keeps from a walk of the scene stays as it was after its mesh changes. A game that takes no
-// node keeps nothing (test/bridge/kept).
+// What a game keeps from a walk of the scene stays usable after its mesh changes, and the levels of a mesh add no
+// memory with each change (test/bridge/kept).
 async function kept() {
   const ROWS = ['SetLods, forced level 1 to 0', 'SetLods, vertices written again', 'SetLods, mesh.Clear()',
     'normal mesh, mesh.Clear()', 'normal mesh, vertices written again', 'normal mesh, a shape of 3 vertices',
-    'no node taken, 200 edits with other vertex counts', 'a level kept over 40 newer ones of its shape',
-    'a level kept over 40 newer ones of other shapes', 'nodes taken, 200 times the last object of a mesh',
-    'engine features and no bridge call', 'nodes taken, 200 changes of a mesh with levels']
+    '200 edits with other vertex counts', 'a level kept over 40 edits of its vertices',
+    'a level kept over 300 times Clear() and a refill', '200 times the last object of a mesh',
+    'a level kept over changes of the SetLods ranges', '200 writes of the same vertices',
+    'a level reached through renderAttach', '200 meshes, each used one time']
+  const STEADY = [6, 8, 9, 10, 11, 13]
   const only = process.env.KEPT_ROWS?.split(',').map(Number)
   const root = mkdtempSync(join(tmpdir(), 'ua042-kept-'))
   try {
@@ -104,50 +106,51 @@ async function kept() {
         const frame = frames(page)
         for (let i = 0; i < 4; i++) { await frame(); await page.waitForTimeout(40) }
         await page.keyboard.down(String.fromCharCode(97 + row))
-        const samples = []
         let first = 0
         for (let i = 0; i < 900 && !logs.includes('kept done'); i++) {
           await frame()
-          await page.waitForTimeout([6, 9, 11].includes(row) ? 1 : 20)
-          if ([6, 9, 11].includes(row)) samples.push(await page.evaluate(() => window.live()))
-          if (row === 7 && !first && logs.some(l => l.startsWith('kept kept'))) first = await white()
+          await page.waitForTimeout(STEADY.includes(row) ? 1 : 20)
+          if ((row === 7 || row === 12) && !first && logs.some(l => l.startsWith('kept kept'))) first = await white()
         }
         await page.keyboard.up(String.fromCharCode(97 + row))
         await page.waitForTimeout(100)
         const text = await page.locator('p').textContent()
         const value = prefix => logs.find(l => l.startsWith(`kept ${prefix}: `))?.slice(`kept ${prefix}: `.length)
-        const geometryBytes = logs.filter(l => l.startsWith('kept bytes: ')).map(l => Number(l.slice(12)))
-        // The buffers and their bytes on the GPU, about each tenth of the run.
-        const course = [0, 1].map(i => Array.from({ length: 10 }, (_, k) => samples[Math.floor(k * (samples.length - 1) / 9)]?.[i]))
+        const b = logs.filter(l => l.startsWith('kept bytes: ')).map(l => Number(l.slice(12)))
         let good = text === '' && logs.includes('kept done')
         let note = ''
         if (row === 6) {
           // The same 84 edits of the mesh, without levels and with levels.
-          const [plain, levels] = [geometryBytes[1] - geometryBytes[0], geometryBytes[3] - geometryBytes[2]]
-          good &&= logs.includes('kept flag false') && geometryBytes.length === 4 && levels === plain
-          note = `, ${logs.filter(l => l.startsWith('kept flag')).join()}, 84 edits add ${levels} geometry bytes with levels and ${plain} without`
+          const [plain, levels] = [b[1] - b[0], b[3] - b[2]]
+          good &&= b.length === 4 && levels === plain
+          note = `, 84 edits add ${levels} geometry bytes with levels and ${plain} without`
         }
-        if (row === 9) {
-          good &&= logs.includes('kept flag true') && geometryBytes.length === 2 && geometryBytes[0] === geometryBytes[1]
-          note = `, ${logs.filter(l => l.startsWith('kept flag')).join()}, geometry bytes ${geometryBytes.join(' then ')}`
-        }
-        if (row === 7 || row === 8) {
-          good &&= value('kept') !== undefined && value('after') === value('kept')
-          note = `, ${value('kept')} before, ${value('after')} after`
-        }
-        if (row === 7) {
-          // The mesh of the game draws the shape of the first level. A level written again would have another radius.
+        if (row === 7 || row === 12) {
+          // Written in place: the kept attribute has the new values, and a mesh of the game draws the new shape,
+          // whose radius is 0.8 of the first one.
           const share = await white() / first
-          good &&= share > 0.9 && share < 1.1
-          note += `, a mesh of the game draws ${share.toFixed(2)} of the first pixels`
+          good &&= value('after') !== value('kept') && value('fresh') === value('after') && share > 0.55 && share < 0.75
+          note = `, ${value('kept')} before, ${value('after')} after, a mesh of the game draws ${share.toFixed(2)} of the first pixels`
+        }
+        if (row === 8) {
+          // The same 50 edits, without levels and with levels, after the largest count was there.
+          const [plain, levels] = [b[1] - b[0], b[3] - b[2]]
+          good &&= value('after') === value('kept') && value('fresh') !== undefined && b.length === 4 && levels === plain
+          note = `, the kept attribute reads ${value('after')}, the geometry has ${value('fresh')}, 50 edits add ${levels} geometry bytes with levels and ${plain} without`
+        }
+        if (row === 9 || row === 11) {
+          good &&= b.length === 2 && b[0] === b[1]
+          note = `, geometry bytes ${b.join(' then ')}`
         }
         if (row === 10) {
-          const errors = await page.evaluate(() => window.gpu.errors.slice(0, 2))
-          good &&= logs.includes('kept flag false') && errors.length === 0
-          note = `, ${logs.filter(l => l.startsWith('kept flag')).join()}${errors.length ? `, WebGPU ${errors}` : ''}`
+          good &&= ['fewer', 'more', 'changes'].every(k => value(k) === value('kept')) && b.length === 2 && b[0] === b[1]
+          note = `, the kept attribute reads ${value('kept')} each time, the geometry has ${value('fresh')} after more triangles, bytes ${b.join(' then ')}`
         }
-        if (row === 11) {
-          note = `, ${Math.round((geometryBytes[1] - geometryBytes[0]) / 100)} geometry bytes for each change (561 vertices, 1,024 triangles in level 1), GPU buffers ${course[0]}, their bytes ${course[1]}`
+        if (row === 13) {
+          // 80 meshes each. The levels of a mesh that has no object must stay below the mesh itself.
+          const [plain, levels] = [(b[1] - b[0]) / 80, (b[3] - b[2]) / 80]
+          good &&= b.length === 4 && levels - plain < plain
+          note = `, each mesh keeps ${Math.round(plain)} bytes without levels and ${Math.round(levels)} with them`
         }
         console.log(`kept ${row} ${name}: ${good ? 'ok' : 'FAILED'}${note}${text ? `, error text '${text}'` : ''}`)
         if (!good) failed.push(name)
@@ -157,7 +160,7 @@ async function kept() {
       await hook(page)
       await count(page)
     })
-    assert.deepEqual(failed, [], 'a kept geometry changes, or the engine keeps levels that it must dispose')
+    assert.deepEqual(failed, [], 'what a game keeps from the scene breaks, or the levels grow')
   } finally { rmSync(root, { recursive: true, force: true }) }
 }
 if (process.argv[2] === 'kept') { await kept(); process.exit(0) }

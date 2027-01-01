@@ -1,21 +1,28 @@
 // The levels of detail that are drawn. Each level of a Mesh has one geometry with only the vertices that it uses,
-// and all renderers of the mesh share it, so that equal levels join into one draw. Level 0 is mesh.geometry itself
+// it stays with the mesh, and all renderers of the mesh share it, so that equal levels join into one draw. Level 0 is mesh.geometry itself
 // when its range is the whole mesh. The levels of a script come from Mesh.SetLods. A loaded model without them gets
 // levels of its own here, which scripts do not see. src/render/lod.blood selects one.
 namespace UnityEngine
 
 const MESH_LEVELS: u64 = 12
+// A level geometry, and the `stamp` of the levels that it holds.
+@derive(Copy) struct LevelGeometry { geometry: three.BufferGeometry, stamp: u32 }
 struct MeshLevels {
     // The index list of each level that the engine made at the load, from level 1, and its error in mesh units.
     made: Vec<Vec<u32>> = []
     errors: Vec<f32> = []
-    // The geometry of each level, made at its first use. .None also for a level that is mesh.geometry.
-    drawn: Vec<Option<three.BufferGeometry>> = []
+    // The geometry of each level, made at its first use. .None also for a level that is mesh.geometry. A geometry
+    // stays with its mesh and is never disposed, as mesh.geometry is not: a script can hold it from a walk of the
+    // scene. A change of the mesh writes into it at the next use (levelWrite).
+    drawn: Vec<Option<LevelGeometry>> = []
     // For a static batch: level 0 of the levels of a script alone, which is a range of mesh.geometry.
-    still: Option<three.BufferGeometry> = .None
-    // The tracked MeshFilters that have this mesh. The geometries go when the last one goes.
+    still: Option<LevelGeometry> = .None
+    // Each attribute that a level geometry replaced or lost, so that a script that holds one can read it. No node
+    // draws this geometry.
+    parked: Option<three.BufferGeometry> = .None
+    // The tracked MeshFilters that have this mesh. The GPU buffers of the levels go when the last one goes.
     users: i32 = 0
-    // Changes when the geometries go, so that the pass gives each node a new one.
+    // Changes with the mesh, so that the next use writes each level again and the pass looks at each node.
     stamp: u32 = 0
 }
 // What a selection reads of a mesh. `made` counts the levels of the engine, and `errors` starts at level 1.
@@ -39,35 +46,30 @@ fn levelsDrop(mut s: MeshState, geometry: three.BufferGeometry) {
         let first = lodRange(s, 0, 0)
         geometry.setDrawRange(first.indexStart.to_f64(), first.indexCount.to_f64())
     } else { geometry.setDrawRange(0.0, std.f64.INFINITY) }
-    levelsRetire(mut s,geometry)
     s.levels.made.clear()
     s.levels.errors.clear()
+    s.levels.stamp += 1
+    renderLevelsChanged()
 }
 // The card can write the buffers that a script gets. The levels are copies, so they go.
 fn meshDropLevels(mesh: Mesh) { meshState(mesh.id).edit { s => levelsDrop(mut s, mesh.geometry) } }
 fn meshLevelUsers(mesh: Mesh, change: i32) {
-    // A game that took a node can hold a level, so the levels stay with the mesh for its next object: else each
-    // object that comes and goes would leave another set.
-    let stay = renderNodesTaken()
     meshState(mesh.id).edit { s =>
         s.levels.users += change
-        if s.levels.users <= 0 && !stay { levelsRetire(mut s, mesh.geometry) }
+        if s.levels.users <= 0 {
+            for i: u64 in 0..s.levels.drawn.len() { if s.levels.drawn[i] is .Some(made) { levelUnload(made.geometry) } }
+            if s.levels.still is .Some(made) { levelUnload(made.geometry) }
+        }
     }
 }
-// A node can still draw an old geometry, so the disposal waits for the pass that gives each node a new one.
-fn levelsRetire(mut s: MeshState, base: three.BufferGeometry) {
-    for i: u64 in 0..s.levels.drawn.len() {
-        if s.levels.drawn[i] is .Some(old) { renderState().edit { r => r.retiredLevels.push(RetiredLevel { level: old, base }) } }
-    }
-    s.levels.drawn.clear()
-    if std.mem.replace(mut s.levels.still, .None) is .Some(old) { renderState().edit { r => r.retiredLevels.push(RetiredLevel { level: old, base }) } }
-    s.levels.stamp += 1
-    renderLevelsChanged()
+// A change notice frees the GPU buffers of a geometry. A later draw uploads it again.
+fn levelUnload(geometry: three.BufferGeometry) {
+    if geometry.getIndex() is .Some(index) { let _ = geometry.setIndex(index) }
 }
 fn meshLevelGeometry(mesh: Mesh, level: i32) -> three.BufferGeometry {
     meshState(mesh.id).edit { s =>
         let k = std.num.max(level, 0).to_u64()
-        if k < s.levels.drawn.len() { if s.levels.drawn[k] is .Some(made) { return made } }
+        if k < s.levels.drawn.len() { if s.levels.drawn[k] is .Some(made) { if made.stamp == s.levels.stamp { return made.geometry } } }
         let index = mesh.geometry.getIndex() ?? return mesh.geometry
         let part: Vec<u32> = []
         if s.lodCount > 1 {
@@ -87,17 +89,19 @@ fn meshLevelGeometry(mesh: Mesh, level: i32) -> three.BufferGeometry {
             if k == 0 || k > s.levels.made.len() { return mesh.geometry }
             part = s.levels.made[k - 1].clone()
         }
+        // A mesh without triangles, such as after Clear, leaves the level geometry as it is.
+        if part.len() == 0 { return mesh.geometry }
         while s.levels.drawn.len() <= k { s.levels.drawn.push(.None) }
-        let made = compactGeometry(mesh.geometry, part.view_of())
+        let made = levelWrite(mut s, mesh.geometry, part.view_of(), s.levels.drawn[k], k)
         s.levels.drawn[k] = .Some(made)
-        made
+        made.geometry
     }
 }
 // What a static batch copies: level 0 alone, in a geometry whose whole index list is that level.
 fn meshStaticGeometry(mesh: Mesh) -> three.BufferGeometry {
     meshState(mesh.id).edit { s =>
         if s.lodCount <= 1 { return mesh.geometry }
-        if s.levels.still is .Some(made) { return made }
+        if s.levels.still is .Some(made) { if made.stamp == s.levels.stamp { return made.geometry } }
         let index = mesh.geometry.getIndex() ?? return mesh.geometry
         let range = lodRange(s, 0, 0)
         if range.indexStart == 0u32 && range.indexCount.to_f64() == index.count() { return mesh.geometry }
@@ -106,14 +110,19 @@ fn meshStaticGeometry(mesh: Mesh) -> three.BufferGeometry {
             let at = range.indexStart.to_u64() + i
             if at.to_f64() < index.count() { part.push(index.getX(at.to_f64()).to_u32()) }
         }
-        let made = compactGeometry(mesh.geometry, part.view_of())
+        if part.len() == 0 { return mesh.geometry }
+        let made = levelWrite(mut s, mesh.geometry, part.view_of(), s.levels.still, MESH_LEVELS + 1)
         s.levels.still = .Some(made)
-        made
+        made.geometry
     }
 }
-// A geometry with the vertices of `source` that `indices` uses, and each attribute that `source` has.
-fn compactGeometry(source: three.BufferGeometry, indices: [u32]) -> three.BufferGeometry {
-    let out = three.BufferGeometry.new()
+// Writes the vertices of `source` that `indices` uses, with each attribute that `source` has, into the level
+// geometry `old` or into a new one. An attribute has room, and the room only grows: vertices that fit are written in
+// place, also after a change of the vertex count, and the unused end keeps old values that no index uses. If they do
+// not fit, the room becomes all vertices of the mesh, or two times the old room. Replaced attributes are parked and
+// stay, so a script that holds one can still read it. Together they are smaller than the current one.
+fn levelWrite(mut s: MeshState, source: three.BufferGeometry, indices: [u32], old: Option<LevelGeometry>, slot: u64) -> LevelGeometry {
+    let out = if old is .Some(made) { made.geometry } else { three.BufferGeometry.new() }
     let vertices = if source.getAttribute("position") is .Some(position) { position.count().to_u64() } else { 0u64 }
     let none = 0xffffffffu32
     let remap: Vec<u32> = Vec.filled(vertices, none)
@@ -127,13 +136,43 @@ fn compactGeometry(source: three.BufferGeometry, indices: [u32]) -> three.Buffer
         }
         list.push(remap[v])
     }
+    let room = if out.getAttribute("position") is .Some(position) { position.count().to_u64() } else { 0u64 }
+    if room == 0 { room = used.len() }
+    else if used.len() > room { room = std.num.max(vertices, room * 2) }
     let names = source.attributes().keys()
     for n: u64 in 0..names.len() {
         if source.getAttribute(names[n]) is .Some(attribute) {
             let size = attribute.itemSize().to_u64()
-            let values: Vec<f32> = Vec.with_capacity(used.len() * size)
+            let held = out.getAttribute(names[n])
+            if held is .Some(a) {
+                if a.itemSize() != attribute.itemSize() {
+                    levelPark(mut s, "${slot}.${names[n]}.${a.itemSize()}", a)
+                    held = Option<three.BufferAttribute>.None
+                }
+            }
+            // A channel that comes back takes its attribute again.
+            if held is .None {
+                if s.levels.parked is .Some(parked) { held = parked.getAttribute("${slot}.${names[n]}.${attribute.itemSize()}") }
+                if held is .Some(a) { let _ = out.setAttribute(names[n], a) }
+            }
+            let fits = false
+            if held is .Some(a) { fits = a.count().to_u64() >= room }
+            let values: Vec<f32> = Vec.with_capacity((if fits { used.len() } else { room }) * size)
             for v in used { for c: u64 in 0..size { values.push(attribute.getComponent(v.to_f64(), c.to_f64()).to_f32()) } }
-            let _ = out.setAttribute(names[n], three.Float32BufferAttribute.new(move values, size.to_f64()))
+            if fits { if held is .Some(a) { let _ = a.copyArray(values).setNeedsUpdate(true) } }
+            else {
+                while values.len() < room * size { values.push(0.0f32) }
+                if held is .Some(a) { levelPark(mut s, "${slot}.${names[n]}.${a.itemSize()}.${a.count()}", a) }
+                let _ = out.setAttribute(names[n], three.Float32BufferAttribute.new(move values, size.to_f64()))
+            }
+        }
+    }
+    // A channel that the mesh lost.
+    let had = out.attributes().keys()
+    for n: u64 in 0..had.len() {
+        if !source.hasAttribute(had[n]) {
+            if out.getAttribute(had[n]) is .Some(a) { levelPark(mut s, "${slot}.${had[n]}.${a.itemSize()}", a) }
+            let _ = out.deleteAttribute(had[n])
         }
     }
     if used.len() > 65535 { let _ = out.setIndex(three.BufferAttribute.new(move list, 1.0)) }
@@ -144,7 +183,12 @@ fn compactGeometry(source: three.BufferGeometry, indices: [u32]) -> three.Buffer
     }
     // The culling of a level is that of the whole mesh.
     if source.boundingSphere() is .Some(sphere) { let _ = out.setBoundingSphere(.Some(sphere)) }
-    out
+    LevelGeometry { geometry: out, stamp: s.levels.stamp }
+}
+fn levelPark(mut s: MeshState, name: str, attribute: three.BufferAttribute) {
+    let parked = if s.levels.parked is .Some(g) { g } else { three.BufferGeometry.new() }
+    let _ = parked.setAttribute(name, attribute)
+    s.levels.parked = .Some(parked)
 }
 // The levels of a skinned geometry of a loaded model. The Mesh holds them alone: scripts do not see it. `rest` is
 // the positions of the vertices in the root of the model, which is the space of the bounds and errors.
