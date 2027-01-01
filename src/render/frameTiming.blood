@@ -35,9 +35,13 @@ pub struct FrameTimingManager {}
     ready: bool = false
 }
 struct FrameTimingState {
-    capture: bool = false
-    // The platform has its own clock in microseconds. A page has none: it gives the time of each frame.
+    // CaptureFrameTimings asked for the next frame; capturing is the frame that runs now and has its sample taken.
+    request: bool = false
+    capturing: bool = false
+    // The platform has its own clock in microseconds. A page has none: the host measures the processor time around
+    // the frame call of the engine and gives it here in milliseconds.
     clock: bool = false
+    pageCpu: f64 = 0.0
     // The device measures the time of the graphics card (timestamp-query).
     timed: bool = false
     active: bool = false
@@ -122,15 +126,6 @@ fn frameTimingAttach(mut s: FrameTimingState, slot: u64) {
         let gpu=std.num.max(time.delta,0.0)
         for i:u64 in 0..s.waiting.len() {
             if s.waiting[i].seq==seq {
-                // A page has no clock: the host frame time is the frame's time. What the graphics card did is the
-                // part that the timestamps know, so the rest of the frame is the processor's work.
-                // ponytail: the rest includes the wait of the host for the screen; a sub-frame clock on the page
-                // would give the work time directly.
-                if !s.clock {
-                    let cpu=std.num.max(s.waiting[i].timing.cpuFrameTime-gpu,0.0)
-                    s.waiting[i].timing.cpuFrameTime=cpu
-                    s.waiting[i].timing.cpuMainThreadFrameTime=cpu
-                }
                 s.waiting[i].timing.gpuFrameTime=gpu
                 s.waiting[i].frameTime=std.num.max(s.waiting[i].timing.cpuFrameTime,gpu)
                 s.waiting[i].ready=true
@@ -158,23 +153,26 @@ pub fn frameTimingBegin(time: f64) {
     frameTimingState().edit { s => frameTimingFrameStart(mut s,time) }
 }
 fn frameTimingFrameStart(mut s: FrameTimingState, time: f64) {
-    // In a page the engine has no clock of its own: the end of a frame is the start of the next one, and the
-    // time between the two is the time of the host frame. It includes the time that the host waits for the
-    // screen, which the page cannot tell apart from the work of the frame.
-    if !s.clock && s.capture && s.startTick!=0u64 {
+    // A page has no clock: the processor time of the frame that ended is the one that the host measured around its
+    // frame call (frameTimingCpu), and its completion time is the start of this frame.
+    if !s.clock && s.capturing {
         let complete=(time*1000.0).to_u64()
         let sample=frameTimingSample(s.seq,s.startTick,s.startTick,s.startTick,complete)
-        // The main thread of a page is the whole frame of the host.
-        sample.timing.cpuMainThreadFrameTime=sample.timing.cpuFrameTime
+        let cpu=s.pageCpu
+        sample.timing.cpuFrameTime=cpu
+        sample.timing.cpuMainThreadFrameTime=cpu
+        sample.frameTime=cpu
+        s.pageCpu=0.0
         frameTimingQueue(mut s,sample)
     }
     s.seq+=1u64
-    s.capture=false
+    s.capturing=s.request
+    s.request=false
     s.startTick=if s.clock { frameTimingClock() } else { (time*1000.0).to_u64() }
     s.submitTick=0u64
     s.presentTick=0u64
     s.endTick=0u64
-    if s.timed && s.timers.len()>0u64 {
+    if s.timed && s.capturing && s.timers.len()>0u64 {
         let slot=s.timerSlot.to_u64()
         // The measurement of the frame before it on this timer may have its answer now.
         frameTimingAttach(mut s,slot)
@@ -184,6 +182,13 @@ fn frameTimingFrameStart(mut s: FrameTimingState, time: f64) {
         s.activeSlot=slot.to_u32()
         s.active=true
     }
+}
+// The web host measures the processor time around the engine frame call and gives it in milliseconds. It asks
+// frameTimingActive first, so a game without CaptureFrameTimings has no clock read.
+pub fn frameTimingActive() -> bool { stateRoot(FRAME_TIMING_SLOT)!=0u64 }
+pub fn frameTimingCpu(milliseconds: f64) {
+    if stateRoot(FRAME_TIMING_SLOT)==0u64 { return }
+    frameTimingState().edit { s => s.pageCpu=if milliseconds>0.0 { milliseconds } else { 0.0 } }
 }
 // The end of the work of Player.frame: its rendering passes are in.
 pub fn frameTimingEnd() {
@@ -208,10 +213,9 @@ pub fn frameTimingComplete() {
     frameTimingState().edit { s =>
         if s.clock {
             s.endTick=frameTimingClock()
-            if s.capture {
+            if s.capturing {
                 let sample=frameTimingSample(s.seq,s.startTick,s.submitTick,s.presentTick,s.endTick)
                 frameTimingQueue(mut s,sample)
-                s.capture=false
             }
         }
         frameTimingSettle(mut s)
@@ -243,11 +247,18 @@ pub fn frameTimingSummary() -> FrameTimingSummary {
         sum
     }
 }
-// The frame of the goal in milliseconds: the display when the game follows it, else 1000 / targetFrameRate.
+// The frame of the goal in milliseconds: the interval of the display when the game follows it (vSyncCount
+// refreshes of the monitor, or the rounded rate of the host limiter above 2), else 1000 / targetFrameRate.
 fn frameTimingGoal() -> f64 {
-    if QualitySettings.vSyncCount()>0 {
-        let hz=FrameTimingManager.GetVSyncsPerSecond().to_f64()
-        if hz>0.0 { return 1000.0/hz }
+    let count=QualitySettings.vSyncCount()
+    let hz=FrameTimingManager.GetVSyncsPerSecond().to_f64()
+    if count>0 && hz>0.0 {
+        if count<=2 { return 1000.0*count.to_f64()/hz }
+        // The host limiter of screenLimit: millihertz of the display divided by the count, half up.
+        let mhz=(hz*1000.0+0.5).to_u32()
+        let divisor=count.to_u32()*1000u32
+        let rate=((mhz+divisor/2u32)/divisor).to_i32()
+        if rate>0 { return 1000.0/rate.to_f64() }
     }
     let rate=Application.targetFrameRate()
     if rate>0 { return 1000.0/rate.to_f64() }
@@ -271,18 +282,17 @@ pub fn FrameTimingManager.CaptureFrameTimings() {
     if stateRoot(FRAME_TIMING_SLOT)==0u64 {
         let clock=frameTimingClock()>0u64
         let timed=three.hasDeviceFeature("timestamp-query")
-        let state=FrameTimingState { capture:true, clock:clock, timed:timed }
+        let state=FrameTimingState { clock:clock, timed:timed }
         if timed {
             for _i:u64 in 0..FRAME_TIMING_TIMERS {
                 state.timers.push(ThreeBlood.renderer().edit { r => three.GPUTimer.new(r) })
                 state.timerSeq.push(0u64)
             }
         }
-        state.startTick=if clock { frameTimingClock() } else { (three.time()*1000.0).to_u64() }
         setStateRoot(FRAME_TIMING_SLOT,std.web.Ref.new(state).id())
-        return
     }
-    frameTimingState().edit { s => s.capture=true }
+    // The request is for the next full frame: its timer starts at the frame's entry.
+    frameTimingState().edit { s => s.request=true }
 }
 // The newest timings first, as many as numFrames and the ring have. Entries past the count are left as they were.
 pub fn FrameTimingManager.GetLatestTimings(numFrames: u32, mut timings: [FrameTiming]) -> u32 {
