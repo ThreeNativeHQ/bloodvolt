@@ -5,8 +5,8 @@
 #include <stdint.h>
 
 // number: 0 the RuntimePlatform, 1 the processors, 2 the memory in megabytes, 3 the NetworkReachability,
-// 4 a clock in microseconds that only goes up, 6 the top clock of the first processor in MHz or 0. A browser build has
-// no clock: 0.
+// 4 a clock in microseconds that only goes up, 6 the top clock of the first processor in MHz or 0, 7 one when
+// ENGINE_STATS is set (engine run --stats). A browser build has no clock and no environment: 0.
 // text: 0 operating system, 1 host name, 2 processor, 3 its maker, 4 machine id, 5 folder of the app,
 // 6 folder of the settings of the user, 7 temporary folder, 8 locale.
 #ifdef __wasm__
@@ -156,6 +156,10 @@ int64_t platform_number(int32_t kind) {
         return (int64_t)now.tv_sec * 1000000 + now.tv_nsec / 1000;
     }
     if (kind == 1) return sysconf(_SC_NPROCESSORS_ONLN);
+    if (kind == 7) {
+        const char *stats = getenv("ENGINE_STATS");
+        return stats && stats[0];
+    }
     if (kind == 6) {
         long clock = 0;
         FILE *file = fopen("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq", "r");
