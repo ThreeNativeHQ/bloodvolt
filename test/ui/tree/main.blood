@@ -236,6 +236,16 @@ fn classes(e: VisualElement) -> str {
     write("stale|${target.text}|${next.childCount}|${target.parent == next}|$before|${gone.text}|${gone.name}|${gone.childCount}|${old.resolvedStyle.marginLeft}|${old.resolvedStyle.opacity}")
     write(UnityEngine.uiCounts())
 }
+// A class list over two lines gives the box of the list on one line.
+@export("wrapped") pub fn wrapped(file: [u8]) {
+    Log.text = ""
+    let document = GameObject.new("wrapped").AddComponent<UIDocument>()
+    document.visualTreeAsset = VisualTreeAsset { id: UnityEngine.assetsTree(file, "wrapped") }
+    let one = document.rootVisualElement.Q<VisualElement>("one").layout
+    let two = document.rootVisualElement.Q<VisualElement>("two").layout
+    write("${one.width}x${one.height}|${two.width}x${two.height}")
+}
+
 @export("text") pub fn text() -> u64 {
     let t = Log.text
     let p = std.web.cells<u8>(t.len)

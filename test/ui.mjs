@@ -370,6 +370,12 @@ const tests = {
     assert.equal(held, 'held||0|true|4', 'a write to an element of an old screen does nothing')
     assert.equal(stale, 'stale|New|4|true|||0|||0|0.0|1.0', 'an old handle reaches nothing of the new screen')
     assert.equal(later.split(', ')[2], listeners.split(', ')[2], 'an old handle takes no listener')
+    const lists = Buffer.from('<ui:UXML xmlns:ui="UnityEngine.UIElements"><ui:VisualElement name="one" class="w-24 h-10 self-start" /><ui:VisualElement name="two" class="w-24\n\th-10\r\nself-start" /></ui:UXML>')
+    const listsAt = Number(app.blood_alloc(lists.length, 1))
+    new Uint8Array(app.memory.buffer).set(lists, listsAt)
+    app.wrapped(listsAt, lists.length)
+    const [oneLine, twoLines] = text(app).trim().split('|')
+    assert.equal(twoLines, oneLine, 'a class list over two lines loses no class')
     assert.deepEqual(more, ['texts|points,last|Style Points|2', 'end|400.0', 'kept|400.0|0.0|true', 'shorter|0.0|0.0'])
   },
   // A wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).
@@ -382,7 +388,7 @@ const tests = {
       const uxml = '<ui:UXML xmlns:ui="UnityEngine.UIElements">\n  <ui:Label class="text-lg CLASS hover:bg-black/50" />\n</ui:UXML>\n'
       writeFileSync(file, uxml.replace('CLASS', 'text-slate-20'))
       const code = readFileSync(join(app, 'main.blood'), 'utf8')
-      writeFileSync(join(app, 'main.blood'), code.replace('("hidden")', '( "hiden")'))
+      writeFileSync(join(app, 'main.blood'), code.replace('("hidden")', '(className: "hiden")'))
       const bad = made(), line = code.split('\n').findIndex(l => l.includes('("hidden")')) + 1
       assert.notEqual(bad.status, 0, 'the build stops')
       const said = bad.stdout + bad.stderr
@@ -394,7 +400,7 @@ const tests = {
       // A class in a comment is not read.
       writeFileSync(file, uxml.replace('CLASS', 'text-slate-200').replace('</ui:UXML>', '  <!-- don\'t: <ui:Label class="nope-1" /> -->\n</ui:UXML>'))
       // Not a class of an element: a comment, and a function of the game with a similar name.
-      writeFileSync(join(app, 'main.blood'), code + '\n// root.AddToClassList("old")\npub fn said() -> str { "x.AddToClassList(\\"nope\\")" }\nfn SetClassList(name: str) -> str { name }\npub fn hero() -> str { SetClassList("warrior") }\n')
+      writeFileSync(join(app, 'main.blood'), code + '\nstruct Door { open: i32 = 0 }\nfn Door.EnableInClassList(d: Door, name: str) {}\nfn knock() { Door {}.EnableInClassList("ajar") }\n// root.AddToClassList("old")\npub fn said() -> str { "x.AddToClassList(\\"nope\\")" }\nfn SetClassList(name: str) -> str { name }\npub fn hero() -> str { SetClassList("warrior") }\n')
       const good = made()
       assert.equal(good.status, 0, good.stderr)
     } finally { rmSync(dir, { recursive: true, force: true }) }

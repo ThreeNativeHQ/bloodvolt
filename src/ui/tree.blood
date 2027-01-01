@@ -285,11 +285,22 @@ fn uiHasClass(s:Ui,row:u64,name:str) -> bool {
     for known in s.nodes[row].classes { if known==name { return true } }
     false
 }
+// The classes of a list: a space, a tab or a line end is between two, as in the check of the build.
+fn uiWords(list:str) -> Vec<str> {
+    let out:Vec<str> = []
+    let from:u64=0
+    for i:u64 in 0..list.len+1 {
+        if i<list.len && list.byte(i)>32 { continue }
+        if i>from { out.push(list[from..i].clone()) }
+        from=i+1
+    }
+    out
+}
 // Unity takes one class in a call. Scripts also give a list with spaces.
 fn uiAddClass(mut s:Ui,row:u64,names:str) {
     let changed=false
-    for name in names.split(" ") {
-        if name.len==0 || uiHasClass(s,row,name) { continue }
+    for name in uiWords(names) {
+        if uiHasClass(s,row,name) { continue }
         s.nodes[row].classes.push(name.clone())
         changed=true
     }
@@ -299,7 +310,7 @@ fn uiRemoveClass(mut s:Ui,row:u64,names:str) {
     let kept:Vec<str> = []
     for known in s.nodes[row].classes {
         let gone=false
-        for name in names.split(" ") { if name==known { gone=true } }
+        for name in uiWords(names) { if name==known { gone=true } }
         if !gone { kept.push(known.clone()) }
     }
     if kept.len()==s.nodes[row].classes.len() { return }

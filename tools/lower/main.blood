@@ -27,12 +27,17 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
             if wrongClasses(args[i], src)? { failed = true }
             continue
         }
-        if app && wrongClasses(args[i], src)? { failed = true }
         // A syntax error is a compiler error of the build. It has its own message there.
         let tree = blood.parse(if app { parseable(src) } else { src.clone() }) catch { _ => return }
         trees.push(move tree)
         sources.push(src.clone())
         if app { files.push((args[i].clone(), move src)) }
+    }
+    let own: Vec<str> = Vec.new()
+    for name in ["AddToClassList", "RemoveFromClassList", "EnableInClassList", "ToggleInClassList"] { if defines(files, name) { own.push(name.clone()) } }
+    for n: u64 in 0..files.len() {
+        let (path, src) = files[n].clone()
+        if wrongCalls(path, src, trees[first+n], own)? { failed = true }
     }
     let table = Table {}
     let hierarchy = std.sys.Fs.read_text("hierarchy.txt") catch { _ => "" }
@@ -94,59 +99,87 @@ priv fn classAttribute(src: str, at: u64) -> bool {
     i = back(src, i - 1)
     i > 5 && starts(src, i - 5, "class") && src.byte(i - 6) <= 32
 }
-// True when the quoted text at `at` is the argument of a call such as AddToClassList("hidden").
-priv fn classCall(src: str, at: u64) -> bool {
-    let i = back(src, at)
-    if i == 0 || src.byte(i - 1) != '(' { return false }
-    i = back(src, i - 1)
-    let line = i
-    while line > 0 && src.byte(line - 1) != 10 { line -= 1 }
-    let text = src[line..i].clone()
-    for verb in [".AddTo", ".RemoveFrom", ".EnableIn", ".ToggleIn"] { if text.ends_with("${verb}ClassList") { return true } }
-    false
+// A class list of the UI starts at `from`.
+priv fn wrongList(path: str, src: str, from: u64, end: u64) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let wrong = false
+    let at = from
+    while at < end {
+        let from = at
+        while at < end && src.byte(at) > 32 { at += 1 }
+        let class = src[from..at].clone()
+        at += 1
+        let rules: Vec<tailwind.Rule> = Vec.new()
+        // A text such as "$name" is known only when the game runs.
+        if class == "" || class.contains("$") || tailwind.parse(class, mut rules) { continue }
+        let near = tailwind.nearest(class)
+        let (line, column) = position(src, from)
+        let more = if near == "" { "" } else { ", did you mean `$near`?" }
+        std.sys.Stdio.write_out("[lower] rejected: unknown class `$class`$more at $path:$line:$column\n --> $path:$line:$column\n  |\n$line | ${lineAt(src, line)}\n")?
+        wrong = true
+    }
+    wrong
 }
-// The classes of the UI in a file: the `class` attributes of a .uxml file, or the texts of the class list calls in
-// Blood code. Comments, and in Blood code the other texts, are not read.
+// The `class` attributes of a .uxml file. Comments are not read.
 priv fn wrongClasses(path: str, src: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let markup = path.ends_with(".uxml")
     let wrong = false
     let tag = false
     let i: u64 = 0
     while i < src.len {
         let c = src.byte(i)
-        if markup {
-            if starts(src, i, "<!--") { i = past(src, i + 4, "-->"); continue }
-            if c == '<' { tag = true } else if c == '>' { tag = false }
-            if !tag || (c != '"' && c != '\'') { i += 1; continue }
-        } else {
-            if starts(src, i, "//") { i = past(src, i, "\n"); continue }
-            // A character such as '"' does not start a text.
-            if c == '\'' && i + 2 < src.len && src.byte(i + 2) == '\'' { i += 3; continue }
-            if c == '\'' && i + 3 < src.len && src.byte(i + 1) == '\\' && src.byte(i + 3) == '\'' { i += 4; continue }
-            if c != '"' { i += 1; continue }
-        }
+        if starts(src, i, "<!--") { i = past(src, i + 4, "-->"); continue }
+        if c == '<' { tag = true } else if c == '>' { tag = false }
+        if !tag || (c != '"' && c != '\'') { i += 1; continue }
         let at = i + 1
         let end = at
-        while end < src.len && src.byte(end) != c {
-            if !markup && src.byte(end) == '\\' { end += 1 }
-            end += 1
-        }
+        while end < src.len && src.byte(end) != c { end += 1 }
         i = end + 1
         if end >= src.len { break }
-        if !(if markup { classAttribute(src, at - 1) } else { classCall(src, at - 1) }) { continue }
-        while at < end {
-            let from = at
-            while at < end && src.byte(at) > 32 { at += 1 }
-            let class = src[from..at].clone()
-            at += 1
-            let rules: Vec<tailwind.Rule> = Vec.new()
-            // A text such as "$name" is known only when the game runs.
-            if class == "" || class.contains("$") || tailwind.parse(class, mut rules) { continue }
-            let near = tailwind.nearest(class)
-            let (line, column) = position(src, from)
-            let more = if near == "" { "" } else { ", did you mean `$near`?" }
-            std.sys.Stdio.write_out("[lower] rejected: unknown class `$class`$more at $path:$line:$column\n --> $path:$line:$column\n  |\n$line | ${lineAt(src, line)}\n")?
-            wrong = true
+        if classAttribute(src, at - 1) && wrongList(path, src, at, end)? { wrong = true }
+    }
+    wrong
+}
+// A file of the game has its own function with this name.
+priv fn defines(files: Vec<(str, str)>, name: str) -> bool {
+    for (_, src) in files {
+        let at: u64 = 0
+        while true {
+            at = std.text.find_from(src, "fn ", at) catch { _ => break }
+            at += 3
+            let end = at
+            while end < src.len && (isWord(src.byte(end)) || src.byte(end) == '.') { end += 1 }
+            let full = src[at..end].clone()
+            if full == name || full.ends_with(".$name") { return true }
+        }
+    }
+    false
+}
+// The text literals that a file gives to AddToClassList("hidden") and the other class list calls.
+// ponytail: the build step does not know the type of the receiver here. A game that has a function with one of these
+// names gets no check of the calls with that name. Resolve the type if a game needs both.
+priv fn named(src: str, at: u64) -> bool {
+    let i = back(src, at)
+    if i == 0 || src.byte(i - 1) != ':' { return false }
+    i = back(src, i - 1)
+    i >= 9 && starts(src, i - 9, "className")
+}
+priv fn listCall(name: str) -> bool { name == "AddToClassList" || name == "RemoveFromClassList" || name == "EnableInClassList" || name == "ToggleInClassList" }
+priv fn wrongCalls(path: str, src: str, t: blood.Surface, own: Vec<str>) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let wrong = false
+    for e in t.exprs {
+        if e.kind is .DotCall { member, args, .. } {
+            let mine = false
+            for name in own { if name == member { mine = true } }
+            if !listCall(member) || mine { continue }
+            for arg in args {
+                let lo = t.exprs[arg.value.index()].span.lo.to_u64()
+                let hi = t.exprs[arg.value.index()].span.hi.to_u64()
+                for x in t.exprs {
+                    let at = x.span.lo.to_u64()
+                    // The argument itself, or the text after its name: the parser keeps a named argument in a wrapper.
+                    if x.kind is .Lit { .. } && src.byte(at) == '"' && at >= lo && x.span.hi.to_u64() <= hi && (at == lo || named(src, at))
+                        && wrongList(path, src, at + 1, x.span.hi.to_u64() - 1)? { wrong = true }
+                }
+            }
         }
     }
     wrong
