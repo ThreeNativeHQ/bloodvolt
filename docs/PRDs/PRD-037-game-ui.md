@@ -67,7 +67,7 @@ Checked on 2026-12-31:
 - [ ] AC-4 [local] Tree, `Q`, class list and styles set in code equal Unity. — proof: `node test/ui.mjs unity` against `tools/oracle/run` — Evidence: pending.
 - [ ] AC-5 [local] The 10 collected screens at 3 sizes have the boxes of real Tailwind in Chromium within 1 pixel. — proof: `node test/ui.mjs tailwind` — Evidence: pending.
 - [ ] AC-6 [local] A misspelled class in UXML and one in Blood code each stop the build with file, line and a suggestion. — proof: `node test/ui.mjs check` — Evidence: pending.
-- [ ] AC-7 [local] In the browser and on Linux, 99% of the pixels inside each UI box are within 8 levels, text excluded. Opaque screens are compared with Chromium, translucent ones with Unity. — proof: `node test/ui.mjs pictures` — Evidence: pending.
+- [ ] AC-7 [local] In the browser and on Linux, 99% of the pixels inside each UI box are within 8 levels, text excluded. Opaque screens are compared with Chromium, translucent ones with Unity. The test also writes one sheet for each screen: reference, ours, difference (text included), for a person to look at. — proof: `node test/ui.mjs pictures` — Evidence: pending.
 - [ ] AC-8 [local] A still UI uploads 0 bytes and builds nothing. — proof: `node test/ui.mjs still` — Evidence: pending.
 - [ ] AC-9 [local] 200 elements with one changed label in each frame take at most half the CPU time of the Unity release player. — proof: `tools/speed-gate`, new case — Evidence: pending.
 
@@ -87,6 +87,7 @@ Checked on 2026-12-31:
 - 2026-12-31 (João): a `UIDocument` works without `PanelSettings`. In Unity it shows nothing. There is no editor here to make that asset.
 - 2026-12-31 (João): it must work on Linux, Windows, macOS, iPhone and Android. The `platforms` workflow is the proof for macOS and iOS.
 - 2026-12-31 (judge, Opus 5.6 high): approved with changes. This text has the changes.
+- 2026-12-31 (João): "find a way to verify that we're achieving the same results as the APIs you're targeting, visually". The proof of AC-7 writes a sheet for each screen with the picture of the real API, ours, and the difference. Real Tailwind in Chromium is the reference for classes. The Unity Editor (`tools/oracle/run`) is the reference for elements and for styles set in code.
 
 ## Execution Phases
 

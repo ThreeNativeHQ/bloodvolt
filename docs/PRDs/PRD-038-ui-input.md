@@ -55,6 +55,8 @@ See [PRD-037](PRD-037-game-ui.md#non-goals).
 - 2026-12-31 (João): it must work on Linux, Windows, macOS, iPhone and Android. The `platforms` workflow is the proof for macOS and iOS.
 - 2026-12-31 (judge, Opus 5.6 high): approved with changes. This text has the changes.
 
+- 2026-12-31 (João): the `AGENTS.md` of a new game gets one line that points to `docs/ui.md`. PRD-036 merges first. The session of PRD-036 named the places: the guide list in `tools/cli/engine`, `! -name ui.md` in `tools/package`, the `TextMesh` line of `tools/cli/AGENTS.md` (under 60 lines), and the two guide checks in `test/cli.mjs`.
+
 ## Execution Phases
 
 #### Phase 1: Pointer, touch, keyboard and gamepad
