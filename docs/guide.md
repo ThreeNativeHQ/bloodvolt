@@ -3,7 +3,7 @@
 [Install the engine](../README.md#quick-start) first. [Writing Unity scripts in Blood](language.md) explains the language, and `engine api <words>` searches the API.
 
 > [!NOTE]
-> This guide describes the newest source. Release 0.1.1 does not have `engine init`, `engine check`, `engine shot`, `engine test` and the MCP servers yet, and its new game has no `project.json`, `scripts/` and `assets/Resources/`. To use them now, [build from source](../CONTRIBUTING.md#build-from-source).
+> This guide describes the newest source. Release 0.1.1 does not have `engine init`, `engine check`, `engine shot`, `engine test`, `engine new --game` and the MCP servers yet, and its new game has no `project.json`, `scripts/` and `assets/Resources/`. To use them now, [build from source](../CONTRIBUTING.md#build-from-source).
 
 ## Make your own game
 
@@ -25,6 +25,7 @@ engine run
 | Command | What it does |
 |---|---|
 | `engine new <folder>` | Makes a new game with the full project, from the ring example |
+| `engine new <folder> --game` | The same project with a complete small game: player, enemies, gems, sound, a win, a loss and a restart. `tests/` has one test that wins and one that loses |
 | `engine init` | Writes each missing file of the project in this folder, and keeps each file that exists |
 | `engine check` | Finds type errors without a build, in a few seconds, and writes nothing in the game |
 | `engine run` | Builds the game and opens it in a Linux window |

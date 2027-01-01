@@ -1,0 +1,49 @@
+namespace game
+
+fn holdKey(key: i32, down: bool) {
+    if down { InputTestFixture.Press(key) } else { InputTestFixture.Release(key) }
+}
+
+// Walks to the five gems with the keys and keeps away from the enemies. Then it starts again with R.
+pub fn WinAndRestart(b: MonoBehaviour, step: i32) -> YieldInstruction {
+    let game = GameManager.instance
+    if game == null || game.player == null { return yieldReturn(null) }
+    let at = game.player.transform.position
+    // A test keeps no values between its steps, so a GameObject marks the press of R.
+    if GameObject.Find("Won") != null {
+        if game.over { return yieldReturn(null) }
+        Assertions.Assert.AreEqual(0, game.score, "R did not reset the score")
+        Assertions.Assert.IsTrue(Vector3.Distance(at, Vector3.new(0, 0, -8)) < 0.5, "R did not move the player to the start")
+        return finishRoutine()
+    }
+    if game.over {
+        Assertions.Assert.AreEqual(5, game.score, "an enemy caught the player")
+        for key in [KeyCode.W, KeyCode.A, KeyCode.S, KeyCode.D] { InputTestFixture.Release(key) }
+        InputTestFixture.PressAndRelease(KeyCode.R)
+        let _ = GameObject.new("Won")
+        return yieldReturn(null)
+    }
+    let left: i32 = 0
+    for gem in Object.FindObjectsByType<Gem>() { if !gem.prize { left += 1 } }
+    Assertions.Assert.IsTrue(game.score >= 5 - left, "a gem is gone, and the game did not count it")
+
+    let route = [Vector3.new(-11, 0, -11), Vector3.new(11, 0, -11), Vector3.new(11, 0, 11), Vector3.new(0, 0, 9), Vector3.new(-11, 0, 11)]
+    let way = route[game.score] - Vector3.new(at.x, 0, at.z)
+    way.Normalize()
+    // Away from a near enemy, and to its side that the gem is on.
+    for enemy in game.enemies {
+        let gap = at - enemy.transform.position
+        let distance = gap.magnitude
+        if distance >= 4.5 { continue }
+        let away = gap / distance
+        let side = Vector3.new(-away.z, 0, away.x)
+        if Vector3.Dot(side, way) < 0 { side = -side }
+        way += (away * 2.0 + side * 2.5) * ((4.5 - distance) / 4.5)
+    }
+    way.Normalize()
+    holdKey(KeyCode.D, way.x > 0.38)
+    holdKey(KeyCode.A, way.x < -0.38)
+    holdKey(KeyCode.W, way.z > 0.38)
+    holdKey(KeyCode.S, way.z < -0.38)
+    yieldReturn(null)
+}
