@@ -59,10 +59,45 @@ ThreeBlood needs no change: a level is a normal geometry for it.
 - [x] AC-2 [local]: Just after each change of level, at least 99.5% of the pixels are within 8 levels of the picture with the full mesh, in the browser and on Linux. — proof: `node test/mesh.mjs levels` — Evidence: 2026-12-31, exit 0, eight levels for each of the two models. The lowest share is 99.897% of the 1280×720 picture, equal in the browser and on Linux. Inside the box of the model the share is lower where the model is small: 99.3% at 338 px high, 97.3% at 188 px, 84% at 38 px and 56% at 4 px. The pictures show the differences on the outline and on the borders of the texture, and no crack.
 - [ ] AC-3 [local]: The same limit holds for a skinned model in eight moments of its clips that are not the four poses of the simplifier. — proof: `node test/animation.mjs levels` — Evidence: pending.
 - [x] AC-4 [local]: 500 copies of a model at mixed distances need at most one draw for each level in use, and at most two times the vertex memory of one copy. — proof: `node test/mesh.mjs levels` — Evidence: 2026-12-31, exit 0. Before: 501 draws and 100.6 MB of vertex copies. After, with Unity instancing: 3 draws for 3 levels, and the model holds 321,480 bytes of vertex buffers with 500 copies, 1.6× the 201,240 of one copy of the same mesh (the mesh, two coarse levels and the instance matrices). Level 0 of `SetLods` is the vertex buffer of the mesh, drawn with its range. Without Unity instancing the same copies need 23 draws, because the draws sort by depth and the levels select by distance.
-- [ ] AC-5 [local]: A scene with 2,000 imported trees and rocks needs at least 25% less GPU time, and the main thread is not slower. — proof: three alternating pairs of old and new through `tools/gpu-lock` — Evidence: pending. Phase 1 ceiling, 2026-12-31: quarter files behind the eighth-height distance save 42.3% of GPU time (frame −41.8%, main +0.9%) and all-quarter files 58.5%, spread 1.3% to 1.9% at load 9 to 16 on the RTX 2080.
-- [ ] AC-6 [local]: The cases `stress`, `characters` and `cubes` are not slower than before. — proof: three alternating pairs with `tools/speed-compare` — Evidence: pending.
-- [ ] AC-7 [local]: The load of the sample game takes at most 5% longer in the browser, and `app.wasm` grows by at most 2%. — proof: the start time of `examples/game` in the browser, old and new in turns, and the two file sizes — Evidence: size met, 2026-12-31: `app.wasm` 7,080,126 → 7,134,188 bytes (+0.76%). The start time waits for the quiet slot. The sample game loads no static model, so this time does not include the making of levels: the slot also measures the start of the dense field and the time of the level maker for each model, for information. The 5% limit holds for the sample game only.
+- [ ] AC-5 [local]: A scene with 2,000 imported trees and rocks needs at least 25% less GPU time, and the main thread is not slower. — proof: three alternating pairs of old and new through `tools/gpu-lock` — Evidence: **not met**, 2027-01-01, [quiet slot](#quiet-slot-2027-01-01), five pairs: GPU 2.875 → 0.397 ms (−86.2%) and frame 2.904 → 0.478 ms, but the main thread is 0.437 → 0.467 ms (+6.9%, spreads 1.6% and 1.1%). The cause is the selection of a level for each instance: see [the split](#where-the-main-thread-time-goes). Phase 1 ceiling, 2026-12-31: quarter files behind the eighth-height distance save 42.3% of GPU time (frame −41.8%, main +0.9%) and all-quarter files 58.5%, spread 1.3% to 1.9% at load 9 to 16 on the RTX 2080.
+- [ ] AC-6 [local]: The cases `stress`, `characters` and `cubes` are not slower than before. — proof: three alternating pairs with `tools/speed-compare` — Evidence: **open**, 2027-01-01, [quiet slot](#quiet-slot-2027-01-01): `stress` and `characters` are inside the spread. The frame of `cubes` is 0.312 → 0.316 ms (+1.2%, spreads 0.3% and 1.0%). Cubes have no levels: by code read, the only new work in their frame is the empty level pass of each camera. No measurement explains the 0.004 ms.
+- [x] AC-7 [local]: The load of the sample game takes at most 5% longer in the browser, and `app.wasm` grows by at most 2%. — proof: the start time of `examples/game` in the browser, old and new in turns, and the two file sizes — Evidence: 2027-01-01, [quiet slot](#quiet-slot-2027-01-01): the start is 604.1 → 605.7 ms over seven pairs (+0.3%, spreads 3.8% and 4.1%, so the difference itself is not decided; the slowest new run, 610.9 ms, is 1.1% above the old median). `app.wasm` is 7,080,126 → 7,134,152 bytes (+0.76%). The sample game loads no static model, so this start does not include the making of levels: the slot table gives that for information.
 - [x] AC-8 [local]: Scripts see the same mesh as in Unity: `lodCount`, `triangles` and `vertexCount` of an imported model do not change. — proof: `node test/mesh.mjs && node test/render.mjs && node test/assets.mjs` — Evidence: 2026-12-31, all three exit 0 on ThreeBlood 1.6.0. `node test/mesh.mjs levels` reads `lodCount` 1, 121,920 triangle indices and 20,769 vertices from both loaded models, as the files hold.
+
+## Quiet slot 2027-01-01
+
+Old is `origin/main` `59b3186`, new is the branch at `3d9ba7b`, both on ThreeBlood 1.6.0. Alternating pairs on the RTX 2080, load 1.4 to 3.2. Median ms, with the spread of the runs.
+
+| Case (runs) | Frame old → new | Main thread old → new | GPU old → new |
+|---|---|---|---|
+| `dense-full` (5) | 2.904 (2.4%) → 0.478 (1.5%) | 0.437 (1.6%) → 0.467 (1.1%): +6.9% | 2.875 (2.5%) → 0.397 (2.2%) |
+| `dense-full`, paced (3) | 2.958 (0.4%) → 0.481 (0.4%) | 0.436 (1.3%) → 0.469 (0.3%): +7.5% | 2.927 (0.3%) → 0.403 (0.6%) |
+| `stress-full` (3) | 0.830 (0.9%) → 0.826 (0.6%): not decided | 0.812 → 0.812: not decided | 0.717 → 0.717: not decided |
+| `characters` (3) | 0.291 (0.9%) → 0.290 (1.3%): not decided | 0.187 (1.6%) → 0.190 (6.9%): not decided | 0.258 → 0.257: not decided |
+| `cubes` (3) | 0.312 (0.3%) → 0.316 (1.0%): +1.2% | 0.299 (0.4%) → 0.302 (1.1%): not decided | 0.108 → 0.107: not decided |
+| `copies` (3), 500 of one shared mesh | 1.651 (0.1%) → 0.288 (0.7%) | 0.091 (0.6%) → 0.136 (1.7%): +49.1% | 1.622 (0.2%) → 0.260 (0.2%) |
+| `copies-levels` (3), 500 with `SetLods` | 16.279 (0.3%) → 1.647 (0.7%) | 16.255 (0.3%) → 0.153 (0.6%) | 4.983 (5.2%) → 1.618 (0.6%) |
+
+For information, in the browser:
+
+- Start of the dense field: 651.4 → 752.8 ms over five pairs (spreads 19.4% and 9.0%, so +15.6% is not decided).
+- The level maker, as the longer load of the frame that loads each model (three runs each): `tree0` 65.1 ms, `tree1` 17.4, `rock0` 15.1, `rock1` 10.4, `tree0_q` 10.6, `tree1_q` 3.0, `rock0_q` 2.6, `rock1_q` 1.8.
+
+### Where the main thread time goes
+
+2027-01-01, `dense-full` on the RTX 2080, five turns of four players, cores 6-11 and 18-23, load 2.3 to 4.0. `frozen` is the build of `3d9ba7b` that stops the level pass after 120 frames, so it draws the same picture without the selection.
+
+| Player | Main thread ms (spread) | Frame ms | GPU ms |
+|---|---|---|---|
+| old | 0.437 (3.2%) | 2.913 | 2.879 |
+| new | 0.465 (2.7%) | 0.476 | 0.395 |
+| frozen | 0.370 (1.6%) | 0.436 | 0.408 |
+| cheaper selection math | 0.464 (3.7%) | 0.478 | 0.395 |
+
+- **Selection is the cause.** It costs 0.095 ms, about 47 ns for each of the 2,000 instances. Without it the new build needs 0.067 ms less main thread time than the old one.
+- **Draws are not.** A frame goes from 5 draws and 19,966,512 triangles to 21 draws and 1,006,523 (counted in the browser), and `frozen` still has the shorter main thread.
+- **Instance matrices are not.** Neither side writes a buffer in a steady frame.
+- A first small change, the same selection without the two square roots and the 4×4 copy, gives nothing (0.464 against 0.465 ms). So the time is in the reads for each instance, not in the math. It is not in the code.
 
 ## Integration Ledger
 

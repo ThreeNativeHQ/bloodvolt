@@ -2505,6 +2505,10 @@ largest level whose error is below half a pixel. All objects of a mesh share one
   `GameObject.GetComponent` at 6.7% of all samples. Main p50 was 0.903 ms against 0.793 ms of the old build. With the
   `Renderer` and the drawn level kept for each object, and a node changed only when they change, it was 0.643 ms
   against 0.734 ms (one run each, RTX 2080, desktop load above 18: a profile, not the measurement of AC-5).
+- In the quiet slot of 2027-01-01 the selection alone costs 0.095 ms of main thread time for 2,000 instances
+  (a build that stops the pass: 0.465 → 0.370 ms; old 0.437 ms). The 16 more draws do not cost that much, and no
+  buffer is written. Selection math without square roots or a 4×4 copy gave nothing: the reads for each instance
+  are the cost. So AC-5 is not met by 0.028 ms.
 - Old and new do not pace alike without a frame limit: the old frame waits 3.1 ms for the card and the new one 0.36 ms.
   The main thread of the new build then runs without a pause. Measure it with `STRESS_UNCAPPED=0` too.
 - A stripped player has no names for `perf`. Build with `blood build --symbols` through a `BLOOD` wrapper. The mesh
