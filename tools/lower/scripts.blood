@@ -298,6 +298,7 @@ fn Table.staticSource(d: Table, ty: str, name: str, index: u64) -> str {
 fn Work.staticOwner(w: Work, t: blood.Surface, id: blood.SurfaceExprId) -> str {
     if t.exprs[id.index()].kind is .Field { base, name } {
         if t.exprs[base.index()].kind is .Path { name: owner } {
+            if w.find(owner) is .Some(_) { return "" }
             let ty = "${w.ns}.$owner"
             if w.table.shapes.contains(ty) && w.table.field("${ty}Statics",name) is .Some(_) { return ty }
         }

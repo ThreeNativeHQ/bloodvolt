@@ -1723,6 +1723,12 @@ pub fn PausedForever(b:MonoBehaviour,step:i32) -> YieldInstruction {
       writeFileSync(file, `namespace playtest
 pub struct PlayTest {}
 pub struct PlayTestStatics { steps: i32 = 0, seen: Vec<i32> = [] }
+pub struct Tally { steps: i32 = 9 }
+fn localSteps() -> i32 {
+    // A local with the name of the struct hides its static, as in C#.
+    let PlayTest=Tally {}
+    PlayTest.steps
+}
 
 pub fn Keeps(b:MonoBehaviour,step:i32) -> YieldInstruction {
     PlayTest.steps+=1
@@ -1730,6 +1736,7 @@ pub fn Keeps(b:MonoBehaviour,step:i32) -> YieldInstruction {
     if step<3 { return yieldReturn(null) }
     Assertions.Assert.AreEqual(4,PlayTest.steps)
     Assertions.Assert.AreEqual(4,PlayTest.seen.Count)
+    Assertions.Assert.AreEqual(9,localSteps(),"a local lost to the static")
     finishRoutine()
 }
 `)
