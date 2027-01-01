@@ -782,21 +782,24 @@ ${model}
     assert.ok(Number.isInteger(pageId) && pageId > 0, 'new_page prints the pageId:\n' + pageText)
     const evaluate = async source => {
       const result = await devtools.call('tools/call', {name: 'evaluate_script', arguments: {pageId, function: source}}, 120000)
-      return resultText(result)
+      const text = resultText(result)
+      const block = /```json\n([\s\S]*?)\n```/.exec(text)
+      if (!block) return text
+      try { return JSON.parse(block[1]) } catch { return text }
     }
     // A windowless browser gets WebGPU from the software driver on this PC, which is slow: give the page time.
-    let adapter = '', drawn = ''
+    let drawn = false
     const page = join(dir, 'devtools-page.png')
     const deadline = Date.now() + 300000
     while (Date.now() < deadline) {
-      const broken = await evaluate('() => (document.querySelector("p") || {}).textContent || ""')
-      assert.ok(!/WebGPU|Error|error/.test(broken), 'the page reports an error: ' + broken)
-      if (!adapter) adapter = await evaluate('async () => { const a = await navigator.gpu.requestAdapter(); return a ? "fallback=" + a.isFallbackAdapter : "none" }')
-      assert.match(adapter, /fallback=(true|false)/, 'the page has a WebGPU adapter: ' + adapter)
+      const state = JSON.parse(await evaluate('async () => JSON.stringify({p: (document.querySelector("p") || {}).textContent || "", gpu: await (async () => { const a = await navigator.gpu.requestAdapter(); return a ? "adapter:" + (a.info?.vendor ?? "?") + "/" + (a.info?.architecture ?? "?") : "adapter:none" })()})'))
+      console.log('devtools page:', JSON.stringify(state))
+      assert.notEqual(state.gpu, 'adapter:none', 'the page has a WebGPU adapter: ' + JSON.stringify(state))
+      assert.equal(state.p, '', 'the page reports an error: ' + state.p)
       const result = await devtools.call('tools/call', {name: 'take_screenshot', arguments: {pageId, filePath: page}}, 120000)
       assert.ok(result.result && !result.result.isError, 'take_screenshot:\n' + JSON.stringify(result).slice(0, 1000))
       assert.ok(existsSync(page), 'take_screenshot writes ' + page)
-      if (await moreThanOneColor(page)) { drawn = 'yes'; break }
+      if (await moreThanOneColor(page)) { drawn = true; break }
       await sleep(10000)
     }
     assert.ok(drawn, 'the page drew a picture that is more than one color: ' + page)
