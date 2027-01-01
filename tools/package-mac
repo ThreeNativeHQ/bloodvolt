@@ -1,0 +1,56 @@
+#!/bin/sh
+# tools/package-mac <version>   Build the download on an Apple silicon Mac with Xcode.
+set -eu
+[ "$(uname -s)-$(uname -m)" = Darwin-arm64 ] || { echo "use a Mac with Apple silicon" >&2; exit 1; }
+. "$(dirname "$0")/package-common"
+out=$pkg/unityengine-$version-macos-arm64.tar.xz
+stage_sources
+acl=$stage/.tools/threeblood
+"$stage/tools/lower/build" --prepare
+stage_libraries macos-arm64 ios-sim-arm64
+
+# Match the partial link in ThreeBlood. Only the sound API can be public beside the Rust runtime of wgpu.
+sound=$three/host/native/sound/Cargo.toml
+export CARGO_TARGET_DIR="$pkg/work/sound"
+export RUSTFLAGS="--remap-path-prefix=$HOME=/home --remap-path-prefix=$root=/src"
+export CFLAGS="-ffile-prefix-map=${TMPDIR%/}=/tmp -ffile-prefix-map=$root=/src"
+mkdir -p "$acl/tools/acl/bin"
+for target in macos-arm64 ios-sim-arm64; do
+    case $target in
+        macos-arm64) rust=aarch64-apple-darwin sdk=macosx platform=macos minimum=15.0 ;;
+        ios-sim-arm64) rust=aarch64-apple-ios-sim sdk=iphonesimulator platform=ios-simulator minimum=17.4 ;;
+    esac
+    built=$("$three/tools/acl/build" "$target")
+    cp "$built/pack" "$built/libacl.$target.a" "$acl/tools/acl/bin/"
+    "$three/tools/native/setup" "$target"
+    cp -R "$three/.tools/native-$target" "$acl/.tools/"
+    cargo build --release --locked --quiet --target "$rust" --manifest-path "$sound"
+    xcrun -sdk "$sdk" ld -r -arch arm64 -platform_version "$platform" "$minimum" "$minimum" -all_load \
+        "$CARGO_TARGET_DIR/$rust/release/libthreeblood_sound.a" -exported_symbol '_threeblood_*' -o "$pkg/work/sound.o"
+    xcrun libtool -static -o "$acl/.tools/native-$target/lib/libthreeblood_sound.a" "$pkg/work/sound.o"
+done
+
+# Rust diagnostics in static libraries can include absolute paths even with --remap-path-prefix.
+# Replace only path prefixes and keep each byte offset in the archive.
+find "$stage" -name '*.a' -type f -exec perl -pi -e '
+    BEGIN { @paths = grep { length > 4 } (shift, shift, shift, "/Users/runner/.cargo") }
+    for my $path (@paths) { s{\Q$path\E/}{"/src" . "/" x (length($path) - 3)}ge }
+' "$root" "${TMPDIR%/}" "$HOME" {} +
+
+stage_licenses
+tar -xOf "$three/.tools/downloads/SDL3-3.4.22.tar.gz" SDL3-3.4.22/LICENSE.txt > "$stage/licenses/SDL.txt"
+gpu=$pkg/cache/wgpu-native
+[ -d "$gpu" ] || git clone -q --depth 1 --branch v29.0.1.1 https://github.com/gfx-rs/wgpu-native.git "$gpu"
+cat "$gpu"/LICENSE* > "$stage/licenses/wgpu-native.txt"
+for manifest in "$sound" "$gpu/Cargo.toml"; do
+    cargo tree --locked --manifest-path "$manifest" -e normal,build --target aarch64-apple-darwin \
+        --target aarch64-apple-ios-sim --prefix none --no-dedupe --format '{p}|{l}'
+done > "$pkg/work/crates-tree.txt"
+crate_licenses "${CARGO_HOME:-$HOME/.cargo}/registry/src"
+trim_stage
+rm -rf "$acl/host/platforms/android" "$acl/tools/acl/lib" "$acl/tools/compiler" "$stage/tools/web"
+COPYFILE_DISABLE=1 tar -C "$pkg/stage" --uid 0 --gid 0 --numeric-owner -cJf "$out.tmp" "unityengine-$version"
+mv "$out.tmp" "$out"
+mac_sha=$(shasum -a 256 "$out" | cut -d' ' -f1)
+write_installer
+echo "package: ${out##*/}"

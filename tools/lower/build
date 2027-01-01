@@ -6,7 +6,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 three=$(cd "$root/.tools/threeblood" && pwd -P)
 source=$three/.tools/blood-037eb2aa20363c98c916fedfe5dfd4d4d20b1e56
 blood=${BLOOD:-"$three/.tools/blood"}
-key=$(cat "$root"/tools/lower/*.blood | sha256sum | cut -c1-12)
+key=$(cat "$root"/tools/lower/*.blood | $(command -v sha256sum || echo shasum -a 256) | cut -c1-12)
 mkdir -p "$root/.blood"
 lower=$root/.blood/lower-$key
 if [ ! -x "$lower" ]; then
@@ -21,13 +21,14 @@ if [ ! -x "$lower" ]; then
     cp "$temp/lower.bin" "$lower.$$"
     mv "$lower.$$" "$lower"
 fi
+[ "$1" != --prepare ] || exit 0
 cd "$1"
 "$root/tools/libraries" "$PWD" "$@"
 # Packs the animation clips of the app and reads its threeblood.json. This comes after the other C services.
 if [ -d tools/entry ]; then
     target=linux
     case "$*" in *wasm32*) target=wasm ;; esac
-    for name in windows-x64 macos-arm64 android-arm64 ios-sim-arm64; do case "$*" in *$name*) target=$name ;; esac; done
+    for name in windows-x64 macos-arm64 android-arm64 ios-sim-arm64 ios-arm64; do case "$*" in *$name*) target=$name ;; esac; done
     "$three/tools/acl/link" "$PWD" "$PWD/tools/entry" "$target"
 fi
 app=$2
@@ -43,7 +44,9 @@ if [ -n "${WEB_SOLVER:-}" ]; then
     blood=${THREEBLOOD:-$three}/tools/compiler/build
     set -- --threads "$@"
 fi
-if flock -o /tmp/threeblood-build.lock nice -n 15 "$blood" "$@" > build.log 2>&1; then cat build.log; else
+set -- nice -n 19 "$blood" "$@"
+if command -v flock >/dev/null; then set -- flock -o /tmp/threeblood-build.lock "$@"; fi
+if "$@" > build.log 2>&1; then cat build.log; else
     "$lower" report $files < build.log >&2
     exit 1
 fi
