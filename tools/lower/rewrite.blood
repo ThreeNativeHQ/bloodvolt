@@ -1267,6 +1267,13 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
         if w.typed(t,inner.clone(),member,types,args,end-member.len) is .Some(result) { return result }
         let outer=w.event.clone()
         w.event=if types.len()==1 && (member=="RegisterCallback" || member=="UnregisterCallback") { w.table.typeOf(t,types[0],w.ns) } else { "" }
+        // RegisterCallback<ClickEvent,i32>(this.OnRow,3): the function gets the value too.
+        if types.len()==2 && member=="RegisterCallback" {
+            w.event="${w.table.typeOf(t,types[0],w.ns)},${w.table.typeOf(t,types[1],w.ns)}"
+            let out=w.unityCall(t,inner,"RegisterCallbackWith",args,end-member.len)
+            w.event=outer
+            return out
+        }
         // RegisterCallback<ChangeEvent<f32>> is the other name of RegisterValueChangedCallback.
         if w.event.starts_with("UnityEngine.UIElements.ChangeEvent<") { w.event=outer; return w.unityCall(t,inner,"RegisterValueChangedCallback",args,end-member.len) }
         let out=w.unityCall(t,inner,member,args,end-member.len)

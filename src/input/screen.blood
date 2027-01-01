@@ -7,7 +7,17 @@ pub fn Screen.width() -> i32 { renderState().edit { r => r.width.to_i32() } }
 pub fn Screen.height() -> i32 { renderState().edit { r => r.height.to_i32() } }
 // 0 is the answer of Unity for an unknown density.
 pub fn Screen.dpi() -> f32 { 0.0 }
-pub fn Screen.safeArea() -> Rect { Rect { x:0.0,y:0.0,width:Screen.width().to_f32(),height:Screen.height().to_f32() } }
+// The part without a notch, rounded corners or a home bar. The host sends the four sides in record 31.
+pub fn Screen.safeArea() -> Rect {
+    let (left,top,right,bottom)=inputState().edit { s => (s.safeLeft,s.safeTop,s.safeRight,s.safeBottom) }
+    Rect { x:left,y:bottom,width:Screen.width().to_f32()-left-right,height:Screen.height().to_f32()-top-bottom }
+}
+fn safeRecord(mut s:InputState,record:three.gpu.Record) {
+    s.safeLeft=record.word(0).to_f32()
+    s.safeTop=record.word(1).to_f32()
+    s.safeRight=record.word(2).to_f32()
+    s.safeBottom=record.word(3).to_f32()
+}
 pub fn Screen.cutouts() -> Vec<Rect> { Vec.new() }
 pub fn Screen.msaaSamples() -> i32 { renderState().edit { s => s.screenSamples } }
 pub fn Screen.SetMSAASamples(numSamples:i32) { renderState().edit { s => s.screenSamples=numSamples } }

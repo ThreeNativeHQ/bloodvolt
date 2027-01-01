@@ -114,6 +114,21 @@ pub fn VisualElement.hearRegisterCallback<T:uiEvent>(e:VisualElement,owner:Unity
     listen(e,useTrickleDown,UnityEngine.UiHear { kind:kindOf<T>(),down:false,owner:owner.id,words:wordsOf(callback),
         method:.Some(erased<fn(UnityEngine.Component,T) -> (),fn(UnityEngine.Component,EventBase) -> ()>(callback)) })
 }
+// RegisterCallback<ClickEvent,i32>(this.OnRow,3): the build step sends the form with a value here.
+struct With<A> { call:fn(UnityEngine.Component,EventBase,A) -> (),value:A }
+pub fn VisualElement.hearRegisterCallbackWith<T:uiEvent,A>(e:VisualElement,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,T,A) -> (),move userArgs:A,useTrickleDown:i32=0) {
+    // ponytail: these bytes stay until the game ends. Free them in unlisten if a screen makes thousands of rows.
+    let at=std.web.cells<With<A>>(1)
+    std.web.store<With<A>>(at,With<A> { call:erased<fn(UnityEngine.Component,T,A) -> (),fn(UnityEngine.Component,EventBase,A) -> ()>(callback),value:userArgs })
+    listen(e,useTrickleDown,UnityEngine.UiHear { kind:kindOf<T>(),down:false,owner:owner.id,words:[at.to_u32()],with:.Some({ c,ev,own => callWith<A>(c,ev,own) }),at })
+}
+// The load takes the value out and the store puts it back, so its text is freed by neither.
+fn callWith<A>(c:UnityEngine.Component,e:EventBase,at:u64) {
+    let w=std.web.load<With<A>>(at)
+    let call=w.call
+    call(c,e,w.value)
+    std.web.store<With<A>>(at,w)
+}
 pub fn VisualElement.hearUnregisterCallback<T:uiEvent>(e:VisualElement,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,T) -> (),useTrickleDown:i32=0) {
     unlisten(e,kindOf<T>(),useTrickleDown,owner.id,wordsOf(callback))
 }
@@ -168,3 +183,33 @@ pub fn VisualElement.CapturePointer(e:VisualElement,pointerId:i32) { rows().edit
 pub fn VisualElement.ReleasePointer(e:VisualElement,pointerId:i32) { rows().edit({ s => let i=UnityEngine.uiPointerAt(mut s,pointerId); if s.input.pointers[i].captured==e.id { s.input.pointers[i].captured=0 } }) }
 pub fn VisualElement.HasPointerCapture(e:VisualElement,pointerId:i32) -> bool { rows().edit({ s => let i=UnityEngine.uiPointerAt(mut s,pointerId); s.input.pointers[i].captured==e.id }) }
 pub fn ScrollView.ScrollTo(v:ScrollView,child:VisualElement) { UnityEngine.uiReveal(child.id) }
+
+// ---- element.schedule ----
+
+@derive(Copy,Eq) pub struct IVisualElementScheduler { id:u64=0 }
+@derive(Copy,Eq) pub struct IVisualElementScheduledItem { id:u64=0 }
+pub fn VisualElement.schedule(e:VisualElement) -> IVisualElementScheduler { IVisualElementScheduler { id:e.id } }
+// ponytail: after 256 timers the stopped ones go, so a very old one cannot resume.
+fn timer(move t:UnityEngine.UiTimer) -> IVisualElementScheduledItem {
+    let id=rows().edit({ s => s.input.timed+=1; if s.input.timers.len()>=256 { s.input.timers.retain { x => x.on } }; s.input.timed })
+    t.id=id
+    rows().edit({ s => s.input.timers.push(t.clone()) })
+    IVisualElementScheduledItem { id }
+}
+pub fn IVisualElementScheduler.Execute(s:IVisualElementScheduler,updateEvent:fn() -> ()) -> IVisualElementScheduledItem { timer(UnityEngine.UiTimer { id:0,element:s.id,owner:0,free:.Some(updateEvent) }) }
+pub fn IVisualElementScheduler.hearExecute(s:IVisualElementScheduler,owner:UnityEngine.Component,updateEvent:fn(UnityEngine.Component) -> ()) -> IVisualElementScheduledItem { timer(UnityEngine.UiTimer { id:0,element:s.id,owner:owner.id,method:.Some(updateEvent) }) }
+// The times are in milliseconds.
+fn later(ms:i32) -> f64 { UnityEngine.Time.realtimeSinceStartupAsDouble()+ms.to_f64()/1000.0 }
+pub fn IVisualElementScheduledItem.StartingIn(i:IVisualElementScheduledItem,delayMs:i32) -> IVisualElementScheduledItem { let next=later(delayMs); rows().edit({ s => for k:u64 in 0..s.input.timers.len() { if s.input.timers[k].id==i.id { s.input.timers[k].next=next } } }); i }
+pub fn IVisualElementScheduledItem.Every(i:IVisualElementScheduledItem,intervalMs:i32) -> IVisualElementScheduledItem { rows().edit({ s => for k:u64 in 0..s.input.timers.len() { if s.input.timers[k].id==i.id { s.input.timers[k].every=std.num.max(intervalMs,1).to_f64()/1000.0 } } }); i }
+pub fn IVisualElementScheduledItem.ForDuration(i:IVisualElementScheduledItem,durationMs:i32) -> IVisualElementScheduledItem { let until=later(durationMs); rows().edit({ s => for k:u64 in 0..s.input.timers.len() { if s.input.timers[k].id==i.id { s.input.timers[k].until=until } } }); i }
+pub fn IVisualElementScheduledItem.ExecuteLater(i:IVisualElementScheduledItem,delayMs:i32) { let _=i.StartingIn(delayMs); i.Resume() }
+pub fn IVisualElementScheduledItem.Resume(i:IVisualElementScheduledItem) { rows().edit({ s => for k:u64 in 0..s.input.timers.len() { if s.input.timers[k].id==i.id { s.input.timers[k].on=true } } }) }
+pub fn IVisualElementScheduledItem.Pause(i:IVisualElementScheduledItem) { rows().edit({ s => for k:u64 in 0..s.input.timers.len() { if s.input.timers[k].id==i.id { s.input.timers[k].on=false } } }) }
+pub fn IVisualElementScheduledItem.isActive(i:IVisualElementScheduledItem) -> bool { rows().edit({ s => let on=false; for t in s.input.timers { if t.id==i.id { on=t.on } }; on }) }
+
+// A point of the element itself, as evt.localPosition.
+pub fn VisualElement.ContainsPoint(e:VisualElement,localPoint:UnityEngine.Vector2) -> bool {
+    let r=e.worldBound()
+    localPoint.x>=0.0f32 && localPoint.y>=0.0f32 && localPoint.x<r.width && localPoint.y<r.height
+}

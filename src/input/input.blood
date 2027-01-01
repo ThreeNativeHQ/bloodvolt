@@ -50,6 +50,10 @@ struct InputState {
     focusEvents:Vec<bool> = []
     pads:Vec<Pad> = []
     monitor:Monitor=Monitor {}
+    safeLeft:f32=0.0f32
+    safeTop:f32=0.0f32
+    safeRight:f32=0.0f32
+    safeBottom:f32=0.0f32
     adapter:Adapter=Adapter {}
     app:AppState=AppState {}
 }
@@ -303,6 +307,7 @@ pub fn inputFrame(dt:f32) {
             } else if record.kind==28 { inputPadRecord(mut s,record) }
             else if record.kind==29 { screenRecord(mut s,record) }
             else if record.kind==30 { adapterInputRecord(mut s,record) }
+            else if record.kind==31 { safeRecord(mut s,record) }
             record=three.gpu.next(record)
         }
         inputTouches(mut s)

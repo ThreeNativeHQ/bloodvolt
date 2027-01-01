@@ -3,7 +3,7 @@
 namespace game
 pub fn root() {}
 pub struct Table { component: Component }
-pub struct TableStatics { text: str = "", at: u64 = 0, page: VisualElement = null }
+pub struct TableStatics { text: str = "", at: u64 = 0, page: VisualElement = null, panel: PanelSettings = null, counts: Vec<i32> = [], paused: IVisualElementScheduledItem = null, again: IVisualElementScheduledItem = null, away: VisualElement = null }
 fn say(word: str) { Table.text = if Table.text == "" { word.clone() } else { "${Table.text} $word" } }
 fn hear(e: VisualElement) {
     e.RegisterCallback<PointerEnterEvent>({ ev => say("${ev.currentTarget.name}.enter+") }, TrickleDown.TrickleDown)
@@ -58,6 +58,8 @@ fn key(parent: VisualElement, name: str, x: f32, y: f32) -> Button {
     b
 }
 fn Table.StopIt(mut this: Table, e: PointerDownEvent) { e.StopPropagation() }
+fn Table.Row(mut this: Table, e: ClickEvent, row: i32) { say("row$row:${e.currentTarget.name}") }
+fn Table.Name(mut this: Table, e: ClickEvent, name: str) { say("name:$name") }
 fn Table.Values(mut this: Table, e: PointerDownEvent) {
     let p = e.position
     let l = e.localPosition
@@ -141,16 +143,79 @@ pub fn op(step: i32, arg: i32) {
         }
     }
     if step == 17 { page.Q<ScrollView>("scroll").scrollOffset = Vector2.zero }
+    if step == 19 {
+        let frame = VisualElement.new()
+        frame.AddToClassList("absolute inset-0 p-safe")
+        let fill = VisualElement.new()
+        fill.name = "fill"
+        fill.AddToClassList("grow")
+        frame.Add(fill)
+        page.parent.Add(frame)
+    }
+    if step == 20 {
+        let panel = Table.panel
+        if panel == null {
+            panel = ScriptableObject.CreateInstance<PanelSettings>()
+            Table.panel = panel
+            page.parent.style.flexGrow = 1.0
+            GameObject.Find("ui").GetComponent<UIDocument>().panelSettings = panel
+            panel.scaleMode = PanelScaleMode.ConstantPixelSize
+        }
+        panel.scale = if arg == 1 || arg == 8 { 2.0 } else { 1.0 }
+        if arg < 2 { panel.scaleMode = PanelScaleMode.ConstantPixelSize; panel.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight }
+        if arg == 2 { panel.scaleMode = PanelScaleMode.ScaleWithScreenSize; panel.referenceResolution = Vector2Int.new(1200, 800) }
+        if arg >= 2 && arg < 6 { panel.r#match = [0.0f32, 0.25, 0.5, 1.0][(arg - 2).to_u64()] }
+        if arg == 6 { panel.screenMatchMode = PanelScreenMatchMode.Shrink }
+        if arg == 7 { panel.screenMatchMode = PanelScreenMatchMode.Expand }
+    }
+    if step == 21 {
+        page.Clear()
+        let e = VisualElement.new()
+        put(page, "timed", 50.0, 60.0, 100.0, 40.0, e)
+        for i: i32 in 0..8 { Table.counts.push(0) }
+        e.schedule.Execute({ => Table.counts[0] += 1 })
+        say("${Table.counts[0]}")
+        e.schedule.Execute({ => Table.counts[1] += 1 }).Every(200)
+        e.schedule.Execute({ => Table.counts[2] += 1 }).StartingIn(500)
+        e.schedule.Execute({ => Table.counts[3] += 1 }).Every(100).ForDuration(450)
+        Table.paused = e.schedule.Execute({ => Table.counts[4] += 1 })
+        Table.paused.Pause()
+        Table.away = VisualElement.new()
+        Table.away.schedule.Execute({ => Table.counts[5] += 1 })
+        Table.again = e.schedule.Execute({ => Table.counts[6] += 1 })
+        e.schedule.Execute({ => Table.counts[7] += 1 }).StartingIn(300).Every(200)
+    }
+    if step == 22 { Table.paused.Resume(); Table.again.ExecuteLater(0); page.Add(Table.away) }
+    if step == 23 {
+        let e = page.Q<VisualElement>("timed")
+        for p in [Vector2.new(0.0, 0.0), Vector2.new(99.5, 39.5), Vector2.new(100.0, 20.0), Vector2.new(50.0, 40.0), Vector2.new(-0.5, 20.0), Vector2.new(60.0, 70.0)] { say("${e.ContainsPoint(p)}") }
+    }
+    if step == 24 {
+        page.Clear()
+        for i: i32 in 0..3 {
+            let row = Button.new()
+            put(page, "r$i", 20.0, 20.0 + 50.0 * i.to_f32(), 100.0, 40.0, row)
+            row.RegisterCallback<ClickEvent, i32>(table.Row, i)
+        }
+        page.Q<Button>("r1").RegisterCallback<ClickEvent, str>(table.Name, "second")
+    }
     if step == 18 { page.Q<ScrollView>("scroll").ScrollTo(page.Q<Button>("end")) }
 }
 // 0: the log since the last call. 1: the element with the focus. 2: the offset of the scroll view. 3: the value of the slider.
-// 4: the color of a. 5: the color of its text.
+// 4: the color of a. 5: the color of its text. 6: the safe area and the box inside it.
 pub fn ask(what: i32) -> u64 {
     let text = Table.text
     if what == 0 { Table.text = "" }
     if what == 1 { let f = Table.page.focusController.focusedElement; text = if f == null { "none" } else { f.name } }
     if what == 2 { let list = Table.page.Q<ScrollView>("list"); text = "${if list == null { Table.page.Q<ScrollView>("scroll").scrollOffset.y } else { list.scrollOffset.y }}" }
     if what == 3 { text = "${Table.page.Q<Slider>("slider").value}" }
+    if what == 6 {
+        let a = Screen.safeArea
+        let b = Table.page.parent.Q<VisualElement>("fill").worldBound
+        text = "${a.x} ${a.y} ${a.width} ${a.height} ${b.x} ${b.y} ${b.width} ${b.height}"
+    }
+    if what == 7 { let r = Table.page.parent.worldBound; text = "${r.width} ${r.height}" }
+    if what == 8 { for n in Table.counts { text = "$text$n " }; text = "$text${Table.paused.isActive} ${Table.again.isActive}" }
     if what == 4 || what == 5 {
         let style = Table.page.Q<Button>("a").resolvedStyle
         let c = if what == 4 { style.backgroundColor } else { style.color }

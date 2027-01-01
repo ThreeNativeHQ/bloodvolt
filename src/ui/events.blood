@@ -38,7 +38,11 @@ const uiGoPrevious: i32 = 6
     stop:i32=0
 }
 // free: a function. method: one that gets its script. An event of each type has the same layout as EventBase.
-struct UiHear { kind:i32,down:bool,owner:u64,words:Vec<u32>,free:Option<fn(UIElements.EventBase) -> ()> = .None,method:Option<fn(Component,UIElements.EventBase) -> ()> = .None }
+struct UiHear { kind:i32,down:bool,owner:u64,words:Vec<u32>,free:Option<fn(UIElements.EventBase) -> ()> = .None,method:Option<fn(Component,UIElements.EventBase) -> ()> = .None,
+    // The form with a value of the game: RegisterCallback<ClickEvent,i32>(this.OnRow,3). at: where the function and its value are.
+    with:Option<fn(Component,UIElements.EventBase,u64) -> ()> = .None,at:u64=0 }
+// element.schedule.Execute(...): next, every and until are times in seconds.
+struct UiTimer { id:u64,element:u64,owner:u64,free:Option<fn() -> ()> = .None,method:Option<fn(Component) -> ()> = .None,next:f64=0.0,every:f64=0.0,until:f64=0.0,on:bool=true }
 // A mouse (0) or a finger (1 and up). told: the element that knows that it has the pointer. pressed: the target of the press.
 @derive(Copy) struct UiPointer {
     id:i32=0,touch:bool=false,x:f32=0.0f32,y:f32=0.0f32,buttons:i32=0
@@ -66,6 +70,8 @@ struct UiInput {
     fingers:bool=false
     way:i32=0
     wait:f32=0.0f32
+    timers:Vec<UiTimer> = []
+    timed:u64=0
 }
 
 // ---- the tree ----
@@ -154,6 +160,7 @@ fn uiCall(id:u64,element:u64,down:bool) -> bool {
         if ui().edit({ s => s.input.events[id%64].stop==2 }) { break }
         if call.free is .Some(f) { f(UIElements.EventBase { id }) }
         if call.method is .Some(f) { f(Component { id:call.owner },UIElements.EventBase { id }) }
+        if call.with is .Some(f) { f(Component { id:call.owner },UIElements.EventBase { id },call.at) }
     }
     ui().edit { s => s.input.events[id%64].stop!=0 }
 }
@@ -489,6 +496,27 @@ pub fn uiEvents() {
     uiMouse()
     uiKeys()
     uiGlides()
+    uiTimers()
+}
+fn uiTimers() {
+    if ui().edit({ s => s.input.timers.len()==0 }) { return }
+    let now=Time.realtimeSinceStartupAsDouble()
+    let due=ui().edit { s =>
+        let out:Vec<UiTimer> = []
+        for i:u64 in 0..s.input.timers.len() {
+            let t=s.input.timers[i].clone()
+            // As in Unity, it stops with its element.
+            if !t.on || now<t.next || (t.owner!=0 && !alive(t.owner)) || uiPath(s,t.element).len()<2 { continue }
+            out.push(t.clone())
+            s.input.timers[i].next=now+t.every
+            s.input.timers[i].on=t.every>0.0 && (t.until==0.0 || now<t.until)
+        }
+        out
+    }
+    for t in due {
+        if t.free is .Some(f) { f() }
+        if t.method is .Some(f) { f(Component { id:t.owner }) }
+    }
 }
 // An element that is disabled, hidden or removed loses the focus and the pointer.
 fn uiGone() {

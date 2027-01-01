@@ -29,6 +29,7 @@ console.log(`UnityEngine.Rendering.SortingGroup UnityEngine.Behaviour ${next++}`
 // PRD-037: UI Toolkit. An element is not a component. Unity has more classes between these.
 console.log(`UnityEngine.UIElements.UIDocument UnityEngine.MonoBehaviour ${next++}`)
 console.log('UnityEngine.UIElements.VisualTreeAsset UnityEngine.ScriptableObject 0')
+console.log('UnityEngine.UIElements.PanelSettings UnityEngine.ScriptableObject 0')
 for (const [type, base] of Object.entries({ TextElement: 'VisualElement', Label: 'TextElement', Button: 'TextElement', Toggle: 'VisualElement',
   Slider: 'VisualElement', ScrollView: 'VisualElement', Image: 'VisualElement' }))
   console.log(`UnityEngine.UIElements.${type} UnityEngine.UIElements.${base} 0`)

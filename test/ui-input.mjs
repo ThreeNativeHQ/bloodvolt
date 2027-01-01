@@ -1,4 +1,4 @@
-// The events of the UI (PRD-038). node test/ui-input.mjs [pointer|touch|focus]
+// The events of the UI (PRD-038). node test/ui-input.mjs [pointer|touch|focus|screen|panel|schedule]
 // The records of a mouse, fingers, keys and a gamepad go through the input code of the host into an app without a window.
 // Each step gives the events of UI Toolkit in Unity, in the same order (test/golden/ui/events.json).
 import assert from 'node:assert/strict'
@@ -11,7 +11,7 @@ import { drive } from './input/drive.js'
 const root = new URL('..', import.meta.url).pathname
 process.chdir(root)
 const { input, textWords, real } = await import(join(root, '.tools/threeblood/host/web/input.js'))
-const unity = JSON.parse(readFileSync('test/golden/ui/events.json', 'utf8'))
+const unity = JSON.parse(readFileSync('test/golden/ui/events.json', 'utf8')), panel = JSON.parse(readFileSync('test/golden/ui/panel.json', 'utf8'))
 
 function build() {
   const dir = mkdtempSync(join(tmpdir(), 'ua038-')), app = join(dir, 'app'), site = join(dir, 'site')
@@ -163,6 +163,51 @@ const tests = {
     // A touch stops it.
     t.op(17); t.frame(); t.finger('down', 250, 100); for (let y = 90; y >= 40; y -= 10) t.finger('move', 250, y); t.finger('up', 250, 40)
     t.finger('down', 250, 60); const held = t.ask(2); t.frame(30); assert.equal(t.ask(2), held); t.finger('up', 250, 60); t.op(8, 0); t.frame()
+  },
+  // AC-4: the safe area of a phone with two pixels for each point, before and after it turns.
+  async screen() {
+    const t = await open(2), window = (w, h) => t.app.push(29, [0, 0, w, h, 1, 2000, w, h, 0, 1, w, h, 0, 0])
+    const numbers = () => { t.frame(2); return t.ask(6).split(' ').map(Number) }
+    window(800, 800); t.op(19)
+    assert.deepEqual(numbers(), [0, 0, 800, 800, 0, 0, 400, 400], 'no notch')
+    // Left, top, right and bottom in pixels. As in Unity, the rectangle counts from the bottom.
+    t.app.push(31, [60, 0, 40, 30])
+    assert.deepEqual(numbers(), [60, 30, 700, 770, 30, 0, 350, 385], 'a notch at the left')
+    t.app.resize(600, 1000); window(600, 1000); t.app.push(31, [0, 60, 0, 30])
+    assert.deepEqual(numbers(), [0, 30, 600, 910, 0, 30, 300, 455], 'after it turned')
+  },
+  // AC-7: what the menus use from memory. Values of Unity: test/ui-input/panel, test/golden/ui/panel.json.
+  async panel() {
+    const t = await open(2)
+    for (const [w, h] of [[800, 600], [1920, 1080], [1170, 2532]]) {
+      t.app.resize(w, h); t.app.push(29, [0, 0, w, h, 1, 2000, w, h, 0, 1, w, h, 0, 0])
+      for (const [i, name] of ['pixels', 'pixels, scale 2', 'match 0', 'match 0.25', 'match 0.5', 'match 1', 'shrink', 'expand', 'expand, scale 2'].entries()) {
+        t.op(20, i); t.frame(3)
+        const mine = t.ask(7).split(' ').map(Number), theirs = panel[`${w}x${h} ${name}`]
+        assert.ok(mine.every((n, k) => Math.abs(n - theirs[k]) < 0.01), `${w}x${h} ${name}: ${mine}, Unity ${theirs}`)
+      }
+    }
+  },
+  async schedule() {
+    const t = await open(), numbers = () => t.ask(8).split(' ')
+    t.op(21); assert.equal(t.log(), String(panel['in the call'][0]), 'Execute does not call at once')
+    const end = performance.now() + 1050
+    t.op(23); t.frame(2)
+    let counts = numbers()
+    assert.deepEqual(counts.slice(0, 8).map(Number), panel['after two frames'])
+    assert.deepEqual(counts.slice(8), panel.active.map(x => String(x).toLowerCase()), 'isActive')
+    assert.equal(t.log(), panel.contains.map(x => String(x).toLowerCase()).join(' '), 'ContainsPoint')
+    while (performance.now() < end) { t.frame(); await new Promise(done => setTimeout(done, 8)) }
+    counts = numbers().slice(0, 8).map(Number)
+    // The times are real times on both sides, so a repeat can be one off.
+    counts.forEach((n, i) => assert.ok(Math.abs(n - panel['after a second'][i]) <= ([1, 3, 7].includes(i) ? 1 : 0), `${i}: ${counts}, Unity ${panel['after a second']}`))
+    t.op(22); t.frame(3)
+    const later = numbers().map(Number)
+    assert.deepEqual([later[4], later[5], later[6]], panel.later)
+    // RegisterCallback with a value for the function.
+    t.op(24); t.frame(2); t.log()
+    for (const y of [140, 90, 40]) { t.mouse('down', 50, y); t.mouse('up', 50, y) }
+    assert.equal(t.log(), 'row2:r2 row1:r1 name:second row0:r0')
   },
   // AC-3: the keyboard and a gamepad.
   async focus() {

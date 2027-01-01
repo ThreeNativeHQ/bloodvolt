@@ -236,8 +236,35 @@ pub fn VisualTreeAsset.CloneTree(t:VisualTreeAsset,target:VisualElement) { Unity
 // The elements of a tree in a container of their own.
 pub fn VisualTreeAsset.Instantiate(t:VisualTreeAsset) -> VisualElement { let e=VisualElement.new(); UnityEngine.uiClone(t.id,e.id); e }
 
+// A document without one has the size of the display in points, as with ConstantPhysicalSize.
+@derive(Copy,Eq) pub struct PanelSettings { id:u64=0 }
+pub fn PanelSettings.make() -> PanelSettings { rows().edit({ s => s.panels.push(UnityEngine.UiPanel {}); PanelSettings { id:s.panels.len() } }) }
+fn panelRow(p:PanelSettings) -> UnityEngine.UiPanel { rows().edit({ s => s.panels[p.id-1] }) }
+fn setPanelRow(p:PanelSettings,r:UnityEngine.UiPanel) { rows().edit({ s => s.panels[p.id-1]=r }) }
+pub fn PanelSettings.scaleMode(p:PanelSettings) -> i32 { panelRow(p).mode }
+pub fn PanelSettings.setScaleMode(p:PanelSettings,value:i32) { setPanelRow(p,UnityEngine.UiPanel { mode:value,..panelRow(p) }) }
+pub fn PanelSettings.scale(p:PanelSettings) -> f32 { panelRow(p).scale }
+pub fn PanelSettings.setScale(p:PanelSettings,value:f32) { setPanelRow(p,UnityEngine.UiPanel { scale:value,..panelRow(p) }) }
+pub fn PanelSettings.screenMatchMode(p:PanelSettings) -> i32 { panelRow(p).fit }
+pub fn PanelSettings.setScreenMatchMode(p:PanelSettings,value:i32) { setPanelRow(p,UnityEngine.UiPanel { fit:value,..panelRow(p) }) }
+pub fn PanelSettings.r#match(p:PanelSettings) -> f32 { panelRow(p).part }
+pub fn PanelSettings.setMatch(p:PanelSettings,value:f32) { setPanelRow(p,UnityEngine.UiPanel { part:value,..panelRow(p) }) }
+pub fn PanelSettings.referenceDpi(p:PanelSettings) -> f32 { panelRow(p).dpi }
+pub fn PanelSettings.setReferenceDpi(p:PanelSettings,value:f32) { setPanelRow(p,UnityEngine.UiPanel { dpi:value,..panelRow(p) }) }
+pub fn PanelSettings.sortingOrder(p:PanelSettings) -> f32 { panelRow(p).order }
+pub fn PanelSettings.setSortingOrder(p:PanelSettings,value:f32) { setPanelRow(p,UnityEngine.UiPanel { order:value,..panelRow(p) }) }
+pub fn PanelSettings.referenceResolution(p:PanelSettings) -> UnityEngine.Vector2Int { let r=panelRow(p); UnityEngine.Vector2Int { x:r.width,y:r.height } }
+pub fn PanelSettings.setReferenceResolution(p:PanelSettings,value:UnityEngine.Vector2Int) { setPanelRow(p,UnityEngine.UiPanel { width:value.x,height:value.y,..panelRow(p) }) }
+pub struct PanelScaleMode {}
+pub const PanelScaleMode.ConstantPixelSize:i32=0
+pub const PanelScaleMode.ConstantPhysicalSize:i32=1
+pub const PanelScaleMode.ScaleWithScreenSize:i32=2
+pub struct PanelScreenMatchMode {}
+pub const PanelScreenMatchMode.MatchWidthOrHeight:i32=0
+pub const PanelScreenMatchMode.Shrink:i32=1
+pub const PanelScreenMatchMode.Expand:i32=2
 @derive(Copy,Eq) pub struct UIDocument { id:u64=0 }
-@derive(Copy) struct DocumentRow { tree:u64=0,root:u64=0,order:f32=0.0f32 }
+@derive(Copy) struct DocumentRow { tree:u64=0,root:u64=0,panel:u64=0,order:f32=0.0f32 }
 fn documentRow(d:UIDocument) -> DocumentRow { std.web.load<DocumentRow>(UnityEngine.componentData(UnityEngine.Component { id:d.id })) }
 fn setDocumentRow(d:UIDocument,move r:DocumentRow) { std.web.store<DocumentRow>(UnityEngine.componentData(UnityEngine.Component { id:d.id }),r) }
 fn copyDocument(from:u64,to:u64) { std.web.store<DocumentRow>(to,DocumentRow { root:0,..std.web.load<DocumentRow>(from) }) }
@@ -247,6 +274,13 @@ pub fn uiAttach(c:UnityEngine.Component) { setDocumentRow(UIDocument { id:c.id }
 
 pub fn UIDocument.visualTreeAsset(d:UIDocument) -> VisualTreeAsset { VisualTreeAsset { id:documentRow(d).tree } }
 pub fn UIDocument.setVisualTreeAsset(d:UIDocument,value:VisualTreeAsset) { setDocumentRow(d,DocumentRow { tree:value.id,root:0,..documentRow(d) }) }
+pub fn UIDocument.panelSettings(d:UIDocument) -> PanelSettings { PanelSettings { id:documentRow(d).panel } }
+pub fn UIDocument.setPanelSettings(d:UIDocument,value:PanelSettings) { setDocumentRow(d,DocumentRow { panel:value.id,..documentRow(d) }) }
+// ponytail: all documents share one scale, that of the first document with settings. Give each panel its own layout if a game needs two.
+pub fn uiPanelOf() -> u64 {
+    for i:u64 in 0..UnityEngine.componentCount(109) { let p=documentRow(UIDocument { id:UnityEngine.componentAt(109,i).id }).panel; if p!=0 { return p } }
+    0
+}
 pub fn UIDocument.sortingOrder(d:UIDocument) -> f32 { documentRow(d).order }
 pub fn UIDocument.setSortingOrder(d:UIDocument,value:f32) { setDocumentRow(d,DocumentRow { order:value,..documentRow(d) }) }
 // A document that is off has no elements. They are made again when it is on, as in Unity, so a script finds them in OnEnable.

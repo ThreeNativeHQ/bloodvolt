@@ -100,17 +100,21 @@ struct UiNode {
 @derive(Copy,Eq) struct UiDocument { root:u64=0,order:f32=0.0f32 }
 // One element of a UXML file.
 struct UiTag { depth:i32=0,kind:i32=0,name:str="",text:str="",classes:str="",picking:bool=true,value:f32=0.0f32,low:f32=0.0f32,high:f32=10.0f32,enabled:bool=true,focusable:i32=-1,tab:i32=0 }
+// The numbers of a PanelSettings. mode: PanelScaleMode. fit: PanelScreenMatchMode. part: match.
+@derive(Copy) struct UiPanel { mode:i32=1,scale:f32=1.0f32,width:i32=1200,height:i32=800,fit:i32=0,part:f32=0.0f32,dpi:f32=96.0f32,order:f32=0.0f32 }
 struct UiTree { name:str="",tags:Vec<UiTag>=[] }
 
 struct Ui {
     faces:Vec<UiFace>=[]
     nodes:Vec<UiNode>=[]
     documents:Vec<UiDocument>=[]
+    panels:Vec<UiPanel>=[]
     trees:Vec<UiTree>=[]
     // The panel in points, and the pixels of one point.
     width:f32=0.0f32
     height:f32=0.0f32
     density:f32=1.0f32
+    safe:Rect=Rect {}
     restyle:bool=false
     layout:bool=false
     // dirty: draw everything again. Otherwise only the rows in touched. stale: the elements with other classes or styles.
@@ -301,7 +305,7 @@ fn uiShownText(text:str,look:UiLook) -> str {
 
 // The safe area in points: left, top, right, bottom.
 fn uiSafe(s:Ui,edge:i32) -> f32 {
-    let area=Screen.safeArea()
+    let area=s.safe
     let v=if edge==0 { area.x } else if edge==1 { Screen.height().to_f32()-area.y-area.height }
         else if edge==2 { Screen.width().to_f32()-area.x-area.width } else { area.y }
     v/s.density
@@ -543,8 +547,10 @@ fn uiUpdate() {
         let pixels=Screen.width().to_f32()
         let rows=Screen.height().to_f32()
         let density=uiDensity()
-        if s.density!=density || s.width!=pixels/density || s.height!=rows/density {
+        let safe=Screen.safeArea()
+        if s.density!=density || s.width!=pixels/density || s.height!=rows/density || Rect.op_Inequality(s.safe,safe) {
             s.density=density
+            s.safe=safe
             s.width=pixels/density
             s.height=rows/density
             s.restyle=true
@@ -583,6 +589,18 @@ fn uiUpdate() {
 // The pixels of one point. The host sends the scale of the display and the size of the window in its own pixels. The
 // canvas of a browser can have fewer pixels than that.
 fn uiDensity() -> f32 {
+    let d=uiDisplay()
+    let id=UIElements.uiPanelOf()
+    if id==0 { return d }
+    let p=ui().edit { s => s.panels[id-1] }
+    let out=if p.mode==0 { p.scale } else if p.mode==1 { d*96.0f32/std.num.max(p.dpi,1.0f32)*p.scale } else {
+        let x=Screen.width().to_f32()/std.num.max(p.width,1).to_f32()
+        let y=Screen.height().to_f32()/std.num.max(p.height,1).to_f32()
+        (if p.fit==1 { Mathf.Max(x,y) } else if p.fit==2 { Mathf.Min(x,y) } else { Mathf.Lerp(x,y,p.part) })*p.scale
+    }
+    if out>0.0f32 { out } else { 1.0f32 }
+}
+fn uiDisplay() -> f32 {
     let fixed=ui().edit { s => s.fixed }
     if fixed>0.0f32 { return fixed }
     let (scale,window)=inputState().edit { s => (s.monitor.scale,s.monitor.window) }

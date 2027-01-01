@@ -242,7 +242,11 @@ fn Table.field(d: Table, ty: str, name: str) -> Option<str> {
         return .None
     }
     let shape = d.shapes.get_cloned(head(ty)) ?? return .None
-    for f in shape.fields { if f.name == name { return .Some(f.ty.clone()) } }
+    for f in shape.fields { if f.name == name {
+        // ChangeEvent<f32>.newValue is an f32.
+        let of = if f.ty == "T" { argument(ty,head(ty),0) } else { "" }
+        return .Some(if of != "" { of } else { f.ty.clone() })
+    } }
     .None
 }
 // A ref has get and put. This is the type of its value.
