@@ -133,7 +133,11 @@ template<class F> void parallelEnd(ParallelSplit<F>& s) {
     if (s.workers <= 1) { s.body(0, s.count, 0); return; }
     for (int begin; (begin = s.next.fetch_add(s.block)) < s.count;)
         s.body(begin, begin + s.block < s.count ? begin + s.block : s.count, 0);
-    for (int w = 1; w < s.workers; w++) pool().done.wait();
+    // All blocks are taken. Take back the start of a worker that did not wake yet: it has no work, and on a busy
+    // machine the wait for its wake-up is longer than the loop.
+    int awake = 0;
+    for (int w = 1; w < s.workers; w++) if (!pool().start[w].take()) awake++;
+    while (awake-- > 0) pool().done.wait();
 }
 template<class F> void parallel(int count, F f, int limit = 0, int block = Pool::BLOCK) {
     ParallelSplit<F> s(f, block);

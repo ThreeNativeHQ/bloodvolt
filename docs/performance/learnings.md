@@ -2347,3 +2347,29 @@ case 1, 3 alternating pairs, load 14.6–15.5): mmap arm 0.1005/0.0990/0.0973 ms
 0.1067 → 0.1063 ms, values `[10000, 1, 1, 1, 1, 1]` identical. An earlier 3-pair run before the crowd merge gave
 median 0.0975 → 0.0983 ms (+0.8%, load 12.4–14.9); both are within the 1% requirement. The best transforms1
 median stays 0.0934 ms, above the 0.0893 limit: AC-3 stays open.
+
+## The caller of a parallel loop waited for workers that never started (2026-12-31)
+
+`parallelEnd` in `tools/recast/parallel.h` waited for one `done` of each of the 11 workers in each phase, also of a
+worker that had not been scheduled yet and had no block left. On a PC with other programs, every phase of the crowd
+waited for the slowest wake-up. Two rounds in the afternoon showed it: `agents` runs 35% and 45% apart, while Godot stayed
+within 5%.
+
+**Kept: take back the start.** After the last block is taken, the caller tries to take the start signal of each worker
+back (`Signal.take`, `sem_trywait` on Linux). When that works, the worker still sleeps and there is nothing to wait for.
+Each block still runs one time, so the results stay the same.
+
+Alternating pairs, `bench/cases/drive.py`, cores 0-5 and 12-17, main thread in ms, base a1a97ea:
+
+| Case | Load | p50 | p95 | Won |
+|---|---|---|---|---|
+| `agents` | 6.1-10.5 | 0.669 → 0.264 | 1.987 → 0.384 | 8 of 8 |
+| `characters` (without a window) | 7.7-9.3 | 0.183 → 0.155 | 0.842 → 0.208 | 5 of 5 |
+| `particles` (without a window) | 8.3-12.4 | 0.0104 → 0.0103 | 0.016 → 0.018 | 3 of 5 |
+
+`test/navigation/pool.cpp` holds it: with all threads on one processor the caller sleeps 0 times in 100 loops, 141 times
+before. The scheduler of Box3D and the browser pool (`jobs.c`) already run a task that no worker started.
+
+**A stale program in the rounds.** `dist-speed/blood/server/app.so` of the official rounds on this day was from 07:35. The
+build script called `tools/native/build` for the server, which writes no `app.so`. All rounds without a window of this day
+before 16:46 are void.

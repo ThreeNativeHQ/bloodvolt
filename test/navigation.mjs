@@ -87,6 +87,11 @@ try {
   }
   console.log({frame,gap})
   if(process.argv.includes('--native')){
+    // A worker that got no processor time does not hold the caller (PRD-026).
+    execFileSync('clang++',['-std=c++17','-O2','test/navigation/pool.cpp','-o',join(dir,'pool'),'-lpthread'],{stdio:'inherit'})
+    const [threads,sleeps]=execFileSync(join(dir,'pool'),{encoding:'utf8'}).trim().split(' ').map(Number)
+    console.log({threads,sleeps})
+    assert.ok(sleeps<20,'the caller slept '+sleeps+' times in 100 loops')
     execFileSync('tools/workspace',[dir])
     cpSync('test/navigation',join(dir,'app'),{recursive:true})
     const config=join(dir,'workspace.blood')

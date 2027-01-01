@@ -38,6 +38,7 @@ struct Signal {
     void init() { handle = CreateSemaphoreW(nullptr, 0, 1 << 20, nullptr); }
     void post() { ReleaseSemaphore(handle, 1, nullptr); }
     void wait() { WaitForSingleObject(handle, 0xffffffff); }
+    bool take() { return WaitForSingleObject(handle, 0) == 0; }   // a post that nobody took yet
 };
 template<void (*run)(int)> bool startThread(int index) {
     void *thread = CreateThread(nullptr, 0, [](void *arg) -> unsigned long { run(int(intptr_t(arg))); return 0; }, (void *)intptr_t(index), 0, nullptr);
@@ -54,6 +55,7 @@ struct Signal {
     void init() { handle = dispatch_semaphore_create(0); }
     void post() { dispatch_semaphore_signal(handle); }
     void wait() { dispatch_semaphore_wait(handle, DISPATCH_TIME_FOREVER); }
+    bool take() { return dispatch_semaphore_wait(handle, DISPATCH_TIME_NOW) == 0; }
 };
 #else
 #include <semaphore.h>
@@ -62,6 +64,7 @@ struct Signal {
     void init() { sem_init(&handle, 0, 0); }
     void post() { sem_post(&handle); }
     void wait() { while (sem_wait(&handle) && errno == EINTR) {} }
+    bool take() { return sem_trywait(&handle) == 0; }
 };
 #endif
 template<void (*run)(int)> bool startThread(int index) {
