@@ -398,9 +398,9 @@ const tests = {
       const quoted = made()
       assert.match(quoted.stdout + quoted.stderr, /unknown class `shadw`, did you mean `shadow`\? at app\/assets\/Resources\/hud\.uxml:3:/, 'single quotes and spaces')
       // A class in a comment is not read.
-      writeFileSync(file, uxml.replace('CLASS', 'text-slate-200').replace('</ui:UXML>', '  <!-- don\'t: <ui:Label class="nope-1" /> -->\n</ui:UXML>'))
+      writeFileSync(file, uxml.replace('CLASS', 'text-slate-200').replace('</ui:UXML>', '  <!-- don\'t é: <ui:Label class="nope-1" /> -->\n  <ui:Label text="Olá ção ✓" class="text-lg" />\n</ui:UXML>'))
       // Not a class of an element: a comment, and a function of the game with a similar name.
-      writeFileSync(join(app, 'main.blood'), code + '\nstruct Door { open: i32 = 0 }\nfn Door.EnableInClassList(d: Door, name: str) {}\nfn knock() { Door {}.EnableInClassList("ajar") }\n// root.AddToClassList("old")\npub fn said() -> str { "x.AddToClassList(\\"nope\\")" }\nfn SetClassList(name: str) -> str { name }\npub fn hero() -> str { SetClassList("warrior") }\n')
+      writeFileSync(join(app, 'main.blood'), code + '\nstruct Door { open: i32 = 0 }\nfn Door.EnableInClassList(d: Door, name: str) {}\nfn knock() { Door {}.EnableInClassList("ajar") }\n// root.AddToClassList("old")\n// é ção ✓\npub fn ola(v: VisualElement) { let said = "é"; v.AddToClassList("hidden") }\npub fn said() -> str { "x.AddToClassList(\\"nope\\")" }\nfn SetClassList(name: str) -> str { name }\npub fn hero() -> str { SetClassList("warrior") }\n')
       const good = made()
       assert.equal(good.status, 0, good.stderr)
     } finally { rmSync(dir, { recursive: true, force: true }) }

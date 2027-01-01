@@ -91,7 +91,12 @@ priv fn past(src: str, from: u64, mark: str) -> u64 {
     let found = std.text.find_from(src, mark, from) catch { _ => return src.len }
     found + mark.len
 }
-priv fn starts(src: str, at: u64, mark: str) -> bool { at + mark.len <= src.len && src[at..at+mark.len] == mark }
+// Byte by byte: a slice that ends inside a letter such as "ã" stops the program.
+priv fn starts(src: str, at: u64, mark: str) -> bool {
+    if at + mark.len > src.len { return false }
+    for i: u64 in 0..mark.len { if src.byte(at + i) != mark.byte(i) { return false } }
+    true
+}
 // True when the quoted text at `at` is the value of a `class` attribute.
 priv fn classAttribute(src: str, at: u64) -> bool {
     let i = back(src, at)
