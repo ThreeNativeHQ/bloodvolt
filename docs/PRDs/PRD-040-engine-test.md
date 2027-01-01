@@ -63,7 +63,7 @@ The player learns the name of the test from an environment variable, through a n
 
 - [ ] AC-1 [local]: In a new game, a test that presses a key and checks a position passes, and the command exits with 0. With the movement code removed, the same test fails and the command exits with 1. — proof: `node test/cli.mjs test` — Evidence: pending.
 - [ ] AC-2 [local]: These tests fail, each with its own message: no assertion, a logged error, a null object, and no end within the time limit. — proof: `node test/cli.mjs test` — Evidence: pending.
-- [ ] AC-3 [local]: A key from a test gives the same `GetKey`, `GetKeyDown`, `GetKeyUp` and `GetAxis` values in each frame as the recorded key script of Unity. — proof: `node test/input.mjs` with `test/golden/input` — Evidence: pending.
+- [x] AC-3 [local]: A key from a test gives the same `GetKey`, `GetKeyDown`, `GetKeyUp` and `GetAxis` values in each frame as the recorded key script of Unity. — proof: `node test/input.mjs` with `test/golden/input` — Evidence: all 330 fixture frames matched the Unity recording, including same-frame taps and mouse buttons.
 - [ ] AC-4 [local]: Ten runs of a test with physics and a key give the same position in the last frame, bit for bit. — proof: `node test/cli.mjs test` — Evidence: pending.
 - [ ] AC-5 [local]: A failed test leaves a picture of the frame of the failure. An object that the test shows only in that frame is in the picture. Two `CaptureScreenshot` calls in one test give the pictures of their two frames. — proof: `node test/cli.mjs test` — Evidence: pending.
 - [ ] AC-6 [local]: The web and Linux builds of a game have the same bytes with and without `tests/`. — proof: `node test/cli.mjs test` — Evidence: pending.
@@ -91,13 +91,13 @@ The player learns the name of the test from an environment variable, through a n
 
 #### Phase 1: The engine plays a test and knows its result
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Files:** src/input/input.blood, src/scripting/services.blood, src/scripting/testing.blood (new), tools/platform/bridge.c, tools/platform/platform.blood, test/input.mjs, test/testing.mjs (new), test/testing/ (new)
 **Implementation:** First run the physics scene of AC-4 in the capture mode of today, because the design needs that result. Then the keys, the count of assertions in `Assert.IsTrue`, and the runner that reads the name of the test. The test app lists its tests by hand in this phase.
 
-- [ ] Ten runs with physics and a key end at the same position, bit for bit. — proof: `node test/testing.mjs repeat` — covers the engine part of AC-4.
-- [ ] Keys from a test give the values of Unity. — proof: `node test/input.mjs` — covers AC-3.
-- [ ] A good test ends with code 0. No assertion, a logged error, a null object and no end each end with another code and their own message. — proof: `node test/testing.mjs` — covers the engine part of AC-1 and AC-2.
+- [x] Ten runs with physics and a key end at the same position, bit for bit. — proof: `node test/testing.mjs repeat` — covers the engine part of AC-4. Frame 60 matched in all 10 processes for both rigidbodies and the player (x = 10).
+- [x] Keys from a test give the values of Unity. — proof: `node test/input.mjs` — covers AC-3. All 330 frames matched for key state and axes.
+- [x] A good test ends with code 0. No assertion, a logged error, a null object and no end each end with another code and their own message. — proof: `node test/testing.mjs` — covers the engine part of AC-1 and AC-2. Move exited 0 at frame 2. Empty, Wrong, Error, Exception and Unknown exited 1 at frame 1 with distinct reasons. Timeout exited 1 at frame 1801. Null exited 101 with NullReferenceException.
 
 **Handoff to phase 2**
 
