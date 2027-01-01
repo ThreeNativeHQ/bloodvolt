@@ -1,5 +1,5 @@
-// node test/cli.mjs [api|scaffold|errors|check|run|mcp|package|clean|export|game]   The command-line tool and the download.
-// Without a part it runs only api, scaffold, errors, check and run; mcp needs the network, and package, clean, export and game need Docker and minutes.
+// node test/cli.mjs [api|scaffold|errors|check|check-time|run|mcp|package|clean|export|game]   The command-line tool and the download.
+// Without a part it runs only api, scaffold, errors, check and run; check-time needs a quiet PC, mcp needs the network, and package, clean, export and game need Docker and minutes.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn, spawnSync} from 'node:child_process'
 import {createServer} from 'node:http'
@@ -371,7 +371,7 @@ async function errors() {
   }
 }
 
-// engine check finds the errors of a build without a program: in the files of the game, fast and without a change there.
+// engine check finds the errors of a build without a program: in the files of the game and without a change there.
 async function check() {
   const dir = tempDir()
   try {
@@ -417,8 +417,17 @@ async function check() {
     }
     rmSync(join(game, 'CLAUDE.md'))
     assert.ok(fails('CLAUDE.md', 'a missing project file').includes(path), 'the message names the game folder')
-    ok(['init'], {cwd: game})
+    console.log('check: good and wrong games, no change in the game')
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
 
+// The time of engine check against a build. It measures time, so tools/ci does not run it.
+async function checkTime() {
+  const dir = tempDir()
+  try {
+    const game = newGame(dir, 'time app')
     // Three runs of each command in turn, each after an edit of one line. The first build fills the caches and does not count.
     const script = join(game, 'scripts/spinner.blood')
     const edit = speed => writeFileSync(script, readFileSync(script, 'utf8').replace(/speed: f32 = [\d.]+/, `speed: f32 = ${speed}.0`))
@@ -439,7 +448,7 @@ async function check() {
     const median = list => [...list].sort((a, b) => a - b)[1]
     const times = `check ${checks.map(s => s.toFixed(1)).join(', ')} s, build linux ${builds.map(s => s.toFixed(1)).join(', ')} s, load ${loadavg()[0].toFixed(1)}`
     assert.ok(median(checks) * 4 <= median(builds), 'engine check takes at most a quarter of the time of a build: ' + times)
-    console.log('check: good and wrong games, no change in the game. ' + times)
+    console.log('check-time: ' + times)
   } finally {
     rmSync(dir, {recursive: true, force: true})
   }
@@ -1333,7 +1342,7 @@ async function gamePart() {
   }
 }
 
-const parts = {api, scaffold, mcp, errors, check, run, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
+const parts = {api, scaffold, mcp, errors, check, 'check-time': checkTime, run, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
 const chosen = process.argv[2] ? [process.argv[2]] : ['api', 'scaffold', 'errors', 'check', 'run']
 for (const part of chosen) {
   assert.ok(parts[part], 'unknown part: ' + part)
