@@ -4,8 +4,8 @@
 **Priority:** P1 — AC-1 to AC-8 are open: today a game gets no folders and seven lines for its AI agent, and a folder without them still builds.
 **Complexity:** 1 (LOW)
 **Owner:** João
-**Depends on:** [PRD-029](done/PRD-029-cli.md)
-**Lane:** branch `project-scaffold`. Follow the [lane rules](../../ROADMAP.md#lane-rules). [PRD-035](PRD-035-mac-download.md) edits `tools/cli/engine`, `tools/workspace` and `test/cli.mjs` too, so run the two one after the other.
+**Depends on:** [PRD-029](PRD-029-cli.md)
+**Lane:** branch `project-scaffold`. Follow the [lane rules](../../../ROADMAP.md#lane-rules). [PRD-035](../PRD-035-mac-download.md) edits `tools/cli/engine`, `tools/workspace` and `test/cli.mjs` too, so run the two one after the other.
 
 ## Context
 

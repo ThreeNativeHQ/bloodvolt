@@ -7,6 +7,7 @@ import {chmodSync, closeSync, copyFileSync, cpSync, createReadStream, existsSync
 import {homedir, tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {chromium} from 'playwright'
+import {decodePng} from '../.tools/threeblood/test/png.mjs'
 import {browser, gpuArgs} from './reference/browser.mjs'
 import {hook, ready} from './reference/gpu.mjs'
 
@@ -168,6 +169,12 @@ function closeServer(server) {
     server.close(() => done())
     server.closeAllConnections?.()
   })
+}
+
+function hasRed(file) {
+  const {rgba} = decodePng(file)
+  for (let i = 0; i < rgba.length; i += 4) if (rgba[i] > 80 && rgba[i] > rgba[i + 1] * 1.6 && rgba[i] > rgba[i + 2] * 1.6) return true
+  return false
 }
 
 async function moreThanOneColor(file) {
@@ -769,6 +776,8 @@ ${model}
       assert.ok(await moreThanOneColor(join(dir, name)), 'the picture ' + name + ' has more than one color')
     }
     assert.ok(!readFileSync(join(dir, 'no-model.png')).equals(readFileSync(join(dir, 'dwarf-knight.png'))), 'the downloaded model shows in the picture')
+    // The knight has no texture: its red tabard is in the vertex colors.
+    assert.ok(hasRed(join(dir, 'dwarf-knight.png')) && !hasRed(join(dir, 'no-model.png')), 'the downloaded model has its colors')
     if (evidence) for (const [name] of pictures) copyFileSync(join(dir, name), join(evidence, name))
     console.log('mcp: the downloaded dwarf-knight shows in the picture of engine shot')
 
