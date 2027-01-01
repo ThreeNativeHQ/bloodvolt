@@ -1234,7 +1234,96 @@ async function gamePart() {
   }
 }
 
-const parts = {api, scaffold, mcp, errors, run, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
+// PRD-040. Run the groups separately on machines with a build time limit.
+function testPart() {
+  const dir = tempDir()
+  try {
+    const cwd = newGame(dir, 'playtest')
+    const main = join(cwd, 'main.blood')
+    const tests = join(cwd, 'tests')
+    const file = join(tests, 'play.blood')
+    const group = process.argv[3]
+    const run = (name, status, pattern) => {
+      const result = tool(name ? ['test', name] : ['test'], {cwd})
+      const log = result.stdout + result.stderr
+      assert.equal(result.status, status, log)
+      assert.match(log, pattern)
+      return log
+    }
+    mkdirSync(tests, {recursive: true})
+    const source = readFileSync(join(root, 'test/testing/app/main.blood'), 'utf8')
+    const scene = 'namespace playtest\npub fn root() {}\npub fn RuntimeInitializeOnLoadMethod() {\n' +
+      source.slice(source.indexOf('    let _=GameObject.new("Floor")'), source.indexOf('fn Player.Start'))
+        .replace(/^    if Time.frameCount==(?:2|12) .*$/gm, '')
+    writeFileSync(main, scene)
+    const move = 'namespace playtest\npub ' + source.slice(source.indexOf('fn Move('), source.indexOf('fn Empty('))
+    if (!group || group === 'move') {
+      writeFileSync(file, move)
+      run('Move', 0, /^TEST Move passed frame 2$/m)
+      writeFileSync(main, scene.replace('transform.position+=Vector3.right', 'return'))
+      run('Move', 1, /player did not move/)
+      writeFileSync(main, scene)
+      console.log('AC-1 Move passed, removing movement failed')
+    }
+    if (!group || group === 'cases') {
+      writeFileSync(file, move + source.slice(source.indexOf('fn Empty(')).replace(/^fn /gm, 'pub fn '))
+      const signature = '(b:MonoBehaviour,step:i32) -> YieldInstruction'
+      const repeats = Array.from({length:10}, (_, i) => `pub fn Repeat${i}${signature} { repeatStep(b,step) }`)
+      mkdirSync(join(tests, 'nested'))
+      writeFileSync(join(tests, 'nested/repeat.blood'), `namespace playtest
+// pub fn IgnoreMe() {}
+fn repeatStep${signature} {
+    if step==0 { InputTestFixture.Press(KeyCode.D) }
+    if step==10 { InputTestFixture.Release(KeyCode.D) }
+    if step<59 { return yieldReturn(null) }
+    Assertions.Assert.IsTrue(false,"collect positions")
+    finishRoutine()
+}
+${repeats.join('\n')}`)
+      const log = run('', 1, /^TEST Move passed frame 2$/m)
+      for (const reason of ['Empty no assertion', 'LoggedError logged error', 'LoggedException logged exception',
+        'Wrong failed assertion', 'NullObject NullReferenceException', 'Timeout timeout after 30 seconds'])
+        assert.ok(log.includes('TEST ' + reason), log)
+      const positions = log.match(/positions(?: \d+){9}/g) ?? []
+      assert.equal(positions.length, 10, log)
+      assert.equal(new Set(positions).size, 1, log)
+      assert.match(positions[0], / 1092616192 0 0$/)
+      console.log('AC-2 distinct failures, AC-4 ten identical captures', positions[0])
+    }
+    if (!group || group === 'discovery') {
+      rmSync(tests, {recursive:true})
+      run('', 1, /no tests/i)
+      mkdirSync(tests)
+      writeFileSync(file, 'namespace playtest\npub fn Wrong() {}')
+      run('', 1, /signature.*Wrong/i)
+      writeFileSync(file, move)
+      run('Absent', 1, /unknown test.*Absent/i)
+      writeFileSync(join(tests, 'more.blood'), move)
+      run('', 1, /duplicate.*Move/i)
+      console.log('discovery rejects empty, invalid, unknown and duplicate tests')
+    }
+    for (const target of ['web', 'linux']) {
+      if (group && group !== target) continue
+      rmSync(tests, {recursive:true, force:true})
+      const build = () => {
+        ok(['build', target], {cwd})
+        const out = join(cwd, 'build', target)
+        return walkFiles(out).sort().map(path => [path, readFileSync(join(out, path))])
+      }
+      const before = build()
+      mkdirSync(tests)
+      writeFileSync(file, 'invalid Blood must stay out of a normal build')
+      const after = build()
+      assert.deepEqual(after.map(([p]) => p), before.map(([p]) => p))
+      for (const [i, [path, bytes]] of before.entries()) assert.ok(bytes.equals(after[i][1]), path)
+      console.log('AC-6', target, before.length, 'files byte-identical')
+    }
+  } finally {
+    rmSync(dir, {recursive:true, force:true})
+  }
+}
+
+const parts = {test: testPart, api, scaffold, mcp, errors, run, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
 const chosen = process.argv[2] ? [process.argv[2]] : ['api', 'scaffold', 'errors', 'run']
 for (const part of chosen) {
   assert.ok(parts[part], 'unknown part: ' + part)
