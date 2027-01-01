@@ -2498,7 +2498,8 @@ PRD-042 phase 2. A loaded static model gets levels with `meshopt_simplifyWithAtt
 largest level whose error is below half a pixel. All objects of a mesh share one compact geometry for each level.
 
 - A geometry for each `MeshFilter` was the fault of `SetLods`: 500 copies made 501 draws and 100.6 MB of vertex
-  copies. One geometry for each mesh and level gives 3 draws and 303,048 bytes with Unity instancing. Without it the
+  copies. One geometry for each mesh and level gives 3 draws with Unity instancing, and the model holds 321,480 bytes,
+  1.6× one copy. Level 0 is the vertex buffer of the mesh, drawn with its range. Without instancing the
   same copies need 23 draws: the draws sort by depth and the levels select by distance, so a level starts more than once.
 - The pass over 2,000 objects cost as much main time as the levels saved. `perf` on a build with symbols showed
   `GameObject.GetComponent` at 6.7% of all samples. Main p50 was 0.903 ms against 0.793 ms of the old build. With the
@@ -2508,4 +2509,6 @@ largest level whose error is below half a pixel. All objects of a mesh share one
   The main thread of the new build then runs without a pause. Measure it with `STRESS_UNCAPPED=0` too.
 - A stripped player has no names for `perf`. Build with `blood build --symbols` through a `BLOOD` wrapper. The mesh
   cases also need a `BLOOD_CC` wrapper that sets debug columns above 65,535 to 0.
-- `app.wasm` of the sample game grows by 0.7% with the simplifier and the level code.
+- Count the users of level geometries in the scene only: the prefab of `Resources` holds the mesh too, and kept the
+  buffers of each level after the last instance.
+- `app.wasm` of the sample game grows by 0.8% with the simplifier and the level code.
