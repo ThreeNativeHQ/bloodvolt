@@ -767,6 +767,14 @@ fn textTouch(t:TextMesh) {
     textSave(t,d)
     canvasTouched()
 }
+// A copy has the text of the original and a mesh of its own: a change rewrites the mesh in place.
+fn textCloned(source:u64,copy:u64) {
+    textSet(copy,textOf(source))
+    let d=textData(TextMesh { id:copy })
+    d.mesh=0
+    d.dirty=true
+    textSave(TextMesh { id:copy },d)
+}
 pub fn TextMesh.text(t:TextMesh) -> str { textOf(t.id) }
 pub fn TextMesh.setText(t:TextMesh,value:str) {
     textSet(t.id,value)

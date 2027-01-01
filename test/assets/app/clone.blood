@@ -34,16 +34,9 @@ fn own(g:GameObject) -> bool {
 }
 fn at(g:GameObject,x:f32) -> GameObject { g.transform.position=Vector3.new(x,0.0,0.0); g }
 
-// A skin that a script made: the copy uses its own bone and has no second mesh.
-@export("flag") pub fn flag() -> u64 {
-    let out:Vec<str> = []
-    let player=UnityEngine.Player.new(640.0,360.0)
-    let camera=GameObject.new("Camera")
-    let _=camera.AddComponent<Camera>()
-    camera.transform.position=Vector3.new(0.0,0.0,-6.0)
-    let time:Vec<f64> = [0.0]
+// A GameObject with a skin that a script made: a quad on one bone.
+fn skinned() -> GameObject {
     let original=GameObject.new("flag")
-    original.SetActive(false)
     let bone=GameObject.new("bone").transform
     bone.SetParent(original.transform,false)
     let mesh=Mesh.new()
@@ -61,6 +54,19 @@ fn at(g:GameObject,x:f32) -> GameObject { g.transform.position=Vector3.new(x,0.0
     skin.bones=bones.view_of()
     skin.rootBone=bone
     skin.sharedMesh=mesh
+    original
+}
+
+// A skin that a script made: the copy uses its own bone and has no second mesh.
+@export("flag") pub fn flag() -> u64 {
+    let out:Vec<str> = []
+    let player=UnityEngine.Player.new(640.0,360.0)
+    let camera=GameObject.new("Camera")
+    let _=camera.AddComponent<Camera>()
+    camera.transform.position=Vector3.new(0.0,0.0,-6.0)
+    let time:Vec<f64> = [0.0]
+    let original=skinned()
+    original.SetActive(false)
     let empty=shown(player,mut time)
     original.SetActive(true)
     let _=shown(player,mut time)
@@ -127,5 +133,188 @@ fn at(g:GameObject,x:f32) -> GameObject { g.transform.position=Vector3.new(x,0.0
         for g in [copy,second,off] { Object.DestroyImmediate(g) }
         put(mut out,"$name.gone",[n(shown(player,mut time)-empty)])
     }
+    object(out)
+}
+
+fn cube() -> GameObject { GameObject.CreatePrimitive(PrimitiveType.Cube) }
+fn enable(g:GameObject,value:bool) { for r in g.GetComponentsInChildren<Renderer>(true) { r.enabled=value } }
+fn enabled(g:GameObject) -> i32 {
+    let count=0
+    for r in g.GetComponentsInChildren<Renderer>(true) { if r.enabled { count+=1 } }
+    count
+}
+
+// A renderer that is disabled in the original is disabled in the copy.
+@export("disabled") pub fn disabled() -> u64 {
+    let out:Vec<str> = []
+    let player=UnityEngine.Player.new(640.0,360.0)
+    let camera=GameObject.new("Camera")
+    let _=camera.AddComponent<Camera>()
+    camera.transform.position=Vector3.new(0.0,1.0,-12.0)
+    let time:Vec<f64> = [0.0]
+    let empty=shown(player,mut time)
+    for kind in ["character","skin","mesh"] {
+        let original=if kind=="skin" { skinned() } else if kind=="mesh" { cube() } else {
+            let hero=Object.Instantiate(Resources.Load<GameObject>("models/mannequin"))
+            let weapon=cube()
+            weapon.transform.SetParent(bonesOf(hero)[0],false)
+            hero
+        }
+        let _=shown(player,mut time)
+        let all=shown(player,mut time)-empty
+        enable(original,false)
+        let _=shown(player,mut time)
+        let copy=Object.Instantiate(original)
+        let _=shown(player,mut time)
+        let _=at(copy,2.0)
+        let hidden=shown(player,mut time)-empty
+        let was=enabled(copy)
+        enable(copy,true)
+        let on=shown(player,mut time)-empty
+        put(mut out,kind,[b(all>0),n(hidden),n(was),b(on==all),n(enabled(original))])
+        Object.DestroyImmediate(original)
+        Object.DestroyImmediate(copy)
+    }
+    object(out)
+}
+
+fn first(g:GameObject) -> Renderer { g.GetComponentsInChildren<Renderer>(true)[0] }
+fn tone(r:Renderer,value:Color,indexed:Color) {
+    let block=MaterialPropertyBlock.new()
+    block.SetColor("_Color",value)
+    r.SetPropertyBlock(block)
+    block.SetColor("_Color",indexed)
+    r.SetPropertyBlock(block,0)
+}
+fn tint(r:Renderer,index:i32) -> Color {
+    let block=MaterialPropertyBlock.new()
+    if index<0 { r.GetPropertyBlock(block) } else { r.GetPropertyBlock(block,index) }
+    block.GetColor("_Color")
+}
+// Which material the node draws: the shared one, or the one that this renderer tinted with its block.
+fn worn(r:Renderer) -> str {
+    let node=if (Component { id:r.id }).isType(87) {
+        (SkinnedMeshRenderer { id:r.id }.record().edit { d => d.body }) ?? return "none"
+    } else { r.node() }
+    let binding=r.binding()
+    if node.material()==binding.shared.row().node { "shared" }
+    else if binding.tinted.id!=0 && node.material()==binding.tinted.row().node { "tinted" }
+    else { "other" }
+}
+
+// A copy shares the materials, and no property block, tint or material instance.
+@export("materials") pub fn materials() -> u64 {
+    let out:Vec<str> = []
+    let player=UnityEngine.Player.new(640.0,360.0)
+    let camera=GameObject.new("Camera")
+    let _=camera.AddComponent<Camera>()
+    camera.transform.position=Vector3.new(0.0,1.0,-12.0)
+    let time:Vec<f64> = [0.0]
+    for kind in ["mesh","skin","character"] {
+        let original=if kind=="skin" { skinned() } else if kind=="mesh" { GameObject.CreatePrimitive(PrimitiveType.Quad) }
+            else { Object.Instantiate(Resources.Load<GameObject>("models/mannequin")) }
+        let asset=Material.new(Shader.Find("Standard"))
+        let mine=first(original)
+        mine.sharedMaterial=asset
+        let _=shown(player,mut time)
+        tone(mine,Color.red,Color.blue)
+        let _=shown(player,mut time)
+        let copy=at(Object.Instantiate(original),2.0)
+        let _=shown(player,mut time)
+        let theirs=first(copy)
+        put(mut out,"$kind.copy",[b(theirs.HasPropertyBlock()),b(theirs.sharedMaterial==asset),q(worn(theirs))])
+        tone(theirs,Color.green,Color.green)
+        let _=shown(player,mut time)
+        put(mut out,"$kind.original",[b(tint(mine,-1)==Color.red),b(tint(mine,0)==Color.blue),b(mine.binding().tinted.color==Color.blue),q(worn(mine)),b(mine.sharedMaterial==asset)])
+        put(mut out,"$kind.changed",[b(tint(theirs,-1)==Color.green),b(theirs.binding().tinted.color==Color.green),q(worn(theirs))])
+        Object.DestroyImmediate(original)
+        Object.DestroyImmediate(copy)
+    }
+    // Renderer.material makes an instance for one renderer (measured, test/golden/copies).
+    let original=GameObject.CreatePrimitive(PrimitiveType.Quad)
+    let instance=first(original).material
+    instance.color=Color.red
+    let copy=Object.Instantiate(original)
+    let theirs=first(copy)
+    let shares=theirs.sharedMaterial==instance
+    let own=theirs.material
+    own.color=Color.green
+    put(mut out,"instance",[b(shares),b(own==instance),b(theirs.sharedMaterial==own),b(first(original).sharedMaterial==instance),b(instance.color==Color.red)])
+    // Two materials: the copy gets a list of its own, and the original keeps its own.
+    let pair=GameObject.CreatePrimitive(PrimitiveType.Cube)
+    let two:Vec<Material> = [Material.new(Shader.Find("Standard")),Material.new(Shader.Find("Standard"))]
+    first(pair).sharedMaterials=two.view_of()
+    let empty=shown(player,mut time)
+    let second=at(Object.Instantiate(pair),3.0)
+    let both=shown(player,mut time)
+    let swapped:Vec<Material> = [two[1],two[0]]
+    first(second).sharedMaterials=swapped.view_of()
+    let kept=first(pair).sharedMaterials
+    put(mut out,"list",[b(kept[0]==two[0] && kept[1]==two[1]),b(shown(player,mut time)==both && both>empty)])
+    // The text of a TextMesh is the copy's own, and so is the mesh that draws it.
+    let sign=GameObject.new("sign").AddComponent<TextMesh>()
+    sign.text="original"
+    let _=textMeshMesh(sign)
+    let words=Object.Instantiate(sign.gameObject).GetComponent<TextMesh>()
+    let kept=words.text=="original"
+    words.text="copy"
+    put(mut out,"text",[b(kept),b(sign.text=="original"),b(textMeshMesh(sign)!=textMeshMesh(words))])
+    object(out)
+}
+
+// A realtime probe renders into a cube of its own: the copy does not write into the cube of the original.
+@export("probe") pub fn probe() -> u64 {
+    let out:Vec<str> = []
+    let player=UnityEngine.Player.new(640.0,360.0)
+    let camera=GameObject.new("Camera")
+    let _=camera.AddComponent<Camera>()
+    let time:Vec<f64> = [0.0]
+    let original=GameObject.new("probe").AddComponent<ReflectionProbe>()
+    original.mode=Rendering.ReflectionProbeMode.Realtime
+    let _=shown(player,mut time)
+    let copy=Object.Instantiate(original.gameObject).GetComponent<ReflectionProbe>()
+    let _=shown(player,mut time)
+    let _=shown(player,mut time)
+    put(mut out,"probe",[b(original.realtimeTexture!=RenderTexture {}),b(copy.realtimeTexture!=RenderTexture {}),b(copy.realtimeTexture!=original.realtimeTexture)])
+    object(out)
+}
+
+// A copy of a collider or a camera changes none of the values of the original (measured, test/golden/copies).
+@export("others") pub fn others() -> u64 {
+    let out:Vec<str> = []
+    let ball=GameObject.CreatePrimitive(PrimitiveType.Sphere)
+    let collider=ball.GetComponent<Collider>()
+    let mine=collider.material
+    mine.bounciness=0.25
+    let other=Object.Instantiate(ball).GetComponent<Collider>()
+    let shares=other.sharedMaterial==mine
+    let own=other.material
+    own.bounciness=0.75
+    put(mut out,"surface",[b(shares),b(own==mine),b(collider.sharedMaterial==mine),b(mine.bounciness==0.25f32)])
+    let camera=GameObject.new("eye").AddComponent<Camera>()
+    let far:Vec<f32> = Vec.filled(32,0.0f32)
+    far[3]=7.0f32
+    camera.layerCullDistances=far.view_of()
+    let buffer=Rendering.CommandBuffer.new()
+    camera.AddCommandBuffer(Rendering.CameraEvent.AfterEverything,buffer)
+    let second=Object.Instantiate(camera.gameObject).GetComponent<Camera>()
+    put(mut out,"camera",[b(second.layerCullDistances[3]==0.0f32),b(second.GetCommandBuffers(Rendering.CameraEvent.AfterEverything).len()==0)])
+    far[3]=9.0f32
+    second.layerCullDistances=far.view_of()
+    second.AddCommandBuffer(Rendering.CameraEvent.AfterEverything,buffer)
+    put(mut out,"cameraAfter",[b(camera.layerCullDistances[3]==7.0f32),b(camera.GetCommandBuffers(Rendering.CameraEvent.AfterEverything).len()==1)])
+    // A LODGroup of a copy has levels of its own, with the renderers of the copy (Unity remaps references).
+    let tree=GameObject.new("tree").AddComponent<LODGroup>()
+    let leaf=GameObject.CreatePrimitive(PrimitiveType.Quad)
+    leaf.transform.SetParent(tree.transform,false)
+    let renderers:Vec<Renderer> = [first(leaf)]
+    let levels:Vec<LOD> = [LOD.new(0.5f32,renderers.view_of())]
+    tree.SetLODs(levels.view_of())
+    let next=Object.Instantiate(tree.gameObject).GetComponent<LODGroup>()
+    let named=next.GetLODs()
+    let mine=named.len()==1 && named[0].renderers[0].transform.IsChildOf(next.transform)
+    let none:Vec<LOD> = []
+    next.SetLODs(none.view_of())
+    put(mut out,"lod",[b(mine),b(tree.lodCount==1),b(tree.GetLODs()[0].renderers[0].transform.IsChildOf(tree.transform))])
     object(out)
 }

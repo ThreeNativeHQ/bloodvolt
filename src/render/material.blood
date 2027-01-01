@@ -130,6 +130,32 @@ fn renderWithBlock(m:Material,block:MaterialPropertyBlock,mut tinted:Material) -
     }
     m
 }
+// Object.Instantiate copied the row of a renderer word by word. As in Unity, the copy shares the materials and has
+// no property block, and an instance from Renderer.material stays with the original: the copy makes its own.
+fn renderCloned(id:u64) {
+    let at=componentData(Component { id })
+    let b=std.web.load<RenderBinding>(at)
+    // The node of the copy can wear the tinted material, or the material list, of the original.
+    let worn=b.tinted.id!=0 || b.slots!=0
+    b.own=Material {}
+    b.block=MaterialPropertyBlock {}
+    b.tinted=Material {}
+    if b.slots!=0 {
+        let extra:Vec<Material> = []
+        let count:u64=0
+        renderSlots(b.slots).edit { s => extra=s.extra.clone(); count=s.blocks.len() }
+        b.slots=std.web.Ref.new(RenderSlots { tints:Vec.filled(extra.len(),Material {}),blocks:Vec.filled(count,MaterialPropertyBlock {}),extra }).id()
+    }
+    std.web.store<RenderBinding>(at,b)
+    if !worn || b.shared.id==0 { return }
+    let r=Renderer { id }
+    if !(Component { id }).isType(87) && !(Component { id }).isType(69) && !(Component { id }).isType(101) {
+        if animationNode((Component { id }).gameObject()) is .None { return }
+        // apply disposes an old material list, and this one belongs to the original.
+        r.node().setMaterial(b.shared.row().node)
+    }
+    r.apply(b)
+}
 fn Renderer.apply(r:Renderer,binding:RenderBinding) {
     let b=binding
     let m=b.shared

@@ -388,6 +388,20 @@ pub fn Camera.setNonJitteredProjectionMatrix(c:Camera,value:Matrix4x4) {
     s.nonJittered=.Some(value)
     std.web.store<RenderCamera>(c.data(),s)
 }
+// As in Unity, a copy has no command buffers and no cull distances. It also makes its own nodes and targets.
+fn cameraCloned(id:u64) {
+    let c=Camera { id }
+    let s=c.settings()
+    s.events=0
+    s.distances=0
+    s.stereo=0
+    s.node=.None
+    s.capture=.None
+    s.captureTarget=RenderTexture {}
+    s.previousPosition=.None
+    s.velocity=Vector3 {}
+    std.web.store<RenderCamera>(c.data(),s)
+}
 pub fn Camera.nonJitteredProjectionMatrix(c:Camera) -> Matrix4x4 { c.settings().nonJittered ?? c.projectionMatrix() }
 pub fn Camera.CopyFrom(c:Camera,other:Camera) {
     let s=other.settings()

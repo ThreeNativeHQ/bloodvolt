@@ -228,6 +228,38 @@ test('a glTF character is a prefab and 100 clones share its meshes and materials
     for(const [name,[seen,at]] of Object.entries(files(game()).values('gem')))near(seen,at,name)
     assert.equal(files(game()).e.drawn(),16,'a player draws a rig beside a texture')
 })
+test('a copy keeps a disabled renderer disabled',()=>{
+    const got=files(game()).values('disabled')
+    for(const kind of ['character','skin','mesh'])
+        assert.deepEqual(got[kind],[true,0,0,true,0],kind+': the original draws, its copy draws nothing, has no enabled renderer, draws all when enabled; the original stays disabled')
+})
+
+// What Unity 6000.7 does with a clone: test/copies/unity, measured with tools/oracle/run.
+const copies=()=>JSON.parse(readFileSync(new URL('golden/copies/values.json',import.meta.url)))
+test('a copy shares materials, and no property block, tint or material instance',()=>{
+    const got=files(game()).values('materials'),unity=copies()
+    for(const kind of ['mesh','skin','character']) {
+        assert.deepEqual(got[kind+'.copy'],[unity.block[1],true,'shared'],kind+': the copy has no block and draws the shared asset')
+        assert.deepEqual(got[kind+'.original'],[true,true,true,'tinted',true],kind+': the original keeps its blocks and its color')
+        assert.deepEqual(got[kind+'.changed'],[true,true,'tinted'],kind+': the copy has its own color')
+    }
+    assert.deepEqual(got.instance,[unity.shared[1],...unity.instance,unity.color[0]==='255,0,0'],'Renderer.material of the copy')
+    assert.deepEqual(got.list,[true,true],'two materials')
+    assert.deepEqual(got.text,[true,true,true],'TextMesh: same text, own text and own mesh')
+})
+
+test('a copy of a collider or a camera has its own values',()=>{
+    const got=files(game()).values('others'),unity=copies()
+    assert.deepEqual(got.surface,[...unity.surface,true],'Collider.material of the copy')
+    assert.deepEqual(got.camera,[unity.camera[0]===0,unity.camera[1]===0],'the copy has no cull distances and no command buffers')
+    assert.deepEqual(got.cameraAfter,[unity.cameraAfter[0]===7,unity.cameraAfter[1]===1],'the original keeps its own')
+    assert.deepEqual(got.lod,[true,true,true],'the LODGroup of the copy has its own levels and renderers')
+})
+
+test('a copy of a realtime probe renders its own cube',()=>{
+    assert.deepEqual(files(game()).values('probe').probe,[true,true,true])
+})
+
 test('a copy of a character in the scene draws, has its own bones and plays',()=>{
     assert.deepEqual(files(game()).values('flag'),{drawn:[2,4],own:[true,true]},'a skin that a script made')
     const got=files(game()).values('copies')

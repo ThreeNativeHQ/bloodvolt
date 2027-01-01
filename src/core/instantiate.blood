@@ -25,6 +25,9 @@ fn copyTree(g:GameObject,parent:Transform,mut pairs:Vec<Pair>) -> GameObject {
     let rig=animationIsRig(g)
     world().edit { w =>
         let from=poseIndex(w,g.id)
+        // A disabled Renderer stays hidden: the pose keeps that, not only the component.
+        let to=poseIndex(w,copy.id)
+        w.poses[to].rendererEnabled=w.poses[from].rendererEnabled
         if w.poses[from].mesh is .Some(mesh) {
             // The root of an imported rig holds its skinned meshes and its skeleton: the copy takes the whole tree.
             let duplicate=if rig { three.SkeletonUtils.duplicate(mesh) } else { mesh.duplicate(false) }
@@ -43,6 +46,17 @@ fn copyTree(g:GameObject,parent:Transform,mut pairs:Vec<Pair>) -> GameObject {
 fn remap(pairs:[Pair],id:u64) -> u64 {
     for pair in pairs { if pair.source==id { return pair.copy } }
     id
+}
+// The copy shares assets, and no state that one of the two can change.
+fn componentsCloned(pairs:[Pair]) {
+    for pair in pairs {
+        let kind=world().edit { w => w.slots[idx(pair.copy)].kind }
+        if kind==72 || kind==76 || kind==87 || kind==94 || kind==69 || kind==101 { renderCloned(pair.copy) }
+        else if kind==66 { lodCloned(pair.copy,pairs) }
+        else if kind==36 { cameraCloned(pair.copy) }
+        else if kind==82 { probeCloned(pair.copy) }
+        else if kind==100 { textCloned(pair.source,pair.copy) }
+    }
 }
 pub fn Object.Instantiate(original:Object) -> Object {
     let id=world().edit { w => ownerOf(w,original.id) }
@@ -77,6 +91,7 @@ pub fn Object.Instantiate(original:Object) -> Object {
         }
     }
     animationCloned(pairs.view_of())
+    componentsCloned(pairs.view_of())
     // A clone of a prefab of Resources is active (src/assets/prefab.blood).
     assetsCloned(id,copy.id)
     Object { id:remap(pairs.view_of(),original.id) }

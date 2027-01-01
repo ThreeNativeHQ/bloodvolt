@@ -40,6 +40,21 @@ fn LODGroup.rows(g:LODGroup) -> std.web.Ref<RenderLODs> {
     if std.web.load<u64>(p)==0 { std.web.store<u64>(p,std.web.Ref.new(RenderLODs {}).id()) }
     std.web.Ref.from_id<RenderLODs>(std.web.load<u64>(p))
 }
+// A copy has levels of its own, and they name the renderers of the copy.
+fn lodCloned(id:u64,pairs:[Pair]) {
+    let p=componentData(Component { id })
+    let old=std.web.load<u64>(p)
+    if old==0 { return }
+    let next=RenderLODs {}
+    std.web.Ref.from_id<RenderLODs>(old).edit { s =>
+        next=RenderLODs { levels:renderLevels(s.levels.view_of()),enabled:s.enabled,size:s.size,localReferencePoint:s.localReferencePoint,
+            fadeMode:s.fadeMode,animateCrossFading:s.animateCrossFading,lastLODBillboard:s.lastLODBillboard,globalIlluminationLOD:s.globalIlluminationLOD,forced:s.forced }
+    }
+    for i:u64 in 0..next.levels.len() {
+        for j:u64 in 0..next.levels[i].renderers.len() { next.levels[i].renderers[j]=Renderer { id:remap(pairs,next.levels[i].renderers[j].id) } }
+    }
+    std.web.store<u64>(p,std.web.Ref.new(move next).id())
+}
 pub fn LODGroup.SetLODs(g:LODGroup,lods:[LOD]) { g.rows().edit { s =>
     for i:u64 in 0..s.levels.len() { for r in s.levels[i].renderers { renderLODVisible(r,true) } }
     s.levels=renderLevels(lods)
