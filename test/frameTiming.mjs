@@ -3,7 +3,8 @@
 // numbers it recorded with tools/oracle/run are test/golden/frameTiming/values.json.
 // AC-1: a slow script gives CPU, a heavy shader GPU, an empty scene with a goal of 60 TargetFrameRate.
 // AC-2: the ac2 lines agree with Unity: number of results, order, numFrames limit, result before the first capture.
-// AC-3: a script that waits 20 ms measures 20 to 23 ms; twice the layers of the shader grows gpuFrameTime 1.6 to 2.4 times.
+// AC-3: a script that waits 20 ms measures 20 to 23 ms (a page has no clock for the script: the test waits 20 ms
+//       inside the engine frame call of the cpu phase); twice the layers of the shader grows gpuFrameTime 1.6 to 2.4 times.
 // AC-4: without CaptureFrameTimings a frame makes the same graphics commands (no timer, no timestamp write). The speed
 //       gate `tools/speed-gate blood stress` is a separate command.
 // AC-5: in a page without timestamp-query the game runs, gpuFrameTime is 0 and the limit is not GPU.
@@ -92,7 +93,7 @@ function ac1Linux(logs, where, start) {
 }
 function ac1Browser(logs, where, start) {
   assert.equal(logs.filter(l => l === 'done').length, 1, where + ': done')
-  assert.match(start, /^start clock false spin \d+ gpu 1000000000 cpu 1000000 /, where + ': a page has no clock and the device has timestamps')
+  assert.match(start, /^start clock false gpu 1000000000 cpu 1000000 /, where + ': a page has no clock and the device has timestamps')
   return check(logs, where)
 }
 
@@ -165,7 +166,7 @@ async function all() {
     assert.ok(cpu.avgCpu >= 20 && cpu.avgCpu <= 23, `Chrome: the average of the slow script is ${cpu.avgCpu} ms`)
     const counters = await page.evaluate(() => ({ queries: window.__queries, passes: window.__passes, stamps: window.__timestampPasses, resolves: window.__resolves }))
     assert.ok(counters.queries > 0 && counters.stamps > 0, 'Chrome: the captured run writes timestamps')
-    // Frames of the empty phase of the capturing run, after the fit of the spin count, for AC-4.
+    // Frames of the empty phase of the capturing run, for AC-4.
     globalThis.captureFrames = []
     for (let i = emptyAt - 40; i < emptyAt - 10; i++) globalThis.captureFrames.push(statsDelta(snaps[i], snaps[i - 1]))
     console.log('Chrome counters', counters, 'empty phase frame', globalThis.captureFrames[0])
@@ -175,7 +176,7 @@ async function all() {
   await browser(join(dir, 'dist'), async page => {
     const { logs } = await drive(page, {})
     assert.equal(logs.filter(l => l === 'done').length, 1, 'no timestamps: done')
-    assert.match(logs.find(l => l.startsWith('start ')) ?? '', /^start clock false spin \d+ gpu 0 cpu 1000000 /, 'no timestamps: GetGpuTimerFrequency is 0')
+    assert.match(logs.find(l => l.startsWith('start ')) ?? '', /^start clock false gpu 0 cpu 1000000 /, 'no timestamps: GetGpuTimerFrequency is 0')
     const phases = parsePhases(logs)
     assert.match(logs.find(l => l.startsWith('once ')) ?? '', /^once (?!0\.000 )[\d.]+ 0\.000 true$/, 'no timestamps: one call gives the next frame')
     for (const name of ['empty', 'cpu', 'gpu', 'gpu2']) {
@@ -239,7 +240,22 @@ function statsDelta(b, a) {
 }
 
 // The page side: the query sets and the passes of the page, and the drive of the app's frames.
-function setup(page, { timestamps }) { return hook(page).then(() => prepare(page, { timestamps })) }
+function setup(page, { timestamps }) { return hook(page).then(() => slow(page)).then(() => prepare(page, { timestamps })) }
+// The 20 ms of the cpu phase: from the report of the empty phase to the report of the cpu phase.
+function slow(page) {
+  return page.addInitScript(() => {
+    const instantiate = WebAssembly.instantiate
+    WebAssembly.instantiate = async (...args) => {
+      const { exports } = await instantiate(...args)
+      const frame = (...a) => {
+        const said = (word) => window.__logs.some(l => l.startsWith(word))
+        if (said('phase empty ') && !said('phase cpu ')) for (const end = performance.now() + 20; performance.now() < end;);
+        return exports.frame(...a)
+      }
+      return { exports: { ...exports, frame } }
+    }
+  })
+}
 function prepare(page, { timestamps }) {
   return page.addInitScript(({ timestamps }) => {
     const logs = []

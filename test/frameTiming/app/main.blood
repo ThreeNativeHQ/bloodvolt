@@ -1,9 +1,8 @@
 // PRD-045: the frame timing app of test/frameTiming.mjs. It logs the numbers that test/frameTiming.mjs checks.
 // test/frameTiming/unity/FrameTiming.cs is the Unity twin of the ac2 phase: capacity, order and limits of
 // FrameTimingManager.GetLatestTimings, before and after the first CaptureFrameTimings.
-// A page has no clock inside a frame: the app fits the spin count of the cpu phase to a measured processor time of
-// 21 ms over the first frames of the empty phase. The Linux player has a clock: the cpu phase waits 20 ms of real
-// time per frame.
+// The cpu phase is a script that waits 20 ms. The Linux player has a clock: the script waits in it. A page has no clock
+// inside a frame: there the test makes each engine frame call of this phase 20 ms longer.
 // The once phase calls CaptureFrameTimings exactly one time: the frame after the call has both times.
 // The scene of the gpu phases is a stack of transparent lit layers over the whole view. The app tunes the number of
 // layers to a frame of the graphics card of about 28 ms (tune lines), then doubles it: a fast card gets more layers.
@@ -14,9 +13,6 @@ pub fn root() {}
 const AC2_CAPTURE:i32=60
 const AC2_WAIT:i32=10
 const PHASE:i32=52
-const CAL_FRAMES:i32=32
-// A sample arrives some frames after its frame: a new spin count waits this long for its own sample.
-const CAL_STEP:i32=8
 const ONCE_CALL:i32=6
 const ONCE_LOG:i32=12
 const ROUND_FRAMES:i32=8
@@ -24,7 +20,6 @@ const ROUNDS:i32=14
 const HITS:i32=2
 const NEED_MIN:i32=4
 const NEED_MAX:i32=4096
-const SPIN_DEFAULT:i64=25000000
 // The graphics card time of a frame of the gpu phase in milliseconds, and the range that ends the tune.
 const GPU_TARGET:f64=28.0
 const GPU_LOW:f64=24.0
@@ -48,7 +43,6 @@ pub struct Probe {
     component: Component,
     clock: bool = false,
     idle: bool = false,
-    spin: i64 = SPIN_DEFAULT,
     mark: u64 = 0u64,
     sink: f64 = 0.0,
     glass: Material = null,
@@ -121,7 +115,7 @@ fn Probe.Start(mut this: Probe) {
     for i:u64 in 0..4 { if before[i].cpuFrameTime != -1.0 { wb+=1i64 } }
     let zero:Vec<FrameTiming>=Vec.filled(3,FrameTiming {})
     let cz=FrameTimingManager.GetLatestTimings(0,mut zero)
-    Debug.Log("start clock ${word(this.clock)} spin ${this.spin} gpu ${FrameTimingManager.GetGpuTimerFrequency().to_i64()} cpu ${FrameTimingManager.GetCpuTimerFrequency().to_i64()} vsync ${fixed(FrameTimingManager.GetVSyncsPerSecond().to_f64())}")
+    Debug.Log("start clock ${word(this.clock)} gpu ${FrameTimingManager.GetGpuTimerFrequency().to_i64()} cpu ${FrameTimingManager.GetCpuTimerFrequency().to_i64()} vsync ${fixed(FrameTimingManager.GetVSyncsPerSecond().to_f64())}")
     Debug.Log("ac2 enabled ${word(enabled)}")
     Debug.Log("ac2 before ${cb.to_i32()}")
     Debug.Log("ac2 beforewritten ${wb}")
@@ -157,13 +151,10 @@ fn Probe.Churn(mut this: Probe, n: i64) {
     this.sink=a+b
 }
 // A frame of the cpu phase: 20 ms of work in the script.
-fn Probe.Wait(mut this: Probe) {
-    if this.clock {
-        let start=Time.realtimeSinceStartupAsDouble()
-        while Time.realtimeSinceStartupAsDouble()-start<0.020 { }
-        return
-    }
-    this.Churn(this.spin)
+fn Probe.Wait(this: Probe) {
+    if !this.clock { return }
+    let start=Time.realtimeSinceStartupAsDouble()
+    while Time.realtimeSinceStartupAsDouble()-start<0.020 { }
 }
 
 fn Probe.Ac2(this: Probe) {
@@ -294,19 +285,8 @@ fn Probe.Update(mut this: Probe) {
     if stage==2 {
         // The vsync run of the test: a page 800 pixels wide. The game then shows every 2nd refresh of the display.
         if step==0 && !this.clock && Screen.width()==800 { QualitySettings.vSyncCount=2 }
-        if !this.clock && step<CAL_FRAMES {
-            if step==0 { this.mark=newest().frameStartTimestamp }
-            if step%CAL_STEP==CAL_STEP-1 {
-                let t=newest()
-                if t.frameStartTimestamp>this.mark && t.cpuFrameTime>0.5 {
-                    this.mark=t.frameStartTimestamp
-                    this.spin=std.num.max((this.spin.to_f64()*21.0/t.cpuFrameTime).to_i64(),1000i64)
-                }
-            }
-            this.Churn(this.spin)
-        }
         FrameTimingManager.CaptureFrameTimings()
-        if step==CAL_FRAMES+PHASE-1 { this.Report("empty"); this.Next() }
+        if step==PHASE-1 { this.Report("empty"); this.Next() }
         return
     }
     if stage==3 {
