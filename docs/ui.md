@@ -63,9 +63,27 @@ fn Menu.OnFireEnd(mut this: Menu, e: PointerUpEvent) { this.firing = false }
 - **A menu for keys and a gamepad:** call `Focus()` on the first button, and give each button a `focus:` class. The arrows, W, A, S, D, the stick, the direction pad and Tab move the focus. Enter, Space and the south button press it.
 - **A HUD button** of a game that uses the keys: write `focusable="false"`, so that Space does not press it after a click.
 - **A `ScrollView`** scrolls with a finger and with the wheel. It has no scroll bar.
+- **A list of rows:** `row.RegisterCallback<ClickEvent, i32>(this.OnRow, i)` calls `OnRow(e, i)`. A function in a list cannot use `i` itself.
+- **Later or again:** `element.schedule.Execute({ => this.Blink() }).StartingIn(500).Every(200)`. The times are in milliseconds.
 - `UnregisterCallback` takes the method of a script, for example `this.OnFire`.
 
+## Size
+
+Without `PanelSettings`, one point is one point of the system: 16 points of text are as large as in other apps of that phone or desktop. For a screen that grows with the window, set a reference size, as in Unity:
+
+```blood
+let panel = ScriptableObject.CreateInstance<PanelSettings>()
+panel.scaleMode = PanelScaleMode.ScaleWithScreenSize
+panel.referenceResolution = Vector2Int.new(1920, 1080)
+panel.r#match = 0.5
+document.panelSettings = panel
+```
+
+`match` is a word of Blood, so write `r#match`. Put `p-safe` on the outer element, and a phone keeps the content off its notch.
+
 ## Differences from Unity
+
+- All documents have the scale of the first `PanelSettings` in the scene.
 
 - A `Button`, `Toggle` or `Slider` also hears its own `PointerDownEvent` without `TrickleDown.TrickleDown`. In Unity it does not.
 - In a list that is longer than its view, each press of a key goes one row on, and the view follows.
