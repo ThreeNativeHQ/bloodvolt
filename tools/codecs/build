@@ -4,9 +4,7 @@
 # as the Box3D link, with tools/link-c.
 set -euo pipefail
 cd "$(dirname "$0")"
-mkdir -p .cache
-exec 9>.cache/lock
-! command -v flock >/dev/null || flock 9
+. ../native/cache-lock.sh
 target=linux
 flags=(-fPIC)
 libs='"codecs"'

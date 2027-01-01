@@ -1,9 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-mkdir -p .cache
-exec 9>.cache/lock
-! command -v flock >/dev/null || flock 9
+. ../native/cache-lock.sh
 rev=804557eb957ae77454c33f09b34a23bd4ffb0708
 target=linux
 flags=(-fPIC)
