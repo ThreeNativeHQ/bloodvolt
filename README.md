@@ -165,6 +165,8 @@ engine run
 
 `AGENTS.md` gives the rules to an AI agent that writes the game: which API to use first, the files of the project and how to check the work. `CLAUDE.md` loads the same file. To get the instructions of a newer engine, delete `AGENTS.md` and run `engine init`. `engine init` writes each missing file of the project and keeps each file that exists. A build stops when one of the project files is missing, and it names the file.
 
+`engine new` also writes `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. They start five MCP servers for the agent: `game-references` finds how real games do a mechanic, `assets` finds free models, textures and sounds, `animation` reads the bones and clips of a model, `sculpt` checks a model that you build from a picture, and `devtools` opens the page of `engine run web`. The servers need Node 20.19 or newer. The engine does not need them to build a game. Files that `assets` downloads go to `downloads/`.
+
 | Command | What it does |
 |---|---|
 | `engine new <folder>` | Makes a new game with the full project, from the ring example |

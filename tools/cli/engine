@@ -225,7 +225,7 @@ say_kept() {
 project_write() {
     dir=$1
     init=$2
-    mkdir -p -- "$dir/scripts" "$dir/assets/Resources"
+    mkdir -p -- "$dir/scripts" "$dir/assets/Resources" "$dir/.codex"
     if [ -e "$dir/project.json" ]; then say_kept project.json; else
         printf '{ "scaffold": 1 }\n' > "$dir/project.json"
     fi
@@ -244,6 +244,9 @@ project_write() {
     fi
     if [ -e "$dir/CLAUDE.md" ]; then say_kept CLAUDE.md; else echo '@AGENTS.md' > "$dir/CLAUDE.md"; fi
     if [ -e "$dir/.gitignore" ]; then say_kept .gitignore; else echo '/build/' > "$dir/.gitignore"; fi
+    # The MCP servers of the game. A game without AI agents only needs them in the editor, not in the engine.
+    if [ -e "$dir/.mcp.json" ]; then say_kept .mcp.json; else cp "$root/tools/cli/mcp.json" "$dir/.mcp.json"; fi
+    if [ -e "$dir/.codex/config.toml" ]; then say_kept .codex/config.toml; else cp "$root/tools/cli/codex.toml" "$dir/.codex/config.toml"; fi
 }
 
 new_game() {
@@ -421,6 +424,7 @@ api_search() {
             print "Guides"
             print "  language: " root "/docs/language.md"
             print "  threeblood: " root "/docs/threeblood.md"
+            print "  sculpt: " root "/docs/sculpt.md"
             print "Sources"
             print "  folder: " root
             print "Own features"

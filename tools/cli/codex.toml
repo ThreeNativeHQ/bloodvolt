@@ -1,0 +1,28 @@
+[mcp_servers.assets]
+command = "npx"
+args = ["-y", "threenative-asset-mcp@0.24.2"]
+startup_timeout_sec = 90
+
+[mcp_servers.assets.env]
+ASSET_DOWNLOAD_DIR = "./downloads"
+AUDIO_DOWNLOAD_DIR = "./downloads/audio"
+
+[mcp_servers.game-references]
+command = "npx"
+args = ["-y", "https://codeload.github.com/ThreeNativeHQ/threenative-reverse-engineer-mcp/tar.gz/34105abe626a4c0ff715f94b99b064b4087cac47"]
+startup_timeout_sec = 90
+
+[mcp_servers.animation]
+command = "npx"
+args = ["-y", "threenative-animation-mcp@0.1.42"]
+startup_timeout_sec = 90
+
+[mcp_servers.sculpt]
+command = "npx"
+args = ["-y", "threenative-sculpt-mcp@0.2.4"]
+startup_timeout_sec = 90
+
+[mcp_servers.devtools]
+command = "npx"
+args = ["-y", "chrome-devtools-mcp@1.11.0", "--headless", "--isolated", "--no-usage-statistics", "--no-performance-crux", "--chromeArg=--enable-unsafe-webgpu", "--chromeArg=--ignore-gpu-blocklist", "--chromeArg=--enable-features=Vulkan"]
+startup_timeout_sec = 90

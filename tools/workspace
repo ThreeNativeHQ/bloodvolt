@@ -17,8 +17,13 @@ cp -R "$root/src" "$work/src"
 members='"std", "threeblood", "src", "box", "codeclib", "meshoptlib", "platformlib", "navigationlib"'
 if [ $# -gt 1 ]; then
     "$root/tools/cli/check" "$2"
-    cp -R "$2" "$work/game"
-    rm -rf "$work/game"/dist* "$work/game"/build
+    # A copy of the app that leaves out what a build writes, and the downloads of the assets server, which can be big.
+    mkdir -p "$work/game"
+    for entry in "$2"/* "$2"/.[!.]* "$2"/..?*; do
+        [ -e "$entry" ] || continue
+        case "${entry##*/}" in downloads|build|dist*) continue ;; esac
+        cp -R "$entry" "$work/game/"
+    done
     name=$(grep -m1 -o 'name: "[A-Za-z0-9_]*"' "$2/package.blood")
     name=${name#*\"} name=${name%\"}
     # ThreeBlood is always available to a game, with or without it in its package.blood.

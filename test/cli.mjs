@@ -1,5 +1,5 @@
-// node test/cli.mjs [api|scaffold|errors|run|package|clean|export|game]   The command-line tool and the download.
-// Without a part it runs only api, scaffold, errors and run; package, clean, export and game need Docker and minutes.
+// node test/cli.mjs [api|scaffold|errors|run|mcp|package|clean|export|game]   The command-line tool and the download.
+// Without a part it runs only api, scaffold, errors and run; mcp needs the network, and package, clean, export and game need Docker and minutes.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn, spawnSync} from 'node:child_process'
 import {createServer} from 'node:http'
@@ -250,8 +250,8 @@ function api() {
     assert.ok(ownAt >= 0, 'api lists Own features:\n' + groups)
     assert.deepEqual(groupLines.slice(ownAt), ['Own features', '  None yet.'], 'Own features has only the empty note')
     assert.ok(groups.includes('api raycast') && groups.includes('api bloom'), 'api shows example searches')
-    const guides = [...groups.matchAll(/^\s+(?:language|threeblood): (.+)$/gm)].map(match => match[1].trim())
-    assert.equal(guides.length, 2, 'api prints the paths of the two guides:\n' + groups)
+    const guides = [...groups.matchAll(/^\s+(?:language|threeblood|sculpt): (.+)$/gm)].map(match => match[1].trim())
+    assert.equal(guides.length, 3, 'api prints the paths of the three guides:\n' + groups)
     for (const path of guides) assert.ok(existsSync(path), 'the guide that api prints exists: ' + path)
     const sourceFolder = /^\s+folder: (.+)$/m.exec(groups)
     assert.ok(sourceFolder && existsSync(sourceFolder[1]), 'api prints the folder of the source paths:\n' + groups)
@@ -434,9 +434,9 @@ async function scaffold() {
   try {
     // AC-4 and AC-1: new writes each file and folder of the layout.
     const game = newGame(dir, 'scaffold app')
-    for (const file of ['project.json', 'package.blood', 'main.blood', 'scripts/spinner.blood', 'AGENTS.md', 'CLAUDE.md', '.gitignore'])
+    for (const file of ['project.json', 'package.blood', 'main.blood', 'scripts/spinner.blood', 'AGENTS.md', 'CLAUDE.md', '.gitignore', '.mcp.json', '.codex/config.toml'])
       assert.ok(existsSync(join(game, file)), 'new writes ' + file)
-    for (const folder of ['scripts', 'assets/Resources'])
+    for (const folder of ['scripts', 'assets/Resources', '.codex'])
       assert.ok(statSync(join(game, folder)).isDirectory(), 'new makes the folder ' + folder)
     assert.deepEqual(JSON.parse(readFileSync(join(game, 'project.json'), 'utf8')), {scaffold: 1}, 'project.json says scaffold 1')
     assert.match(readFileSync(join(game, 'scripts/spinner.blood'), 'utf8'), /^namespace scaffold_app$/m, 'spinner.blood has the namespace of main.blood')
@@ -464,8 +464,62 @@ async function scaffold() {
     const namespace = readFileSync(join(game, 'main.blood'), 'utf8').split('\n').find(line => line.startsWith('namespace '))
     assert.ok(namespace, 'main.blood has the namespace line')
     writeFileSync(join(game, 'scripts/mover.blood'), namespace + '\n\n' + example.join('\n') + '\n')
+
+    // AC-12: take the two examples out of docs/sculpt.md, put them in scripts/ and show the barrel from a camera with Turntable.
+    const guide = readFileSync(join(root, 'docs/sculpt.md'), 'utf8')
+    const blocks = [...guide.matchAll(/^```blood\n([\s\S]*?)\n```$/gm)].map(match => match[1])
+    assert.equal(blocks.length, 2, 'docs/sculpt.md has two blood examples')
+    writeFileSync(join(game, 'scripts/barrel.blood'), namespace + '\n\n' + blocks[0] + '\n')
+    writeFileSync(join(game, 'scripts/turntable.blood'), namespace + '\n\n' + blocks[1] + '\n')
+    const scene = model => `${namespace}
+pub fn root() {}
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let camera = GameObject.new("Main Camera").AddComponent<Camera>()
+    camera.AddComponent<Turntable>()
+    let sun = GameObject.new("Sun").AddComponent<Light>()
+    sun.type = LightType.Directional
+    sun.shadows = LightShadows.Soft
+    sun.transform.rotation = Quaternion.Euler(50, -30, 0)
+    GameObject.new("Mover").AddComponent<Mover>()
+${model}
+}
+`
+    writeFileSync(join(game, 'main.blood'), scene('    Barrel()'))
+    // One build holds the example of AGENTS.md and the example of docs/sculpt.md.
     ok(['build', 'web'], {cwd: game})
-    assert.ok(existsSync(join(game, 'build/web/index.html')), 'the new game builds for web with the example script')
+    assert.ok(existsSync(join(game, 'build/web/index.html')), 'the new game builds for web with the example scripts')
+
+    // AC-12: the two pictures of the barrel show it from different sides.
+    const evidence = process.env.EVIDENCE_SHOTS
+    if (evidence) mkdirSync(evidence, {recursive: true})
+    const noWindow = {...process.env}
+    delete noWindow.DISPLAY
+    delete noWindow.WAYLAND_DISPLAY
+    const sides = [join(dir, 'barrel-1.png'), join(dir, 'barrel-2.png')]
+    for (const [i, file] of sides.entries()) {
+      const shot = tool(['shot', file, String(i + 1)], {cwd: game, env: noWindow})
+      assert.equal(shot.status, 0, `engine shot ${i + 1} failed:\n` + shot.stdout + shot.stderr)
+      assert.ok(existsSync(file), 'engine shot wrote ' + file)
+      assert.ok(await moreThanOneColor(file), `the barrel picture at ${i + 1} s has more than one color`)
+    }
+    assert.ok(!readFileSync(sides[0]).equals(readFileSync(sides[1])), 'the pictures of 1 and 2 seconds show the barrel from different sides')
+    if (evidence) for (const [i, file] of sides.entries()) copyFileSync(file, join(evidence, `barrel-${i + 1}.png`))
+
+    // tools/workspace leaves downloads/, build/ and dist* out of its copy of the app.
+    const copy = join(dir, 'copy app')
+    cpSync(game, copy, {recursive: true, filter: path => !path.startsWith(join(game, 'build'))})
+    mkdirSync(join(copy, 'downloads/audio'), {recursive: true})
+    writeFileSync(join(copy, 'downloads/audio/bell.wav'), 'x')
+    mkdirSync(join(copy, 'build'), {recursive: true})
+    writeFileSync(join(copy, 'build/old.txt'), 'x')
+    mkdirSync(join(copy, 'dist-old'), {recursive: true})
+    writeFileSync(join(copy, 'dist-old/index.html'), 'x')
+    const workspace = join(dir, 'workspace')
+    execFileSync(join(root, 'tools/workspace'), [workspace, copy], {encoding: 'utf8'})
+    assert.ok(existsSync(join(workspace, 'game/main.blood')), 'the workspace has the app')
+    for (const gone of ['downloads', 'build', 'dist-old'])
+      assert.ok(!existsSync(join(workspace, 'game', gone)), 'the workspace copy leaves out ' + gone)
 
     // AC-2: each missing file stops each way to build, names the file and engine init, and writes no output.
     const out = join(dir, 'out')
@@ -475,7 +529,7 @@ async function scaffold() {
       const app = join(dir, 'missing ' + file)
       cpSync(game, app, {recursive: true, filter: path => !path.startsWith(join(game, 'build'))})
       rmSync(join(app, file))
-      const before = Object.fromEntries(list.filter(name => name !== file).map(name => [name, readFileSync(join(app, name))]))
+      const before = Object.fromEntries([...list.filter(name => name !== file), '.mcp.json', '.codex/config.toml'].map(name => [name, readFileSync(join(app, name))]))
       const ways = [
         ['engine build web', () => tool(['build', 'web'], {cwd: app})],
         ['engine run', () => tool(['run'], {cwd: app})],
@@ -530,6 +584,225 @@ async function scaffold() {
     assert.match(readFileSync(join(fresh, 'main.blood'), 'utf8'), /^namespace fresh_game$/m)
     console.log('scaffold: new writes the layout and the example compiles; each missing file stops each build; init repairs it and keeps the files that exist')
   } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
+
+// AC-9, AC-10 and AC-11: the MCP servers of a new game. This part needs the network: npx downloads each package.
+const mcpNames = ['assets', 'game-references', 'animation', 'sculpt', 'devtools']
+
+function readMcpJson(file) {
+  const servers = {}
+  for (const [name, server] of Object.entries(JSON.parse(readFileSync(file, 'utf8')).mcpServers ?? {}))
+    servers[name] = {command: server.command, args: server.args ?? [], env: server.env ?? {}}
+  return servers
+}
+
+// The part of TOML that engine new writes: [mcp_servers.<name>] and [mcp_servers.<name>.env], with JSON values.
+function readCodexToml(file) {
+  const servers = {}
+  let table = null
+  for (const raw of readFileSync(file, 'utf8').split('\n')) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    let m
+    if ((m = /^\[mcp_servers\.([A-Za-z0-9_-]+)\]$/.exec(line))) {
+      table = servers[m[1]] = {...(servers[m[1]] ?? {}), env: servers[m[1]]?.env ?? {}}
+      continue
+    }
+    if ((m = /^\[mcp_servers\.([A-Za-z0-9_-]+)\.env\]$/.exec(line))) {
+      servers[m[1]] = servers[m[1]] ?? {env: {}}
+      table = servers[m[1]].env = servers[m[1]].env ?? {}
+      continue
+    }
+    const at = line.indexOf('=')
+    assert.ok(at > 0 && table, 'codex.toml line: ' + line)
+    table[line.slice(0, at).trim()] = JSON.parse(line.slice(at + 1).trim())
+  }
+  for (const server of Object.values(servers)) {
+    server.args ??= []
+    server.env ??= {}
+    server.command ??= null
+    server.startup_timeout_sec ??= null
+  }
+  return servers
+}
+
+// An MCP server started with the written command, args and env: JSON lines on its stdin and stdout.
+function startMcpServer(name, spec, cwd) {
+  const child = spawn(spec.command, spec.args, {cwd, env: {...process.env, ...spec.env}, stdio: ['pipe', 'pipe', 'pipe'], detached: true})
+  const server = {name, child, next: 1, answers: new Map(), stderr: '', buffer: ''}
+  child.stdout.on('data', data => {
+    server.buffer += data
+    let at
+    while ((at = server.buffer.indexOf('\n')) >= 0) {
+      const line = server.buffer.slice(0, at).trim()
+      server.buffer = server.buffer.slice(at + 1)
+      if (!line) continue
+      try {
+        const message = JSON.parse(line)
+        if (message.id !== undefined) server.answers.set(message.id, message)
+      } catch {}
+    }
+  })
+  child.stderr.on('data', data => { server.stderr = (server.stderr + data).slice(-4000) })
+  server.send = message => child.stdin.write(JSON.stringify(message) + '\n')
+  server.wait = async (id, timeout = 90000) => {
+    const deadline = Date.now() + timeout
+    while (Date.now() < deadline) {
+      if (server.answers.has(id)) return server.answers.get(id)
+      if (child.exitCode !== null || child.signalCode) throw Error(`${name} ended before the answer ${id} (${child.exitCode ?? child.signalCode}):\n` + server.stderr)
+      await sleep(100)
+    }
+    throw Error(`${name} gave no answer ${id} in ${timeout} ms:\n` + server.stderr)
+  }
+  server.call = (method, params, timeout) => {
+    const id = server.next++
+    server.send({jsonrpc: '2.0', id, method, params})
+    return server.wait(id, timeout)
+  }
+  return server
+}
+
+function resultText(answer) {
+  return (answer?.result?.content ?? []).map(part => part.text ?? '').join('\n')
+}
+
+async function mcp() {
+  const dir = tempDir(), servers = []
+  const evidence = process.env.EVIDENCE_SHOTS
+  if (evidence) mkdirSync(evidence, {recursive: true})
+  let web = null
+  try {
+    const game = newGame(dir, 'mcp app')
+    // AC-9: the two files name the same servers, commands, args and env.
+    const claude = readMcpJson(join(game, '.mcp.json'))
+    const codex = readCodexToml(join(game, '.codex/config.toml'))
+    assert.deepEqual(Object.keys(claude).sort(), [...mcpNames].sort(), '.mcp.json has the five servers')
+    assert.deepEqual(Object.keys(codex).sort(), [...mcpNames].sort(), '.codex/config.toml has the same servers')
+    for (const name of mcpNames) {
+      assert.equal(claude[name].command, 'npx', 'the command of ' + name + ' is npx')
+      assert.equal(codex[name].command, claude[name].command, 'the command of ' + name)
+      assert.deepEqual(codex[name].args, claude[name].args, 'the args of ' + name)
+      assert.deepEqual(codex[name].env, claude[name].env, 'the env of ' + name)
+      assert.equal(codex[name].startup_timeout_sec, 90, 'startup_timeout_sec of ' + name)
+    }
+    for (const [name, pkg] of [['assets', 'threenative-asset-mcp@0.24.2'], ['animation', 'threenative-animation-mcp@0.1.42'], ['sculpt', 'threenative-sculpt-mcp@0.2.4']])
+      assert.deepEqual(claude[name].args, ['-y', pkg], 'the args of ' + name)
+    assert.deepEqual(claude.assets.env, {ASSET_DOWNLOAD_DIR: './downloads', AUDIO_DOWNLOAD_DIR: './downloads/audio'}, 'the env of assets')
+    assert.match(claude.devtools.args[1], /^chrome-devtools-mcp@\d/, 'the package of devtools: ' + claude.devtools.args[1])
+    for (const flag of ['--headless', '--isolated', '--no-usage-statistics', '--no-performance-crux',
+      '--chromeArg=--enable-unsafe-webgpu', '--chromeArg=--ignore-gpu-blocklist', '--chromeArg=--enable-features=Vulkan'])
+      assert.ok(claude.devtools.args.includes(flag), 'the devtools args name ' + flag)
+
+    // AC-9: each server starts with the written command, args and env, and lists its tools. All five at once, 90 s each.
+    const started = Date.now()
+    for (const name of mcpNames) {
+      const server = startMcpServer(name, claude[name], game)
+      servers.push(server)
+      server.send({jsonrpc: '2.0', id: server.next++, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'cli-test', version: '1.0'}}})
+      server.send({jsonrpc: '2.0', method: 'notifications/initialized'})
+      server.send({jsonrpc: '2.0', id: server.next++, method: 'tools/list', params: {}})
+    }
+    const lists = {}
+    for (const server of servers) {
+      const init = await server.wait(1, Math.max(1000, 90000 - (Date.now() - started)))
+      assert.ok(init.result?.serverInfo, `${server.name} initialize:\n` + JSON.stringify(init).slice(0, 1000))
+      const list = await server.wait(2, Math.max(1000, 90000 - (Date.now() - started)))
+      const tools = (list.result?.tools ?? []).map(tool => tool.name)
+      assert.ok(tools.length > 0, `${server.name} lists its tools:\n` + JSON.stringify(list).slice(0, 1000))
+      lists[server.name] = tools
+    }
+    for (const tool of ['asset_search', 'sketchfab_search_models', 'asset_import_unity'])
+      assert.ok(lists.assets.includes(tool), 'the assets server has the tool ' + tool)
+
+    // AC-9: engine init keeps the two files that exist, also after an edit.
+    writeFileSync(join(game, '.mcp.json'), readFileSync(join(game, '.mcp.json'), 'utf8') + '\n')
+    const edited = readFileSync(join(game, '.mcp.json'))
+    const codexBytes = readFileSync(join(game, '.codex/config.toml'))
+    const kept = ok(['init'], {cwd: game})
+    assert.ok(kept.includes('kept: .mcp.json'), 'init prints kept: .mcp.json:\n' + kept)
+    assert.ok(kept.includes('kept: .codex/config.toml'), 'init prints kept: .codex/config.toml:\n' + kept)
+    assert.ok(readFileSync(join(game, '.mcp.json')).equals(edited), 'init changes no byte of .mcp.json')
+    assert.ok(readFileSync(join(game, '.codex/config.toml')).equals(codexBytes), 'init changes no byte of .codex/config.toml')
+
+    // AC-10: the model that the assets server downloads shows in the picture of engine shot.
+    const assets = servers.find(server => server.name === 'assets')
+    const answer = await assets.call('tools/call', {name: 'asset_download_file', arguments: {
+      provider: 'polyfork', url: 'https://polyfork.dev/cdn/dwarf-knight-base.glb', fileName: 'dwarf-knight.glb', acceptLicense: true,
+    }}, 180000)
+    assert.ok(answer.result && !answer.result.isError, 'asset_download_file:\n' + JSON.stringify(answer).slice(0, 2000))
+    const downloaded = JSON.parse((answer.result.content ?? []).find(part => part.type === 'text')?.text ?? '{}')
+    assert.ok(downloaded.path && existsSync(downloaded.path), 'the model arrived: ' + JSON.stringify(downloaded).slice(0, 600))
+    assert.ok(downloaded.path.startsWith(join(game, 'downloads')), 'the model is in downloads/: ' + downloaded.path)
+    copyFileSync(downloaded.path, join(game, 'assets/Resources/dwarf-knight.glb'))
+
+    // The prefab is inactive: Instantiate makes the copy that shows (examples/game/gameManager.blood).
+    const noWindow = {...process.env}
+    delete noWindow.DISPLAY
+    delete noWindow.WAYLAND_DISPLAY
+    const scene = model => `namespace mcp_app
+
+pub fn root() {}
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let camera = GameObject.new("Main Camera").AddComponent<Camera>()
+    camera.transform.position = Vector3.new(0, 1.2, -4)
+    camera.transform.LookAt(Vector3.new(0, 0.7, 0))
+    let sun = GameObject.new("Sun").AddComponent<Light>()
+    sun.type = LightType.Directional
+    sun.shadows = LightShadows.Soft
+    sun.transform.rotation = Quaternion.Euler(50, -30, 0)
+${model}
+}
+`
+    const pictures = [['no-model.png', scene('')], ['dwarf-knight.png', scene('    Instantiate(Resources.Load<GameObject>("dwarf-knight"))')]]
+    for (const [name, main] of pictures) {
+      writeFileSync(join(game, 'main.blood'), main)
+      const shot = tool(['shot', join(dir, name), '1'], {cwd: game, env: noWindow})
+      assert.equal(shot.status, 0, `engine shot with ${name} failed:\n` + shot.stdout + shot.stderr)
+      assert.ok(existsSync(join(dir, name)), 'engine shot wrote ' + name)
+      assert.ok(await moreThanOneColor(join(dir, name)), 'the picture ' + name + ' has more than one color')
+    }
+    assert.ok(!readFileSync(join(dir, 'no-model.png')).equals(readFileSync(join(dir, 'dwarf-knight.png'))), 'the downloaded model shows in the picture')
+    if (evidence) for (const [name] of pictures) copyFileSync(join(dir, name), join(evidence, name))
+
+    // AC-11: the devtools server opens the page of engine run web, gets a WebGPU adapter and takes a picture.
+    web = await startProcess(engine, ['run', 'web'], {cwd: game})
+    await waitForOutput(web, output => /http:\/\/127\.0\.0\.1:\d+/.test(output), 'engine run web')
+    const address = web.output.match(/http:\/\/127\.0\.0\.1:\d+\/?/)[0]
+    const devtools = servers.find(server => server.name === 'devtools')
+    const opened = await devtools.call('tools/call', {name: 'new_page', arguments: {url: address}}, 180000)
+    const pageText = resultText(opened)
+    const pageId = Number(/^(\d+): .*\[selected\]$/m.exec(pageText)?.[1])
+    assert.ok(Number.isInteger(pageId) && pageId > 0, 'new_page prints the pageId:\n' + pageText)
+    const evaluate = async source => {
+      const result = await devtools.call('tools/call', {name: 'evaluate_script', arguments: {pageId, function: source}}, 120000)
+      return resultText(result)
+    }
+    // A windowless browser gets WebGPU from the software driver on this PC, which is slow: give the page time.
+    let adapter = '', drawn = ''
+    const page = join(dir, 'devtools-page.png')
+    const deadline = Date.now() + 300000
+    while (Date.now() < deadline) {
+      const broken = await evaluate('() => (document.querySelector("p") || {}).textContent || ""')
+      assert.ok(!/WebGPU|Error|error/.test(broken), 'the page reports an error: ' + broken)
+      if (!adapter) adapter = await evaluate('async () => { const a = await navigator.gpu.requestAdapter(); return a ? "fallback=" + a.isFallbackAdapter : "none" }')
+      assert.match(adapter, /fallback=(true|false)/, 'the page has a WebGPU adapter: ' + adapter)
+      const result = await devtools.call('tools/call', {name: 'take_screenshot', arguments: {pageId, filePath: page}}, 120000)
+      assert.ok(result.result && !result.result.isError, 'take_screenshot:\n' + JSON.stringify(result).slice(0, 1000))
+      assert.ok(existsSync(page), 'take_screenshot writes ' + page)
+      if (await moreThanOneColor(page)) { drawn = 'yes'; break }
+      await sleep(10000)
+    }
+    assert.ok(drawn, 'the page drew a picture that is more than one color: ' + page)
+    if (evidence) copyFileSync(page, join(evidence, 'devtools-page.png'))
+    console.log('mcp: the five servers list their tools, the assets model shows in engine shot, and devtools sees the page with WebGPU')
+  } finally {
+    await stopProcess(web)
+    for (const server of servers) {
+      try { process.kill(-server.child.pid, 'SIGKILL') } catch {}
+    }
     rmSync(dir, {recursive: true, force: true})
   }
 }
@@ -758,8 +1031,8 @@ sh /tmp/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 cd "$HOME"
 engine api > /tmp/api.txt
-sed -n "s/^  language: //p;s/^  threeblood: //p" /tmp/api.txt > /tmp/guides.txt
-[ -s /tmp/guides.txt ] || { echo "engine api prints no guide paths" >&2; exit 1; }
+sed -n "s/^  language: //p;s/^  threeblood: //p;s/^  sculpt: //p" /tmp/api.txt > /tmp/guides.txt
+[ "$(wc -l < /tmp/guides.txt)" -eq 3 ] || { echo "engine api prints not three guide paths" >&2; exit 1; }
 while IFS= read -r guide; do [ -f "$guide" ] || { echo "missing guide: $guide" >&2; exit 1; }; done < /tmp/guides.txt
 engine new "my game"
 cd "my game"
@@ -934,7 +1207,7 @@ async function gamePart() {
   }
 }
 
-const parts = {api, scaffold, errors, run, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
+const parts = {api, scaffold, mcp, errors, run, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
 const chosen = process.argv[2] ? [process.argv[2]] : ['api', 'scaffold', 'errors', 'run']
 for (const part of chosen) {
   assert.ok(parts[part], 'unknown part: ' + part)
