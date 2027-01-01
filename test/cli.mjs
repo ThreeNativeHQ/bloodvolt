@@ -580,6 +580,32 @@ async function run() {
     assert.equal(linux.exitCode, 0, 'engine run failed:\n' + linux.output)
     assert.ok(existsSync(png), 'the Linux player wrote a picture')
     assert.ok(await moreThanOneColor(png), 'the Linux picture has more than one color')
+
+    // AC-8: engine shot writes a picture after a number of seconds, and opens no window on the desktop.
+    const shotGame = newGame(dir, 'shot app')
+    const noWindow = {...process.env}
+    delete noWindow.DISPLAY
+    delete noWindow.WAYLAND_DISPLAY
+    const first = join(dir, 'a.png'), second = join(dir, 'b.png')
+    for (const [file, seconds] of [[first, '1'], [second, '3']]) {
+      const shot = tool(['shot', file, seconds], {cwd: shotGame, env: noWindow})
+      assert.equal(shot.status, 0, `engine shot ${seconds} failed:\n` + shot.stdout + shot.stderr)
+      assert.ok(existsSync(file), `engine shot ${seconds} wrote ${file}`)
+      assert.ok(await moreThanOneColor(file), `the picture of shot ${seconds} has more than one color`)
+    }
+    assert.ok(!readFileSync(first).equals(readFileSync(second)), 'the pictures of 1 and 3 seconds differ')
+    // A relative file name is relative to the folder of the caller, and the default is 2 seconds.
+    const relative = tool(['shot', 'frame.png'], {cwd: shotGame, env: noWindow})
+    assert.equal(relative.status, 0, 'engine shot with the default seconds failed:\n' + relative.stdout + relative.stderr)
+    assert.ok(existsSync(join(shotGame, 'frame.png')), 'shot writes a relative name in the folder of the caller')
+    // Seconds that are not a positive number are refused, and write no picture.
+    const bad = join(dir, 'bad.png')
+    for (const seconds of ['0', '-1', 'abc', '', '1e2', '.']) {
+      const refused = tool(['shot', bad, seconds], {cwd: shotGame, env: noWindow})
+      assert.notEqual(refused.status, 0, `shot refuses the seconds '${seconds}'`)
+      assert.ok((refused.stdout + refused.stderr).trim().length > 0, `shot says why '${seconds}' is refused`)
+      assert.ok(!existsSync(bad), `shot writes no picture for the seconds '${seconds}'`)
+    }
     console.log('run: the browser page is isolated and draws, and the Linux player draws')
   } finally {
     for (const child of processes) await stopProcess(child)

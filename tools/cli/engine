@@ -274,7 +274,7 @@ init_game() {
 shot() {
     [ $# -ge 1 ] && [ $# -le 2 ] || usage
     file=$1
-    seconds=${2:-2}
+    seconds=${2-2}
     awk -v s="$seconds" 'BEGIN { exit !(s ~ /^[0-9]*\.?[0-9]+$/ && s + 0 > 0) }' ||
         fail "shot needs a positive number of seconds, not: $seconds"
     case "$file" in
