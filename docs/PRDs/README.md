@@ -39,3 +39,6 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [033](done/PRD-033-export-from-the-download.md) | Done · The download exports to Windows and Android too | 032 | Opus 5.6 high |
 | [034](done/PRD-034-compressed-models.md) | Done · Resources loads Draco, KTX2 and meshopt models | 015 | DeepSeek V4.1 Flash max |
 | [035](PRD-035-mac-download.md) | The download works on a Mac and exports to macOS and iOS | 033, ThreeBlood 032 | — |
+| [040](PRD-040-engine-test.md) | `engine test` plays a game with keys and proves that it works | 036 | Sonnet 5.6 high |
+| [041](PRD-041-first-draw.md) | A new material or enemy does not stop the game when it first appears | — | DeepSeek V4.1 Flash max |
+| [042](PRD-042-mesh-levels.md) | Imported models draw fewer triangles when they are small on the screen | 034 | Opus 5.6 high |
