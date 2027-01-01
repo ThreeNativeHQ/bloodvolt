@@ -1,6 +1,6 @@
 # Roadmap to v1
 
-**v1 is the part of the Unity 6000.7 scripting API that a 3D game uses, in Blood, in the browser and on Linux, with the same behavior as Unity and at least twice as fast as Unity and Godot.** [Status chart](README.md#api-status) · [work lists](docs/api/) · [charter](CHARTER.md) · [PRD index](docs/PRDs/README.md)
+**v1 is the part of the Unity 6000.7 scripting API that a 3D game uses, in Blood, in the browser and on Linux, with the same behavior as Unity and at least twice as fast as Unity and Godot.** [Status chart](README.md#status) · [work lists](docs/api/) · [charter](CHARTER.md) · [PRD index](docs/PRDs/README.md)
 
 **In v1:** 4,386 members in 14 groups. An enum counts as one member. **After v1:** Canvas and text, `SortingGroup`, Physics 2D, Terrain, Tilemap, UI Toolkit, Timeline and Playables, Video, VFX Graph, light baking, scriptable render pipelines, asset bundles, Awaitable (7,966 members). **Out of scope:** the Editor, XR, mobile and console platforms, vendor plugins.
 

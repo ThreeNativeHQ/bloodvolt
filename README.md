@@ -1,68 +1,169 @@
 <div align="center">
 
-<img src="docs/images/logo.svg" width="180" alt="Logo: a uterus with the buttons of a game controller">
+<img src="docs/images/logo.svg" width="160" alt="Logo: a uterus with the buttons of a game controller">
 
 # Menstrual Blood Engine
 
-**The Unity scripting API in [Blood](https://github.com/anomalyco/blood). One game source, in the browser and on Linux, Windows, macOS, Android and the iOS simulator.**
+**The Unity API you know, faster than Unity.**<br>
+A cross-platform 3D game engine, 1.5 to 8 times faster than Unity in [seven of ten benchmarks](#benchmarks) on Linux.<br>
+You write [Blood](https://github.com/anomalyco/blood) in place of C#, and one source runs in the browser and as a native program.
 
-[Quick start](#quick-start) · [Benchmarks](#benchmarks) · [Status](#status) · [Roadmap](ROADMAP.md) · [Differences from Unity](docs/api/differences.md)
+![Web: WebGPU](https://img.shields.io/badge/Web-WebGPU-005a9c)
+![Linux: x64](https://img.shields.io/badge/Linux-x64-e5a50a)
+![Windows: x64](https://img.shields.io/badge/Windows-x64-0078d4)
+![macOS: arm64](https://img.shields.io/badge/macOS-arm64-555555)
+![Android: arm64](https://img.shields.io/badge/Android-arm64-34a853)
+![iOS: simulator](https://img.shields.io/badge/iOS-simulator-8e8e93)
 
-<img src="docs/images/lanterns.jpg" width="800" alt="A tall ship with lit sails on a dark sea that mirrors it, under the Milky Way and hundreds of glowing paper lanterns">
+[![CI](https://github.com/ThreeNativeHQ/menstrual-blood/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThreeNativeHQ/menstrual-blood/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ThreeNativeHQ/menstrual-blood)](https://github.com/ThreeNativeHQ/menstrual-blood/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/ThreeNativeHQ/menstrual-blood)](LICENSE)
+[![Checked against Unity 6000.7](https://img.shields.io/badge/checked_against-Unity_6000.7-black)](#status)
+[![Blood 0.0.23](https://img.shields.io/badge/Blood-0.0.23-b91c1c)](https://github.com/anomalyco/blood)
 
-*1,200 lanterns, each with its own script, a sea that mirrors the scene, and a glow. Written with the Unity API only, and drawn by this engine on Linux.*
+[Quick start](#quick-start) · [CLI and MCP](#one-cli-and-five-mcp-servers) · [Guide](docs/guide.md) · [Benchmarks](#benchmarks) · [Platforms](#platforms) · [Status](#status) · [Contributing](CONTRIBUTING.md)
 
-</div>
+<img src="docs/images/lanterns.jpg" width="840" alt="A tall ship with lit sails on a dark sea that mirrors it, under the Milky Way and hundreds of glowing paper lanterns">
 
-> **Early project: not ready for real games.** The name is a joke and it is temporary.
+*1,200 lanterns, each with its own script, on a sea that mirrors the scene. Written with the Unity API only.*
 
 <table>
 <tr>
-<td align="center" valign="top" width="25%"><img src="docs/images/icons/scripts.svg" width="72" alt=""><br><b>Unity, but Blood</b><br>The names, arguments and callbacks of Unity 6000.7</td>
-<td align="center" valign="top" width="25%"><img src="docs/images/icons/speed.svg" width="72" alt=""><br><b>Fast</b><br>Measured against Unity and Godot release builds</td>
-<td align="center" valign="top" width="25%"><img src="docs/images/icons/tested.svg" width="72" alt=""><br><b>Tested against Unity</b><br>Values and pictures of a real Editor</td>
-<td align="center" valign="top" width="25%"><img src="docs/images/icons/run.svg" width="72" alt=""><br><b>Six targets</b><br>WebGPU in the browser, and <a href="#export-a-game">native code</a> on five systems</td>
+<td align="center" valign="top" width="50%"><b>923 FPS</b><br>in the town and forest. Unity: 478, Godot: 381</td>
+<td align="center" valign="top" width="50%"><b>8.1×</b><br>faster than Unity with 10,000 scripts</td>
+</tr>
+<tr>
+<td align="center" valign="top" width="50%"><b>2.7×</b><br>faster than Unity with 120 animated characters</td>
+<td align="center" valign="top" width="50%"><b>6 targets</b><br>from one source, without a change in the game</td>
 </tr>
 </table>
 
+*Release builds on Linux, one machine, median of three runs. This engine keeps the shadows of still objects between frames. [All numbers and limits](#benchmarks)*
+
+</div>
+
+> [!WARNING]
+> **This is an early version and not ready for real games.** It has no visual editor, and it does not open Unity projects or run C#. The project name is a joke, and it is temporary.
+
+## Why
+
+- **You know the API already.** `GameObject`, `Transform`, `Rigidbody`, `Animator`, `ParticleSystem`, `NavMeshAgent` and coroutines have the names, arguments and callbacks of Unity.
+- **Checked, not guessed.** A real Unity Editor writes the expected values and pictures. The tests compare this engine with them.
+- **Made for AI agents.** In the newest source, [one CLI and five MCP servers](#one-cli-and-five-mcp-servers) let an agent find assets, build the game and look at the result.
+
+## Quick start
+
+You need Linux x86-64 with glibc 2.34 or newer (Debian 12, Ubuntu 22.04) and a graphics card with Vulkan. The download is about 200 MB.
+
+```sh
+curl -fsSL https://github.com/ThreeNativeHQ/menstrual-blood/releases/latest/download/install.sh | sh
+engine new my-game
+cd my-game
+engine run
+```
+
+A window opens with a ring of spinning cubes. Change the speed of `Spinner` in the code and run it again. For the browser, use `engine run web`, which needs Python 3.
+
+If the shell does not find `engine`, run `export PATH="$HOME/.local/bin:$PATH"`. The installer writes to `~/.local` and needs no root.
+
+**Next:** [make your own game](docs/guide.md) · [write Unity scripts in Blood](docs/language.md) · [build from source](CONTRIBUTING.md#build-from-source)
+
 ## What you write
 
-This is a script in Unity C#:
+A script in Unity C#:
 
 ```csharp
 public class Spinner : MonoBehaviour {
     public float speed = 90;
-    public float phase;
 
     void Update() {
         transform.Rotate(Vector3.up * speed * Time.deltaTime);
-        var p = transform.position;
-        transform.position = new Vector3(p.x, 1 + Mathf.Abs(Mathf.Sin(Time.time * 2 + phase)), p.z);
     }
 }
 ```
 
-This is the same script in Blood, from the [ring example](examples/ring/scripts/spinner.blood):
+The same script in this engine:
 
 ```rust
-pub struct Spinner { component: Component, speed: f32 = 90.0, phase: f32 = 0.0 }
+pub struct Spinner { component: Component, speed: f32 = 90.0 }
 
 fn Spinner.Update(mut this: Spinner) {
     transform.Rotate(Vector3.up * this.speed * Time.deltaTime)
-    let p = transform.position
-    transform.position = Vector3.new(p.x, 1 + Mathf.Abs(Mathf.Sin(Time.time * 2 + this.phase)), p.z)
 }
 ```
 
-[Writing Unity scripts in Blood](docs/language.md) lists each difference. [ThreeBlood](https://github.com/ThreeNativeHQ/threeblood) draws the picture, and a game can use [every part of it](docs/threeblood.md) in the same file.
+The pictures match too. This is the town and forest of the benchmarks, in both engines:
+
+| Unity 6000.7 | This engine |
+|:---:|:---:|
+| <img src="docs/performance/stress-unity-orbit.png" alt="A town with red roofs in a pine forest, drawn by Unity"> | <img src="docs/performance/stress-blood-orbit.png" alt="The same town and forest, drawn by this engine"> |
+
+## One CLI and five MCP servers
+
+You or your agent can make a complete game from the terminal. No editor is necessary.
+
+| Command | What it does |
+|---|---|
+| `engine new <folder>` | Makes a game that runs, with an `AGENTS.md` that gives the rules to an agent |
+| `engine run` or `engine run web` | Builds the game and opens it in a window or serves it for the browser |
+| `engine shot <file.png> [seconds]` * | Plays the game without input and saves a picture, so an agent sees its own work |
+| `engine api <words>` | Searches the API, so an agent does not guess a name |
+| `engine build <target>` | Exports the game to one of [six targets](#platforms) |
+
+`engine new` also connects Claude Code and Codex to five MCP servers: *
+
+| MCP server | What your agent can do with it |
+|---|---|
+| `assets` | Find and download free models, textures and sounds |
+| `game-references` | See how real games do a mechanic |
+| `animation` | Read the bones and clips of a model |
+| `sculpt` | Check a model that it builds from a picture |
+| `devtools` | Open the browser version and look for errors |
+
+\* In the newest source, not in release 0.1.1. To use it now, [build from source](CONTRIBUTING.md#build-from-source) and [put `engine` on your `PATH`](docs/guide.md#make-your-own-game). The MCP servers need Node 20.19 or newer, and `devtools` needs Chrome. The release download needs no Node. [All commands](docs/guide.md#make-your-own-game)
+
+## Why the Unity and Three.js APIs
+
+A new engine normally brings a new API, and on the first day nobody knows it. Many developers know Unity and Three.js already, and AI models know both from public code and documentation. So you or your agent can write a game from memory.
+
+| Layer | API | What it does here |
+|---|---|---|
+| **The game** | Unity | Objects, scripts, physics, animation, sound and input. It covers a complete game, and its rules are well documented. |
+| **The picture** | Three.js, in [ThreeBlood](https://github.com/ThreeNativeHQ/threeblood) | ThreeBlood, our version of Three.js in Blood, draws what your Unity calls describe. So we do not write a second renderer. You call it directly only when the Unity API is not enough. |
+
+- **A clear target.** Each call has a reference. We run the same scene in Unity or Three.js and compare the values and the pictures.
+- **No dead end for the picture.** When the Unity API cannot draw what you need, call Three.js in the same file, for example for [your own shader](docs/threeblood.md).
+- **The same outside, a new inside.** We keep the names and the behavior. The data layout, the scheduling and the work on the graphics card are our own, and the speed comes from there.
 
 ## Benchmarks
 
-**On Linux, this engine is 1.5 to 8 times faster than Unity in seven of the ten cases.** The other three, boxes, drawn cubes and particles, are faster too, but their numbers are provisional (†). The goal is twice the speed of the faster engine in every case ([PRD-026](docs/PRDs/PRD-026-twice-as-fast.md)). Three cases reach it now, and the table shows how far the others are.
+One scene with 4,000 trees, 6,000 rocks, 120 houses and 120 animated characters, at 1280×720 with 4× MSAA and shadows:
 
-Particles are level with Godot, because both engines run them on the graphics card. In the browser the crowd, the particles, the boxes and the drawn cubes are still slower than native Unity or Godot.
+| Engine | FPS |
+|---|---:|
+| **This engine, native Linux** | **923** |
+| **This engine, in Chromium** | **571** |
+| Unity 6000.7 release player, native Linux | 478 |
+| Godot 4.7.1, native Linux | 381 |
+
+**In this scene, the browser version is faster than the native Unity player.**
+
+Two conditions of this comparison:
+- **Shadows:** this engine keeps the shadows of objects that do not move. Godot draws all of them again in each frame. We did not measure how Unity does this, or how much of the gap comes from it.
+- **Mono:** the Unity player uses Mono, because our Unity Editor has no IL2CPP module for the Linux desktop. The graphics card limits its frame here (2.03 of 2.05 ms), not the scripts.
+
+The chart has all ten cases:
 
 ![Speed of this engine and of Godot against Unity in ten cases, on a log scale](docs/performance/benchmarks.svg)
+
+Release builds on Linux, Ryzen 9 5900X and GeForce RTX 2080, median of three runs, 2026-12-30. Unity DOTS and Burst are not in the comparison.
+
+- **Hollow bars are not valid results yet.** Their runs are too far apart. Three of the ten cases have no valid result against Unity.
+- **Particles:** this engine and Godot run them on the graphics card, and Unity runs them on the processor. That is the reason for the large bar.
+- **In the browser it is not faster everywhere.** The 300 agents, the particles, the falling boxes and the drawn cubes are slower there than in native Unity or Godot.
+
+<details>
+<summary><b>All numbers</b></summary>
 
 <!-- speed:start (generated by `tools/speed-gate --table`, do not edit) -->
 | Milliseconds, less is better | Unity | Godot | This engine | Factor | In the browser |
@@ -80,152 +181,29 @@ Particles are level with Godot, because both engines run them on the graphics ca
 <!-- speed:end -->
 
 - **Factor:** this engine against the faster of Unity and Godot. More than 1× is faster.
-- **†** Provisional: the runs are more than 5% apart, or fewer than three are valid.
-- **Machine:** Ryzen 9 5900X, GeForce RTX 2080, Linux. Release builds, median of three runs, each engine on the same 12 threads.
-- **Engines:** Unity 6000.7.0f1 (IL2CPP for the cases without a picture, Mono for the others) and Godot 4.7.1 with GDScript. Unity DOTS and Burst are not in the comparison.
-- **Browser:** Chromium with worker threads. It is compared with the native Linux builds of Unity and Godot.
-- **Particles:** the same `ParticleSystem` code runs on the graphics card here and on the processor in Unity. A system that a script reads runs on the processor here too. A script cannot read the particles of Godot.
-- **Date:** 2026-12-30, before ThreeBlood 1.4.0.
-
-[All settings, times and limits](docs/performance/README.md) · [What made it faster, and what did not](docs/performance/learnings.md)
-
-<details>
-<summary><b>Script cases: 3 to 15 times faster than Unity</b></summary>
-
-10,000 scripts for each frame, median milliseconds, on a laptop (i5-7300U), 2026-12-29. Unity is an IL2CPP player. This engine is Wasm in Node. Source: [PRD-021](docs/PRDs/done/PRD-021-script-speed.md).
-
-| Script | Unity | This engine | Faster |
-|---|---:|---:|---:|
-| Mover | 2.16 | 0.14 | 15.5× |
-| PathSum (list loop) | 2.57 | 0.28 | 9.2× |
-| Chaser | 2.99 | 0.43 | 6.9× |
-| Bullet (spawn and destroy) | 3.71 | 0.61 | 6.1× |
-| Spinner | 2.70 | 0.46 | 5.9× |
-| Runner (tag compare, static manager) | 2.30 | 0.45 | 5.1× |
-| Carousel (`GetChild`, rotate children) | 5.78 | 1.98 | 2.9× |
+- **†** Not valid yet: the runs are more than 5% apart, or fewer than three are valid.
+- **Engines:** Unity 6000.7.0f1 (IL2CPP for the cases without a picture, Mono for the others) and Godot 4.7.1 with GDScript, each on the same 12 threads.
+- **Browser:** Chromium with worker threads, compared with the native Linux builds of Unity and Godot.
+- **Particles:** a system that a script reads runs on the processor here too.
 
 </details>
 
-## Quick start
+[Settings, times and limits](docs/performance/README.md) · [What made it faster, and what did not](docs/performance/learnings.md)
 
-<img src="docs/images/icons/start.svg" width="72" align="right" alt="">
+## Platforms
 
-Install the engine on Linux x86-64, make a game and play it. This needs glibc 2.34 or newer (Debian 12, Ubuntu 22.04) and no compiler:
+Write the game one time. `engine build <target>` makes each version.
 
-```sh
-curl -fsSL https://github.com/ThreeNativeHQ/menstrual-blood/releases/latest/download/install.sh | sh
-engine new my-game
-cd my-game
-engine run
-```
+| `engine build` | Result | Build on | Tested on |
+|---|---|---|---|
+| `web` | A page with WebGPU and Wasm | Linux | Chromium |
+| `linux` | x86-64 program | Linux | A desktop and CI |
+| `windows` | x86-64 program | Linux | CI, Windows Server 2025 |
+| `android` | arm64 `.apk` | Linux | CI, in the emulator |
+| `macos` | arm64 program | A Mac, from source | CI, macOS 15 |
+| `ios` | Simulator app | A Mac, from source | CI, in the simulator |
 
-If the shell does not find `engine`, run `export PATH="$HOME/.local/bin:$PATH"` and add that line to your shell profile. `engine new my-game` writes the full project, with its folders and `AGENTS.md` for AI agents. [Make your own game](#make-your-own-game) has all commands. To remove the engine, delete `~/.local/share/unityengine` and `~/.local/bin/engine`.
-
-### Build from the source
-
-You need Linux x86-64, Clang, wasm-ld and llvm-ar 23.1.7, Node 20.19.6, Rust and CMake. The setup script gets the pinned ThreeBlood release and the Blood compiler.
-
-```sh
-git clone https://github.com/ThreeNativeHQ/menstrual-blood.git
-cd menstrual-blood
-tools/setup
-tools/web/build examples/ring
-python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
-```
-
-Open http://127.0.0.1:8000/ in a WebGPU browser.
-
-For a Linux window:
-
-```sh
-tools/native/build examples/ring dist-linux
-dist-linux/threeblood-host
-```
-
-The build packs the animation clips of the `.glb` files in `assets/`, and crowds of 100 or more characters draw from them. To change that, put a `threeblood.json` beside the `package.blood` of the app. These are the defaults:
-
-```json
-{ "animation": { "compression": true, "crowd": 100, "maxError": 0.0005 } }
-```
-
-More examples: [hello](examples/hello/main.blood) is the smallest app, [game](examples/game/) is the sample game of the benchmarks:
-
-<img src="docs/images/game.png" width="480" alt="The sample game: a white knight, three red knights that chase, and a pile of crates">
-
-## Make your own game
-
-The command `engine` makes, runs and builds a game in its own folder. The [installer](#quick-start) puts it on your `PATH`. In a clone, run this after the setup:
-
-```sh
-export PATH="$PWD/tools/cli:$PATH"
-engine new ../my-game
-cd ../my-game
-engine run
-```
-
-`engine run` opens a Linux window. `engine new` writes the full project: `project.json`, `package.blood`, `main.blood`, `AGENTS.md`, `CLAUDE.md`, `.gitignore`, and the folders `scripts/` and `assets/Resources/`. Your game starts in `main.blood`. Each script is one file in `scripts/`. Models, textures, sounds and fonts for `Resources.Load` go in `assets/Resources/`.
-
-`AGENTS.md` gives the rules to an AI agent that writes the game: which API to use first, the files of the project and how to check the work. `CLAUDE.md` loads the same file. To get the instructions of a newer engine, delete `AGENTS.md` and run `engine init`. `engine init` writes each missing file of the project and keeps each file that exists. A build stops when one of the project files is missing, and it names the file.
-
-`engine new` also writes `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. They start five MCP servers for the agent: `game-references` finds how real games do a mechanic, `assets` finds free models, textures and sounds, `animation` reads the bones and clips of a model, `sculpt` checks a model that you build from a picture, and `devtools` opens the page of `engine run web`. The servers need Node 20.19 or newer. The engine does not need them to build a game. Files that `assets` downloads go to `downloads/`.
-
-| Command | What it does |
-|---|---|
-| `engine new <folder>` | Makes a new game with the full project, from the ring example |
-| `engine init` | Writes each missing file of the project in this folder, and keeps each file that exists |
-| `engine run` | Builds the game and opens it in a Linux window |
-| `engine run web` | Builds the game and serves it for a WebGPU browser |
-| `engine build web` | Writes the page to `build/web` |
-| `engine build linux` | Writes the player to `build/linux` |
-| `engine shot <file.png> [seconds]` | Builds the game and saves a picture after 2 seconds, or after the number of seconds you give, without input |
-| `engine build windows`, `macos`, `android` or `ios` | Writes the player for [that system](#export-a-game) |
-| `engine setup windows` or `android` | Gets the files of Microsoft or Google for that export, one time |
-| `engine api <words>` | Searches the API, for example `engine api bloom` |
-| `engine api` | Shows the number of names, the folder of the source and the paths of the three guides |
-
-A build error shows the file, line and column in your game. The name `engine` can still change before version 1.0.
-
-Serve `build/web` over HTTPS with the headers `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Physics and navigation use several cores only with them.
-
-## Export a game
-
-In a game folder, for example for Windows and Android:
-
-```sh
-engine setup windows   # one time: 650 MB on disk, from Microsoft, and it asks for their license
-engine build windows   # build/windows/threeblood-host.exe
-engine setup android   # one time: 2.6 GB on disk, from Google, and it asks for their license
-engine build android   # build/android/threeblood.apk
-```
-
-Each build gives one program with the engine and the game in it. `tools/native/build <game> <folder> <target>` in the clone does the same.
-
-| `engine build` | Target | Build on | Result | [Tested](.github/workflows/platforms.yml) on |
-|---|---|---|---|---|
-| `web` | | Linux | A page with `app.wasm` | Chromium |
-| `linux` | `linux-x64` | Linux | `threeblood-host` | A desktop and CI |
-| `windows` | `windows-x64` | Linux, after `engine setup windows` | `threeblood-host.exe` and its DLLs | CI, Windows Server 2025 |
-| `macos` | `macos-arm64` | A Mac, in the clone | `threeblood-host` | CI, macOS 15 |
-| `android` | `android-arm64` | Linux with a JDK, after `engine setup android` | `threeblood.apk`, a debug package | CI, in the emulator |
-| `ios` | `ios-sim-arm64` | A Mac, in the clone | `threeblood-host.app` | CI, in the simulator |
-
-Give the whole folder to your players, because the assets of the game are beside the program. On Windows they also need the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) of Microsoft, which most PCs with games have. In the clone, the Windows build also needs `lld`. For macOS and iOS, install the GNU tools with `brew install coreutils findutils flock gnu-sed` and put them first on the `PATH`. A build for an iPhone, and signed packages for the stores, do not exist yet.
-
-On each system, CI plays 5 seconds of the sample game with a fixed clock, compares the picture with the one of Linux, and reads a `PlayerPrefs` value of the run before.
-
-<details>
-<summary><b>Build the download yourself</b></summary>
-
-The [releases](https://github.com/ThreeNativeHQ/menstrual-blood/releases) have one archive with the engine and its compilers, for the web, Linux, Windows and Android. To build it in the clone, you need the tools of [Build from the source](#build-from-the-source), `engine setup windows`, `engine setup android`, Docker, rsync and `dpkg-deb`. The build downloads about 2 GB:
-
-```sh
-tools/package 0.0.1
-ENGINE_URL="file://$PWD/.package" .package/install.sh
-```
-
-`ENGINE_URL` is the folder or address with the archive.
-
-</details>
+[CI](.github/workflows/platforms.yml) plays the sample game on the five native systems and compares each picture with the one of Linux. Real phones are not tested yet. The [guide](docs/guide.md#export-a-game) has the steps for each system.
 
 ## Status
 
@@ -237,53 +215,25 @@ ENGINE_URL="file://$PWD/.package" .package/install.sh
 One box is one type, one cell is one public member, and an enum is one cell. Green cells have a test that compares them with Unity 6000.7. The [roadmap](ROADMAP.md) gives the order, and [docs/api](docs/api/) lists the work for each PRD. [Differences](docs/api/differences.md) lists each exception with its reason.
 <!-- api-status:end -->
 
-<details>
-<summary><b>All areas</b></summary>
+**v1 is the part that a 3D game uses, about a third of the scripting API.** UI Toolkit, Physics 2D, tilemaps, terrain, Timeline, video and the scriptable render pipelines come after v1. The Unity Editor is not a goal.
 
-| Area | Checked members | Open |
-|---|---:|---|
-| [Objects and scenes](docs/api/PRD-003.md) | 179 of 179 | |
-| [Scripts and time](docs/api/PRD-004.md) | 158 of 158 | |
-| [Math](docs/api/PRD-005.md) | 754 of 754 | [Speed of two products](docs/PRDs/PRD-005-math.md) |
-| [Physics](docs/api/PRD-010.md) | 367 of 367 | [Speed in the browser](docs/PRDs/done/PRD-023-box3d.md) |
-| [Meshes and lines](docs/api/PRD-008.md) | 236 of 236 | |
-| [Textures and sprites](docs/api/PRD-009.md) | 268 of 268 | |
-| [Lights and shadows](docs/api/PRD-007.md) | 134 of 134 | |
-| [Cameras, materials, drawing](docs/api/PRD-006.md) | 624 of 632 | [8 members](docs/PRDs/done/PRD-006-render.md) |
-| [Animation](docs/api/PRD-011.md) | 215 of 215 | |
-| [Sound](docs/api/PRD-013.md) | 145 of 145 | |
-| [Input, screen, system](docs/api/PRD-012.md) | 348 of 348 | |
-| [Particles](docs/api/PRD-014.md) | 598 of 598 | [Speed in the browser](docs/PRDs/done/PRD-014-particles.md) |
-| [Assets and saved data](docs/api/PRD-015.md) | 33 of 33 | |
-| [Navigation](docs/api/PRD-017.md) | 170 of 170 | |
+## Documentation
 
-</details>
+| Read | To learn |
+|---|---|
+| [Guide](docs/guide.md) | Make, run and export a game, and all commands |
+| [Scripts in Blood](docs/language.md) | Each difference between C# and Blood |
+| [ThreeBlood in a game](docs/threeblood.md) | Use the renderer directly |
+| [Differences from Unity](docs/api/differences.md) | Each exception, with its reason |
+| [Roadmap](ROADMAP.md) and [charter](CHARTER.md) | What comes next, and the rules of the project |
+| Examples | [hello](examples/hello/main.blood), [ring](examples/ring/) and the [sample game](examples/game/) |
 
-Canvas, text and other 2D parts come after v1.
+## Contributing
 
-## How it is tested
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to build the engine and run the tests. You do not need Unity for that.
 
-A real Unity 6000.7 Editor runs C# cases and writes values and pictures to `test/golden/`. The tests run the same cases in Blood and compare the results. You do not need Unity to run them.
+Did a call behave differently than in Unity? [Open an issue](https://github.com/ThreeNativeHQ/menstrual-blood/issues/new) with the smallest script that shows it.
 
-```sh
-npm ci
-npx playwright install chromium --only-shell
-node tools/api-status.mjs --check
-node test/scripts.mjs
-```
-
-`test/` has one test for each area. The [gates](ROADMAP.md#gates) give the limits. To write new results, use `tools/oracle/run <cases> <out>` with an installed Editor.
-
-On GitHub, and here without Unity, `tools/ci` runs the tests in parts:
-
-```sh
-tools/ci tests        # each test/*.mjs that needs no Unity, a graphics card or a quiet PC; on CI one part: tests <part>/13
-tools/ci picture      # the smoke scene against the Unity picture, and each feature removed in turn
-tools/ci speed        # the counts of the smoke scene, and this commit against the merge base of origin/main
-```
-
-## More
-
-[Charter](CHARTER.md) · [Roadmap](ROADMAP.md) · [PRD index](docs/PRDs/README.md) · [Libraries](ROADMAP.md#libraries)
+## License
 
 [MIT](LICENSE). This is a clean-room project: it has no Unity code and no connection to Unity Technologies. Unity is a trademark of its owner.

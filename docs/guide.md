@@ -1,0 +1,77 @@
+# Guide: make, run and export a game
+
+[Install the engine](../README.md#quick-start) first. [Writing Unity scripts in Blood](language.md) explains the language, and `engine api <words>` searches the API.
+
+> [!NOTE]
+> This guide describes the newest source. Release 0.1.1 does not have `engine init`, `engine shot` and the MCP servers yet, and its new game has no `project.json`, `scripts/` and `assets/Resources/`. To use them now, [build from source](../CONTRIBUTING.md#build-from-source).
+
+## Make your own game
+
+The command `engine` makes, runs and builds a game in its own folder. The [installer](../README.md#quick-start) puts it on your `PATH`. In a [clone](../CONTRIBUTING.md#build-from-source), run this after the setup:
+
+```sh
+export PATH="$PWD/tools/cli:$PATH"
+engine new ../my-game
+cd ../my-game
+engine run
+```
+
+`engine run` opens a Linux window. `engine new` writes the full project: `project.json`, `package.blood`, `main.blood`, `AGENTS.md`, `CLAUDE.md`, `.gitignore`, and the folders `scripts/` and `assets/Resources/`. Your game starts in `main.blood`. Each script is one file in `scripts/`. Models, textures, sounds and fonts for `Resources.Load` go in `assets/Resources/`.
+
+`AGENTS.md` gives the rules to an AI agent that writes the game: which API to use first, the files of the project and how to check the work. `CLAUDE.md` loads the same file. To get the instructions of a newer engine, delete `AGENTS.md` and run `engine init`. `engine init` writes each missing file of the project and keeps each file that exists. A build stops when one of the project files is missing, and it names the file.
+
+`engine new` also writes `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. They start five MCP servers for the agent: `game-references` finds how real games do a mechanic, `assets` finds free models, textures and sounds, `animation` reads the bones and clips of a model, `sculpt` checks a model that you build from a picture, and `devtools` opens the page of `engine run web`. The servers need Node 20.19 or newer. The engine does not need them to build a game. Files that `assets` downloads go to `downloads/`.
+
+| Command | What it does |
+|---|---|
+| `engine new <folder>` | Makes a new game with the full project, from the ring example |
+| `engine init` | Writes each missing file of the project in this folder, and keeps each file that exists |
+| `engine run` | Builds the game and opens it in a Linux window |
+| `engine run web` | Builds the game and serves it for a WebGPU browser. This needs Python 3 |
+| `engine build web` | Writes the page to `build/web` |
+| `engine build linux` | Writes the player to `build/linux` |
+| `engine shot <file.png> [seconds]` | Builds the game and saves a picture after 2 seconds, or after the number of seconds you give, without input |
+| `engine build windows`, `macos`, `android` or `ios` | Writes the player for [that system](#export-a-game) |
+| `engine setup windows` or `android` | Gets the files of Microsoft or Google for that export, one time |
+| `engine api <words>` | Searches the API, for example `engine api bloom` |
+| `engine api` | Shows the number of names, the folder of the source and the paths of the three guides |
+
+A build error shows the file, line and column in your game. The name `engine` can still change before version 1.0.
+
+Serve `build/web` over HTTPS with the headers `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Physics and navigation use several cores only with them.
+
+To remove the engine, delete `~/.local/share/unityengine` and `~/.local/bin/engine`.
+
+## Animation settings
+
+The build packs the animation clips of the `.glb` files in `assets/`, and crowds of 100 or more characters draw from them. To change that, put a `threeblood.json` beside the `package.blood` of the app. These are the defaults:
+
+```json
+{ "animation": { "compression": true, "crowd": 100, "maxError": 0.0005 } }
+```
+
+## Export a game
+
+In a game folder, for example for Windows and Android:
+
+```sh
+engine setup windows   # one time: 650 MB on disk, from Microsoft, and it asks for their license
+engine build windows   # build/windows/threeblood-host.exe
+engine setup android   # one time: 2.6 GB on disk, from Google, and it asks for their license
+engine build android   # build/android/threeblood.apk
+```
+
+Each build gives one program with the engine and the game in it. `tools/native/build <game> <folder> <target>` in the clone does the same.
+
+| `engine build` | Target | Build on | Result | [Tested](../.github/workflows/platforms.yml) on |
+|---|---|---|---|---|
+| `web` | | Linux | A page with `app.wasm` | Chromium |
+| `linux` | `linux-x64` | Linux | `threeblood-host` | A desktop and CI |
+| `windows` | `windows-x64` | Linux, after `engine setup windows` | `threeblood-host.exe` and its DLLs | CI, Windows Server 2025 |
+| `macos` | `macos-arm64` | A Mac, in the clone | `threeblood-host` | CI, macOS 15 |
+| `android` | `android-arm64` | Linux with a JDK, after `engine setup android` | `threeblood.apk`, a debug package | CI, in the emulator |
+| `ios` | `ios-sim-arm64` | A Mac, in the clone | `threeblood-host.app` | CI, in the simulator |
+
+Give the whole folder to your players, because the assets of the game are beside the program. On Windows they also need the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) of Microsoft, which most PCs with games have. In the clone, the Windows build also needs `lld`. For macOS and iOS, install the GNU tools with `brew install coreutils findutils flock gnu-sed` and put them first on the `PATH`. A build for a real iPhone does not exist yet, and packages for the stores are not tested.
+
+On each system, CI plays 5 seconds of the sample game with a fixed clock, compares the picture with the one of Linux, and reads a `PlayerPrefs` value of the run before.
