@@ -124,6 +124,10 @@ async function crowd() {
             const jump = await read(96)
             assert.equal(jump, await read(100), 'a cut of the camera leaves a level late')
             assert.equal(await read(104), 300 * FULL, 'forceMeshLod 0 leaves a level late')
+            // A copy that appears waits for its turn with level 0, not with every index list of the mesh.
+            assert.equal(await read(112), 4 * FULL, 'a copy that appears draws more than its full mesh')
+            assert.equal(await read(124), 1, 'level 0 of the square is one triangle')
+            assert.equal(await read(126), 2, 'lodCount 1 keeps the draw range of the old level 0')
             assert.equal(await page.locator('p').textContent(), '')
         }, async page => { await hook(page); await count(page) })
     } finally { rmSync(root, { recursive: true, force: true }) }
@@ -302,11 +306,13 @@ async function loaded() {
             const pictures = []
             for (const [i, scene] of scenes.entries()) {
                 // The first frame of the scene moves the object, and the picture of the second one is taken.
-                const drew = await until(10 + i * 3 + 1)
+                // A step changes its object in the second frame of the scene, after the object drew a level.
+                const drew = await until(10 + i * 3 + (['gone', 'orphan', 'batched', 'cloned'].includes(scene.kind) ? 2 : 1))
                 const shot = await page.locator('canvas').screenshot()
                 save(`browser-${scene.model ? 'checked' : 'tinted'}-${scene.kind}-${scene.level}`, shot)
                 pictures[i] = { shot, triangles: Math.round(drew.triangles), sizes: await page.evaluate(() => window.sizes()) }
             }
+            for (const [i, scene] of scenes.entries()) if (['gone', 'orphan', 'batched', 'cloned'].includes(scene.kind)) console.log(`${scene.kind}: ${pictures[i].triangles - base} of ${TRIANGLES} triangles`)
             for (const [i, scene] of scenes.entries()) {
                 const triangles = pictures[i].triangles - base
                 if (scene.kind === 'full') assert.equal(triangles, TRIANGLES, 'a model that fills the screen draws all its triangles (AC-1)')
@@ -325,6 +331,10 @@ async function loaded() {
                     assert.deepEqual(kept, [8, 12, 24, 24].map(n => n * vertices), 'the levels stay after the last instance, while the prefab has none on the screen')
                 }
                 if (scene.kind === 'reborn') assert.ok(triangles > 0 && triangles < TRIANGLES, `a new instance has levels again: ${triangles}`)
+                if (scene.kind === 'gone') assert.ok(triangles > 0 && triangles < TRIANGLES, `the game stopped at an object that is destroyed before its first render: ${triangles}`)
+                if (scene.kind === 'orphan') assert.equal(triangles, TRIANGLES, 'a clone without a MeshFilter draws a level')
+                if (scene.kind === 'batched') assert.equal(triangles, 2 * TRIANGLES, 'a static batch copies a level')
+                if (scene.kind === 'cloned') assert.equal(triangles, TRIANGLES, 'a clone keeps a level that is disposed')
                 if (scene.kind === 'level') {
                     assert.ok(triangles < TRIANGLES, `level ${scene.level} draws ${triangles}`)
                     assert.equal(pictures[i + 1].triangles - base, TRIANGLES, 'forceMeshLod 0 draws the full mesh')
@@ -336,7 +346,7 @@ async function loaded() {
             await page.setViewportSize({ width: 1280, height: 720 })
             page.on('console', m => {
                 const text = m.text()
-                const scene = text.match(/scene (\d+) model (\d) (full|eighth|level|forced|buffered|again|cleared|destroyed|reborn) ?(\d*)/)
+                const scene = text.match(/scene (\d+) model (\d) (full|eighth|level|forced|buffered|again|cleared|destroyed|reborn|gone|orphan|batched|cloned) ?(\d*)/)
                 if (scene) scenes[+scene[1]] = { model: +scene[2], kind: scene[3], level: +scene[4] }
                 if (text.includes('lodCount')) meshes.push(text.slice(text.indexOf('mesh ')))
                 if (/scene|mesh/.test(text)) console.log(text)

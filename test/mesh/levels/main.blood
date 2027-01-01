@@ -7,6 +7,8 @@ pub struct Crowd {
     mesh: Mesh
     plain: GameObject
     copies: Vec<GameObject> = []
+    late: Vec<GameObject> = []
+    quad: Option<Mesh> = .None
     points: Vec<Vector3> = []
     ranges: Vec<MeshLodRange> = []
     triangles: Vec<i32> = []
@@ -108,6 +110,48 @@ fn row(mut c: Crowd) {
 
 fn move_camera(z: f32) { GameObject.Find("Camera").transform.position = Vector3.new(0, 0, z) }
 
+// Four new meshes with levels, one copy of each that is not active, beside the 300: more than a pass looks at in
+// a frame. Four meshes, because one copy that has its turn sets the draw range for all copies of its mesh.
+fn hidden(mut c: Crowd) {
+    for item in c.copies { item.SetActive(false) }
+    for i in 0..4i32 {
+        let mesh = Mesh.new()
+        mesh.vertices = c.points.view_of()
+        mesh.triangles = c.triangles.view_of()
+        mesh.RecalculateNormals()
+        mesh.lodCount = 3
+        mesh.lodSelectionCurve = Mesh.LodSelectionCurve.new(1.0f32, 8.0f32)
+        mesh.SetLods(c.ranges.view_of(), 0)
+        // Close to the camera, which is at z -12 now: level 0.
+        let item = model("late", mesh, c.material, Vector3.new(i.to_f32() * 0.1f32, 0, -10))
+        item.SetActive(false)
+        c.late.push(item)
+    }
+}
+
+// A square of two triangles whose level 0 is the first one.
+fn quad(mut c: Crowd) {
+    for item in c.late { Object.Destroy(item) }
+    let mesh = Mesh.new()
+    let points: Vec<Vector3> = [Vector3.new(-1, -1, 0), Vector3.new(-1, 1, 0), Vector3.new(1, 1, 0), Vector3.new(1, -1, 0)]
+    let triangles: Vec<i32> = [0, 1, 2, 0, 2, 3]
+    mesh.vertices = points.view_of()
+    mesh.triangles = triangles.view_of()
+    mesh.lodCount = 2
+    let ranges: Vec<MeshLodRange> = [MeshLodRange.new(0u32, 3u32), MeshLodRange.new(0u32, 3u32)]
+    mesh.SetLods(ranges.view_of(), 0)
+    let _ = model("quad", mesh, c.material, Vector3.new(0, 0, 0))
+    c.quad = .Some(mesh)
+}
+
+// Level 0 takes both triangles, and then the other level goes, all before one render.
+fn grow(mut c: Crowd) {
+    let mesh = c.quad ?? return
+    let ranges: Vec<MeshLodRange> = [MeshLodRange.new(0u32, 6u32)]
+    mesh.SetLods(ranges.view_of(), 0)
+    mesh.lodCount = 1
+}
+
 // A script change, here of one Renderer, makes the next level pass look at all copies.
 fn all_now(mut c: Crowd) { c.copies[0].GetComponent<MeshRenderer>().forceMeshLod = -1 }
 
@@ -186,5 +230,9 @@ fn Driver.Update(mut this: Driver) {
         if c.frame == 96 { move_camera(-12.0f32) }
         if c.frame == 80 || c.frame == 92 || c.frame == 100 { all_now(mut c) }
         if c.frame == 104 { force(mut c, 0i16) }
+        if c.frame == 108 { hidden(mut c) }
+        if c.frame == 112 { for item in c.late { item.SetActive(true) } }
+        if c.frame == 120 { quad(mut c) }
+        if c.frame == 126 { grow(mut c) }
     }
 }

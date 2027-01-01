@@ -202,13 +202,24 @@ fn renderLevelGeometry(object:u64,next:three.BufferGeometry) {
         if grouped { recheckObject(mut w,object) }
     }
 }
+// The geometry of a node, as a full mesh. A copy of a node that shows a level, such as a clone or a static batch,
+// starts from it: the level can go before a pass looks at the copy.
+fn renderFullGeometry(object:u64,shown:three.BufferGeometry) -> three.BufferGeometry {
+    renderState().edit { s =>
+        for level in s.meshLevels {
+            if level.object==object && level.geometry==shown.id { if level.mesh is .Some(mesh) { return mesh.geometry } }
+        }
+        shown
+    }
+}
 // What a static batch copies: level 0 of a mesh with levels, not the level that its node draws now.
 fn renderStaticGeometry(g:GameObject,shown:three.BufferGeometry) -> three.BufferGeometry {
     let filter=g.GetComponent(71)
-    if filter.id==0 { return shown }
-    let mesh=MeshFilter { id:filter.id }.data().mesh
-    if !meshHasLevels(mesh) || mesh.subMeshCount()!=1 { return shown }
-    meshStaticGeometry(mesh)
+    if filter.id!=0 {
+        let mesh=MeshFilter { id:filter.id }.data().mesh
+        if meshHasLevels(mesh) && mesh.subMeshCount()==1 { return meshStaticGeometry(mesh) }
+    }
+    renderFullGeometry(g.id,shown)
 }
 // The level of a script, as Unity selects it.
 fn renderScriptLevel(c:Camera,r:Renderer,plan:MeshLevelPlan) -> i32 {
@@ -279,7 +290,7 @@ fn renderMeshLevels(c:Camera) {
         }
         // A prefab is no user of the levels: they go with the last object of the scene. An entry is looked at
         // here one time, when it is new, and its clones have entries of their own.
-        if entry.mesh is .None && assetsIsTemplate(entry.object) {
+        if entry.mesh is .None && alive(entry.object) && assetsIsTemplate(entry.object) {
             renderState().edit { s => let _=s.meshLevels.swap_remove(i) ?? RenderMeshLevel { filter:f } }
             renderLevelsChanged()
             continue
@@ -319,7 +330,9 @@ fn renderMeshLevels(c:Camera) {
                 else if r.forceMeshLod()<0 { renderInnerLevel(view,GameObject { id:entry.object }.transform(),plan) } else { 0i32 }
         }
         if before==after && level==entry.level && plan.stamp==entry.stamp && node.1==entry.geometry { continue }
-        let next=if level<0 { mesh.geometry } else { meshLevelGeometry(mesh,level) }
+        // A hidden object of one submesh takes level 0, which sets the draw range of the mesh: when it appears, it can
+        // wait up to 3 frames for its level.
+        let next=if level<0 && plan.subs!=1 { mesh.geometry } else { meshLevelGeometry(mesh,std.num.max(level,0i32)) }
         renderLevelGeometry(entry.object,next)
         let id=next.id
         renderState().edit { s => s.meshLevels[i]=RenderMeshLevel { filter:f,object:entry.object,mesh:.Some(mesh),renderer,level,stamp:plan.stamp,geometry:id } }

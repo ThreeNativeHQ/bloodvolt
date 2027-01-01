@@ -137,6 +137,8 @@ The parts are in the code. The plan list is not: it gives 0.004 ms alone and not
 - 2026-12-31 (engineering): the engine has no way to destroy a `Mesh`, so the levels go when the last `MeshFilter` of the mesh goes.
 - 2027-01-01 (engineering): with more than 256 tracked `MeshFilter`s, a level pass looks at a quarter of them, so **an object changes its level at most 3 frames late**. This holds for an object or a camera that moves. A pass looks at all of them after a change of a mesh, of its levels, of `forceMeshLod`, of the selection bias, curve or threshold, and after a cut of the camera: another camera, another projection, or a move of more than 1 unit since the last pass. A turn alone selects the same levels. Two limits follow. While a level waits, it can be coarser than half a pixel. Levels from `SetLods` also wait, and Unity selects them in each frame. Proof: `node test/mesh.mjs levels` with 300 copies. It failed on the full pass ("the first frame of a step looks at all copies") and without the rule for the move of the camera ("a cut of the camera leaves a level late").
 
+- 2027-01-01 (engineering): a level can go before a pass looks at a node that draws it. So a copy of such a node, a clone or a static batch, starts from the full mesh. Each drop of the levels also resets the draw range of the mesh, which the next pass sets again.
+
 ## Execution Phases
 
 #### Phase 1: The gain is real

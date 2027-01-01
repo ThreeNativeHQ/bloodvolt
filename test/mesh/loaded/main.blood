@@ -3,10 +3,12 @@
 namespace loaded
 pub fn root() {}
 pub struct Driver { component: Component }
-@derive(Copy) pub struct Scene { model: u64, z: f32, forced: bool, buffered: bool = false, cleared: bool = false, destroyed: bool = false, reborn: bool = false }
+@derive(Copy) pub struct Scene { model: u64, z: f32, forced: bool, buffered: bool = false, cleared: bool = false, destroyed: bool = false, reborn: bool = false, step: i32 = 0 }
 pub struct State {
     objects: Vec<GameObject> = []
     scenes: Vec<Scene> = []
+    // The objects that the last scenes made.
+    made: Vec<GameObject> = []
 }
 fn state() -> std.web.Ref<State> { std.web.Ref.from_id<State>(std.web.load<u64>(UnityEngine.stateRoot(29))) }
 
@@ -59,10 +61,59 @@ pub fn RuntimeInitializeOnLoadMethod() {
     Debug.Log("scene ${s.scenes.len() - 1} model 0 destroyed 0")
     s.scenes.push(Scene { model: 0, z: near, forced: false, reborn: true })
     Debug.Log("scene ${s.scenes.len() - 1} model 0 reborn 2")
+    // What a script does before one render, to an object that draws a level.
+    let steps: Vec<str> = ["gone", "orphan", "batched", "cloned"]
+    for i: u64 in 0..steps.len() {
+        s.scenes.push(Scene { model: 0, z: near, forced: false, step: i.to_i32() + 1 })
+        Debug.Log("scene ${s.scenes.len() - 1} model 0 ${steps[i]} 0")
+    }
     let at = std.web.cells<u64>(1)
     std.web.store<u64>(at, std.web.Ref.new(move s).id())
     UnityEngine.setStateRoot(29, at)
     let _ = GameObject.new("Driver").AddComponent<Driver>()
+}
+
+fn instance(z: f32) -> GameObject {
+    Object.Instantiate(Resources.Load<GameObject>("models/tinted"), Vector3.new(0, 0, z), Quaternion.identity())
+}
+
+// The first frame of a step makes an object, which draws a level in that frame. The second one changes it.
+fn step(mut s: State, scene: Scene, frame: i32) {
+    if frame == 0 {
+        for item in s.made { Object.DestroyImmediate(item) }
+        s.made.truncate(0)
+        s.made.push(instance(scene.z))
+        // A static batch takes two renderers or more.
+        if scene.step == 3 { s.made.push(instance(scene.z)) }
+        // Made and destroyed before its first render, while prefabs of Resources are loaded.
+        if scene.step == 1 { Object.DestroyImmediate(instance(scene.z)) }
+    }
+    if frame != 1 || scene.step == 1 { return }
+    let object = s.made[0]
+    let filter = object.GetComponentInChildren<MeshFilter>(true)
+    // A clone of an object whose MeshFilter is gone.
+    if scene.step == 2 {
+        Object.DestroyImmediate(filter)
+        s.made[0] = Object.Instantiate(object)
+        Object.DestroyImmediate(object)
+    }
+    // A static batch of two of them, whose MeshFilters are gone.
+    if scene.step == 3 {
+        let root = GameObject.new("batch")
+        for item in s.made {
+            Object.DestroyImmediate(item.GetComponentInChildren<MeshFilter>(true))
+            item.transform.SetParent(root.transform, true)
+        }
+        StaticBatchingUtility.Combine(root)
+        s.made.truncate(0)
+        s.made.push(root)
+    }
+    // A clone just after the card can write the mesh, which drops its levels.
+    if scene.step == 4 {
+        let _ = filter.sharedMesh().GetVertexBuffer(0)
+        s.made[0] = Object.Instantiate(object)
+        Object.DestroyImmediate(object)
+    }
 }
 
 fn Driver.Update(mut this: Driver) {
@@ -75,12 +126,13 @@ fn Driver.Update(mut this: Driver) {
         if i >= s.scenes.len() { return }
         let scene = s.scenes[i]
         let first = (frame - 10) % 3 == 0
+        if scene.step != 0 { step(mut s, scene, (frame - 10) % 3); return }
         if scene.destroyed {
             if first { for m: u64 in 0..s.objects.len() { Object.Destroy(s.objects[m]) } }
             return
         }
         if scene.reborn {
-            if first { let _ = Object.Instantiate(Resources.Load<GameObject>("models/tinted"), Vector3.new(0, 0, scene.z), Quaternion.identity()) }
+            if first { s.made.push(instance(scene.z)) }
             return
         }
         for m: u64 in 0..s.objects.len() { s.objects[m].SetActive(m == scene.model) }

@@ -33,13 +33,15 @@ fn meshLevelPlan(mesh: Mesh) -> MeshLevelPlan {
 // For tests: the error of each level that the engine made, from level 1.
 pub fn meshLevelErrors(mesh: Mesh) -> Vec<f32> { meshState(mesh.id).edit { s => s.levels.errors.clone() } }
 // A script changed the mesh: the levels of the engine do not fit it.
-fn levelsDrop(mut s: MeshState) {
+fn levelsDrop(mut s: MeshState, geometry: three.BufferGeometry) {
+    // A level of a script sets a draw range on the geometry of the mesh. The next level pass sets it again.
+    geometry.setDrawRange(0.0, std.f64.INFINITY)
     levelsRetire(mut s)
     s.levels.made.clear()
     s.levels.errors.clear()
 }
 // The card can write the buffers that a script gets. The levels are copies, so they go.
-fn meshDropLevels(mesh: Mesh) { meshState(mesh.id).edit { s => levelsDrop(mut s) } }
+fn meshDropLevels(mesh: Mesh) { meshState(mesh.id).edit { s => levelsDrop(mut s, mesh.geometry) } }
 fn meshLevelUsers(mesh: Mesh, change: i32) {
     meshState(mesh.id).edit { s =>
         s.levels.users += change
