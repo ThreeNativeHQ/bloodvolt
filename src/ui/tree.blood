@@ -12,6 +12,7 @@ const uiSlider: i32 = 4
 const uiScroll: i32 = 5
 const uiImage: i32 = 6
 const uiTextPlain: i32 = 7
+const uiProgress: i32 = 8
 
 @derive(Copy,Eq) struct UiSlot { value:f32=0.0f32,unit:i32=0 }
 // The values that an element draws with. Children take the first group from their parent.
@@ -362,9 +363,9 @@ fn uiRestyle(mut s:Ui,id:u64,up:UiLook,first:bool) {
         nowrap:up.nowrap,tabular:up.tabular,visible:up.visible,enabled:up.enabled && s.nodes[row].enabled,vertical:-1 }
     let slots=uiStart()
     let kind=s.nodes[row].kind
-    if kind==uiButton { slots[1].value=1.0f32; look.align=1 }
+    if kind==uiButton || kind==uiProgress { slots[1].value=1.0f32; look.align=1 }
     if kind==uiScroll { slots[8].value=1.0f32; look.clip=true }
-    if kind==uiSlider { slots[13]=UiSlot { value:20.0f32,unit:1 } }
+    if kind==uiSlider || kind==uiProgress { slots[13]=UiSlot { value:20.0f32,unit:1 } }
     let parent=s.nodes[row].parent
     if parent!=0 {
         // The content of a scroll view keeps its size.

@@ -33,6 +33,9 @@ Each row names a check in [the game](../test/language/game/main.blood), the [tut
 | `root.Q(className: "card"); card.style.width = Length.Percent(50);` | The same text without `;`. Arguments by name come last, and not inside a `"${...}"`. | unity |
 | `string title = "Score";` | `title: str = "Score"`, then `this.title = "Coins"` | text |
 | `Label label;` with a string field | `label: Label = Label { text: "" }` | text |
+| `int lives = 3;` in a method | `let lives = 3`. Each local can change, so there is no `let mut`. | memory |
+| `KeyCode jump = KeyCode.Space;`, `(KeyCode)n`, `(int)jump` | `jump: KeyCode = KeyCode.Space`. An enum of Unity is an `i32`, so a cast is not necessary. | memory |
+| `text.Substring(0, 3)`, `text.Length` | Same | memory |
 | `int? last;` | `last: Option<i32> = .None`, then `this.last = .Some(points)` | last |
 | `List<GameObject> items = new List<GameObject>();` | `items: Vec<GameObject> = Vec.new()`, then `this.items.push(item)`, `this.items.len()` or `this.items.Count`, `this.items[i]`, `this.items[i].amount -= 1` | first, count |
 | `foreach (var item in items)` | `for item in this.items` | total |

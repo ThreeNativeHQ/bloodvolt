@@ -292,3 +292,29 @@ pub fn Debug.RetrieveStartupLogs() -> Vec<Debug_StartupLog> {
         std.mem.replace(mut s.startup,Vec.new<Debug_StartupLog>())
     }
 }
+
+// The length of a text and a part of it, in the units of C#: a character outside the first 65536 counts as two.
+fn textUnits(b:u8) -> i32 { if b>=240 { 2 } else if b>=192 || b<128 { 1 } else { 0 } }
+pub fn textLength(text:str) -> i32 {
+    let n=0i32
+    for i:u64 in 0..text.len { n+=textUnits(text.byte(i)) }
+    n
+}
+// The byte where a unit starts.
+fn textByte(text:str,unit:i32) -> u64 {
+    let n=0i32
+    for i:u64 in 0..text.len {
+        let more=textUnits(text.byte(i))
+        if more>0 && n>=unit { return i }
+        n+=more
+    }
+    text.len
+}
+fn textFail(message:str) { Debug.LogError(message); assert false }
+pub fn textPart(text:str,startIndex:i32,length:i32= -1) -> str {
+    let all=textLength(text)
+    let end=if length<0 { all } else { startIndex+length }
+    if startIndex<0 || startIndex>all { textFail("startIndex cannot be larger than length of string.") }
+    if end>all { textFail("Index and length must refer to a location within the string.") }
+    text[textByte(text,startIndex)..textByte(text,end)].clone()
+}

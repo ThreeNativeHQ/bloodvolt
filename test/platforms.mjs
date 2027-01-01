@@ -123,7 +123,7 @@ const menus = {
   },
   'macos-arm64'(program) {
     const app = desktop(program, process.env)
-    return {...app, tap: (x, y, density, height) => call('swift', 'test/platforms/ui/mac.swift', String(app.pid), ...[x, y, height].map(v => String(v / density))), picture: file => call('screencapture', '-x', file)}
+    return {...app, tap: (x, y, density, height) => console.log(String(call('swift', 'test/platforms/ui/mac.swift', String(app.pid), ...[x, y, height].map(v => String(v / density))))), picture: file => call('screencapture', '-x', file)}
   },
   'android-arm64'(program) {
     adb('install', '-r', '-g', join(program, 'threeblood.apk'))
@@ -131,6 +131,8 @@ const menus = {
     // A cutout that the emulator imitates, and a phone that the test turns.
     adb('shell', 'cmd', 'overlay', 'enable', 'com.android.internal.display.cutout.emulation.tall')
     adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0')
+    // Android explains its full screen once, in a window over the game.
+    adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
     const turn = (rotation, side) => () => {
       adb('shell', 'settings', 'put', 'system', 'user_rotation', rotation)
       return sides => {
@@ -255,6 +257,9 @@ async function ui(target, programs, pictures) {
     await press('again')
     for (const way of Object.keys(app.notch ?? {})) await notch(way)
     console.log(target + ': a tap on PLAY starts the game, and a tap on PLAY AGAIN starts it again')
+  } catch (wrong) {
+    await Promise.resolve().then(() => app.picture(resolve(pictures, 'ui-wrong.png'))).catch(() => {})
+    throw wrong
   } finally {
     writeFileSync(join(pictures, 'ui.log'), app.log())
     await app.end()

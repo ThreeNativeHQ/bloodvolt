@@ -573,6 +573,11 @@ fn uiClipAt(s:Ui,row:u64) -> Option<UiClip> {
     if f.x1-f.b[2]<=f.x0+f.b[0] || f.y1-f.b[3]<=f.y0+f.b[1] { return .None }
     .Some(uiClipOf(f.x0+f.b[0],f.y0+f.b[1],f.x1-f.b[2],f.y1-f.b[3],inner))
 }
+// How far the value is from the low end to the high end, 0 to 1.
+fn uiPart(s:Ui,row:u64) -> f32 {
+    let range=s.nodes[row].high-s.nodes[row].low
+    if range==0.0f32 { 0.0f32 } else { std.num.min(std.num.max((s.nodes[row].value-s.nodes[row].low)/range,0.0f32),1.0f32) }
+}
 // An element without its children.
 fn uiDrawOwn(mut p:UiPen,mut s:Ui,row:u64,faded:f32) {
     let look=s.nodes[row].look
@@ -606,6 +611,14 @@ fn uiDrawOwn(mut p:UiPen,mut s:Ui,row:u64,faded:f32) {
         }
         if (look.background&255u32)!=0u32 { uiFill(mut p,x0,y0,x1,y1,r,look.background,faded); uiFlush(mut p,atlas) }
         if look.gradient>0 { uiFill(mut p,x0,y0,x1,y1,r,0xffffffffu32,1.0f32); uiGradient(mut p,x0,y0,x1,y1,look,faded); uiFlush(mut p,atlas) }
+        if s.nodes[row].kind==uiProgress {
+            if (look.background&255u32)==0u32 && look.gradient<=0 { uiFill(mut p,x0,y0,x1,y1,r,0x64748b80u32,faded) }
+            let wide=(x1-x0-b[0]-b[2])*uiPart(s,row)
+            let round:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
+            for k:u64 in 0..4 { round[k]=std.num.min(std.num.max(r[k]-b[k],0.0f32),wide*0.5f32) }
+            if wide>0.0f32 { uiFill(mut p,x0+b[0],y0+b[1],x0+b[0]+wide,y1-b[3],round,0x0ea5e9ffu32,faded) }
+            uiFlush(mut p,atlas)
+        }
         uiBorder(mut p,x0,y0,x1,y1,r,b,look.border,faded,look.dashed)
         uiFlush(mut p,atlas)
         uiContent(mut p,mut s,row,scale,faded)
@@ -701,9 +714,7 @@ fn uiContent(mut p:UiPen,mut s:Ui,row:u64,scale:f32,alpha:f32) {
         uiFlush(mut p,atlas)
     }
     if kind==uiSlider {
-        let low=s.nodes[row].low
-        let range=s.nodes[row].high-low
-        let part=if range==0.0f32 { 0.0f32 } else { std.num.min(std.num.max((s.nodes[row].value-low)/range,0.0f32),1.0f32) }
+        let part=uiPart(s,row)
         let mid=(y+h*0.5f32)*scale
         let half=2.0f32*scale
         let knob=8.0f32*scale

@@ -203,6 +203,8 @@ const tests = {
     t.op(22); t.frame(3)
     const later = numbers().map(Number)
     assert.deepEqual([later[4], later[5], later[6]], panel.later)
+    t.op(26); assert.equal(t.log(), 'true true onetwothree 9 \u00efve !', 'lines from memory')
+    t.op(25); assert.equal(t.log(), '0.0 100.0 0.0 true 8.0 2.0 2 of 8', 'ProgressBar')
     // RegisterCallback with a value for the function. The function writes to lists and casts the element, as in C#.
     t.op(24); t.frame(2); t.log()
     for (const y of [140, 90, 40]) { t.mouse('down', 50, y); t.mouse('up', 50, y) }

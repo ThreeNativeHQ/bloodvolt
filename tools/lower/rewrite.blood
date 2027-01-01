@@ -396,8 +396,8 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             let b = w.emit(t, base, "", false)
             // The names of C# for the length of a text, an array and a list, as an int.
             if (name == "Length" || name == "Count") && !b.ty.starts_with("UnityEngine.") && (b.ty == "str" || w.table.itemOf(b.ty) != "") {
-                let pieces = joined([text("(")],b.pieces)
-                pieces.push(text(if b.ty == "str" { ".len.to_i32())" } else { ".len().to_i32())" }))
+                let pieces = joined([text(if b.ty == "str" { "UnityEngine.textLength(" } else { "(" })],b.pieces)
+                pieces.push(text(if b.ty == "str" { ")" } else { ".len().to_i32())" }))
                 return Out { pieces, ty: "i32" }
             }
             if w.table.isScript(b.ty) && w.table.owner("UnityEngine.Component",name) != "" {
@@ -590,6 +590,8 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             for f in fields {
                 let expected = w.table.field(ty, f.name) ?? ""
                 let v = w.value(t, f.value, expected)
+                // A parameter is a view of its text, so the struct takes a copy.
+                if expected == "str" && t.exprs[f.value.index()].kind is .Path { .. } { v.pieces.push(text(".clone()")) }
                 if f.shorthand && v.pieces.len() > 1 { v.pieces = joined([text("${f.name}: ")], v.pieces) }
                 parts.push(Splice { lo: lo(t, f.value), hi: hi(t, f.value), pieces: v.pieces.clone() })
             }
@@ -721,6 +723,9 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             let each = w.table.itemOf(s.ty)
             if end is .Some(e) {
                 let v = w.emit(t, e, "", false)
+                // for i: i32 in 0..items.len()
+                let counted = if ty is .Some(at) { w.table.typeOf(t, at, w.ns) == "i32" && sub(w.src, lo(t, e), hi(t, e)).ends_with(".len()") } else { false }
+                if counted { v.pieces.push(text(".to_i32()")) }
                 parts.push(Splice { lo: lo(t, e), hi: hi(t, e), pieces: v.pieces.clone() })
                 each = s.ty.clone()
             }
@@ -1245,6 +1250,8 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
             return Out { pieces:joined([text("$unity.$member<$ty>(")],joined(value.pieces,[text(")")])),ty:made }
         }
     }
+    // KeyCode.from_i32(PlayerPrefs.GetInt("jump")): the value of an enum is its number.
+    if member == "from_i32" && args.len() == 1 && w.table.numbers.contains(unity) { return w.value(t, args[0].value, "i32") }
     if unity != "" && !member.contains("__") {
         if w.typed(t,Out { pieces: Vec.new(), ty: unity.clone() },member,types,args,end-member.len) is .Some(result) { return result }
         return w.unityCall(t,Out { pieces: Vec.new(), ty: unity.clone() },member,args,end-member.len)
@@ -1415,6 +1422,15 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
             if stmt { return Out { pieces: copied, ty: "()" } }
             return Out { pieces: joined(joined([text("{ ")], copied), joined([text("; ")], joined(r.pieces, [text(".clone() }")]))), ty: r.ty.clone() }
         }
+    }
+    // (int)key, where the enum is already its number.
+    if r.ty == "i32" && member == "to_i32" { return r }
+    if r.ty == "str" && member == "Substring" {
+        let out: Vec<Piece> = [text("UnityEngine.textPart(")]
+        append(mut out, r.pieces)
+        for a in args { out.push(text(", ")); append(mut out, w.value(t, a.value, "i32").pieces) }
+        out.push(text(")"))
+        return Out { pieces: out, ty: "str" }
     }
     let method = w.table.method(r.ty, member)
     let live = method is .None && w.table.valueOf(r.ty) != ""

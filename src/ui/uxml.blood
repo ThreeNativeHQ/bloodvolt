@@ -2,7 +2,7 @@
 namespace UnityEngine
 
 fn uiKindOf(tag:str) -> i32 {
-    let names:Vec<str> = ["VisualElement","Label","Button","Toggle","Slider","ScrollView","Image","TextElement"]
+    let names:Vec<str> = ["VisualElement","Label","Button","Toggle","Slider","ScrollView","Image","TextElement","ProgressBar"]
     for i:u64 in 0..names.len() { if names[i]==tag { return i.to_i32() } }
     0
 }
@@ -23,6 +23,7 @@ fn uiTag(tag:str,depth:i32) -> UiTag {
     let head=tag[0..at].clone()
     let parts=head.split(":")
     out.kind=uiKindOf(parts[parts.len()-1])
+    if out.kind==uiProgress { out.high=100.0f32 }
     while at<tag.len {
         while at<tag.len && (tag.byte(at)<=32 || tag.byte(at)==47) { at+=1 }
         let from=at
@@ -38,7 +39,7 @@ fn uiTag(tag:str,depth:i32) -> UiTag {
         at+=1
         if name=="name" { out.name=value }
         else if name=="class" { out.classes=value }
-        else if name=="text" || name=="label" { out.text=value }
+        else if name=="text" || name=="label" || name=="title" { out.text=value }
         else if name=="picking-mode" { out.picking=value!="Ignore" }
         else if name=="focusable" { out.focusable=if value=="true" { 1 } else { 0 } }
         else if name=="tabindex" { out.tab=uiNumber(value).to_i32() }

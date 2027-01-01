@@ -331,15 +331,15 @@ const tests = {
     for (const line of wrong) console.log('  ' + line)
     assert.equal(wrong.length, 0, `${wrong.length} of ${Object.keys(golden).length} lines`)
   },
-  // A wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).
+  // A wrong element or a wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).
   check() {
     const dir = mkdtempSync(join(tmpdir(), 'ua037-check-')), app = join(dir, 'pictures'), file = join(app, 'assets/Resources/hud.uxml')
     const made = () => spawnSync(resolve('tools/runtime/build'), [app, 'pictures.root', join(dir, 'app.wasm')], { encoding: 'utf8' })
     try {
       cpSync('test/ui/pictures', app, { recursive: true })
       mkdirSync(join(app, 'assets/Resources'), { recursive: true })
-      const uxml = '<ui:UXML xmlns:ui="UnityEngine.UIElements">\n  <ui:Label class="text-lg CLASS hover:bg-black/50" />\n</ui:UXML>\n'
-      writeFileSync(file, uxml.replace('CLASS', 'text-slate-20'))
+      const uxml = '<ui:UXML xmlns:ui="UnityEngine.UIElements">\n  <ui:Label class="text-lg CLASS hover:bg-black/50" />\n  <!-- <ui:Nothing /> -->\n  <ui:ELEMENT name="list" />\n</ui:UXML>\n'
+      writeFileSync(file, uxml.replace('CLASS', 'text-slate-20').replace('ELEMENT', 'ListView'))
       const code = readFileSync(join(app, 'main.blood'), 'utf8')
       writeFileSync(join(app, 'main.blood'), code.replace('("hidden")', '("hiden")'))
       const bad = made(), line = code.split('\n').findIndex(l => l.includes('("hidden")')) + 1
@@ -347,7 +347,9 @@ const tests = {
       const said = bad.stdout + bad.stderr
       assert.match(said, /unknown class `text-slate-20`, did you mean `text-slate-\d+`\? at app\/assets\/Resources\/hud\.uxml:2:28/)
       assert.match(said, new RegExp('unknown class `hiden`, did you mean `hidden`\\? at app/main\\.blood:' + line + ':\\d+'))
-      writeFileSync(file, uxml.replace('CLASS', 'text-slate-200'))
+      assert.match(said, /unknown element `ListView`\. The elements are: VisualElement .* at app\/assets\/Resources\/hud\.uxml:4:4/)
+      assert.doesNotMatch(said, /Nothing/)
+      writeFileSync(file, uxml.replace('CLASS', 'text-slate-200').replace('ELEMENT', 'ScrollView'))
       writeFileSync(join(app, 'main.blood'), code)
       const good = made()
       assert.equal(good.status, 0, good.stderr)

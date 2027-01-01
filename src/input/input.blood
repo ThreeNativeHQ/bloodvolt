@@ -89,6 +89,8 @@ fn inputDefaults() -> InputState {
     s.axes.push(InputAxis { name:"Cancel",positive:KeyCode.JoystickButton1 })
     // The answer is record 29 with the window and the monitor, again after each change.
     three.gpu.windowReport()
+    // A game on a phone starts without the bars of the system, as in Unity. It has the safe area for the notch.
+    if Application.isMobilePlatform() { s.app.fullMode=FullScreenMode.FullScreenWindow; three.gpu.fullScreen(true) }
     s
 }
 

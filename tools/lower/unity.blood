@@ -36,7 +36,7 @@ fn Work.qualify(w: Work, t: blood.Surface, raw: Vec<Piece>) -> Vec<Piece> {
             let full = w.table.unity(name)
             if full == "" || full == name || w.table.names.contains("${t.ns}.$name") { continue }
             let start = ty.span.lo.to_u64()
-            types.push(Splice { lo: start, hi: start+name.len, pieces: [text(full)] })
+            types.push(Splice { lo: start, hi: start+name.len, pieces: [text(if w.table.numbers.contains(full) { "i32" } else { full })] })
         }
     }
     if types.len() == 0 { return raw.clone() }

@@ -5,6 +5,7 @@ pub fn root() {}
 pub struct Item { name: str = "", amount: i32 = 0 }
 pub struct Table { component: Component, items: Vec<Item> = Vec.new(), hits: Vec<i32> = Vec.new() }
 pub struct TableStatics { text: str = "", at: u64 = 0, page: VisualElement = null, panel: PanelSettings = null, counts: Vec<i32> = [], paused: IVisualElementScheduledItem = null, again: IVisualElementScheduledItem = null, away: VisualElement = null }
+fn named(name: str, amount: i32 = 1) -> Item { Item { name: name, amount: amount } }
 fn say(word: str) { Table.text = if Table.text == "" { word.clone() } else { "${Table.text} $word" } }
 fn hear(e: VisualElement) {
     e.RegisterCallback<PointerEnterEvent>({ ev => say("${ev.currentTarget.name}.enter+") }, TrickleDown.TrickleDown)
@@ -203,6 +204,31 @@ pub fn op(step: i32, arg: i32) {
     if step == 23 {
         let e = page.Q<VisualElement>("timed")
         for p in [Vector2.new(0.0, 0.0), Vector2.new(99.5, 39.5), Vector2.new(100.0, 20.0), Vector2.new(50.0, 40.0), Vector2.new(-0.5, 20.0), Vector2.new(60.0, 70.0)] { say("${e.ContainsPoint(p)}") }
+    }
+    if step == 26 {
+        // Lines that agents write from memory of C# and of Rust.
+        let mut key: KeyCode = KeyCode.Space
+        let keys: Vec<KeyCode> = Vec.new()
+        keys.push(key)
+        keys.push(KeyCode.from_i32(101))
+        let words = ["one", "two"]
+        let rows: Vec<Item> = Vec.new()
+        for word in words { rows.push(Item { name: word }) }
+        rows.push(named("three"))
+        let all = ""
+        for i: i32 in 0..rows.len() { all = "$all${rows[i].name}" }
+        let word = "naïve 😀!"
+        say("${keys[0] == key} ${keys[1] == KeyCode.E} $all ${word.Length} ${word.Substring(2, 3)} ${word.Substring(8)}")
+    }
+    if step == 25 {
+        let bar = ProgressBar.new()
+        put(page, "bar", 20.0, 300.0, 200.0, 20.0, bar)
+        let found = page.Q<ProgressBar>("bar")
+        say("${found.lowValue} ${found.highValue} ${found.value} ${page.Q<Slider>("bar") == null}")
+        found.highValue = 8.0
+        found.value = 2.0
+        found.title = "2 of 8"
+        say("${bar.highValue} ${bar.value} ${bar.title}")
     }
     if step == 24 {
         page.Clear()

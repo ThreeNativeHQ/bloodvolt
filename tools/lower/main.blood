@@ -23,13 +23,18 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
             continue
         }
         let src = std.sys.Fs.read_text(args[i])?
+        if app { src = plainLet(src) }
         if args[i].ends_with(".uxml") {
             if wrongClasses(args[i], src, "class=\"")? { failed = true }
+            if wrongElements(args[i], src)? { failed = true }
             continue
         }
         if app && wrongClasses(args[i], src, "ClassList(\"")? { failed = true }
         // A syntax error is a compiler error of the build. It has its own message there.
-        let tree = blood.parse(if app { parseable(src) } else { src.clone() }) catch { _ => return }
+        // The compiler reads the same text, so that it names the real mistake and not a += that this step accepts.
+        let plain = if app { parseable(src) } else { src.clone() }
+        if app { std.sys.Fs.write_atomic(args[i], bytesOf(plain))? }
+        let tree = blood.parse(plain) catch { _ => return }
         trees.push(move tree)
         sources.push(src.clone())
         if app { files.push((args[i].clone(), move src)) }
@@ -100,6 +105,46 @@ priv fn wrongClasses(path: str, src: str, before: str) -> bool needs { std.sys.S
         }
     }
     wrong
+}
+// The elements of a .uxml file that do not exist here. The game would show an empty box for them.
+priv fn wrongElements(path: str, src: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let known = "VisualElement Label Button Toggle Slider ScrollView Image ProgressBar TextElement"
+    let wrong = false
+    let comment = false
+    for i: u64 in 0..src.len {
+        if std.text.matches_at(src, i, "<!--") { comment = true }
+        if std.text.matches_at(src, i, "-->") { comment = false }
+        if comment || src.byte(i) != '<' { continue }
+        let end = i+1
+        while end < src.len && (isWord(src.byte(end)) || src.byte(end) == ':' || src.byte(end) == '.') { end += 1 }
+        let tag = src[i+1..end].clone()
+        let parts = tag.split(":")
+        let name = parts[parts.len()-1].clone()
+        if name == "" || name == "UXML" || name == "Style" || " $known ".contains(" $name ") { continue }
+        let (line, column) = position(src, i+1)
+        std.sys.Stdio.write_out("[lower] rejected: unknown element `$name`. The elements are: $known at $path:$line:$column\n --> $path:$line:$column\n  |\n$line | ${lineAt(src, line)}\n")?
+        wrong = true
+    }
+    wrong
+}
+// `let mut x` of Rust means `let x`. Each position stays the same.
+priv fn plainLet(src: str) -> str {
+    let out = ""
+    let from: u64 = 0
+    let at: u64 = 0
+    while true {
+        at = std.text.find_from(src, "let mut ", at) catch { _ => break }
+        let before = at
+        while before > 0 && src.byte(before-1) == ' ' { before -= 1 }
+        if before == 0 || src.byte(before-1) == '\n' || src.byte(before-1) == '{' || src.byte(before-1) == ';' {
+            out.push(src[from..at])
+            out.push("let     ")
+            from = at+8
+        }
+        at += 8
+    }
+    out.push(src[from..src.len])
+    out
 }
 // The parser refuses `root.Q<Button>("play").clicked += this.Play`, a += after a call. It gets a plain = here, and
 // Work.assign reads the sign in the source. Each position stays the same.

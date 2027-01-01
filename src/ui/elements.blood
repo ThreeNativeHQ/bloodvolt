@@ -7,6 +7,7 @@ namespace UnityEngine.UIElements
 @derive(Copy,Eq) pub struct Button { id:u64=0 }
 @derive(Copy,Eq) pub struct Toggle { id:u64=0 }
 @derive(Copy,Eq) pub struct Slider { id:u64=0 }
+@derive(Copy,Eq) pub struct ProgressBar { id:u64=0 }
 @derive(Copy,Eq) pub struct ScrollView { id:u64=0 }
 @derive(Copy,Eq) pub struct Image { id:u64=0 }
 
@@ -21,6 +22,7 @@ impl uiElement for TextElement { fn uiHandle(id:u64) -> TextElement { TextElemen
 impl uiElement for Label { fn uiHandle(id:u64) -> Label { Label { id } } fn uiFits(x:Label,kind:i32) -> bool { kind==UnityEngine.uiLabel } }
 impl uiElement for Button { fn uiHandle(id:u64) -> Button { Button { id } } fn uiFits(x:Button,kind:i32) -> bool { kind==UnityEngine.uiButton } }
 impl uiElement for Toggle { fn uiHandle(id:u64) -> Toggle { Toggle { id } } fn uiFits(x:Toggle,kind:i32) -> bool { kind==UnityEngine.uiToggle } }
+impl uiElement for ProgressBar { fn uiHandle(id:u64) -> ProgressBar { ProgressBar { id } } fn uiFits(x:ProgressBar,kind:i32) -> bool { kind==UnityEngine.uiProgress } }
 impl uiElement for Slider { fn uiHandle(id:u64) -> Slider { Slider { id } } fn uiFits(x:Slider,kind:i32) -> bool { kind==UnityEngine.uiSlider } }
 impl uiElement for ScrollView { fn uiHandle(id:u64) -> ScrollView { ScrollView { id } } fn uiFits(x:ScrollView,kind:i32) -> bool { kind==UnityEngine.uiScroll } }
 impl uiElement for Image { fn uiHandle(id:u64) -> Image { Image { id } } fn uiFits(x:Image,kind:i32) -> bool { kind==UnityEngine.uiImage } }
@@ -236,6 +238,22 @@ pub fn ScrollView.setScrollOffset(v:ScrollView,value:UnityEngine.Vector2) { Unit
 pub fn Image.new() -> Image { Image { id:UnityEngine.uiMake(UnityEngine.uiImage) } }
 pub fn Image.image(x:Image) -> UnityEngine.Texture { rows().edit({ s => let i=UnityEngine.uiRow(s,x.id); UnityEngine.Texture { id:s.nodes[i].texture } }) }
 pub fn Image.setImage(x:Image,value:UnityEngine.Texture) { rows().edit({ s => let i=UnityEngine.uiRow(s,x.id); s.nodes[i].texture=value.id; UnityEngine.uiMeasure(mut s,i); s.dirty=true }) }
+
+// A bar that shows a value, with its title in the middle. It takes no input.
+pub fn ProgressBar.new() -> ProgressBar {
+    let t=ProgressBar { id:UnityEngine.uiMake(UnityEngine.uiProgress) }
+    rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].high=100.0f32 })
+    t
+}
+pub fn ProgressBar.title(t:ProgressBar) -> str { (TextElement { id:t.id }).text() }
+pub fn ProgressBar.setTitle(t:ProgressBar,value:str) { (TextElement { id:t.id }).setText(value) }
+pub fn ProgressBar.lowValue(t:ProgressBar) -> f32 { (Slider { id:t.id }).lowValue() }
+pub fn ProgressBar.setLowValue(t:ProgressBar,value:f32) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].low=value; UnityEngine.uiTouch(mut s,i) }) }
+pub fn ProgressBar.highValue(t:ProgressBar) -> f32 { (Slider { id:t.id }).highValue() }
+pub fn ProgressBar.setHighValue(t:ProgressBar,value:f32) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].high=value; UnityEngine.uiTouch(mut s,i) }) }
+pub fn ProgressBar.value(t:ProgressBar) -> f32 { (Slider { id:t.id }).value() }
+pub fn ProgressBar.setValue(t:ProgressBar,value:f32) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].value=value; UnityEngine.uiTouch(mut s,i) }) }
+pub fn ProgressBar.SetValueWithoutNotify(t:ProgressBar,newValue:f32) { t.setValue(newValue) }
 
 // ---- UIDocument ----
 
