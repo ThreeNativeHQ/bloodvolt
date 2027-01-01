@@ -18,6 +18,10 @@ pub fn TestRunner.start(owner:MonoBehaviour,find:fn(str) -> Option<fn(MonoBehavi
     inputState().edit { s => s.testRun=TestRun { name:name.clone(),routine,deadline } }
     if routine is .None { testResult("unknown test",1); return }
     Application.logMessageReceived(testLog)
+    let early=std.platform.number(7)
+    if early==0 { testResult("logged error before the test",1); return }
+    if early==1 { testResult("failed assertion before the test",1); return }
+    if early==4 { testResult("logged exception before the test",1); return }
     Application.onBeforeRender(testFrame)
     let _=owner.StartCoroutine(testStep)
 }

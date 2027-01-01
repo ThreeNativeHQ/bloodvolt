@@ -116,6 +116,7 @@ uint64_t platform_reserve(uint64_t bytes) { (void)bytes; return 0; }
 #else
 #include <dlfcn.h>
 #include <ifaddrs.h>
+#include <stdatomic.h>
 #include <net/if.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -142,7 +143,11 @@ extern const char *SDL_GetAndroidInternalStoragePath(void);
 extern const char *SDL_GetAndroidCachePath(void);
 #endif
 
+// One process per test. Startup log capture can stop before the runner's Start.
+static atomic_int first_test_failure = -1;
+
 int64_t platform_number(int32_t kind) {
+    if (kind == 7) return atomic_load(&first_test_failure);
 #if defined(__ANDROID__)
     if (kind == 0) return 11;
 #elif defined(__APPLE__)
@@ -319,7 +324,13 @@ uint64_t platform_reserve(uint64_t bytes) {
     return 0;
 #endif
 }
-void platform_log(int32_t kind, const uint8_t *text, size_t length) { fprintf(stderr, "%.*s\n", (int)length, (const char *)text); }
+void platform_log(int32_t kind, const uint8_t *text, size_t length) {
+    if ((kind == 0 || kind == 1 || kind == 4) && getenv("ENGINE_TEST")) {
+        int empty = -1;
+        atomic_compare_exchange_strong(&first_test_failure, &empty, kind);
+    }
+    fprintf(stderr, "%.*s\n", (int)length, (const char *)text);
+}
 
 // The host has no call that closes its window, so the process ends here. _exit skips the handlers of the GPU driver,
 // which do not expect an exit from inside a frame.
