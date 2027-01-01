@@ -113,6 +113,17 @@ async function crowd() {
             assert.equal(triangles(await before(61)), FULL / 2, 'a level 0 of half the sphere')
             // The three lists of the index buffer: level 1 is a quarter of the full one, level 2 a sixteenth.
             assert.equal(triangles(await before(66)), FULL + FULL / 4 + QUARTER, 'a level that is the whole index list draws all of it')
+            // 300 copies: a pass looks at a quarter of them, so a level is at most 3 frames late after a small step.
+            const read = async n => triangles(await before(n + 1))
+            for (const step of [72, 84]) {
+                const first = await read(step), late = await read(step + 3), all = await read(step + 8)
+                console.log(`300 copies, a step of the camera: ${first} triangles in its frame, ${late} after 3 frames, ${all} after a pass over all`)
+                assert.ok(first > all, 'the first frame of a step looks at all copies, not at a part')
+                assert.equal(late, all, 'a level is more than 3 frames late')
+            }
+            const jump = await read(96)
+            assert.equal(jump, await read(100), 'a cut of the camera leaves a level late')
+            assert.equal(await read(104), 300 * FULL, 'forceMeshLod 0 leaves a level late')
             assert.equal(await page.locator('p').textContent(), '')
         }, async page => { await hook(page); await count(page) })
     } finally { rmSync(root, { recursive: true, force: true }) }

@@ -93,6 +93,24 @@ fn force(mut c: Crowd, level: i16) {
     for item in c.copies { item.GetComponent<MeshRenderer>().forceMeshLod = level }
 }
 
+// 300 copies at 300 distances from 5 to 80 m: more than the level pass looks at in one frame.
+fn row(mut c: Crowd) {
+    Object.Destroy(GameObject.Find("shared"))
+    c.mesh.SetLods(c.ranges.view_of(), 0)
+    c.material.enableInstancing = true
+    for i in 0..300i32 {
+        let z = 5.0f32 + 75.0f32 * i.to_f32() / 300.0f32
+        let x = ((i * 37 % 101).to_f32() / 100.0f32 - 0.5f32) * z
+        let y = ((i * 53 % 97).to_f32() / 96.0f32 - 0.5f32) * z * 0.6f32
+        c.copies.push(model("copy", c.mesh, c.material, Vector3.new(x, y, z)))
+    }
+}
+
+fn move_camera(z: f32) { GameObject.Find("Camera").transform.position = Vector3.new(0, 0, z) }
+
+// A script change, here of one Renderer, makes the next level pass look at all copies.
+fn all_now(mut c: Crowd) { c.copies[0].GetComponent<MeshRenderer>().forceMeshLod = -1 }
+
 // A script moves all vertices out of the view: a level that keeps the old vertices would still draw.
 fn shift(mut c: Crowd, x: f32) {
     let points: Vec<Vector3> = []
@@ -161,5 +179,12 @@ fn Driver.Update(mut this: Driver) {
             c.mesh.SetLods(ranges.view_of(), 0)
             GameObject.Find("shared").GetComponent<MeshRenderer>().forceMeshLod = 1
         }
+        if c.frame == 66 { row(mut c) }
+        // Two small steps of the camera, then a cut, then a forced level.
+        if c.frame == 72 { move_camera(-0.9f32) }
+        if c.frame == 84 { move_camera(-1.8f32) }
+        if c.frame == 96 { move_camera(-12.0f32) }
+        if c.frame == 80 || c.frame == 92 || c.frame == 100 { all_now(mut c) }
+        if c.frame == 104 { force(mut c, 0i16) }
     }
 }

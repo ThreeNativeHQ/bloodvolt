@@ -54,6 +54,7 @@ fn levelsRetire(mut s: MeshState) {
     s.levels.drawn.clear()
     if std.mem.replace(mut s.levels.still, .None) is .Some(old) { renderState().edit { r => r.retiredLevels.push(old) } }
     s.levels.stamp += 1
+    renderLevelsChanged()
 }
 fn meshLevelGeometry(mesh: Mesh, level: i32) -> three.BufferGeometry {
     meshState(mesh.id).edit { s =>

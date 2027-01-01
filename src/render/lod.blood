@@ -169,11 +169,14 @@ struct RenderMeshLevel {
     stamp:u32=0
     geometry:u32=0
 }
+// Something that a level depends on changed: the next level pass looks at all entries.
+fn renderLevelsChanged() { renderState().edit { s => s.levelsChanged=true } }
 fn renderTrackFilter(f:MeshFilter) {
     let object=Component { id:f.id }.gameObject().id
     renderState().edit { s =>
         for level in s.meshLevels { if level.filter.id==f.id { return } }
         s.meshLevels.push(RenderMeshLevel { filter:f,object })
+        s.levelsChanged=true
     }
 }
 fn renderTrackLevels(mesh:Mesh) {
@@ -245,10 +248,27 @@ fn renderInnerLevel(view:RenderLevelView,t:Transform,plan:MeshLevelPlan) -> i32 
     level
 }
 fn renderMeshLevels(c:Camera) {
-    let view=if renderTrackedFilters()>0 { renderLevelView(c) } else { RenderLevelView {} }
+    // A scene without levels has nothing to select and nothing to dispose.
+    if (renderState().edit { s => s.meshLevels.len()==0 && s.retiredLevels.len()==0 }) { return }
+    let view=renderLevelView(c)
     let i=renderTrackedFilters()
+    // ponytail: with more than 256 entries, a pass looks at a quarter of them, so an object changes its level at
+    // most 3 frames late. Each change that the engine sees, and a cut of the camera, looks at all of them. Raise
+    // the limit of 256, or keep what can move, if 3 frames show.
+    let turn=renderState().edit { s =>
+        s.levelPass+=1
+        // A cut: another camera (so each of two cameras looks at all), another projection, or a move of more than
+        // 1 unit since the last pass. A turn alone selects the same levels.
+        let all=s.levelsChanged || s.retiredLevels.len()>0 || s.meshLevels.len()<=256 || s.levelCamera!=c.id ||
+            view.pixels!=s.levelView.pixels || view.orthographic!=s.levelView.orthographic || Vector3.Distance(view.position,s.levelView.position)>1.0f32
+        s.levelsChanged=false
+        s.levelCamera=c.id
+        s.levelView=view
+        if all { 4u64 } else { s.levelPass%4 }
+    }
     while i>0 {
         i-=1
+        if turn<4 && i%4!=turn { continue }
         let entry=renderState().edit { s => s.meshLevels[i] }
         let f=entry.filter
         // The mesh of the filter now. .None without the filter, and for a filter without a mesh.
@@ -261,6 +281,7 @@ fn renderMeshLevels(c:Camera) {
         // here one time, when it is new, and its clones have entries of their own.
         if entry.mesh is .None && assetsIsTemplate(entry.object) {
             renderState().edit { s => let _=s.meshLevels.swap_remove(i) ?? RenderMeshLevel { filter:f } }
+            renderLevelsChanged()
             continue
         }
         let before=if entry.mesh is .Some(old) { old.id } else { 0u64 }
@@ -281,6 +302,7 @@ fn renderMeshLevels(c:Camera) {
                 }
             }
             if now is .Some(mesh) { meshLevelUsers(mesh,-1) }
+            renderLevelsChanged()
             renderState().edit { s => let _=s.meshLevels.swap_remove(i) ?? RenderMeshLevel { filter:f } }
             continue
         }

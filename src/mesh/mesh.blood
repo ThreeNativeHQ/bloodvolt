@@ -597,7 +597,10 @@ pub fn Mesh.setLodCount(mesh: Mesh, value: i32) {
     }
 }
 pub fn Mesh.lodSelectionCurve(mesh: Mesh) -> Mesh_LodSelectionCurve { mesh.read { s => s.lodCurve } }
-pub fn Mesh.setLodSelectionCurve(mesh: Mesh, value: Mesh_LodSelectionCurve) { meshState(mesh.id).edit { s => s.lodCurve = value } }
+pub fn Mesh.setLodSelectionCurve(mesh: Mesh, value: Mesh_LodSelectionCurve) {
+    meshState(mesh.id).edit { s => s.lodCurve = value }
+    renderLevelsChanged()
+}
 fn putLod(mut s: MeshState, sub: u64, level: u64, range: MeshLodRange) {
     while s.lods.len() <= sub { s.lods.push(Vec.new()) }
     while s.lods[sub].len() <= level { s.lods[sub].push(MeshLodRange {}) }

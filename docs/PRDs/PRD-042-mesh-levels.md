@@ -59,8 +59,8 @@ ThreeBlood needs no change: a level is a normal geometry for it.
 - [x] AC-2 [local]: Just after each change of level, at least 99.5% of the pixels are within 8 levels of the picture with the full mesh, in the browser and on Linux. — proof: `node test/mesh.mjs levels` — Evidence: 2026-12-31, exit 0, eight levels for each of the two models. The lowest share is 99.897% of the 1280×720 picture, equal in the browser and on Linux. Inside the box of the model the share is lower where the model is small: 99.3% at 338 px high, 97.3% at 188 px, 84% at 38 px and 56% at 4 px. The pictures show the differences on the outline and on the borders of the texture, and no crack.
 - [ ] AC-3 [local]: The same limit holds for a skinned model in eight moments of its clips that are not the four poses of the simplifier. — proof: `node test/animation.mjs levels` — Evidence: pending.
 - [x] AC-4 [local]: 500 copies of a model at mixed distances need at most one draw for each level in use, and at most two times the vertex memory of one copy. — proof: `node test/mesh.mjs levels` — Evidence: 2026-12-31, exit 0. Before: 501 draws and 100.6 MB of vertex copies. After, with Unity instancing: 3 draws for 3 levels, and the model holds 321,480 bytes of vertex buffers with 500 copies, 1.6× the 201,240 of one copy of the same mesh (the mesh, two coarse levels and the instance matrices). Level 0 of `SetLods` is the vertex buffer of the mesh, drawn with its range. Without Unity instancing the same copies need 23 draws, because the draws sort by depth and the levels select by distance.
-- [ ] AC-5 [local]: A scene with 2,000 imported trees and rocks needs at least 25% less GPU time, and the main thread is not slower. — proof: three alternating pairs of old and new through `tools/gpu-lock` — Evidence: **not met**, 2027-01-01, [quiet slot](#quiet-slot-2027-01-01), five pairs: GPU 2.875 → 0.397 ms (−86.2%) and frame 2.904 → 0.478 ms, but the main thread is 0.437 → 0.467 ms (+6.9%, spreads 1.6% and 1.1%). The cause is the selection of a level for each instance: see [the split](#where-the-main-thread-time-goes). Phase 1 ceiling, 2026-12-31: quarter files behind the eighth-height distance save 42.3% of GPU time (frame −41.8%, main +0.9%) and all-quarter files 58.5%, spread 1.3% to 1.9% at load 9 to 16 on the RTX 2080.
-- [ ] AC-6 [local]: The cases `stress`, `characters` and `cubes` are not slower than before. — proof: three alternating pairs with `tools/speed-compare` — Evidence: **open**, 2027-01-01, [quiet slot](#quiet-slot-2027-01-01): `stress` and `characters` are inside the spread. The frame of `cubes` is 0.312 → 0.316 ms (+1.2%, spreads 0.3% and 1.0%). Cubes have no levels: by code read, the only new work in their frame is the empty level pass of each camera. No measurement explains the 0.004 ms.
+- [x] AC-5 [local]: A scene with 2,000 imported trees and rocks needs at least 25% less GPU time, and the main thread is not slower. — proof: three alternating pairs of old and new through `tools/gpu-lock` — Evidence: 2027-01-01, [the level pass in parts](#the-level-pass-in-parts), five turns through `desk.sh`, which takes the card lock: main thread 0.440 → 0.411 ms (spreads 3.0% and 1.5%), GPU 2.902 → 0.410 ms (−86%), frame 2.933 → 0.442 ms. Before that change the main thread was 0.437 → 0.467 ms in the [quiet slot](#quiet-slot-2027-01-01). Phase 1 ceiling, 2026-12-31: quarter files behind the eighth-height distance save 42.3% of GPU time (frame −41.8%, main +0.9%) and all-quarter files 58.5%, spread 1.3% to 1.9% at load 9 to 16 on the RTX 2080.
+- [ ] AC-6 [local]: The cases `stress`, `characters` and `cubes` are not slower than before. — proof: three alternating pairs with `tools/speed-compare` — Evidence: **open**. 2027-01-01, [quiet slot](#quiet-slot-2027-01-01): `stress` and `characters` are inside the spread, and the frame of `cubes` is 0.312 → 0.316 ms (+1.2%, spreads 0.3% and 1.0%). After the early return of the empty pass, [five turns more](#the-level-pass-in-parts) give 0.324 → 0.319 ms, with runs from 0.312 to 0.810 ms at load 6 to 11: not decided.
 - [x] AC-7 [local]: The load of the sample game takes at most 5% longer in the browser, and `app.wasm` grows by at most 2%. — proof: the start time of `examples/game` in the browser, old and new in turns, and the two file sizes — Evidence: 2027-01-01, [quiet slot](#quiet-slot-2027-01-01): the start is 604.1 → 605.7 ms over seven pairs (+0.3%, spreads 3.8% and 4.1%, so the difference itself is not decided; the slowest new run, 610.9 ms, is 1.1% above the old median). `app.wasm` is 7,080,126 → 7,134,152 bytes (+0.76%). The sample game loads no static model, so this start does not include the making of levels: the slot table gives that for information.
 - [x] AC-8 [local]: Scripts see the same mesh as in Unity: `lodCount`, `triangles` and `vertexCount` of an imported model do not change. — proof: `node test/mesh.mjs && node test/render.mjs && node test/assets.mjs` — Evidence: 2026-12-31, all three exit 0 on ThreeBlood 1.6.0. `node test/mesh.mjs levels` reads `lodCount` 1, 121,920 triangle indices and 20,769 vertices from both loaded models, as the files hold.
 
@@ -99,6 +99,26 @@ For information, in the browser:
 - **Instance matrices are not.** Neither side writes a buffer in a steady frame.
 - A first small change, the same selection without the two square roots and the 4×4 copy, gives nothing (0.464 against 0.465 ms). So the time is in the reads for each instance, not in the math. It is not in the code.
 
+### The level pass in parts
+
+2027-01-01, the same cases and machine, five turns of each player through `desk.sh`, cores 6-11 and 18-23. The new players are `3d9ba7b` with one change each, on ThreeBlood 1.6.0. The load was 22 at the start and fell to 4.3, because other sessions ran jobs. The players take turns, so each had the same load.
+
+| `dense-full` player | Main thread ms (min to max) | Frame ms | GPU ms |
+|---|---|---|---|
+| old | 0.440 (0.437 to 0.451) | 2.933 | 2.902 |
+| new | 0.473 (0.473 to 0.475) | 0.487 | 0.401 |
+| one plan for each mesh in the pass | 0.469 (0.464 to 0.471) | 0.482 | 0.399 |
+| large lists in parts | **0.411** (0.409 to 0.415) | 0.442 | 0.410 |
+| both | 0.412 (0.407 to 0.419) | 0.442 | 0.411 |
+
+The parts are in the code. The plan list is not: it gives 0.004 ms alone and nothing with the parts.
+
+| `cubes` player | Main thread ms (min to max) | Frame ms (min to max) |
+|---|---|---|
+| old | 0.315 (0.302 to 0.532) | 0.324 (0.313 to 0.810) |
+| new | 0.306 (0.302 to 0.578) | 0.317 (0.315 to 1.374) |
+| parts and plan list, with the early return | 0.307 (0.300 to 0.457) | 0.319 (0.312 to 0.490) |
+
 ## Integration Ledger
 
 | Capability | Consumer path | Disposition | Evidence |
@@ -115,6 +135,7 @@ For information, in the browser:
 - 2026-12-31 (engineering): a mesh loses its internal levels when a script changes it, or takes its vertex or index buffer, which the card can write. A copy of a mesh, such as `MeshFilter.mesh` makes, starts without them.
 - 2026-12-31 (engineering): a model with clips imports as a rig, so it has no levels before phase 3. The sample game has only such a model.
 - 2026-12-31 (engineering): the engine has no way to destroy a `Mesh`, so the levels go when the last `MeshFilter` of the mesh goes.
+- 2027-01-01 (engineering): with more than 256 tracked `MeshFilter`s, a level pass looks at a quarter of them, so **an object changes its level at most 3 frames late**. This holds for an object or a camera that moves. A pass looks at all of them after a change of a mesh, of its levels, of `forceMeshLod`, of the selection bias, curve or threshold, and after a cut of the camera: another camera, another projection, or a move of more than 1 unit since the last pass. A turn alone selects the same levels. Two limits follow. While a level waits, it can be coarser than half a pixel. Levels from `SetLods` also wait, and Unity selects them in each frame. Proof: `node test/mesh.mjs levels` with 300 copies. It failed on the full pass ("the first frame of a step looks at all copies") and without the rule for the move of the camera ("a cut of the camera leaves a level late").
 
 ## Execution Phases
 
@@ -128,7 +149,7 @@ For information, in the browser:
 
 #### Phase 2: Static models have levels
 
-**Status:** IN PROGRESS — 2026-12-31. The code is done. AC-5 and the start time of AC-7 wait for the quiet slot.
+**Status:** IN PROGRESS — 2027-01-01. The code is done. AC-5 and AC-7 are measured. The `cubes` case of AC-6 is not decided.
 **Files:** tools/meshopt/build, tools/meshopt/shim.cpp, tools/meshopt/meshopt.blood, src/render/lod.blood, src/mesh/levels.blood (new), src/assets/prefab.blood, src/render/buffers.blood, test/mesh.mjs, test/mesh/levels.mjs (new)
 **Implementation:** Write the draw count of AC-4 first. It must fail with levels from `SetLods` today. Then share the geometries, link the simplifier and make the levels at load.
 

@@ -2508,7 +2508,10 @@ largest level whose error is below half a pixel. All objects of a mesh share one
 - In the quiet slot of 2027-01-01 the selection alone costs 0.095 ms of main thread time for 2,000 instances
   (a build that stops the pass: 0.465 → 0.370 ms; old 0.437 ms). The 16 more draws do not cost that much, and no
   buffer is written. Selection math without square roots or a 4×4 copy gave nothing: the reads for each instance
-  are the cost. So AC-5 is not met by 0.028 ms.
+  are the cost.
+- So a list of more than 256 objects is looked at in quarters, and all of it after a change or a cut of the camera:
+  main p50 0.473 → 0.411 ms, old 0.440 ms (five turns, load 4 to 22). One plan for each mesh in place of one copy for
+  each instance gave 0.004 ms, so it is not in the code.
 - Old and new do not pace alike without a frame limit: the old frame waits 3.1 ms for the card and the new one 0.36 ms.
   The main thread of the new build then runs without a pause. Measure it with `STRESS_UNCAPPED=0` too.
 - A stripped player has no names for `perf`. Build with `blood build --symbols` through a `BLOOD` wrapper. The mesh
