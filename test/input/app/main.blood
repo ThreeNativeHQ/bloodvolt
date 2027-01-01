@@ -350,6 +350,9 @@ fn wrong(which:i32) {
 }
 // 0 ResetInputAxes, 1 timeScale, 2 lockState, 3 touch rows, 4 the three logs, 5 Quit, 6 values, 7 name codes, 8 value types, 9 a wrong call.
 pub fn op(kind:i32,value:f32) {
+    if kind==20 { InputTestFixture.Press(value.to_i32()) }
+    if kind==21 { InputTestFixture.Release(value.to_i32()) }
+    if kind==22 { InputTestFixture.PressAndRelease(value.to_i32()) }
     if kind==0 { Input.ResetInputAxes() }
     else if kind==1 { Time.timeScale=value }
     else if kind==2 {

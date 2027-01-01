@@ -15,6 +15,7 @@ struct InputState {
     held:Vec<u8> = Vec.filled(INPUT_KEYS,0u8)
     pressed:Vec<u32> = Vec.filled(INPUT_KEYS,0u32)
     released:Vec<u32> = Vec.filled(INPUT_KEYS,0u32)
+    testKeys:Vec<i32> = []
     heldCount:u32=0
     anyDown:u32=0
     axes:Vec<InputAxis> = []
@@ -87,6 +88,15 @@ fn inputDefaults() -> InputState {
     three.gpu.windowReport()
     s
 }
+
+pub struct InputTestFixture {}
+fn queueKey(key:i32,down:bool) {
+    if key<=0 || key.to_u64()>=INPUT_KEYS { inputFail("Invalid test KeyCode.") }
+    inputState().edit { s => s.testKeys.push(if down { key } else { -key }) }
+}
+pub fn InputTestFixture.Press(key:i32) { queueKey(key,true) }
+pub fn InputTestFixture.Release(key:i32) { queueKey(key,false) }
+pub fn InputTestFixture.PressAndRelease(key:i32) { queueKey(key,true); queueKey(key,false) }
 
 fn inputPress(mut s:InputState,key:i32) {
     if key<=0 { return }
@@ -268,6 +278,11 @@ pub fn inputFrame(dt:f32) {
     let now=Time.realtimeSinceStartupAsDouble()
     inputState().edit { s =>
         s.frame+=1
+        for event in s.testKeys {
+            if event>0 { inputPress(mut s,event); inputPress(mut s,inputSecond(event)) }
+            else { inputRelease(mut s,-event); inputRelease(mut s,inputSecond(-event)) }
+        }
+        s.testKeys.clear()
         s.textLength=0
         s.deltaX=0.0
         s.deltaY=0.0

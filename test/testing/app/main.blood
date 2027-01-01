@@ -17,6 +17,8 @@ fn bits(p:Vector3) -> str {
     "${std.f32.to_bits(p.x)} ${std.f32.to_bits(p.y)} ${std.f32.to_bits(p.z)}"
 }
 fn Player.Update(mut this:Player) {
+    if Time.frameCount==2 { InputTestFixture.Press(KeyCode.D) }
+    if Time.frameCount==12 { InputTestFixture.Release(KeyCode.D) }
     if Input.GetKey(KeyCode.D) { transform.position+=Vector3.right }
     if Time.frameCount==60 {
         let top=GameObject.Find("Top").transform.position

@@ -22,6 +22,7 @@ try {
     const log = play()
     const positions = log.match(/positions(?: \d+){9}/g)
     assert.equal(positions?.length, 1, log)
+    assert.match(positions[0], / 1092616192 0 0$/) // Player moved ten units.
     return positions[0]
   })
   assert.equal(new Set(runs).size, 1, runs.join('\n'))
