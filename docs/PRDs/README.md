@@ -37,6 +37,6 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [031](PRD-031-lighting-differences.md) | In progress · Seven differences in light and materials that a game shows | — | DeepSeek V4.1 Flash max |
 | [032](done/PRD-032-native-exports.md) | Done · One game on Linux, Windows, macOS, Android and the iOS simulator | 029 | Opus 5.6 high |
 | [033](done/PRD-033-export-from-the-download.md) | Done · The download exports to Windows and Android too | 032 | Opus 5.6 high |
-| [034](PRD-034-compressed-models.md) | Resources loads Draco, KTX2 and meshopt models | 015 | Sonnet 5.6 high |
+| [034](done/PRD-034-compressed-models.md) | Done · Resources loads Draco, KTX2 and meshopt models | 015 | DeepSeek V4.1 Flash max |
 | [035](PRD-035-mac-download.md) | The download works on a Mac and exports to macOS and iOS | 033, ThreeBlood 032 | — |
 | [036](PRD-036-project-scaffold.md) | Each game starts from `engine init`, with its folders and its agent instructions | 029 | DeepSeek V4.1 Flash max |

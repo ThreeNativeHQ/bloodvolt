@@ -72,8 +72,15 @@ fn world() -> std.web.Ref<World> {
 }
 @inline(always) fn idx(id:u64) -> u64 { id & 0x0fffffff }
 fn valid(w:World,id:u64) -> bool { id!=0 && idx(id)<w.slots.len() && w.slots[idx(id)].id==id }
+// The end of each use of a null or destroyed object: the message of Unity, then the trap.
+@cold fn missing(id:u64) {
+    let at=scriptRunning()
+    std.platform.log(4,if id==0 { "NullReferenceException: Object reference not set to an instance of an object$at" }
+        else { "MissingReferenceException: The object of type 'Object' has been destroyed but you are still trying to access it.$at" })
+    std.web.stale()
+}
 fn checked(w:World,id:u64) -> u64 {
-    if !valid(w,id) { std.web.stale() }
+    if !valid(w,id) { missing(id) }
     idx(id)
 }
 @inline pub fn alive(id:u64) -> bool {

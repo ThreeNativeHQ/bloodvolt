@@ -8,9 +8,9 @@
 
 [Quick start](#quick-start) · [Benchmarks](#benchmarks) · [Status](#status) · [Roadmap](ROADMAP.md) · [Differences from Unity](docs/api/differences.md)
 
-<img src="docs/images/game.png" width="800" alt="The sample game: a white knight, three red knights that chase, and a pile of crates">
+<img src="docs/images/lanterns.jpg" width="800" alt="A tall ship with lit sails on a dark sea that mirrors it, under the Milky Way and hundreds of glowing paper lanterns">
 
-*The [sample game](examples/game/) on Linux. The same source runs in the browser and on each system below.*
+*1,200 lanterns, each with its own script, a sea that mirrors the scene, and a glow. Written with the Unity API only, and drawn by this engine on Linux.*
 
 </div>
 
@@ -148,7 +148,9 @@ The build packs the animation clips of the `.glb` files in `assets/`, and crowds
 { "animation": { "compression": true, "crowd": 100, "maxError": 0.0005 } }
 ```
 
-More examples: [hello](examples/hello/main.blood) is the smallest app, [game](examples/game/) is the sample game.
+More examples: [hello](examples/hello/main.blood) is the smallest app, [game](examples/game/) is the sample game of the benchmarks:
+
+<img src="docs/images/game.png" width="480" alt="The sample game: a white knight, three red knights that chase, and a pile of crates">
 
 ## Make your own game
 

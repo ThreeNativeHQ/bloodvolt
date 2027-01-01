@@ -40,14 +40,14 @@ const TRANSLATION_ROWS:u64=1u64<<28
 }
 @inline(always) fn checkedLink(id:u64,base:u64) -> u64 {
     // No test for id==0: idx(0) is 0 and word 0 of the page is its capacity, so the generation check traps.
-    if !inPage(base,id) { std.web.stale() }
+    if !inPage(base,id) { missing(id) }
     let at=location(base,id)
-    if std.web.load<u64>(at)!=id { std.web.stale() }
+    if std.web.load<u64>(at)!=id { missing(id) }
     at
 }
 @inline(always) fn addressOf(t:Transform,base:u64) -> u64 {
     let at=checkedLink(t.id,base)
-    if std.web.load<u32>(at+ROLE)!=1 { std.web.stale() }
+    if std.web.load<u32>(at+ROLE)!=1 { missing(t.id) }
     at
 }
 @inline(always) fn objectLink(g:GameObject) -> u64 {
@@ -189,6 +189,7 @@ fn markBranch(base:u64,from:u64) {
 fn attachMesh(mut w:World,id:u64,mesh:three.Object3D) {
     let r=poseIndex(w,id)
     w.poses[r].mesh=.Some(mesh)
+    mesh.layers().setMask(1u32<<w.slots[idx(id)].layer.to_u32())
     attachNode(mut w,id,mesh)
 }
 // Puts a node in the scene, and has updateTransforms write the matrix of the object to it.

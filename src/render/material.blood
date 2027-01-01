@@ -36,6 +36,8 @@ pub fn Material.new(shader:Shader) -> Material {
         node.setDepthWrite(false)
         if shader.id==4 { node.setSide(three.DoubleSide); node.setVertexColors(true) }
     }
+    // A particle shader multiplies with the colors of the mesh.
+    if shader.id==9 || shader.id==10 { node.setVertexColors(true) }
     if shader.id==7 {
         // The defaults of the public properties: SrcAlpha, OneMinusSrcAlpha, ZWrite, LEqual and no culling.
         r.queue=3000
