@@ -1,8 +1,6 @@
 #include <math.h>
-#include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <yoga/Yoga.h>
@@ -50,15 +48,6 @@ __attribute__((weak, noreturn)) void yogaTerminate() __asm__(YOGA_PREFIX(__USER_
 }
 __attribute__((weak, noreturn)) void yogaVerboseAbort(const char*, ...) { abort(); }
 __attribute__((weak, noreturn)) void yogaTerminate() { abort(); }
-#endif
-#ifdef __wasi__
-// Yoga logs through stdio; the module has no WASI imports. Weak: the physics library of a page has its own stdio.
-#undef stderr
-extern "C" {
-__attribute__((weak)) int vfprintf(FILE*, const char*, va_list) { return 0; }
-__attribute__((weak)) int vprintf(const char*, va_list) { return 0; }
-extern FILE* const stderr __attribute__((weak)) = nullptr;
-}
 #endif
 
 static YGConfigRef yogaConfig() {

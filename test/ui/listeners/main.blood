@@ -103,6 +103,18 @@ pub fn RuntimeInitializeOnLoadMethod() {
     Object.DestroyImmediate(d.component.gameObject)
     UnityEngine.UIElements.uiClick(play.id)
     volume.value = 1.0
+    Log.text = "${Log.text}|"
+    // A clone has its own event, without the listeners that code added to the original.
+    let e = GameObject.new("e").AddComponent<Menu>()
+    e.title = "E"
+    e.Listen()
+    let f = Object.Instantiate(e.component.gameObject).GetComponent<Menu>()
+    f.title = "F"
+    f.onPlay.Invoke()
+    f.Listen()
+    f.onPlay.Invoke()
+    Log.text = "${Log.text}|"
+    e.onPlay.Invoke()
 }
 @export("run") pub fn run() { RuntimeInitializeOnLoadMethod() }
 @export("text") pub fn text() -> u64 {

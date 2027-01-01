@@ -495,7 +495,7 @@ fn uiTop() -> u64 { ui().edit { s => if s.documents.len()==0 { 0u64 } else { s.d
 
 // After the input of a frame and before the scripts. Input has the state of one frame, so two changes of a button in it go in order.
 pub fn uiEvents() {
-    if componentCount(109)==0 { return }
+    if !uiUsed() || componentCount(109)==0 { return }
     uiUpdate()
     uiGone()
     uiFingers()

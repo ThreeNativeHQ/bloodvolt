@@ -83,6 +83,15 @@ fn rowOf(e:UnityEvent) -> std.web.Ref<EventRow> {
     std.web.Ref.from_id<EventRow>(e.id)
 }
 pub fn UnityEvent.new() -> UnityEvent { UnityEvent { id:std.web.Ref.new(EventRow {}).id() } }
+// For Instantiate, with the address of each handle: the clone has its own event, with the persistent listeners only.
+pub fn UnityEvent.duplicate(from:u64,to:u64) {
+    let source=std.web.load<UnityEvent>(from)
+    let own=std.web.load<UnityEvent>(to)
+    if source.id==0 { std.web.store<UnityEvent>(to,UnityEvent {}); return }
+    if own.id==0 || own.id==source.id { own=UnityEvent.new(); std.web.store<UnityEvent>(to,own) }
+    let persistent=rowOf(source).edit { r => r.persistent.clone() }
+    rowOf(own).edit { r => r.persistent=persistent.clone() }
+}
 pub fn UnityEvent.bind(e:UnityEvent,target:UnityEngine.Object,method:str) {
     rowOf(e).edit { r => r.persistent.push(Persistent { target,method:method.clone() }) }
 }

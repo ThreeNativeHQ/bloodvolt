@@ -158,6 +158,28 @@ fn classes(e: VisualElement) -> str {
     label.text = "two"
     write("label|${label.text}|${Button.new().text}")
 }
+// A file whose text looks like a tag of UXML, and a list that gets shorter while it is at its end.
+@export("more") pub fn more(file: [u8]) {
+    Log.text = ""
+    let document = GameObject.new("more").AddComponent<UIDocument>()
+    let page = document.rootVisualElement
+    page.Add((VisualTreeAsset { id: UnityEngine.assetsTree(file, "more") }).Instantiate())
+    write("texts|${names(page.at(0))}|${page.Q<Label>("points").text}")
+    let list = ScrollView.new()
+    list.style.height = 100.0
+    page.Add(list)
+    for i: i32 in 0..10 {
+        let row = box("row$i", list)
+        row.style.height = 50.0
+    }
+    list.scrollOffset = Vector2.new(0.0, 999.0)
+    write("end|${list.scrollOffset.y}")
+    list.Clear()
+    let only = box("only", list)
+    only.style.height = 50.0
+    let top = only.worldBound.y - list.worldBound.y
+    write("shorter|${list.scrollOffset.y}|$top")
+}
 @export("text") pub fn text() -> u64 {
     let t = Log.text
     let p = std.web.cells<u8>(t.len)

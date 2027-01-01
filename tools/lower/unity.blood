@@ -393,7 +393,7 @@ fn Work.typed(mut w: Work, t: blood.Surface, receiver: Out, member: str, types: 
         return .Some(Out { pieces: [text("UnityEngine.ScriptableObject.CreateInstance(\"${ty[ty.len-short(ty).len..ty.len]}\")")], ty: "UnityEngine.ScriptableObject" })
     }
     let code = if ty == "UnityEngine.Component" { "0" } else { w.table.componentIds.get_cloned(ty) ?? "" }
-    if code == "" { w.fail(at, "$member<$ty> needs a component"); return .Some(receiver.clone()) }
+    if code == "" { w.fail(at, if ty == "EventSystem" || ty.ends_with("InputModule") { "UI Toolkit needs no $ty: remove this line" } else { "$member<$ty> needs a component" }); return .Some(receiver.clone()) }
     let includes = ""
     let results: Option<Out> = .None
     let place: Option<Out> = .None

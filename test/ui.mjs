@@ -51,7 +51,7 @@ const tests = {
     app.run()
     assert.deepEqual(text(app).split('|'), [
       'start A;free;sound;start B;', 'start B;', 'sound;start B;', 'sound;', 'options C;CC C;', '',
-      'start D;lambda D;', '0.0 to 0.5 D;half 0.25 D;on D;', 'lambda D;', '',
+      'start D;lambda D;', '0.0 to 0.5 D;half 0.25 D;on D;', 'lambda D;', '', 'start F;', 'start E;',
     ])
     // A listener runs later: a local of its method is gone by then.
     assert.match(refused('listeners', 'this.onPlay.AddListener({ => this.Show("options") })',
@@ -63,6 +63,9 @@ const tests = {
     assert.deepEqual(floats.slice(0, 8), [0, 0, 800, 600, 536, 24, 240, 552])
     assert.deepEqual(floats.slice(8, 12), [7.5, 15, 85, 20])
     assert.deepEqual(floats.slice(12, 20), [0, 0, 200, 100, 0, 0, 100, 20])
+    // With stdio, the order of the link decides if a web build gets the files of the C library, which it cannot link.
+    const objects = 'tools/yoga/.cache/wasm'
+    for (const file of readdirSync(objects)) if (file.endsWith('.o')) assert.doesNotMatch(readFileSync(join(objects, file), 'latin1'), /printf|stderr/, file)
   },
   // Each class of the collected screens has rules, and a wrong class gets the nearest correct one.
   classes() {
@@ -330,6 +333,11 @@ const tests = {
     }
     for (const line of wrong) console.log('  ' + line)
     assert.equal(wrong.length, 0, `${wrong.length} of ${Object.keys(golden).length} lines`)
+    const file = Buffer.from('<ui:UXML xmlns:ui="UnityEngine.UIElements"><Style src="a.uss" /><ui:Label name="points" text="Style Points" /><ui:Label name="last" /></ui:UXML>')
+    const place = Number(app.blood_alloc(file.length, 1))
+    new Uint8Array(app.memory.buffer).set(file, place)
+    app.more(place, file.length)
+    assert.deepEqual(text(app).trimEnd().split('\n'), ['texts|points,last|Style Points', 'end|400.0', 'shorter|0.0|0.0'])
   },
   // A wrong element or a wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).
   check() {
@@ -339,7 +347,7 @@ const tests = {
       cpSync('test/ui/pictures', app, { recursive: true })
       mkdirSync(join(app, 'assets/Resources'), { recursive: true })
       const uxml = '<ui:UXML xmlns:ui="UnityEngine.UIElements">\n  <ui:Label class="text-lg CLASS hover:bg-black/50" />\n  <!-- <ui:Nothing /> -->\n  <ui:ELEMENT name="list" />\n</ui:UXML>\n'
-      writeFileSync(file, uxml.replace('CLASS', 'text-slate-20').replace('ELEMENT', 'ListView'))
+      writeFileSync(file, uxml.replace('CLASS', 'text-slate-20').replace('ELEMENT', 'ListView style="width: 50%"'))
       const code = readFileSync(join(app, 'main.blood'), 'utf8')
       writeFileSync(join(app, 'main.blood'), code.replace('("hidden")', '("hiden")'))
       const bad = made(), line = code.split('\n').findIndex(l => l.includes('("hidden")')) + 1
@@ -348,11 +356,22 @@ const tests = {
       assert.match(said, /unknown class `text-slate-20`, did you mean `text-slate-\d+`\? at app\/assets\/Resources\/hud\.uxml:2:28/)
       assert.match(said, new RegExp('unknown class `hiden`, did you mean `hidden`\\? at app/main\\.blood:' + line + ':\\d+'))
       assert.match(said, /unknown element `ListView`\. The elements are: VisualElement .* at app\/assets\/Resources\/hud\.uxml:4:4/)
+      assert.match(said, /the attribute `style` has no effect\. .* at app\/assets\/Resources\/hud\.uxml:4:16/)
       assert.doesNotMatch(said, /Nothing/)
       writeFileSync(file, uxml.replace('CLASS', 'text-slate-200').replace('ELEMENT', 'ScrollView'))
-      writeFileSync(join(app, 'main.blood'), code)
+      // Not a class of an element: a comment, and a function of the game with a similar name.
+      writeFileSync(join(app, 'main.blood'), code + '\n// root.AddToClassList("old")\nfn SetClassList(name: str) -> str { name }\npub fn hero() -> str { SetClassList("warrior") }\n')
       const good = made()
       assert.equal(good.status, 0, good.stderr)
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  },
+  // A game without UI carries nothing of it: the colors of Tailwind are not in its file.
+  unused() {
+    const dir = mkdtempSync(join(tmpdir(), 'ua037-unused-')), file = join(dir, 'app.wasm')
+    const has = (app, root) => { execFileSync('tools/runtime/build', [app, root, file], { stdio: 'inherit' }); return readFileSync(file).includes('slate f8fafc') }
+    try {
+      assert.equal(has('test/ui/boxes', 'boxes.root'), true, 'a game with UI')
+      assert.equal(has('test/forms/app', 'forms.root'), false, 'a game without UI')
     } finally { rmSync(dir, { recursive: true, force: true }) }
   },
   // The comparison itself: it accepts the reference and rejects each damaged copy of it, in the right box.
