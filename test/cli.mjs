@@ -740,7 +740,8 @@ function starter() {
     writeFileSync(manager, source.replace(/^ +this\.score \+= 1\n/m, ''))
     const broken = tool(['test', 'WinAndRestart'], {cwd: game})
     assert.equal(broken.status, 1, 'the test of the win fails when a gem is not counted:\n' + broken.stdout + broken.stderr)
-    assert.match(broken.stdout, /^TEST WinAndRestart .*did not count/m)
+    assert.match(broken.stdout, /^TEST WinAndRestart failed assertion frame \d+$/m)
+    assert.match(broken.stderr, /the game did not count it/)
     console.log('starter: new --game makes a game that builds, that one test wins and starts again and one loses')
   } finally {
     rmSync(dir, {recursive: true, force: true})

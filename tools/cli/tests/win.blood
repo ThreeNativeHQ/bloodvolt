@@ -1,8 +1,5 @@
 namespace game
 
-pub struct PlayTest {}
-pub struct PlayTestStatics { won: bool = false }
-
 fn holdKey(key: i32, down: bool) {
     if down { InputTestFixture.Press(key) } else { InputTestFixture.Release(key) }
 }
@@ -12,20 +9,21 @@ pub fn WinAndRestart(b: MonoBehaviour, step: i32) -> YieldInstruction {
     let game = GameManager.instance
     if game == null || game.player == null { return yieldReturn(null) }
     let at = game.player.transform.position
-    if PlayTest.won {
+    // A test keeps no values between its steps, so a GameObject marks the press of R.
+    if GameObject.Find("Won") != null {
         if game.over { return yieldReturn(null) }
         Assertions.Assert.AreEqual(0, game.score, "R did not reset the score")
         Assertions.Assert.IsTrue(Vector3.Distance(at, Vector3.new(0, 0, -8)) < 0.5, "R did not move the player to the start")
-        finishRoutine()
+        return finishRoutine()
     }
     if game.over {
         Assertions.Assert.AreEqual(5, game.score, "an enemy caught the player")
         for key in [KeyCode.W, KeyCode.A, KeyCode.S, KeyCode.D] { InputTestFixture.Release(key) }
         InputTestFixture.PressAndRelease(KeyCode.R)
-        PlayTest.won = true
+        let _ = GameObject.new("Won")
         return yieldReturn(null)
     }
-    let left = 0
+    let left: i32 = 0
     for gem in Object.FindObjectsByType<Gem>() { if !gem.prize { left += 1 } }
     Assertions.Assert.IsTrue(game.score >= 5 - left, "a gem is gone, and the game did not count it")
 
