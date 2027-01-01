@@ -1,0 +1,7 @@
+Package {
+    name: "compressedcase"
+    src: "."
+    entry: "compressedcase.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+}

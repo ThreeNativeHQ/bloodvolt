@@ -6,8 +6,8 @@ clang --version | grep -F 'clang version 23.1.7' >/dev/null
 wasm-ld --version | grep -F 'LLD 23.1.7' >/dev/null
 work=$(mktemp -d)
 trap 'rm -rf "${work:?}"' EXIT
-mkdir -p dist/assets
 "$root/tools/workspace" "$work" "$1"
+mkdir -p dist/assets
 export WEB_SOLVER=1
 "$root/tools/lower/build" "$work" game web.root --release --emit cdylib --target wasm32-unknown-unknown -o app.wasm
 if [ -d "$root/prebuilt/page" ]; then
