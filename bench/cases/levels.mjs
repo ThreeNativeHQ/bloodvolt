@@ -2,10 +2,11 @@
 // rocks, case DENSE) and on the stress scene with quarter characters.
 //   node bench/cases/levels.mjs build <variant...>          the native player of each variant (this PC, desk.sh)
 //   node bench/cases/levels.mjs build-web                   the page of every variant (laptop)
-//   node bench/cases/levels.mjs speed <first> <second> [rounds] [seconds]   alternating pairs on the native player
+//   node bench/cases/levels.mjs speed <first> <second> [rounds] [seconds]   alternating pairs on the native player.
+//        STRESS_UNCAPPED=0 paces both at the display rate, so that the main thread times compare when one card time is much shorter
 //   node bench/cases/levels.mjs speed-draws <variant> [seconds]              draws and triangles in Chromium
 //   node bench/cases/levels.mjs picture <variant> <out.png> a picture from the native player
-// Variants: cubes (5), dense-full (10), dense-far (11), dense-quarter (12), stress-full (6), stress-quarter (13) and the
+// Variants: cubes (5), characters (7), dense-full (10), dense-far (11), dense-quarter (12), stress-full (6), stress-quarter (13) and the
 // copies of step 6, copies (14) and copies-levels (15). Builds go to dist-levels/<variant>/ (ignored by git).
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -22,6 +23,7 @@ const MANNEQUIN = join(root, '.tools/threeblood/examples/stress/assets/mannequin
 
 const VARIANTS = {
   cubes: { case: 5 },
+  characters: { case: 7 },
   'dense-full': { case: 10 },
   'dense-far': { case: 11 },
   'dense-quarter': { case: 12 },
@@ -98,7 +100,7 @@ function runPlayer(variant, seconds = 5, settle = 3) {
   const before = loadavg()
   try {
     execFileSync(player(variant), [], {
-      env: { ...process.env, WAYLAND_DISPLAY: '', STRESS_MODE: 'measure', STRESS_SETTLE: String(settle), STRESS_PROFILE: String(seconds), STRESS_OUT: csv, STRESS_UNCAPPED: '1' },
+      env: { ...process.env, WAYLAND_DISPLAY: '', STRESS_MODE: 'measure', STRESS_SETTLE: String(settle), STRESS_PROFILE: String(seconds), STRESS_OUT: csv, STRESS_UNCAPPED: process.env.STRESS_UNCAPPED ?? '1' },
       // The lines of gamescope are noise; a failure shows in the exit code of the player.
       stdio: 'ignore', timeout: 180000,
     })
