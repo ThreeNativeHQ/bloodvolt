@@ -39,3 +39,8 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [033](done/PRD-033-export-from-the-download.md) | Done · The download exports to Windows and Android too | 032 | Opus 5.6 high |
 | [034](PRD-034-compressed-models.md) | Resources loads Draco, KTX2 and meshopt models | 015 | Sonnet 5.6 high |
 | [035](PRD-035-mac-download.md) | The download works on a Mac and exports to macOS and iOS | 033, ThreeBlood 032 | — |
+| [043](PRD-043-engine-check.md) | In progress · `engine check` finds type errors without a build | 036 | DeepSeek V4.1 Flash max |
+| [044](PRD-044-one-html-file.md) | A web game in one HTML file that opens with a double click | 036 for phase 2 | DeepSeek V4.1 Flash max |
+| [045](PRD-045-frame-timing.md) | Frame times that say what makes the game slow | 036 for phase 2 | DeepSeek V4.1 Flash max |
+| [046](PRD-046-automatic-resolution.md) | A game keeps its frame rate by drawing fewer pixels | 045 | Opus 5.6 high |
+| [047](PRD-047-starter-game.md) | A new project can start as a complete game | 036, 040 | DeepSeek V4.1 Flash max |
