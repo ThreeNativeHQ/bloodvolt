@@ -85,6 +85,8 @@ async function start(page, mask) {
 try {
   // The warden is the one of the sample game: the glb ships in the app and the fbx made from it is in the Unity case.
   cpSync('test/smoke/app', app, { recursive: true })
+  // The copy is outside the repository, so the build needs the files of the project.
+  execFileSync(resolve('tools/cli/engine'), ['init'], { cwd: app, stdio: 'inherit' })
   mkdirSync(join(app, 'assets/Resources/models'), { recursive: true })
   cpSync('examples/game/assets/Resources/models/warden.glb', join(app, 'assets/Resources/models/warden.glb'))
   execFileSync(resolve('tools/web/build'), [app], { cwd: dir, stdio: 'inherit' })
