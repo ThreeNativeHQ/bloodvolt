@@ -135,7 +135,7 @@ fn netGive(mut s: NetState, host: u32, move input: NetInput) {
         }
     }
 }
-// A game that does not call ScheduleUpdate reads nothing. The newest datagrams stay, and 1 MiB of other data ends the
+// A game that does not call ScheduleUpdate reads nothing. The newest datagrams stay, and 2 MiB of other data ends the
 // connection.
 fn netKeep(mut link: NetLink, move input: NetInput) {
     let size = input.bytes.len() + 16
