@@ -75,7 +75,8 @@ async function waitForOutput(child, test, what, timeout = 400000) {
 
 // PACKAGE_VERSION=0.1.0 tests the archive of that release in .package.
 const pkgVersion = process.env.PACKAGE_VERSION ?? '0.0.1-test'
-const pkgArchive = join(root, '.package', `unityengine-${pkgVersion}-linux-x64.tar.xz`)
+const mac = process.platform === 'darwin'
+const pkgArchive = join(root, '.package', `unityengine-${pkgVersion}-${mac ? 'macos-arm64' : 'linux-x64'}.tar.xz`)
 const pkgInstaller = join(root, '.package/install.sh')
 
 function scratchDir(prefix) {
@@ -988,16 +989,16 @@ async function run() {
 }
 
 function packagePart() {
-  const pkg = ensurePackage()
+  const pkg = mac ? {archive: pkgArchive, version: pkgVersion} : ensurePackage()
   const size = statSync(pkg.archive).size
   assert.ok(size <= 250000000, `the archive is ${size} bytes, over 250 MB`)
   const names = spawnSync('tar', ['-tJf', pkg.archive], {encoding: 'utf8', maxBuffer: 100 * 1024 * 1024})
   assert.equal(names.status, 0, 'tar -tJf failed:\n' + names.stderr)
   const listing = names.stdout.split('\n').filter(Boolean)
-  const verbose = spawnSync('tar', ['-tvJf', pkg.archive], {encoding: 'utf8', maxBuffer: 100 * 1024 * 1024})
+  const verbose = spawnSync('tar', ['--numeric-owner', '-tvJf', pkg.archive], {encoding: 'utf8', maxBuffer: 100 * 1024 * 1024})
   assert.equal(verbose.status, 0, 'tar -tvJf failed:\n' + verbose.stderr)
   for (const line of verbose.stdout.split('\n').filter(Boolean)) {
-    const owner = /^\S+\s+(\d+)\/(\d+)\s/.exec(line)
+    const owner = mac ? /^\S+\s+\d+\s+(\d+)\s+(\d+)\s/.exec(line) : /^\S+\s+(\d+)\/(\d+)\s/.exec(line)
     assert.ok(owner, 'unexpected tar line: ' + line)
     assert.equal(owner[1], '0', 'owner is not 0: ' + line)
     assert.equal(owner[2], '0', 'group is not 0: ' + line)
@@ -1012,14 +1013,32 @@ function packagePart() {
   const {dir, folder} = unpackArchive(pkg)
   try {
     for (const [label, file] of Object.entries({
-      LLVM: 'LLVM.txt', Blood: 'Blood.txt', ThreeBlood: 'ThreeBlood.txt', 'three.js': 'three.js.txt',
+      Unicode: 'Blood-Unicode.txt', notices: 'Blood-third-party-notices.txt', Blood: 'Blood.txt', ThreeBlood: 'ThreeBlood.txt', 'three.js': 'three.js.txt',
       Box3D: 'Box3D.txt', Recast: 'Recast.txt', ACL: 'ACL.txt', 'blood-3d-formats': 'blood-3d-formats.txt', Draco: 'Draco.txt', stb: 'stb.txt', Wuffs: 'Wuffs.txt',
-      dr_libs: 'dr_libs.txt', meshoptimizer: 'meshoptimizer.txt', 'wasi-libc': 'wasi-libc.txt',
-      glibc: 'glibc.txt', libgcc: 'libgcc.txt', SDL: 'SDL.txt', 'wgpu-native': 'wgpu-native.txt', DirectXShaderCompiler: 'DirectXShaderCompiler.txt', 'Rust crates': 'crates.txt',
+      dr_libs: 'dr_libs.txt', meshoptimizer: 'meshoptimizer.txt',
+      ...(mac ? {} : {LLVM: 'LLVM.txt', 'wasi-libc': 'wasi-libc.txt',
+      glibc: 'glibc.txt', libgcc: 'libgcc.txt', DirectXShaderCompiler: 'DirectXShaderCompiler.txt'}),
+      SDL: 'SDL.txt', 'wgpu-native': 'wgpu-native.txt', 'Rust crates': 'crates.txt',
     })) {
       const path = join(folder, 'licenses', file)
       assert.ok(existsSync(path), 'missing license: ' + label)
       assert.ok(readFileSync(path, 'utf8').trim().length > 0, 'empty license: ' + label)
+    }
+    if (mac) {
+      for (const part of ['toolchain', 'sysroot', 'prebuilt/linux', '.tools/threeblood/host/native/sound'])
+        assert.ok(!existsSync(join(folder, part)), 'unexpected ' + part)
+      const paths = [root, homedir(), tmpdir()].map(path => Buffer.from(path))
+      const leaks = walkFiles(folder).filter(file => {
+        const data = readFileSync(join(folder, file))
+        return paths.some(path => data.includes(path))
+      })
+      assert.deepEqual(leaks, [], 'files with build paths')
+      const licenses = readFileSync(join(folder, 'licenses/crates.txt'), 'utf8')
+      assert.match(licenses, /^web-audio-api /m)
+      assert.match(licenses, /^wgpu-core /m)
+      assert.match(licenses, /Mozilla Public License Version 2.0/)
+      console.log('package: Mac archive has licenses and no build paths')
+      return
     }
     const three = realpathSync(join(root, '.tools/threeblood'))
     const cargo = join(root, '.package/host-home/.cargo/bin/cargo')

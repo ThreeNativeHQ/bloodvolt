@@ -91,7 +91,7 @@ need_system() {
             need_android_tools
             [ -z "$(android_packages)" ] || fail "run this one time first: $name setup android" ;;
         macos|ios)
-            [ "$(uname -s)" = Darwin ] || fail "a build for $1 needs a Mac with a clone of the engine: see the README" ;;
+            [ "$(uname -s)" = Darwin ] || fail "a build for $1 needs a Mac with Xcode" ;;
     esac
 }
 
@@ -157,13 +157,17 @@ setup_android() {
     echo "ready: $name build android"
 }
 
-# The steps of a Linux build up to the compiler, in a temporary folder that holds no program afterwards.
+# The steps of a build for this system up to the compiler, in a temporary folder that holds no program afterwards.
 check_game() {
     need_game
     game=$PWD
     tmp=$(mktemp -d)
     log="$tmp/log"
-    if "$root/tools/workspace" "$tmp" "$game" > "$log" 2>&1 && "$root/tools/lower/build" "$tmp" game check >> "$log" 2>&1; then
+    # The Mac download has the C libraries of its own targets only.
+    target=
+    [ "$(uname -s)" != Darwin ] || target=macos-arm64
+    # shellcheck disable=SC2086
+    if "$root/tools/workspace" "$tmp" "$game" > "$log" 2>&1 && "$root/tools/lower/build" "$tmp" game check $target >> "$log" 2>&1; then
         show_log "$log"
     else
         show_log "$log"
@@ -284,7 +288,8 @@ new_game() {
     mkdir -p -- "$folder"
     project_write "$folder" 0
     quoted=$(printf '%s' "$folder" | sed "s/'/'\\\\''/g")
-    echo "cd -- '$quoted' && $name run"
+    if [ "$(uname -s)" = Darwin ]; then echo "cd -- '$quoted' && $name build macos"
+    else echo "cd -- '$quoted' && $name run"; fi
 }
 
 init_game() {

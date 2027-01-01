@@ -64,7 +64,7 @@ jobs:
         if: matrix.target == 'android-arm64'
         run: rustup target add aarch64-linux-android
       - name: Build
-        run: test/platforms/build ${{ matrix.target }} out
+        run: nice -n 19 test/platforms/build ${{ matrix.target }} out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.target != 'linux-x64'
         with: { name: 'programs-${{ matrix.target }}', path: out, retention-days: 3 }
@@ -141,19 +141,15 @@ jobs:
     timeout-minutes: 75
     steps:
       - *checkout
-      - name: GNU tools
-        run: |
-          brew install coreutils findutils flock gnu-sed
-          for tool in coreutils findutils gnu-sed; do echo "$(brew --prefix)/opt/$tool/libexec/gnubin" >> "$GITHUB_PATH"; done
       - *setup
       - name: Rust for the simulator
         if: matrix.target == 'ios-sim-arm64'
         run: rustup target add aarch64-apple-ios-sim
       - name: Build
-        run: test/platforms/build ${{ matrix.target }} out
+        run: nice -n 19 test/platforms/build ${{ matrix.target }} out
       - name: Simulator
         if: matrix.target == 'ios-sim-arm64'
-        run: |
+        run: &simulator |
           device=$(xcrun simctl list devices available -j | node -e '
             const { devices } = JSON.parse(require("fs").readFileSync(0))
             console.log(Object.entries(devices).filter(([name]) => name.includes("iOS")).flatMap(([, list]) => list).findLast(one => one.name.startsWith("iPhone")).udid)')
@@ -165,8 +161,43 @@ jobs:
         if: always()
         with: { name: 'pictures-${{ matrix.target }}', path: pictures }
 
+  mac-download:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - *checkout
+      - *setup
+      - name: Package
+        run: |
+          rustup target add aarch64-apple-ios-sim
+          nice -n 19 tools/package-mac 0.0.1-test
+      - name: Install and export with Xcode
+        run: nice -n 19 test/platforms/download
+      - name: Check licenses and paths
+        run: |
+          npm ci --ignore-scripts
+          node test/cli.mjs package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-download
+          include-hidden-files: true
+          if-no-files-found: error
+          path: |
+            .package/install.sh
+            .package/*.tar.xz
+          retention-days: 3
+      - name: Simulator
+        run: *simulator
+      - name: Play the exports
+        run: |
+          for target in macos-arm64 ios-sim-arm64; do
+            node test/platforms.mjs draw "$target" "out/$target" "pictures/$target"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: pictures-download, path: pictures }
+
   compare:
-    needs: [programs, windows, android, apple]
+    needs: [programs, windows, android, apple, mac-download]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -178,7 +209,7 @@ jobs:
       - name: Compare with Linux
         run: |
           failed=0
-          for target in windows-x64 android-arm64 macos-arm64 ios-sim-arm64; do
+          for target in windows-x64 android-arm64 macos-arm64 ios-sim-arm64 download/macos-arm64 download/ios-sim-arm64; do
             echo "== $target"
             node test/platforms.mjs compare all/pictures-linux-x64 "all/pictures-$target" || failed=1
           done
