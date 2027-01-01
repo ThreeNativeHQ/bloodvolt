@@ -183,6 +183,28 @@ const tests = {
       assert.equal(failed.length, 0)
     } finally { rmSync(dir, { recursive: true, force: true }) }
   },
+  // A wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).
+  check() {
+    const dir = mkdtempSync(join(tmpdir(), 'ua037-check-')), app = join(dir, 'pictures'), file = join(app, 'assets/Resources/hud.uxml')
+    const made = () => spawnSync(resolve('tools/runtime/build'), [app, 'pictures.root', join(dir, 'app.wasm')], { encoding: 'utf8' })
+    try {
+      cpSync('test/ui/pictures', app, { recursive: true })
+      mkdirSync(join(app, 'assets/Resources'), { recursive: true })
+      const uxml = '<ui:UXML xmlns:ui="UnityEngine.UIElements">\n  <ui:Label class="text-lg CLASS hover:bg-black/50" />\n</ui:UXML>\n'
+      writeFileSync(file, uxml.replace('CLASS', 'text-slate-20'))
+      const code = readFileSync(join(app, 'main.blood'), 'utf8')
+      writeFileSync(join(app, 'main.blood'), code.replace('("hidden")', '("hiden")'))
+      const bad = made(), line = code.split('\n').findIndex(l => l.includes('("hidden")')) + 1
+      assert.notEqual(bad.status, 0, 'the build stops')
+      const said = bad.stdout + bad.stderr
+      assert.match(said, /unknown class `text-slate-20`, did you mean `text-slate-\d+`\? at app\/assets\/Resources\/hud\.uxml:2:28/)
+      assert.match(said, new RegExp('unknown class `hiden`, did you mean `hidden`\\? at app/main\\.blood:' + line + ':\\d+'))
+      writeFileSync(file, uxml.replace('CLASS', 'text-slate-200'))
+      writeFileSync(join(app, 'main.blood'), code)
+      const good = made()
+      assert.equal(good.status, 0, good.stderr)
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  },
   // The comparison itself: it accepts the reference and rejects each damaged copy of it, in the right box.
   async compare() {
     const chrome = await chromium.launch()

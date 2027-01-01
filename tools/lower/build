@@ -6,7 +6,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 three=$(cd "$root/.tools/threeblood" && pwd -P)
 source=$three/.tools/blood-037eb2aa20363c98c916fedfe5dfd4d4d20b1e56
 blood=${BLOOD:-"$three/.tools/blood"}
-key=$(cat "$root"/tools/lower/*.blood | sha256sum | cut -c1-12)
+key=$(cat "$root"/tools/lower/*.blood "$root/src/ui/tailwind.blood" | sha256sum | cut -c1-12)
 mkdir -p "$root/.blood"
 lower=$root/.blood/lower-$key
 if [ ! -x "$lower" ]; then
@@ -15,7 +15,7 @@ if [ ! -x "$lower" ]; then
     trap 'rm -rf "$temp"' EXIT
     mkdir "$temp/lower"
     cp -R "$source/std" "$source/compiler" "$source/pkg" "$temp/"
-    cp "$root"/tools/lower/*.blood "$temp/lower/"
+    cp "$root"/tools/lower/*.blood "$root/src/ui/tailwind.blood" "$temp/lower/"
     echo 'Workspace { members: ["std", "compiler", "pkg/**", "lower"] }' > "$temp/workspace.blood"
     (cd "$temp" && "$blood" build --db "$temp/.store" --dev lower.main -o lower.bin) >&2
     cp "$temp/lower.bin" "$lower.$$"
@@ -34,7 +34,7 @@ app=$2
 shift 2
 engine=$(find threeblood src -name "*.blood" ! -name package.blood | sort)
 files=$(find "$app" -name '*.blood' ! -name package.blood | sort)
-"$lower" rewrite $engine -- $files >&2
+"$lower" rewrite $engine -- $files $(find "$app" -name '*.uxml' | sort) >&2
 # The workspace is temporary, so its compiler store is too. In ~/.cache/blood each build leaves 80 MB that no prune counts.
 # One compiler or Unity run at a time on this PC, with a low priority: several at once slow every lane and spoil speed numbers.
 set -- build --db "$PWD/.store" "$@"

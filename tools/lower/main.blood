@@ -14,6 +14,7 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
     let files: Vec<(str, str)> = Vec.new()
     let first: u64 = 0
     let app = false
+    let failed = false
     for i: u64 in 1..args.len() {
         if args[i] == "--" {
             app = true
@@ -21,6 +22,11 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
             continue
         }
         let src = std.sys.Fs.read_text(args[i])?
+        if args[i].ends_with(".uxml") {
+            if wrongClasses(args[i], src, "class=\"")? { failed = true }
+            continue
+        }
+        if app && wrongClasses(args[i], src, "ClassList(\"")? { failed = true }
         // A syntax error is a compiler error of the build. It has its own message there.
         let tree = blood.parse(if app { parseable(src) } else { src.clone() }) catch { _ => return }
         trees.push(move tree)
@@ -47,7 +53,6 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
     }
     for i:u64 in first..trees.len() { table.findLocalUpdates(trees[i]) }
     table.scriptAccessors()
-    let failed = false
     let work = Work { table: move table, src: "", vars: Vec.new(), errors: Vec.new() }
     for n: u64 in 0..files.len() {
         let (path, src) = files[n].clone()
@@ -67,6 +72,32 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
         std.sys.Fs.write_atomic(path, bytesOf(out))?
     }
     if failed { fail std.Malformed { at: 0 } }
+}
+// The classes of the UI in a file: each text after `before`, in a .uxml file or in a call such as AddToClassList("hidden").
+priv fn wrongClasses(path: str, src: str, before: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let wrong = false
+    let at: u64 = 0
+    while true {
+        at = std.text.find_from(src, before, at) catch { _ => break }
+        at += before.len
+        let end = at
+        while end < src.len && src.byte(end) != '"' { end += 1 }
+        while at < end {
+            let from = at
+            while at < end && src.byte(at) > 32 { at += 1 }
+            let class = src[from..at].clone()
+            at += 1
+            let rules: Vec<tailwind.Rule> = Vec.new()
+            // A text such as "$name" is known only when the game runs.
+            if class == "" || class.contains("$") || tailwind.parse(class, mut rules) { continue }
+            let near = tailwind.nearest(class)
+            let (line, column) = position(src, from)
+            let more = if near == "" { "" } else { ", did you mean `$near`?" }
+            std.sys.Stdio.write_out("[lower] rejected: unknown class `$class`$more at $path:$line:$column\n --> $path:$line:$column\n  |\n$line | ${lineAt(src, line)}\n")?
+            wrong = true
+        }
+    }
+    wrong
 }
 // The parser refuses `root.Q<Button>("play").clicked += this.Play`, a += after a call. It gets a plain = here, and
 // Work.assign reads the sign in the source. Each position stays the same.
