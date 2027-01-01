@@ -99,6 +99,12 @@ The player learns the name of the test from an environment variable, through a n
 - [ ] Keys from a test give the values of Unity. — proof: `node test/input.mjs` — covers AC-3.
 - [ ] A good test ends with code 0. No assertion, a logged error, a null object and no end each end with another code and their own message. — proof: `node test/testing.mjs` — covers the engine part of AC-1 and AC-2.
 
+**Handoff to phase 2**
+
+1. In the temporary test build only, include the game's `tests/**/*.blood` in sorted path order. Collect public functions with the signature `(MonoBehaviour, i32) -> YieldInstruction` from the parsed declarations. Generate the equivalent of `findTest` in `test/testing/app/main.blood` with the function name as the match key and a qualified function reference as the value. Reject duplicate names, an empty list and invalid signatures. Generate a dedicated component whose Start calls `TestRunner.start` once with its MonoBehaviour and that lookup. Keep the component alive through the test.
+2. Set `ENGINE_TEST` to one name per process (platform text kind 9, up to 512 bytes). Leave it unset for ordinary captures. Set capture mode, freeze 0, step 16.667 ms, seed 40 and a frame cap of 1802 for this probe. The first frame has time zero. Allow for loading frames in games with assets. If the cap runs out without a result, fail even if the host exits zero.
+3. Read stderr. Require exit 0 and one `TEST <name> passed frame <n>` line for success. A runner failure exits 1 with the reason in place of `passed`. Preserve the preceding log for details. A null dereference traps before the runner can finish. On Linux it exits 101 with `NullReferenceException:` on stderr. Check both, since other traps can share that code. Treat any other exit, signal, missing result or unrun check as failure.
+
 #### Phase 2: The command `engine test`
 
 **Status:** NOT STARTED, waits for PRD-043 on main
