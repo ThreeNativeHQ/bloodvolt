@@ -103,7 +103,7 @@ export const ink = (page, plain, text, boxes, texts, linear) => page.evaluate(as
   const light = v => linear ? (v <= 10 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4) : v / 255
   return Object.fromEntries(Object.entries(texts).map(([path, color]) => {
     const [left, top, width, height] = boxes[path]
-    let amount = 0, bounds = [w, h, 0, 0]
+    let amount = 0, full = 0, bounds = [w, h, 0, 0]
     for (let y = Math.max(0, Math.floor(top)); y < Math.min(h, top + height); y++) for (let x = Math.max(0, Math.floor(left)); x < Math.min(w, left + width); x++) {
       const k = (y * w + x) * 4
       // The channel with the most room between the text and what is under it.
@@ -112,8 +112,9 @@ export const ink = (page, plain, text, boxes, texts, linear) => page.evaluate(as
       if (Math.abs(color[c] - under.data[k + c]) < 32) continue // white on white
       const part = (light(over.data[k + c]) - light(under.data[k + c])) / (light(color[c]) - light(under.data[k + c]))
       amount += part
+      full += part > 0.9
       if (part > 0.3) bounds = [Math.min(bounds[0], x), Math.min(bounds[1], y), Math.max(bounds[2], x + 1), Math.max(bounds[3], y + 1)]
     }
-    return [path, { amount, bounds }]
+    return [path, { amount, full, bounds }]
   }))
 }, [plain.toString('base64'), text.toString('base64'), boxes, texts, linear])

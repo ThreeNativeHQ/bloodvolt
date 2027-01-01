@@ -124,10 +124,13 @@ const tests = {
   async pictures() {
     const dir = mkdtempSync(join(tmpdir(), 'ua037-pictures-')), app = join(dir, 'pictures'), sheets = resolve(process.env.UI_SHEETS ?? join(dir, 'sheets'))
     const names = readdirSync('test/ui/screens').filter(f => f.endsWith('.uxml')).map(f => f.slice(0, -5)).sort(), failed = [], looks = [0, 1, 2, 3]
-    const numbers = names.flatMap((_, i) => looks.map(look => look * 100 + i)), taken = { browser: {}, linux: {} }
+    const numbers = [...names.flatMap((_, i) => looks.map(look => look * 100 + i)), 111, 211], taken = { browser: {}, linux: {} }
     try {
       mkdirSync(sheets, { recursive: true })
       cpSync('test/ui/pictures', app, { recursive: true })
+      // A build outside of this repository needs the files that `engine init` writes.
+      for (const [file, value] of [['project.json', '{ "scaffold": 1 }\n'], ['AGENTS.md', ''], ['CLAUDE.md', '']]) writeFileSync(join(app, file), value)
+      cpSync('test/ui/screens3x', join(app, 'assets/Resources'), { recursive: true })
       for (const name of names) cpSync(`test/ui/screens/${name}.uxml`, join(app, `assets/Resources/${name}.uxml`))
       execFileSync(resolve('tools/web/build'), [app], { cwd: dir, stdio: 'inherit' })
       execFileSync('tools/native/build', [app, join(dir, 'linux')], { stdio: 'inherit' })
@@ -158,10 +161,17 @@ const tests = {
               // The real screen is for a person: its references mix colors in another way.
               if (look) for (const path of result.failed) failed.push(`${where} ${name} ${kind} box ${path || 'root'}: ${(result.boxes[path].near * 100).toFixed(2)}%, ${result.boxes[path].wrong} wrong`)
             }
-            const a = await ink(page, golden(name), file(name + '-ink'), boxes, inks[name], false), b = await ink(page, ours[100 + i], ours[200 + i], boxes, inks[name], true)
+            await letters(where, name, golden(name), file(name + '-ink'), ours[100 + i], ours[200 + i], boxes, inks[name])
+          }
+          // Each size of text on a screen with 3 pixels for each point (AC-3). A soft text has the same ink with fewer full pixels.
+          const big = JSON.parse(readFileSync('test/golden/ui/letters.json', 'utf8'))
+          for (const [where, ours] of Object.entries(taken)) await letters(where, 'letters', golden('letters'), file('letters-ink'), ours[111], ours[211], big.boxes, big.ink)
+          async function letters(where, name, plain, text, ourPlain, ourText, boxes, colors) {
+            const a = await ink(page, plain, text, boxes, colors, false), b = await ink(page, ourPlain, ourText, boxes, colors, true)
             for (const path of Object.keys(a)) {
               if (a[path].amount < 0.5 && b[path].amount < 0.5) continue // hidden or empty
               const part = b[path].amount / a[path].amount, far = Math.max(...a[path].bounds.map((v, k) => Math.abs(v - b[path].bounds[k])))
+              if (name === 'letters' && !(b[path].full > a[path].full * 0.9)) failed.push(`${where} ${name} text ${path}: ${b[path].full} full pixels, Chromium ${a[path].full}`)
               if (!(part > 0.9 && part < 1.1 && far <= 1)) failed.push(`${where} ${name} text ${path}: ${(part * 100).toFixed(0)}% of the ink, bounds ${a[path].bounds} and ours ${b[path].bounds}`)
             }
           }

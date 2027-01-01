@@ -107,6 +107,7 @@ struct Ui {
     dirty:bool=false
     atlas:UiAtlas=UiAtlas {}
     parts:Vec<UiPart>=[]
+    fixed:f32=0.0f32
     builds:u64=0
 }
 fn ui() -> std.web.Ref<Ui> {
@@ -539,11 +540,16 @@ fn uiUpdate() {
 // The pixels of one point. The host sends the scale of the display and the size of the window in its own pixels. The
 // canvas of a browser can have fewer pixels than that.
 fn uiDensity() -> f32 {
+    let fixed=ui().edit { s => s.fixed }
+    if fixed>0.0f32 { return fixed }
     let (scale,window)=inputState().edit { s => (s.monitor.scale,s.monitor.window) }
     if scale<=0.0f32 || window<=0.0f32 { return 1.0f32 }
     let density=Mathf.Round(Screen.width().to_f32()*scale/window*100.0f32)/100.0f32
     if density>0.0f32 { density } else { 1.0f32 }
 }
+
+// For the tests: a screen with this many pixels for each point.
+pub fn uiScreen(density:f32) { ui().edit { s => s.fixed=density } }
 
 // ---- answers for the API ----
 
