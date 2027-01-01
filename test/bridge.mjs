@@ -64,8 +64,83 @@ async function handle() {
     })
   } finally { rmSync(root, { recursive: true, force: true }) }
 }
+// A geometry that a game keeps from a walk of the scene stays readable after its mesh changes, and the parked levels
+// have a maximum (test/bridge/kept).
+async function kept() {
+  const ROWS = ['SetLods, forced level 1 to 0', 'SetLods, vertices written again', 'SetLods, mesh.Clear()',
+    'normal mesh, mesh.Clear()', 'normal mesh, vertices written again', 'normal mesh, a shape of 3 vertices',
+    'SetLods, 200 edits with other vertex counts', 'SetLods, a level written into a parked one',
+    'SetLods, a level kept over 20 newer ones']
+  const root = mkdtempSync(join(tmpdir(), 'ua042-kept-'))
+  try {
+    const app = join(root, 'kept')
+    cpSync('test/bridge/kept', app, { recursive: true })
+    execFileSync(resolve('tools/cli/engine'), ['init'], { cwd: app, stdio: 'ignore' })
+    execFileSync(resolve('tools/web/build'), [app], { cwd: root, stdio: 'inherit' })
+    let logs = []
+    const failed = []
+    await browser(join(root, 'dist'), async page => {
+      // The white pixels: the ball.
+      const white = async () => page.evaluate(async a => {
+        const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + a)).blob())
+        const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+        ctx.drawImage(bitmap, 0, 0)
+        const p = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data
+        let n = 0
+        for (let i = 0; i < p.length; i += 4) if (p[i] > 200 && p[i + 1] > 200 && p[i + 2] > 200) n++
+        return n
+      }, (await page.locator('canvas').screenshot()).toString('base64'))
+      for (const [row, name] of ROWS.entries()) {
+        if (row) await page.reload()
+        logs = []
+        await ready(page)
+        const frame = frames(page)
+        for (let i = 0; i < 4; i++) { await frame(); await page.waitForTimeout(40) }
+        await page.keyboard.down(String.fromCharCode(97 + row))
+        let first = 0
+        for (let i = 0; i < 460 && !logs.includes('kept done'); i++) {
+          await frame()
+          await page.waitForTimeout(row === 6 ? 1 : 20)
+          if (row === 7 && !first && logs.some(l => l.startsWith('kept kept'))) first = await white()
+        }
+        await page.keyboard.up(String.fromCharCode(97 + row))
+        await page.waitForTimeout(100)
+        const text = await page.locator('p').textContent()
+        const memory = logs.filter(l => l.startsWith('kept memory')).map(l => Number(l.split(' ')[2]))
+        let good = text === '' && logs.includes('kept done')
+        let note = ''
+        if (row === 6) {
+          // Flat after the first 20 edits. A parked level has no GPU buffers, so row 8 holds the maximum of them.
+          good &&= memory.length === 200 && new Set(memory.slice(20)).size === 1
+          note = `, ${memory.length} edits, ${memory[0]} geometries after the first, ${Math.min(...memory.slice(20))} to ${Math.max(...memory.slice(20))} after the 20th`
+        }
+        if (row === 7) {
+          // The radius at the end is 0.8 of the first, so the ball covers 0.64 of the pixels. A level that was not
+          // sent to the GPU again would cover as many as the first.
+          const share = await white() / first
+          good &&= logs.includes('kept reused true') && share > 0.55 && share < 0.75
+          note = `, ${logs.includes('kept reused true') ? 'reused' : 'not reused'}, ${share.toFixed(2)} of the first pixels`
+        }
+        if (row === 8) {
+          // Readable after 10 newer levels. It goes after 16, so the read after 20 stops the app.
+          good = logs.includes('kept after 10 newer: 27.0 vertices') && !logs.includes('kept done') && text.includes('disposed object')
+          note = `, ${logs.filter(l => l.startsWith('kept after')).join(', ')}, ${text ? 'then the app stops' : 'the app runs on'}`
+        }
+        console.log(`kept ${row} ${name}: ${good ? 'ok' : 'FAILED'}${note}${text && row !== 8 ? `, error text '${text}'` : ''}`)
+        if (!good) failed.push(name)
+      }
+    }, async page => {
+      page.on('console', m => { if (m.text().startsWith('kept ')) logs.push(m.text().slice(0, 80)) })
+      await hook(page)
+      await count(page)
+    })
+    assert.deepEqual(failed, [], 'a script cannot read what it kept, or the parked levels grow')
+  } finally { rmSync(root, { recursive: true, force: true }) }
+}
+if (process.argv[2] === 'kept') { await kept(); process.exit(0) }
 await handle()
 if (process.argv[2] === 'handle') process.exit(0)
+await kept()
 assert.ok(!readFileSync('test/bridge/app/package.blood', 'utf8').includes('threeblood'))
 const root = mkdtempSync(join(tmpdir(), 'ua024-')), png = join(root, 'linux.png')
 let lock
