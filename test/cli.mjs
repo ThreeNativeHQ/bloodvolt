@@ -1,5 +1,5 @@
 // node test/cli.mjs [api|scaffold|errors|check|check-time|run|stats|mcp|package|clean|export|game]   The command-line tool and the download.
-// Without a part it runs only api, scaffold, errors, check and run; check-time needs a quiet PC, mcp needs the network, and package, clean, export and game need Docker and minutes.
+// Without a part it runs only api, scaffold, errors, check and run; stats needs a browser and the player, check-time needs a quiet PC, mcp needs the network, and package, clean, export and game need Docker and minutes.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn, spawnSync} from 'node:child_process'
 import {createServer} from 'node:http'
@@ -1039,6 +1039,21 @@ async function stats() {
           await page.goto(address)
           await until(() => lines.length >= 4, () => `web: 4 lines, not ${lines.length}: ${errors}`)
           checkStats(lines, 'web')
+          // A device without timestamps cannot measure the time of the graphics card.
+          await page.close()
+          const blind = await chrome.newPage()
+          await blind.addInitScript(() => {
+            const request = GPUAdapter.prototype.requestDevice
+            GPUAdapter.prototype.requestDevice = function (desc) {
+              return request.call(this, {...desc, requiredFeatures: [...desc?.requiredFeatures ?? []].filter(f => f !== 'timestamp-query')})
+            }
+          })
+          const without = []
+          blind.on('console', message => { if (message.text().startsWith('stats:')) without.push(message.text()) })
+          await blind.goto(address)
+          await until(() => without.length >= 2, () => 'web without timestamps: 2 lines')
+          for (const text of without) assert.match(text, /^stats: \d+ fps, cpu \d+\.\d ms, gpu n\/a, limit (TargetFrameRate|CPU|Unknown)$/)
+          console.log('stats: web without timestamps: ' + without.at(-1))
         } else {
           // Frames of 2.5 seconds, with the time that the test gives.
           await hook(page)
