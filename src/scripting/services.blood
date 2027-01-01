@@ -52,7 +52,7 @@ pub fn lastLog() -> str { scripts().edit { s => s.lastLog.clone() } }
 
 namespace UnityEngine.Assertions
 pub struct Assert {}
-pub fn Assert.IsTrue(condition:bool,message:str="Assertion failed") { UnityEngine.Debug.Assert__Object(condition,message) }
+pub fn Assert.IsTrue(condition:bool,message:str="Assertion failed") { UnityEngine.countTestAssertion(); UnityEngine.Debug.Assert__Object(condition,message) }
 pub fn Assert.IsFalse(condition:bool,message:str="Assertion failed") { Assert.IsTrue(!condition,message) }
 pub fn Assert.AreEqual<T:std.Eq>(expected:T,actual:T,message:str="Assertion failed") { Assert.IsTrue(expected==actual,message) }
 pub fn Assert.AreNotEqual<T:std.Eq>(expected:T,actual:T,message:str="Assertion failed") { Assert.IsFalse(expected==actual,message) }

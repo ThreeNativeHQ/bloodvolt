@@ -11,7 +11,13 @@ import { join, resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '..')
 
 // The parts of a test that run without Unity, a graphics card or quiet time. Each part is a run of its own with its own time limit.
-const parts = { 'app-settings': ['web', 'linux'], cli: ['api', 'scaffold', 'errors', 'check', 'run', 'single'], dynamicResolution: ['browser'], frameTiming: ['browser'], speed: ['round'] }
+const parts = {
+  'app-settings': ['web', 'linux'],
+  cli: ['api', 'scaffold', 'starter', 'errors', 'check', 'run', 'single', 'test move', 'test cases', 'test hang', 'test types', 'test isolation', 'test pictures', 'test discovery', 'test web', 'test linux'],
+  dynamicResolution: ['browser'],
+  frameTiming: ['browser'],
+  speed: ['round']
+}
 
 // The tests that a machine without Unity, a graphics card and quiet time cannot run.
 const skip = {
@@ -46,7 +52,7 @@ function tests(arg) {
   const names = readdirSync('test').filter(file => file.endsWith('.mjs')).map(file => file.slice(0, -4)).sort()
   for (const name of names) if (skip[name]) console.log(`skip ${name}: ${skip[name]}`)
   const runnable = names.filter(name => !skip[name])
-  const runs = runnable.flatMap(name => parts[name]?.map(part => [name, part]) ?? [[name]])
+  const runs = runnable.flatMap(name => parts[name]?.map(part => [name, ...part.split(' ')]) ?? [[name]])
   const chosen = part ? runs.filter((_, i) => i % part[1] === part[0] - 1) : runs
   const dir = mkdtempSync(join(tmpdir(), 'ci-'))
   const start = performance.now()

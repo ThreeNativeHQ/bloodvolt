@@ -55,4 +55,5 @@ Add it with `gameObject.AddComponent<Mover>()`. `RuntimeInitializeOnLoadMethod` 
 2. `@NAME@ build linux` before you look at the game.
 3. `@NAME@ shot shot.png 5` plays 5 seconds without input and saves the picture. Open it, and fix what looks wrong before you say that it is done.
 4. `@NAME@ run` opens the game in a window, `@NAME@ run web` serves it for a browser, and `@NAME@ build web` writes `build/web`.
-5. On a Mac, use `@NAME@ build ios` for the simulator or `@NAME@ build iphone` for an unsigned device app.
+5. On Linux, put Blood tests in `tests/` and run `@NAME@ test [name]`. Assert in the test step or a synchronous helper or listener, outside other coroutines. Check failure pictures in `build/tests/`.
+6. On a Mac, use `@NAME@ build ios` for the simulator or `@NAME@ build iphone` for an unsigned device app.
