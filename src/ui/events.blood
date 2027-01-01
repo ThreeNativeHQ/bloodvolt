@@ -293,6 +293,7 @@ fn uiState(mut s:Ui,bit:i32,old:Vec<u64>,now:Vec<u64>) {
 fn uiStateOf(mut s:Ui,id:u64,bit:i32,on:bool) {
     let row=id-1
     s.nodes[row].state=if on { s.nodes[row].state|bit } else { s.nodes[row].state&~bit }
+    if s.nodes[row].group { s.stale.push(id); return }
     for rule in s.nodes[row].rules { if rule.state&bit!=0 { s.stale.push(id); return } }
 }
 fn uiPress(id:i32,x:f32,y:f32,button:i32) {

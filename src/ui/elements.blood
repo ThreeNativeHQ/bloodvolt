@@ -193,7 +193,7 @@ pub fn Toggle.setLabel(t:Toggle,value:str) { (TextElement { id:t.id }).setText(v
 pub fn Toggle.text(t:Toggle) -> str { t.label() }
 pub fn Toggle.setText(t:Toggle,value:str) { t.setLabel(value) }
 pub fn Toggle.value(t:Toggle) -> bool { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].value!=0.0f32 }) }
-pub fn Toggle.SetValueWithoutNotify(t:Toggle,newValue:bool) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].value=if newValue { 1.0f32 } else { 0.0f32 }; UnityEngine.uiTouch(mut s,i) }) }
+pub fn Toggle.SetValueWithoutNotify(t:Toggle,newValue:bool) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].value=if newValue { 1.0f32 } else { 0.0f32 }; UnityEngine.uiTouch(mut s,i); s.stale.push(t.id) }) }
 pub fn Toggle.setValue(t:Toggle,value:bool) { let old=t.value(); if old!=value { t.SetValueWithoutNotify(value); changed(t.id,old,value) } }
 pub fn Toggle.RegisterValueChangedCallback(t:Toggle,callback:fn(ChangeEvent<bool>) -> ()) -> bool { changes<bool>(t.id).edit { r => r.calls.push(ChangeCall { free:.Some(callback) }) }; true }
 pub fn Toggle.hearRegisterValueChangedCallback(t:Toggle,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,ChangeEvent<bool>) -> ()) -> bool {
