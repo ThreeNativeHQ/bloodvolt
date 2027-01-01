@@ -24,6 +24,7 @@ pub fn Player.frame(mut player: Player, time: f64) {
     let dt=if time>player.previous { (time-player.previous)*0.001 } else { 0.0 }
     player.previous=time
     if applicationStopped() { return }
+    frameTimingBegin(time)
     scriptFrame(dt.to_f32())
     applicationBeforeRender()
     updateTransforms()
@@ -63,10 +64,16 @@ pub fn Player.frame(mut player: Player, time: f64) {
     graphicsEndFrame()
     player.renderer.edit { r => textureReadFrame(mut r) }
     scriptEndOfFrame()
+    frameTimingEnd()
     applicationEndFrame()
 }
 // Hands the commands of the frame to the host.
-pub fn Player.flush(mut player: Player, mut output: [u32]) -> u32 { player.renderer.edit { r => r.flush(mut output) } }
+pub fn Player.flush(mut player: Player, mut output: [u32]) -> u32 {
+    frameTimingPresent()
+    let count=player.renderer.edit { r => r.flush(mut output) }
+    frameTimingComplete()
+    count
+}
 fn renderCamera(mut player:Player,c:Camera,automatic:bool) {
     let r=c.pixelRect()
     let target=textureCameraTarget(c.renderTarget(),r)
