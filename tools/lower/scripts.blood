@@ -46,6 +46,10 @@ fn Table.scriptAccessors(mut d: Table) {
             d.funs.insert("$ty.set${capital(field.name)}", Fun { params: [receiver.clone(),field.clone()], ret: "()", generics: Vec.new() })
         }
         if d.method(ty,"OnTriggerEnter") is .Some(f) { d.funs.insert("${ty}__OnTriggerEnter",move f) }
+        d.shapes.insert("${ty}__Row",move row)
+        d.shapes.insert(ty.clone(),move shape)
+    }
+    for ty in d.statics {
         if d.shapes.get_cloned("${ty}Statics") is .Some(statics) {
             for field in statics.fields {
                 let elem = element(field.ty)
@@ -57,8 +61,6 @@ fn Table.scriptAccessors(mut d: Table) {
                 d.funs.insert("$view.setAt", Fun { params:[Param { name: "instance", ty: view.clone() },Param { name: "index", ty: "u64" },Param { name: "value", ty: elem }],ret:"()",generics:Vec.new() })
             }
         }
-        d.shapes.insert("${ty}__Row",move row)
-        d.shapes.insert(ty.clone(),move shape)
     }
 }
 
@@ -319,8 +321,9 @@ fn Table.staticSource(d: Table, ty: str, name: str, index: u64) -> str {
 fn Work.staticOwner(w: Work, t: blood.Surface, id: blood.SurfaceExprId) -> str {
     if t.exprs[id.index()].kind is .Field { base, name } {
         if t.exprs[base.index()].kind is .Path { name: owner } {
+            if w.find(owner) is .Some(_) { return "" }
             let ty = "${w.ns}.$owner"
-            if w.table.isScript(ty) && w.table.field("${ty}Statics",name) is .Some(_) { return ty }
+            if w.table.shapes.contains(ty) && w.table.field("${ty}Statics",name) is .Some(_) { return ty }
         }
     }
     ""
