@@ -47,7 +47,7 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
             curl -fsSL --retry 3 https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sysroot-35.0%2Bm.tar.gz -o .cache/download
             mv .cache/{download,sdk}
         fi
-        echo '44eae14c5093874a6f1166107a78ee07422dfd054ba9be3d13763852eab2b3e5  .cache/sdk' | sha256sum -c --quiet
+        echo '44eae14c5093874a6f1166107a78ee07422dfd054ba9be3d13763852eab2b3e5  .cache/sdk' | sha256sum -c - >/dev/null
         tar xf .cache/sdk -C .cache
         abi=wasm32-wasip1
         if [[ $target == workers ]]; then abi=wasm32-wasip1-threads; fi

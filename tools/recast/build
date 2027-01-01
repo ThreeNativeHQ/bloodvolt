@@ -39,7 +39,7 @@ key=$(cat "${files[@]}" | sha256sum; echo "${profile[*]:-}")
 if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     if [[ ! -d $src ]]; then
         curl -fsSL --retry 3 "https://codeload.github.com/recastnavigation/recastnavigation/tar.gz/$rev" -o .cache/src.tar.gz
-        echo 'a748a22849a1d9769b0bd677be33447f40c69459bac355d34cd102058b2645c9  .cache/src.tar.gz' | sha256sum -c --quiet
+        echo 'a748a22849a1d9769b0bd677be33447f40c69459bac355d34cd102058b2645c9  .cache/src.tar.gz' | sha256sum -c - >/dev/null
         tar xf .cache/src.tar.gz -C .cache
     fi
     # Alter only the private build copy. Expose traversal state, priority and the sliced-search budget.

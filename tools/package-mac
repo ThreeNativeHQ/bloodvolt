@@ -24,6 +24,8 @@ for target in macos-arm64 ios-sim-arm64; do
     cp "$built/pack" "$built/libacl.$target.a" "$acl/tools/acl/bin/"
     "$three/tools/native/setup" "$target"
     cp -R "$three/.tools/native-$target" "$acl/.tools/"
+    # The upstream Rust diagnostics include the runner home. Keep the byte count so the object offsets stay valid.
+    perl -pi -e 's|/Users/runner/\.cargo/|/rust/sources/.cargo/|g' "$acl/.tools/native-$target/lib/libwgpu_native.a"
     cargo build --release --locked --quiet --target "$rust" --manifest-path "$sound"
     xcrun -sdk "$sdk" ld -r -arch arm64 -platform_version "$platform" "$minimum" "$minimum" -all_load \
         "$CARGO_TARGET_DIR/$rust/release/libthreeblood_sound.a" -exported_symbol '_threeblood_*' -o "$pkg/work/sound.o"
