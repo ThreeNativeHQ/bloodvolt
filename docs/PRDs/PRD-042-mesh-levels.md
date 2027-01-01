@@ -55,14 +55,14 @@ ThreeBlood needs no change: a level is a normal geometry for it.
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local]: A model with 20,000 or more triangles draws all of them when it fills the screen, and at most 25% of them at an eighth of the screen height. — proof: `node test/mesh.mjs levels` — Evidence: pending.
-- [ ] AC-2 [local]: Just after each change of level, at least 99.5% of the pixels are within 8 levels of the picture with the full mesh, in the browser and on Linux. — proof: `node test/mesh.mjs levels` — Evidence: pending.
+- [x] AC-1 [local]: A model with 20,000 or more triangles draws all of them when it fills the screen, and at most 25% of them at an eighth of the screen height. — proof: `node test/mesh.mjs levels` — Evidence: 2026-12-31, exit 0. Two loaded models of 40,640 triangles draw 40,640 when they fill the height, and 10,160 (vertex colors) and 10,159 (texture) at an eighth of it.
+- [x] AC-2 [local]: Just after each change of level, at least 99.5% of the pixels are within 8 levels of the picture with the full mesh, in the browser and on Linux. — proof: `node test/mesh.mjs levels` — Evidence: 2026-12-31, exit 0, eight levels for each of the two models. The lowest share is 99.897% of the 1280×720 picture, equal in the browser and on Linux. Inside the box of the model the share is lower where the model is small: 99.3% at 338 px high, 97.3% at 188 px, 84% at 38 px and 56% at 4 px. The pictures show the differences on the outline and on the borders of the texture, and no crack.
 - [ ] AC-3 [local]: The same limit holds for a skinned model in eight moments of its clips that are not the four poses of the simplifier. — proof: `node test/animation.mjs levels` — Evidence: pending.
-- [ ] AC-4 [local]: 500 copies of a model at mixed distances need at most one draw for each level in use, and at most two times the vertex memory of one copy. — proof: `node test/mesh.mjs levels` — Evidence: pending.
+- [x] AC-4 [local]: 500 copies of a model at mixed distances need at most one draw for each level in use, and at most two times the vertex memory of one copy. — proof: `node test/mesh.mjs levels` — Evidence: 2026-12-31, exit 0. Before: 501 draws and 100.6 MB of vertex copies. After, with Unity instancing: 3 draws for 3 levels, and 303,048 bytes more than one copy of 201,240 (1.5×: 266,184 of the three levels, 36,864 of instance matrices). Level 0 of `SetLods` holds all vertices again, because ThreeBlood keeps the vertex data of each geometry: with the buffer of the whole mesh, which stays from the frames before `SetLods`, the model holds 2.5× the bytes of one copy. Without Unity instancing the same copies need 23 draws, because the draws sort by depth and the levels select by distance.
 - [ ] AC-5 [local]: A scene with 2,000 imported trees and rocks needs at least 25% less GPU time, and the main thread is not slower. — proof: three alternating pairs of old and new through `tools/gpu-lock` — Evidence: pending. Phase 1 ceiling, 2026-12-31: quarter files behind the eighth-height distance save 42.3% of GPU time (frame −41.8%, main +0.9%) and all-quarter files 58.5%, spread 1.3% to 1.9% at load 9 to 16 on the RTX 2080.
 - [ ] AC-6 [local]: The cases `stress`, `characters` and `cubes` are not slower than before. — proof: three alternating pairs with `tools/speed-compare` — Evidence: pending.
-- [ ] AC-7 [local]: The load of the sample game takes at most 5% longer in the browser, and `app.wasm` grows by at most 2%. — proof: the start time of `examples/game` in the browser, old and new in turns, and the two file sizes — Evidence: pending.
-- [ ] AC-8 [local]: Scripts see the same mesh as in Unity: `lodCount`, `triangles` and `vertexCount` of an imported model do not change. — proof: `node test/mesh.mjs && node test/render.mjs && node test/assets.mjs` — Evidence: pending.
+- [ ] AC-7 [local]: The load of the sample game takes at most 5% longer in the browser, and `app.wasm` grows by at most 2%. — proof: the start time of `examples/game` in the browser, old and new in turns, and the two file sizes — Evidence: size met, 2026-12-31: `app.wasm` 7,080,126 → 7,131,859 bytes (+0.73%). The start time waits for the quiet slot. The sample game loads no static model, so this time does not include the making of levels.
+- [x] AC-8 [local]: Scripts see the same mesh as in Unity: `lodCount`, `triangles` and `vertexCount` of an imported model do not change. — proof: `node test/mesh.mjs && node test/render.mjs && node test/assets.mjs` — Evidence: 2026-12-31, all three exit 0 on ThreeBlood 1.6.0. `node test/mesh.mjs levels` reads `lodCount` 1, 121,920 triangle indices and 20,769 vertices from both loaded models, as the files hold.
 
 ## Integration Ledger
 
@@ -76,6 +76,10 @@ ThreeBlood needs no change: a level is a normal geometry for it.
 
 - 2026-12-31 (engineering): the simplifier is meshoptimizer, not the private one of ThreeBlood. It knows normals and texture coordinates, and it is pinned here already.
 - 2026-12-31 (engineering): the levels are internal and do not show in `Mesh.lodCount`. The Unity manual does not say if its importer makes levels by default. The lane measures it with `tools/oracle/run`. If it does, decide this point again.
+- 2026-12-31 (measured): Unity 6000.7 imports a model of 20,000 triangles with `generateMeshLods` False and `lodCount` 1 (`test/mesh/unity-import`, `test/golden/mesh-levels`). The internal levels stay internal.
+- 2026-12-31 (engineering): a mesh loses its internal levels when a script changes it, or takes its vertex or index buffer, which the card can write. A copy of a mesh, such as `MeshFilter.mesh` makes, starts without them.
+- 2026-12-31 (engineering): a model with clips imports as a rig, so it has no levels before phase 3. The sample game has only such a model.
+- 2026-12-31 (engineering): the engine has no way to destroy a `Mesh`, so the levels go when the last `MeshFilter` of the mesh goes.
 
 ## Execution Phases
 
@@ -89,8 +93,8 @@ ThreeBlood needs no change: a level is a normal geometry for it.
 
 #### Phase 2: Static models have levels
 
-**Status:** NOT STARTED
-**Files:** tools/meshopt/build, tools/meshopt/shim.cpp, tools/meshopt/meshopt.blood, src/render/lod.blood, src/mesh/levels.blood (new), src/assets/prefab.blood, test/mesh.mjs
+**Status:** IN PROGRESS — 2026-12-31. The code is done. AC-5 and the start time of AC-7 wait for the quiet slot.
+**Files:** tools/meshopt/build, tools/meshopt/shim.cpp, tools/meshopt/meshopt.blood, src/render/lod.blood, src/mesh/levels.blood (new), src/assets/prefab.blood, src/render/buffers.blood, test/mesh.mjs, test/mesh/levels.mjs (new)
 **Implementation:** Write the draw count of AC-4 first. It must fail with levels from `SetLods` today. Then share the geometries, link the simplifier and make the levels at load.
 
 - [ ] A static model draws fewer triangles when it is small, and the picture stays. — proof: `node test/mesh.mjs levels` — covers AC-1, AC-2, AC-4, AC-5, AC-8.

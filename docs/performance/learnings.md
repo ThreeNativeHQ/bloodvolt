@@ -2491,3 +2491,21 @@ bound and stays where it was. AC-5's proof on the engine build waits for phase 2
 Commands: `node bench/cases/levels.mjs speed dense-full dense-far 3 5` (and `dense-full dense-quarter`, `stress-full
 stress-quarter`, `copies copies-levels`) for the numbers, `speed-draws <variant> 2` for draws and triangles,
 `picture <variant> <png>` for a picture; the desktop load of each run is in the tables.
+
+## Mesh levels: static models (levels042, 2026-12-31)
+
+PRD-042 phase 2. A loaded static model gets levels with `meshopt_simplifyWithAttributes`, and each camera draws the
+largest level whose error is below half a pixel. All objects of a mesh share one compact geometry for each level.
+
+- A geometry for each `MeshFilter` was the fault of `SetLods`: 500 copies made 501 draws and 100.6 MB of vertex
+  copies. One geometry for each mesh and level gives 3 draws and 303,048 bytes with Unity instancing. Without it the
+  same copies need 23 draws: the draws sort by depth and the levels select by distance, so a level starts more than once.
+- The pass over 2,000 objects cost as much main time as the levels saved. `perf` on a build with symbols showed
+  `GameObject.GetComponent` at 6.7% of all samples. Main p50 was 0.903 ms against 0.793 ms of the old build. With the
+  `Renderer` and the drawn level kept for each object, and a node changed only when they change, it was 0.643 ms
+  against 0.734 ms (one run each, RTX 2080, desktop load above 18: a profile, not the measurement of AC-5).
+- Old and new do not pace alike without a frame limit: the old frame waits 3.1 ms for the card and the new one 0.36 ms.
+  The main thread of the new build then runs without a pause. Measure it with `STRESS_UNCAPPED=0` too.
+- A stripped player has no names for `perf`. Build with `blood build --symbols` through a `BLOOD` wrapper. The mesh
+  cases also need a `BLOOD_CC` wrapper that sets debug columns above 65,535 to 0.
+- `app.wasm` of the sample game grows by 0.7% with the simplifier and the level code.
