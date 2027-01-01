@@ -292,8 +292,8 @@ fn Probe.Update(mut this: Probe) {
         return
     }
     if stage==2 {
-        // A page has no refresh rate. The vsync run of the test gives it one: the game then shows every 2nd refresh.
-        if step==0 && !this.clock && FrameTimingManager.GetVSyncsPerSecond()>0.0f32 { QualitySettings.vSyncCount=2 }
+        // The vsync run of the test: a page 800 pixels wide. The game then shows every 2nd refresh of the display.
+        if step==0 && !this.clock && Screen.width()==800 { QualitySettings.vSyncCount=2 }
         if !this.clock && step<CAL_FRAMES {
             if step==0 { this.mark=newest().frameStartTimestamp }
             if step%CAL_STEP==CAL_STEP-1 {

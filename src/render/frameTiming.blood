@@ -51,7 +51,6 @@ struct FrameTimingState {
     presentTick: u64 = 0
     endTick: u64 = 0
     activeSlot: u32 = 0
-    timerSlot: u32 = 0
     timers: Vec<three.GPUTimer> = []
     timerSeq: Vec<u64> = []
     // Frames that wait for the time of the graphics card, oldest first.
@@ -72,8 +71,10 @@ struct FrameTimingSummary {
 priv const FRAME_TIMING_SLOT: u64 = 45
 // The latest frames that GetLatestTimings keeps, as Unity does.
 priv const FRAME_TIMING_CAPACITY: u64 = 32
-// Timers in the ring of the graphics card. A result comes some frames after the passes of its frame.
+// Timers of the graphics card. A result comes some frames after the passes of its frame.
 priv const FRAME_TIMING_TIMERS: u64 = 8
+// A timer without its result after this many frames gets no result any more: a new timer takes its place.
+priv const FRAME_TIMING_RETIRE: u64 = 120
 // A frame waits this many frames for the time of the graphics card before it is given as 0.
 priv const FRAME_TIMING_WAIT: u32 = 16
 
@@ -172,16 +173,28 @@ fn frameTimingFrameStart(mut s: FrameTimingState, time: f64) {
     s.submitTick=0u64
     s.presentTick=0u64
     s.endTick=0u64
-    if s.timed && s.capturing && s.timers.len()>0u64 {
-        let slot=s.timerSlot.to_u64()
-        // The measurement of the frame before it on this timer may have its answer now.
-        frameTimingAttach(mut s,slot)
-        s.timerSlot=((slot+1u64)%FRAME_TIMING_TIMERS).to_u32()
-        three.GPUTimer.begin(s.timers[slot])
-        s.timerSeq[slot]=s.seq
-        s.activeSlot=slot.to_u32()
-        s.active=true
+    if s.timed && s.capturing { frameTimingTimer(mut s) }
+}
+// A timer stays with its frame until the result of that frame is there: a second measurement on it would take that
+// result. When all timers wait, this frame is not captured.
+fn frameTimingTimer(mut s: FrameTimingState) {
+    let free=FRAME_TIMING_TIMERS
+    for i:u64 in 0..s.timers.len() {
+        frameTimingAttach(mut s,i)
+        if s.timerSeq[i]!=0u64 && s.seq-s.timerSeq[i]>FRAME_TIMING_RETIRE {
+            s.timers[i]=ThreeBlood.renderer().edit { r => three.GPUTimer.new(r) }
+            s.timerSeq[i]=0u64
+        }
+        if free==FRAME_TIMING_TIMERS && s.timerSeq[i]==0u64 { free=i }
     }
+    if free==FRAME_TIMING_TIMERS {
+        s.capturing=false
+        return
+    }
+    three.GPUTimer.begin(s.timers[free])
+    s.timerSeq[free]=s.seq
+    s.activeSlot=free.to_u32()
+    s.active=true
 }
 // The web host measures the processor time around the engine frame call and gives it in milliseconds. It asks
 // frameTimingActive first, so a game without CaptureFrameTimings has no clock read.
@@ -247,18 +260,39 @@ pub fn frameTimingSummary() -> FrameTimingSummary {
         sum
     }
 }
-// The frame of the goal in milliseconds: the interval of the display when the game follows it (vSyncCount
-// refreshes of the monitor, or the rounded rate of the host limiter above 2), else 1000 / targetFrameRate.
+// The usual time between two frames of the ring in milliseconds, when more than half of them arrived faster than
+// goal. 0 otherwise.
+fn frameTimingPace(goal: f64) -> f64 {
+    frameTimingState().edit { s =>
+        let sum=0.0f64
+        let fast=0u64
+        let gaps=0u64
+        for i:u64 in 1..s.rows.len() {
+            if s.rows[i].seq!=s.rows[i-1u64].seq+1u64 { continue }
+            let gap=(s.rows[i].timing.frameStartTimestamp-s.rows[i-1u64].timing.frameStartTimestamp).to_f64()*0.001
+            gaps+=1u64
+            if gap<goal*0.9 { sum+=gap; fast+=1u64 }
+        }
+        if fast*2u64>gaps { sum/fast.to_f64() } else { 0.0 }
+    }
+}
+// The frame of the goal in milliseconds: vSyncCount refreshes of the display when the game follows it, else
+// 1000 / targetFrameRate. A display that gives no rate (a page) counts as 60 Hz, as for the host limiter of
+// screenLimit. Counts 1 and 2 follow the display itself, so there the frames can show a faster one.
 fn frameTimingGoal() -> f64 {
     let count=QualitySettings.vSyncCount()
-    let hz=FrameTimingManager.GetVSyncsPerSecond().to_f64()
-    if count>0 && hz>0.0 {
-        if count<=2 { return 1000.0*count.to_f64()/hz }
-        // The host limiter of screenLimit: millihertz of the display divided by the count, half up.
-        let mhz=(hz*1000.0+0.5).to_u32()
-        let divisor=count.to_u32()*1000u32
-        let rate=((mhz+divisor/2u32)/divisor).to_i32()
-        if rate>0 { return 1000.0/rate.to_f64() }
+    if count>0 {
+        let hz=FrameTimingManager.GetVSyncsPerSecond().to_f64()
+        let mhz=if hz>0.0 { (hz*1000.0+0.5).to_u32() } else { 60000u32 }
+        if count>2 {
+            // The rate of screenLimit: millihertz of the display divided by the count, half up.
+            let divisor=count.to_u32()*1000u32
+            let limit=((mhz+divisor/2u32)/divisor).to_i32()
+            return if limit>0 { 1000.0/limit.to_f64() } else { 0.0 }
+        }
+        let goal=1000000.0*count.to_f64()/mhz.to_f64()
+        let pace=if hz>0.0 { 0.0 } else { frameTimingPace(goal) }
+        return if pace>0.0 { pace } else { goal }
     }
     let rate=Application.targetFrameRate()
     if rate>0 { return 1000.0/rate.to_f64() }

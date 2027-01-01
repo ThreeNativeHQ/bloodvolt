@@ -7,12 +7,15 @@
 // AC-4: without CaptureFrameTimings a frame makes the same graphics commands (no timer, no timestamp write). The speed
 //       gate `tools/speed-gate blood stress` is a separate command.
 // AC-5: in a page without timestamp-query the game runs, gpuFrameTime is 0 and the limit is not GPU.
-// The vsync run: a copy of the page reports a display of 60 Hz and the app sets vSyncCount 2. The goal is then 30
-// frames a second, so the script of 21 ms is not the limit.
-//   node test/frameTiming.mjs [vsync]
+// The vsync run: the app sets vSyncCount 2 in a page, which has no refresh rate. At 60 Hz the goal is 30 frames a
+// second, so the script of 21 ms is not the limit. With frames every 1/120 s the display is faster than 60 Hz: the goal
+// is then 60 frames a second and the same script is the limit.
+// The late run: the reads of the timer results stay open for 40 frames. A timer measures no new frame until its own
+// result is there, so at most its 8 timers write timestamps.
+//   node test/frameTiming.mjs [vsync|late]
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { browser } from './reference/browser.mjs'
@@ -94,33 +97,51 @@ function ac1Browser(logs, where, start) {
 }
 
 async function vsync() {
-  const paced = join(dir, 'paced')
-  cpSync(join(dir, 'dist'), paced, { recursive: true })
-  const screen = join(paced, 'screen.js')
-  const text = readFileSync(screen, 'utf8')
-  const line = 'pixels(view.screen.height), 0]'
-  assert.ok(text.includes(line), 'vsync: the web host reports the monitor without a refresh rate')
-  writeFileSync(screen, text.replace(line, 'pixels(view.screen.height), 60000]'))
-  await browser(paced, async page => {
+  for (const [hz, limit] of [[0, 'TargetFrameRate'], [120, 'CPU']]) {
+    await browser(join(dir, 'dist'), async page => {
+      const { logs } = await drive(page, { until: 'phase cpu ', hz })
+      const cpu = parsePhases(logs).cpu
+      const name = `vsync ${hz || 60} Hz`
+      assert.ok(cpu, name + ': phase cpu')
+      assert.ok(cpu.avgCpu > 1000 / 60 * 1.05, `${name}: the script (${cpu.avgCpu} ms) misses 60 frames a second`)
+      assert.equal(cpu.limit, limit, `${name}: every 2nd refresh`)
+      console.log(name, 'cpu', cpu.avgCpu, cpu.limit)
+    }, async page => { await page.setViewportSize({ width: 800, height: 600 }); await setup(page, { timestamps: true }) })
+  }
+}
+async function late() {
+  await browser(join(dir, 'dist'), async page => {
+    await drive(page, { until: 'phase empty ' })
+    const before = await page.evaluate(() => {
+      window.__held = new Promise(release => { window.__release = release })
+      return window.__timestampPasses
+    })
+    await drive(page, { frames: 40 })
+    const held = await page.evaluate(before => {
+      window.__release()
+      window.__held = null
+      return window.__timestampPasses - before
+    }, before)
+    assert.ok(held <= 8, `late: ${held} passes wrote timestamps while no result arrived: a timer was used again`)
     const { logs } = await drive(page, { until: 'phase cpu ' })
-    const phases = parsePhases(logs)
-    assert.ok(phases.cpu, 'vsync: phase cpu')
-    assert.ok(phases.cpu.avgCpu > 1000 / 60 * 1.05, `vsync: the script (${phases.cpu.avgCpu} ms) misses 60 frames a second`)
-    assert.equal(phases.cpu.limit, 'TargetFrameRate', 'vsync: the script fits every 2nd refresh of 60 Hz')
-    console.log('vsync cpu', phases.cpu.avgCpu, phases.cpu.limit)
+    const cpu = parsePhases(logs).cpu
+    assert.ok(cpu.curGpu > 0, `late: the timers measure again after the results (${cpu.curGpu})`)
+    console.log('late', held, 'timestamp writes in 40 frames without results, then gpu', cpu.curGpu)
   }, page => setup(page, { timestamps: true }))
 }
 
-if (!process.argv[2] || process.argv[2] === 'vsync') {
+const mode = process.argv[2]
+if (!mode || mode === 'vsync' || mode === 'late') {
   try {
     execFileSync(resolve('tools/web/build'), [app], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] })
-    await vsync()
-    if (!process.argv[2]) await all()
+    if (!mode || mode === 'vsync') await vsync()
+    if (!mode || mode === 'late') await late()
+    if (!mode) await all()
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 } else {
-  assert.fail('usage: node test/frameTiming.mjs [vsync]')
+  assert.fail('usage: node test/frameTiming.mjs [vsync|late]')
 }
 
 async function all() {
@@ -229,6 +250,12 @@ function prepare(page, { timestamps }) {
     window.__passes = 0
     window.__timestampPasses = 0
     window.__resolves = 0
+    // While __held is a promise, a read of the graphics card stays open until it resolves.
+    const map = GPUBuffer.prototype.mapAsync
+    GPUBuffer.prototype.mapAsync = function (...args) {
+      const read = map.apply(this, args), held = window.__held
+      return held ? read.then(() => held) : read
+    }
     const req = GPUAdapter.prototype.requestDevice
     GPUAdapter.prototype.requestDevice = function (desc) {
       if (!timestamps && desc && desc.requiredFeatures) desc = { ...desc, requiredFeatures: desc.requiredFeatures.filter(f => f !== 'timestamp-query') }
@@ -256,9 +283,9 @@ function prepare(page, { timestamps }) {
 // The frames follow the display, as in a browser: one tick per animation frame. A tick that the host does not
 // draw (its frame rate limit) leaves no snapshot. A shown page also holds the next frame back while the graphics
 // card is behind; a headless page does not, so the loop waits for the queue.
-async function drive(page, { idle = false, until = 'done' } = {}) {
+async function drive(page, { idle = false, until = 'done', hz = 0, frames = 1500 } = {}) {
   await ready(page)
-  return page.evaluate(({ idle, until }) => new Promise((resolve, reject) => {
+  return page.evaluate(({ idle, until, hz, frames }) => new Promise((resolve, reject) => {
     const logs = window.__logs
     const snaps = []
     let ticks = 0, emptyAt = 0
@@ -268,14 +295,15 @@ async function drive(page, { idle = false, until = 'done' } = {}) {
     const loop = async (time) => {
       try {
         // A first tick at the time 0 runs the app without CaptureFrameTimings.
-        await window.tick(!idle ? time : ticks === 0 ? 0 : 100 + time)
+        // With hz the ticks carry the times of a display of that rate.
+        await window.tick(hz ? (window.__clock = (window.__clock ?? performance.now()) + 1000 / hz) : !idle ? time : ticks === 0 ? 0 : 100 + time)
       } catch (error) { return reject(error) }
       snap()
       await window.queue?.onSubmittedWorkDone()
       if (!emptyAt && logs.some(l => l.startsWith('ring empty '))) emptyAt = snaps.length
-      if (logs.some(l => l.startsWith(until)) || ++ticks >= (idle ? 60 : 1500)) return resolve({ logs, snaps, emptyAt })
+      if (logs.some(l => l.startsWith(until)) || ++ticks >= (idle ? 60 : frames)) return resolve({ logs, snaps, emptyAt })
       requestAnimationFrame(loop)
     }
     requestAnimationFrame(loop)
-  }), { idle, until })
+  }), { idle, until, hz, frames })
 }
