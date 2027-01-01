@@ -73,7 +73,7 @@ pub fn GameObject.ImportRig(model:three.GLTF) -> GameObject {
             world().edit { w => attachMesh(mut w,holder.id,body) }
         }
     }
-    world().edit { w => attachMesh(mut w,g.id,root) }
+    world().edit { w => attachMesh(mut w,g.id,root); w.poses[poseIndex(w,g.id)].tree=true }
     player.record().edit { d => d.mixer=.Some(three.AnimationMixer.new(root)) }
     player.setRuntimeAnimatorController(graph)
     g

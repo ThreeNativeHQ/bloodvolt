@@ -59,7 +59,10 @@ fn Animation.record(a:Animation) -> std.web.Ref<AnimLegacy> {
     row
 }
 fn dropPlayer(at:u64) {
-    if std.web.load<u64>(at)!=0 { let _=std.web.load<AnimPlayer>(at+8) }
+    if std.web.load<u64>(at)==0 { return }
+    let d=std.web.load<AnimPlayer>(at+8)
+    // The mixer and its actions are this component's own. The clips stay.
+    if d.mixer is .Some(mixer) { mixer.dispose() }
 }
 fn Animator.record(a:Animator) -> std.web.Ref<AnimPlayer> {
     let at=componentData(Component { id:a.id })
@@ -76,7 +79,22 @@ fn Animator.record(a:Animator) -> std.web.Ref<AnimPlayer> {
     }
     row
 }
+// A skin that left the hierarchy of its rig loses its body with the rig, and keeps no dead handle.
+fn skinsEnded(mut w:World,nodes:Vec<three.Object3D>) {
+    if w.columns.len()<=87 || w.columns[87].stride==0 { return }
+    let stride=w.columns[87].stride
+    for row:u64 in 0..w.columns[87].ids.len() {
+        if w.columns[87].ids[row]==0 { continue }
+        let at=std.web.address<u64>(w.columns[87].words.view_of())+8*row*stride+skinOffset()
+        if std.web.load<u64>(at)==0 { continue }
+        std.web.Ref.from_id<AnimSkin>(at+8).edit { d =>
+            let body=d.body ?? return
+            for node in nodes { if node.id()==body.id() { d.body=.None; d.joints.clear(); d.nodes.clear(); d.above.clear(); return } }
+        }
+    }
+}
 fn dropSkin(base:u64) {
+    bindingDrop(base)
     let at=base+skinOffset()
     if std.web.load<u64>(at)!=0 { let _=std.web.load<AnimSkin>(at+8) }
 }

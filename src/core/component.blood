@@ -51,6 +51,8 @@ struct World {
     touched:Vec<u64> = []
     pending:Vec<Pending> = []
     generation:u64 = 0
+    // Nodes of destroyed objects: they end after all their components, in compact.
+    ended:Vec<three.Object3D> = []
 }
 fn world() -> std.web.Ref<World> {
     let header=stateRoot(3)
@@ -388,12 +390,27 @@ fn compact(mut w:World) {
         w.columns[k].gap=0
     }
     w.touched.truncate(kept)
+    for node in std.mem.take(mut w.ended) { endNodes(mut w,node) }
+}
+// Ends a node and all that is under it. Geometries, materials and clips stay: other objects share them.
+fn endNodes(mut w:World,root:three.Object3D) {
+    let nodes:Vec<three.Object3D> = []
+    root.traverse { node => nodes.push(node) }
+    if !root.isMesh() { skinsEnded(mut w,nodes.clone()) }
+    for i:u64 in 0..nodes.len() {
+        let node=nodes[nodes.len()-1-i]
+        node.removeFromParent()
+        // Each mesh node has a material list of its own (Object3D.duplicate).
+        if node.isMesh() && node.material().isMaterialList() { node.material().dispose() }
+        node.dispose()
+    }
 }
 fn destroy(mut w:World,id:u64,withOwner:bool=false) {
     if !valid(w,id) { return }
     let i=idx(id)
     let k=w.slots[i].kind
     if k==82 { lightProbeRemoved(id) }
+    if k==100 { textRemoved(id) }
     let at=location(translations(),id)
     if k==0 {
         for j:u64 in 0..w.slots[i].children.len() { let child=w.slots[i].children[j]; destroy(mut w,child,true) }
@@ -421,7 +438,11 @@ fn destroy(mut w:World,id:u64,withOwner:bool=false) {
         leaveGroup(mut w,id)
         if w.poses[row].instance is .Some(entry) { entry.batch.deleteInstance(entry.index) }
         reparent(id,0)
-        if w.poses[row].mesh is .Some(mesh) { mesh.removeFromParent() }
+        if w.poses[row].mesh is .Some(mesh) {
+            mesh.removeFromParent()
+            // A mesh node and the tree of a rig are this object's own. A sprite or canvas group has another owner.
+            if mesh.isMesh() || w.poses[row].tree { w.ended.push(mesh) }
+        }
         // ponytail: not disposed, so that a handle of the game stays safe. One node stays for each object that had object3D().
         if w.poses[row].anchor is .Some(anchor) { anchor.removeFromParent() }
     }

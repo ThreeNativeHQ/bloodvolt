@@ -4,7 +4,10 @@ fn skinMaterial(r:Renderer,m:Material,order:i32) {
     SkinnedMeshRenderer { id:r.id }.record().edit { d =>
         d.effective=m
         if d.body is .Some(body) {
+            // A skin has a material list of its own: free the one that this replaces.
+            let old=body.material()
             body.setMaterial(skinMaterials(r.binding(),m))
+            if old.isMaterialList() && old!=body.material() { old.dispose() }
             body.setRenderOrder(renderOrder(m,order))
         }
     }

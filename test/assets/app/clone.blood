@@ -318,3 +318,99 @@ fn worn(r:Renderer) -> str {
     put(mut out,"lod",[b(mine),b(tree.lodCount==1),b(tree.GetLODs()[0].renderers[0].transform.IsChildOf(tree.transform))])
     object(out)
 }
+
+// One frame of the player. The same command memory each time, so that the frames add nothing.
+fn step(mut player:UnityEngine.Player,mut time:Vec<f64>,mut commands:Vec<u32>) -> i32 {
+    time[0]+=100.0
+    ThreeBlood.renderer().edit { r => r.info.autoReset=false; r.info.reset() }
+    player.frame(time[0])
+    let _=player.flush(mut commands.view_of_mut())
+    ThreeBlood.renderer().edit { r => r.info.render.triangles.to_i32() }
+}
+
+// A primitive without its collider: the physics tables grow for each collider and do not shrink (an older fault).
+fn bare(kind:PrimitiveType) -> GameObject {
+    let g=GameObject.CreatePrimitive(kind)
+    Object.DestroyImmediate(g.GetComponent<Collider>())
+    g
+}
+// `count` times Instantiate and Destroy of one original, a frame after each. The test compares the memory of runs with
+// more and fewer cycles. Then: the original still draws, and a copy draws after its original is gone.
+@export("spawn") pub fn spawn(kind:i32,count:i32) -> u64 {
+    let out:Vec<str> = []
+    let player=UnityEngine.Player.new(640.0,360.0)
+    let camera=GameObject.new("Camera")
+    let _=camera.AddComponent<Camera>()
+    camera.transform.position=Vector3.new(0.0,1.0,-12.0)
+    let commands:Vec<u32> = Vec.filled(262144,0u32)
+    let time:Vec<f64> = [0.0]
+    let empty=step(player,mut time,mut commands)
+    let prefab=Resources.Load<GameObject>("models/mannequin")
+    let original=if kind==1 { prefab }
+        else if kind==2 {
+            let g=bare(PrimitiveType.Cube)
+            let two:Vec<Material> = [Material.new(Shader.Find("Standard")),Material.new(Shader.Find("Standard"))]
+            first(g).sharedMaterials=two.view_of()
+            g
+        } else if kind==3 {
+            let g=GameObject.new("tree")
+            let leaf=bare(PrimitiveType.Quad)
+            leaf.transform.SetParent(g.transform,false)
+            let renderers:Vec<Renderer> = [first(leaf)]
+            let levels:Vec<LOD> = [LOD.new(0.01f32,renderers.view_of())]
+            g.AddComponent<LODGroup>().SetLODs(levels.view_of())
+            g
+        } else if kind==4 {
+            let g=bare(PrimitiveType.Quad)
+            tone(first(g),Color.red,Color.blue)
+            g
+        } else if kind==5 {
+            let eye=GameObject.new("eye")
+            eye.AddComponent<Camera>().depth=-1.0f32
+            eye
+        } else { Object.Instantiate(prefab) }
+    // One block for all copies: a block that a script makes has no owner that frees it.
+    let green=MaterialPropertyBlock.new()
+    green.SetColor("_Color",Color.green)
+    for i in 0..count {
+        let copy=Object.Instantiate(original)
+        if kind==4 { first(copy).SetPropertyBlock(green); first(copy).SetPropertyBlock(green,0) }
+        let _=step(player,mut time,mut commands)
+        // Kind 6: the skin leaves the rig, and stays when the rig is gone.
+        if kind==6 {
+            let skin=copy.GetComponentsInChildren<SkinnedMeshRenderer>(true)[0].gameObject
+            skin.transform.SetParent(Transform {},false)
+            Object.DestroyImmediate(copy)
+            let _=step(player,mut time,mut commands)
+            // A change on the renderer that stays reaches no node of the rig that is gone.
+            let stays=skin.GetComponent<SkinnedMeshRenderer>()
+            stays.sharedMaterial=stays.sharedMaterial
+            Object.DestroyImmediate(skin)
+        } else { Object.DestroyImmediate(copy) }
+        let _=step(player,mut time,mut commands)
+    }
+    let memory=ThreeBlood.renderer().edit { r => r.info.memory }
+    let parent=Object.Instantiate(original)
+    let child=Object.Instantiate(parent)
+    let _=at(child,3.0)
+    let _=step(player,mut time,mut commands)
+    let three=step(player,mut time,mut commands)-empty
+    Object.DestroyImmediate(parent)
+    let _=step(player,mut time,mut commands)
+    let two=step(player,mut time,mut commands)-empty
+    let plays=true
+    if kind<2 || kind==6 {
+        let before=pose(child)
+        child.GetComponent<Animator>().Play("Walk_Loop",0,0.25)
+        let _=step(player,mut time,mut commands)
+        let _=step(player,mut time,mut commands)
+        plays=pose(child)!=before
+    }
+    Object.DestroyImmediate(child)
+    let _=step(player,mut time,mut commands)
+    let one=step(player,mut time,mut commands)-empty
+    put(mut out,"drawn",[n(three),n(two),n(one)])
+    put(mut out,"plays",[b(plays)])
+    put(mut out,"memory",[n(memory.geometries.to_i32()),n(memory.programs.to_i32())])
+    object(out)
+}

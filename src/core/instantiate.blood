@@ -32,6 +32,7 @@ fn copyTree(g:GameObject,parent:Transform,mut pairs:Vec<Pair>) -> GameObject {
             // The root of an imported rig holds its skinned meshes and its skeleton: the copy takes the whole tree.
             let duplicate=if rig { three.SkeletonUtils.duplicate(mesh) } else { mesh.duplicate(false) }
             attachMesh(mut w,copy.id,duplicate)
+            w.poses[to].tree=rig
         }
     }
     for i:u64 in 1..g.GetComponentCount().to_u64() {

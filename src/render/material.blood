@@ -117,9 +117,39 @@ fn Renderer.node(r:Renderer) -> three.Object3D {
 fn Renderer.binding(r:Renderer) -> RenderBinding {
     std.web.load<RenderBinding>(componentData(Component { id:r.id }))
 }
+// A tinted material of a renderer that is gone serves the next one: a Material has no destructor here.
+fn renderTint(shader:Shader) -> Material {
+    let found=renderState().edit { s =>
+        let result=Material {}
+        for i:u64 in 0..s.tints.len() {
+            if s.materials[s.tints[i].id-1].shader.id!=shader.id { continue }
+            result=s.tints[i]
+            s.tints[i]=s.tints[s.tints.len()-1]
+            s.tints.truncate(s.tints.len()-1)
+            break
+        }
+        result
+    }
+    if found.id!=0 { found } else { Material.new(shader) }
+}
+fn tintFree(m:Material) { if m.id!=0 { renderState().edit { s => s.tints.push(m) } } }
+fn blockFree(b:MaterialPropertyBlock) { if b.ptr!=0 { b.entries().free() } }
+// The slot table, the property blocks and the tinted materials go with their renderer.
+fn bindingDrop(at:u64) {
+    let b=std.web.load<RenderBinding>(at)
+    tintFree(b.tinted)
+    blockFree(b.block)
+    if b.slots==0 { return }
+    renderSlots(b.slots).edit { s =>
+        for tint in s.tints { tintFree(tint) }
+        for block in s.blocks { blockFree(block) }
+    }
+    renderSlots(b.slots).free()
+}
+fn bindingClone(from:u64,to:u64) { std.web.store<RenderBinding>(to,std.web.load<RenderBinding>(from)) }
 fn renderWithBlock(m:Material,block:MaterialPropertyBlock,mut tinted:Material) -> Material {
     if !block.isEmpty() && m.shader().id!=0 {
-        if tinted.id==0 || tinted.shader().id!=m.shader().id { tinted=Material.new(m.shader()) }
+        if tinted.id==0 || tinted.shader().id!=m.shader().id { tintFree(tinted); tinted=renderTint(m.shader()) }
         tinted.CopyPropertiesFromMaterial(m)
         if block.HasColor("_Color") { tinted.setColor(block.GetColor("_Color")) }
         if block.HasColor("_EmissionColor") { tinted.SetColor("_EmissionColor",block.GetColor("_EmissionColor")) }
@@ -151,8 +181,6 @@ fn renderCloned(id:u64) {
     let r=Renderer { id }
     if !(Component { id }).isType(87) && !(Component { id }).isType(69) && !(Component { id }).isType(101) {
         if animationNode((Component { id }).gameObject()) is .None { return }
-        // apply disposes an old material list, and this one belongs to the original.
-        r.node().setMaterial(b.shared.row().node)
     }
     r.apply(b)
 }

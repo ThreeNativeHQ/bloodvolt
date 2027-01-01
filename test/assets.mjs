@@ -273,6 +273,33 @@ test('a copy of a character in the scene draws, has its own bones and plays',()=
         assert.equal(got[name+'.gone'],0,name+': a destroyed copy stays in the picture')
     }
 })
+// A run of `count` copies, and the memory that it holds: its size less what it can still give out, in 4 KiB blocks.
+function spawned(kind,count) {
+    const run=kind<2||kind===6 ? files(game()) : game()
+    const at=Number(run.e.spawn(kind,count)), length=new DataView(run.e.memory.buffer).getUint32(at,true)
+    const got=JSON.parse(new TextDecoder().decode(new Uint8Array(run.e.memory.buffer,at+4,length)))
+    const size=run.e.memory.buffer.byteLength
+    let free=0
+    while(run.e.memory.buffer.byteLength===size) { run.e.cells(4096n); free+=4096 }
+    return {...got,used:size-free}
+}
+test('a destroyed copy keeps no memory, and the other copies still draw',()=>{
+    const names=['a character in the scene','a character from a prefab','two materials','an LODGroup','a property block','a camera','a skin that left its rig']
+    const wrong=[]
+    for(const [kind,name] of names.entries()) {
+        const few=spawned(kind,20), many=spawned(kind,200)
+        // 32 KiB for the free blocks that do not fit: the smallest leak that this found was 52 KiB for 180 copies.
+        if(many.used-few.used>32*1024) wrong.push(`${name}: ${many.used-few.used} bytes stay after 180 more copies`)
+        assert.deepEqual(many.memory,few.memory,name+': geometries and programs')
+        const n=few.drawn[kind===1?1:2]
+        assert.ok(n>0,name+' draws nothing')
+        for(const got of [few,many]) {
+            assert.deepEqual(got.drawn,kind===1?[2*n,n,0]:[3*n,2*n,n],name+': triangles of the original and two copies, as they go')
+            assert.equal(got.plays[0]??got.plays,true,name+': the last copy plays')
+        }
+    }
+    assert.deepEqual(wrong,[])
+})
 const run=game()
 const json=run.values('json'), prefs=run.values('prefs'), texts=run.values('text')
 // Unity imports each file again (Vorbis, quality 100), so its samples are close to the file, not equal.
