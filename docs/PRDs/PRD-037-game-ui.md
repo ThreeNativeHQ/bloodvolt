@@ -67,7 +67,7 @@ Checked on 2026-12-31:
 - [ ] AC-4 [local] Tree, `Q`, class list and styles set in code equal Unity. — proof: `node test/ui.mjs unity` against `tools/oracle/run` — Evidence: pending.
 - [ ] AC-5 [local] The 10 collected screens at 3 sizes have the boxes of real Tailwind in Chromium within 1 pixel. — proof: `node test/ui.mjs tailwind` — Evidence: pending.
 - [ ] AC-6 [local] A misspelled class in UXML and one in Blood code each stop the build with file, line and a suggestion. — proof: `node test/ui.mjs check` — Evidence: pending.
-- [ ] AC-7 [local] In the browser and on Linux, 99% of the pixels inside each UI box are within 8 levels, text excluded. Opaque screens are compared with Chromium, translucent ones with Unity. The test also writes one sheet for each screen: reference, ours, difference (text included), for a person to look at. — proof: `node test/ui.mjs pictures` — Evidence: pending.
+- [ ] AC-7 [local] In the browser and on Linux, 99% of the pixels inside each UI box are within 8 levels and no pixel is wrong (a color that no neighbor has in the other picture), text excluded. The ink of each text has the same bounds within 1 pixel and the same amount within 10%. Opaque screens are compared with Chromium, translucent ones with Unity. The test also writes one sheet for each screen: reference, ours, difference (text included), for a person to look at. — proof: `node test/ui.mjs pictures` — Evidence: pending.
 - [ ] AC-8 [local] A still UI uploads 0 bytes and builds nothing. — proof: `node test/ui.mjs still` — Evidence: pending.
 - [ ] AC-9 [local] 200 elements with one changed label in each frame take at most half the CPU time of the Unity release player. — proof: `tools/speed-gate`, new case — Evidence: pending.
 
@@ -88,6 +88,8 @@ Checked on 2026-12-31:
 - 2026-12-31 (João): it must work on Linux, Windows, macOS, iPhone and Android. The `platforms` workflow is the proof for macOS and iOS.
 - 2026-12-31 (judge, Opus 5.6 high): approved with changes. This text has the changes.
 - 2026-12-31 (João): "find a way to verify that we're achieving the same results as the APIs you're targeting, visually". The proof of AC-7 writes a sheet for each screen with the picture of the real API, ours, and the difference. Real Tailwind in Chromium is the reference for classes. The Unity Editor (`tools/oracle/run`) is the reference for elements and for styles set in code.
+- 2026-12-31 (João): "write tests to ensure this parity, check pixels, etc." Each sheet is also a test that fails. `node test/ui.mjs compare` proves that the comparison rejects five damaged pictures. The share of 99% alone accepts a button with square corners (99.3%), so AC-7 has the rule for wrong pixels too.
+- 2026-12-31 (agent): the reference has true text widths (`geometricPrecision`). Chromium on Linux rounds each letter to a whole pixel (160 instead of 154.5 at 12 px), other systems do not. So the letters of a UI text advance by fractions of a pixel.
 
 ## Execution Phases
 

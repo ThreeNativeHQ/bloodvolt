@@ -1,10 +1,12 @@
 // The game UI: UI Toolkit elements with Tailwind classes (PRD-037).
-//   node test/ui.mjs [listeners|classes]
+//   node test/ui.mjs [listeners|classes|compare]
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { chromium } from 'playwright'
+import { compare, golden, goldenBoxes } from './ui/compare.mjs'
 
 process.chdir(new URL('..', import.meta.url).pathname)
 
@@ -25,6 +27,13 @@ const tests = {
     assert.deepEqual(text(app).split('|'), [
       'start A;free;sound;start B;', 'start B;', 'sound;start B;', 'sound;',
     ])
+  },
+  yoga() {
+    const app = build('yoga')
+    const floats = [...new Float32Array(app.memory.buffer, Number(app.run()), 20)]
+    assert.deepEqual(floats.slice(0, 8), [0, 0, 800, 600, 536, 24, 240, 552])
+    assert.deepEqual(floats.slice(8, 12), [7.5, 15, 85, 20])
+    assert.deepEqual(floats.slice(12, 20), [0, 0, 200, 100, 0, 0, 100, 20])
   },
   // Each class of the collected screens has rules, and a wrong class gets the nearest correct one.
   classes() {
@@ -50,6 +59,36 @@ const tests = {
     const lines = text(app).trimEnd().split('\n').map(line => line.trimEnd())
     assert.deepEqual(lines.slice(0, names.size).filter(line => line.includes(' ?')), [])
     assert.deepEqual(lines.slice(names.size), expected)
+  },
+  // The comparison itself: it accepts the reference and rejects each damaged copy of it, in the right box.
+  async compare() {
+    const chrome = await chromium.launch()
+    try {
+      const page = await chrome.newPage(), reference = golden('pause'), boxes = goldenBoxes('pause', '1280x720')
+      const [resume, restart] = ['0.0.2', '0.0.3'], [x, y, w, h] = boxes[resume], [x2, y2, w2, h2] = boxes[restart]
+      const damaged = code => page.evaluate(async ([s, code]) => {
+        const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob(), { colorSpaceConversion: 'none' })
+        const c = new OffscreenCanvas(image.width, image.height).getContext('2d')
+        c.drawImage(image, 0, 0)
+        new Function('c', 'image', code)(c, image)
+        const bytes = new Uint8Array(await (await c.canvas.convertToBlob()).arrayBuffer())
+        return btoa(bytes.reduce((text, b) => text + String.fromCharCode(b), ''))
+      }, [reference.toString('base64'), code]).then(s => Buffer.from(s, 'base64'))
+      const check = async code => (await compare(page, reference, await damaged(code), boxes)).failed
+      assert.deepEqual(await check(''), [], 'the same picture')
+      const cases = {
+        'moved by 2 pixels': [resume, 'c.drawImage(image, 2, 0)'],
+        'another blue': [resume, `c.fillStyle = 'rgb(2,148,215)'; c.fillRect(${x + 8}, ${y + 8}, ${w - 16}, ${h - 16})`],
+        'square corners': [resume, `c.fillStyle = 'rgb(2,132,199)'; c.fillRect(${x}, ${y}, ${w}, ${h})`],
+        'no border': [restart, `c.strokeStyle = 'rgb(30,41,59)'; c.strokeRect(${x2 + 0.5}, ${y2 + 0.5}, ${w2 - 1}, ${h2 - 1})`],
+        'no button': [restart, `c.fillStyle = 'rgb(15,23,42)'; c.fillRect(${x2}, ${y2}, ${w2}, ${h2})`],
+      }
+      for (const [name, [box, code]] of Object.entries(cases)) {
+        const failed = await check(code)
+        assert.ok(failed.includes(box), `${name}: ${failed}`)
+        if (name !== 'moved by 2 pixels') assert.ok(!failed.includes(box === resume ? restart : resume), `${name}: only its own box`)
+      }
+    } finally { await chrome.close() }
   },
 }
 const asked = process.argv.slice(2)
