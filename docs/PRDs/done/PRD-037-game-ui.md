@@ -109,11 +109,12 @@ Checked on 2026-12-31:
 - 2027-01-01 (review 4): each allocation in `src/ui`, who frees it, and an old handle.
   - The row and Yoga node of an element: `uiFree` frees them with its screen. An element that no screen holds keeps its row (known limit). An old handle makes none. `CloneTree` into an old element does nothing.
   - The event of a button and the callback list of a toggle or slider: `uiFree`. An old handle makes none.
-  - Classes, inline values and children of a row: they go with the row. Row 0 is made blank at each use, so writes of an old handle are dropped there.
+  - Classes, inline values and children of a row: they go with the row. Row 0 is never written.
   - The lists `touched`, `stale` and `dead`: emptied in the same frame. `free`: at most one entry per row. The `gen` of a row only counts.
   - Meshes, materials and geometry: `uiBuild` disposes them when a batch goes or changes. An old handle draws nothing.
   - The atlas texture: one for the game, used again. Fonts and the `Ui` state: one for the game.
   - A parsed `.uxml` tree: one per loaded file, held by the asset. Handles do not make them.
+- 2027-01-01 (review 5 of PR 6): a script reads a row through `uiRow` and changes it through `uiChange` (or asks `gone` first), which does nothing for an old element. `node test/ui.mjs unity` calls each public changing function on old elements for 60 idle frames: no build, no upload (a build counts both), no new row, Yoga node or listener, and the same memory. Before the fix it built 60 times. It also fails when a public setter has no line in it. The current screen gets no work, so its picture stays.
 - 2027-01-01 (agent): The fixes run in a steady frame (each handle now has a generation, and the patch of a label checks `overflow-hidden`), so the CPU result of AC-9 is measured again.
 
 ## Execution Phases

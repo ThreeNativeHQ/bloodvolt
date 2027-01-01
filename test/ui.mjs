@@ -380,6 +380,19 @@ const tests = {
     const warm = app.memory.buffer.byteLength
     app.teardown(place, file.length, 200)
     assert.equal(app.memory.buffer.byteLength, warm, 'an old handle allocates nothing')
+    // Each public function that changes an element has a line in the idle test, so that a new one cannot be forgotten.
+    const family = readFileSync('test/ui/tree/main.blood', 'utf8').split('@export("idle")')[1]
+    const changers = ['elements', 'style'].flatMap(file => [...readFileSync(`src/ui/${file}.blood`, 'utf8').matchAll(/^pub fn (VisualElement|TextElement|Label|Button|Toggle|Slider|ScrollView|Image|VisualTreeAsset|IStyle)\.((?:set|add|remove|hear|Add|Insert|Remove|Clear|Set|Enable|Toggle|Bring|Send|Mark|Register|CloneTree)\w*)\(/gm)])
+    const missing = changers.map(([, type, name]) => `${type === 'IStyle' ? 'iStyle' : type[0].toLowerCase() + type.slice(1)}.${name}(`).filter(call => !family.includes(call))
+    assert.ok(changers.length > 100, 'the public setters are found')
+    assert.deepEqual(missing, [], 'a public setter has no line in the idle test')
+    app.idle(place, file.length, 60)
+    const [before, after, now] = text(app).trimEnd().split('\n')
+    assert.equal(after, before, 'an old element changes nothing in 60 idle frames')
+    const size = app.memory.buffer.byteLength
+    app.idle(place, file.length, 60)
+    app.idle(place, file.length, 600)
+    assert.equal(app.memory.buffer.byteLength, size, 'an old handle allocates nothing in idle frames')
     assert.deepEqual(more, ['texts|points,last|Style Points|2', 'end|400.0', 'kept|400.0|0.0|true', 'shorter|0.0|0.0'])
   },
   // A wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).

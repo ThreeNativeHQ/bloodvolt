@@ -131,7 +131,8 @@ fn ui() -> std.web.Ref<Ui> {
         setStateRoot(37,state.id())
         for bold in [false,true] { let face=uiFace(uiFontData(bold)); state.edit { s => s.faces.push(face.clone()) } }
         // Row 0 is the element that a handle of a screen that is gone reads. It is on no screen.
-        let _=uiMake(uiPlain)
+        let blank=uiMake(uiPlain)
+        state.edit { s => s.nodes[uiAt(blank)].slots=uiStart() }
     }
     std.web.Ref.from_id<Ui>(stateRoot(37))
 }
@@ -139,17 +140,18 @@ fn ui() -> std.web.Ref<Ui> {
 fn uiAt(id:u64) -> u64 { (id&0xffffffffu64)-1 }
 fn uiId(s:Ui,row:u64) -> u64 { (s.nodes[row].gen<<32)|(row+1) }
 // The row of the handle of a script. A null element stops the program with the message of Unity. An element of a screen
-// that is gone is the empty row 0. Row 0 is made blank each time, so a write through one old handle is gone before
-// the next read. Each use of a handle from a script goes through here.
-fn uiRow(mut s:Ui,id:u64) -> u64 {
+// that is gone is row 0, which nothing changes: a script reads through uiRow and changes through uiChange.
+fn uiRow(s:Ui,id:u64) -> u64 {
     let at=id&0xffffffffu64
     if at==0 || at>s.nodes.len() { missing(id) }
-    if s.nodes[at-1].gen==(id>>32) { return at-1 }
-    let yoga=s.nodes[0].yoga
-    s.nodes[0]=uiBlank(uiPlain,yoga)
-    // Its getters give the start values of an element.
-    s.nodes[0].slots=uiStart()
-    0
+    if s.nodes[at-1].gen==(id>>32) { at-1 } else { 0 }
+}
+// The one way to change an element. For a screen that is gone the body does not run: no write, no flag, no memory.
+fn uiChange(id:u64,body:(mut Ui,u64) -> ()) {
+    ui().edit { s =>
+        let row=uiRow(s,id)
+        if row!=0 { body(mut s,row) }
+    }
 }
 fn uiBlank(kind:i32,yoga:u64) -> UiNode {
     let node=UiNode { kind,yoga }
@@ -224,7 +226,7 @@ fn uiFree(mut s:Ui,row:u64) {
     s.free.push(row)
 }
 fn uiDetach(mut s:Ui,id:u64) {
-    let row=uiRow(mut s,id)
+    let row=uiRow(s,id)
     if row==0 { return }
     let parent=s.nodes[row].parent
     if parent==0 { return }
@@ -239,8 +241,8 @@ fn uiDetach(mut s:Ui,id:u64) {
     s.layout=true
 }
 fn uiInsert(mut s:Ui,parent:u64,index:u64,child:u64) {
-    let row=uiRow(mut s,parent)
-    if row==0 || uiRow(mut s,child)==0 { return }
+    let row=uiRow(s,parent)
+    if row==0 || uiRow(s,child)==0 { return }
     uiDetach(mut s,child)
     // An element with children does not measure its text.
     if s.nodes[row].children.len()==0 { uiNoText(s.nodes[row].yoga) }
@@ -319,8 +321,7 @@ fn uiRemoveClass(mut s:Ui,row:u64,names:str) {
 }
 // A value of element.style: it wins over each class.
 fn uiInline(id:u64,prop:i32,edge:i32,value:f32,unit:i32,color:u32=0u32) {
-    ui().edit { s =>
-        let row=uiRow(mut s,id)
+    uiChange(id,{ s,row =>
         let rule=tailwind.Rule { prop,edge,value,unit,color }
         for i:u64 in 0..s.nodes[row].inline.len() {
             let old=s.nodes[row].inline[i]
@@ -332,18 +333,17 @@ fn uiInline(id:u64,prop:i32,edge:i32,value:f32,unit:i32,color:u32=0u32) {
         }
         s.nodes[row].inline.push(rule)
         s.stale.push(uiId(s,row))
-    }
+    })
 }
 fn uiInlineClear(id:u64,prop:i32,edge:i32) {
-    ui().edit { s =>
-        let row=uiRow(mut s,id)
+    uiChange(id,{ s,row =>
         s.nodes[row].inline.retain { rule => rule.prop!=prop || rule.edge!=edge }
         s.stale.push(uiId(s,row))
-    }
+    })
 }
 fn uiInlineOf(id:u64,prop:i32,edge:i32) -> Option<tailwind.Rule> {
     ui().edit { s =>
-        let row=uiRow(mut s,id)
+        let row=uiRow(s,id)
         let found:Option<tailwind.Rule> = .None
         for rule in s.nodes[row].inline { if rule.prop==prop && rule.edge==edge { found=.Some(rule) } }
         found
@@ -682,10 +682,10 @@ pub fn uiScreen(density:f32) { ui().edit { s => s.fixed=density } }
 
 fn uiBox(id:u64) -> Rect {
     uiUpdate()
-    ui().edit { s => let i=uiRow(mut s,id); Rect { x:s.nodes[i].left,y:s.nodes[i].top,width:s.nodes[i].w,height:s.nodes[i].h } }
+    ui().edit { s => let i=uiRow(s,id); Rect { x:s.nodes[i].left,y:s.nodes[i].top,width:s.nodes[i].w,height:s.nodes[i].h } }
 }
-fn uiLookNow(id:u64) -> UiLook { uiUpdate(); ui().edit { s => s.nodes[uiRow(mut s,id)].look } }
-fn uiSlotNow(id:u64,prop:i32,edge:i32) -> f32 { uiUpdate(); ui().edit { s => s.nodes[uiRow(mut s,id)].slots[uiSlotOf(prop,edge)].value } }
+fn uiLookNow(id:u64) -> UiLook { uiUpdate(); ui().edit { s => s.nodes[uiRow(s,id)].look } }
+fn uiSlotNow(id:u64,prop:i32,edge:i32) -> f32 { uiUpdate(); ui().edit { s => s.nodes[uiRow(s,id)].slots[uiSlotOf(prop,edge)].value } }
 fn uiByte(v:f32) -> u32 { (std.num.min(std.num.max(v,0.0f32),1.0f32)*255.0f32+0.5f32).to_u32() }
 fn uiPack(c:Color) -> u32 { (uiByte(c.r)<<24)|(uiByte(c.g)<<16)|(uiByte(c.b)<<8)|uiByte(c.a) }
 fn uiUnpack(c:u32) -> Color {
@@ -698,7 +698,7 @@ fn uiScrollRange(s:Ui,row:u64) -> f32 {
     std.num.max(end-s.nodes[row].h,0.0f32)
 }
 fn uiScrollTo(mut s:Ui,id:u64,to:f32) {
-    let row=uiRow(mut s,id)
+    let row=uiRow(s,id)
     if row==0 { return }
     let now=std.num.min(std.num.max(to,0.0f32),uiScrollRange(s,row))
     if now==s.nodes[row].scroll { return }
