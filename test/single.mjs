@@ -159,6 +159,7 @@ try {
   // AC-2 and AC-3: the probed game in one file, opened from the disk.
   const app = join(work, 'app'), probedWork = join(work, 'probed'), probedAlone = join(work, 'alone2')
   const asset = probed(app)
+  execFileSync(resolve('tools/cli/engine'), ['init'], { cwd: app, stdio: 'inherit' })
   mkdirSync(probedWork); mkdirSync(probedAlone)
   execFileSync(resolve('tools/web/build'), [app], { cwd: probedWork, stdio: 'inherit' })
   const probedFile = join(probedAlone, 'game.html')

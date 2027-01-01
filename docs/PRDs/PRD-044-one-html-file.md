@@ -59,7 +59,7 @@ The tool uses only Node, without a package. ThreeBlood needs no change. If one a
 **Files:** tools/web/single (new), test/single.mjs (new)
 **Implementation:** Write the test first, with the browser helpers of the existing web tests, and see it fail. This phase touches no file of PRD-036.
 
-- [x] The one file plays as the folder does, without a server. — proof: `node test/single.mjs` — covers AC-1, AC-2, AC-3, AC-4. — Evidence: 2026-12-31, Debian laptop, exit 0: `PASS`.
+- [x] The one file plays as the folder does, without a server. — proof: `node test/single.mjs` — covers AC-1, AC-2, AC-3, AC-4. — Evidence: 2026-12-31, Debian laptop, exit 0: `PASS`. Again with ThreeBlood 1.6.0 on the same day: `PASS`, 3,431,193 bytes, ratio 1.362.
 
 #### Phase 2: The command
 
