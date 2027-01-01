@@ -3,7 +3,8 @@
 #   engine new <folder>       Makes a new game from examples/ring.
 #   engine init               Writes the missing files of the project in this folder, and keeps each file that exists.
 #   engine check              Finds type errors without a build.
-#   engine build <target>     Builds build/<target>: web, linux, windows, macos, android or ios.
+#   engine build <target>     Builds build/<target>: web, linux, windows, macos, android, ios or iphone.
+#   engine build web --single Also writes build/<name>.html. This page uses one processor core: the folder is the fast form.
 #   engine setup <target>     Gets the files of Microsoft for windows, or those of Google for android. One time for each user.
 #   engine run [web]          Builds and runs the Linux player, or serves the web page.
 #   engine test [name]        Plays one test or all tests in tests/ on Linux.
@@ -33,7 +34,7 @@ cleanup() {
 trap 'status=$?; cleanup; exit "$status"' EXIT INT HUP TERM
 
 usage() {
-    echo "usage: $name new <folder> | init | check | build web|linux|windows|macos|android|ios | setup windows|android | run [web] | test [name] (Linux only) | shot <file.png> [seconds] | api [words]" >&2
+    echo "usage: $name new <folder> | init | check | build web [--single]|linux|windows|macos|android|ios|iphone | setup windows|android | run [web] | test [name] (Linux only) | shot <file.png> [seconds] | api [words]" >&2
     exit 2
 }
 
@@ -54,16 +55,25 @@ show_log() {
         -e "s|^game/\([^:()]*\.blood\):|$escaped/\1:|" "$1"
 }
 
+# build_web [--single]
 build_web() {
     need_game
     game=$PWD
+    if [ "${1:-}" = --single ]; then
+        command -v node >/dev/null 2>&1 || fail "--single needs Node.js, install it from https://nodejs.org (Debian and Ubuntu: sudo apt install nodejs)"
+        project_read "$game"
+    fi
     mkdir -p "$game/build"
     tmp=$(mktemp -d "$game/build/.web.XXXXXX")
     log="$tmp/log"
     if (cd "$tmp" && "$root/tools/web/build" "$game" > "$log" 2>&1); then
         show_log "$log"
+        # The page comes from the output of this build: another build of the game can replace build/web at any time.
+        # A failure here keeps the last good folder and page.
+        [ "${1:-}" != --single ] || node "$root/tools/web/single" "$tmp/dist" "$tmp/page.html"
         rm -rf "$game/build/web"
         mv "$tmp/dist" "$game/build/web"
+        [ "${1:-}" != --single ] || mv -f "$tmp/page.html" "$game/build/$pkg.html"
     else
         show_log "$log"
         exit 1
@@ -95,7 +105,7 @@ need_system() {
         android)
             need_android_tools
             [ -z "$(android_packages)" ] || fail "run this one time first: $name setup android" ;;
-        macos|ios)
+        macos|ios|iphone)
             [ "$(uname -s)" = Darwin ] || fail "a build for $1 needs a Mac with Xcode" ;;
     esac
 }
@@ -542,14 +552,15 @@ case "$command" in
         check_game
         ;;
     build)
-        [ $# -eq 1 ] || usage
+        [ $# -eq 1 ] || { [ $# -eq 2 ] && [ "$1 $2" = "web --single" ]; } || usage
         case "$1" in
-            web) build_web ;;
+            web) build_web "${2:-}" ;;
             linux) build_native linux linux-x64 ;;
             windows) build_native windows windows-x64 ;;
             macos) build_native macos macos-arm64 ;;
             android) build_native android android-arm64 ;;
             ios) build_native ios ios-sim-arm64 ;;
+            iphone) build_native iphone ios-arm64 ;;
             *) usage ;;
         esac
         ;;

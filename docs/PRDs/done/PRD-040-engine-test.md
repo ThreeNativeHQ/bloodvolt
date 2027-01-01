@@ -4,7 +4,7 @@
 **Priority:** P1 — an AI agent can build a game and take a picture of it, but it cannot press a key and check the result (AC-1, AC-2).
 **Complexity:** 4 (MEDIUM)
 **Owner:** João
-**Depends on:** [PRD-036](PRD-036-project-scaffold.md), done. PR 15 contains the commits of PR 7 ([PRD-043](../PRD-043-engine-check.md)) and merges after it.
+**Depends on:** [PRD-036](PRD-036-project-scaffold.md), done. [PRD-043](PRD-043-engine-check.md), done in PR 7.
 **Lane:** branch `engine-test`, Astra 6.3 medium. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
 
 ## Context
@@ -129,4 +129,4 @@ The generated entry counts host frames including asset loading. Replays suppress
 
 ## Integration with PR 7
 
-- [x] Merged `origin/fast-check` at b6f6412 and called its unchanged `check_game` before the test build. `node test/cli.mjs test types` passed. The game error exited 1 at `main.blood:4` before discovery. The test error exited 1 at `tests/play.blood:3`. The move, pictures, cases, hang and discovery groups also passed separately.
+- [x] Integrated `check_game` from PR 7 before the test build and merged `origin/main` at 47967e9. `node test/cli.mjs test types` passed. The game error exited 1 at `main.blood:4` before discovery. The test error exited 1 at `tests/play.blood:3`. The move, pictures, cases, hang and discovery groups also passed separately.

@@ -1,0 +1,116 @@
+#!/usr/bin/env node
+// tools/web/single <folder> <file.html>   Reads a finished web build and writes one page that opens from the disk.
+// Each file of the folder goes into the page: text as text, other files gzipped in base64, which the browser
+// decompresses with DecompressionStream. The page answers fetch for the files of the build and gives each module a
+// blob address, in the order of its imports. A script of a worker or a worklet gets its blob address in the text.
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
+
+const [folder, out] = process.argv.slice(2)
+if (!folder || !out) {
+  console.error('usage: tools/web/single <folder> <file.html>')
+  process.exit(2)
+}
+
+const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+const text = {}, binary = {}
+function walk(dir, prefix) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = prefix ? prefix + '/' + entry.name : entry.name
+    if (entry.isDirectory()) { walk(join(dir, entry.name), path); continue }
+    // A symlink could carry a file of outside the folder into a page that is shared.
+    if (!entry.isFile()) throw Error(path + ' is not a regular file or folder')
+    const bytes = readFileSync(join(dir, entry.name))
+    let value
+    try { value = decoder.decode(bytes) } catch {}
+    if (value !== undefined && !value.includes('\0')) text[path] = value
+    else binary[path] = gzipSync(bytes, { level: 9 }).toString('base64')
+  }
+}
+walk(folder, '')
+if (text['index.html'] === undefined) throw Error(folder + ' has no index.html')
+
+// The scripts of the page leave the html: the loader runs them in their order, the module one starts the app.
+const scripts = []
+const page = text['index.html'].replace(/<script\b([^>]*)>\s*<\/script>[ \t]*\r?\n?/g, (tag, attrs) => {
+  const src = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(attrs)
+  if (!src) return tag
+  scripts.push((src[1] ?? src[2]).replace(/^\.\//, ''))
+  return ''
+})
+if (!scripts.length) throw Error('index.html has no script with a src')
+
+// Every '<' is written as \u003c, so that no file ends the page early or opens a comment.
+const data = JSON.stringify({ text, binary }).replace(/</g, '\\u003c')
+const loader = `<script id="single-files" type="application/json">${data}</script>
+<script type="module">
+const line = document.querySelector('p')
+try {
+  const { text, binary } = JSON.parse(document.getElementById('single-files').textContent)
+  const encoder = new TextEncoder()
+  const base64 = value => {
+    let binary = ''
+    for (const byte of encoder.encode(value)) binary += String.fromCharCode(byte)
+    return btoa(binary)
+  }
+  const files = new Map()
+  for (const [path, base64] of Object.entries(binary)) {
+    const packed = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
+    const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))
+    files.set(path, new Uint8Array(await new Response(stream).arrayBuffer()))
+  }
+  // Answer fetch for the files of the build from the page, so that no request leaves it.
+  const nativeFetch = globalThis.fetch
+  const base = new URL('./', location.href).href
+  globalThis.fetch = async (input, init) => {
+    const address = typeof input === 'string' ? input : input?.url ?? String(input)
+    if (/^[a-z][a-z0-9+.-]*:/i.test(address) && !address.startsWith(base)) return nativeFetch(input, init)
+    let path = address.startsWith(base) ? decodeURIComponent(address.slice(base.length)) : address
+    path = path.split(/[?#]/)[0].replace(/^(?:\\.\\/)+/, '')
+    const bytes = text[path] !== undefined ? encoder.encode(text[path]) : files.get(path) ?? null
+    if (bytes === null) return new Response('', { status: 404, statusText: 'Not Found' })
+    const type = path.endsWith('.wasm') ? 'application/wasm' : path.endsWith('.json') ? 'application/json' : path.endsWith('.js') ? 'text/javascript' : 'application/octet-stream'
+    return new Response(bytes, { status: 200, headers: { 'Content-Type': type } })
+  }
+  // A blob address for each module, in the order of its imports, with each import pointing at its blob.
+  const addresses = new Map(), building = new Set()
+  const folderOf = path => path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : ''
+  function resolve(from, spec) {
+    const parts = (folderOf(from) + spec).split('/'), out = []
+    for (const part of parts) {
+      if (part === '.' || part === '') continue
+      if (part === '..') out.pop()
+      else out.push(part)
+    }
+    return out.join('/')
+  }
+  function address(path) {
+    if (addresses.has(path)) return addresses.get(path)
+    if (building.has(path)) throw Error('Circular import: ' + path)
+    if (text[path] === undefined) throw Error('Missing module: ' + path)
+    building.add(path)
+    let source = text[path]
+    source = source.replace(/(\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\bimport\\s+)(['"])(\\.\\.?\\/[^'"]+)\\2/g, (all, lead, quote, spec) => {
+      const target = resolve(path, spec)
+      if (text[target] === undefined) throw Error('Missing import ' + spec + ' in ' + path)
+      return lead + quote + address(target) + quote
+    })
+    source = source.replace(/new URL\\(\\s*(['"])(\\.\\.?\\/[^'"]+)\\1\\s*,\\s*import\\.meta\\.url\\s*\\)/g, (all, quote, spec) => {
+      const target = resolve(path, spec)
+      // A script of a worklet gets a data address: a blob address of this opaque origin does not load there.
+      // A data file keeps its relative address, which the fetch above answers.
+      if (target.endsWith('.js')) return JSON.stringify('data:text/javascript;base64,' + base64(text[target]))
+      return JSON.stringify('./' + target)
+    })
+    const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
+    building.delete(path)
+    addresses.set(path, url)
+    return url
+  }
+  for (const script of ${JSON.stringify(scripts)}) await import(address(script))
+} catch (error) {
+  if (line) line.textContent = error?.message ?? String(error)
+}
+</script>`
+writeFileSync(out, page + loader + '\n')
