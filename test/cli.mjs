@@ -1428,6 +1428,26 @@ pub fn EndError(b:MonoBehaviour,step:i32) -> YieldInstruction {
     let _=b.StartCoroutine(lateError)
     Assertions.Assert.IsTrue(true)
     finishRoutine()
+}
+fn buildLevel() { let _=GameObject.new("Level exit") }
+pub fn ChangeScene(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    if step==0 {
+        UnityEngine.SceneManagement.registerScene("Level",buildLevel)
+        let _=UnityEngine.SceneManagement.SceneManager.LoadScene("Level")
+        return yieldReturn(null)
+    }
+    Assertions.Assert.IsTrue(GameObject.Find("Level exit").id!=0)
+    finishRoutine()
+}
+pub fn Paused(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    if step==0 { Time.timeScale=0.0 }
+    if step<3 { return yieldReturn(null) }
+    Assertions.Assert.IsTrue(Time.timeScale==0.0)
+    finishRoutine()
+}
+pub fn PausedForever(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    if step==0 { Time.timeScale=0.0 }
+    yieldReturn(null)
 }`)
       const env = {...process.env, HOME:home, XDG_CONFIG_HOME:config}
       env.RUSTUP_HOME ??= join(process.env.HOME, '.rustup')
@@ -1440,6 +1460,9 @@ pub fn EndError(b:MonoBehaviour,step:i32) -> YieldInstruction {
       assert.ok(statSync(join(cwd, 'build/tests/clean.png')).size > 0)
       assert.match(log, /^TEST CameraError logged error frame 1$/m)
       assert.match(log, /^TEST EndError logged error frame 1$/m)
+      assert.match(log, /^TEST ChangeScene passed frame 2$/m)
+      assert.match(log, /^TEST Paused passed frame 4$/m)
+      assert.match(log, /^TEST PausedForever timeout /m)
     }
     if (!group || group === 'move') {
       writeFileSync(file, move)
