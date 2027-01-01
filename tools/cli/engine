@@ -37,7 +37,7 @@ fail() {
 }
 
 need_game() {
-    [ -f package.blood ] || fail "no package.blood in this folder; run inside a game folder"
+    "$root/tools/cli/check" "$PWD"
 }
 
 # Prints a build log with the workspace copy "game/" replaced by this game folder.

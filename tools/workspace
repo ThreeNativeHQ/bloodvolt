@@ -16,6 +16,7 @@ cp "$three/tools/runtime/state.blood" "$work/std/threeblood.blood"
 cp -R "$root/src" "$work/src"
 members='"std", "threeblood", "src", "box", "codeclib", "meshoptlib", "platformlib", "navigationlib"'
 if [ $# -gt 1 ]; then
+    "$root/tools/cli/check" "$2"
     cp -R "$2" "$work/game"
     rm -rf "$work/game"/dist* "$work/game"/build
     name=$(grep -m1 -o 'name: "[A-Za-z0-9_]*"' "$2/package.blood")

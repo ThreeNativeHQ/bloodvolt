@@ -461,7 +461,7 @@ async function scaffold() {
     }
     while (example.length && example.at(-1) === '') example.pop()
     assert.ok(example.length >= 3, 'AGENTS.md has an indented script example:\n' + agents)
-    const namespace = lines.find(line => line.startsWith('namespace '))
+    const namespace = readFileSync(join(game, 'main.blood'), 'utf8').split('\n').find(line => line.startsWith('namespace '))
     assert.ok(namespace, 'main.blood has the namespace line')
     writeFileSync(join(game, 'scripts/mover.blood'), namespace + '\n\n' + example.join('\n') + '\n')
     ok(['build', 'web'], {cwd: game})
@@ -757,8 +757,16 @@ curl -fsSL "$ENGINE_URL/install.sh" -o /tmp/install.sh
 sh /tmp/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 cd "$HOME"
+engine api > /tmp/api.txt
+sed -n "s/^  language: //p;s/^  threeblood: //p" /tmp/api.txt > /tmp/guides.txt
+[ -s /tmp/guides.txt ] || { echo "engine api prints no guide paths" >&2; exit 1; }
+while IFS= read -r guide; do [ -f "$guide" ] || { echo "missing guide: $guide" >&2; exit 1; }; done < /tmp/guides.txt
 engine new "my game"
 cd "my game"
+rm AGENTS.md
+if engine build web > /tmp/missing.txt 2>&1; then echo "a build without AGENTS.md passed" >&2; exit 1; fi
+grep -q AGENTS.md /tmp/missing.txt && grep -q "engine init" /tmp/missing.txt || { cat /tmp/missing.txt >&2; exit 1; }
+engine init
 engine build web
 engine build linux
 cp -R build/. /out/
