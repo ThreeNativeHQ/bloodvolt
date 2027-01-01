@@ -23,10 +23,18 @@
 
 `engine new` without the flag does not change.
 
+### The border with PRD-036
+
+PRD-036 owns `engine new`, `engine init`, `project_write`, the list of required files, `AGENTS.md` and the layout. This PRD starts after PRD-036 is on `main` and adds only a second source of the sample:
+
+- `project_write` stays the only function that writes a project. With the flag, `main.blood`, `scripts/` and `assets/` come from `examples/game` in place of `examples/ring`.
+- The scripts of the sample go into `scripts/`. `examples/game` keeps its own layout.
+- `engine init` gets no flag and keeps its behavior.
+
 ## Non-Goals
 
 - A game kit or helper functions with our own names. The charter asks for the Unity names.
-- More templates.
+- More templates, a list to choose from, or questions. The non-goal of PRD-036 stays: this is one flag for one sample.
 - New art or new rules for the sample game.
 
 ## Acceptance Criteria
@@ -34,6 +42,7 @@
 - [ ] AC-1 [local]: `engine new my-game --game` makes a project that builds for the web and Linux without a change, and its picture shows the player, a gem and an enemy. — proof: `node test/cli.mjs starter` and a look at the picture — Evidence: pending.
 - [ ] AC-2 [local]: `engine test` in that project passes. With the line that counts a gem removed, the test of the win fails. — proof: `node test/cli.mjs starter` — Evidence: pending.
 - [ ] AC-3 [local]: The name of the sample game is in no file of the new project, and `LICENSE.md` of the assets is there. — proof: `node test/cli.mjs starter` — Evidence: pending.
+- [ ] AC-5 [local]: `engine new` without the flag writes the same bytes as before this PRD, and `engine init` in a complete game project changes no file. — proof: `node test/cli.mjs scaffold && node test/cli.mjs starter` — Evidence: pending.
 - [ ] AC-4 [local]: The installed download makes and builds the project, and `examples/game` has the same results as before. — proof: `node test/cli.mjs clean && node test/game.mjs` — Evidence: pending.
 
 ## Integration Ledger
@@ -50,4 +59,4 @@
 **Files:** tools/cli/engine, tools/package, tools/cli/tests/ (new), test/cli.mjs, README.md
 **Implementation:** Write the part `starter` first and see it fail. Put the two play tests where `tools/package` includes them.
 
-- [ ] A new project is a game that a test wins and loses. — proof: `node test/cli.mjs starter && node test/cli.mjs clean && node test/game.mjs` — covers AC-1, AC-2, AC-3, AC-4.
+- [ ] A new project is a game that a test wins and loses. — proof: `node test/cli.mjs scaffold && node test/cli.mjs starter && node test/cli.mjs clean && node test/game.mjs` — covers AC-1, AC-2, AC-3, AC-4, AC-5.
