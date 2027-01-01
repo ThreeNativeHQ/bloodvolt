@@ -185,12 +185,18 @@ fn renderTrackLevels(mesh:Mesh) {
         if f.data().mesh.id==mesh.id { renderTrackFilter(f) }
     }
 }
+// The geometry of the node of an object, or .None: the node of a sprite, a sprite mask or a loaded character is a
+// group. The level code reads the geometry of a node only here.
+fn renderNodeGeometry(node:three.Object3D) -> Option<three.BufferGeometry> {
+    if node.isMesh() { .Some(node.geometry()) } else { .None }
+}
 // Gives the node of an object another geometry. Unity instancing takes it into the group of that geometry next frame.
 fn renderLevelGeometry(object:u64,next:three.BufferGeometry) {
     world().edit { w =>
         let row=poseIndex(w,object)
         let node=w.poses[row].mesh ?? return
-        if node.geometry().id==next.id { return }
+        let shown=renderNodeGeometry(node) ?? return
+        if shown.id==next.id { return }
         let grouped=false
         if w.poses[row].instance is .Some(entry) {
             // A static batch has its own copy of the vertices.
@@ -308,7 +314,7 @@ fn renderMeshLevels(c:Camera) {
                 if now is .Some(mesh) { renderLevelGeometry(entry.object,mesh.geometry) }
                 // Without a mesh, the node keeps what the filter gave it. Only a level that goes now is replaced.
                 else if entry.mesh is .Some(old) {
-                    let drawn=world().edit { w => if w.poses[poseIndex(w,entry.object)].mesh is .Some(node) { node.geometry().id } else { 0u32 } }
+                    let drawn=world().edit { w => if w.poses[poseIndex(w,entry.object)].mesh is .Some(node) { if renderNodeGeometry(node) is .Some(g) { g.id } else { 0u32 } } else { 0u32 } }
                     if entry.level>=0 && drawn==entry.geometry { renderLevelGeometry(entry.object,old.geometry) }
                 }
             }
@@ -320,8 +326,14 @@ fn renderMeshLevels(c:Camera) {
         let mesh=now ?? continue
         let renderer=entry.renderer
         if renderer==0 || !alive(renderer) { renderer=GameObject { id:entry.object }.GetComponent(72).id }
-        // Whether the node is on the screen, and the geometry that it draws.
-        let node=world().edit { w => if w.poses[poseIndex(w,entry.object)].mesh is .Some(node) { (node.visible(),node.geometry().id) } else { (false,0u32) } }
+        // Whether the node is on the screen, and the geometry that it draws. A group counts as no node.
+        let node=world().edit { w =>
+            let found=(false,0u32)
+            if w.poses[poseIndex(w,entry.object)].mesh is .Some(node) {
+                if renderNodeGeometry(node) is .Some(g) { found=(node.visible(),g.id) }
+            }
+            found
+        }
         // -1 is the whole mesh. A hidden object keeps it, so a prefab makes no level.
         let level=-1i32
         if node.0 && plan.subs==1 && renderer!=0 {
@@ -334,7 +346,8 @@ fn renderMeshLevels(c:Camera) {
         // wait up to 3 frames for its level.
         let next=if level<0 && plan.subs!=1 { mesh.geometry } else { meshLevelGeometry(mesh,std.num.max(level,0i32)) }
         renderLevelGeometry(entry.object,next)
-        let id=next.id
+        // Without a mesh node there is nothing to draw: the entry keeps 0, so the next pass leaves it.
+        let id=if node.1==0u32 { 0u32 } else { next.id }
         renderState().edit { s => s.meshLevels[i]=RenderMeshLevel { filter:f,object:entry.object,mesh:.Some(mesh),renderer,level,stamp:plan.stamp,geometry:id } }
     }
     let retired=renderState().edit { s => std.mem.take(mut s.retiredLevels) }
