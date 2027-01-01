@@ -1,7 +1,7 @@
 #!/bin/sh
-# tools/native/build <app dir> <out dir> [linux-x64 | windows-x64 | macos-arm64 | android-arm64 | ios-sim-arm64]
+# tools/native/build <app dir> <out dir> [linux-x64 | windows-x64 | macos-arm64 | android-arm64 | ios-sim-arm64 | ios-arm64]
 # Builds the app and the ThreeBlood host into one program: <out dir>/threeblood-host with the assets beside it, a
-# threeblood.apk for Android or a threeblood-host.app for the iOS simulator. The README names what each target needs.
+# threeblood.apk for Android or a threeblood-host.app for the iOS simulator or an iPhone. The README names what each target needs.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 [ $# -ge 2 ] || { echo "usage: tools/native/build <app dir> <out dir> [target]" >&2; exit 2; }

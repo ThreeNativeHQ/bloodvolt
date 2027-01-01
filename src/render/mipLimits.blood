@@ -22,7 +22,7 @@ pub fn TextureMipmapLimitGroups.HasGroup(groupName:str) -> bool {
 pub fn TextureMipmapLimitGroups.RemoveGroup(groupName:str) {
     renderState().edit { s =>
         for i:u64 in 0..s.mipGroups.len() {
-            if s.mipGroups[i].name==groupName { let _=s.mipGroups.remove(i); break }
+            if s.mipGroups[i].name==groupName { let _=s.mipGroups.remove(i) ?? break; break }
         }
     }
     renderRefreshMips()

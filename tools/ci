@@ -11,9 +11,9 @@ import { join, resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '..')
 
 // The parts of a test that run without Unity, a graphics card or quiet time. Each part is a run of its own with its own time limit.
-// `ui pictures` is not a part: it compares with pictures of a real graphics card.
+// A part can be one test of a file. `ui pictures` is not one: it compares with pictures of a real graphics card.
 const parts = {
-  cli: ['api', 'scaffold', 'errors', 'run'], speed: ['round'],
+  'app-settings': ['web', 'linux'], cli: ['api', 'scaffold', 'errors', 'check', 'run', 'single'], speed: ['round'],
   ui: ['listeners', 'yoga', 'classes', 'tailwind', 'dense', 'still', 'changes', 'example', 'text', 'unity', 'check', 'unused', 'compare'],
 }
 
