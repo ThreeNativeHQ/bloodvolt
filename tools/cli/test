@@ -35,7 +35,11 @@ fi
 # The component must be in the game package so the script rewriter registers it.
 cat > "$work/runner.blood" <<'BLOOD'
 pub struct EngineTestHost { component:Component }
-pub fn engineInstallTests() { GameObject.new("Test runner").AddComponent<EngineTestHost>() }
+pub fn engineInstallTests() {
+    let runner=GameObject.new("Test runner")
+    Object.DontDestroyOnLoad(Object { id:runner.id })
+    runner.AddComponent<EngineTestHost>()
+}
 fn EngineTestHost.Start(this:EngineTestHost) {
     TestRunner.start(MonoBehaviour { id:this.component.id },engineFindTest)
 }
