@@ -1,5 +1,6 @@
-// What a script keeps from a walk of the scene, after its mesh changes, for test/bridge.mjs (PRD-042). One key for
-// each row, A for the first.
+// What a game keeps from the scene, and what the engine keeps of its levels of detail for that, for test/bridge.mjs
+// (PRD-042). One key for each row, A for the first. Rows 6, 10 and 11 make no bridge call, or only the one that they
+// say, so that the engine disposes its retired levels in row 6 and keeps them in row 11.
 namespace kept
 pub fn root() {}
 pub struct Driver { component: Component }
@@ -56,8 +57,8 @@ fn ball(levels: bool) -> Mesh {
     mesh
 }
 
-// `count` triangles with no shared vertex. Level 1 has one less, so that each count gives levels of another shape.
-fn strip(mesh: Mesh, count: i32) {
+// `count` triangles with no shared vertex. Level 1 has one less, so that each count gives a level of another shape.
+fn strip(mesh: Mesh, count: i32, levels: bool = true) {
     let points: Vec<Vector3> = []
     let triangles: Vec<i32> = []
     for t in 0..count {
@@ -70,6 +71,11 @@ fn strip(mesh: Mesh, count: i32) {
     for i in 0..(count - 1) * 3 { triangles.push(i) }
     mesh.Clear()
     mesh.vertices = points.view_of()
+    if !levels {
+        for _ in 0..3 { let _ = triangles.pop() ?? 0i32 }
+        mesh.triangles = triangles.view_of()
+        return
+    }
     mesh.triangles = triangles.view_of()
     mesh.lodCount = 2
     let ranges: Vec<MeshLodRange> = []
@@ -85,78 +91,164 @@ fn scale(mesh: Mesh, by: f32) {
     mesh.vertices = points.view_of()
 }
 
-fn memory() -> u32 { ThreeBlood.renderer().edit { r => r.info.memory.geometries } }
+fn show(mesh: Mesh, level: i16) -> GameObject {
+    let item = GameObject.new("item")
+    item.AddComponent<MeshFilter>().sharedMesh = mesh
+    let renderer = item.AddComponent<MeshRenderer>()
+    renderer.sharedMaterial = Material.new(Shader.Find("Unlit/Color"))
+    renderer.forceMeshLod = level
+    item.transform.position = Vector3.new(0, 0, 6)
+    item
+}
 
-pub fn RuntimeInitializeOnLoadMethod() {
-    let camera = GameObject.new("Camera").AddComponent<Camera>()
-    camera.fieldOfView = 60
-    camera.clearFlags = CameraClearFlags.SolidColor
-    let at = std.web.cells<u64>(1)
-    std.web.store<u64>(at, std.web.Ref.new(State { row: -1, mesh: Mesh.new() }).id())
-    UnityEngine.setStateRoot(29, at)
-    let _ = GameObject.new("Driver").AddComponent<Driver>()
+// The first geometry of the scene, and its position attribute.
+fn walk(mut s: State) {
+    let found: Vec<three.BufferGeometry> = []
+    ThreeBlood.scene().traverse { n => if n.isMesh() && found.len() == 0 { found.push(n.geometry()) } }
+    s.geometry = .Some(found[0])
+    if found[0].getAttribute("position") is .Some(a) {
+        s.position = .Some(a)
+        read("kept", a)
+    }
+}
+
+// The bytes of all geometries and attributes that live, as ThreeBlood counts them. No bridge call.
+fn bytes() { Debug.Log("kept bytes: ${three.geometryLiveBytes()}") }
+
+fn read(name: str, a: three.BufferAttribute) {
+    Debug.Log("kept ${name}: ${a.count()} vertices, x ${a.getX(3.0)}")
+}
+
+// Each engine feature that reaches the scene or the renderer of ThreeBlood: none of them is a way to a node.
+fn features(mut s: State) {
+    let sun = GameObject.new("sun").AddComponent<Light>()
+    sun.type = LightType.Directional
+    sun.shadows = LightShadows.Soft
+    let _ = GameObject.CreatePrimitive(PrimitiveType.Cube)
+    let _ = GameObject.new("particles").AddComponent<ParticleSystem>()
+    let root = GameObject.new("canvas")
+    let _ = root.AddComponent<RectTransform>()
+    root.AddComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay
+    let quad = GameObject.new("quad")
+    let _ = quad.AddComponent<RectTransform>()
+    quad.transform.SetParent(root.transform, false)
+    let panel = quad.AddComponent<CanvasRenderer>()
+    panel.SetMesh(s.mesh)
+    panel.SetMaterial(Material.new(Shader.Find("Unlit/Color")), 0)
+    let prefab = Resources.Load<GameObject>("models/bumpy")
+    let _ = Object.Instantiate(prefab, Vector3.new(3, 0, 40), Quaternion.identity())
 }
 
 fn Driver.Update(mut this: Driver) {
     state().edit { s =>
         if s.row < 0 {
-            for k in 0..9i32 { if Input.GetKeyDown(KeyCode.A + k) { s.row = k } }
+            for k in 0..12i32 { if Input.GetKeyDown(KeyCode.A + k) { s.row = k } }
             if s.row < 0 { return }
-            if s.row == 6 || s.row == 8 { strip(s.mesh, 10) }
-            else { s.mesh = ball(s.row < 3 || s.row == 7) }
-            let item = GameObject.new("item")
-            item.AddComponent<MeshFilter>().sharedMesh = s.mesh
-            let renderer = item.AddComponent<MeshRenderer>()
-            renderer.sharedMaterial = Material.new(Shader.Find("Unlit/Color"))
-            if s.row < 3 || s.row > 5 { renderer.forceMeshLod = 1i16 }
-            s.item = item
-            item.transform.position = Vector3.new(0, 0, 6)
+            if s.row == 6 || s.row == 8 {
+                strip(s.mesh, 10)
+                s.item = show(s.mesh, 1i16)
+            } else if s.row == 9 {
+                // The flag is on from here.
+                let _ = ThreeBlood.scene()
+            } else {
+                s.mesh = ball(s.row < 3 || s.row > 6)
+                s.item = show(s.mesh, if s.row < 3 || s.row > 6 { 1i16 } else { 0i16 })
+                if s.row == 10 { features(mut s) }
+                if s.row == 11 { let _ = ThreeBlood.scene() }
+            }
         }
         s.frame += 1
-        // 200 edits, one in each second frame, each with another vertex count.
+        // 200 edits, each with another vertex count than the one before, and no bridge call. The first 100 have no
+        // levels: an edit of a mesh keeps some bytes by itself, and the levels must add none.
         if s.row == 6 {
             if s.frame < 6 { return }
             if s.frame % 2 == 0 && s.edits < 200 {
                 s.edits += 1
-                strip(s.mesh, 10 + s.edits)
-            } else if s.frame % 2 == 1 && s.edits > 0 {
-                Debug.Log("kept memory ${memory()}")
-                if s.edits == 200 {
-                    s.edits = 201
-                    Debug.Log("kept done")
-                }
+                strip(s.mesh, 10 + s.edits % 7, s.edits > 100)
+            } else if s.frame % 2 == 1 && (s.edits == 9 || s.edits == 93 || s.edits == 107 || s.edits == 191) {
+                // Each has the same vertex count.
+                bytes()
+            } else if s.frame % 2 == 1 && s.edits == 200 {
+                s.edits = 201
+                Debug.Log("kept flag ${UnityEngine.renderNodesTaken()}")
+                Debug.Log("kept done")
             }
             return
         }
-        if s.frame >= 5 && s.row == 8 {
-            // The level of the first edit is kept. It is readable after 10 newer ones, and gone after 20.
-            if s.frame > 5 && s.frame % 2 == 0 && s.edits < 20 {
+        // 40 newer levels: of the same shape with another radius in row 7, of other shapes in row 8.
+        if s.row == 7 || s.row == 8 {
+            if s.frame == 5 { walk(mut s) }
+            if s.frame >= 8 && s.edits < 40 {
                 s.edits += 1
-                strip(s.mesh, 10 + s.edits)
+                if s.row == 8 { strip(s.mesh, 10 + s.edits) }
+                // The radius alternates between 0.5 and 0.8, never the first one.
+                else { scale(s.mesh, if s.edits == 1 { 0.5f32 } else if s.edits % 2 == 0 { 1.6f32 } else { 0.625f32 }) }
             }
-            if s.frame == 5 {
-                let found: Vec<three.BufferGeometry> = []
-                ThreeBlood.scene().traverse { n => if n.isMesh() && found.len() == 0 { found.push(n.geometry()) } }
-                if found[0].getAttribute("position") is .Some(a) { s.position = .Some(a) }
+            if s.frame == 52 {
+                if s.position is .Some(a) { read("after", a) }
+                // A mesh of the game that draws the kept geometry, alone in the picture.
+                if s.row == 7 {
+                    if s.geometry is .Some(g) {
+                        let item = three.Mesh.new(g, .Some(three.MeshBasicMaterial.new()))
+                        let _ = item.position().set(0.0, 0.0, -6.0)
+                        let _ = ThreeBlood.scene().add(item)
+                        s.item.SetActive(false)
+                    }
+                }
             }
-            if s.position is .Some(a) {
-                if s.frame == 25 { Debug.Log("kept after 10 newer: ${a.count()} vertices") }
-                if s.frame == 47 {
-                    Debug.Log("kept after 20 newer: ${a.count()} vertices")
+            if s.frame == 58 { Debug.Log("kept done") }
+            return
+        }
+        // 200 times the last object of an imported mesh goes, and a new one comes.
+        if s.row == 9 {
+            if s.frame % 4 == 2 && s.edits < 200 {
+                s.item = Object.Instantiate(Resources.Load<GameObject>("models/bumpy"), Vector3.new(0, 0, 40), Quaternion.identity())
+            }
+            if s.frame % 4 == 0 && s.edits < 200 {
+                if s.edits == 20 || s.edits == 199 { bytes() }
+                Object.Destroy(s.item)
+                s.edits += 1
+                if s.edits == 200 {
+                    Debug.Log("kept flag ${UnityEngine.renderNodesTaken()}")
                     Debug.Log("kept done")
                 }
             }
             return
         }
-        if s.frame == 5 {
-            let found: Vec<three.BufferGeometry> = []
-            ThreeBlood.scene().traverse { n => if n.isMesh() && found.len() == 0 { found.push(n.geometry()) } }
-            s.geometry = .Some(found[0])
-            if found[0].getAttribute("position") is .Some(a) {
-                s.position = .Some(a)
-                Debug.Log("kept kept: ${a.count()} vertices, x1 ${a.getX(1.0)}")
+        if s.row == 10 {
+            FrameTimingManager.CaptureFrameTimings()
+            let material = Material.new(Shader.Find("Unlit/Color"))
+            let _ = material.SetPass(0)
+            UnityEngine.Graphics.DrawMeshNow__Vector3_Quaternion(s.mesh, Vector3.zero, Quaternion.identity())
+            if s.frame == 10 {
+                let camera = GameObject.Find("Camera").GetComponent<Camera>()
+                let faces = RenderTexture.new(64, 64, 16)
+                faces.dimension = Rendering.TextureDimension.Cube
+                let _ = camera.RenderToCubemap(faces)
+                let _ = camera.RenderToCubemap__Cubemap(Cubemap.new(64, TextureFormat.RGBA32, false))
             }
+            // A level of the ball goes: the engine disposes it.
+            if s.frame == 30 { s.mesh.vertices = s.mesh.vertices }
+            if s.frame == 60 {
+                Debug.Log("kept flag ${UnityEngine.renderNodesTaken()}")
+                Debug.Log("kept done")
+            }
+            return
         }
+        // What one change of a mesh with levels leaves in a game that takes nodes.
+        if s.row == 11 {
+            if s.frame > 5 && s.frame % 2 == 0 && s.edits < 200 {
+                s.edits += 1
+                s.mesh.vertices = s.mesh.vertices
+            } else if s.frame % 2 == 1 && (s.edits == 50 || s.edits == 150) {
+                bytes()
+            } else if s.edits == 200 && s.frame % 2 == 1 {
+                s.edits = 201
+                Debug.Log("kept done")
+            }
+            return
+        }
+        if s.frame == 5 { walk(mut s) }
         if s.frame == 8 {
             if s.row == 0 { s.item.GetComponent<MeshRenderer>().forceMeshLod = 0i16 }
             if s.row == 1 || s.row == 4 { s.mesh.vertices = s.mesh.vertices }
@@ -169,29 +261,25 @@ fn Driver.Update(mut this: Driver) {
                 s.mesh.triangles = three.view_of()
             }
         }
-        // The third shape is written into the parked level of the first.
-        if s.row == 7 {
-            if s.frame == 8 { scale(s.mesh, 0.5f32) }
-            if s.frame == 12 { scale(s.mesh, 1.6f32) }
-            if s.frame == 15 {
-                if s.geometry is .Some(g) {
-                    let same: Vec<bool> = []
-                    ThreeBlood.scene().traverse { n => if n.isMesh() { same.push(n.geometry().id == g.id) } }
-                    Debug.Log("kept reused ${same.len() > 0 && same[0]}")
-                }
-            }
-            if s.frame == 16 { Debug.Log("kept done") }
-            return
-        }
         if s.frame == 12 {
             if s.geometry is .Some(g) {
-                if g.getAttribute("position") is .Some(a) { Debug.Log("kept geometry: ${a.count()} vertices, x1 ${a.getX(1.0)}") }
+                if g.getAttribute("position") is .Some(a) { read("geometry", a) }
                 else { Debug.Log("kept geometry: no position") }
             }
         }
         if s.frame == 13 {
-            if s.position is .Some(a) { Debug.Log("kept attribute: ${a.count()} vertices, x1 ${a.getX(1.0)}") }
+            if s.position is .Some(a) { read("after", a) }
         }
         if s.frame == 16 { Debug.Log("kept done") }
     }
+}
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let camera = GameObject.new("Camera").AddComponent<Camera>()
+    camera.fieldOfView = 60
+    camera.clearFlags = CameraClearFlags.SolidColor
+    let at = std.web.cells<u64>(1)
+    std.web.store<u64>(at, std.web.Ref.new(State { row: -1, mesh: Mesh.new() }).id())
+    UnityEngine.setStateRoot(29, at)
+    let _ = GameObject.new("Driver").AddComponent<Driver>()
 }

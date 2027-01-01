@@ -370,14 +370,16 @@ fn renderMeshLevels(c:Camera) {
         let id=if node.1==0u32 { 0u32 } else { next.id }
         renderState().edit { s => s.meshLevels[i]=RenderMeshLevel { filter:f,object:entry.object,mesh:.Some(mesh),renderer,level,stamp:plan.stamp,geometry:id } }
     }
-    renderParkLevels(renderState().edit { s => std.mem.take(mut s.retiredLevels) })
+    renderRetireLevels(renderState().edit { s => std.mem.take(mut s.retiredLevels) })
 }
 // A level goes only when no node of the engine holds it. A node that the pass did not give another geometry takes
-// the whole mesh here, whatever the reason was. A game can hold it too, from a walk of the scene, so it is parked
-// whole: its attributes stay readable, and a later level of its shape is written into it. Its GPU buffers go now.
-// ponytail: 16 parked geometries, then the oldest is disposed, and a game that still holds it stops at its next
-// read. Raise the number if a game keeps a level longer than that.
-fn renderParkLevels(retired:Vec<RetiredLevel>) {
+// the whole mesh here, whatever the reason was. A game that never took a node cannot hold the level, so it is
+// disposed. Else a walk of the scene can have given it to the game: it is not changed, so its attributes stay, and
+// only its GPU buffers go.
+// ponytail: such a level stays until the app ends: about 20 KB for one change of a SetLods mesh whose level has 561
+// vertices. Dispose the oldest if a game that takes nodes changes such a mesh all the time.
+pub fn renderNodesTaken() -> bool { renderState().edit { s => s.nodesGiven } }
+fn renderRetireLevels(retired:Vec<RetiredLevel>) {
     if retired.len()==0 { return }
     let holders:Vec<LevelHolder> = []
     world().edit { w =>
@@ -394,15 +396,9 @@ fn renderParkLevels(retired:Vec<RetiredLevel>) {
     for i:u64 in 0..holders.len() { renderLevelGeometry(holders[i].object,holders[i].base) }
     for i:u64 in 0..retired.len() {
         let level=retired[i].level
+        if !renderNodesTaken() { level.dispose() }
         // A geometry change frees the GPU buffers. A draw of a game mesh that holds the level uploads them again.
-        if level.getIndex() is .Some(index) { let _=level.setIndex(index) }
-        let oldest=renderState().edit { s =>
-            s.spareLevels.push(level)
-            let gone:Option<three.BufferGeometry> = .None
-            if s.spareLevels.len()>16 { gone=.Some(s.spareLevels.remove(0) ?? level) }
-            gone
-        }
-        if oldest is .Some(old) { old.dispose() }
+        else if level.getIndex() is .Some(index) { let _=level.setIndex(index) }
     }
 }
 pub fn renderTrackedFilters() -> u64 { renderState().edit { s => s.meshLevels.len() } }

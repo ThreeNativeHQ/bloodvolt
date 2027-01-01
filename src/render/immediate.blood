@@ -272,7 +272,7 @@ fn renderNow(mut s:RenderImmediate,slot:u64,view:RenderView) {
     // WebGPU counts rows from the top.
     let top=size.y-rect.y-rect.height
     let target=textureCameraTarget(dest,Rect.new(rect.x,top,rect.width,rect.height))
-    ThreeBlood.renderer().edit { r =>
+    bridgeRenderer().edit { r =>
         let previous=r.getRenderTarget()
         let before=three.Vector4.new(0.0,0.0,0.0,0.0)
         let _=r.getViewport(mut before)

@@ -64,18 +64,22 @@ async function handle() {
     })
   } finally { rmSync(root, { recursive: true, force: true }) }
 }
-// A geometry that a game keeps from a walk of the scene stays readable after its mesh changes, and the parked levels
-// have a maximum (test/bridge/kept).
+// A geometry that a game keeps from a walk of the scene stays as it was after its mesh changes. A game that takes no
+// node keeps nothing (test/bridge/kept).
 async function kept() {
   const ROWS = ['SetLods, forced level 1 to 0', 'SetLods, vertices written again', 'SetLods, mesh.Clear()',
     'normal mesh, mesh.Clear()', 'normal mesh, vertices written again', 'normal mesh, a shape of 3 vertices',
-    'SetLods, 200 edits with other vertex counts', 'SetLods, a level written into a parked one',
-    'SetLods, a level kept over 20 newer ones']
+    'no node taken, 200 edits with other vertex counts', 'a level kept over 40 newer ones of its shape',
+    'a level kept over 40 newer ones of other shapes', 'nodes taken, 200 times the last object of a mesh',
+    'engine features and no bridge call', 'nodes taken, 200 changes of a mesh with levels']
+  const only = process.env.KEPT_ROWS?.split(',').map(Number)
   const root = mkdtempSync(join(tmpdir(), 'ua042-kept-'))
   try {
     const app = join(root, 'kept')
     cpSync('test/bridge/kept', app, { recursive: true })
     execFileSync(resolve('tools/cli/engine'), ['init'], { cwd: app, stdio: 'ignore' })
+    mkdirSync(join(app, 'assets/Resources/models'), { recursive: true })
+    writeFileSync(join(app, 'assets/Resources/models/bumpy.glb'), bumpy(false))
     execFileSync(resolve('tools/web/build'), [app], { cwd: root, stdio: 'inherit' })
     let logs = []
     const failed = []
@@ -90,43 +94,62 @@ async function kept() {
         for (let i = 0; i < p.length; i += 4) if (p[i] > 200 && p[i + 1] > 200 && p[i + 2] > 200) n++
         return n
       }, (await page.locator('canvas').screenshot()).toString('base64'))
+      let loaded = false
       for (const [row, name] of ROWS.entries()) {
-        if (row) await page.reload()
+        if (only && !only.includes(row)) continue
+        if (loaded) await page.reload()
+        loaded = true
         logs = []
         await ready(page)
         const frame = frames(page)
         for (let i = 0; i < 4; i++) { await frame(); await page.waitForTimeout(40) }
         await page.keyboard.down(String.fromCharCode(97 + row))
+        const samples = []
         let first = 0
-        for (let i = 0; i < 460 && !logs.includes('kept done'); i++) {
+        for (let i = 0; i < 900 && !logs.includes('kept done'); i++) {
           await frame()
-          await page.waitForTimeout(row === 6 ? 1 : 20)
+          await page.waitForTimeout([6, 9, 11].includes(row) ? 1 : 20)
+          if ([6, 9, 11].includes(row)) samples.push(await page.evaluate(() => window.live()))
           if (row === 7 && !first && logs.some(l => l.startsWith('kept kept'))) first = await white()
         }
         await page.keyboard.up(String.fromCharCode(97 + row))
         await page.waitForTimeout(100)
         const text = await page.locator('p').textContent()
-        const memory = logs.filter(l => l.startsWith('kept memory')).map(l => Number(l.split(' ')[2]))
+        const value = prefix => logs.find(l => l.startsWith(`kept ${prefix}: `))?.slice(`kept ${prefix}: `.length)
+        const geometryBytes = logs.filter(l => l.startsWith('kept bytes: ')).map(l => Number(l.slice(12)))
+        // The buffers and their bytes on the GPU, about each tenth of the run.
+        const course = [0, 1].map(i => Array.from({ length: 10 }, (_, k) => samples[Math.floor(k * (samples.length - 1) / 9)]?.[i]))
         let good = text === '' && logs.includes('kept done')
         let note = ''
         if (row === 6) {
-          // Flat after the first 20 edits. A parked level has no GPU buffers, so row 8 holds the maximum of them.
-          good &&= memory.length === 200 && new Set(memory.slice(20)).size === 1
-          note = `, ${memory.length} edits, ${memory[0]} geometries after the first, ${Math.min(...memory.slice(20))} to ${Math.max(...memory.slice(20))} after the 20th`
+          // The same 84 edits of the mesh, without levels and with levels.
+          const [plain, levels] = [geometryBytes[1] - geometryBytes[0], geometryBytes[3] - geometryBytes[2]]
+          good &&= logs.includes('kept flag false') && geometryBytes.length === 4 && levels === plain
+          note = `, ${logs.filter(l => l.startsWith('kept flag')).join()}, 84 edits add ${levels} geometry bytes with levels and ${plain} without`
+        }
+        if (row === 9) {
+          good &&= logs.includes('kept flag true') && geometryBytes.length === 2 && geometryBytes[0] === geometryBytes[1]
+          note = `, ${logs.filter(l => l.startsWith('kept flag')).join()}, geometry bytes ${geometryBytes.join(' then ')}`
+        }
+        if (row === 7 || row === 8) {
+          good &&= value('kept') !== undefined && value('after') === value('kept')
+          note = `, ${value('kept')} before, ${value('after')} after`
         }
         if (row === 7) {
-          // The radius at the end is 0.8 of the first, so the ball covers 0.64 of the pixels. A level that was not
-          // sent to the GPU again would cover as many as the first.
+          // The mesh of the game draws the shape of the first level. A level written again would have another radius.
           const share = await white() / first
-          good &&= logs.includes('kept reused true') && share > 0.55 && share < 0.75
-          note = `, ${logs.includes('kept reused true') ? 'reused' : 'not reused'}, ${share.toFixed(2)} of the first pixels`
+          good &&= share > 0.9 && share < 1.1
+          note += `, a mesh of the game draws ${share.toFixed(2)} of the first pixels`
         }
-        if (row === 8) {
-          // Readable after 10 newer levels. It goes after 16, so the read after 20 stops the app.
-          good = logs.includes('kept after 10 newer: 27.0 vertices') && !logs.includes('kept done') && text.includes('disposed object')
-          note = `, ${logs.filter(l => l.startsWith('kept after')).join(', ')}, ${text ? 'then the app stops' : 'the app runs on'}`
+        if (row === 10) {
+          const errors = await page.evaluate(() => window.gpu.errors.slice(0, 2))
+          good &&= logs.includes('kept flag false') && errors.length === 0
+          note = `, ${logs.filter(l => l.startsWith('kept flag')).join()}${errors.length ? `, WebGPU ${errors}` : ''}`
         }
-        console.log(`kept ${row} ${name}: ${good ? 'ok' : 'FAILED'}${note}${text && row !== 8 ? `, error text '${text}'` : ''}`)
+        if (row === 11) {
+          note = `, ${Math.round((geometryBytes[1] - geometryBytes[0]) / 100)} geometry bytes for each change (561 vertices, 1,024 triangles in level 1), GPU buffers ${course[0]}, their bytes ${course[1]}`
+        }
+        console.log(`kept ${row} ${name}: ${good ? 'ok' : 'FAILED'}${note}${text ? `, error text '${text}'` : ''}`)
         if (!good) failed.push(name)
       }
     }, async page => {
@@ -134,7 +157,7 @@ async function kept() {
       await hook(page)
       await count(page)
     })
-    assert.deepEqual(failed, [], 'a script cannot read what it kept, or the parked levels grow')
+    assert.deepEqual(failed, [], 'a kept geometry changes, or the engine keeps levels that it must dispose')
   } finally { rmSync(root, { recursive: true, force: true }) }
 }
 if (process.argv[2] === 'kept') { await kept(); process.exit(0) }

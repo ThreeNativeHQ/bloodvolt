@@ -53,8 +53,8 @@ The same rule holds inside `object3D()`: a child at Unity local `(1, 2, 3)` is a
 - The engine writes the place and the visibility of those objects. Move the Unity object, not the ThreeBlood one.
 - You own what you make. `Destroy(gameObject)` takes its `object3D()` and your children of it off the screen. It does not dispose your children: in `OnDestroy`, call `removeFromParent()` and then `dispose()` on a child that you do not use again.
 - A handle from a destroyed object draws nothing.
-- An object that you take with `renderer.object3D()` has no automatic levels of detail: it draws the whole mesh. The levels of `SetLods` stay, so its geometry can be a level. Do not keep that geometry.
-- A reduced geometry that a walk of `ThreeBlood.scene()` found stays readable for a while, can show another reduced mesh later, and goes after 16 newer ones. Then a read stops the app, so take the whole mesh with `mesh.geometry()`.
+- An object that you take with `renderer.object3D()` has no automatic levels of detail: it draws the whole mesh. The levels of `SetLods` stay, so its geometry can be a level.
+- A reduced geometry from a walk of the scene stays readable with its values. A game that takes a node (`ThreeBlood.scene()`, `ThreeBlood.renderer()` or `object3D()`) pays memory for each change of a mesh with levels. For the present shape, take `mesh.geometry()`.
 - `Instantiate` does not copy your children of `object3D()`.
 
 ## Limits
