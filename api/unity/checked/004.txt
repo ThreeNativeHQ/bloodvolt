@@ -90,3 +90,4 @@ differs Pool.UnsafeGenericPool.Get(): the build step adds the constructor: write
 differs Pool.UnsafeGenericPool.Get(out value:T): the lease needs an ObjectPool. Call Get<T>() and Release
 differs Pool.CollectionPool.Get(out value:TCollection): the lease needs an ObjectPool. Call Get<T>() and Release
 differs ILogHandler.LogFormat(logType:LogType, context:Object, format:String, ...args:Object[]): Blood has no variadic arguments. Build the text: Debug.Log("$a $b")
+differs Events.UnityEvent.AddListener(call:UnityAction): a listener that is a method of a destroyed script is not called. In Unity it still runs, and its first use of the script throws.

@@ -177,6 +177,7 @@ Release builds on Linux, Ryzen 9 5900X and GeForce RTX 2080, median of three run
 | 10,000 moving cubes, drawn | 2.50&nbsp;† | 0.66&nbsp;† | 0.34&nbsp;† | **1.9×**&nbsp;† | 0.78&nbsp;(0.9×)&nbsp;† |
 | 300 agents on a navigation mesh | 0.66 | 0.37 | 0.27 | **1.4×** | 0.48&nbsp;(0.8×) |
 | Town and forest, whole frame | 2.06 | 2.55 | 1.07 | **1.9×** | 1.67&nbsp;(1.2×) |
+| 200 interface elements, one new text a frame | 0.23 | – | 0.09 | **2.6×** | – |
 | Sample game, whole frame | 0.56 | – | 0.38 | **1.5×** | – |
 <!-- speed:end -->
 
@@ -223,10 +224,11 @@ One box is one type, one cell is one public member, and an enum is one cell. Gre
 |---|---|
 | [Guide](docs/guide.md) | Make, run and export a game, and all commands |
 | [Scripts in Blood](docs/language.md) | Each difference between C# and Blood |
+| [The UI](docs/ui.md) | Menus and a HUD with UI Toolkit elements and Tailwind classes |
 | [ThreeBlood in a game](docs/threeblood.md) | Use the renderer directly |
 | [Differences from Unity](docs/api/differences.md) | Each exception, with its reason |
 | [Roadmap](ROADMAP.md) and [charter](CHARTER.md) | What comes next, and the rules of the project |
-| Examples | [hello](examples/hello/main.blood), [ring](examples/ring/) and the [sample game](examples/game/) |
+| Examples | [hello](examples/hello/main.blood), [ring](examples/ring/), [UI](examples/ui/) and the [sample game](examples/game/) |
 
 ## Contributing
 

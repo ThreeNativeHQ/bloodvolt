@@ -1,5 +1,5 @@
-// node test/cli.mjs [api|scaffold|errors|check|check-time|run|stats|single|test|mcp|package|clean|export|game]   The command-line tool and the download.
-// Without a part it runs only api, scaffold, errors, check and run; stats needs a browser and the player, single makes three web builds, check-time needs a quiet PC, mcp needs the network, and package, clean, export and game need Docker and minutes.
+// node test/cli.mjs [api|scaffold|starter|errors|check|check-time|run|stats|single|test|mcp|package|clean|export|game]   The command-line tool and the download.
+// Without a part it runs only api, scaffold, errors, check and run; stats needs a browser and the player, starter a web build and the player, single makes three web builds, check-time needs a quiet PC, mcp needs the network, and package, clean, export and game need Docker and minutes.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn, spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
@@ -100,7 +100,7 @@ function ensurePackage() {
   let stale = !existsSync(pkgArchive) || !existsSync(pkgInstaller)
   if (!stale) {
     const built = statSync(pkgArchive).mtimeMs
-    const listed = spawnSync('git', ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'src', 'tools', 'examples/ring', 'docs'], {encoding: 'utf8'})
+    const listed = spawnSync('git', ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'src', 'tools', 'examples/ring', 'examples/game', 'docs'], {encoding: 'utf8'})
     assert.equal(listed.status, 0, 'git ls-files failed:\n' + listed.stderr)
     for (const file of new Set(listed.stdout.split('\0').filter(Boolean))) {
       const path = join(root, file)
@@ -178,6 +178,39 @@ function hasRed(file) {
   const {rgba} = decodePng(file)
   for (let i = 0; i < rgba.length; i += 4) if (rgba[i] > 80 && rgba[i] > rgba[i + 1] * 1.6 && rgba[i] > rgba[i + 2] * 1.6) return true
   return false
+}
+
+// Adds a red box over the left half of the screen to the game in this folder. Yoga gives it its size.
+const ADD_PANEL = `
+mkdir -p assets/Resources
+cat > assets/Resources/panel.uxml <<END
+<ui:UXML xmlns:ui="UnityEngine.UIElements"><ui:VisualElement class="w-1/2 h-full bg-red-500" /></ui:UXML>
+END
+cat > panel.txt <<END
+    let panel = GameObject.new("Panel").AddComponent<UIDocument>()
+    panel.visualTreeAsset = Resources.Load<VisualTreeAsset>("panel")
+END
+sed -i "/^pub fn RuntimeInitializeOnLoadMethod/r panel.txt" main.blood
+rm panel.txt
+grep -q visualTreeAsset main.blood
+`
+const YOGA = 'Child already has a owner'
+
+async function hasPanel(file) {
+  const chrome = await chromium.launch()
+  try {
+    const page = await chrome.newPage()
+    const [left, right] = await page.evaluate(async data => {
+      const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob())
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+      canvas.drawImage(bitmap, 0, 0)
+      return [0.49, 0.51].map(x => [...canvas.getImageData(Math.floor(bitmap.width * x), Math.floor(bitmap.height / 2), 1, 1).data])
+    }, readFileSync(file).toString('base64'))
+    const red = pixel => [239, 68, 68].every((value, i) => Math.abs(pixel[i] - value) <= 2)
+    return red(left) && !red(right)
+  } finally {
+    await chrome.close()
+  }
 }
 
 async function moreThanOneColor(file) {
@@ -263,8 +296,8 @@ function api() {
     assert.ok(ownAt >= 0, 'api lists Own features:\n' + groups)
     assert.deepEqual(groupLines.slice(ownAt), ['Own features', '  None yet.'], 'Own features has only the empty note')
     assert.ok(groups.includes('api raycast') && groups.includes('api bloom'), 'api shows example searches')
-    const guides = [...groups.matchAll(/^\s+(?:language|threeblood|sculpt): (.+)$/gm)].map(match => match[1].trim())
-    assert.equal(guides.length, 3, 'api prints the paths of the three guides:\n' + groups)
+    const guides = [...groups.matchAll(/^\s+(?:language|threeblood|sculpt|ui): (.+)$/gm)].map(match => match[1].trim())
+    assert.equal(guides.length, 4, 'api prints the paths of the four guides:\n' + groups)
     for (const path of guides) assert.ok(existsSync(path), 'the guide that api prints exists: ' + path)
     const sourceFolder = /^\s+folder: (.+)$/m.exec(groups)
     assert.ok(sourceFolder && existsSync(sourceFolder[1]), 'api prints the folder of the source paths:\n' + groups)
@@ -686,6 +719,67 @@ ${model}
 
 // AC-9, AC-10 and AC-11: the MCP servers of a new game. This part needs the network: npx downloads each package.
 const mcpNames = ['assets', 'game-references', 'animation', 'sculpt', 'devtools']
+
+// PRD-047: engine new --game makes a complete small game with a test of its win and one of its loss.
+// GAME_SHOTS=<folder> keeps the picture.
+function starter() {
+  const dir = tempDir()
+  const read = (folder, file) => readFileSync(join(folder, file))
+  const snapshot = folder => walkFiles(folder).sort().map(file => file + ' ' + createHash('sha256').update(read(folder, file)).digest('hex'))
+  try {
+    const sample = join(root, 'examples/game')
+    const game = join(dir, 'my-game')
+    ok(['new', game, '--game'], {cwd: dir})
+    const scripts = readdirSync(sample).filter(file => file.endsWith('.blood') && !['main.blood', 'package.blood'].includes(file))
+    const blood = ['main.blood', ...scripts.map(file => 'scripts/' + file), 'tests/lose.blood', 'tests/win.blood']
+    const files = walkFiles(game).sort()
+    assert.deepEqual(files, [...blood, '.codex/config.toml', '.gitignore', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'package.blood', 'project.json',
+      'assets/LICENSE.md', 'assets/Resources/models/warden.glb'].sort(), 'new --game writes the project, and no C# twin')
+    for (const file of blood) assert.match(read(game, file).toString(), /^namespace my_game$/m, file + ' has the namespace of the project')
+    for (const file of ['assets/LICENSE.md', 'assets/Resources/models/warden.glb'])
+      assert.ok(read(game, file).equals(read(sample, file)), file + ' has the bytes of the sample')
+    for (const file of files) assert.doesNotMatch(file + '\n' + read(game, file).toString('latin1'), /gem[ _-]?run/i, file + ' has the name of the sample game')
+
+    const before = snapshot(game)
+    ok(['init'], {cwd: game})
+    assert.deepEqual(snapshot(game), before, 'engine init changes no file of a complete game')
+
+    // Without the flag, new still writes the ring example.
+    const plain = newGame(dir, 'plain')
+    assert.deepEqual(walkFiles(plain).sort(), ['.codex/config.toml', '.gitignore', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'main.blood', 'package.blood', 'project.json', 'scripts/spinner.blood'])
+    for (const file of ['main.blood', 'scripts/spinner.blood'])
+      assert.equal(read(plain, file).toString(), read(join(root, 'examples/ring'), file).toString().replace(/^namespace ring$/m, 'namespace plain'))
+
+    ok(['build', 'web'], {cwd: game})
+    assert.ok(existsSync(join(game, 'build/web/app.wasm')), 'the web build')
+    const shots = process.env.GAME_SHOTS
+    if (shots) mkdirSync(shots, {recursive: true})
+    const picture = join(shots ? resolve(shots) : dir, 'starter.png')
+    ok(['shot', picture, '3'], {cwd: game})
+    // A gem is cyan and an enemy is red: nothing else in the sample has these colors.
+    const {rgba} = decodePng(picture)
+    let cyan = 0, red = 0
+    for (let i = 0; i < rgba.length; i += 4) {
+      const [r, g, b] = rgba.subarray(i, i + 3)
+      if (b > 150 && g > 150 && r < 0.6 * g) cyan++
+      if (r > 100 && r > 1.8 * g && r > 1.8 * b) red++
+    }
+    assert.ok(cyan > 20 && red > 20, `the picture shows a gem (${cyan} cyan pixels) and an enemy (${red} red pixels)`)
+
+    const passed = ok(['test'], {cwd: game})
+    for (const name of ['WinAndRestart', 'LoseToWarden']) assert.match(passed, new RegExp(`^TEST ${name} passed frame \\d+$`, 'm'))
+    const manager = join(game, 'scripts/gameManager.blood'), source = readFileSync(manager, 'utf8')
+    assert.match(source, /^ +this\.score \+= 1\n/m)
+    writeFileSync(manager, source.replace(/^ +this\.score \+= 1\n/m, ''))
+    const broken = tool(['test', 'WinAndRestart'], {cwd: game})
+    assert.equal(broken.status, 1, 'the test of the win fails when a gem is not counted:\n' + broken.stdout + broken.stderr)
+    assert.match(broken.stdout, /^TEST WinAndRestart failed assertion frame \d+$/m)
+    assert.match(broken.stderr, /the game did not count it/)
+    console.log('starter: new --game makes a game that builds, that one test wins and starts again and one loses')
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
 
 function readMcpJson(file) {
   const servers = {}
@@ -1318,8 +1412,8 @@ sh /tmp/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 cd "$HOME"
 engine api > /tmp/api.txt
-sed -n "s/^  language: //p;s/^  threeblood: //p;s/^  sculpt: //p" /tmp/api.txt > /tmp/guides.txt
-[ "$(wc -l < /tmp/guides.txt)" -eq 3 ] || { echo "engine api prints not three guide paths" >&2; exit 1; }
+sed -n "s/^  language: //p;s/^  ui: //p;s/^  threeblood: //p;s/^  sculpt: //p" /tmp/api.txt > /tmp/guides.txt
+[ "$(wc -l < /tmp/guides.txt)" -eq 4 ] || { echo "engine api prints not four guide paths" >&2; exit 1; }
 while IFS= read -r guide; do [ -f "$guide" ] || { echo "missing guide: $guide" >&2; exit 1; }; done < /tmp/guides.txt
 engine new "my game"
 cd "my game"
@@ -1327,6 +1421,7 @@ rm AGENTS.md
 if engine build web > /tmp/missing.txt 2>&1; then echo "a build without AGENTS.md passed" >&2; exit 1; fi
 grep -q AGENTS.md /tmp/missing.txt && grep -q "engine init" /tmp/missing.txt || { cat /tmp/missing.txt >&2; exit 1; }
 engine init
+${ADD_PANEL}
 engine check
 cp main.blood /tmp/main.blood
 printf "pub fn Bad() {\\n    let x = noSuchName\\n}\\n" >> main.blood
@@ -1348,6 +1443,11 @@ pub fn Smoke(b:MonoBehaviour,step:i32) -> YieldInstruction {
 EOF
 STRESS_CPU_ADAPTER=1 engine test Smoke
 cp -R build/. /out/
+cd "$HOME"
+engine new full --game
+cd full
+engine build web
+engine build linux
 `
     const nodeScript = `
 export PATH="$HOME/.local/bin:$PATH"
@@ -1412,6 +1512,8 @@ cat /tmp/bad.out
       assert.equal(await page.locator('p').textContent(), '', 'the cleaned page has no error')
       assert.deepEqual(errors, [])
       assert.ok(await page.evaluate(() => window.stats.draws) > 0, 'the cleaned page draws')
+      await page.locator('canvas').screenshot({path: join(dir, 'page.png')})
+      assert.ok(await hasPanel(join(dir, 'page.png')), 'the cleaned page shows the panel')
       const type = await page.evaluate(async () => (await fetch('./app.wasm')).headers.get('content-type'))
       assert.equal(type, 'application/wasm')
     }, hook)
@@ -1443,7 +1545,8 @@ cat /tmp/bad.out
     })
     assert.equal(linux.status, 0, `the cleaned Linux player failed:\n${linux.stdout}${linux.stderr}`)
     assert.ok(existsSync(png), 'the cleaned Linux player wrote a picture')
-    assert.ok(await moreThanOneColor(png), 'the cleaned Linux picture has more than one color')
+    assert.ok(await hasPanel(png), 'the cleaned Linux picture shows the panel')
+    for (const folder of ['web', 'linux']) for (const file of ['LICENSE-Yoga', 'LICENSE-Inter']) assert.ok(existsSync(join(out, folder, file)), folder + '/' + file)
     console.log('clean: the clean container installs and builds, both pictures draw, and failures leave nothing')
   } finally {
     if (docker && docker.exitCode === null) await stopProcess(docker)
@@ -1487,6 +1590,7 @@ for target in windows android macos ios; do
 done
 if echo n | $engine setup windows; then echo "a refused license installs" >&2; exit 1; fi
 [ ! -e "$HOME/.cache/cargo-xwin/xwin" ] || exit 1
+${ADD_PANEL}
 ${real ? '$engine setup windows --accept-license; $engine setup android --accept-license' : 'export XWIN_CACHE_DIR=/kit ANDROID_HOME=/android'}
 $engine build windows
 $engine build android
@@ -1500,13 +1604,15 @@ cp -R build/. /out/
       'a build for macos needs a Mac', 'a build for ios needs a Mac']) assert.ok(run.stdout.includes('refused: engine: ' + line), `no message "${line}":\n` + run.stdout)
     const exe = readFileSync(join(out, 'windows/threeblood-host.exe'))
     assert.equal(exe.readUInt16LE(exe.readUInt32LE(60) + 4), 0x8664, 'the Windows program is for x64')
-    for (const file of ['SDL3.dll', 'wgpu_native.dll', 'threeblood_sound.dll', 'dxcompiler.dll', 'dxil.dll', 'LICENSE-DirectXShaderCompiler'])
+    for (const file of ['SDL3.dll', 'wgpu_native.dll', 'threeblood_sound.dll', 'dxcompiler.dll', 'dxil.dll', 'LICENSE-DirectXShaderCompiler', 'LICENSE-Yoga', 'LICENSE-Inter'])
       assert.ok(existsSync(join(out, 'windows', file)), 'windows/' + file)
+    assert.ok(exe.includes(YOGA), 'the Windows program has Yoga')
     const apk = execFileSync('unzip', ['-l', join(out, 'android/threeblood.apk')], {encoding: 'utf8'})
     for (const file of ['classes.dex', 'libmain.so', 'libSDL3.so', 'libwgpu_native.so', 'libthreeblood_sound.so']) assert.ok(apk.includes(file), 'the apk has ' + file)
     // Code of another Clang than the one of the NDK stops the ARM translator of the Android emulator.
     const main = execFileSync('unzip', ['-p', join(out, 'android/threeblood.apk'), 'lib/arm64-v8a/libmain.so'], {maxBuffer: 1 << 28})
     assert.ok(main.includes('Android (') && !main.includes('github.com/llvm/llvm-project'), 'only the compiler of the NDK made libmain.so')
+    assert.ok(main.includes(YOGA), 'libmain.so has Yoga')
     if (process.env.EXPORT_OUT) cpSync(out, process.env.EXPORT_OUT, {recursive: true})
     console.log('export: a clean Debian 12 builds the Windows and the Android game, and each missing part has a message')
   } finally {
@@ -1719,6 +1825,29 @@ pub fn PausedForever(b:MonoBehaviour,step:i32) -> YieldInstruction {
       run('Move', 1, /player did not move/)
       writeFileSync(main, scene)
       console.log('AC-1 Move passed, removing movement failed')
+      // A test keeps values between its steps as a game script does, with FooStatics next to any struct Foo.
+      writeFileSync(file, `namespace playtest
+pub struct PlayTest {}
+pub struct PlayTestStatics { steps: i32 = 0, seen: Vec<i32> = [] }
+pub struct Tally { steps: i32 = 9 }
+fn localSteps() -> i32 {
+    // A local with the name of the struct hides its static, as in C#.
+    let PlayTest=Tally {}
+    PlayTest.steps
+}
+
+pub fn Keeps(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    PlayTest.steps+=1
+    PlayTest.seen.Add(step)
+    if step<3 { return yieldReturn(null) }
+    Assertions.Assert.AreEqual(4,PlayTest.steps)
+    Assertions.Assert.AreEqual(4,PlayTest.seen.Count)
+    Assertions.Assert.AreEqual(9,localSteps(),"a local lost to the static")
+    finishRoutine()
+}
+`)
+      run('Keeps', 0, /^TEST Keeps passed frame 4$/m)
+      console.log('A static of a plain struct keeps its value between the steps')
     }
     if (!group || group === 'hang') {
       // Use the short wall clock only for this pair. The game-time case needs a slow driver allowance.
@@ -1841,7 +1970,7 @@ pub fn Twice(b:MonoBehaviour,step:i32) -> YieldInstruction {
   }
 }
 
-const parts = {test: testPart, api, scaffold, mcp, errors, check, 'check-time': checkTime, run, stats, single, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
+const parts = {test: testPart, api, scaffold, starter, mcp, errors, check, 'check-time': checkTime, run, stats, single, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
 const chosen = process.argv[2] ? [process.argv[2]] : ['api', 'scaffold', 'errors', 'check', 'run']
 for (const part of chosen) {
   assert.ok(parts[part], 'unknown part: ' + part)

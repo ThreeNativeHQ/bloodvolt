@@ -1,0 +1,16 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="dialog" class="absolute left-0 right-0 bottom-0 flex flex-col gap-4 p-6 pb-10 bg-slate-950/95 border-t-2 border-amber-500 shadow-2xl">
+        <ui:VisualElement class="flex flex-row items-center gap-3">
+            <ui:VisualElement class="w-2 h-8 rounded-full bg-amber-500" />
+            <ui:Label name="speaker" text="Speaker" class="text-sm font-bold uppercase tracking-widest text-amber-400" />
+        </ui:VisualElement>
+
+        <ui:Label name="text" text="" class="min-h-20 text-lg leading-relaxed text-slate-100" />
+
+        <ui:VisualElement name="answers" class="flex flex-col gap-2">
+            <ui:Button name="answer-0" text="" class="py-3 px-4 rounded-lg bg-slate-800 border border-slate-700 text-left text-base text-white hover:bg-amber-600 hover:border-amber-400 active:bg-amber-700" />
+            <ui:Button name="answer-1" text="" class="py-3 px-4 rounded-lg bg-slate-800 border border-slate-700 text-left text-base text-white hover:bg-amber-600 hover:border-amber-400 active:bg-amber-700" />
+            <ui:Button name="answer-2" text="" class="py-3 px-4 rounded-lg bg-slate-800 border border-slate-700 text-left text-base text-white hover:bg-amber-600 hover:border-amber-400 active:bg-amber-700" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

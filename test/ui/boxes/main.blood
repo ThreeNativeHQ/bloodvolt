@@ -1,0 +1,31 @@
+// The boxes of a UXML file on a screen, for test/ui.mjs. The input is "width|height|file". UIElements
+namespace boxes
+pub struct LogStatics { text: str = "" }
+pub struct Log { component: Component }
+pub fn RuntimeInitializeOnLoadMethod() {}
+pub fn root() {}
+fn walk(e: VisualElement, path: str) {
+    let b = e.worldBound
+    Log.text = "${Log.text}$path ${b.x} ${b.y} ${b.width} ${b.height}\n"
+    for i: i32 in 0..e.childCount { walk(e.at(i), "$path.$i") }
+}
+@export("run") pub fn run(list: [u8]) {
+    RuntimeInitializeOnLoadMethod()
+    let source = std.text.from_utf8_lossy(list)
+    let part = source.split("|")
+    let width = std.num.parse_i32(part[0]) catch { _ => 0 }
+    let height = std.num.parse_i32(part[1]) catch { _ => 0 }
+    let player = UnityEngine.Player.new(width.to_f64(), height.to_f64())
+    let document = GameObject.new("ui").AddComponent<UIDocument>()
+    document.visualTreeAsset = VisualTreeAsset { id: UnityEngine.assetsTree(std.bytes.of_str(part[2]).view_of(), "ui") }
+    let root = document.rootVisualElement
+    root.at(0).RemoveFromClassList("hidden")
+    walk(root.at(0), "0")
+}
+@export("text") pub fn text() -> u64 {
+    let t = Log.text
+    let p = std.web.cells<u8>(t.len)
+    for i: u64 in 0..t.len { std.web.store<u8>(p + i, t.byte(i)) }
+    p
+}
+@export("length") pub fn length() -> u64 { Log.text.len }

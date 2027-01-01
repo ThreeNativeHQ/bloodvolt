@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.UIElements;
 
 public class Counter : MonoBehaviour {
     public static int calls;
@@ -43,6 +44,7 @@ public static class Cases {
             case "characters": return Characters();
             case "particles": return Particles();
             case "agents": return Agents();
+            case "ui": return Interface();
         }
         throw new ArgumentException("No case " + name);
     }
@@ -63,6 +65,37 @@ public static class Cases {
                 for (var i = 0; i < all.Length; i++) sum += all[i].position;
             },
             built = () => "{\"transforms\":" + all.Length + ",\"depth\":" + depth + ",\"sum\":" + (sum.sqrMagnitude > 0 ? 1 : 0) + "}"
+        };
+    }
+
+    // 200 elements: 100 cards with one label each. The text of the first label changes in each frame.
+    static Case Interface() {
+        Cam(new Vector3(0, 10, -30), Vector3.zero);
+        var document = new GameObject("ui").AddComponent<UIDocument>();
+        document.panelSettings = Resources.Load<PanelSettings>("panel");
+        var root = document.rootVisualElement;
+        root.style.flexDirection = FlexDirection.Row;
+        root.style.flexWrap = Wrap.Wrap;
+        Label first = null;
+        for (var i = 0; i < 100; i++) {
+            var card = new VisualElement();
+            card.style.width = 112;
+            card.style.height = 56;
+            card.style.marginLeft = card.style.marginRight = card.style.marginTop = card.style.marginBottom = 4;
+            card.style.borderTopLeftRadius = card.style.borderTopRightRadius = card.style.borderBottomLeftRadius = card.style.borderBottomRightRadius = 8;
+            card.style.backgroundColor = (Color)new Color32(0x1e, 0x29, 0x3b, 255);
+            card.style.alignItems = Align.Center;
+            card.style.justifyContent = Justify.Center;
+            var label = new Label("Item " + i);
+            label.style.fontSize = 20;
+            label.style.color = Color.white;
+            card.Add(label);
+            root.Add(card);
+            first ??= label;
+        }
+        return new Case {
+            step = frame => first.text = "Score " + frame,
+            built = () => "{\"elements\":" + root.Query<VisualElement>().Where(e => e != root).ToList().Count + ",\"wide\":" + (first.resolvedStyle.width > 10 ? 1 : 0) + "}"
         };
     }
 

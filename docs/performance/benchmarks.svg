@@ -1,16 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 666" width="1200" height="666" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15">
 <style>.a{fill:#fbf5e9}.b{fill:#b5aea2}</style>
-<rect width="1200" height="620" rx="16"/>
+<rect width="1200" height="666" rx="16"/>
 <text x="28" y="40" class="a" font-size="22" font-weight="700">Speed on Linux, Unity = 1×</text>
 <rect x="28" y="58" width="14" height="14" rx="3" fill="#f5121c"/><text x="50" y="70" class="b">this engine</text>
 <rect x="150" y="58" width="14" height="14" rx="3" fill="#8f897f"/><text x="172" y="70" class="b">Godot</text>
 <rect x="241" y="59" width="12" height="12" rx="3" fill="none" stroke="#b5aea2" stroke-width="1.5"/><text x="262" y="70" class="b">provisional: the runs are more than 5% apart</text>
-<path d="M330 90V556" stroke="#33302c" stroke-width="1"/><text x="330" y="580" class="b" font-size="13" text-anchor="middle">16× slower</text>
-<path d="M482 90V556" stroke="#33302c" stroke-width="1"/><text x="482" y="580" class="b" font-size="13" text-anchor="middle">4× slower</text>
-<path d="M634 90V556" stroke="#fbf5e9" stroke-width="2"/><text x="634" y="580" class="b" font-size="13" text-anchor="middle">Unity</text>
-<path d="M786 90V556" stroke="#33302c" stroke-width="1"/><text x="786" y="580" class="b" font-size="13" text-anchor="middle">4× faster</text>
-<path d="M938 90V556" stroke="#33302c" stroke-width="1"/><text x="938" y="580" class="b" font-size="13" text-anchor="middle">16× faster</text>
-<path d="M1090 90V556" stroke="#33302c" stroke-width="1"/><text x="1090" y="580" class="b" font-size="13" text-anchor="middle">64× faster</text>
+<path d="M330 90V602" stroke="#33302c" stroke-width="1"/><text x="330" y="626" class="b" font-size="13" text-anchor="middle">16× slower</text>
+<path d="M482 90V602" stroke="#33302c" stroke-width="1"/><text x="482" y="626" class="b" font-size="13" text-anchor="middle">4× slower</text>
+<path d="M634 90V602" stroke="#fbf5e9" stroke-width="2"/><text x="634" y="626" class="b" font-size="13" text-anchor="middle">Unity</text>
+<path d="M786 90V602" stroke="#33302c" stroke-width="1"/><text x="786" y="626" class="b" font-size="13" text-anchor="middle">4× faster</text>
+<path d="M938 90V602" stroke="#33302c" stroke-width="1"/><text x="938" y="626" class="b" font-size="13" text-anchor="middle">16× faster</text>
+<path d="M1090 90V602" stroke="#33302c" stroke-width="1"/><text x="1090" y="626" class="b" font-size="13" text-anchor="middle">64× faster</text>
 <text x="312" y="122" class="a" text-anchor="end">10,000 scripts with Update</text>
 <rect x="634.0" y="101" width="229.3" height="14" rx="3" fill="#f5121c"/><text x="871.3" y="113" class="a" font-size="13" text-anchor="start">8.1×</text>
 <rect x="573.0" y="118" width="61.0" height="14" rx="3" fill="#8f897f"/><text x="565.0" y="130" class="b" font-size="13" text-anchor="end">0.57×</text>
@@ -38,6 +38,8 @@
 <text x="312" y="490" class="a" text-anchor="end">Town and forest, whole frame</text>
 <rect x="634.0" y="469" width="72.1" height="14" rx="3" fill="#f5121c"/><text x="714.1" y="481" class="a" font-size="13" text-anchor="start">1.9×</text>
 <rect x="609.0" y="486" width="25.0" height="14" rx="3" fill="#8f897f"/><text x="601.0" y="498" class="b" font-size="13" text-anchor="end">0.8×</text>
-<text x="312" y="536" class="a" text-anchor="end">Sample game, whole frame</text>
-<rect x="634.0" y="515" width="41.8" height="14" rx="3" fill="#f5121c"/><text x="683.8" y="527" class="a" font-size="13" text-anchor="start">1.5×</text>
-<text x="28" y="606" class="b" font-size="13">Median time of three runs, log scale. Whole frame: frames per second. Source: docs/performance/README.md</text></svg>
+<text x="312" y="536" class="a" text-anchor="end">200 interface elements, one new text a frame</text>
+<rect x="634.0" y="515" width="103.1" height="14" rx="3" fill="#f5121c"/><text x="745.1" y="527" class="a" font-size="13" text-anchor="start">2.6×</text>
+<text x="312" y="582" class="a" text-anchor="end">Sample game, whole frame</text>
+<rect x="634.0" y="561" width="41.8" height="14" rx="3" fill="#f5121c"/><text x="683.8" y="573" class="a" font-size="13" text-anchor="start">1.5×</text>
+<text x="28" y="652" class="b" font-size="13">Median time of three runs, log scale. Whole frame: frames per second. Source: docs/performance/README.md</text></svg>

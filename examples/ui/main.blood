@@ -1,0 +1,28 @@
+// A menu, a HUD and an end screen over a ring of cubes. The screens are in assets/Resources, their code in scripts.
+namespace interface
+pub fn root() {}
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let camera = GameObject.new("Main Camera").AddComponent<Camera>()
+    camera.transform.position = Vector3.new(0, 7, -11)
+    camera.transform.LookAt(Vector3.new(0, 1, 0))
+    let sun = GameObject.new("Sun").AddComponent<Light>()
+    sun.type = LightType.Directional
+    sun.transform.rotation = Quaternion.Euler(50, -30, 0)
+
+    let ring = GameObject.new("Ring")
+    for i: i32 in 0..12 {
+        let angle = i.to_f32() * Mathf.PI / 6
+        let cube = GameObject.CreatePrimitive(PrimitiveType.Cube)
+        cube.transform.SetParent(ring.transform)
+        cube.transform.localPosition = Vector3.new(Mathf.Cos(angle) * 4, 1, Mathf.Sin(angle) * 4)
+        let material = Material.new(Shader.Find("Standard"))
+        material.color = Color.HSVToRGB(i.to_f32() / 12, 0.75, 0.95)
+        cube.GetComponent<MeshRenderer>().sharedMaterial = material
+    }
+
+    let ui = GameObject.new("UI")
+    ui.AddComponent<UIDocument>()
+    let screens = ui.AddComponent<Screens>()
+    screens.ring = ring.transform
+}

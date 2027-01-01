@@ -74,9 +74,10 @@ def main(argv):
                 subprocess.run([os.path.join(old, "tools/setup")], cwd=old, check=True)
             # The caches of the C libraries and of the lower compiler are keyed by the hash of their source: the old
             # worktree uses the ones of this checkout instead of fetching and building them again.
-            for path in [".blood"] + [f"tools/{name}/.cache" for name in ("box3d", "recast", "codecs", "meshopt")]:
+            for path in [".blood"] + [f"tools/{name}/.cache" for name in ("box3d", "recast", "codecs", "meshopt", "yoga")]:
                 source, target = os.path.join(ROOT, path), os.path.join(old, path)
-                if os.path.isdir(source) and not os.path.exists(target):
+                # An older commit can lack one of the libraries.
+                if os.path.isdir(source) and os.path.isdir(os.path.dirname(target)) and not os.path.exists(target):
                     os.symlink(source, target)
         builds = {}
         for side, tree in trees.items():
