@@ -40,6 +40,8 @@ fn uiTag(tag:str,depth:i32) -> UiTag {
         else if name=="class" { out.classes=value }
         else if name=="text" || name=="label" { out.text=value }
         else if name=="picking-mode" { out.picking=value!="Ignore" }
+        else if name=="focusable" { out.focusable=if value=="true" { 1 } else { 0 } }
+        else if name=="tabindex" { out.tab=uiNumber(value).to_i32() }
         else if name=="enabled" { out.enabled=value!="false" }
         else if name=="low-value" { out.low=uiNumber(value) }
         else if name=="high-value" { out.high=uiNumber(value) }
@@ -93,6 +95,8 @@ fn uiClone(tree:u64,target:u64) {
             s.nodes[row].text=tag.text.clone()
             s.nodes[row].picking=tag.picking
             s.nodes[row].enabled=tag.enabled
+            if tag.focusable>=0 { s.nodes[row].focusable=tag.focusable==1 }
+            s.nodes[row].tab=tag.tab
             s.nodes[row].low=tag.low
             s.nodes[row].high=tag.high
             s.nodes[row].value=tag.value

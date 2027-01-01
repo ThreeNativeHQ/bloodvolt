@@ -32,3 +32,8 @@ console.log('UnityEngine.UIElements.VisualTreeAsset UnityEngine.ScriptableObject
 for (const [type, base] of Object.entries({ TextElement: 'VisualElement', Label: 'TextElement', Button: 'TextElement', Toggle: 'VisualElement',
   Slider: 'VisualElement', ScrollView: 'VisualElement', Image: 'VisualElement' }))
   console.log(`UnityEngine.UIElements.${type} UnityEngine.UIElements.${base} 0`)
+// PRD-038: the events.
+for (const [base, types] of Object.entries({ EventBase: 'PointerEventBase FocusEventBase KeyboardEventBase PointerCaptureEvent PointerCaptureOutEvent MouseEnterEvent MouseLeaveEvent WheelEvent NavigationMoveEvent NavigationSubmitEvent NavigationCancelEvent',
+  PointerEventBase: 'PointerDownEvent PointerUpEvent PointerMoveEvent PointerCancelEvent ClickEvent PointerEnterEvent PointerLeaveEvent',
+  FocusEventBase: 'FocusInEvent FocusOutEvent FocusEvent BlurEvent', KeyboardEventBase: 'KeyDownEvent KeyUpEvent' }))
+  for (const type of types.split(' ')) console.log(`UnityEngine.UIElements.${type} UnityEngine.UIElements.${base} 0`)

@@ -79,6 +79,8 @@ struct UiNode {
     state:i32=0
     enabled:bool=true
     picking:bool=true
+    focusable:bool=false
+    tab:i32=0
     value:f32=0.0f32
     low:f32=0.0f32
     high:f32=10.0f32
@@ -97,7 +99,7 @@ struct UiNode {
 @derive(Copy) struct UiSpan { part:i32=-2,vert:u64=0,verts:u64=0,index:u64=0,indices:u64=0 }
 @derive(Copy,Eq) struct UiDocument { root:u64=0,order:f32=0.0f32 }
 // One element of a UXML file.
-struct UiTag { depth:i32=0,kind:i32=0,name:str="",text:str="",classes:str="",picking:bool=true,value:f32=0.0f32,low:f32=0.0f32,high:f32=10.0f32,enabled:bool=true }
+struct UiTag { depth:i32=0,kind:i32=0,name:str="",text:str="",classes:str="",picking:bool=true,value:f32=0.0f32,low:f32=0.0f32,high:f32=10.0f32,enabled:bool=true,focusable:i32=-1,tab:i32=0 }
 struct UiTree { name:str="",tags:Vec<UiTag>=[] }
 
 struct Ui {
@@ -119,6 +121,9 @@ struct Ui {
     parts:Vec<UiPart>=[]
     fixed:f32=0.0f32
     builds:u64=0
+    // It goes up when boxes move.
+    layouts:u64=0
+    input:UiInput=UiInput {}
 }
 fn ui() -> std.web.Ref<Ui> {
     if stateRoot(37)==0 {
@@ -160,7 +165,7 @@ fn uiTouch(mut s:Ui,row:u64) { if !s.dirty && !s.nodes[row].touched { s.nodes[ro
 fn uiMake(kind:i32) -> u64 {
     ui().edit { s =>
         let yoga=std.yoga.new()
-        let node=UiNode { kind,yoga }
+        let node=UiNode { kind,yoga,focusable:kind==uiButton || kind==uiToggle || kind==uiSlider }
         // Yoga starts with other values than the web: each slot goes to it once.
         node.slots=Vec.filled(uiEdges,UiSlot { value:-98765.0f32,unit:-1 })
         s.nodes.push(node)
@@ -563,6 +568,7 @@ fn uiUpdate() {
         }
         if s.layout {
             s.layout=false
+            s.layouts+=1
             for i:u64 in 0..s.documents.len() {
                 let root=s.documents[i].root
                 if root==0 { continue }

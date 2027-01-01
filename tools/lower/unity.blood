@@ -305,8 +305,23 @@ fn Work.unityCall(mut w: Work, t: blood.Surface, receiver: Out, member: str, arg
             fields = named.clone()
             continue
         }
-        let heard = w.heard(t,arg.value,w.table.listenerType(w.table.owner(receiver.ty,member),member))
+        let event = w.event.clone()
+        let want = w.table.listenerType(w.table.owner(receiver.ty,member),member)
+        if event != "" { want = "fn(UnityEngine.Component,$event)->()" }
+        w.event = ""
+        let heard = w.heard(t,arg.value,want)
+        if heard.len() == 0 && event != "" {
+            if member == "UnregisterCallback" && values.len() == 0 { w.fail(lo(t,arg.value),"UnregisterCallback takes the method of a script, for example `this.OnPress`, as RegisterCallback got it") }
+            let call = w.emit(t,arg.value,if t.exprs[arg.value.index()].kind is .Closure { .. } { "fn($event)->()" } else { "" },false)
+            // The T of the parameter has no name here.
+            if call.ty.starts_with("fn(") { call.ty = "" }
+            values.push(call)
+            w.event = event.clone()
+            continue
+        }
+        w.event = event.clone()
         if heard.len() == 0 { values.push(w.emit(t,arg.value,"",false)); continue }
+        if event != "" { heard[1].ty = "" }
         // AddListener(this.StartGame) is hearAddListener(owner, function).
         name = "hear${capital(member)}"
         for v in heard { values.push(v.clone()) }

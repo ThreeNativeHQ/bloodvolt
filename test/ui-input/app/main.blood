@@ -1,0 +1,162 @@
+// The Blood side of test/ui-input.mjs: the elements and the listeners of test/ui-input/unity/Events.cs. The test sends real
+// input records and reads the log of each step.
+namespace game
+pub fn root() {}
+pub struct Table { component: Component }
+pub struct TableStatics { text: str = "", at: u64 = 0, page: VisualElement = null }
+fn say(word: str) { Table.text = if Table.text == "" { word.clone() } else { "${Table.text} $word" } }
+fn hear(e: VisualElement) {
+    e.RegisterCallback<PointerEnterEvent>({ ev => say("${ev.currentTarget.name}.enter+") }, TrickleDown.TrickleDown)
+    e.RegisterCallback<PointerEnterEvent>({ ev => say("${ev.currentTarget.name}.enter-") })
+    e.RegisterCallback<PointerLeaveEvent>({ ev => say("${ev.currentTarget.name}.leave+") }, TrickleDown.TrickleDown)
+    e.RegisterCallback<PointerLeaveEvent>({ ev => say("${ev.currentTarget.name}.leave-") })
+    e.RegisterCallback<PointerDownEvent>({ ev => say("${ev.currentTarget.name}.down+") }, TrickleDown.TrickleDown)
+    e.RegisterCallback<PointerDownEvent>({ ev => say("${ev.currentTarget.name}.down-") })
+    e.RegisterCallback<PointerUpEvent>({ ev => say("${ev.currentTarget.name}.up+") }, TrickleDown.TrickleDown)
+    e.RegisterCallback<PointerUpEvent>({ ev => say("${ev.currentTarget.name}.up-") })
+    e.RegisterCallback<ClickEvent>({ ev => say("${ev.currentTarget.name}.click+") }, TrickleDown.TrickleDown)
+    e.RegisterCallback<ClickEvent>({ ev => say("${ev.currentTarget.name}.click-") })
+    e.RegisterCallback<PointerCancelEvent>({ ev => say("${ev.currentTarget.name}.cancel+") }, TrickleDown.TrickleDown)
+    e.RegisterCallback<PointerCancelEvent>({ ev => say("${ev.currentTarget.name}.cancel-") })
+    e.RegisterCallback<PointerCaptureEvent>({ ev => say("${ev.currentTarget.name}.capture+") }, TrickleDown.TrickleDown)
+    e.RegisterCallback<PointerCaptureEvent>({ ev => say("${ev.currentTarget.name}.capture-") })
+    e.RegisterCallback<PointerCaptureOutEvent>({ ev => say("${ev.currentTarget.name}.captureOut+") }, TrickleDown.TrickleDown)
+    e.RegisterCallback<PointerCaptureOutEvent>({ ev => say("${ev.currentTarget.name}.captureOut-") })
+    e.RegisterCallback<FocusInEvent>({ ev => say("${ev.currentTarget.name}.focusIn+") }, TrickleDown.TrickleDown)
+    e.RegisterCallback<FocusInEvent>({ ev => say("${ev.currentTarget.name}.focusIn-") })
+    e.RegisterCallback<FocusOutEvent>({ ev => say("${ev.currentTarget.name}.focusOut+") }, TrickleDown.TrickleDown)
+    e.RegisterCallback<FocusOutEvent>({ ev => say("${ev.currentTarget.name}.focusOut-") })
+    e.RegisterCallback<FocusEvent>({ ev => say("${ev.currentTarget.name}.focus+") }, TrickleDown.TrickleDown)
+    e.RegisterCallback<FocusEvent>({ ev => say("${ev.currentTarget.name}.focus-") })
+    e.RegisterCallback<BlurEvent>({ ev => say("${ev.currentTarget.name}.blur+") }, TrickleDown.TrickleDown)
+    e.RegisterCallback<BlurEvent>({ ev => say("${ev.currentTarget.name}.blur-") })
+    e.RegisterCallback<NavigationSubmitEvent>({ ev => say("${ev.currentTarget.name}.submit+") }, TrickleDown.TrickleDown)
+    e.RegisterCallback<NavigationSubmitEvent>({ ev => say("${ev.currentTarget.name}.submit-") })
+    e.RegisterCallback<NavigationMoveEvent>({ ev => say("${ev.currentTarget.name}.move+") }, TrickleDown.TrickleDown)
+    e.RegisterCallback<NavigationMoveEvent>({ ev => say("${ev.currentTarget.name}.move-") })
+    e.RegisterCallback<NavigationCancelEvent>({ ev => say("${ev.currentTarget.name}.navCancel+") }, TrickleDown.TrickleDown)
+    e.RegisterCallback<NavigationCancelEvent>({ ev => say("${ev.currentTarget.name}.navCancel-") })
+}
+fn put(parent: VisualElement, name: str, x: f32, y: f32, w: f32, h: f32, e: VisualElement) {
+    e.name = name
+    e.style.position = Position.Absolute
+    e.style.left = x
+    e.style.top = y
+    e.style.width = w
+    e.style.height = h
+    parent.Add(e)
+}
+fn key(parent: VisualElement, name: str, x: f32, y: f32) -> Button {
+    let b = Button.new()
+    put(parent, name, x, y, 100.0, 40.0, b)
+    // A listener cannot use a local of this function.
+    if name == "a" { b.clicked += { => say("a.clicked") } }
+    if name == "b" { b.clicked += { => say("b.clicked") } }
+    if name == "d" { b.clicked += { => say("d.clicked") } }
+    if name == "g2" { b.clicked += { => say("g2.clicked") } }
+    hear(b)
+    b
+}
+fn Table.StopIt(mut this: Table, e: PointerDownEvent) { e.StopPropagation() }
+fn Table.Values(mut this: Table, e: PointerDownEvent) {
+    let p = e.position
+    let l = e.localPosition
+    Table.text = "${e.target.name}|${e.currentTarget.name}|${p.x},${p.y}|${l.x},${l.y}|${e.button}|${e.pointerId}|${e.pointerType}|${e.isPrimary}|${e.pressedButtons}|${e.clickCount}"
+}
+pub fn RuntimeInitializeOnLoadMethod() {
+    Table.at = std.web.cells<u8>(1048576)
+    let document = GameObject.new("ui").AddComponent<UIDocument>()
+    document.gameObject.AddComponent<Table>()
+    let page = VisualElement.new()
+    put(document.rootVisualElement, "page", 0.0, 0.0, 400.0, 400.0, page)
+    Table.page = page
+    hear(page)
+    let a = key(page, "a", 20.0, 20.0)
+    a.AddToClassList("bg-black hover:bg-red-500 active:bg-blue-500 focus:text-green-500")
+    let _ = key(page, "b", 20.0, 80.0)
+    key(page, "c", 20.0, 140.0).SetEnabled(false)
+    put(a, "inner", 10.0, 10.0, 20.0, 20.0, VisualElement.new())
+}
+// What the test asks for between two frames.
+pub fn op(step: i32, arg: i32) {
+    let page = Table.page
+    let table = GameObject.Find("ui").GetComponent<Table>()
+    let names = ["g1", "g2", "g3", "h3", "i1", "i2", "j1", "k1", "slider", "toggle", "row0"]
+    if step == 1 { page.Q<Button>("a").RegisterCallback<PointerDownEvent>(table.StopIt, TrickleDown.TrickleDown) }
+    if step == 2 { page.Q<Button>("a").UnregisterCallback<PointerDownEvent>(table.StopIt, TrickleDown.TrickleDown) }
+    if step == 3 { page.RegisterCallback<PointerDownEvent>(table.Values, TrickleDown.TrickleDown) }
+    if step == 4 { page.UnregisterCallback<PointerDownEvent>(table.Values, TrickleDown.TrickleDown) }
+    if step == 5 { page.Q<Button>("b").pickingMode = if arg == 0 { PickingMode.Ignore } else { PickingMode.Position } }
+    if step == 6 { page.Q<Button>("a").style.display = if arg == 0 { DisplayStyle.None } else { DisplayStyle.Flex } }
+    if step == 7 {
+        let scroll = ScrollView.new()
+        put(page, "scroll", 200.0, 20.0, 150.0, 100.0, scroll)
+        let tall = VisualElement.new()
+        tall.style.height = 1000.0
+        scroll.Add(tall)
+        let _ = key(tall, "d", 10.0, 10.0)
+        let _ = key(tall, "end", 10.0, 900.0)
+    }
+    if step == 8 { page.Q<VisualElement>(["scroll", "toggle", "slider", "list"][arg.to_u64()]).RemoveFromHierarchy() }
+    if step == 9 {
+        let toggle = Toggle.new()
+        put(page, "toggle", 200.0, 20.0, 100.0, 30.0, toggle)
+        hear(toggle)
+        toggle.RegisterValueChangedCallback({ e => say("toggle=${e.newValue}") })
+    }
+    if step == 10 {
+        let slider = Slider.new(0.0, 10.0)
+        slider.value = 5.0
+        put(page, "slider", 200.0, 20.0, 100.0, 30.0, slider)
+        hear(slider)
+        slider.RegisterCallback<ChangeEvent<f32>>({ e => say("slider=${Mathf.Round(e.newValue * 100.0) / 100.0}") })
+    }
+    if step == 11 {
+        page.Clear()
+        let _ = key(page, "g1", 20.0, 20.0)
+        let _ = key(page, "g2", 140.0, 20.0)
+        let _ = key(page, "g3", 260.0, 20.0)
+        key(page, "h1", 20.0, 80.0).SetEnabled(false)
+        key(page, "h2", 140.0, 80.0).focusable = false
+        let _ = key(page, "h3", 260.0, 80.0)
+        let box = VisualElement.new()
+        put(page, "box", 0.0, 140.0, 400.0, 60.0, box)
+        let _ = key(box, "i1", 20.0, 0.0)
+        let _ = key(box, "i2", 150.0, 0.0)
+        key(page, "j1", 20.0, 200.0).tabIndex = -1
+        key(page, "k1", 80.0, 260.0).tabIndex = 1
+    }
+    if step == 12 { page.Q<VisualElement>(names[arg.to_u64()]).Focus() }
+    if step == 13 { let f = page.focusController.focusedElement; if f != null { f.Blur() } }
+    if step == 14 { page.Q<Button>("g2").SetEnabled(false) }
+    if step == 15 { page.Q<Button>("g3").RemoveFromHierarchy() }
+    if step == 16 {
+        let list = ScrollView.new()
+        put(page, "list", 200.0, 20.0, 150.0, 100.0, list)
+        for i: i32 in 0..8 {
+            let row = Button.new()
+            row.name = "row$i"
+            row.style.height = 30.0
+            list.Add(row)
+        }
+    }
+    if step == 17 { page.Q<ScrollView>("scroll").scrollOffset = Vector2.zero }
+    if step == 18 { page.Q<ScrollView>("scroll").ScrollTo(page.Q<Button>("end")) }
+}
+// 0: the log since the last call. 1: the element with the focus. 2: the offset of the scroll view. 3: the value of the slider.
+// 4: the color of a. 5: the color of its text.
+pub fn ask(what: i32) -> u64 {
+    let text = Table.text
+    if what == 0 { Table.text = "" }
+    if what == 1 { let f = Table.page.focusController.focusedElement; text = if f == null { "none" } else { f.name } }
+    if what == 2 { let list = Table.page.Q<ScrollView>("list"); text = "${if list == null { Table.page.Q<ScrollView>("scroll").scrollOffset.y } else { list.scrollOffset.y }}" }
+    if what == 3 { text = "${Table.page.Q<Slider>("slider").value}" }
+    if what == 4 || what == 5 {
+        let style = Table.page.Q<Button>("a").resolvedStyle
+        let c = if what == 4 { style.backgroundColor } else { style.color }
+        text = if c.r > 0.8 { "red" } else if c.b > 0.8 { "blue" } else if c.g > 0.6 { "green" } else { "black" }
+    }
+    std.web.store<u32>(Table.at, text.len.to_u32())
+    for i: u64 in 0..text.len { std.web.store<u8>(Table.at + 4 + i, text.byte(i)) }
+    Table.at
+}
