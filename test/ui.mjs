@@ -192,8 +192,8 @@ const tests = {
         const shot = async () => shots.push(await page.locator('canvas').screenshot())
         await open(0)
         // Step n is in frame 4 * n + 4, and frame 0 waits for the files.
-        for (let k = 0; k < 94; k++) { await frame(k * 16); if (k >= 6 && k % 4 === 2 && shots.length < 21) await shot() }
-        for (let n = 1; n <= 21; n++) { await open(n * 100000); for (let k = 0; k < 6; k++) await frame(n * 100000 + k * 16); await shot() }
+        for (let k = 0; k < 114; k++) { await frame(k * 16); if (k >= 6 && k % 4 === 2 && shots.length < 26) await shot() }
+        for (let n = 1; n <= 26; n++) { await open(n * 100000); for (let k = 0; k < 6; k++) await frame(n * 100000 + k * 16); await shot() }
         // The pixels that differ by more than one level. One level is rounding: a glyph can have another place in the
         // atlas, and the software driver of CI then rounds an edge pixel the other way.
         const far = (a, b) => page.evaluate(async pictures => {
@@ -205,8 +205,8 @@ const tests = {
           }))
           return x.length === y.length ? x.reduce((n, v, i) => n + (Math.abs(v - y[i]) > 1), 0) : Infinity
         }, [a.toString('base64'), b.toString('base64')])
-        for (let n = 0; n < 21; n++) {
-          if (await far(shots[n], shots[21 + n])) wrong.push(n)
+        for (let n = 0; n < 26; n++) {
+          if (await far(shots[n], shots[26 + n])) wrong.push(n)
           if (n && await far(shots[n], shots[n - 1])) moved.push(n)
         }
       }, async page => {
@@ -214,7 +214,7 @@ const tests = {
         await startAt(page)
       })
       if (process.env.UI_SHEETS) for (const n of wrong) for (const i of [0, 21]) writeFileSync(join(process.env.UI_SHEETS, `changes-${n}-${i ? 'once' : 'steps'}.png`), shots[i + n])
-      assert.equal(moved.length, 20, 'a step changed nothing')
+      assert.equal(moved.length, 25, 'a step changed nothing')
       assert.deepEqual(wrong, [], 'steps with another picture')
     } finally { rmSync(dir, { recursive: true }) }
   },
@@ -365,9 +365,11 @@ const tests = {
     app.more(place, file.length)
     const more = text(app).trimEnd().split('\n')
     app.swap(place, file.length)
-    const [after10, after200, held] = text(app).trimEnd().split('\n')
+    const [after10, after200, held, listeners, stale, later] = text(app).trimEnd().split('\n')
     assert.equal(after200, after10, 'a screen that is replaced stays in memory')
-    assert.equal(held, 'held|old|0|true|4')
+    assert.equal(held, 'held||0|true|4', 'a write to an element of an old screen does nothing')
+    assert.equal(stale, 'stale|New|4|true|||0|||0|0.0|1.0', 'an old handle reaches nothing of the new screen')
+    assert.equal(later.split(', ')[2], listeners.split(', ')[2], 'an old handle takes no listener')
     assert.deepEqual(more, ['texts|points,last|Style Points|2', 'end|400.0', 'kept|400.0|0.0|true', 'shorter|0.0|0.0'])
   },
   // A wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).
@@ -380,15 +382,19 @@ const tests = {
       const uxml = '<ui:UXML xmlns:ui="UnityEngine.UIElements">\n  <ui:Label class="text-lg CLASS hover:bg-black/50" />\n</ui:UXML>\n'
       writeFileSync(file, uxml.replace('CLASS', 'text-slate-20'))
       const code = readFileSync(join(app, 'main.blood'), 'utf8')
-      writeFileSync(join(app, 'main.blood'), code.replace('("hidden")', '("hiden")'))
+      writeFileSync(join(app, 'main.blood'), code.replace('("hidden")', '( "hiden")'))
       const bad = made(), line = code.split('\n').findIndex(l => l.includes('("hidden")')) + 1
       assert.notEqual(bad.status, 0, 'the build stops')
       const said = bad.stdout + bad.stderr
       assert.match(said, /unknown class `text-slate-20`, did you mean `text-slate-\d+`\? at app\/assets\/Resources\/hud\.uxml:2:28/)
       assert.match(said, new RegExp('unknown class `hiden`, did you mean `hidden`\\? at app/main\\.blood:' + line + ':\\d+'))
-      writeFileSync(file, uxml.replace('CLASS', 'text-slate-200'))
+      writeFileSync(file, uxml.replace('CLASS', "text-slate-200").replace('</ui:UXML>', "  <ui:Label class = 'shadw' />\n</ui:UXML>"))
+      const quoted = made()
+      assert.match(quoted.stdout + quoted.stderr, /unknown class `shadw`, did you mean `shadow`\? at app\/assets\/Resources\/hud\.uxml:3:/, 'single quotes and spaces')
+      // A class in a comment is not read.
+      writeFileSync(file, uxml.replace('CLASS', 'text-slate-200').replace('</ui:UXML>', '  <!-- don\'t: <ui:Label class="nope-1" /> -->\n</ui:UXML>'))
       // Not a class of an element: a comment, and a function of the game with a similar name.
-      writeFileSync(join(app, 'main.blood'), code + '\n// root.AddToClassList("old")\nfn SetClassList(name: str) -> str { name }\npub fn hero() -> str { SetClassList("warrior") }\n')
+      writeFileSync(join(app, 'main.blood'), code + '\n// root.AddToClassList("old")\npub fn said() -> str { "x.AddToClassList(\\"nope\\")" }\nfn SetClassList(name: str) -> str { name }\npub fn hero() -> str { SetClassList("warrior") }\n')
       const good = made()
       assert.equal(good.status, 0, good.stderr)
     } finally { rmSync(dir, { recursive: true, force: true }) }

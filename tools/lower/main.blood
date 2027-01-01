@@ -24,10 +24,10 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
         }
         let src = std.sys.Fs.read_text(args[i])?
         if args[i].ends_with(".uxml") {
-            if wrongClasses(args[i], src, "class=\"")? { failed = true }
+            if wrongClasses(args[i], src)? { failed = true }
             continue
         }
-        if app && wrongClasses(args[i], src, "ClassList(\"")? { failed = true }
+        if app && wrongClasses(args[i], src)? { failed = true }
         // A syntax error is a compiler error of the build. It has its own message there.
         let tree = blood.parse(if app { parseable(src) } else { src.clone() }) catch { _ => return }
         trees.push(move tree)
@@ -76,25 +76,64 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
     if failed { fail std.Malformed { at: 0 } }
 }
 // AddToClassList and its family, and not a comment or a function of the game with a similar name.
+// The index after the last character before `at` that is not a space or a line end.
+priv fn back(src: str, at: u64) -> u64 {
+    let i = at
+    while i > 0 && src.byte(i - 1) <= 32 { i -= 1 }
+    i
+}
+priv fn past(src: str, from: u64, mark: str) -> u64 {
+    let found = std.text.find_from(src, mark, from) catch { _ => return src.len }
+    found + mark.len
+}
+priv fn starts(src: str, at: u64, mark: str) -> bool { at + mark.len <= src.len && src[at..at+mark.len] == mark }
+// True when the quoted text at `at` is the value of a `class` attribute.
+priv fn classAttribute(src: str, at: u64) -> bool {
+    let i = back(src, at)
+    if i == 0 || src.byte(i - 1) != '=' { return false }
+    i = back(src, i - 1)
+    i > 5 && starts(src, i - 5, "class") && src.byte(i - 6) <= 32
+}
+// True when the quoted text at `at` is the argument of a call such as AddToClassList("hidden").
 priv fn classCall(src: str, at: u64) -> bool {
-    let line = at
+    let i = back(src, at)
+    if i == 0 || src.byte(i - 1) != '(' { return false }
+    i = back(src, i - 1)
+    let line = i
     while line > 0 && src.byte(line - 1) != 10 { line -= 1 }
-    let text = src[line..at].clone()
-    if text.contains("//") { return false }
-    for verb in [".AddTo", ".RemoveFrom", ".EnableIn", ".ToggleIn"] { if text.ends_with(verb) { return true } }
+    let text = src[line..i].clone()
+    for verb in [".AddTo", ".RemoveFrom", ".EnableIn", ".ToggleIn"] { if text.ends_with("${verb}ClassList") { return true } }
     false
 }
-// The classes of the UI in a file: each text after `before`, in a .uxml file or in a call such as AddToClassList("hidden").
-priv fn wrongClasses(path: str, src: str, before: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+// The classes of the UI in a file: the `class` attributes of a .uxml file, or the texts of the class list calls in
+// Blood code. Comments, and in Blood code the other texts, are not read.
+priv fn wrongClasses(path: str, src: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let markup = path.ends_with(".uxml")
     let wrong = false
-    let at: u64 = 0
-    while true {
-        at = std.text.find_from(src, before, at) catch { _ => break }
-        let call = at
-        at += before.len
-        if before != "class=\"" && !classCall(src, call) { continue }
+    let tag = false
+    let i: u64 = 0
+    while i < src.len {
+        let c = src.byte(i)
+        if markup {
+            if starts(src, i, "<!--") { i = past(src, i + 4, "-->"); continue }
+            if c == '<' { tag = true } else if c == '>' { tag = false }
+            if !tag || (c != '"' && c != '\'') { i += 1; continue }
+        } else {
+            if starts(src, i, "//") { i = past(src, i, "\n"); continue }
+            // A character such as '"' does not start a text.
+            if c == '\'' && i + 2 < src.len && src.byte(i + 2) == '\'' { i += 3; continue }
+            if c == '\'' && i + 3 < src.len && src.byte(i + 1) == '\\' && src.byte(i + 3) == '\'' { i += 4; continue }
+            if c != '"' { i += 1; continue }
+        }
+        let at = i + 1
         let end = at
-        while end < src.len && src.byte(end) != '"' { end += 1 }
+        while end < src.len && src.byte(end) != c {
+            if !markup && src.byte(end) == '\\' { end += 1 }
+            end += 1
+        }
+        i = end + 1
+        if end >= src.len { break }
+        if !(if markup { classAttribute(src, at - 1) } else { classCall(src, at - 1) }) { continue }
         while at < end {
             let from = at
             while at < end && src.byte(at) > 32 { at += 1 }

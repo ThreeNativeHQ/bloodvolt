@@ -209,6 +209,32 @@ fn classes(e: VisualElement) -> str {
     let now = document.rootVisualElement
     now.Add(held)
     write("held|${held.text}|${held.childCount}|${held.parent == null}|${now.childCount}")
+    // The old root and an old label stay with the script. The next screen takes their rows.
+    let old = document.rootVisualElement
+    let gone = Label.new("first")
+    old.Add(gone)
+    document.visualTreeAsset = screens[0]
+    UnityEngine.uiFrame()
+    let next = document.rootVisualElement
+    let target = Label.new("New")
+    target.name = "target"
+    let go = Button.new()
+    go.name = "go"
+    next.Add(target)
+    next.Add(go)
+    UnityEngine.uiFrame()
+    write(UnityEngine.uiCounts())
+    let before = "${gone.text}|${gone.name}|${gone.childCount}"
+    old.Q<Label>("target").text = "stolen"
+    old.Q<Button>("go").clicked += { => Log.heard = "" }
+    old.name = "written"
+    old.AddToClassList("hidden")
+    old.Add(Label.new("extra"))
+    old.Q<VisualElement>("target").RemoveFromHierarchy()
+    old.RemoveFromHierarchy()
+    UnityEngine.uiFrame()
+    write("stale|${target.text}|${next.childCount}|${target.parent == next}|$before|${gone.text}|${gone.name}|${gone.childCount}|${old.resolvedStyle.marginLeft}|${old.resolvedStyle.opacity}")
+    write(UnityEngine.uiCounts())
 }
 @export("text") pub fn text() -> u64 {
     let t = Log.text

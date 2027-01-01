@@ -139,11 +139,23 @@ fn ui() -> std.web.Ref<Ui> {
 fn uiAt(id:u64) -> u64 { (id&0xffffffffu64)-1 }
 fn uiId(s:Ui,row:u64) -> u64 { (s.nodes[row].gen<<32)|(row+1) }
 // The row of the handle of a script. A null element stops the program with the message of Unity. An element of a screen
-// that is gone is the empty row 0.
-fn uiRow(s:Ui,id:u64) -> u64 {
+// that is gone is the empty row 0. Row 0 is made blank each time, so a write through one old handle is gone before
+// the next read. Each use of a handle from a script goes through here.
+fn uiRow(mut s:Ui,id:u64) -> u64 {
     let at=id&0xffffffffu64
     if at==0 || at>s.nodes.len() { missing(id) }
-    if s.nodes[at-1].gen==(id>>32) { at-1 } else { 0 }
+    if s.nodes[at-1].gen==(id>>32) { return at-1 }
+    let yoga=s.nodes[0].yoga
+    s.nodes[0]=uiBlank(uiPlain,yoga)
+    // Its getters give the start values of an element.
+    s.nodes[0].slots=uiStart()
+    0
+}
+fn uiBlank(kind:i32,yoga:u64) -> UiNode {
+    let node=UiNode { kind,yoga }
+    // Yoga starts with other values than the web: each slot goes to it once.
+    node.slots=Vec.filled(uiEdges,UiSlot { value:-98765.0f32,unit:-1 })
+    node
 }
 
 // ---- the tree ----
@@ -172,9 +184,7 @@ fn uiTouch(mut s:Ui,row:u64) { if !s.dirty && !s.nodes[row].touched { s.nodes[ro
 fn uiMake(kind:i32) -> u64 {
     ui().edit { s =>
         let yoga=std.yoga.new()
-        let node=UiNode { kind,yoga }
-        // Yoga starts with other values than the web: each slot goes to it once.
-        node.slots=Vec.filled(uiEdges,UiSlot { value:-98765.0f32,unit:-1 })
+        let node=uiBlank(kind,yoga)
         s.restyle=true
         if s.free.len()==0 {
             s.nodes.push(node)
@@ -214,7 +224,7 @@ fn uiFree(mut s:Ui,row:u64) {
     s.free.push(row)
 }
 fn uiDetach(mut s:Ui,id:u64) {
-    let row=uiRow(s,id)
+    let row=uiRow(mut s,id)
     if row==0 { return }
     let parent=s.nodes[row].parent
     if parent==0 { return }
@@ -229,8 +239,8 @@ fn uiDetach(mut s:Ui,id:u64) {
     s.layout=true
 }
 fn uiInsert(mut s:Ui,parent:u64,index:u64,child:u64) {
-    let row=uiRow(s,parent)
-    if row==0 || uiRow(s,child)==0 { return }
+    let row=uiRow(mut s,parent)
+    if row==0 || uiRow(mut s,child)==0 { return }
     uiDetach(mut s,child)
     // An element with children does not measure its text.
     if s.nodes[row].children.len()==0 { uiNoText(s.nodes[row].yoga) }
@@ -299,7 +309,7 @@ fn uiRemoveClass(mut s:Ui,row:u64,names:str) {
 // A value of element.style: it wins over each class.
 fn uiInline(id:u64,prop:i32,edge:i32,value:f32,unit:i32,color:u32=0u32) {
     ui().edit { s =>
-        let row=uiRow(s,id)
+        let row=uiRow(mut s,id)
         let rule=tailwind.Rule { prop,edge,value,unit,color }
         for i:u64 in 0..s.nodes[row].inline.len() {
             let old=s.nodes[row].inline[i]
@@ -315,14 +325,14 @@ fn uiInline(id:u64,prop:i32,edge:i32,value:f32,unit:i32,color:u32=0u32) {
 }
 fn uiInlineClear(id:u64,prop:i32,edge:i32) {
     ui().edit { s =>
-        let row=uiRow(s,id)
+        let row=uiRow(mut s,id)
         s.nodes[row].inline.retain { rule => rule.prop!=prop || rule.edge!=edge }
         s.stale.push(uiId(s,row))
     }
 }
 fn uiInlineOf(id:u64,prop:i32,edge:i32) -> Option<tailwind.Rule> {
     ui().edit { s =>
-        let row=uiRow(s,id)
+        let row=uiRow(mut s,id)
         let found:Option<tailwind.Rule> = .None
         for rule in s.nodes[row].inline { if rule.prop==prop && rule.edge==edge { found=.Some(rule) } }
         found
@@ -449,6 +459,8 @@ fn uiRestyle(mut s:Ui,id:u64,up:UiLook,first:bool) {
         if look.translate!=before.translate || look.scale!=before.scale { s.layout=true }
         // These change what other elements draw.
         if look.hidden!=before.hidden || look.opacity!=before.opacity || look.z!=before.z || look.clip!=before.clip || look.divide!=before.divide { s.restyle=true }
+        // The bar of a scroll view is not in the place of the view.
+        if look.visible!=before.visible && s.nodes[row].kind==uiScroll { s.restyle=true }
     }
     let text=uiTextStyle(look)!=uiTextStyle(before) || look.leading!=before.leading || look.upper!=before.upper || look.nowrap!=before.nowrap
     s.nodes[row].look=look
@@ -576,8 +588,8 @@ fn uiPlace(mut s:Ui,id:u64,ox:f32,oy:f32,zoom:f32) {
     for i:u64 in 0..s.nodes[row].children.len() { let child=s.nodes[row].children[i]; uiPlace(mut s,child,x,y-scroll,inner) }
     // The content is shorter than before, or the view is taller: the end of the list is the last place.
     // A hidden view has no height, and it keeps its place.
-    if h>0.0f32 && s.nodes[row].scroll>0.0f32 && s.nodes[row].scroll>uiScrollRange(s,id) {
-        s.nodes[row].scroll=uiScrollRange(s,id)
+    if h>0.0f32 && s.nodes[row].scroll>0.0f32 && s.nodes[row].scroll>uiScrollRange(s,row) {
+        s.nodes[row].scroll=uiScrollRange(s,row)
         s.dirty=true
         uiPlace(mut s,id,ox,oy,zoom)
     }
@@ -659,25 +671,25 @@ pub fn uiScreen(density:f32) { ui().edit { s => s.fixed=density } }
 
 fn uiBox(id:u64) -> Rect {
     uiUpdate()
-    ui().edit { s => let i=uiRow(s,id); Rect { x:s.nodes[i].left,y:s.nodes[i].top,width:s.nodes[i].w,height:s.nodes[i].h } }
+    ui().edit { s => let i=uiRow(mut s,id); Rect { x:s.nodes[i].left,y:s.nodes[i].top,width:s.nodes[i].w,height:s.nodes[i].h } }
 }
-fn uiLookNow(id:u64) -> UiLook { uiUpdate(); ui().edit { s => s.nodes[uiRow(s,id)].look } }
-fn uiSlotNow(id:u64,prop:i32,edge:i32) -> f32 { uiUpdate(); ui().edit { s => s.nodes[uiRow(s,id)].slots[uiSlotOf(prop,edge)].value } }
+fn uiLookNow(id:u64) -> UiLook { uiUpdate(); ui().edit { s => s.nodes[uiRow(mut s,id)].look } }
+fn uiSlotNow(id:u64,prop:i32,edge:i32) -> f32 { uiUpdate(); ui().edit { s => s.nodes[uiRow(mut s,id)].slots[uiSlotOf(prop,edge)].value } }
 fn uiByte(v:f32) -> u32 { (std.num.min(std.num.max(v,0.0f32),1.0f32)*255.0f32+0.5f32).to_u32() }
 fn uiPack(c:Color) -> u32 { (uiByte(c.r)<<24)|(uiByte(c.g)<<16)|(uiByte(c.b)<<8)|uiByte(c.a) }
 fn uiUnpack(c:u32) -> Color {
     Color { r:(c>>24).to_f32()/255.0f32,g:((c>>16)&255u32).to_f32()/255.0f32,b:((c>>8)&255u32).to_f32()/255.0f32,a:(c&255u32).to_f32()/255.0f32 }
 }
 // How far the content of a scroll view goes below its box.
-fn uiScrollRange(s:Ui,id:u64) -> f32 {
-    let row=uiAt(id)
+fn uiScrollRange(s:Ui,row:u64) -> f32 {
     let end=0.0f32
     for child in s.nodes[row].children { end=std.num.max(end,s.nodes[uiAt(child)].top+s.nodes[uiAt(child)].h) }
     std.num.max(end-s.nodes[row].h,0.0f32)
 }
 fn uiScrollTo(mut s:Ui,id:u64,to:f32) {
-    let row=uiRow(s,id)
-    let now=std.num.min(std.num.max(to,0.0f32),uiScrollRange(s,id))
+    let row=uiRow(mut s,id)
+    if row==0 { return }
+    let now=std.num.min(std.num.max(to,0.0f32),uiScrollRange(s,row))
     if now==s.nodes[row].scroll { return }
     s.nodes[row].scroll=now
     s.layout=true

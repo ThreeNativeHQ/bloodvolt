@@ -87,7 +87,10 @@ pub fn assetsTree(data:[u8],name:str) -> u64 {
 }
 // Makes the elements of a tree in `target`.
 fn uiClone(tree:u64,target:u64) {
+    // Nothing goes into an element of a screen that is gone.
     if tree==0 { return }
+    let gone=ui().edit { s => uiRow(mut s,target)==0 }
+    if gone { return }
     let tags=ui().edit { s => s.trees[tree-1].tags.clone() }
     let open:Vec<u64> = [target]
     for tag in tags {

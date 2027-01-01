@@ -662,7 +662,7 @@ fn uiDrawNode(mut p:UiPen,mut s:Ui,id:u64,alpha:f32) {
     for child in order { uiDrawNode(mut p,mut s,child,faded) }
     if look.clip { let n=p.clips.len()-1; p.clips.truncate(n) }
     if s.nodes[row].kind==uiScroll && look.visible {
-        let range=uiScrollRange(s,id)
+        let range=uiScrollRange(s,row)
         let f=uiFrameOf(s,row)
         let y0=f.y0
         let x1=f.x1
