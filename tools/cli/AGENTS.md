@@ -13,7 +13,7 @@ Take the first one that works:
 Before you go to the next step, or write your own system, run `@NAME@ api <words>`, for example `@NAME@ api raycast`. It shows each public name with its parameters.
 Name your own code as a Unity developer does: `PlayerController`, `EnemySpawner`, `TakeDamage`.
 
-`@NAME@ api` prints the paths of three guides. Read `language.md` before your first script: it shows each C# form in Blood. Read `threeblood.md` before you use `three.*`: the Z axis flips.
+`@NAME@ api` prints the paths of four guides. Read `language.md` before your first script: it shows each C# form in Blood. Read `threeblood.md` before you use `three.*`: the Z axis flips.
 
 ## A script
 
@@ -38,7 +38,7 @@ Add it with `gameObject.AddComponent<Mover>()`. `RuntimeInitializeOnLoadMethod` 
 - Answer each action at once: a sound, particles, a short camera shake. `AudioClip.Create` makes sounds without files.
 - Move the camera in `LateUpdate` and smooth it. Use `Time.deltaTime` in `Update`, and apply forces in `FixedUpdate`.
 - Do not leave gray boxes: choose few colors, a directional light with soft shadows, and a sky or fog.
-- Show the score and the keys with `TextMesh` and a font. The buttons and layouts of `UnityEngine.UI` do not exist.
+- Make the HUD and the screens with UI Toolkit: a `.uxml` file with Tailwind classes. Read the guide `ui.md` first.
 - Put each number that you tune in a field with a default. Get components one time in `Start`, share materials and reuse bullets.
 
 ## Tools for you (MCP servers, they need Node 20.19 or newer)

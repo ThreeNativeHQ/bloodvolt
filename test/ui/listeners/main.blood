@@ -1,0 +1,127 @@
+// Listeners that are methods of a script. C#: onPlay.AddListener(this.StartGame).
+namespace listeners
+
+pub struct LogStatics { text: str = "" }
+pub struct Log { component: Component }
+
+pub struct Menu { component: Component, title: str = "", onPlay: Events.UnityEvent = Events.UnityEvent.new() }
+fn Menu.StartGame(mut this: Menu) { Log.text = "${Log.text}start ${this.title};" }
+fn Menu.Listen(mut this: Menu) { this.onPlay.AddListener(this.StartGame) }
+fn Menu.Show(mut this: Menu, text: str) { Log.text = "${Log.text}$text ${this.title};" }
+// C#: onPlay.AddListener(() => Show("options")). The lambda reads its script at the time of the call.
+fn Menu.ListenLambda(mut this: Menu) {
+    this.onPlay.AddListener({ => this.Show("options") })
+    this.onPlay.AddListener({ =>
+        let twice = "${this.title}${this.title}"
+        this.Show(twice)
+    })
+}
+fn Menu.Forget(mut this: Menu) { this.onPlay.RemoveListener(this.StartGame) }
+
+// UI Toolkit: a button, and a slider and a toggle that give their event to the listener.
+fn Menu.ListenUI(mut this: Menu) {
+    let root = this.component.GetComponent<UIDocument>().rootVisualElement
+    let play = Button.new()
+    play.name = "play"
+    root.Add(play)
+    root.Q<Button>("play").clicked += this.StartGame
+    play.clicked += { => this.Show("lambda") }
+    let volume = Slider.new(0.0, 1.0)
+    volume.name = "volume"
+    root.Add(volume)
+    volume.RegisterValueChangedCallback(this.OnVolume)
+    volume.RegisterValueChangedCallback({ e => this.Show("half ${e.newValue * 0.5}") })
+    let full = Toggle.new("Full screen")
+    full.name = "full"
+    root.Add(full)
+    full.RegisterValueChangedCallback({ e => this.Show(if e.newValue { "on" } else { "off" }) })
+}
+fn Menu.OnVolume(mut this: Menu, e: ChangeEvent<f32>) { Log.text = "${Log.text}${e.previousValue} to ${e.newValue} ${this.title};" }
+fn Menu.Leave(mut this: Menu) {
+    let root = this.component.GetComponent<UIDocument>().rootVisualElement
+    root.Q<Button>("play").clicked -= this.StartGame
+}
+
+pub struct Sound { component: Component }
+fn Sound.Play(mut this: Sound) { Log.text = "${Log.text}sound;" }
+
+fn free() { Log.text = "${Log.text}free;" }
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let a = GameObject.new("a").AddComponent<Menu>()
+    let b = GameObject.new("b").AddComponent<Menu>()
+    a.title = "A"
+    b.title = "B"
+    a.Listen()
+    b.Listen()
+    // Each script has its own event, and the order is the order of the calls.
+    let sound = GameObject.new("s").AddComponent<Sound>()
+    a.onPlay.AddListener(free)
+    a.onPlay.AddListener(sound.Play)
+    a.onPlay.AddListener(b.StartGame)
+    a.onPlay.Invoke()
+    Log.text = "${Log.text}|"
+    b.onPlay.Invoke()
+    Log.text = "${Log.text}|"
+    // Only the listener of this object goes away.
+    a.Forget()
+    a.onPlay.RemoveListener(free)
+    a.onPlay.Invoke()
+    Log.text = "${Log.text}|"
+    Object.DestroyImmediate(b.component.gameObject)
+    a.onPlay.Invoke()
+    Log.text = "${Log.text}|"
+    let c = GameObject.new("c").AddComponent<Menu>()
+    c.ListenLambda()
+    c.title = "C"
+    c.onPlay.Invoke()
+    Log.text = "${Log.text}|"
+    let event = c.onPlay
+    Object.DestroyImmediate(c.component.gameObject)
+    event.Invoke()
+    Log.text = "${Log.text}|"
+    let d = GameObject.new("d").AddComponent<UIDocument>().gameObject.AddComponent<Menu>()
+    d.title = "D"
+    d.ListenUI()
+    let root = d.component.GetComponent<UIDocument>().rootVisualElement
+    let play = root.Q<Button>("play")
+    let volume = root.Q<Slider>("volume")
+    let full = root.Q<Toggle>("full")
+    UnityEngine.UIElements.uiClick(play.id)
+    Log.text = "${Log.text}|"
+    volume.value = 0.5
+    volume.value = 0.5
+    volume.SetValueWithoutNotify(0.25)
+    full.value = true
+    Log.text = "${Log.text}|"
+    d.Leave()
+    play.SetEnabled(false)
+    UnityEngine.UIElements.uiClick(play.id)
+    play.SetEnabled(true)
+    UnityEngine.UIElements.uiClick(play.id)
+    Log.text = "${Log.text}|"
+    Object.DestroyImmediate(d.component.gameObject)
+    UnityEngine.UIElements.uiClick(play.id)
+    volume.value = 1.0
+    Log.text = "${Log.text}|"
+    // A clone has its own event, without the listeners that code added to the original.
+    let e = GameObject.new("e").AddComponent<Menu>()
+    e.title = "E"
+    e.Listen()
+    let f = Object.Instantiate(e.component.gameObject).GetComponent<Menu>()
+    f.title = "F"
+    f.onPlay.Invoke()
+    f.Listen()
+    f.onPlay.Invoke()
+    Log.text = "${Log.text}|"
+    e.onPlay.Invoke()
+}
+@export("run") pub fn run() { RuntimeInitializeOnLoadMethod() }
+@export("text") pub fn text() -> u64 {
+    let t = Log.text
+    let p = std.web.cells<u8>(t.len)
+    for i: u64 in 0..t.len { std.web.store<u8>(p + i, t.byte(i)) }
+    p
+}
+@export("length") pub fn length() -> u64 { Log.text.len }
+pub fn root() {}

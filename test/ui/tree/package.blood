@@ -1,0 +1,8 @@
+Package {
+    name: "tree"
+    src: "."
+    entry: "tree.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["run","more","swap","wrapped","teardown","idle","same","resized","text","length"] }
+}

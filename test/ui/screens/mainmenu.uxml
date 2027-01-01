@@ -1,0 +1,22 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="root" class="flex-1 items-center justify-center bg-gradient-to-b from-slate-900 via-indigo-950 to-black">
+
+        <ui:Label text="STARFALL" class="text-7xl font-extrabold tracking-widest text-white drop-shadow-lg" />
+        <ui:Label text="LAST LIGHT OF THE OUTER RIM" class="mt-2 mb-12 text-sm tracking-widest text-indigo-300" />
+
+        <ui:VisualElement name="menu" class="w-72 gap-3">
+            <ui:Button name="play" text="PLAY" class="h-14 rounded-lg bg-indigo-600 text-lg font-bold text-white border-0 transition hover:bg-indigo-500 hover:scale-105 active:scale-95" />
+            <ui:Button name="options" text="OPTIONS" class="h-12 rounded-lg bg-white/10 font-bold text-slate-200 border border-white/20 transition hover:bg-white/20" />
+            <ui:Button name="quit" text="QUIT" class="h-12 rounded-lg bg-transparent font-bold text-slate-400 border border-white/10 transition hover:bg-red-600/80 hover:text-white" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="options-panel" class="hidden w-96 rounded-2xl bg-slate-800/90 border border-white/10 p-6 gap-4 shadow-2xl">
+            <ui:Label text="OPTIONS" class="text-2xl font-bold text-white text-center" />
+            <ui:Slider name="volume" label="Volume" low-value="0" high-value="1" value="0.8" class="text-slate-200" />
+            <ui:Toggle name="fullscreen" label="Fullscreen" value="true" class="text-slate-200" />
+            <ui:Button name="back" text="BACK" class="h-11 mt-2 rounded-lg bg-white/10 font-bold text-white border border-white/20 hover:bg-white/20" />
+        </ui:VisualElement>
+
+        <ui:Label name="version" text="v0.1.0" class="absolute bottom-4 right-4 text-xs text-slate-500" />
+    </ui:VisualElement>
+</ui:UXML>
