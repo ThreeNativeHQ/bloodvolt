@@ -722,7 +722,14 @@ fn uiDrawOwn(mut p:UiPen,mut s:Ui,row:u64,faded:f32) {
         }
         uiBorder(mut p,x0,y0,x1,y1,r,b,look.border,faded,look.dashed)
         uiFlush(mut p,atlas)
-        uiContent(mut p,mut s,row,scale,faded)
+        // overflow-hidden also cuts what the element itself shows. Its box, border and shadow stay.
+        if !look.clip { uiContent(mut p,mut s,row,scale,faded) }
+        else if uiClipAt(s,row) is .Some(clip) {
+            p.clips.push(move clip)
+            uiContent(mut p,mut s,row,scale,faded)
+            let n=p.clips.len()-1
+            p.clips.truncate(n)
+        }
     }
 }
 // The end of the last batch.
@@ -731,7 +738,7 @@ fn uiMark(p:UiPen) -> (u64,u64,u64) {
     if n==0 { (0,0,0) } else { (n,p.batches[n-1].position.len()/3,p.batches[n-1].index.len()) }
 }
 fn uiDrawNode(mut p:UiPen,mut s:Ui,id:u64,alpha:f32) {
-    let row=id-1
+    let row=uiAt(id)
     let look=s.nodes[row].look
     let faded=alpha*look.opacity*s.nodes[row].beat
     if look.hidden || faded<=0.0f32 { return }
@@ -745,12 +752,14 @@ fn uiDrawNode(mut p:UiPen,mut s:Ui,id:u64,alpha:f32) {
     uiDrawTree(mut p,mut s,id,faded)
 }
 fn uiDrawTree(mut p:UiPen,mut s:Ui,id:u64,faded:f32) {
-    let row=id-1
+    let row=uiAt(id)
     let look=s.nodes[row].look
     let (n0,v0,i0)=uiMark(p)
     uiDrawOwn(mut p,mut s,row,faded)
     let (n1,v1,i1)=uiMark(p)
     let fresh=n1>n0
+    // An element that added to the batch of the one before it and then started a batch is in two parts.
+    let split=fresh && n0>0 && p.batches[n0-1].index.len()>i0
     let from=if fresh { 0 } else { v0 }
     // A text that changes keeps room for eight more letters, so that a longer one fits.
     if s.nodes[row].live && n1>0 && n1-n0<2 && v1>from {
@@ -760,7 +769,7 @@ fn uiDrawTree(mut p:UiPen,mut s:Ui,id:u64,faded:f32) {
         i1+=48
     }
     s.nodes[row].alpha=faded
-    s.nodes[row].span=if n1-n0>1 { UiSpan { part:-1 } } else if n1==0 { UiSpan { part:0 } }
+    s.nodes[row].span=if n1-n0>1 || split { UiSpan { part:-1 } } else if n1==0 { UiSpan { part:0 } }
         else { UiSpan { part:n1.to_i32()-1,vert:from,verts:v1-from,index:if fresh { 0 } else { i0 },indices:i1-(if fresh { 0 } else { i0 }) } }
     let n=s.nodes[row].children.len()
     if n==0 { return }
@@ -773,13 +782,13 @@ fn uiDrawTree(mut p:UiPen,mut s:Ui,id:u64,faded:f32) {
     for i:u64 in 1..n {
         let child=order[i]
         let j=i
-        while j>0 && s.nodes[order[j-1]-1].look.z>s.nodes[child-1].look.z { order[j]=order[j-1]; j-=1 }
+        while j>0 && s.nodes[uiAt(order[j-1])].look.z>s.nodes[uiAt(child)].look.z { order[j]=order[j-1]; j-=1 }
         order[j]=child
     }
     for child in order { uiDrawNode(mut p,mut s,child,faded) }
     if look.clip { let n=p.clips.len()-1; p.clips.truncate(n) }
     if s.nodes[row].kind==uiScroll && look.visible {
-        let range=uiScrollRange(s,id)
+        let range=uiScrollRange(s,row)
         let f=uiFrameOf(s,row)
         let y0=f.y0
         let x1=f.x1
@@ -909,9 +918,9 @@ fn uiPatch(mut s:Ui) -> bool {
         let filters:Vec<[f32;4]> = []
         if uiFiltered(s.nodes[row].look) { filters.push(s.nodes[row].look.filter) }
         while up!=0 {
-            if uiFiltered(s.nodes[up-1].look) { filters.push(s.nodes[up-1].look.filter) }
-            if s.nodes[up-1].look.clip { let Some(clip)=uiClipAt(s,up-1) else { return false }; p.clips.push(move clip) }
-            up=s.nodes[up-1].parent
+            if uiFiltered(s.nodes[uiAt(up)].look) { filters.push(s.nodes[uiAt(up)].look.filter) }
+            if s.nodes[uiAt(up)].look.clip { let Some(clip)=uiClipAt(s,uiAt(up)) else { return false }; p.clips.push(move clip) }
+            up=s.nodes[uiAt(up)].parent
         }
         filters.reverse()
         p.filters=filters
@@ -963,6 +972,7 @@ pub fn uiBuildCount() -> u64 { if stateRoot(37)==0 { 0 } else { ui().edit { s =>
 pub fn uiFrame() {
     if !uiUsed() || (stateRoot(37)==0 && componentCount(109)==0) { return }
     uiUpdate()
+    ui().edit { s => uiReap(mut s) }
     let work=ui().edit { s => s.dirty || s.touched.len()>0 }
     if !work { return }
     canvasRegister()

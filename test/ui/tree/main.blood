@@ -193,6 +193,290 @@ fn classes(e: VisualElement) -> str {
     let top = only.worldBound.y - list.worldBound.y
     write("shorter|${list.scrollOffset.y}|$top")
 }
+// A document that gets another screen again and again frees each old one.
+@export("swap") pub fn swap(file: [u8]) {
+    Log.text = ""
+    let document = GameObject.new("swap").AddComponent<UIDocument>()
+    let screens = [VisualTreeAsset { id: UnityEngine.assetsTree(file, "one") }, VisualTreeAsset { id: UnityEngine.assetsTree(file, "two") }]
+    let held = Button {}
+    for i: i32 in 0..200 {
+        document.visualTreeAsset = screens[(i % 2).to_u64()]
+        let page = document.rootVisualElement
+        let button = Button.new()
+        button.text = "Play $i"
+        button.clicked += { => Log.heard = "" }
+        let toggle = Toggle.new()
+        toggle.RegisterValueChangedCallback({ e => Log.heard = "" })
+        page.Add(button)
+        page.Add(toggle)
+        UnityEngine.uiFrame()
+        if i == 0 { held = button }
+        if i == 9 || i == 199 { write(UnityEngine.uiCounts()) }
+    }
+    // The script still holds a button of the first screen. It is on no screen, and it does not go on one.
+    held.text = "old"
+    let now = document.rootVisualElement
+    now.Add(held)
+    write("held|${held.text}|${held.childCount}|${held.parent == null}|${now.childCount}")
+    // The old root and an old label stay with the script. The next screen takes their rows.
+    let old = document.rootVisualElement
+    let gone = Label.new("first")
+    old.Add(gone)
+    document.visualTreeAsset = screens[0]
+    UnityEngine.uiFrame()
+    let next = document.rootVisualElement
+    let target = Label.new("New")
+    target.name = "target"
+    let go = Button.new()
+    go.name = "go"
+    next.Add(target)
+    next.Add(go)
+    UnityEngine.uiFrame()
+    write(UnityEngine.uiCounts())
+    let before = "${gone.text}|${gone.name}|${gone.childCount}"
+    old.Q<Label>("target").text = "stolen"
+    old.Q<Button>("go").clicked += { => Log.heard = "" }
+    old.name = "written"
+    old.AddToClassList("hidden")
+    old.Add(Label.new("extra"))
+    old.Q<VisualElement>("target").RemoveFromHierarchy()
+    old.RemoveFromHierarchy()
+    UnityEngine.uiFrame()
+    write("stale|${target.text}|${next.childCount}|${target.parent == next}|$before|${gone.text}|${gone.name}|${gone.childCount}|${old.resolvedStyle.marginLeft}|${old.resolvedStyle.opacity}")
+    write(UnityEngine.uiCounts())
+}
+// A class list over two lines gives the box of the list on one line.
+@export("wrapped") pub fn wrapped(file: [u8]) {
+    Log.text = ""
+    let document = GameObject.new("wrapped").AddComponent<UIDocument>()
+    document.visualTreeAsset = VisualTreeAsset { id: UnityEngine.assetsTree(file, "wrapped") }
+    let one = document.rootVisualElement.Q<VisualElement>("one").layout
+    let two = document.rootVisualElement.Q<VisualElement>("two").layout
+    write("${one.width}x${one.height}|${two.width}x${two.height}")
+}
+
+// A teardown after the screen changed, as in OnDisable, on the elements of the screen before.
+@export("teardown") pub fn teardown(file: [u8], rounds: i32) {
+    Log.text = ""
+    let document = GameObject.new("teardown").AddComponent<UIDocument>()
+    let screen = VisualTreeAsset { id: UnityEngine.assetsTree(file, "one") }
+    let button = Button {}
+    let toggle = Toggle {}
+    let slider = Slider {}
+    for i: i32 in 0..rounds {
+        document.visualTreeAsset = screen
+        let page = document.rootVisualElement
+        let next = Button.new()
+        let flip = Toggle.new()
+        let slide = Slider.new()
+        page.Add(next)
+        page.Add(flip)
+        page.Add(slide)
+        UnityEngine.uiFrame()
+        // The frame freed the screen before: the elements of the round before are old now.
+        if i > 0 {
+            for k: i32 in 0..2000 {
+                button.clicked -= { => Log.heard = "" }
+                toggle.RegisterValueChangedCallback({ e => Log.heard = "" })
+                slider.RegisterValueChangedCallback({ e => Log.heard = "" })
+            }
+        }
+        button = next
+        toggle = flip
+        slider = slide
+    }
+}
+
+// Every call that changes an element, on elements of a screen that is gone, in each of `frames` idle frames.
+@export("idle") pub fn idle(file: [u8], frames: i32) {
+    Log.text = ""
+    let document = GameObject.new("idle").AddComponent<UIDocument>()
+    let visualTreeAsset = VisualTreeAsset { id: UnityEngine.assetsTree(file, "one") }
+    document.visualTreeAsset = visualTreeAsset
+    let first = document.rootVisualElement
+    let visualElement = VisualElement.new()
+    let textElement = TextElement.new()
+    let label = Label.new("old")
+    let button = Button.new()
+    let toggle = Toggle.new()
+    let slider = Slider.new()
+    let scrollView = ScrollView.new()
+    let image = Image.new()
+    first.Add(visualElement)
+    first.Add(textElement)
+    first.Add(label)
+    first.Add(button)
+    first.Add(toggle)
+    first.Add(slider)
+    first.Add(scrollView)
+    first.Add(image)
+    let iStyle = visualElement.style
+    let owner = Component {}
+    let picture = Image.new()
+    UnityEngine.uiFrame()
+    document.visualTreeAsset = visualTreeAsset
+    UnityEngine.uiFrame()
+    let live = Label.new("now")
+    document.rootVisualElement.Add(live)
+    UnityEngine.uiFrame()
+    UnityEngine.uiFrame()
+    write("${UnityEngine.uiCounts()}, builds ${UnityEngine.uiBuildCount()}")
+    for i: i32 in 0..frames {
+        visualElement.setName("x")
+        visualElement.Add(live)
+        visualElement.Add(visualElement)
+        live.Add(visualElement)
+        visualElement.Insert(1, live)
+        visualElement.Insert(1, visualElement)
+        live.Insert(1, visualElement)
+        visualElement.Remove(live)
+        visualElement.Remove(visualElement)
+        live.Remove(visualElement)
+        visualElement.RemoveAt(1)
+        visualElement.RemoveFromHierarchy()
+        visualElement.Clear()
+        visualElement.BringToFront()
+        visualElement.SendToBack()
+        visualElement.MarkDirtyRepaint()
+        visualElement.AddToClassList("hidden")
+        visualElement.RemoveFromClassList("hidden")
+        visualElement.EnableInClassList("hidden", true)
+        visualElement.ToggleInClassList("hidden")
+        visualElement.ClearClassList()
+        visualElement.SetEnabled(true)
+        visualElement.setEnabledSelf(true)
+        visualElement.setVisible(true)
+        visualElement.setPickingMode(1)
+        textElement.setText("x")
+        button.addClicked({ => Log.heard = "" })
+        button.removeClicked({ => Log.heard = "" })
+        button.hearAddClicked(owner, { c => Log.heard = "" })
+        button.hearRemoveClicked(owner, { c => Log.heard = "" })
+        toggle.setLabel("x")
+        toggle.setText("x")
+        toggle.SetValueWithoutNotify(true)
+        toggle.setValue(true)
+        toggle.RegisterValueChangedCallback({ e => Log.heard = "" })
+        toggle.hearRegisterValueChangedCallback(owner, { c, e => Log.heard = "" })
+        slider.setLowValue(1.0)
+        slider.setHighValue(1.0)
+        slider.SetValueWithoutNotify(1.0)
+        slider.setValue(1.0)
+        slider.RegisterValueChangedCallback({ e => Log.heard = "" })
+        slider.hearRegisterValueChangedCallback(owner, { c, e => Log.heard = "" })
+        scrollView.setScrollOffset(Vector2.new(0, 1))
+        image.setImage(picture.image)
+        visualTreeAsset.CloneTree(visualElement)
+        iStyle.setWidth(1.0)
+        iStyle.setWidth__Length(Length.Percent(1.0))
+        iStyle.setWidth__StyleLength(StyleLength.new(1.0))
+        iStyle.setHeight(1.0)
+        iStyle.setHeight__Length(Length.Percent(1.0))
+        iStyle.setHeight__StyleLength(StyleLength.new(1.0))
+        iStyle.setMinWidth(1.0)
+        iStyle.setMinWidth__Length(Length.Percent(1.0))
+        iStyle.setMinWidth__StyleLength(StyleLength.new(1.0))
+        iStyle.setMinHeight(1.0)
+        iStyle.setMinHeight__Length(Length.Percent(1.0))
+        iStyle.setMinHeight__StyleLength(StyleLength.new(1.0))
+        iStyle.setMaxWidth(1.0)
+        iStyle.setMaxWidth__Length(Length.Percent(1.0))
+        iStyle.setMaxWidth__StyleLength(StyleLength.new(1.0))
+        iStyle.setMaxHeight(1.0)
+        iStyle.setMaxHeight__Length(Length.Percent(1.0))
+        iStyle.setMaxHeight__StyleLength(StyleLength.new(1.0))
+        iStyle.setLeft(1.0)
+        iStyle.setLeft__Length(Length.Percent(1.0))
+        iStyle.setLeft__StyleLength(StyleLength.new(1.0))
+        iStyle.setTop(1.0)
+        iStyle.setTop__Length(Length.Percent(1.0))
+        iStyle.setTop__StyleLength(StyleLength.new(1.0))
+        iStyle.setRight(1.0)
+        iStyle.setRight__Length(Length.Percent(1.0))
+        iStyle.setRight__StyleLength(StyleLength.new(1.0))
+        iStyle.setBottom(1.0)
+        iStyle.setBottom__Length(Length.Percent(1.0))
+        iStyle.setBottom__StyleLength(StyleLength.new(1.0))
+        iStyle.setFlexBasis(1.0)
+        iStyle.setFlexBasis__Length(Length.Percent(1.0))
+        iStyle.setFlexBasis__StyleLength(StyleLength.new(1.0))
+        iStyle.setColumnGap(1.0)
+        iStyle.setColumnGap__Length(Length.Percent(1.0))
+        iStyle.setColumnGap__StyleLength(StyleLength.new(1.0))
+        iStyle.setRowGap(1.0)
+        iStyle.setRowGap__Length(Length.Percent(1.0))
+        iStyle.setRowGap__StyleLength(StyleLength.new(1.0))
+        iStyle.setFontSize(1.0)
+        iStyle.setFontSize__Length(Length.Percent(1.0))
+        iStyle.setFontSize__StyleLength(StyleLength.new(1.0))
+        iStyle.setMarginLeft(1.0)
+        iStyle.setMarginLeft__Length(Length.Percent(1.0))
+        iStyle.setMarginLeft__StyleLength(StyleLength.new(1.0))
+        iStyle.setMarginTop(1.0)
+        iStyle.setMarginTop__Length(Length.Percent(1.0))
+        iStyle.setMarginTop__StyleLength(StyleLength.new(1.0))
+        iStyle.setMarginRight(1.0)
+        iStyle.setMarginRight__Length(Length.Percent(1.0))
+        iStyle.setMarginRight__StyleLength(StyleLength.new(1.0))
+        iStyle.setMarginBottom(1.0)
+        iStyle.setMarginBottom__Length(Length.Percent(1.0))
+        iStyle.setMarginBottom__StyleLength(StyleLength.new(1.0))
+        iStyle.setPaddingLeft(1.0)
+        iStyle.setPaddingLeft__Length(Length.Percent(1.0))
+        iStyle.setPaddingLeft__StyleLength(StyleLength.new(1.0))
+        iStyle.setPaddingTop(1.0)
+        iStyle.setPaddingTop__Length(Length.Percent(1.0))
+        iStyle.setPaddingTop__StyleLength(StyleLength.new(1.0))
+        iStyle.setPaddingRight(1.0)
+        iStyle.setPaddingRight__Length(Length.Percent(1.0))
+        iStyle.setPaddingRight__StyleLength(StyleLength.new(1.0))
+        iStyle.setPaddingBottom(1.0)
+        iStyle.setPaddingBottom__Length(Length.Percent(1.0))
+        iStyle.setPaddingBottom__StyleLength(StyleLength.new(1.0))
+        iStyle.setBorderTopLeftRadius(1.0)
+        iStyle.setBorderTopLeftRadius__Length(Length.Percent(1.0))
+        iStyle.setBorderTopLeftRadius__StyleLength(StyleLength.new(1.0))
+        iStyle.setBorderTopRightRadius(1.0)
+        iStyle.setBorderTopRightRadius__Length(Length.Percent(1.0))
+        iStyle.setBorderTopRightRadius__StyleLength(StyleLength.new(1.0))
+        iStyle.setBorderBottomRightRadius(1.0)
+        iStyle.setBorderBottomRightRadius__Length(Length.Percent(1.0))
+        iStyle.setBorderBottomRightRadius__StyleLength(StyleLength.new(1.0))
+        iStyle.setBorderBottomLeftRadius(1.0)
+        iStyle.setBorderBottomLeftRadius__Length(Length.Percent(1.0))
+        iStyle.setBorderBottomLeftRadius__StyleLength(StyleLength.new(1.0))
+        iStyle.setFlexGrow(1.0)
+        iStyle.setFlexShrink(1.0)
+        iStyle.setOpacity(1.0)
+        iStyle.setBorderLeftWidth(1.0)
+        iStyle.setBorderTopWidth(1.0)
+        iStyle.setBorderRightWidth(1.0)
+        iStyle.setBorderBottomWidth(1.0)
+        iStyle.setColor(Color.red)
+        iStyle.setBackgroundColor(Color.red)
+        iStyle.setBorderLeftColor(Color.red)
+        iStyle.setBorderTopColor(Color.red)
+        iStyle.setBorderRightColor(Color.red)
+        iStyle.setBorderBottomColor(Color.red)
+        iStyle.setFlexDirection(1)
+        iStyle.setJustifyContent(1)
+        iStyle.setAlignItems(1)
+        iStyle.setAlignSelf(1)
+        iStyle.setAlignContent(1)
+        iStyle.setFlexWrap(1)
+        iStyle.setDisplay(1)
+        iStyle.setOverflow(1)
+        iStyle.setWhiteSpace(1)
+        iStyle.setPosition(1)
+        iStyle.setVisibility(1)
+        iStyle.setUnityFontStyleAndWeight(1)
+        iStyle.setUnityTextAlign(1)
+        UnityEngine.uiFrame()
+    }
+    write("${UnityEngine.uiCounts()}, builds ${UnityEngine.uiBuildCount()}")
+    write("now|${live.text}|${live.childCount}|${document.rootVisualElement.childCount}|${live.enabledSelf}")
+}
+
 @export("text") pub fn text() -> u64 {
     let t = Log.text
     let p = std.web.cells<u8>(t.len)

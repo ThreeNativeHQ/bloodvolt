@@ -1,0 +1,91 @@
+namespace UnityEngine
+
+pub struct TestRunner {}
+// Lives beside the fixture queue. The engine root table has only 32 slots.
+struct TestRun {
+    name:str=""
+    replay:i64=0
+    routine:Option<fn(MonoBehaviour,i32) -> YieldInstruction> = .None
+    deadline:f64=0.0
+    inStep:bool=false
+    assertions:u64=0
+    finished:bool=false
+}
+
+pub fn TestRunner.start(owner:MonoBehaviour,find:fn(str) -> Option<fn(MonoBehaviour,i32) -> YieldInstruction>) {
+    let name=systemText(9)
+    if name=="" { return }
+    let routine=find(name.clone())
+    let replay=std.platform.number(8)
+    let deadline=Time.timeAsDouble()+30.0
+    inputState().edit { s => s.testRun=TestRun { name:name.clone(),routine,deadline,replay } }
+    if routine is .None { testResult("unknown test",1); return }
+    Application.logMessageReceived(testLog)
+    let early=std.platform.number(9)
+    if early==0 { testResult("logged error before the test",1); return }
+    if early==1 { testResult("failed assertion before the test",1); return }
+    if early==4 { testResult("logged exception before the test",1); return }
+    let _=owner.StartCoroutine(testStep)
+}
+
+pub fn countTestAssertion() {
+    if stateRoot(12)!=0 {
+        inputState().edit { s => if s.testRun.inStep { s.testRun.assertions+=1 } }
+    }
+}
+
+fn setTestStep(active:bool) -> bool {
+    if stateRoot(12)==0 { return false }
+    inputState().edit { s => std.mem.replace(mut s.testRun.inStep,active) }
+}
+
+fn testStep(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    // A null trap cannot draw. On its replay keep the scene just before the trapping step.
+    let skip=inputState().edit { s => s.testRun.replay>0 && s.testRun.replay==s.captureFrame }
+    if skip { return finishRoutine() }
+    let routine=inputState().edit { s => s.testRun.routine }
+    if routine is .Some(call) {
+        let _=setTestStep(true)
+        let wait=call(b,step)
+        let _=setTestStep(false)
+        if wait.stage==3 { inputState().edit { s => s.testRun.finished=true } }
+        return wait
+    }
+    testResult("unknown test",1)
+    finishRoutine()
+}
+
+fn testLog(message:str,stack:str,kind:LogType) {
+    if kind==.Assert { testResult("failed assertion",1) }
+    if kind==.Error { testResult("logged error",1) }
+    if kind==.Exception { testResult("logged exception",1) }
+}
+
+fn testResult(reason:str,code:i32) {
+    if (inputState().edit { s => s.testRun.replay!=0 }) { return }
+    let name=inputState().edit { s => s.testRun.name.clone() }
+    std.platform.log(3,"TEST $name $reason frame ${Time.frameCount()}")
+    std.platform.quit(code)
+}
+
+// Only the generated test entry calls this, once per host frame including asset loading.
+pub fn testCaptureFrame() {
+    // The previous frame has rendered and run WaitForEndOfFrame. Its number is still current.
+    let (deadline,finished,count)=inputState().edit { s => (s.testRun.deadline,s.testRun.finished,s.testRun.assertions) }
+    if deadline>0.0 && Time.timeAsDouble()>=deadline { testResult("timeout after 30 seconds",1) }
+    else if finished {
+        if count==0 { testResult("no assertion",1) }
+        else { testResult("passed",0) }
+    }
+    inputState().edit { s => s.captureFrame+=1 }
+    std.platform.log(3,"ENGINE_FRAME")
+}
+
+pub struct ScreenCapture {}
+pub fn ScreenCapture.CaptureScreenshot(filename:str) {
+    if stateRoot(12)==0 { return }
+    let active=inputState().edit { s => s.testRun.name!="" && s.testRun.replay==0 }
+    if !active { return }
+    if filename.contains("\n") || filename.contains("\r") { testResult("invalid screenshot name",1); return }
+    std.platform.log(3,"ENGINE_SHOT $filename")
+}

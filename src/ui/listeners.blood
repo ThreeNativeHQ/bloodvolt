@@ -86,8 +86,7 @@ fn wordsOf<T>(move call:T) -> Vec<u32> {
     out
 }
 fn listen(e:VisualElement,down:i32,move h:UnityEngine.UiHear) {
-    rows().edit({ s =>
-        let _=UnityEngine.uiRow(s,e.id)
+    UnityEngine.uiChange(e.id,{ s,i =>
         h.down=down==TrickleDown.TrickleDown
         // As in Unity, the same function a second time is one listener.
         for (at,old) in s.input.hears { if at==e.id && old.kind==h.kind && old.down==h.down && old.owner==h.owner && old.words==h.words { return } }
@@ -153,7 +152,7 @@ pub fn PointerEventBase.deltaPosition(e:PointerEventBase) -> UnityEngine.Vector3
 pub fn PointerEventBase.localPosition(e:PointerEventBase) -> UnityEngine.Vector3 {
     let v=of(e.id)
     if v.current==0 { return e.position() }
-    rows().edit({ s => let n=v.current-1; let z=std.num.max(s.nodes[n].zoom,0.001f32); UnityEngine.Vector3 { x:(v.x-s.nodes[n].x)/z,y:(v.y-s.nodes[n].y)/z,z:0.0f32 } })
+    rows().edit({ s => let n=UnityEngine.uiAt(v.current); let z=std.num.max(s.nodes[n].zoom,0.001f32); UnityEngine.Vector3 { x:(v.x-s.nodes[n].x)/z,y:(v.y-s.nodes[n].y)/z,z:0.0f32 } })
 }
 pub fn PointerCaptureEvent.pointerId(e:PointerCaptureEvent) -> i32 { of(e.id).pointer }
 pub fn PointerCaptureOutEvent.pointerId(e:PointerCaptureOutEvent) -> i32 { of(e.id).pointer }
@@ -168,21 +167,21 @@ pub fn NavigationMoveEvent.direction(e:NavigationMoveEvent) -> i32 { of(e.id).di
 
 // ---- the focus and the pointer ----
 
-pub fn VisualElement.Focus(e:VisualElement) { UnityEngine.uiFresh(); if rows().edit({ s => let _=UnityEngine.uiRow(s,e.id); UnityEngine.uiCanFocus(s,e.id) }) { UnityEngine.uiFocusTo(e.id) } }
+pub fn VisualElement.Focus(e:VisualElement) { UnityEngine.uiFresh(); if rows().edit({ s => UnityEngine.uiRow(s,e.id)!=0 && UnityEngine.uiCanFocus(s,e.id) }) { UnityEngine.uiFocusTo(e.id) } }
 pub fn VisualElement.Blur(e:VisualElement) { if rows().edit({ s => s.input.focus==e.id }) { UnityEngine.uiFocusTo(0) } }
 pub fn VisualElement.focusable(e:VisualElement) -> bool { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].focusable }) }
-pub fn VisualElement.setFocusable(e:VisualElement,value:bool) { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].focusable=value }) }
-pub fn VisualElement.canGrabFocus(e:VisualElement) -> bool { UnityEngine.uiFresh(); rows().edit({ s => let _=UnityEngine.uiRow(s,e.id); UnityEngine.uiCanFocus(s,e.id) }) }
+pub fn VisualElement.setFocusable(e:VisualElement,value:bool) { UnityEngine.uiChange(e.id,{ s,i => s.nodes[i].focusable=value }) }
+pub fn VisualElement.canGrabFocus(e:VisualElement) -> bool { UnityEngine.uiFresh(); rows().edit({ s => UnityEngine.uiRow(s,e.id)!=0 && UnityEngine.uiCanFocus(s,e.id) }) }
 pub fn VisualElement.tabIndex(e:VisualElement) -> i32 { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].tab }) }
-pub fn VisualElement.setTabIndex(e:VisualElement,value:i32) { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].tab=value }) }
+pub fn VisualElement.setTabIndex(e:VisualElement,value:i32) { UnityEngine.uiChange(e.id,{ s,i => s.nodes[i].tab=value }) }
 @derive(Copy,Eq) pub struct FocusController { id:u64=0 }
 pub fn VisualElement.focusController(e:VisualElement) -> FocusController { FocusController { id:1 } }
 pub fn FocusController.focusedElement(c:FocusController) -> VisualElement { VisualElement { id:rows().edit({ s => s.input.focus }) } }
 
-pub fn VisualElement.CapturePointer(e:VisualElement,pointerId:i32) { rows().edit({ s => let _=UnityEngine.uiRow(s,e.id); let i=UnityEngine.uiPointerAt(mut s,pointerId); s.input.pointers[i].captured=e.id }) }
+pub fn VisualElement.CapturePointer(e:VisualElement,pointerId:i32) { UnityEngine.uiChange(e.id,{ s,row => let i=UnityEngine.uiPointerAt(mut s,pointerId); s.input.pointers[i].captured=e.id }) }
 pub fn VisualElement.ReleasePointer(e:VisualElement,pointerId:i32) { rows().edit({ s => let i=UnityEngine.uiPointerAt(mut s,pointerId); if s.input.pointers[i].captured==e.id { s.input.pointers[i].captured=0 } }) }
 pub fn VisualElement.HasPointerCapture(e:VisualElement,pointerId:i32) -> bool { rows().edit({ s => let i=UnityEngine.uiPointerAt(mut s,pointerId); s.input.pointers[i].captured==e.id }) }
-pub fn ScrollView.ScrollTo(v:ScrollView,child:VisualElement) { UnityEngine.uiReveal(child.id) }
+pub fn ScrollView.ScrollTo(v:ScrollView,child:VisualElement) { if rows().edit({ s => UnityEngine.uiRow(s,child.id)!=0 }) { UnityEngine.uiReveal(child.id) } }
 
 // ---- element.schedule ----
 
@@ -193,7 +192,7 @@ pub fn VisualElement.schedule(e:VisualElement) -> IVisualElementScheduler { IVis
 fn timer(move t:UnityEngine.UiTimer) -> IVisualElementScheduledItem {
     let id=rows().edit({ s => s.input.timed+=1; if s.input.timers.len()>=256 { s.input.timers.retain { x => x.on } }; s.input.timed })
     t.id=id
-    rows().edit({ s => s.input.timers.push(t.clone()) })
+    rows().edit({ s => if UnityEngine.uiRow(s,t.element)!=0 { s.input.timers.push(t.clone()) } })
     IVisualElementScheduledItem { id }
 }
 pub fn IVisualElementScheduler.Execute(s:IVisualElementScheduler,updateEvent:fn() -> ()) -> IVisualElementScheduledItem { timer(UnityEngine.UiTimer { id:0,element:s.id,owner:0,free:.Some(updateEvent) }) }

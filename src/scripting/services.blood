@@ -52,7 +52,7 @@ pub fn lastLog() -> str { scripts().edit { s => s.lastLog.clone() } }
 
 namespace UnityEngine.Assertions
 pub struct Assert {}
-pub fn Assert.IsTrue(condition:bool,message:str="Assertion failed") { UnityEngine.Debug.Assert__Object(condition,message) }
+pub fn Assert.IsTrue(condition:bool,message:str="Assertion failed") { UnityEngine.countTestAssertion(); UnityEngine.Debug.Assert__Object(condition,message) }
 pub fn Assert.IsFalse(condition:bool,message:str="Assertion failed") { Assert.IsTrue(!condition,message) }
 pub fn Assert.AreEqual<T:std.Eq>(expected:T,actual:T,message:str="Assertion failed") { Assert.IsTrue(expected==actual,message) }
 pub fn Assert.AreNotEqual<T:std.Eq>(expected:T,actual:T,message:str="Assertion failed") { Assert.IsFalse(expected==actual,message) }
@@ -83,6 +83,8 @@ fn rowOf(e:UnityEvent) -> std.web.Ref<EventRow> {
     std.web.Ref.from_id<EventRow>(e.id)
 }
 pub fn UnityEvent.new() -> UnityEvent { UnityEvent { id:std.web.Ref.new(EventRow {}).id() } }
+// For an event that no script can reach any more.
+pub fn UnityEvent.release(e:UnityEvent) { rowOf(e).free() }
 // For Instantiate, with the address of each handle: the clone has its own event, with the persistent listeners only.
 pub fn UnityEvent.duplicate(from:u64,to:u64) {
     let source=std.web.load<UnityEvent>(from)

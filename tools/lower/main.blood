@@ -25,11 +25,10 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
         let src = std.sys.Fs.read_text(args[i])?
         if app { src = plainLet(src) }
         if args[i].ends_with(".uxml") {
-            if wrongClasses(args[i], src, "class=\"")? { failed = true }
+            if wrongClasses(args[i], src)? { failed = true }
             if wrongElements(args[i], src)? { failed = true }
             continue
         }
-        if app && wrongClasses(args[i], src, "ClassList(\"")? { failed = true }
         // A syntax error is a compiler error of the build. It has its own message there.
         // The compiler reads the same text, so that it names the real mistake and not a += that this step accepts.
         let plain = if app { parseable(src) } else { src.clone() }
@@ -38,6 +37,12 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
         trees.push(move tree)
         sources.push(src.clone())
         if app { files.push((args[i].clone(), move src)) }
+    }
+    let own: Vec<str> = Vec.new()
+    for name in ["AddToClassList", "RemoveFromClassList", "EnableInClassList", "ToggleInClassList"] { if defines(files, name) { own.push(name.clone()) } }
+    for n: u64 in 0..files.len() {
+        let (path, src) = files[n].clone()
+        if wrongCalls(path, src, trees[first+n], own)? { failed = true }
     }
     let table = Table {}
     let hierarchy = std.sys.Fs.read_text("hierarchy.txt") catch { _ => "" }
@@ -81,38 +86,122 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
     if failed { fail std.Malformed { at: 0 } }
 }
 // AddToClassList and its family, and not a comment or a function of the game with a similar name.
-priv fn classCall(src: str, at: u64) -> bool {
-    let line = at
-    while line > 0 && src.byte(line - 1) != 10 { line -= 1 }
-    let text = src[line..at].clone()
-    if text.contains("//") { return false }
-    for verb in [".AddTo", ".RemoveFrom", ".EnableIn", ".ToggleIn"] { if text.ends_with(verb) { return true } }
+// The index after the last character before `at` that is not a space or a line end.
+priv fn back(src: str, at: u64) -> u64 {
+    let i = at
+    while i > 0 && src.byte(i - 1) <= 32 { i -= 1 }
+    i
+}
+priv fn past(src: str, from: u64, mark: str) -> u64 {
+    let found = std.text.find_from(src, mark, from) catch { _ => return src.len }
+    found + mark.len
+}
+// Byte by byte: a slice that ends inside a letter such as "ã" stops the program.
+priv fn starts(src: str, at: u64, mark: str) -> bool {
+    if at + mark.len > src.len { return false }
+    for i: u64 in 0..mark.len { if src.byte(at + i) != mark.byte(i) { return false } }
+    true
+}
+// True when the quoted text at `at` is the value of a `class` attribute.
+priv fn classAttribute(src: str, at: u64) -> bool {
+    let i = back(src, at)
+    if i == 0 || src.byte(i - 1) != '=' { return false }
+    i = back(src, i - 1)
+    i > 5 && starts(src, i - 5, "class") && src.byte(i - 6) <= 32
+}
+// A class list of the UI starts at `from`.
+priv fn wrongList(path: str, src: str, from: u64, end: u64) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let wrong = false
+    let at = from
+    while at < end {
+        let from = at
+        while at < end && src.byte(at) > 32 { at += 1 }
+        let class = src[from..at].clone()
+        at += 1
+        let rules: Vec<tailwind.Rule> = Vec.new()
+        // A text such as "$name" is known only when the game runs.
+        if class == "" || class.contains("$") || tailwind.parse(class, mut rules) { continue }
+        let near = tailwind.nearest(class)
+        let (line, column) = position(src, from)
+        let more = if near == "" { "" } else { ", did you mean `$near`?" }
+        std.sys.Stdio.write_out("[lower] rejected: unknown class `$class`$more at $path:$line:$column\n --> $path:$line:$column\n  |\n$line | ${lineAt(src, line)}\n")?
+        wrong = true
+    }
+    wrong
+}
+// The `class` attributes of a .uxml file. Comments are not read.
+priv fn wrongClasses(path: str, src: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let wrong = false
+    let tag = false
+    let i: u64 = 0
+    while i < src.len {
+        let c = src.byte(i)
+        if starts(src, i, "<!--") { i = past(src, i + 4, "-->"); continue }
+        if c == '<' { tag = true } else if c == '>' { tag = false }
+        if !tag || (c != '"' && c != '\'') { i += 1; continue }
+        let at = i + 1
+        let end = at
+        while end < src.len && src.byte(end) != c { end += 1 }
+        i = end + 1
+        if end >= src.len { break }
+        if classAttribute(src, at - 1) && wrongList(path, src, at, end)? { wrong = true }
+    }
+    wrong
+}
+// A file of the game has its own function with this name.
+priv fn defines(files: Vec<(str, str)>, name: str) -> bool {
+    for (_, src) in files {
+        let at: u64 = 0
+        while true {
+            at = std.text.find_from(src, "fn ", at) catch { _ => break }
+            at += 3
+            let end = at
+            while end < src.len && (isWord(src.byte(end)) || src.byte(end) == '.') { end += 1 }
+            let full = src[at..end].clone()
+            if full == name || full.ends_with(".$name") { return true }
+        }
+    }
     false
 }
-// The classes of the UI in a file: each text after `before`, in a .uxml file or in a call such as AddToClassList("hidden").
-priv fn wrongClasses(path: str, src: str, before: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+// The text literals that a file gives to AddToClassList("hidden") and the other class list calls.
+// ponytail: the build step does not know the type of the receiver here. A game that has a function with one of these
+// names gets no check of the calls with that name. Resolve the type if a game needs both.
+priv fn named(src: str, at: u64) -> bool {
+    let i = back(src, at)
+    if i == 0 || src.byte(i - 1) != ':' { return false }
+    i = back(src, i - 1)
+    i >= 9 && starts(src, i - 9, "className")
+}
+// The argument ends here.
+priv fn closes(src: str, from: u64) -> bool {
+    let i = from
+    while i < src.len && src.byte(i) <= 32 { i += 1 }
+    i < src.len && (src.byte(i) == ',' || src.byte(i) == ')')
+}
+priv fn listCall(name: str) -> bool { name == "AddToClassList" || name == "RemoveFromClassList" || name == "EnableInClassList" || name == "ToggleInClassList" }
+priv fn wrongCalls(path: str, src: str, t: blood.Surface, own: Vec<str>) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
     let wrong = false
-    let at: u64 = 0
-    while true {
-        at = std.text.find_from(src, before, at) catch { _ => break }
-        let call = at
-        at += before.len
-        if before != "class=\"" && !classCall(src, call) { continue }
-        let end = at
-        while end < src.len && src.byte(end) != '"' { end += 1 }
-        while at < end {
-            let from = at
-            while at < end && src.byte(at) > 32 { at += 1 }
-            let class = src[from..at].clone()
-            at += 1
-            let rules: Vec<tailwind.Rule> = Vec.new()
-            // A text such as "$name" is known only when the game runs.
-            if class == "" || class.contains("$") || tailwind.parse(class, mut rules) { continue }
-            let near = tailwind.nearest(class)
-            let (line, column) = position(src, from)
-            let more = if near == "" { "" } else { ", did you mean `$near`?" }
-            std.sys.Stdio.write_out("[lower] rejected: unknown class `$class`$more at $path:$line:$column\n --> $path:$line:$column\n  |\n$line | ${lineAt(src, line)}\n")?
-            wrong = true
+    for e in t.exprs {
+        if e.kind is .DotCall { member, args, .. } {
+            let mine = false
+            for name in own { if name == member { mine = true } }
+            if !listCall(member) || mine { continue }
+            // Only className: the first argument, or the one with this name. Only a whole text literal is known now.
+            for k: u64 in 0..args.len() {
+                let lo = t.exprs[args[k].value.index()].span.lo.to_u64()
+                let hi = t.exprs[args[k].value.index()].span.hi.to_u64()
+                if t.exprs[args[k].value.index()].kind is .Lit { .. } {
+                    if k == 0 && src.byte(lo) == '"' && wrongList(path, src, lo + 1, hi - 1)? { wrong = true }
+                    continue
+                }
+                // The parser keeps a named argument in a wrapper.
+                for x in t.exprs {
+                    let at = x.span.lo.to_u64()
+                    let end = x.span.hi.to_u64()
+                    if x.kind is .Lit { .. } && src.byte(at) == '"' && at >= lo && end <= hi && named(src, at) && closes(src, end)
+                        && wrongList(path, src, at + 1, end - 1)? { wrong = true }
+                }
+            }
         }
     }
     wrong

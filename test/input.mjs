@@ -128,7 +128,7 @@ function wasm(app, site) {
   execFileSync('tools/lower/build', [site, 'game', 'web.root', '--release', '--emit', 'cdylib', '--target', 'wasm32-unknown-unknown', '-o', 'app.wasm'], {stdio: 'inherit'})
 }
 
-async function node(bytes) {
+async function replay(bytes, fixture) {
   // AC-2, keys and mouse: the state of a frame is read, then its events go out, as Probe.cs does.
   const app = await drive(bytes, script.width, script.height)
   const page = fake(app, script.width, script.height)
@@ -137,7 +137,17 @@ async function node(bytes) {
   for (let i = 0; i < 10; i++) frame()
   for (let f = 0; f < golden.frames.length; f++) {
     frame()
-    for (const [kind, a, b] of script.events[f] ?? []) {
+    const events = script.events[f] ?? []
+    for (let i = 0; i < events.length; i++) {
+      const [kind, a, b] = events[i]
+      if (fixture && (kind === 'key' || kind === 'button')) {
+        const keyCode = kind === 'key' ? golden.keys[a][0][0] : 323 + ({1:0, 2:2, 3:1, 8:3, 9:4})[a]
+        const next = events[i + 1]
+        const tap = b && next?.[0] === kind && next[1] === a && !next[2]
+        app.wasm.op(tap ? 22 : b ? 20 : 21, keyCode)
+        if (tap) i++
+        continue
+      }
       if (kind === 'reset') app.wasm.op(0, 0)
       else if (kind === 'scale') app.wasm.op(1, a)
       else if (kind === 'lock') app.wasm.op(2, a)
@@ -149,9 +159,17 @@ async function node(bytes) {
     const got = named(rows[f]), expected = named(unity)
     // Before the first event of the script the pointer of the player is outside its window.
     if (f < 2) got.mousePosition = expected.mousePosition
+    // KeyCode events carry no typed text.
+    if (fixture) { delete got.inputString; delete expected.inputString }
     assert.deepEqual(got, expected, 'frame ' + f)
   })
-  console.log('AC-2 keys and mouse', golden.frames.length, 'frames equal Unity')
+  console.log(fixture ? 'AC-3 InputTestFixture' : 'AC-2 keys and mouse', golden.frames.length, 'frames equal Unity')
+}
+
+async function node(bytes) {
+  await replay(bytes, false)
+  await replay(bytes, true)
+  let time = 0
 
   // AC-2, touches: the events of a frame go out, then its state is read, as Touch.cs does.
   const other = await drive(bytes, script.width, script.height)

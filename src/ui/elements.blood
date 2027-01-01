@@ -37,7 +37,7 @@ fn rows() -> std.web.Ref<UnityEngine.Ui> { UnityEngine.ui() }
 pub fn VisualElement.op_Equality(x:VisualElement,y:VisualElement) -> bool { x.id==y.id }
 pub fn VisualElement.op_Inequality(x:VisualElement,y:VisualElement) -> bool { x.id!=y.id }
 pub fn VisualElement.name(e:VisualElement) -> str { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].name.clone() }) }
-pub fn VisualElement.setName(e:VisualElement,value:str) { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].name=value.clone() }) }
+pub fn VisualElement.setName(e:VisualElement,value:str) { UnityEngine.uiChange(e.id,{ s,i => s.nodes[i].name=value.clone() }) }
 pub fn VisualElement.style(e:VisualElement) -> IStyle { IStyle { id:e.id } }
 pub fn VisualElement.resolvedStyle(e:VisualElement) -> IResolvedStyle { IResolvedStyle { id:e.id } }
 pub fn VisualElement.parent(e:VisualElement) -> VisualElement { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); VisualElement { id:s.nodes[i].parent } }) }
@@ -53,14 +53,15 @@ pub fn VisualElement.at(e:VisualElement,key:i32) -> VisualElement {
     })
 }
 pub fn VisualElement.ElementAt(e:VisualElement,index:i32) -> VisualElement { e.at(index) }
-pub fn VisualElement.Add(e:VisualElement,child:VisualElement) { UnityEngine.ui().edit { s => UnityEngine.uiInsert(mut s,e.id,1000000,child.id) } }
-pub fn VisualElement.Insert(e:VisualElement,index:i32,element:VisualElement) { UnityEngine.ui().edit { s => UnityEngine.uiInsert(mut s,e.id,index.to_u64(),element.id) } }
+pub fn VisualElement.Add(e:VisualElement,child:VisualElement) { UnityEngine.uiChange(e.id,{ s,i => UnityEngine.uiInsert(mut s,e.id,1000000,child.id) }) }
+pub fn VisualElement.Insert(e:VisualElement,index:i32,element:VisualElement) { UnityEngine.uiChange(e.id,{ s,i => UnityEngine.uiInsert(mut s,e.id,index.to_u64(),element.id) }) }
 pub fn VisualElement.Remove(e:VisualElement,element:VisualElement) {
+    if gone(e.id) || gone(element.id) { return }
     if element.parent().id!=e.id { std.platform.log(4,"ArgumentException: This VisualElement is not my child"); return }
     element.RemoveFromHierarchy()
 }
-pub fn VisualElement.RemoveAt(e:VisualElement,index:i32) { e.at(index).RemoveFromHierarchy() }
-pub fn VisualElement.RemoveFromHierarchy(e:VisualElement) { UnityEngine.ui().edit { s => UnityEngine.uiDetach(mut s,e.id) } }
+pub fn VisualElement.RemoveAt(e:VisualElement,index:i32) { if !gone(e.id) { e.at(index).RemoveFromHierarchy() } }
+pub fn VisualElement.RemoveFromHierarchy(e:VisualElement) { UnityEngine.uiChange(e.id,{ s,i => UnityEngine.uiDetach(mut s,e.id) }) }
 pub fn VisualElement.Clear(e:VisualElement) { for child in e.Children() { child.RemoveFromHierarchy() } }
 pub fn VisualElement.IndexOf(e:VisualElement,element:VisualElement) -> i32 {
     rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); let out:i32= -1; for k:u64 in 0..s.nodes[i].children.len() { if s.nodes[i].children[k]==element.id { out=k.to_i32() } }; out })
@@ -75,17 +76,17 @@ pub fn VisualElement.Contains(e:VisualElement,child:VisualElement) -> bool {
 }
 pub fn VisualElement.BringToFront(e:VisualElement) { let p=e.parent(); if p.id!=0 { p.Add(e) } }
 pub fn VisualElement.SendToBack(e:VisualElement) { let p=e.parent(); if p.id!=0 { p.Insert(0,e) } }
-pub fn VisualElement.MarkDirtyRepaint(e:VisualElement) { UnityEngine.ui().edit { s => s.dirty=true } }
+pub fn VisualElement.MarkDirtyRepaint(e:VisualElement) { UnityEngine.uiChange(e.id,{ s,i => s.dirty=true }) }
 
-pub fn VisualElement.AddToClassList(e:VisualElement,className:str) { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); UnityEngine.uiAddClass(mut s,i,className) }) }
-pub fn VisualElement.RemoveFromClassList(e:VisualElement,className:str) { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); UnityEngine.uiRemoveClass(mut s,i,className) }) }
+pub fn VisualElement.AddToClassList(e:VisualElement,className:str) { UnityEngine.uiChange(e.id,{ s,i => UnityEngine.uiAddClass(mut s,i,className) }) }
+pub fn VisualElement.RemoveFromClassList(e:VisualElement,className:str) { UnityEngine.uiChange(e.id,{ s,i => UnityEngine.uiRemoveClass(mut s,i,className) }) }
 pub fn VisualElement.ClassListContains(e:VisualElement,cls:str) -> bool { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); UnityEngine.uiHasClass(s,i,cls) }) }
 pub fn VisualElement.EnableInClassList(e:VisualElement,className:str,enable:bool) { if enable { e.AddToClassList(className) } else { e.RemoveFromClassList(className) } }
 pub fn VisualElement.ToggleInClassList(e:VisualElement,className:str) { e.EnableInClassList(className,!e.ClassListContains(className)) }
-pub fn VisualElement.ClearClassList(e:VisualElement) { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].classes.clear(); UnityEngine.uiReadClasses(mut s,i) }) }
+pub fn VisualElement.ClearClassList(e:VisualElement) { UnityEngine.uiChange(e.id,{ s,i => s.nodes[i].classes.clear(); UnityEngine.uiReadClasses(mut s,i) }) }
 pub fn VisualElement.GetClasses(e:VisualElement) -> Vec<str> { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].classes.clone() }) }
 
-pub fn VisualElement.SetEnabled(e:VisualElement,value:bool) { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); if s.nodes[i].enabled!=value { s.nodes[i].enabled=value; s.restyle=true } }) }
+pub fn VisualElement.SetEnabled(e:VisualElement,value:bool) { UnityEngine.uiChange(e.id,{ s,i => if s.nodes[i].enabled!=value { s.nodes[i].enabled=value; s.restyle=true } }) }
 pub fn VisualElement.enabledSelf(e:VisualElement) -> bool { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].enabled }) }
 pub fn VisualElement.setEnabledSelf(e:VisualElement,value:bool) { e.SetEnabled(value) }
 pub fn VisualElement.enabledInHierarchy(e:VisualElement) -> bool {
@@ -96,7 +97,7 @@ pub fn VisualElement.enabledInHierarchy(e:VisualElement) -> bool {
 pub fn VisualElement.visible(e:VisualElement) -> bool { e.resolvedStyle().visibility()==Visibility.Visible }
 pub fn VisualElement.setVisible(e:VisualElement,value:bool) { e.style().setVisibility(if value { Visibility.Visible } else { Visibility.Hidden }) }
 pub fn VisualElement.pickingMode(e:VisualElement) -> i32 { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); if s.nodes[i].picking { PickingMode.Position } else { PickingMode.Ignore } }) }
-pub fn VisualElement.setPickingMode(e:VisualElement,value:i32) { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].picking=value==PickingMode.Position }) }
+pub fn VisualElement.setPickingMode(e:VisualElement,value:i32) { UnityEngine.uiChange(e.id,{ s,i => s.nodes[i].picking=value==PickingMode.Position }) }
 
 // The layout is brought up to date for the answer. Unity gives the layout of the last frame.
 pub fn VisualElement.layout(e:VisualElement) -> UnityEngine.Rect { UnityEngine.uiBox(e.id) }
@@ -107,7 +108,7 @@ pub fn VisualElement.worldBound(e:VisualElement) -> UnityEngine.Rect {
 
 // The element itself, or the first one below it in the order of the file. C# also takes Q("name") and Q(className: "x") without a type.
 fn find<T:uiElement>(s:UnityEngine.Ui,id:u64,none:T,name:str,className:str) -> u64 {
-    let n=id-1
+    let n=UnityEngine.uiAt(id)
     if uiElement.uiFits(none,s.nodes[n].kind) && (name=="" || s.nodes[n].name==name) && (className=="" || UnityEngine.uiHasClass(s,n,className)) { return id }
     for child in s.nodes[n].children {
         let below=find(s,child,none,name,className)
@@ -118,7 +119,10 @@ fn find<T:uiElement>(s:UnityEngine.Ui,id:u64,none:T,name:str,className:str) -> u
 pub fn VisualElement.Q__String_String(e:VisualElement,name:str="",className:str="") -> VisualElement { VisualElement.Q<VisualElement>(e,name,className) }
 pub fn VisualElement.Q<T:uiElement>(e:VisualElement,name:str="",className:str="") -> T {
     let none:T=uiElement.uiHandle(0)
-    let id=UnityEngine.ui().edit { s => let _=UnityEngine.uiRow(s,e.id); find(s,e.id,none,name,className) }
+    // An element of a screen that is gone has no children: the answer is an empty element too.
+    let gone=UnityEngine.ui().edit { s => UnityEngine.uiRow(s,e.id)==0 }
+    if gone { return uiElement.uiHandle(e.id) }
+    let id=UnityEngine.ui().edit { s => find(s,e.id,none,name,className) }
     uiElement.uiHandle(id)
 }
 
@@ -141,7 +145,7 @@ pub fn TextElement.new() -> TextElement { TextElement { id:withText(UnityEngine.
 pub fn Label.new(text:str="") -> Label { Label { id:withText(UnityEngine.uiLabel,text) } }
 pub fn TextElement.text(e:TextElement) -> str { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].text.clone() }) }
 pub fn TextElement.setText(e:TextElement,value:str) {
-    rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); if s.nodes[i].text!=value { s.nodes[i].text=value.clone(); UnityEngine.uiMeasure(mut s,i); s.nodes[i].live=s.nodes[i].span.part>=0; UnityEngine.uiTouch(mut s,i) } })
+    UnityEngine.uiChange(e.id,{ s,i => if s.nodes[i].text!=value { s.nodes[i].text=value.clone(); UnityEngine.uiMeasure(mut s,i); s.nodes[i].live=s.nodes[i].span.part>=0; UnityEngine.uiTouch(mut s,i) } })
 }
 
 // ---- Button ----
@@ -149,19 +153,26 @@ pub fn TextElement.setText(e:TextElement,value:str) {
 pub fn Button.new() -> Button { Button { id:UnityEngine.uiMake(UnityEngine.uiButton) } }
 // The constructor takes the click of the button.
 pub fn Button.new__Action(clickEvent:fn() -> ()) -> Button { let b=Button.new(); b.addClicked(clickEvent); b }
-fn clicks(b:Button) -> UnityEngine.Events.UnityEvent {
+// An old handle allocates nothing: nobody would free it. Row 0 never has an event or a list.
+fn gone(id:u64) -> bool { rows().edit({ s => UnityEngine.uiRow(s,id)==0 }) }
+// The event of a button, when it has one. A remove and a click only look.
+fn heard(b:Button) -> Option<UnityEngine.Events.UnityEvent> {
     let id=rows().edit({ s => let i=UnityEngine.uiRow(s,b.id); s.nodes[i].clicked })
-    if id!=0 { return UnityEngine.Events.UnityEvent { id } }
+    if id==0 { .None } else { .Some(UnityEngine.Events.UnityEvent { id }) }
+}
+// The event of a button of a screen that is there. The first listener makes it.
+fn clicks(b:Button) -> UnityEngine.Events.UnityEvent {
+    if heard(b) is .Some(e) { return e }
     let made=UnityEngine.Events.UnityEvent.new()
-    rows().edit({ s => let i=UnityEngine.uiRow(s,b.id); s.nodes[i].clicked=made.id })
+    UnityEngine.uiChange(b.id,{ s,i => s.nodes[i].clicked=made.id })
     made
 }
-pub fn Button.addClicked(b:Button,call:fn() -> ()) { clicks(b).AddListener(call) }
-pub fn Button.removeClicked(b:Button,call:fn() -> ()) { clicks(b).RemoveListener(call) }
-pub fn Button.hearAddClicked(b:Button,owner:UnityEngine.Component,call:fn(UnityEngine.Component) -> ()) { clicks(b).hearAddListener(owner,call) }
-pub fn Button.hearRemoveClicked(b:Button,owner:UnityEngine.Component,call:fn(UnityEngine.Component) -> ()) { clicks(b).hearRemoveListener(owner,call) }
+pub fn Button.addClicked(b:Button,call:fn() -> ()) { if !gone(b.id) { clicks(b).AddListener(call) } }
+pub fn Button.removeClicked(b:Button,call:fn() -> ()) { if heard(b) is .Some(e) { e.RemoveListener(call) } }
+pub fn Button.hearAddClicked(b:Button,owner:UnityEngine.Component,call:fn(UnityEngine.Component) -> ()) { if !gone(b.id) { clicks(b).hearAddListener(owner,call) } }
+pub fn Button.hearRemoveClicked(b:Button,owner:UnityEngine.Component,call:fn(UnityEngine.Component) -> ()) { if heard(b) is .Some(e) { e.hearRemoveListener(owner,call) } }
 // A click on a button that is enabled.
-pub fn uiClick(id:u64) { if (VisualElement { id }).enabledInHierarchy() { clicks(Button { id }).Invoke() } }
+pub fn uiClick(id:u64) { if (VisualElement { id }).enabledInHierarchy() { if heard(Button { id }) is .Some(e) { e.Invoke() } } }
 
 // ---- values ----
 
@@ -172,7 +183,7 @@ fn changes<T:std.Storable>(id:u64) -> std.web.Ref<ChangeList<T>> {
     let at=rows().edit({ s => let i=UnityEngine.uiRow(s,id); s.nodes[i].changed })
     if at==0 {
         at=std.web.Ref.new(ChangeList<T> { calls:[] }).id()
-        rows().edit({ s => let i=UnityEngine.uiRow(s,id); s.nodes[i].changed=at })
+        UnityEngine.uiChange(id,{ s,i => s.nodes[i].changed=at })
     }
     std.web.Ref.from_id<ChangeList<T>>(at)
 }
@@ -193,26 +204,26 @@ pub fn Toggle.setLabel(t:Toggle,value:str) { (TextElement { id:t.id }).setText(v
 pub fn Toggle.text(t:Toggle) -> str { t.label() }
 pub fn Toggle.setText(t:Toggle,value:str) { t.setLabel(value) }
 pub fn Toggle.value(t:Toggle) -> bool { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].value!=0.0f32 }) }
-pub fn Toggle.SetValueWithoutNotify(t:Toggle,newValue:bool) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].value=if newValue { 1.0f32 } else { 0.0f32 }; UnityEngine.uiTouch(mut s,i); s.stale.push(t.id) }) }
+pub fn Toggle.SetValueWithoutNotify(t:Toggle,newValue:bool) { UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].value=if newValue { 1.0f32 } else { 0.0f32 }; UnityEngine.uiTouch(mut s,i); s.stale.push(t.id) }) }
 pub fn Toggle.setValue(t:Toggle,value:bool) { let old=t.value(); if old!=value { t.SetValueWithoutNotify(value); changed(t.id,old,value) } }
-pub fn Toggle.RegisterValueChangedCallback(t:Toggle,callback:fn(ChangeEvent<bool>) -> ()) -> bool { changes<bool>(t.id).edit { r => r.calls.push(ChangeCall { free:.Some(callback) }) }; true }
+pub fn Toggle.RegisterValueChangedCallback(t:Toggle,callback:fn(ChangeEvent<bool>) -> ()) -> bool { if !gone(t.id) { changes<bool>(t.id).edit { r => r.calls.push(ChangeCall { free:.Some(callback) }) } }; true }
 pub fn Toggle.hearRegisterValueChangedCallback(t:Toggle,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,ChangeEvent<bool>) -> ()) -> bool {
-    changes<bool>(t.id).edit { r => r.calls.push(ChangeCall { owner,method:.Some(callback) }) }
+    if !gone(t.id) { changes<bool>(t.id).edit { r => r.calls.push(ChangeCall { owner,method:.Some(callback) }) } }
     true
 }
 
 pub fn Slider.new(start:f32=0.0f32,end:f32=10.0f32) -> Slider {
     let t=Slider { id:UnityEngine.uiMake(UnityEngine.uiSlider) }
-    rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].low=start; s.nodes[i].high=end; s.nodes[i].value=start })
+    UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].low=start; s.nodes[i].high=end; s.nodes[i].value=start })
     t
 }
 pub fn Slider.lowValue(t:Slider) -> f32 { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].low }) }
-pub fn Slider.setLowValue(t:Slider,value:f32) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].low=value; UnityEngine.uiTouch(mut s,i) }); t.setValue(t.value()) }
+pub fn Slider.setLowValue(t:Slider,value:f32) { UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].low=value; UnityEngine.uiTouch(mut s,i) }); t.setValue(t.value()) }
 pub fn Slider.highValue(t:Slider) -> f32 { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].high }) }
-pub fn Slider.setHighValue(t:Slider,value:f32) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].high=value; UnityEngine.uiTouch(mut s,i) }); t.setValue(t.value()) }
+pub fn Slider.setHighValue(t:Slider,value:f32) { UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].high=value; UnityEngine.uiTouch(mut s,i) }); t.setValue(t.value()) }
 pub fn Slider.value(t:Slider) -> f32 { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].value }) }
 pub fn Slider.SetValueWithoutNotify(t:Slider,newValue:f32) {
-    rows().edit({ s => let i=UnityEngine.uiRow(s,t.id);
+    UnityEngine.uiChange(t.id,{ s,i =>
         let low=std.num.min(s.nodes[i].low,s.nodes[i].high)
         let high=std.num.max(s.nodes[i].low,s.nodes[i].high)
         s.nodes[i].value=std.num.min(std.num.max(newValue,low),high)
@@ -225,9 +236,9 @@ pub fn Slider.setValue(t:Slider,value:f32) {
     let now=t.value()
     if old!=now { changed(t.id,old,now) }
 }
-pub fn Slider.RegisterValueChangedCallback(t:Slider,callback:fn(ChangeEvent<f32>) -> ()) -> bool { changes<f32>(t.id).edit { r => r.calls.push(ChangeCall { free:.Some(callback) }) }; true }
+pub fn Slider.RegisterValueChangedCallback(t:Slider,callback:fn(ChangeEvent<f32>) -> ()) -> bool { if !gone(t.id) { changes<f32>(t.id).edit { r => r.calls.push(ChangeCall { free:.Some(callback) }) } }; true }
 pub fn Slider.hearRegisterValueChangedCallback(t:Slider,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,ChangeEvent<f32>) -> ()) -> bool {
-    changes<f32>(t.id).edit { r => r.calls.push(ChangeCall { owner,method:.Some(callback) }) }
+    if !gone(t.id) { changes<f32>(t.id).edit { r => r.calls.push(ChangeCall { owner,method:.Some(callback) }) } }
     true
 }
 
@@ -235,22 +246,22 @@ pub fn Slider.hearRegisterValueChangedCallback(t:Slider,owner:UnityEngine.Compon
 
 pub fn ScrollView.new() -> ScrollView { ScrollView { id:UnityEngine.uiMake(UnityEngine.uiScroll) } }
 pub fn ScrollView.scrollOffset(v:ScrollView) -> UnityEngine.Vector2 { rows().edit({ s => let i=UnityEngine.uiRow(s,v.id); UnityEngine.Vector2 { x:0.0f32,y:s.nodes[i].scroll } }) }
-pub fn ScrollView.setScrollOffset(v:ScrollView,value:UnityEngine.Vector2) { UnityEngine.uiUpdate(); UnityEngine.ui().edit { s => UnityEngine.uiScrollTo(mut s,v.id,value.y) } }
+pub fn ScrollView.setScrollOffset(v:ScrollView,value:UnityEngine.Vector2) { if !gone(v.id) { UnityEngine.uiUpdate(); UnityEngine.uiChange(v.id,{ s,i => UnityEngine.uiScrollTo(mut s,v.id,value.y) }) } }
 
 pub fn Image.new() -> Image { Image { id:UnityEngine.uiMake(UnityEngine.uiImage) } }
 pub fn Image.image(x:Image) -> UnityEngine.Texture { rows().edit({ s => let i=UnityEngine.uiRow(s,x.id); UnityEngine.Texture { id:s.nodes[i].texture } }) }
-pub fn Image.setImage(x:Image,value:UnityEngine.Texture) { rows().edit({ s => let i=UnityEngine.uiRow(s,x.id); s.nodes[i].texture=value.id; UnityEngine.uiMeasure(mut s,i); s.dirty=true }) }
+pub fn Image.setImage(x:Image,value:UnityEngine.Texture) { UnityEngine.uiChange(x.id,{ s,i => s.nodes[i].texture=value.id; UnityEngine.uiMeasure(mut s,i); s.dirty=true }) }
 
 // A slider of whole numbers. It has the row of a Slider.
 pub fn SliderInt.new(start:i32=0,end:i32=10) -> SliderInt {
     let t=SliderInt { id:UnityEngine.uiMake(UnityEngine.uiSliderInt) }
-    rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].low=start.to_f32(); s.nodes[i].high=end.to_f32(); s.nodes[i].value=start.to_f32() })
+    UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].low=start.to_f32(); s.nodes[i].high=end.to_f32(); s.nodes[i].value=start.to_f32() })
     t
 }
 pub fn SliderInt.lowValue(t:SliderInt) -> i32 { (Slider { id:t.id }).lowValue().to_i32() }
-pub fn SliderInt.setLowValue(t:SliderInt,value:i32) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].low=value.to_f32() }); t.setValue(t.value()) }
+pub fn SliderInt.setLowValue(t:SliderInt,value:i32) { UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].low=value.to_f32() }); t.setValue(t.value()) }
 pub fn SliderInt.highValue(t:SliderInt) -> i32 { (Slider { id:t.id }).highValue().to_i32() }
-pub fn SliderInt.setHighValue(t:SliderInt,value:i32) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].high=value.to_f32() }); t.setValue(t.value()) }
+pub fn SliderInt.setHighValue(t:SliderInt,value:i32) { UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].high=value.to_f32() }); t.setValue(t.value()) }
 pub fn SliderInt.value(t:SliderInt) -> i32 { (Slider { id:t.id }).value().to_i32() }
 pub fn SliderInt.SetValueWithoutNotify(t:SliderInt,newValue:i32) { (Slider { id:t.id }).SetValueWithoutNotify(newValue.to_f32()) }
 pub fn SliderInt.setValue(t:SliderInt,value:i32) {
@@ -267,17 +278,17 @@ pub fn SliderInt.hearRegisterValueChangedCallback(t:SliderInt,owner:UnityEngine.
 // A bar that shows a value, with its title in the middle. It takes no input.
 pub fn ProgressBar.new() -> ProgressBar {
     let t=ProgressBar { id:UnityEngine.uiMake(UnityEngine.uiProgress) }
-    rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].high=100.0f32 })
+    UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].high=100.0f32 })
     t
 }
 pub fn ProgressBar.title(t:ProgressBar) -> str { (TextElement { id:t.id }).text() }
 pub fn ProgressBar.setTitle(t:ProgressBar,value:str) { (TextElement { id:t.id }).setText(value) }
 pub fn ProgressBar.lowValue(t:ProgressBar) -> f32 { (Slider { id:t.id }).lowValue() }
-pub fn ProgressBar.setLowValue(t:ProgressBar,value:f32) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].low=value; UnityEngine.uiTouch(mut s,i) }) }
+pub fn ProgressBar.setLowValue(t:ProgressBar,value:f32) { UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].low=value; UnityEngine.uiTouch(mut s,i) }) }
 pub fn ProgressBar.highValue(t:ProgressBar) -> f32 { (Slider { id:t.id }).highValue() }
-pub fn ProgressBar.setHighValue(t:ProgressBar,value:f32) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].high=value; UnityEngine.uiTouch(mut s,i) }) }
+pub fn ProgressBar.setHighValue(t:ProgressBar,value:f32) { UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].high=value; UnityEngine.uiTouch(mut s,i) }) }
 pub fn ProgressBar.value(t:ProgressBar) -> f32 { (Slider { id:t.id }).value() }
-pub fn ProgressBar.setValue(t:ProgressBar,value:f32) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].value=value; UnityEngine.uiTouch(mut s,i) }) }
+pub fn ProgressBar.setValue(t:ProgressBar,value:f32) { UnityEngine.uiChange(t.id,{ s,i => s.nodes[i].value=value; UnityEngine.uiTouch(mut s,i) }) }
 pub fn ProgressBar.SetValueWithoutNotify(t:ProgressBar,newValue:f32) { t.setValue(newValue) }
 
 // ---- UIDocument ----
@@ -323,12 +334,16 @@ pub const PanelScreenMatchMode.Expand:i32=2
 fn documentRow(d:UIDocument) -> DocumentRow { std.web.load<DocumentRow>(UnityEngine.componentData(UnityEngine.Component { id:d.id })) }
 fn setDocumentRow(d:UIDocument,move r:DocumentRow) { std.web.store<DocumentRow>(UnityEngine.componentData(UnityEngine.Component { id:d.id }),r) }
 fn copyDocument(from:u64,to:u64) { std.web.store<DocumentRow>(to,DocumentRow { root:0,..std.web.load<DocumentRow>(from) }) }
-fn dropDocument(ptr:u64) {}
+fn dropDocument(ptr:u64) { UnityEngine.uiDrop(std.web.load<DocumentRow>(ptr).root) }
 pub fn uiRegister() { UnityEngine.registerComponent(109,(std.mem.size_of<DocumentRow>()+7)/8*8,.Some(dropDocument),.Some(copyDocument)) }
 pub fn uiAttach(c:UnityEngine.Component) { setDocumentRow(UIDocument { id:c.id },DocumentRow {}) }
 
 pub fn UIDocument.visualTreeAsset(d:UIDocument) -> VisualTreeAsset { VisualTreeAsset { id:documentRow(d).tree } }
-pub fn UIDocument.setVisualTreeAsset(d:UIDocument,value:VisualTreeAsset) { setDocumentRow(d,DocumentRow { tree:value.id,root:0,..documentRow(d) }) }
+pub fn UIDocument.setVisualTreeAsset(d:UIDocument,value:VisualTreeAsset) {
+    let r=documentRow(d)
+    UnityEngine.uiDrop(r.root)
+    setDocumentRow(d,DocumentRow { tree:value.id,root:0,..r })
+}
 pub fn UIDocument.panelSettings(d:UIDocument) -> PanelSettings { PanelSettings { id:documentRow(d).panel } }
 pub fn UIDocument.setPanelSettings(d:UIDocument,value:PanelSettings) { setDocumentRow(d,DocumentRow { panel:value.id,..documentRow(d) }) }
 // ponytail: all documents share one scale, that of the first document with settings. Give each panel its own layout if a game needs two.
@@ -360,7 +375,7 @@ pub fn uiDocuments() -> Vec<UnityEngine.UiDocument> {
         let d=UIDocument { id:UnityEngine.componentAt(109,i).id }
         let root=d.rootVisualElement()
         let r=documentRow(d)
-        if root.id==0 { if r.root!=0 { setDocumentRow(d,DocumentRow { root:0,..r }) }; continue }
+        if root.id==0 { if r.root!=0 { UnityEngine.uiDrop(r.root); setDocumentRow(d,DocumentRow { root:0,..r }) }; continue }
         out.push(UnityEngine.UiDocument { root:root.id,order:r.order })
         let j=out.len()-1
         while j>0 && out[j-1].order>out[j].order { let t=out[j]; out[j]=out[j-1]; out[j-1]=t; j-=1 }

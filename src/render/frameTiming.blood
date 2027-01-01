@@ -1,0 +1,441 @@
+// Frame times of the game: the time of the processor and of the graphics card, and the limit of the frame.
+// FrameTimingManager and FrameTiming are the public names of UnityEngine. The limit is
+// UnityEngine.AdaptivePerformance.PerformanceBottleneck, from the averages of the last frames.
+// A game that never calls CaptureFrameTimings has no timer and no clock read, without engine run --stats.
+namespace UnityEngine
+
+// One frame, as FrameTimingManager.GetLatestTimings gives it. The times are in milliseconds, the 4 timestamps in
+// the ticks of GetCpuTimerFrequency (microseconds here). The processor times are those of the main thread: this
+// engine has no render thread, and the host presents the frame after Player.flush returns, so the wait for the
+// present cannot be measured and cpuMainThreadPresentWaitTime is 0.
+@derive(Copy) pub struct FrameTiming {
+    cpuFrameTime: f64 = 0.0
+    cpuMainThreadFrameTime: f64 = 0.0
+    cpuMainThreadPresentWaitTime: f64 = 0.0
+    cpuRenderThreadFrameTime: f64 = 0.0
+    cpuTimeFrameComplete: u64 = 0
+    cpuTimePresentCalled: u64 = 0
+    firstSubmitTimestamp: u64 = 0
+    frameStartTimestamp: u64 = 0
+    gpuFrameTime: f64 = 0.0
+    heightScale: f32 = 0.0f32
+    syncInterval: u32 = 0u32
+    widthScale: f32 = 0.0f32
+}
+
+pub struct FrameTimingManager {}
+
+// One captured frame and what the limit needs from it: frameTime is the time that the frame's work takes, the
+// longer of the processor and the graphics card. shown is the time of its frame on the display, for the display rate.
+@derive(Copy) struct FrameSample {
+    timing: FrameTiming = FrameTiming {}
+    shown: u64 = 0
+    frameTime: f64 = 0.0
+    seq: u64 = 0
+    age: u32 = 0
+    ready: bool = false
+}
+struct FrameTimingState {
+    // CaptureFrameTimings asked for the next frame; capturing is the frame that runs now and has its sample taken.
+    request: bool = false
+    capturing: bool = false
+    // The platform has its own clock in microseconds. A page has none: the host takes the time before and after the
+    // frame call of the engine and writes both to frameTimingBlock.
+    clock: bool = false
+    // The device measures the time of the graphics card (timestamp-query).
+    timed: bool = false
+    active: bool = false
+    seq: u64 = 0
+    startTick: u64 = 0
+    submitTick: u64 = 0
+    presentTick: u64 = 0
+    endTick: u64 = 0
+    activeSlot: u32 = 0
+    timers: Vec<three.GPUTimer> = []
+    timerSeq: Vec<u64> = []
+    // engine run --stats: every frame is captured, and one line each second gives the rate and the averages.
+    stats: bool = false
+    statsSince: f64 = -1.0
+    statsFrames: u64 = 0
+    // Frames that wait for the time of the graphics card, oldest first.
+    waiting: Vec<FrameSample> = []
+    // The latest complete frames, oldest first. The newest is at the end.
+    rows: Vec<FrameSample> = []
+}
+struct FrameTimingSummary {
+    averageFrame: f64 = 0.0
+    averageCpu: f64 = 0.0
+    averageGpu: f64 = 0.0
+    currentFrame: f64 = 0.0
+    currentCpu: f64 = 0.0
+    currentGpu: f64 = 0.0
+    count: u64 = 0
+}
+
+priv const FRAME_TIMING_SLOT: u64 = 45
+// The latest frames that GetLatestTimings keeps, as Unity does.
+priv const FRAME_TIMING_CAPACITY: u64 = 32
+// Timers of the graphics card. A result comes some frames after the passes of its frame.
+priv const FRAME_TIMING_TIMERS: u64 = 8
+// A timer without its result after this many frames gets no result any more: a new timer takes its place.
+priv const FRAME_TIMING_RETIRE: u64 = 120
+// A frame waits this many frames for the time of the graphics card before it is given as 0.
+priv const FRAME_TIMING_WAIT: u32 = 16
+
+// The id of the FrameTimingState, which the block of the slot holds (frameTimingBlock): 0 before the first capture.
+fn frameTimingId() -> u64 {
+    let block=stateRoot(FRAME_TIMING_SLOT)
+    if block==0u64 { 0u64 } else { std.web.load<u64>(block+32) }
+}
+fn frameTimingState() -> std.web.Ref<FrameTimingState> { std.web.Ref.from_id<FrameTimingState>(frameTimingId()) }
+// Microseconds of the clock of the platform: 0 in a page.
+fn frameTimingClock() -> u64 { let t=std.platform.number(4); if t>0 { t.to_u64() } else { 0u64 } }
+
+fn frameTimingSample(seq: u64, start: u64, submit: u64, present: u64, complete: u64) -> FrameSample {
+    let sub=if submit>=start { submit } else { start }
+    let pres=if present>=sub { present } else { sub }
+    let end=if complete>=pres { complete } else { pres }
+    let timing=FrameTiming {
+        cpuFrameTime:(end-start).to_f64()*0.001
+        cpuMainThreadFrameTime:(sub-start).to_f64()*0.001
+        cpuMainThreadPresentWaitTime:0.0
+        cpuRenderThreadFrameTime:0.0
+        cpuTimeFrameComplete:end
+        cpuTimePresentCalled:pres
+        firstSubmitTimestamp:sub
+        frameStartTimestamp:start
+        gpuFrameTime:0.0
+        heightScale:1.0f32
+        syncInterval:QualitySettings.vSyncCount().to_u32()
+        widthScale:1.0f32
+    }
+    FrameSample { timing:timing, shown:start, frameTime:timing.cpuFrameTime, seq:seq, ready:true }
+}
+fn frameTimingPublish(mut s: FrameTimingState, sample: FrameSample) {
+    let row=sample
+    row.frameTime=std.num.max(row.timing.cpuFrameTime,row.timing.gpuFrameTime)
+    s.rows.push(row)
+    if s.rows.len()>FRAME_TIMING_CAPACITY { let _=s.rows.remove(0) ?? row }
+}
+fn frameTimingQueue(mut s: FrameTimingState, sample: FrameSample) {
+    if s.timed {
+        let row=sample
+        row.ready=false
+        s.waiting.push(row)
+        return
+    }
+    frameTimingPublish(mut s,sample)
+}
+// Takes the answer of a timer, when the device gave it: it belongs to the frame of its sequence number.
+fn frameTimingAttach(mut s: FrameTimingState, slot: u64) {
+    if slot>=s.timerSeq.len() { return }
+    let seq=s.timerSeq[slot]
+    if seq==0u64 { return }
+    let result=three.GPUTimer.result(s.timers[slot])
+    if result is .Some(time) {
+        let gpu=std.num.max(time.delta,0.0)
+        for i:u64 in 0..s.waiting.len() {
+            if s.waiting[i].seq==seq {
+                s.waiting[i].timing.gpuFrameTime=gpu
+                s.waiting[i].frameTime=std.num.max(s.waiting[i].timing.cpuFrameTime,gpu)
+                s.waiting[i].ready=true
+                break
+            }
+        }
+        s.timerSeq[slot]=0u64
+    }
+}
+fn frameTimingSettle(mut s: FrameTimingState) {
+    for i:u64 in 0..s.timers.len() { frameTimingAttach(mut s,i) }
+    while s.waiting.len()>0 {
+        let row=s.waiting[0]
+        if !row.ready && row.age<FRAME_TIMING_WAIT { break }
+        let _=s.waiting.remove(0) ?? row
+        frameTimingPublish(mut s,row)
+    }
+    for i:u64 in 0..s.waiting.len() { s.waiting[i].age+=1u32 }
+}
+
+// The start of the work of a frame. Called by the player after its first checks; does nothing until the first
+// CaptureFrameTimings.
+pub fn frameTimingBegin(time: f64) {
+    if frameTimingId()==0u64 { return }
+    let fps=frameTimingState().edit { s => frameTimingFrameStart(mut s,time); frameTimingRate(mut s,time) }
+    if fps>0.0 { frameTimingLine(fps) }
+}
+// The option of engine run --stats, read one time when the player starts: on Linux the environment (platform number 7),
+// in a page the last number of frameTimingBlock, which tools/web/timing.js writes before the start.
+pub fn frameTimingStats() {
+    if std.platform.number(7)==0 && std.web.load<f64>(frameTimingBlock()+24)==0.0 { return }
+    FrameTimingManager.CaptureFrameTimings()
+    frameTimingState().edit { s => s.stats=true }
+}
+// The frames of the last second for each second, or 0 while that second runs.
+fn frameTimingRate(mut s: FrameTimingState, time: f64) -> f64 {
+    if !s.stats { return 0.0 }
+    if s.statsSince<0.0 { s.statsSince=time; return 0.0 }
+    s.statsFrames+=1u64
+    let passed=time-s.statsSince
+    if passed<1000.0 { return 0.0 }
+    let fps=s.statsFrames.to_f64()*1000.0/passed
+    s.statsSince=time
+    s.statsFrames=0u64
+    fps
+}
+fn frameTimingMs(value: f64) -> str { if value>0.0 { "${formatNumber(value.to_f32(),"F1")} ms" } else { "n/a" } }
+// The line goes to the log of the host and not to Debug.Log: a game does not receive it.
+fn frameTimingLine(fps: f64) {
+    let sum=frameTimingSummary()
+    let limit=match frameTimingLimit() {
+        .CPU => "CPU"
+        .GPU => "GPU"
+        .TargetFrameRate => "TargetFrameRate"
+        .Unknown => "Unknown"
+    }
+    std.platform.log(3,"stats: ${formatNumber(fps.to_f32(),"F0")} fps, cpu ${frameTimingMs(sum.averageCpu)}, gpu ${frameTimingMs(sum.averageGpu)}, limit $limit")
+}
+fn frameTimingFrameStart(mut s: FrameTimingState, time: f64) {
+    // A page has no clock: the timestamps of the frame that ended are those of its frame call, which the host wrote
+    // (frameTimingBlock). The host gets the commands of the frame when the call returns.
+    if !s.clock && s.capturing {
+        let start=(std.web.load<f64>(frameTimingBlock()+8)*1000.0).to_u64()
+        let end=(std.web.load<f64>(frameTimingBlock()+16)*1000.0).to_u64()
+        let sample=frameTimingSample(s.seq,start,end,end,end)
+        sample.shown=s.startTick
+        frameTimingQueue(mut s,sample)
+    }
+    s.seq+=1u64
+    if s.stats { s.request=true }
+    s.capturing=s.request
+    s.request=false
+    s.startTick=if s.clock { frameTimingClock() } else { (time*1000.0).to_u64() }
+    s.submitTick=0u64
+    s.presentTick=0u64
+    s.endTick=0u64
+    if s.timed && s.capturing { frameTimingTimer(mut s) }
+}
+// A timer stays with its frame until the result of that frame is there: a second measurement on it would take that
+// result. When all timers wait, this frame is not captured.
+fn frameTimingTimer(mut s: FrameTimingState) {
+    let free=FRAME_TIMING_TIMERS
+    for i:u64 in 0..s.timers.len() {
+        frameTimingAttach(mut s,i)
+        if s.timerSeq[i]!=0u64 && s.seq-s.timerSeq[i]>FRAME_TIMING_RETIRE {
+            s.timers[i]=ThreeBlood.renderer().edit { r => three.GPUTimer.new(r) }
+            s.timerSeq[i]=0u64
+        }
+        if free==FRAME_TIMING_TIMERS && s.timerSeq[i]==0u64 { free=i }
+    }
+    if free==FRAME_TIMING_TIMERS {
+        s.capturing=false
+        return
+    }
+    three.GPUTimer.begin(s.timers[free])
+    s.timerSeq[free]=s.seq
+    s.activeSlot=free.to_u32()
+    s.active=true
+}
+// The one block of this PRD, at one address. First four numbers for the web host (tools/web/timing.js): 1 while the game
+// captures, the start and the end of the last frame call in milliseconds, which the host writes, and 1 when the host asks
+// for the stats line. Then the id of the FrameTimingState.
+pub fn frameTimingBlock() -> u64 {
+    if stateRoot(FRAME_TIMING_SLOT)==0u64 {
+        let block=std.web.cells<f64>(5)
+        std.web.store<f64>(block,0.0)
+        std.web.store<f64>(block+8,0.0)
+        std.web.store<f64>(block+16,0.0)
+        std.web.store<f64>(block+24,0.0)
+        std.web.store<u64>(block+32,0u64)
+        setStateRoot(FRAME_TIMING_SLOT,block)
+    }
+    stateRoot(FRAME_TIMING_SLOT)
+}
+// The end of the work of Player.frame: its rendering passes are in.
+pub fn frameTimingEnd() {
+    if frameTimingId()==0u64 { return }
+    frameTimingState().edit { s =>
+        if s.clock { s.submitTick=frameTimingClock() }
+        if s.active {
+            three.GPUTimer.end(s.timers[s.activeSlot.to_u64()])
+            s.active=false
+        }
+    }
+}
+// The start of Player.flush: the host gets the commands of the frame after it.
+pub fn frameTimingPresent() {
+    if frameTimingId()==0u64 { return }
+    frameTimingState().edit { s => if s.clock { s.presentTick=frameTimingClock() } }
+}
+// The end of the frame, after the flush. On Linux the frame is complete here; a page completes its frame at the
+// start of the next one.
+pub fn frameTimingComplete() {
+    if frameTimingId()==0u64 { return }
+    frameTimingState().edit { s =>
+        if s.clock {
+            s.endTick=frameTimingClock()
+            if s.capturing {
+                let sample=frameTimingSample(s.seq,s.startTick,s.submitTick,s.presentTick,s.endTick)
+                frameTimingQueue(mut s,sample)
+            }
+        }
+        frameTimingSettle(mut s)
+    }
+}
+
+// The averages of the frames that the ring holds and the newest of them.
+pub fn frameTimingSummary() -> FrameTimingSummary {
+    if frameTimingId()==0u64 { return FrameTimingSummary {} }
+    frameTimingState().edit { s =>
+        let sum=FrameTimingSummary {}
+        let n=s.rows.len()
+        if n==0u64 { return sum }
+        sum.count=n
+        for i:u64 in 0..n {
+            let row=s.rows[i]
+            sum.averageFrame+=row.frameTime
+            sum.averageCpu+=row.timing.cpuFrameTime
+            sum.averageGpu+=row.timing.gpuFrameTime
+        }
+        let d=n.to_f64()
+        sum.averageFrame/=d
+        sum.averageCpu/=d
+        sum.averageGpu/=d
+        let newest=s.rows[n-1u64]
+        sum.currentFrame=newest.frameTime
+        sum.currentCpu=newest.timing.cpuFrameTime
+        sum.currentGpu=newest.timing.gpuFrameTime
+        sum
+    }
+}
+// The usual time between two frames of the ring in milliseconds, when more than half of them arrived faster than
+// goal. 0 otherwise.
+fn frameTimingPace(goal: f64) -> f64 {
+    frameTimingState().edit { s =>
+        let sum=0.0f64
+        let fast=0u64
+        let gaps=0u64
+        for i:u64 in 1..s.rows.len() {
+            if s.rows[i].seq!=s.rows[i-1u64].seq+1u64 { continue }
+            let gap=(s.rows[i].shown-s.rows[i-1u64].shown).to_f64()*0.001
+            gaps+=1u64
+            if gap<goal*0.9 { sum+=gap; fast+=1u64 }
+        }
+        if fast*2u64>gaps { sum/fast.to_f64() } else { 0.0 }
+    }
+}
+// The frame of the goal in milliseconds: vSyncCount refreshes of the display when the game follows it, else
+// 1000 / targetFrameRate. A display that gives no rate (a page) counts as 60 Hz, as for the host limiter of
+// screenLimit. Counts 1 and 2 follow the display itself, so there the frames can show a faster one.
+fn frameTimingGoal() -> f64 {
+    let count=QualitySettings.vSyncCount()
+    if count>0 {
+        let hz=FrameTimingManager.GetVSyncsPerSecond().to_f64()
+        let mhz=if hz>0.0 { (hz*1000.0+0.5).to_u32() } else { 60000u32 }
+        if count>2 {
+            // The rate of screenLimit: millihertz of the display divided by the count, half up.
+            let divisor=count.to_u32()*1000u32
+            let limit=((mhz+divisor/2u32)/divisor).to_i32()
+            return if limit>0 { 1000.0/limit.to_f64() } else { 0.0 }
+        }
+        let goal=1000000.0*count.to_f64()/mhz.to_f64()
+        let pace=if hz>0.0 { 0.0 } else { frameTimingPace(goal) }
+        return if pace>0.0 { pace } else { goal }
+    }
+    let rate=Application.targetFrameRate()
+    if rate>0 { return 1000.0/rate.to_f64() }
+    0.0
+}
+// The part that limits the frame, from the averages of the ring: TargetFrameRate when the work of a frame fits
+// its goal; otherwise the part that takes at least 88% of the frame; Unknown when both or neither do.
+fn frameTimingLimit() -> UnityEngine.AdaptivePerformance.PerformanceBottleneck {
+    let sum=frameTimingSummary()
+    if sum.count==0u64 { return UnityEngine.AdaptivePerformance.PerformanceBottleneck.Unknown }
+    let goal=frameTimingGoal()
+    if goal>0.0 && sum.averageFrame<=goal*1.05 { return UnityEngine.AdaptivePerformance.PerformanceBottleneck.TargetFrameRate }
+    let gpu=sum.averageGpu>0.0 && sum.averageGpu>=0.88*sum.averageFrame
+    let cpu=sum.averageCpu>=0.88*sum.averageFrame
+    if gpu && !cpu { return UnityEngine.AdaptivePerformance.PerformanceBottleneck.GPU }
+    if cpu && !gpu { return UnityEngine.AdaptivePerformance.PerformanceBottleneck.CPU }
+    UnityEngine.AdaptivePerformance.PerformanceBottleneck.Unknown
+}
+
+pub fn FrameTimingManager.CaptureFrameTimings() {
+    if frameTimingId()==0u64 {
+        let clock=frameTimingClock()>0u64
+        let timed=three.hasDeviceFeature("timestamp-query")
+        let state=FrameTimingState { clock:clock, timed:timed }
+        if timed {
+            for _i:u64 in 0..FRAME_TIMING_TIMERS {
+                state.timers.push(ThreeBlood.renderer().edit { r => three.GPUTimer.new(r) })
+                state.timerSeq.push(0u64)
+            }
+        }
+        let block=frameTimingBlock()
+        std.web.store<u64>(block+32,std.web.Ref.new(state).id())
+        std.web.store<f64>(block,1.0)
+    }
+    // The request is for the next full frame: its timer starts at the frame's entry.
+    frameTimingState().edit { s => s.request=true }
+}
+// The newest timings first, as many as numFrames and the ring have. Entries past the count are left as they were.
+pub fn FrameTimingManager.GetLatestTimings(numFrames: u32, mut timings: [FrameTiming]) -> u32 {
+    if frameTimingId()==0u64 { return 0u32 }
+    frameTimingState().edit { s =>
+        let count=numFrames.to_u64()
+        if count>s.rows.len() { count=s.rows.len() }
+        if count>timings.len() { count=timings.len() }
+        for i:u64 in 0..count { timings[i]=s.rows[s.rows.len()-1u64-i].timing }
+        count.to_u32()
+    }
+}
+pub fn FrameTimingManager.IsFeatureEnabled() -> bool { true }
+// The ticks of the timestamps of FrameTiming are microseconds.
+pub fn FrameTimingManager.GetCpuTimerFrequency() -> u64 { 1000000u64 }
+// The WebGPU timestamps of the passes are nanoseconds. 0 on a device that cannot measure them.
+pub fn FrameTimingManager.GetGpuTimerFrequency() -> u64 { if three.hasDeviceFeature("timestamp-query") { 1000000000u64 } else { 0u64 } }
+// The refresh rate of the display, or 0 when the host has none (a page).
+pub fn FrameTimingManager.GetVSyncsPerSecond() -> f32 {
+    let rate=Screen.currentResolution().refreshRateRatio.value()
+    if rate>0.0 { rate.to_f32() } else { 0.0f32 }
+}
+
+namespace UnityEngine.AdaptivePerformance
+
+// The values of Unity's PerformanceBottleneck.
+@derive(Copy,Eq) pub enum PerformanceBottleneck { Unknown, CPU, GPU, TargetFrameRate }
+
+struct FrameTimingData { averageFrame:f32=0.0f32, averageCpu:f32=0.0f32, averageGpu:f32=0.0f32, currentFrame:f32=0.0f32, currentCpu:f32=0.0f32, currentGpu:f32=0.0f32 }
+
+// The averages and the latest values of the frame times of the ring, in milliseconds.
+pub struct FrameTiming { priv data:FrameTimingData=FrameTimingData {} }
+fn frameTimingAdaptive() -> FrameTiming {
+    let sum=UnityEngine.frameTimingSummary()
+    FrameTiming { data:FrameTimingData { averageFrame:sum.averageFrame.to_f32(), averageCpu:sum.averageCpu.to_f32(), averageGpu:sum.averageGpu.to_f32(),
+        currentFrame:sum.currentFrame.to_f32(), currentCpu:sum.currentCpu.to_f32(), currentGpu:sum.currentGpu.to_f32() } }
+}
+pub fn FrameTiming.AverageFrameTime(t:FrameTiming) -> f32 { t.data.averageFrame }
+pub fn FrameTiming.setAverageFrameTime(mut t:FrameTiming,value:f32) { t.data.averageFrame=value }
+pub fn FrameTiming.AverageCpuFrameTime(t:FrameTiming) -> f32 { t.data.averageCpu }
+pub fn FrameTiming.setAverageCpuFrameTime(mut t:FrameTiming,value:f32) { t.data.averageCpu=value }
+pub fn FrameTiming.AverageGpuFrameTime(t:FrameTiming) -> f32 { t.data.averageGpu }
+pub fn FrameTiming.setAverageGpuFrameTime(mut t:FrameTiming,value:f32) { t.data.averageGpu=value }
+pub fn FrameTiming.CurrentFrameTime(t:FrameTiming) -> f32 { t.data.currentFrame }
+pub fn FrameTiming.setCurrentFrameTime(mut t:FrameTiming,value:f32) { t.data.currentFrame=value }
+pub fn FrameTiming.CurrentCpuFrameTime(t:FrameTiming) -> f32 { t.data.currentCpu }
+pub fn FrameTiming.setCurrentCpuFrameTime(mut t:FrameTiming,value:f32) { t.data.currentCpu=value }
+pub fn FrameTiming.CurrentGpuFrameTime(t:FrameTiming) -> f32 { t.data.currentGpu }
+pub fn FrameTiming.setCurrentGpuFrameTime(mut t:FrameTiming,value:f32) { t.data.currentGpu=value }
+
+pub struct PerformanceMetrics { priv bottleneck:PerformanceBottleneck=PerformanceBottleneck.Unknown }
+pub fn PerformanceMetrics.PerformanceBottleneck(m:PerformanceMetrics) -> PerformanceBottleneck { m.bottleneck }
+pub fn PerformanceMetrics.setPerformanceBottleneck(mut m:PerformanceMetrics,value:PerformanceBottleneck) { m.bottleneck=value }
+
+pub struct IPerformanceStatus {}
+pub fn IPerformanceStatus.FrameTiming(s:IPerformanceStatus) -> FrameTiming { let _=s; frameTimingAdaptive() }
+pub fn IPerformanceStatus.PerformanceMetrics(s:IPerformanceStatus) -> PerformanceMetrics { let _=s; PerformanceMetrics { bottleneck:UnityEngine.frameTimingLimit() } }
+
+pub struct IAdaptivePerformance {}
+pub fn IAdaptivePerformance.PerformanceStatus(ap:IAdaptivePerformance) -> IPerformanceStatus { let _=ap; IPerformanceStatus {} }
+
+pub struct Holder {}
+pub fn Holder.Instance() -> IAdaptivePerformance { IAdaptivePerformance {} }

@@ -44,6 +44,7 @@ fn Hud.Show(mut this: Hud) {
 - **Not there:** an unknown class stops the build and names a class that is near. There is no rotation, skew, blur, `dark:`, `peer-*`, `order-*` or `grid-rows-*`. There is one font. On a picture, only a `brightness` below 100 has an effect.
 - **Change a screen from a script:** `label.text`, `AddToClassList`, `RemoveFromClassList`, `EnableInClassList("hidden", true)`, or one value with `element.style`.
 - **A list that changes each second:** change the text of its labels, and hide the ones that are free. An element that you remove keeps its memory.
+- **A new screen:** when you assign `visualTreeAsset` again, or turn a `UIDocument` off and on, query the elements again. An element of the old screen reads as empty.
 - **Colors with opacity** mix as in Unity. Over a bright game they are a little lighter than on a web page.
 
 ## Buttons, touch, keys and gamepad

@@ -100,6 +100,22 @@ Checked on 2026-12-31:
 
 - 2027-01-01 (coordinating session): AC-9 is ticked on CPU time. The GPU miss is written openly, `ui` stays in the drawn cases and the GPU rule stays.
 - 2027-01-01 (agent): Open point. The GPU draws the 200 elements in 0.174 ms against 0.152 ms of Unity, so `tools/speed-gate` still says `MISSED` for this case.
+- 2027-01-01 (review 1 of PR 6): three faults are fixed, each with a test that was red first. A screen that is replaced, off or destroyed is freed at the end of the frame (`node test/ui.mjs unity`: 200 replacements keep the same rows, Yoga nodes and listener lists). A background that is removed from an `Image` goes (`node test/ui.mjs changes`). `overflow-hidden` also cuts the text of its own element (`node test/ui.mjs pictures`, the screen `clip`: 728 wrong pixels before).
+- 2027-01-01 (agent): Unity gives a document a new root each time an asset is assigned, also the same asset (measured with `tools/oracle/run`), so this engine does too. Known limit: a script that holds an element of the old screen reads it as empty and cannot move it to the new screen. Unity keeps that element as it was.
+- 2027-01-01 (review 2 of PR 6): three faults are fixed, each with a test that was red first. An old handle reaches only row 0, which is made blank at each use, so `Q`, a text, a class, a child and a listener change nothing (`node test/ui.mjs unity`). The bar of a hidden scroll view goes (`node test/ui.mjs changes`). The class check reads class attributes and class list calls only, with both quotes (`node test/ui.mjs check`).
+- 2027-01-01 (review 2): each use of a handle from a script goes through `uiRow`. The uses of `uiAt` are for handles that the tree holds: `uiReap`, `uiFree`, `uiDetach`, `uiInsert` (after `uiRow`), `find` (after `uiRow` in `Q`), `uiClone` (a new element), the style, layout and draw passes, and `uiUpdate` (after its own generation check).
+- 2027-01-01 (review 3 of PR 6): the class check of Blood code walks the parsed calls, also with `className:` (`node test/ui.mjs check`). A class list over two lines keeps each class (`node test/ui.mjs unity`: the box was 800x0, and it is 96x40). Known limit: a game with its own function of one of these four names gets no check of that name.
+- 2027-01-01 (review 4 of PR 6): the class check reads `className` only, and only a whole text literal (`node test/ui.mjs check`). An old handle allocates nothing, and a remove or a click only looks (`node test/ui.mjs unity`: 200 screen changes with 2000 `clicked -=` and 4000 callbacks each keep the same memory).
+- 2027-01-01 (review 4): each allocation in `src/ui`, who frees it, and an old handle.
+  - The row and Yoga node of an element: `uiFree` frees them with its screen. An element that no screen holds keeps its row (known limit). An old handle makes none. `CloneTree` into an old element does nothing.
+  - The event of a button and the callback list of a toggle or slider: `uiFree`. An old handle makes none.
+  - Classes, inline values and children of a row: they go with the row. Row 0 is never written.
+  - The lists `touched`, `stale` and `dead`: emptied in the same frame. `free`: at most one entry per row. The `gen` of a row only counts.
+  - Meshes, materials and geometry: `uiBuild` disposes them when a batch goes or changes. An old handle draws nothing.
+  - The atlas texture: one for the game, used again. Fonts and the `Ui` state: one for the game.
+  - A parsed `.uxml` tree: one per loaded file, held by the asset. Handles do not make them.
+- 2027-01-01 (review 5 of PR 6): a script reads a row through `uiRow` and changes it through `uiChange` (or asks `gone` first), which does nothing for an old element. `node test/ui.mjs unity` calls each public changing function on old elements for 60 idle frames: no build, no upload (a build counts both), no new row, Yoga node or listener, and the same memory. Before the fix it built 60 times. It also fails when a public setter has no line in it. The current screen gets no work, so its picture stays.
+- 2027-01-01 (agent): The fixes run in a steady frame (each handle now has a generation, and the patch of a label checks `overflow-hidden`), so the CPU result of AC-9 is measured again.
 
 ## Execution Phases
 

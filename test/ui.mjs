@@ -181,7 +181,7 @@ const tests = {
       }, async page => { page.on('console', m => lines.push(m.text())); await hook(page) })
     } finally { rmSync(dir, { recursive: true }) }
   },
-  // Twenty changes, one after the other, draw only the changed elements. The picture is the same as with all of them at once.
+  // Changes, one after the other, draw only the changed elements. The picture is the same as with all of them at once.
   async changes() {
     const dir = mkdtempSync(join(tmpdir(), 'ua037-changes-')), shots = [], wrong = [], moved = []
     try {
@@ -192,8 +192,8 @@ const tests = {
         const shot = async () => shots.push(await page.locator('canvas').screenshot())
         await open(0)
         // Step n is in frame 4 * n + 4, and frame 0 waits for the files.
-        for (let k = 0; k < 90; k++) { await frame(k * 16); if (k >= 6 && k % 4 === 2 && shots.length < 20) await shot() }
-        for (let n = 1; n <= 20; n++) { await open(n * 100000); for (let k = 0; k < 6; k++) await frame(n * 100000 + k * 16); await shot() }
+        for (let k = 0; k < 114; k++) { await frame(k * 16); if (k >= 6 && k % 4 === 2 && shots.length < 26) await shot() }
+        for (let n = 1; n <= 26; n++) { await open(n * 100000); for (let k = 0; k < 6; k++) await frame(n * 100000 + k * 16); await shot() }
         // The pixels that differ by more than one level. One level is rounding: a glyph can have another place in the
         // atlas, and the software driver of CI then rounds an edge pixel the other way.
         const far = (a, b) => page.evaluate(async pictures => {
@@ -205,16 +205,16 @@ const tests = {
           }))
           return x.length === y.length ? x.reduce((n, v, i) => n + (Math.abs(v - y[i]) > 1), 0) : Infinity
         }, [a.toString('base64'), b.toString('base64')])
-        for (let n = 0; n < 20; n++) {
-          if (await far(shots[n], shots[20 + n])) wrong.push(n)
+        for (let n = 0; n < 26; n++) {
+          if (await far(shots[n], shots[26 + n])) wrong.push(n)
           if (n && await far(shots[n], shots[n - 1])) moved.push(n)
         }
       }, async page => {
         await hook(page)
         await startAt(page)
       })
-      if (process.env.UI_SHEETS) for (const n of wrong) for (const i of [0, 20]) writeFileSync(join(process.env.UI_SHEETS, `changes-${n}-${i ? 'once' : 'steps'}.png`), shots[i + n])
-      assert.equal(moved.length, 19, 'a step changed nothing')
+      if (process.env.UI_SHEETS) for (const n of wrong) for (const i of [0, 21]) writeFileSync(join(process.env.UI_SHEETS, `changes-${n}-${i ? 'once' : 'steps'}.png`), shots[i + n])
+      assert.equal(moved.length, 25, 'a step changed nothing')
       assert.deepEqual(wrong, [], 'steps with another picture')
     } finally { rmSync(dir, { recursive: true }) }
   },
@@ -325,6 +325,13 @@ const tests = {
             writeFileSync(join(sheets, `effects-${where}.png`), result.sheet)
             for (const [path, box] of Object.entries(result.boxes)) if (box.near < 0.95) failed.push(`${where} effects box ${path || 'root'}: ${(box.near * 100).toFixed(2)}%, ${box.wrong} wrong`)
           }
+          // A text that is longer than its box with overflow-hidden stays inside it, as in Chromium: nothing is right of the box.
+          const { boxes: clip } = JSON.parse(readFileSync('test/golden/ui/clip.json', 'utf8'))
+          for (const [where, ours] of Object.entries(taken)) {
+            const result = await compare(page, file('clip-ink'), ours[13], { '0.0.1': clip['0.0.1'] })
+            writeFileSync(join(sheets, `clip-${where}.png`), result.sheet)
+            if (result.failed.length) failed.push(`${where} clip: ${result.boxes['0.0.1'].wrong} wrong pixels right of the label`)
+          }
           async function letters(where, name, plain, text, ourPlain, ourText, boxes, colors) {
             const a = await ink(page, plain, text, boxes, colors, false), b = await ink(page, ourPlain, ourText, boxes, colors, true)
             for (const path of Object.keys(a)) {
@@ -364,7 +371,37 @@ const tests = {
     const place = Number(app.blood_alloc(file.length, 1))
     new Uint8Array(app.memory.buffer).set(file, place)
     app.more(place, file.length)
-    assert.deepEqual(text(app).trimEnd().split('\n'), ['texts|points,last|Style Points|2|72.0', 'end|400.0', 'kept|400.0|0.0|true', 'shorter|0.0|0.0'])
+    const more = text(app).trimEnd().split('\n')
+    app.swap(place, file.length)
+    const [after10, after200, held, listeners, stale, later] = text(app).trimEnd().split('\n')
+    assert.equal(after200, after10, 'a screen that is replaced stays in memory')
+    assert.equal(held, 'held||0|true|4', 'a write to an element of an old screen does nothing')
+    assert.equal(stale, 'stale|New|4|true|||0|||0|0.0|1.0', 'an old handle reaches nothing of the new screen')
+    assert.equal(later.split(', ')[2], listeners.split(', ')[2], 'an old handle takes no listener')
+    const lists = Buffer.from('<ui:UXML xmlns:ui="UnityEngine.UIElements"><ui:VisualElement name="one" class="w-24 h-10 self-start" /><ui:VisualElement name="two" class="w-24\n\th-10\r\nself-start" /></ui:UXML>')
+    const listsAt = Number(app.blood_alloc(lists.length, 1))
+    new Uint8Array(app.memory.buffer).set(lists, listsAt)
+    app.wrapped(listsAt, lists.length)
+    const [oneLine, twoLines] = text(app).trim().split('|')
+    assert.equal(twoLines, oneLine, 'a class list over two lines loses no class')
+    app.teardown(place, file.length, 20)
+    const warm = app.memory.buffer.byteLength
+    app.teardown(place, file.length, 200)
+    assert.equal(app.memory.buffer.byteLength, warm, 'an old handle allocates nothing')
+    // Each public function that changes an element has a line in the idle test, so that a new one cannot be forgotten.
+    const family = readFileSync('test/ui/tree/main.blood', 'utf8').split('@export("idle")')[1]
+    const changers = ['elements', 'style', 'listeners'].flatMap(file => [...readFileSync(`src/ui/${file}.blood`, 'utf8').matchAll(/^pub fn (VisualElement|TextElement|Label|Button|Toggle|Slider|SliderInt|ProgressBar|ScrollView|Image|VisualTreeAsset|IStyle|IVisualElementScheduler)\.((?:set|add|remove|hear|Add|Insert|Remove|Clear|Set|Enable|Toggle|Bring|Send|Mark|Register|CloneTree|Focus\b|Blur|Capture|Release|ScrollTo)\w*)\(/gm)])
+    const missing = changers.map(([, type, name]) => `${type === 'IStyle' ? 'iStyle' : type[0].toLowerCase() + type.slice(1)}.${name}(`).filter(call => !family.includes(call))
+    assert.ok(changers.length > 100, 'the public setters are found')
+    assert.deepEqual(missing, [], 'a public setter has no line in the idle test')
+    app.idle(place, file.length, 60)
+    const [before, after, now] = text(app).trimEnd().split('\n')
+    assert.equal(after, before, 'an old element changes nothing in 60 idle frames')
+    const size = app.memory.buffer.byteLength
+    app.idle(place, file.length, 60)
+    app.idle(place, file.length, 600)
+    assert.equal(app.memory.buffer.byteLength, size, 'an old handle allocates nothing in idle frames')
+    assert.deepEqual(more, ['texts|points,last|Style Points|2|72.0', 'end|400.0', 'kept|400.0|0.0|true', 'shorter|0.0|0.0'])
   },
   // A wrong element or a wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).
   check() {
@@ -376,18 +413,24 @@ const tests = {
       const uxml = '<ui:UXML xmlns:ui="UnityEngine.UIElements">\n  <ui:Label class="text-lg CLASS hover:bg-black/50" />\n  <!-- <ui:Nothing /> -->\n  <ui:ELEMENT name="list" />\n</ui:UXML>\n'
       writeFileSync(file, uxml.replace('CLASS', 'text-slate-20').replace('ELEMENT', 'ListView style="width: 50%"'))
       const code = readFileSync(join(app, 'main.blood'), 'utf8')
-      writeFileSync(join(app, 'main.blood'), code.replace('("hidden")', '("hiden")'))
+      writeFileSync(join(app, 'main.blood'), code.replace('RemoveFromClassList("hidden")', 'EnableInClassList(enable: "inventory" == "x", className: "hiden")'))
       const bad = made(), line = code.split('\n').findIndex(l => l.includes('("hidden")')) + 1
       assert.notEqual(bad.status, 0, 'the build stops')
       const said = bad.stdout + bad.stderr
       assert.match(said, /unknown class `text-slate-20`, did you mean `text-slate-\d+`\? at app\/assets\/Resources\/hud\.uxml:2:28/)
+      assert.doesNotMatch(said, /unknown class `inventory`/)
       assert.match(said, new RegExp('unknown class `hiden`, did you mean `hidden`\\? at app/main\\.blood:' + line + ':\\d+'))
       assert.match(said, /unknown element `ListView`\. The elements are: VisualElement .* at app\/assets\/Resources\/hud\.uxml:4:4/)
       assert.match(said, /the attribute `style` has no effect\. .* at app\/assets\/Resources\/hud\.uxml:4:16/)
       assert.doesNotMatch(said, /Nothing/)
       writeFileSync(file, uxml.replace('CLASS', 'text-slate-200').replace('ELEMENT', 'ScrollView'))
+      writeFileSync(file, uxml.replace('CLASS', "text-slate-200").replace('</ui:UXML>', "  <ui:Label class = 'shadw' />\n</ui:UXML>"))
+      const quoted = made()
+      assert.match(quoted.stdout + quoted.stderr, /unknown class `shadw`, did you mean `shadow`\? at app\/assets\/Resources\/hud\.uxml:3:/, 'single quotes and spaces')
+      // A class in a comment is not read.
+      writeFileSync(file, uxml.replace('CLASS', 'text-slate-200').replace('</ui:UXML>', '  <!-- don\'t é: <ui:Label class="nope-1" /> -->\n  <ui:Label text="Olá ção ✓" class="text-lg" />\n</ui:UXML>'))
       // Not a class of an element: a comment, and a function of the game with a similar name.
-      writeFileSync(join(app, 'main.blood'), code + '\n// root.AddToClassList("old")\nfn SetClassList(name: str) -> str { name }\npub fn hero() -> str { SetClassList("warrior") }\n')
+      writeFileSync(join(app, 'main.blood'), code + '\nstruct Door { open: i32 = 0 }\nfn Door.ToggleInClassList(d: Door, name: str) {}\nfn knock() { Door {}.ToggleInClassList("ajar") }\n// root.AddToClassList("old")\n// é ção ✓\npub fn ola(v: VisualElement) { let said = "é"; v.AddToClassList("hidden") }\npub fn mode(v: VisualElement, m: str) { v.EnableInClassList("hidden", "inventory" == m) }\npub fn said() -> str { "x.AddToClassList(\\"nope\\")" }\nfn SetClassList(name: str) -> str { name }\npub fn hero() -> str { SetClassList("warrior") }\n')
       const good = made()
       assert.equal(good.status, 0, good.stderr)
     } finally { rmSync(dir, { recursive: true, force: true }) }
