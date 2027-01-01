@@ -106,7 +106,7 @@ function unityLines() {
   })
 }
 
-const letters = toHtml(parseUxml(readFileSync(join(root, 'test/ui/screens3x/letters.uxml'), 'utf8')), '', false)
+const [letters, clipped] = ['letters', 'clip'].map(name => toHtml(parseUxml(readFileSync(join(root, `test/ui/screens3x/${name}.uxml`), 'utf8')), '', false))
 
 // ---- Tailwind CSS 3.4 in a temp folder ----
 
@@ -118,7 +118,7 @@ try {
 
   mkdirSync(join(temp, 'screens'))
   for (const screen of screens) writeFileSync(join(temp, 'screens', screen.name + '.html'), screen.html + screen.opaque)
-  writeFileSync(join(temp, 'screens/letters.html'), letters)
+  writeFileSync(join(temp, 'screens/letters.html'), letters + clipped)
   writeFileSync(join(temp, 'text.html'),
     textSizes.map(s => `<span class="text-${s} font-normal"></span><span class="text-${s} font-bold"></span>`).join('\n') +
     '\n<div class="p-safe pt-safe pb-safe pl-safe pr-safe"></div>\n')
@@ -199,9 +199,10 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:${pageBackg
     }
 
     // The letters at 3 pixels for each point and at 1: letters.png without them and letters-ink.png, and letters-1x.
-    for (const [name, ratio, width, height] of [['letters', 3, 430, 240], ['letters-1x', 1, 1280, 720]]) {
+    // clip: a text that is longer than its box with overflow-hidden.
+    for (const [name, ratio, width, height, html] of [['letters', 3, 430, 240, letters], ['letters-1x', 1, 1280, 720, letters], ['clip', 1, 1280, 720, clipped]]) {
       const phone = await (await chrome.newContext({viewport: {width, height}, deviceScaleFactor: ratio})).newPage(), clip = {x: 0, y: 0, width: 1280 / ratio, height: 720 / ratio}
-      await phone.setContent(page(letters), {waitUntil: 'load'})
+      await phone.setContent(page(html), {waitUntil: 'load'})
       await loadFonts(phone)
       const found = Object.fromEntries(await phone.evaluate(ratio => [...document.querySelectorAll('[data-path]')].map(el => {
         const r = el.getBoundingClientRect()

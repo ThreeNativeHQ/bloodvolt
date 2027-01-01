@@ -184,6 +184,32 @@ fn classes(e: VisualElement) -> str {
     let top = only.worldBound.y - list.worldBound.y
     write("shorter|${list.scrollOffset.y}|$top")
 }
+// A document that gets another screen again and again frees each old one.
+@export("swap") pub fn swap(file: [u8]) {
+    Log.text = ""
+    let document = GameObject.new("swap").AddComponent<UIDocument>()
+    let screens = [VisualTreeAsset { id: UnityEngine.assetsTree(file, "one") }, VisualTreeAsset { id: UnityEngine.assetsTree(file, "two") }]
+    let held = Button {}
+    for i: i32 in 0..200 {
+        document.visualTreeAsset = screens[(i % 2).to_u64()]
+        let page = document.rootVisualElement
+        let button = Button.new()
+        button.text = "Play $i"
+        button.clicked += { => Log.heard = "" }
+        let toggle = Toggle.new()
+        toggle.RegisterValueChangedCallback({ e => Log.heard = "" })
+        page.Add(button)
+        page.Add(toggle)
+        UnityEngine.uiFrame()
+        if i == 0 { held = button }
+        if i == 9 || i == 199 { write(UnityEngine.uiCounts()) }
+    }
+    // The script still holds a button of the first screen. It is on no screen, and it does not go on one.
+    held.text = "old"
+    let now = document.rootVisualElement
+    now.Add(held)
+    write("held|${held.text}|${held.childCount}|${held.parent == null}|${now.childCount}")
+}
 @export("text") pub fn text() -> u64 {
     let t = Log.text
     let p = std.web.cells<u8>(t.len)

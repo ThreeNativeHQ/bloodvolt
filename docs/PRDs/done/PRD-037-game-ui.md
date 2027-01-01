@@ -100,6 +100,9 @@ Checked on 2026-12-31:
 
 - 2027-01-01 (coordinating session): AC-9 is ticked on CPU time. The GPU miss is written openly, `ui` stays in the drawn cases and the GPU rule stays.
 - 2027-01-01 (agent): Open point. The GPU draws the 200 elements in 0.174 ms against 0.152 ms of Unity, so `tools/speed-gate` still says `MISSED` for this case.
+- 2027-01-01 (review 1 of PR 6): three faults are fixed, each with a test that was red first. A screen that is replaced, off or destroyed is freed at the end of the frame (`node test/ui.mjs unity`: 200 replacements keep the same rows, Yoga nodes and listener lists). A background that is removed from an `Image` goes (`node test/ui.mjs changes`). `overflow-hidden` also cuts the text of its own element (`node test/ui.mjs pictures`, the screen `clip`: 728 wrong pixels before).
+- 2027-01-01 (agent): Unity gives a document a new root each time an asset is assigned, also the same asset (measured with `tools/oracle/run`), so this engine does too. Known limit: a script that holds an element of the old screen reads it as empty and cannot move it to the new screen. Unity keeps that element as it was.
+- 2027-01-01 (agent): The fixes run in a steady frame (each handle now has a generation, and the patch of a label checks `overflow-hidden`), so the CPU result of AC-9 is measured again.
 
 ## Execution Phases
 

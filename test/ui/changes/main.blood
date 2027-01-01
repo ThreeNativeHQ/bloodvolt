@@ -27,9 +27,11 @@ fn step(root: VisualElement, n: i32) {
     if n == 17 { root.Q<Label>("row1").RemoveFromHierarchy() }
     if n == 18 { score.text = "Score 99"; root.Q<Label>("row3").text = "Row three again" }
     if n == 19 { root.Q<VisualElement>("badge").AddToClassList("text-3xl text-rose-400") }
+    // An image draws its background with the element before it, and its picture apart.
+    if n == 20 { root.Q<VisualElement>("icon").RemoveFromClassList("bg-red-500") }
 }
 pub fn Steps.Update(mut this: Steps) {
-    if Time.frameCount % 4 == 0 && this.next < 20 { step(this.GetComponent<UIDocument>().rootVisualElement, this.next); this.next += 1 }
+    if Time.frameCount % 4 == 0 && this.next < 21 { step(this.GetComponent<UIDocument>().rootVisualElement, this.next); this.next += 1 }
 }
 pub fn RuntimeInitializeOnLoadMethod() {
     let camera = GameObject.new("camera").AddComponent<Camera>()
@@ -37,6 +39,14 @@ pub fn RuntimeInitializeOnLoadMethod() {
     camera.backgroundColor = Color.new(0.2509804, 0.3764706, 0.5019608)
     let document = GameObject.new("ui").AddComponent<UIDocument>()
     document.visualTreeAsset = Resources.Load<VisualTreeAsset>("changes")
+    let picture = Texture2D.new(4, 4)
+    for x: i32 in 0..4 { for y: i32 in 0..4 { picture.SetPixel(x, y, Color.white) } }
+    picture.Apply()
+    let icon = Image.new()
+    icon.name = "icon"
+    icon.image = picture
+    icon.AddToClassList("mt-4 h-16 w-16 self-start p-3 bg-red-500")
+    document.rootVisualElement.Q<VisualElement>("panel").Add(icon)
     let count = (three.time() / 100000.0).to_i32()
     if count == 0 { document.gameObject.AddComponent<Steps>() }
     else { for n: i32 in 0..count { step(document.rootVisualElement, n) } }

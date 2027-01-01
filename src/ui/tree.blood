@@ -1,7 +1,8 @@
-// The elements of the UI, their styles and their layout. An element is a row, and its handle is the number of the row
-// plus one. tailwind.blood reads the classes, and Yoga makes the layout.
-// ponytail: a row stays when its element leaves the tree, because a script can add the element again. Count the
-// handles if a game makes elements in each frame.
+// The elements of the UI, their styles and their layout. An element is a row. Its handle is the number of the row plus
+// one, and in the high half the number of screens that had the row before. tailwind.blood reads the classes, and Yoga
+// makes the layout.
+// ponytail: a row stays when its element leaves the tree, because a script can add the element again. A screen that is
+// replaced or destroyed frees its rows (uiReap). Count the handles if a game makes elements in each frame.
 namespace UnityEngine
 
 const uiPlain: i32 = 0
@@ -51,6 +52,7 @@ const uiTextPlain: i32 = 7
 }
 struct UiNode {
     kind:i32=0
+    gen:u64=0
     name:str=""
     text:str=""
     classes:Vec<str>=[]
@@ -115,6 +117,9 @@ struct Ui {
     dirty:bool=false
     touched:Vec<u64>=[]
     stale:Vec<u64>=[]
+    // The rows that are free, and the screens that are gone and not freed yet.
+    free:Vec<u64>=[]
+    dead:Vec<u64>=[]
     atlas:UiAtlas=UiAtlas {}
     parts:Vec<UiPart>=[]
     fixed:f32=0.0f32
@@ -125,13 +130,20 @@ fn ui() -> std.web.Ref<Ui> {
         let state=std.web.Ref.new(Ui {})
         setStateRoot(37,state.id())
         for bold in [false,true] { let face=uiFace(uiFontData(bold)); state.edit { s => s.faces.push(face.clone()) } }
+        // Row 0 is the element that a handle of a screen that is gone reads. It is on no screen.
+        let _=uiMake(uiPlain)
     }
     std.web.Ref.from_id<Ui>(stateRoot(37))
 }
-// The row of an element. A null element stops the program with the message of Unity.
+// The row of a handle that the tree itself holds: its element is there.
+fn uiAt(id:u64) -> u64 { (id&0xffffffffu64)-1 }
+fn uiId(s:Ui,row:u64) -> u64 { (s.nodes[row].gen<<32)|(row+1) }
+// The row of the handle of a script. A null element stops the program with the message of Unity. An element of a screen
+// that is gone is the empty row 0.
 fn uiRow(s:Ui,id:u64) -> u64 {
-    if id==0 || id>s.nodes.len() { missing(id) }
-    id-1
+    let at=id&0xffffffffu64
+    if at==0 || at>s.nodes.len() { missing(id) }
+    if s.nodes[at-1].gen==(id>>32) { at-1 } else { 0 }
 }
 
 // ---- the tree ----
@@ -163,28 +175,62 @@ fn uiMake(kind:i32) -> u64 {
         let node=UiNode { kind,yoga }
         // Yoga starts with other values than the web: each slot goes to it once.
         node.slots=Vec.filled(uiEdges,UiSlot { value:-98765.0f32,unit:-1 })
-        s.nodes.push(node)
         s.restyle=true
-        s.nodes.len()
+        if s.free.len()==0 {
+            s.nodes.push(node)
+            s.nodes.len()
+        } else {
+            let row=s.free[s.free.len()-1]
+            let left=s.free.len()-1
+            s.free.truncate(left)
+            node.gen=s.nodes[row].gen
+            s.nodes[row]=node
+            uiId(s,row)
+        }
     }
+}
+// A screen that another one replaced, or whose document is off or destroyed.
+pub fn uiDrop(root:u64) { if root!=0 { ui().edit { s => s.dead.push(root) } } }
+// After the scripts and the listeners of the frame: a listener can replace the screen that it is on. A script that moved
+// the element into another one keeps it.
+fn uiReap(mut s:Ui) {
+    for i:u64 in 0..s.dead.len() {
+        let root=s.dead[i]
+        let row=uiAt(root)
+        if s.nodes[row].gen==(root>>32) && s.nodes[row].parent==0 { uiFree(mut s,row) }
+    }
+    s.dead.clear()
+}
+fn uiFree(mut s:Ui,row:u64) {
+    for child in s.nodes[row].children.clone() { uiFree(mut s,uiAt(child)) }
+    std.yoga.free(s.nodes[row].yoga)
+    if s.nodes[row].clicked!=0 { UnityEngine.Events.UnityEvent { id:s.nodes[row].clicked }.release() }
+    let changed=s.nodes[row].changed
+    if changed!=0 {
+        if s.nodes[row].kind==uiToggle { std.web.Ref.from_id<UIElements.ChangeList<bool>>(changed).free() }
+        else { std.web.Ref.from_id<UIElements.ChangeList<f32>>(changed).free() }
+    }
+    s.nodes[row]=UiNode { gen:s.nodes[row].gen+1 }
+    s.free.push(row)
 }
 fn uiDetach(mut s:Ui,id:u64) {
     let row=uiRow(s,id)
+    if row==0 { return }
     let parent=s.nodes[row].parent
     if parent==0 { return }
     let kept:Vec<u64> = []
-    for child in s.nodes[parent-1].children { if child!=id { kept.push(child) } }
-    std.yoga.remove(s.nodes[parent-1].yoga,s.nodes[row].yoga)
+    for child in s.nodes[uiAt(parent)].children { if child!=id { kept.push(child) } }
+    std.yoga.remove(s.nodes[uiAt(parent)].yoga,s.nodes[row].yoga)
     let empty=kept.len()==0
-    s.nodes[parent-1].children=kept
-    if empty { uiMeasure(mut s,parent-1) }
+    s.nodes[uiAt(parent)].children=kept
+    if empty { uiMeasure(mut s,uiAt(parent)) }
     s.nodes[row].parent=0
     s.restyle=true
     s.layout=true
 }
 fn uiInsert(mut s:Ui,parent:u64,index:u64,child:u64) {
     let row=uiRow(s,parent)
-    let _=uiRow(s,child)
+    if row==0 || uiRow(s,child)==0 { return }
     uiDetach(mut s,child)
     // An element with children does not measure its text.
     if s.nodes[row].children.len()==0 { uiNoText(s.nodes[row].yoga) }
@@ -196,8 +242,8 @@ fn uiInsert(mut s:Ui,parent:u64,index:u64,child:u64) {
     }
     if at==s.nodes[row].children.len() { list.push(child) }
     s.nodes[row].children=list
-    s.nodes[child-1].parent=parent
-    std.yoga.insert(s.nodes[row].yoga,s.nodes[child-1].yoga,at.to_u32())
+    s.nodes[uiAt(child)].parent=parent
+    std.yoga.insert(s.nodes[row].yoga,s.nodes[uiAt(child)].yoga,at.to_u32())
     s.restyle=true
     s.layout=true
 }
@@ -223,7 +269,7 @@ fn uiReadClasses(mut s:Ui,row:u64) {
         for rule in found { uiRule(mut rules,rule) }
     }
     s.nodes[row].rules=rules
-    s.stale.push(row+1)
+    s.stale.push(uiId(s,row))
 }
 fn uiHasClass(s:Ui,row:u64,name:str) -> bool {
     for known in s.nodes[row].classes { if known==name { return true } }
@@ -260,18 +306,18 @@ fn uiInline(id:u64,prop:i32,edge:i32,value:f32,unit:i32,color:u32=0u32) {
             if old.prop!=prop || old.edge!=edge { continue }
             if old.value==value && old.unit==unit && old.color==color { return }
             s.nodes[row].inline[i]=rule
-            s.stale.push(row+1)
+            s.stale.push(uiId(s,row))
             return
         }
         s.nodes[row].inline.push(rule)
-        s.stale.push(row+1)
+        s.stale.push(uiId(s,row))
     }
 }
 fn uiInlineClear(id:u64,prop:i32,edge:i32) {
     ui().edit { s =>
         let row=uiRow(s,id)
         s.nodes[row].inline.retain { rule => rule.prop!=prop || rule.edge!=edge }
-        s.stale.push(row+1)
+        s.stale.push(uiId(s,row))
     }
 }
 fn uiInlineOf(id:u64,prop:i32,edge:i32) -> Option<tailwind.Rule> {
@@ -348,7 +394,7 @@ fn uiPut(yoga:u64,slot:u64,v:UiSlot) {
     std.yoga.set(yoga,prop,edge,v.value,v.unit.to_u32())
 }
 fn uiRestyle(mut s:Ui,id:u64,up:UiLook,first:bool) {
-    let row=id-1
+    let row=uiAt(id)
     let look=UiLook { color:up.color,size:up.size,weight:up.weight,align:up.align,tracking:up.tracking,leading:up.leading,upper:up.upper,
         nowrap:up.nowrap,tabular:up.tabular,visible:up.visible,enabled:up.enabled && s.nodes[row].enabled,vertical:-1 }
     let slots=uiStart()
@@ -359,7 +405,7 @@ fn uiRestyle(mut s:Ui,id:u64,up:UiLook,first:bool) {
     let parent=s.nodes[row].parent
     if parent!=0 {
         // The content of a scroll view keeps its size.
-        if s.nodes[parent-1].kind==uiScroll { slots[10].value=0.0f32 }
+        if s.nodes[uiAt(parent)].kind==uiScroll { slots[10].value=0.0f32 }
         if !first {
             for axis:u64 in 0..2 {
                 if up.divide[axis]<=0.0f32 { continue }
@@ -380,11 +426,11 @@ fn uiRestyle(mut s:Ui,id:u64,up:UiLook,first:bool) {
     for i:u64 in 0..s.nodes[row].inline.len() { let rule=s.nodes[row].inline[i]; uiApply(mut look,mut slots,rule,s) }
     // As in a browser, an element in a column does not become lower than its content. uiLeast does this for a row.
     // ponytail: one with a height of its own, or with flex-1, still can.
-    if parent!=0 && s.nodes[parent-1].slots[0].value<2.0f32 && !look.clip && slots[13].unit!=1 && slots[13].unit!=2 && slots[11].unit==3 { slots[10].value=0.0f32 }
+    if parent!=0 && s.nodes[uiAt(parent)].slots[0].value<2.0f32 && !look.clip && slots[13].unit!=1 && slots[13].unit!=2 && slots[11].unit==3 { slots[10].value=0.0f32 }
     // One that is not stretched in a column is as wide as its content, and at most as wide as the column.
     s.nodes[row].fit=false
-    if parent!=0 && s.nodes[parent-1].slots[0].value<2.0f32 && slots[12].unit==3 && slots[16].unit==0 && slots[6].value!=2.0f32 {
-        if (if slots[3].value==0.0f32 { s.nodes[parent-1].slots[2].value } else { slots[3].value })!=4.0f32 { slots[16]=UiSlot { value:100.0f32,unit:2 }; s.nodes[row].fit=true }
+    if parent!=0 && s.nodes[uiAt(parent)].slots[0].value<2.0f32 && slots[12].unit==3 && slots[16].unit==0 && slots[6].value!=2.0f32 {
+        if (if slots[3].value==0.0f32 { s.nodes[uiAt(parent)].slots[2].value } else { slots[3].value })!=4.0f32 { slots[16]=UiSlot { value:100.0f32,unit:2 }; s.nodes[row].fit=true }
     }
     let yoga=s.nodes[row].yoga
     for i:u64 in 0..uiEdges {
@@ -411,7 +457,7 @@ fn uiRestyle(mut s:Ui,id:u64,up:UiLook,first:bool) {
     for i:u64 in 0..s.nodes[row].children.len() {
         let child=s.nodes[row].children[i]
         uiRestyle(mut s,child,look,start)
-        if !s.nodes[child-1].look.hidden { start=false }
+        if !s.nodes[uiAt(child)].look.hidden { start=false }
     }
 }
 fn uiNoText(yoga:u64) { let none:Vec<f32> = []; std.yoga.text(yoga,none.view_of(),0.0f32,0.0f32) }
@@ -453,7 +499,7 @@ fn uiPoints(v:UiSlot) -> f32 { if v.unit==1 { v.value } else { 0.0f32 } }
 // shrink an element in a row below it, and Yoga has no such rule. This gives each child of a row a minimum.
 // ponytail: not a child with flex-1. Yoga shares the free space wrongly when such a child has a minimum.
 fn uiLeast(mut s:Ui,id:u64) -> f32 {
-    let row=id-1
+    let row=uiAt(id)
     let inside=s.nodes[row].word
     let across=s.nodes[row].slots[0].value>=2.0f32
     let side=across && s.nodes[row].slots[5].value==0.0f32
@@ -461,7 +507,7 @@ fn uiLeast(mut s:Ui,id:u64) -> f32 {
     let count:u64=0
     for i:u64 in 0..s.nodes[row].children.len() {
         let child=s.nodes[row].children[i]
-        let c=child-1
+        let c=uiAt(child)
         let least=uiLeast(mut s,child)
         if s.nodes[c].look.hidden || s.nodes[c].slots[6].value==2.0f32 { continue }
         let width=s.nodes[c].slots[12]
@@ -487,7 +533,7 @@ fn uiLeast(mut s:Ui,id:u64) -> f32 {
 }
 // Content that is wider than its column goes over the edges, as in a browser. True when the layout must run again.
 fn uiOver(mut s:Ui,id:u64) -> bool {
-    let row=id-1
+    let row=uiAt(id)
     if s.nodes[row].look.hidden { return false }
     let again=false
     if s.nodes[row].fit && !s.nodes[row].look.clip {
@@ -500,7 +546,7 @@ fn uiOver(mut s:Ui,id:u64) -> bool {
 }
 
 fn uiPlace(mut s:Ui,id:u64,ox:f32,oy:f32,zoom:f32) {
-    let row=id-1
+    let row=uiAt(id)
     let box:Vec<f32> = [0.0f32,0.0f32,0.0f32,0.0f32]
     std.yoga.read(s.nodes[row].yoga,mut box.slice_mut(0,4))
     let look=s.nodes[row].look
@@ -517,7 +563,7 @@ fn uiPlace(mut s:Ui,id:u64,ox:f32,oy:f32,zoom:f32) {
         uiTouch(mut s,row)
         // A box that cuts its children, and the bar of a scroll view.
         let parent=s.nodes[row].parent
-        if old.part!=-2 && (look.clip || (parent!=0 && s.nodes[parent-1].kind==uiScroll)) { s.dirty=true }
+        if old.part!=-2 && (look.clip || (parent!=0 && s.nodes[uiAt(parent)].kind==uiScroll)) { s.dirty=true }
     }
     s.nodes[row].left=box[0]
     s.nodes[row].top=box[1]
@@ -555,10 +601,11 @@ fn uiUpdate() {
         if !s.restyle {
             for i:u64 in 0..s.stale.len() {
                 let id=s.stale[i]
-                let parent=s.nodes[id-1].parent
+                if s.nodes[uiAt(id)].gen!=(id>>32) { continue }
+                let parent=s.nodes[uiAt(id)].parent
                 let first=true
-                if parent!=0 { for child in s.nodes[parent-1].children { if child==id { break }; if !s.nodes[child-1].look.hidden { first=false } } }
-                let up=if parent==0 { UiLook {} } else { s.nodes[parent-1].look }
+                if parent!=0 { for child in s.nodes[uiAt(parent)].children { if child==id { break }; if !s.nodes[uiAt(child)].look.hidden { first=false } } }
+                let up=if parent==0 { UiLook {} } else { s.nodes[uiAt(parent)].look }
                 uiRestyle(mut s,id,up,first)
             }
         }
@@ -574,8 +621,8 @@ fn uiUpdate() {
                 let root=s.documents[i].root
                 if root==0 { continue }
                 let _=uiLeast(mut s,root)
-                std.yoga.layout(s.nodes[root-1].yoga,s.width,s.height)
-                if uiOver(mut s,root) { std.yoga.layout(s.nodes[root-1].yoga,s.width,s.height) }
+                std.yoga.layout(s.nodes[uiAt(root)].yoga,s.width,s.height)
+                if uiOver(mut s,root) { std.yoga.layout(s.nodes[uiAt(root)].yoga,s.width,s.height) }
                 uiPlace(mut s,root,0.0f32,0.0f32,1.0f32)
             }
         }
@@ -592,6 +639,19 @@ fn uiDensity() -> f32 {
     if density>0.0f32 { density } else { 1.0f32 }
 }
 
+// For the tests: the rows, the nodes of Yoga and the lists of listeners that are alive.
+pub fn uiCounts() -> str {
+    ui().edit { s =>
+        let yoga: i32 = 0
+        let events: i32 = 0
+        for i:u64 in 0..s.nodes.len() {
+            if s.nodes[i].yoga!=0 { yoga+=1 }
+            if s.nodes[i].clicked!=0 { events+=1 }
+            if s.nodes[i].changed!=0 { events+=1 }
+        }
+        "rows ${s.nodes.len()}, yoga $yoga, listeners $events"
+    }
+}
 // For the tests: a screen with this many pixels for each point.
 pub fn uiScreen(density:f32) { ui().edit { s => s.fixed=density } }
 
@@ -610,9 +670,9 @@ fn uiUnpack(c:u32) -> Color {
 }
 // How far the content of a scroll view goes below its box.
 fn uiScrollRange(s:Ui,id:u64) -> f32 {
-    let row=id-1
+    let row=uiAt(id)
     let end=0.0f32
-    for child in s.nodes[row].children { end=std.num.max(end,s.nodes[child-1].top+s.nodes[child-1].h) }
+    for child in s.nodes[row].children { end=std.num.max(end,s.nodes[uiAt(child)].top+s.nodes[uiAt(child)].h) }
     std.num.max(end-s.nodes[row].h,0.0f32)
 }
 fn uiScrollTo(mut s:Ui,id:u64,to:f32) {

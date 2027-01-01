@@ -42,5 +42,6 @@ fn Hud.Show(mut this: Hud) {
 - **Classes:** the names, sizes and colors of Tailwind CSS 3.4, with values in brackets (`w-[340px]`) and opacity (`bg-black/50`). There is no `grid` or `dark:`.
 - **Change a screen from a script:** `label.text`, `AddToClassList`, `RemoveFromClassList`, `EnableInClassList("hidden", true)`, or one value with `element.style`.
 - **A list that changes each second:** change the text of its labels, and hide the ones that are free. An element that you remove keeps its memory.
+- **A new screen:** when you assign `visualTreeAsset` again, or turn a `UIDocument` off and on, query the elements again. An element of the old screen reads as empty.
 - **Colors with opacity** mix as in Unity. Over a bright game they are a little lighter than on a web page.
 - **Input is not ready yet.** A `Button` has `clicked`, but no mouse or touch calls it. Use `Input.GetKeyDown` for a menu.

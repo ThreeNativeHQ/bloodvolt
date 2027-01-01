@@ -181,7 +181,7 @@ const tests = {
       }, async page => { page.on('console', m => lines.push(m.text())); await hook(page) })
     } finally { rmSync(dir, { recursive: true }) }
   },
-  // Twenty changes, one after the other, draw only the changed elements. The picture is the same as with all of them at once.
+  // Changes, one after the other, draw only the changed elements. The picture is the same as with all of them at once.
   async changes() {
     const dir = mkdtempSync(join(tmpdir(), 'ua037-changes-')), shots = [], wrong = [], moved = []
     try {
@@ -192,8 +192,8 @@ const tests = {
         const shot = async () => shots.push(await page.locator('canvas').screenshot())
         await open(0)
         // Step n is in frame 4 * n + 4, and frame 0 waits for the files.
-        for (let k = 0; k < 90; k++) { await frame(k * 16); if (k >= 6 && k % 4 === 2 && shots.length < 20) await shot() }
-        for (let n = 1; n <= 20; n++) { await open(n * 100000); for (let k = 0; k < 6; k++) await frame(n * 100000 + k * 16); await shot() }
+        for (let k = 0; k < 94; k++) { await frame(k * 16); if (k >= 6 && k % 4 === 2 && shots.length < 21) await shot() }
+        for (let n = 1; n <= 21; n++) { await open(n * 100000); for (let k = 0; k < 6; k++) await frame(n * 100000 + k * 16); await shot() }
         // The pixels that differ by more than one level. One level is rounding: a glyph can have another place in the
         // atlas, and the software driver of CI then rounds an edge pixel the other way.
         const far = (a, b) => page.evaluate(async pictures => {
@@ -205,16 +205,16 @@ const tests = {
           }))
           return x.length === y.length ? x.reduce((n, v, i) => n + (Math.abs(v - y[i]) > 1), 0) : Infinity
         }, [a.toString('base64'), b.toString('base64')])
-        for (let n = 0; n < 20; n++) {
-          if (await far(shots[n], shots[20 + n])) wrong.push(n)
+        for (let n = 0; n < 21; n++) {
+          if (await far(shots[n], shots[21 + n])) wrong.push(n)
           if (n && await far(shots[n], shots[n - 1])) moved.push(n)
         }
       }, async page => {
         await hook(page)
         await startAt(page)
       })
-      if (process.env.UI_SHEETS) for (const n of wrong) for (const i of [0, 20]) writeFileSync(join(process.env.UI_SHEETS, `changes-${n}-${i ? 'once' : 'steps'}.png`), shots[i + n])
-      assert.equal(moved.length, 19, 'a step changed nothing')
+      if (process.env.UI_SHEETS) for (const n of wrong) for (const i of [0, 21]) writeFileSync(join(process.env.UI_SHEETS, `changes-${n}-${i ? 'once' : 'steps'}.png`), shots[i + n])
+      assert.equal(moved.length, 20, 'a step changed nothing')
       assert.deepEqual(wrong, [], 'steps with another picture')
     } finally { rmSync(dir, { recursive: true }) }
   },
@@ -272,7 +272,7 @@ const tests = {
   async pictures() {
     const dir = mkdtempSync(join(tmpdir(), 'ua037-pictures-')), app = join(dir, 'pictures'), sheets = resolve(process.env.UI_SHEETS ?? join(dir, 'sheets'))
     const names = readdirSync('test/ui/screens').filter(f => f.endsWith('.uxml')).map(f => f.slice(0, -5)).sort(), failed = [], looks = [0, 1, 2, 3]
-    const numbers = [...names.flatMap((_, i) => looks.map(look => look * 100 + i)), 111, 211, 311, 411], taken = { browser: {}, linux: {} }
+    const numbers = [...names.flatMap((_, i) => looks.map(look => look * 100 + i)), 111, 211, 311, 411, 12], taken = { browser: {}, linux: {} }
     try {
       mkdirSync(sheets, { recursive: true })
       cpSync('test/ui/pictures', app, { recursive: true })
@@ -317,6 +317,13 @@ const tests = {
             const sizes = JSON.parse(readFileSync(`test/golden/ui/${name}.json`, 'utf8'))
             for (const [where, ours] of Object.entries(taken)) await letters(where, name, golden(name), file(name + '-ink'), ours[first], ours[first + 100], sizes.boxes, sizes.ink)
           }
+          // A text that is longer than its box with overflow-hidden stays inside it, as in Chromium: nothing is right of the box.
+          const { boxes: clip } = JSON.parse(readFileSync('test/golden/ui/clip.json', 'utf8'))
+          for (const [where, ours] of Object.entries(taken)) {
+            const result = await compare(page, file('clip-ink'), ours[12], { '0.0.1': clip['0.0.1'] })
+            writeFileSync(join(sheets, `clip-${where}.png`), result.sheet)
+            if (result.failed.length) failed.push(`${where} clip: ${result.boxes['0.0.1'].wrong} wrong pixels right of the label`)
+          }
           async function letters(where, name, plain, text, ourPlain, ourText, boxes, colors) {
             const a = await ink(page, plain, text, boxes, colors, false), b = await ink(page, ourPlain, ourText, boxes, colors, true)
             for (const path of Object.keys(a)) {
@@ -356,7 +363,12 @@ const tests = {
     const place = Number(app.blood_alloc(file.length, 1))
     new Uint8Array(app.memory.buffer).set(file, place)
     app.more(place, file.length)
-    assert.deepEqual(text(app).trimEnd().split('\n'), ['texts|points,last|Style Points|2', 'end|400.0', 'kept|400.0|0.0|true', 'shorter|0.0|0.0'])
+    const more = text(app).trimEnd().split('\n')
+    app.swap(place, file.length)
+    const [after10, after200, held] = text(app).trimEnd().split('\n')
+    assert.equal(after200, after10, 'a screen that is replaced stays in memory')
+    assert.equal(held, 'held|old|0|true|4')
+    assert.deepEqual(more, ['texts|points,last|Style Points|2', 'end|400.0', 'kept|400.0|0.0|true', 'shorter|0.0|0.0'])
   },
   // A wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).
   check() {

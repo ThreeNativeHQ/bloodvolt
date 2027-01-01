@@ -18,7 +18,7 @@ pub fn RuntimeInitializeOnLoadMethod() {
     let camera = GameObject.new("camera").AddComponent<Camera>()
     camera.clearFlags = CameraClearFlags.SolidColor
     camera.backgroundColor = Color.new(0.2509804, 0.3764706, 0.5019608)
-    let names = ["dialog", "gameover", "hud", "inventory", "leaderboard", "mainmenu", "mobile", "pause", "settings", "shapes", "shop", "letters"]
+    let names = ["dialog", "gameover", "hud", "inventory", "leaderboard", "mainmenu", "mobile", "pause", "settings", "shapes", "shop", "letters", "clip"]
     // The letters are on a screen with 3 pixels for each point.
     // 111 and 211: the letters without and with their text. 311 and 411: the same at 1 pixel for each point.
     if n % 100 == 11 && n < 300 { UnityEngine.uiScreen(3.0) }

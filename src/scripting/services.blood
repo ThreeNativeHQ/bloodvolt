@@ -83,6 +83,8 @@ fn rowOf(e:UnityEvent) -> std.web.Ref<EventRow> {
     std.web.Ref.from_id<EventRow>(e.id)
 }
 pub fn UnityEvent.new() -> UnityEvent { UnityEvent { id:std.web.Ref.new(EventRow {}).id() } }
+// For an event that no script can reach any more.
+pub fn UnityEvent.release(e:UnityEvent) { rowOf(e).free() }
 // For Instantiate, with the address of each handle: the clone has its own event, with the persistent listeners only.
 pub fn UnityEvent.duplicate(from:u64,to:u64) {
     let source=std.web.load<UnityEvent>(from)

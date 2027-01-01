@@ -96,7 +96,7 @@ fn uiClone(tree:u64,target:u64) {
         let parent=open[open.len()-1]
         open.push(id)
         ui().edit { s =>
-            let row=id-1
+            let row=uiAt(id)
             s.nodes[row].name=tag.name.clone()
             s.nodes[row].text=tag.text.clone()
             s.nodes[row].picking=tag.picking
