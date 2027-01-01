@@ -8,11 +8,11 @@ namespace UnityEngine
 // The pixels of a new letter, and its place in the atlas.
 struct UiLetter { pixels:Vec<Color32> = [],x:i32=0,y:i32=0,w:i32=0,h:i32=0 }
 struct UiAtlas { letters:Vec<UiLetter> = [],texture:u64=0,size:i32=0,x:i32=0,y:i32=0,row:i32=0,glyphs:Map<u64,UiGlyph> = Map.new(),changed:bool=false,full:bool=false }
-@derive(Copy) struct UiPart { mesh:three.Object3D,material:three.Material,texture:u64=0 }
+@derive(Copy) struct UiPart { mesh:three.Object3D,material:three.Material,texture:u64=0,position:three.BufferAttribute,paint:three.BufferAttribute,index:three.BufferAttribute }
 
 // A rounded box that cuts its children. An element inside `safe` needs no cut.
 struct UiClip { x0:f32=0.0f32,y0:f32=0.0f32,x1:f32=0.0f32,y1:f32=0.0f32,safe:f32=0.0f32,cells:Vec<ClipCell>=[] }
-struct UiPen { batches:Vec<CanvasPending>=[],clips:Vec<UiClip>=[],verts:Vec<ClipVert>=[],index:Vec<u32>=[],texture:u64=0,white:f32=0.0f32,height:f32=0.0f32,linear:Vec<f32> = [] }
+struct UiPen { batches:Vec<CanvasPending>=[],clips:Vec<UiClip>=[],verts:Vec<ClipVert>=[],index:Vec<u32>=[],texture:u64=0,white:f32=0.0f32,height:f32=0.0f32 }
 @derive(Copy) struct UiPoint { x:f32=0.0f32,y:f32=0.0f32,nx:f32=0.0f32,ny:f32=0.0f32,edge:u64=0,corner:u64=0 }
 
 // ---- the atlas ----
@@ -94,10 +94,11 @@ fn uiVert(x:f32,y:f32,color:u32,alpha:f32,white:f32) -> ClipVert {
     ClipVert { x,y,u:white,v:white,r:(color>>24).to_f32()/255.0f32,g:((color>>16)&255u32).to_f32()/255.0f32,b:((color>>8)&255u32).to_f32()/255.0f32,
         a:(color&255u32).to_f32()/255.0f32*alpha }
 }
+// ThreeBlood sends a part of a mesh again only for its positions and normals. So a vertex is six numbers in these two:
+// x, y and the color in one number, then the place in the texture and the alpha. uiMaterial reads them.
 fn uiOut(mut b:CanvasPending,v:ClipVert,fade:f32,height:f32) {
-    b.position.push(v.x); b.position.push(height-v.y); b.position.push(0.0f32)
-    b.uv.push(v.u); b.uv.push(v.v)
-    b.color.push(v.r); b.color.push(v.g); b.color.push(v.b); b.color.push(v.a*fade)
+    b.position.push(v.x); b.position.push(height-v.y); b.position.push(uiByte(v.r).to_f32()*65536.0f32+uiByte(v.g).to_f32()*256.0f32+uiByte(v.b).to_f32())
+    b.color.push(v.u); b.color.push(v.v); b.color.push(v.a*fade)
 }
 // Cuts a polygon with the clips from `level` up, and writes what is left.
 fn uiCut(mut p:UiPen,at:u64,poly:Vec<ClipVert>,level:u64,need:Vec<bool>) {
@@ -128,15 +129,6 @@ fn uiCut(mut p:UiPen,at:u64,poly:Vec<ClipVert>,level:u64,need:Vec<bool>) {
 // Writes the triangles in verts and index to the last batch, or to a new one for another texture.
 fn uiFlush(mut p:UiPen,texture:u64) {
     if p.index.len()>0 {
-        // Shapes have sRGB colors up to here. The GPU mixes linear ones.
-        if p.linear.len()==0 { for i:i32 in 0..256 { p.linear.push(Mathf.GammaToLinearSpace(i.to_f32()/255.0f32)) } }
-        for i:u64 in 0..p.verts.len() {
-            let v=p.verts[i]
-            v.r=p.linear[(v.r*255.0f32+0.5f32).to_u64()]
-            v.g=p.linear[(v.g*255.0f32+0.5f32).to_u64()]
-            v.b=p.linear[(v.b*255.0f32+0.5f32).to_u64()]
-            p.verts[i]=v
-        }
         let n=p.batches.len()
         if n==0 || p.batches[n-1].texture!=texture { p.batches.push(CanvasPending { texture,overlay:true }); n+=1 }
         let at=n-1
@@ -558,22 +550,40 @@ fn uiText(mut p:UiPen,mut s:Ui,row:u64,x:f32,y:f32,w:f32,h:f32,scale:f32,alpha:f
 
 // ---- elements ----
 
-fn uiDrawNode(mut p:UiPen,mut s:Ui,id:u64,alpha:f32) {
-    let row=id-1
+// The box of an element in whole pixels of the screen, as in a browser. One with a scale can move by less.
+@derive(Copy) struct UiFrame { x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4],b:[f32;4] }
+fn uiFrameOf(s:Ui,row:u64) -> UiFrame {
     let look=s.nodes[row].look
-    let faded=alpha*look.opacity
-    if look.hidden || faded<=0.0f32 { return }
     let scale=s.density*s.nodes[row].zoom
-    // The sides are on whole pixels, as in a browser. An element with a scale can move by less.
     let whole=s.nodes[row].zoom==1.0f32
     let x0=s.nodes[row].x*s.density
     let y0=s.nodes[row].y*s.density
     let x1=x0+s.nodes[row].w*scale
     let y1=y0+s.nodes[row].h*scale
     if whole { x1=Mathf.Floor(x1+0.5f32); y1=Mathf.Floor(y1+0.5f32); x0=Mathf.Floor(x0+0.5f32); y0=Mathf.Floor(y0+0.5f32) }
-    let r=uiRadii(look.radius,x1-x0,y1-y0,scale)
     let b:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
     for k:u64 in 0..4 { let v=uiPoints(s.nodes[row].slots[26+k])*scale; b[k]=if v>0.0f32 && whole { std.num.max(Mathf.Floor(v+0.01f32),1.0f32) } else { v } }
+    UiFrame { x0,y0,x1,y1,r:uiRadii(look.radius,x1-x0,y1-y0,scale),b }
+}
+// The cut for the children of an element. None: it has no room for them.
+fn uiClipAt(s:Ui,row:u64) -> Option<UiClip> {
+    let f=uiFrameOf(s,row)
+    let inner:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
+    for k:u64 in 0..4 { inner[k]=std.num.max(f.r[k]-std.num.max(f.b[k],f.b[(k+1)%4]),0.0f32) }
+    if f.x1-f.b[2]<=f.x0+f.b[0] || f.y1-f.b[3]<=f.y0+f.b[1] { return .None }
+    .Some(uiClipOf(f.x0+f.b[0],f.y0+f.b[1],f.x1-f.b[2],f.y1-f.b[3],inner))
+}
+// An element without its children.
+fn uiDrawOwn(mut p:UiPen,mut s:Ui,row:u64,faded:f32) {
+    let look=s.nodes[row].look
+    let scale=s.density*s.nodes[row].zoom
+    let f=uiFrameOf(s,row)
+    let x0=f.x0
+    let y0=f.y0
+    let x1=f.x1
+    let y1=f.y1
+    let r=f.r
+    let b=f.b
     let atlas=s.atlas.texture
     if look.visible && x1>x0 && y1>y0 {
         // A filter on a text without a background follows its letters (uiText).
@@ -600,13 +610,37 @@ fn uiDrawNode(mut p:UiPen,mut s:Ui,id:u64,alpha:f32) {
         uiFlush(mut p,atlas)
         uiContent(mut p,mut s,row,scale,faded)
     }
+}
+// The end of the last batch.
+fn uiMark(p:UiPen) -> (u64,u64,u64) {
+    let n=p.batches.len()
+    if n==0 { (0,0,0) } else { (n,p.batches[n-1].position.len()/3,p.batches[n-1].index.len()) }
+}
+fn uiDrawNode(mut p:UiPen,mut s:Ui,id:u64,alpha:f32) {
+    let row=id-1
+    let look=s.nodes[row].look
+    let faded=alpha*look.opacity
+    if look.hidden || faded<=0.0f32 { return }
+    let (n0,v0,i0)=uiMark(p)
+    uiDrawOwn(mut p,mut s,row,faded)
+    let (n1,v1,i1)=uiMark(p)
+    let fresh=n1>n0
+    let from=if fresh { 0 } else { v0 }
+    // A text that changes keeps room for eight more letters, so that a longer one fits.
+    if s.nodes[row].live && n1>0 && n1-n0<2 && v1>from {
+        for _ in 0..32 { uiOut(mut p.batches[n1-1],ClipVert {},0.0f32,0.0f32) }
+        for _ in 0..48 { p.batches[n1-1].index.push(v1.to_u32()) }
+        v1+=32
+        i1+=48
+    }
+    s.nodes[row].alpha=faded
+    s.nodes[row].span=if n1-n0>1 { UiSpan { part:-1 } } else if n1==0 { UiSpan { part:0 } }
+        else { UiSpan { part:n1.to_i32()-1,vert:from,verts:v1-from,index:if fresh { 0 } else { i0 },indices:i1-(if fresh { 0 } else { i0 }) } }
     let n=s.nodes[row].children.len()
     if n==0 { return }
     if look.clip {
-        let inner:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
-        for k:u64 in 0..4 { inner[k]=std.num.max(r[k]-std.num.max(b[k],b[(k+1)%4]),0.0f32) }
-        if x1-b[2]<=x0+b[0] || y1-b[3]<=y0+b[1] { return }
-        p.clips.push(uiClipOf(x0+b[0],y0+b[1],x1-b[2],y1-b[3],inner))
+        let Some(clip)=uiClipAt(s,row) else { return }
+        p.clips.push(move clip)
     }
     // Lowest z first, and the order of the tree for an equal z.
     let order=s.nodes[row].children.clone()
@@ -620,14 +654,18 @@ fn uiDrawNode(mut p:UiPen,mut s:Ui,id:u64,alpha:f32) {
     if look.clip { let n=p.clips.len()-1; p.clips.truncate(n) }
     if s.nodes[row].kind==uiScroll && look.visible {
         let range=uiScrollRange(s,id)
+        let f=uiFrameOf(s,row)
+        let y0=f.y0
+        let x1=f.x1
+        let scale=s.density*s.nodes[row].zoom
         if range>0.0f32 {
             // A thin bar at the right shows how much is below.
-            let high=y1-y0
+            let high=f.y1-y0
             let bar=std.num.max(high*s.nodes[row].h/(s.nodes[row].h+range),16.0f32*scale)
             let at=y0+(high-bar)*s.nodes[row].scroll/range
             let half=2.0f32*scale
             uiFill(mut p,x1-half*3.0f32,at,x1-half,at+bar,[half,half,half,half],0x94a3b880u32,faded)
-            uiFlush(mut p,atlas)
+            uiFlush(mut p,s.atlas.texture)
         }
     }
 }
@@ -718,6 +756,7 @@ fn uiStroke(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,wide:f32,color:u32,alpha:f32
 // Builds the triangles of all documents when something changed.
 fn uiBuild(mut s:Ui) -> Vec<CanvasPending> {
     if s.atlas.texture==0 { uiAtlasStart(mut s.atlas,1024) }
+    for i:u64 in 0..s.nodes.len() { s.nodes[i].span=UiSpan {} }
     while true {
         s.atlas.full=false
         let p=UiPen { texture:s.atlas.texture,white:2.0f32/s.atlas.size.to_f32(),height:Screen.height().to_f32() }
@@ -730,16 +769,81 @@ fn uiBuild(mut s:Ui) -> Vec<CanvasPending> {
     }
     []
 }
+// Draws only the elements that changed, each in the place that it has. False: one does not fit.
+fn uiPatch(mut s:Ui) -> bool {
+    if s.touched.len()*4>s.nodes.len()+64 { return false }
+    for i:u64 in 0..s.touched.len() {
+        let row=s.touched[i]
+        let span=s.nodes[row].span
+        if span.part==-2 { continue }
+        if span.part<0 { return false }
+        let p=UiPen { texture:s.atlas.texture,white:2.0f32/s.atlas.size.to_f32(),height:Screen.height().to_f32() }
+        let up=s.nodes[row].parent
+        while up!=0 {
+            if s.nodes[up-1].look.clip { let Some(clip)=uiClipAt(s,up-1) else { return false }; p.clips.push(move clip) }
+            up=s.nodes[up-1].parent
+        }
+        let faded=s.nodes[row].alpha
+        uiDrawOwn(mut p,mut s,row,faded)
+        if s.atlas.full || p.batches.len()>1 { return false }
+        if p.batches.len()==0 && span.verts==0 { continue }
+        let b=if p.batches.len()==0 { CanvasPending {} } else { p.batches[0].clone() }
+        if b.position.len()>span.verts*3 || b.index.len()>span.indices { return false }
+        let part=s.parts[span.part.to_u64()]
+        if b.index.len()>0 && b.texture!=part.texture { return false }
+        // What is left of the place has triangles without a size.
+        while b.position.len()<span.verts*3 { b.position.push(0.0f32); b.color.push(0.0f32) }
+        for k:u64 in 0..b.index.len() { b.index[k]+=span.vert.to_u32() }
+        while b.index.len()<span.indices { b.index.push(span.vert.to_u32()) }
+        let _=part.paint.set(b.color,(span.vert*3).to_f64())
+        let _=part.position.set(b.position,(span.vert*3).to_f64())
+        // This also sends the normals of these vertices.
+        part.position.addUpdateRange((span.vert*3).to_f64(),b.position.len().to_f64())
+        let _=part.position.setNeedsUpdate(true)
+        let _=part.index.set(b.index,span.index.to_f64())
+        part.index.addUpdateRange(span.index.to_f64(),b.index.len().to_f64())
+        let _=part.index.setNeedsUpdate(true)
+    }
+    true
+}
+// The colors are sRGB, and the GPU mixes linear ones.
+fn uiMaterial(texture:u64) -> three.Material {
+    let material=three.MeshBasicNodeMaterial.new()
+    material.setTransparent(true)
+    material.setDepthWrite(false)
+    material.setDepthTest(false)
+    material.setSide(three.DoubleSide)
+    // Back faces first would change the order inside a batch.
+    material.setForceSinglePass(true)
+    let place=tsl.attribute("position","vec3")
+    let paint=tsl.attribute("normal","vec3")
+    material.setPositionNode(.Some(tsl.vec3(place.x(),place.y(),tsl.float(0.0f64))))
+    let high=place.z().div(65536.0f64).floor()
+    let middle=place.z().div(256.0f64).floor()
+    let color=tsl.sRGBTransferEOTF(tsl.vec3(high,middle.sub(high.mul(256.0f64)),place.z().sub(middle.mul(256.0f64))).div(255.0f64)).toVarying()
+    let look=tsl.vec4(color,paint.z())
+    if textureNode(canvasEffectiveTexture(texture,0)) is .Some(map) { look=look.mul(tsl.texture(map,paint.xy())) }
+    material.setColorNode(.Some(look))
+    material
+}
 pub fn uiBuildCount() -> u64 { if stateRoot(37)==0 { 0 } else { ui().edit { s => s.builds } } }
 // Called once a frame after the scripts.
 pub fn uiFrame() {
     if stateRoot(37)==0 && componentCount(109)==0 { return }
     uiUpdate()
-    let dirty=ui().edit { s => s.dirty }
-    if !dirty { return }
+    let work=ui().edit { s => s.dirty || s.touched.len()>0 }
+    if !work { return }
     canvasRegister()
     // The host reads the pixels of a letter until the frame ends, so those of the last build stay until here.
-    let batches=ui().edit { s => s.dirty=false; s.builds+=1; s.atlas.letters.clear(); uiBuild(mut s) }
+    let (whole,batches)=ui().edit { s =>
+        s.builds+=1
+        s.atlas.letters.clear()
+        let whole=s.dirty || s.parts.len()==0 || !uiPatch(mut s)
+        s.dirty=false
+        for i:u64 in 0..s.touched.len() { let row=s.touched[i]; s.nodes[row].touched=false }
+        s.touched.clear()
+        (whole,if whole { uiBuild(mut s) } else { [] })
+    }
     let upload=ui().edit { s => let c=s.atlas.changed; s.atlas.changed=false; if c { s.atlas.texture } else { 0 } }
     if upload!=0 { (Texture2D { id:upload }).Apply(false) }
     // The graphics card has the atlas already: only the new letters go to it.
@@ -752,6 +856,7 @@ pub fn uiFrame() {
             }
         }
     } }
+    if !whole { return }
     let scene=canvasState().edit { s => canvasOverlayScene(mut s) }
     ui().edit { s =>
         while s.parts.len()>batches.len() {
@@ -764,31 +869,36 @@ pub fn uiFrame() {
         for i:u64 in 0..batches.len() {
             let b=batches[i]
             let geometry=three.BufferGeometry.new()
-            geometry.setAttribute("position",three.Float32BufferAttribute.new(b.position.clone(),3.0))
-            geometry.setAttribute("uv",three.Float32BufferAttribute.new(b.uv.clone(),2.0))
-            geometry.setAttribute("color",three.Float32BufferAttribute.new(b.color.clone(),4.0))
-            geometry.setIndex(b.index.clone())
+            let position=three.Float32BufferAttribute.new(b.position.clone(),3.0)
+            let paint=three.Float32BufferAttribute.new(b.color.clone(),3.0)
+            let index=three.Uint32BufferAttribute.new(b.index.clone(),1.0)
+            geometry.setAttribute("position",position)
+            geometry.setAttribute("normal",paint)
+            geometry.setIndex(index)
             if i<s.parts.len() {
                 let part=s.parts[i]
                 part.mesh.geometry().dispose()
                 part.mesh.setGeometry(geometry)
+                part.position=position
+                part.paint=paint
+                part.index=index
                 if part.texture!=b.texture {
                     part.material.dispose()
-                    part.material=canvasMaterialFor(b.texture,0,true)
+                    part.material=uiMaterial(b.texture)
                     part.texture=b.texture
                     part.mesh.setMaterial(part.material)
-                    s.parts[i]=part
                 }
+                s.parts[i]=part
                 continue
             }
-            let material=canvasMaterialFor(b.texture,0,true)
+            let material=uiMaterial(b.texture)
             let mesh=three.Mesh.new(geometry,.Some(material))
             mesh.setFrustumCulled(false)
             // Over each canvas.
             mesh.setRenderOrder(1000000000.0+i.to_f64())
             mesh.layers().setMask(0xffffffffu32)
             let _=scene.add(mesh)
-            s.parts.push(UiPart { mesh,material,texture:b.texture })
+            s.parts.push(UiPart { mesh,material,texture:b.texture,position,paint,index })
         }
     }
 }

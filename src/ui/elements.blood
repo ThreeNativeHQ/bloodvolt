@@ -129,7 +129,7 @@ pub fn TextElement.new() -> TextElement { TextElement { id:withText(UnityEngine.
 pub fn Label.new(text:str="") -> Label { Label { id:withText(UnityEngine.uiLabel,text) } }
 pub fn TextElement.text(e:TextElement) -> str { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].text.clone() }) }
 pub fn TextElement.setText(e:TextElement,value:str) {
-    rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); if s.nodes[i].text!=value { s.nodes[i].text=value.clone(); UnityEngine.uiMeasure(mut s,i); s.dirty=true } })
+    rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); if s.nodes[i].text!=value { s.nodes[i].text=value.clone(); UnityEngine.uiMeasure(mut s,i); s.nodes[i].live=s.nodes[i].span.part>=0; UnityEngine.uiTouch(mut s,i) } })
 }
 
 // ---- Button ----
@@ -181,7 +181,7 @@ pub fn Toggle.setLabel(t:Toggle,value:str) { (TextElement { id:t.id }).setText(v
 pub fn Toggle.text(t:Toggle) -> str { t.label() }
 pub fn Toggle.setText(t:Toggle,value:str) { t.setLabel(value) }
 pub fn Toggle.value(t:Toggle) -> bool { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].value!=0.0f32 }) }
-pub fn Toggle.SetValueWithoutNotify(t:Toggle,newValue:bool) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].value=if newValue { 1.0f32 } else { 0.0f32 }; s.dirty=true }) }
+pub fn Toggle.SetValueWithoutNotify(t:Toggle,newValue:bool) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].value=if newValue { 1.0f32 } else { 0.0f32 }; UnityEngine.uiTouch(mut s,i) }) }
 pub fn Toggle.setValue(t:Toggle,value:bool) { let old=t.value(); if old!=value { t.SetValueWithoutNotify(value); changed(t.id,old,value) } }
 pub fn Toggle.RegisterValueChangedCallback(t:Toggle,callback:fn(ChangeEvent<bool>) -> ()) -> bool { changes<bool>(t.id).edit { r => r.calls.push(ChangeCall { free:.Some(callback) }) }; true }
 pub fn Toggle.hearRegisterValueChangedCallback(t:Toggle,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,ChangeEvent<bool>) -> ()) -> bool {
@@ -195,16 +195,16 @@ pub fn Slider.new(start:f32=0.0f32,end:f32=10.0f32) -> Slider {
     t
 }
 pub fn Slider.lowValue(t:Slider) -> f32 { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].low }) }
-pub fn Slider.setLowValue(t:Slider,value:f32) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].low=value; s.dirty=true }); t.setValue(t.value()) }
+pub fn Slider.setLowValue(t:Slider,value:f32) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].low=value; UnityEngine.uiTouch(mut s,i) }); t.setValue(t.value()) }
 pub fn Slider.highValue(t:Slider) -> f32 { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].high }) }
-pub fn Slider.setHighValue(t:Slider,value:f32) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].high=value; s.dirty=true }); t.setValue(t.value()) }
+pub fn Slider.setHighValue(t:Slider,value:f32) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].high=value; UnityEngine.uiTouch(mut s,i) }); t.setValue(t.value()) }
 pub fn Slider.value(t:Slider) -> f32 { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].value }) }
 pub fn Slider.SetValueWithoutNotify(t:Slider,newValue:f32) {
     rows().edit({ s => let i=UnityEngine.uiRow(s,t.id);
         let low=std.num.min(s.nodes[i].low,s.nodes[i].high)
         let high=std.num.max(s.nodes[i].low,s.nodes[i].high)
         s.nodes[i].value=std.num.min(std.num.max(newValue,low),high)
-        s.dirty=true
+        UnityEngine.uiTouch(mut s,i)
     })
 }
 pub fn Slider.setValue(t:Slider,value:f32) {

@@ -1,0 +1,7 @@
+Package {
+    name: "interface"
+    src: "."
+    entry: "interface.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+}

@@ -15,7 +15,7 @@ const uiTextPlain: i32 = 7
 
 @derive(Copy,Eq) struct UiSlot { value:f32=0.0f32,unit:i32=0 }
 // The values that an element draws with. Children take the first group from their parent.
-@derive(Copy) struct UiLook {
+@derive(Copy,Eq) struct UiLook {
     color:u32=0x000000ffu32
     size:f32=16.0f32
     weight:f32=400.0f32
@@ -87,7 +87,14 @@ struct UiNode {
     clicked:u64=0
     changed:u64=0
     data:u64=0
+    // What it drew, with the opacity of its parents. touched: it must draw again. live: its text changes, so it keeps room.
+    span:UiSpan=UiSpan {}
+    alpha:f32=1.0f32
+    touched:bool=false
+    live:bool=false
 }
+// The vertices and indices of one element in a part of the UI. Part -2: not on the screen. -1: in more than one part.
+@derive(Copy) struct UiSpan { part:i32=-2,vert:u64=0,verts:u64=0,index:u64=0,indices:u64=0 }
 @derive(Copy,Eq) struct UiDocument { root:u64=0,order:f32=0.0f32 }
 // One element of a UXML file.
 struct UiTag { depth:i32=0,kind:i32=0,name:str="",text:str="",classes:str="",picking:bool=true,value:f32=0.0f32,low:f32=0.0f32,high:f32=10.0f32,enabled:bool=true }
@@ -104,7 +111,10 @@ struct Ui {
     density:f32=1.0f32
     restyle:bool=false
     layout:bool=false
+    // dirty: draw everything again. Otherwise only the rows in touched. stale: the elements with other classes or styles.
     dirty:bool=false
+    touched:Vec<u64>=[]
+    stale:Vec<u64>=[]
     atlas:UiAtlas=UiAtlas {}
     parts:Vec<UiPart>=[]
     fixed:f32=0.0f32
@@ -146,6 +156,7 @@ fn uiStart() -> Vec<UiSlot> {
     out[36]=UiSlot { value:0.0f32/0.0f32,unit:0 }
     out
 }
+fn uiTouch(mut s:Ui,row:u64) { if !s.dirty && !s.nodes[row].touched { s.nodes[row].touched=true; s.touched.push(row) } }
 fn uiMake(kind:i32) -> u64 {
     ui().edit { s =>
         let yoga=std.yoga.new()
@@ -169,6 +180,7 @@ fn uiDetach(mut s:Ui,id:u64) {
     if empty { uiMeasure(mut s,parent-1) }
     s.nodes[row].parent=0
     s.restyle=true
+    s.layout=true
 }
 fn uiInsert(mut s:Ui,parent:u64,index:u64,child:u64) {
     let row=uiRow(s,parent)
@@ -187,6 +199,7 @@ fn uiInsert(mut s:Ui,parent:u64,index:u64,child:u64) {
     s.nodes[child-1].parent=parent
     std.yoga.insert(s.nodes[row].yoga,s.nodes[child-1].yoga,at.to_u32())
     s.restyle=true
+    s.layout=true
 }
 
 // ---- classes ----
@@ -210,7 +223,7 @@ fn uiReadClasses(mut s:Ui,row:u64) {
         for rule in found { uiRule(mut rules,rule) }
     }
     s.nodes[row].rules=rules
-    s.restyle=true
+    s.stale.push(row+1)
 }
 fn uiHasClass(s:Ui,row:u64,name:str) -> bool {
     for known in s.nodes[row].classes { if known==name { return true } }
@@ -247,18 +260,18 @@ fn uiInline(id:u64,prop:i32,edge:i32,value:f32,unit:i32,color:u32=0u32) {
             if old.prop!=prop || old.edge!=edge { continue }
             if old.value==value && old.unit==unit && old.color==color { return }
             s.nodes[row].inline[i]=rule
-            s.restyle=true
+            s.stale.push(row+1)
             return
         }
         s.nodes[row].inline.push(rule)
-        s.restyle=true
+        s.stale.push(row+1)
     }
 }
 fn uiInlineClear(id:u64,prop:i32,edge:i32) {
     ui().edit { s =>
         let row=uiRow(s,id)
         s.nodes[row].inline.retain { rule => rule.prop!=prop || rule.edge!=edge }
-        s.restyle=true
+        s.stale.push(row+1)
     }
 }
 fn uiInlineOf(id:u64,prop:i32,edge:i32) -> Option<tailwind.Rule> {
@@ -382,8 +395,15 @@ fn uiRestyle(mut s:Ui,id:u64,up:UiLook,first:bool) {
         if i==14 { s.nodes[row].least=-1.0f32 }
         s.nodes[row].slots[i]=now
         s.layout=true
+        uiTouch(mut s,row)
     }
     let before=s.nodes[row].look
+    if look!=before {
+        uiTouch(mut s,row)
+        if look.translate!=before.translate || look.scale!=before.scale { s.layout=true }
+        // These change what other elements draw.
+        if look.hidden!=before.hidden || look.opacity!=before.opacity || look.z!=before.z || look.clip!=before.clip || look.divide!=before.divide { s.restyle=true }
+    }
     let text=uiTextStyle(look)!=uiTextStyle(before) || look.leading!=before.leading || look.upper!=before.upper || look.nowrap!=before.nowrap
     s.nodes[row].look=look
     if text { uiMeasure(mut s,row) }
@@ -492,6 +512,13 @@ fn uiPlace(mut s:Ui,id:u64,ox:f32,oy:f32,zoom:f32) {
     let inner=zoom*look.scale
     let x=ox+(box[0]+move_x+w*0.5f32)*zoom-w*0.5f32*inner
     let y=oy+(box[1]+move_y+h*0.5f32)*zoom-h*0.5f32*inner
+    let old=s.nodes[row].span
+    if s.nodes[row].x!=x || s.nodes[row].y!=y || s.nodes[row].w!=w || s.nodes[row].h!=h || s.nodes[row].zoom!=inner {
+        uiTouch(mut s,row)
+        // A box that cuts its children, and the bar of a scroll view.
+        let parent=s.nodes[row].parent
+        if old.part!=-2 && (look.clip || (parent!=0 && s.nodes[parent-1].kind==uiScroll)) { s.dirty=true }
+    }
     s.nodes[row].left=box[0]
     s.nodes[row].top=box[1]
     s.nodes[row].x=x
@@ -518,14 +545,24 @@ fn uiUpdate() {
             s.restyle=true
             s.layout=true
         }
+        if !s.restyle {
+            for i:u64 in 0..s.stale.len() {
+                let id=s.stale[i]
+                let parent=s.nodes[id-1].parent
+                let first=true
+                if parent!=0 { for child in s.nodes[parent-1].children { if child==id { break }; if !s.nodes[child-1].look.hidden { first=false } } }
+                let up=if parent==0 { UiLook {} } else { s.nodes[parent-1].look }
+                uiRestyle(mut s,id,up,first)
+            }
+        }
+        s.stale.clear()
         if s.restyle {
-            s.restyle=false
             s.dirty=true
             for i:u64 in 0..s.documents.len() { let root=s.documents[i].root; if root!=0 { uiRestyle(mut s,root,UiLook {},true) } }
+            s.restyle=false
         }
         if s.layout {
             s.layout=false
-            s.dirty=true
             for i:u64 in 0..s.documents.len() {
                 let root=s.documents[i].root
                 if root==0 { continue }
@@ -577,4 +614,5 @@ fn uiScrollTo(mut s:Ui,id:u64,to:f32) {
     if now==s.nodes[row].scroll { return }
     s.nodes[row].scroll=now
     s.layout=true
+    s.dirty=true
 }

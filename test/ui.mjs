@@ -176,6 +176,65 @@ const tests = {
       }, async page => { page.on('console', m => lines.push(m.text())); await hook(page) })
     } finally { rmSync(dir, { recursive: true }) }
   },
+  // Twenty changes, one after the other, draw only the changed elements. The picture is the same as with all of them at once.
+  async changes() {
+    const dir = mkdtempSync(join(tmpdir(), 'ua037-changes-')), shots = []
+    try {
+      execFileSync(resolve('tools/web/build'), [resolve('test/ui/changes')], { cwd: dir, stdio: 'inherit' })
+      await browser(join(dir, 'dist'), async page => {
+        const open = async start => { await page.evaluate(n => sessionStorage.scene = n, start / 1000); await page.reload(); await ready(page) }
+        const frame = async time => { await page.evaluate(time => window.tick(time), time); await page.waitForTimeout(10) }
+        const shot = async () => shots.push(await page.locator('canvas').screenshot())
+        await open(0)
+        // Step n is in frame 4 * n + 4, and frame 0 waits for the files.
+        for (let k = 0; k < 90; k++) { await frame(k * 16); if (k >= 6 && k % 4 === 2 && shots.length < 20) await shot() }
+        for (let n = 1; n <= 20; n++) { await open(n * 100000); for (let k = 0; k < 6; k++) await frame(n * 100000 + k * 16); await shot() }
+      }, async page => {
+        await hook(page)
+        await startAt(page)
+      })
+      const wrong = Array.from({ length: 20 }, (_, n) => n).filter(n => !shots[n].equals(shots[20 + n]))
+      if (process.env.UI_SHEETS) for (const n of wrong) for (const i of [0, 20]) writeFileSync(join(process.env.UI_SHEETS, `changes-${n}-${i ? 'once' : 'steps'}.png`), shots[i + n])
+      assert.ok(shots.slice(1, 20).filter((shot, n) => !shot.equals(shots[n])).length === 19, 'a step changed nothing')
+      assert.deepEqual(wrong, [], 'steps with another picture')
+    } finally { rmSync(dir, { recursive: true }) }
+  },
+  // examples/ui: the keyboard goes from the menu to the HUD and to the end in the browser, and Linux draws each screen.
+  async example() {
+    const dir = mkdtempSync(join(tmpdir(), 'ua037-example-')), sheets = resolve(process.env.UI_SHEETS ?? dir), shots = {}
+    try {
+      execFileSync(resolve('tools/web/build'), [resolve('examples/ui')], { cwd: dir, stdio: 'inherit' })
+      await browser(join(dir, 'dist'), async page => {
+        await ready(page)
+        let time = 0
+        const frames = async (n, step = 16) => { for (let i = 0; i < n; i++) { await page.evaluate(time => window.tick(time), time += step); await page.waitForTimeout(15) } }
+        const shot = async name => { shots[name] = await page.locator('canvas').screenshot(); writeFileSync(join(sheets, `example-${name}-browser.png`), shots[name]) }
+        await frames(20)
+        await shot('menu')
+        await page.keyboard.press('Enter')
+        await frames(40, 100)
+        await shot('hud')
+        await frames(70, 100)
+        await shot('over')
+      }, async page => { await page.setViewportSize({ width: 1280, height: 720 }); await hook(page) })
+      assert.ok(!shots.menu.equals(shots.hud) && !shots.hud.equals(shots.over) && !shots.menu.equals(shots.over))
+      for (const name of ['menu', 'hud', 'over']) {
+        const app = join(dir, name)
+        mkdirSync(app)
+        cpSync('examples/ui', app, { recursive: true })
+        for (const [file, value] of [['project.json', '{ "scaffold": 1 }\n'], ['AGENTS.md', ''], ['CLAUDE.md', '']]) writeFileSync(join(app, file), value)
+        const script = join(app, 'scripts/screens.blood'), source = readFileSync(script, 'utf8'), start = '{ this.Show("menu") }'
+        assert.ok(source.includes(start))
+        writeFileSync(script, source.replace(start, `{ this.Show("${name}") }`))
+        execFileSync('tools/native/build', [app, join(dir, 'linux-' + name)], { stdio: 'inherit' })
+        const png = join(sheets, `example-${name}-linux.png`)
+        const run = spawnSync('tools/gpu-lock', ['-s', join(dir, `linux-${name}/threeblood-host`)], { encoding: 'utf8', timeout: 300000,
+          env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: '1', STRESS_FRAMES: '12', STRESS_OUT: png } })
+        assert.equal(run.status, 0, run.stderr)
+        assert.ok(readFileSync(png).length > 20000)
+      }
+    } finally { rmSync(dir, { recursive: true }) }
+  },
   // Each text has the width that it has in Chromium.
   text() {
     const app = build('text'), sizes = { xs: 12, sm: 14, base: 16, lg: 18, xl: 20, '2xl': 24, '3xl': 30, '4xl': 36, '5xl': 48, '6xl': 60, '7xl': 72, '8xl': 96, '9xl': 128 }
@@ -248,14 +307,7 @@ const tests = {
         }, async page => {
           await page.setViewportSize({ width: 1280, height: 720 })
           await hook(page)
-          await page.addInitScript(() => {
-            const n = Number(sessionStorage.scene || 0), instantiate = WebAssembly.instantiate
-            WebAssembly.instantiate = async (...args) => {
-              const result = await instantiate(...args), start = result.exports.start
-              result.exports.start = (w, h, t, s) => start(w, h, n * 1000, s)
-              return result
-            }
-          })
+          await startAt(page)
         })
       } finally { lock.stdin.end() }
       console.log(`${names.length} screens, ${numbers.length * 2} pictures, ${failed.length} faults${process.env.UI_SHEETS ? `, sheets in ${sheets}` : ''}`)
@@ -335,6 +387,17 @@ const tests = {
       }
     } finally { await chrome.close() }
   },
+}
+// sessionStorage.scene is the time in seconds when the app starts.
+function startAt(page) {
+  return page.addInitScript(() => {
+    const n = Number(sessionStorage.scene || 0), instantiate = WebAssembly.instantiate
+    WebAssembly.instantiate = async (...args) => {
+      const result = await instantiate(...args), start = result.exports.start
+      result.exports.start = (w, h, t, s) => start(w, h, n * 1000, s)
+      return result
+    }
+  })
 }
 const asked = process.argv.slice(2)
 for (const name of asked.length ? asked : Object.keys(tests)) {

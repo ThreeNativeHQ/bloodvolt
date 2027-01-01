@@ -223,10 +223,11 @@ One box is one type, one cell is one public member, and an enum is one cell. Gre
 |---|---|
 | [Guide](docs/guide.md) | Make, run and export a game, and all commands |
 | [Scripts in Blood](docs/language.md) | Each difference between C# and Blood |
+| [The UI](docs/ui.md) | Menus and a HUD with UI Toolkit elements and Tailwind classes |
 | [ThreeBlood in a game](docs/threeblood.md) | Use the renderer directly |
 | [Differences from Unity](docs/api/differences.md) | Each exception, with its reason |
 | [Roadmap](ROADMAP.md) and [charter](CHARTER.md) | What comes next, and the rules of the project |
-| Examples | [hello](examples/hello/main.blood), [ring](examples/ring/) and the [sample game](examples/game/) |
+| Examples | [hello](examples/hello/main.blood), [ring](examples/ring/), [UI](examples/ui/) and the [sample game](examples/game/) |
 
 ## Contributing
 
