@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p .cache
 exec 9>.cache/lock
-flock 9
+! command -v flock >/dev/null || flock 9
 rev=804557eb957ae77454c33f09b34a23bd4ffb0708
 target=linux
 flags=(-fPIC)
@@ -36,7 +36,8 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     # velocities only bodies with gyroscopic torque need the substep update.
     solver=.cache/source/src/solver.c
     sed 's/body->sleepTime < B3_TIME_TO_SLEEP/body->sleepTime < 0.4f + timeStep/
-         /\/\/ Damping math/i\        if ( !( sim->flags & b3_enableGyroscopicTorque ) ) continue;
+         /\/\/ Damping math/i\
+        if ( !( sim->flags & b3_enableGyroscopicTorque ) ) continue;
         ' "$solver" > "$dir/solver.c"
     sources=(.cache/source/src/*.c)
     sources=("${sources[@]/$solver/$dir\/solver.c}")

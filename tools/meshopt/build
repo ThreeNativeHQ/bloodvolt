@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p .cache
 exec 9>.cache/lock
-flock 9
+! command -v flock >/dev/null || flock 9
 rev=f2b5da2c1fbc763a63f273c0f26fcf7e99e974ce
 target=linux
 flags=(-fPIC)
