@@ -3,7 +3,7 @@
 //   AC-3: a browser and the Linux host write the same input log for the same events.
 // The Linux part opens a window on a virtual display, under tools/gpu-lock -s. Add node or browser to run one part.
 import {execFileSync} from 'node:child_process'
-import {closeSync, cpSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {closeSync, cpSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {createServer} from 'node:http'
 import {hostname, cpus, homedir, tmpdir, totalmem} from 'node:os'
 import {join} from 'node:path'
@@ -95,6 +95,38 @@ function named(row) {
 
 // The answers of SystemInfo that differ from the card of the golden, each with its reason in api/unity/checked/012.txt.
 const ours = JSON.parse(readFileSync('test/input/systeminfo.json'))
+
+// The host sends the size of the canvas once, at the start. A game with files in assets/Resources starts later, when they
+// have arrived. It must know that size and the keys that are still down, and no press of that time is a new one.
+async function loading(bytes) {
+  const app = await drive(bytes, script.width, script.height)
+  const page = fake(app, script.width / 2, script.height / 2)
+  let time = 0
+  const frame = () => { app.frame(time += 1000 / 60); page.calls() }
+  frame()
+  for (const event of [['move', 100, 50], ['key', 'w', 1], ['key', 'space', 1], ['button', 1, 1]]) page.event(event)
+  frame()
+  for (const event of [['key', 'w', 0], ['button', 1, 0]]) page.event(event)
+  for (let i = 0; i < 3; i++) frame()
+  // The one file fails, which also ends the wait.
+  app.push(35, [1, 4, 0x656e6f67])
+  frame()
+  const first = named(app.rows()[0])
+  assert.deepEqual(first.mousePosition, [200, script.height - 1 - 100], 'the size of the canvas')
+  assert.deepEqual([first.GetKey, first.GetKeyDown, first.GetKeyUp, first.inputString], [[32], [], [], []])
+  console.log('input during the load of the files reaches the game')
+}
+
+// As tools/web/build, but the entry also exports what the recorder needs.
+function wasm(app, site) {
+  execFileSync('tools/workspace', [site, app])
+  const entry = join(site, 'tools/entry/package.blood')
+  writeFileSync(entry, readFileSync(entry, 'utf8').replace('"dispose"', '"dispose", "op", "rows", "events", "values", "marks"'))
+  const forwards = ['rows', 'events', 'values', 'marks'].map(name => `\n@export("${name}") pub fn test_${name}() -> u64 { game.${name}() }`)
+  forwards.push('\n@export("op") pub fn test_op(kind: i32, value: f32) { provide { std.Unsafe } { game.op(kind, value) } }\n')
+  writeFileSync(entry.replace('package', 'entry'), readFileSync(entry.replace('package', 'entry'), 'utf8') + forwards.join(''))
+  execFileSync('tools/lower/build', [site, 'game', 'web.root', '--release', '--emit', 'cdylib', '--target', 'wasm32-unknown-unknown', '-o', 'app.wasm'], {stdio: 'inherit'})
+}
 
 async function node(bytes) {
   // AC-2, keys and mouse: the state of a frame is read, then its events go out, as Probe.cs does.
@@ -442,17 +474,18 @@ try {
   const source = join(app, 'main.blood')
   writeFileSync(source, readFileSync(source, 'utf8').replace('fn nameList() -> Vec<str> { [] }', `fn nameList() -> Vec<str> { [${list.join(',')}] }`))
   if (want('node') || want('browser')) {
-    // As tools/web/build, but the entry also exports what the recorder needs.
-    execFileSync('tools/workspace', [site, app])
-    const entry = join(site, 'tools/entry/package.blood')
-    writeFileSync(entry, readFileSync(entry, 'utf8').replace('"dispose"', '"dispose", "op", "rows", "events", "values", "marks"'))
-    const forwards = ['rows', 'events', 'values', 'marks'].map(name => `\n@export("${name}") pub fn test_${name}() -> u64 { game.${name}() }`)
-    forwards.push('\n@export("op") pub fn test_op(kind: i32, value: f32) { provide { std.Unsafe } { game.op(kind, value) } }\n')
-    writeFileSync(entry.replace('package', 'entry'), readFileSync(entry.replace('package', 'entry'), 'utf8') + forwards.join(''))
-    execFileSync('tools/lower/build', [site, 'game', 'web.root', '--release', '--emit', 'cdylib', '--target', 'wasm32-unknown-unknown', '-o', 'app.wasm'], {stdio: 'inherit'})
+    wasm(app, site)
     for (const file of ['test/input/page.html', 'test/input/drive.js', '.tools/threeblood/host/web/input.js', '.tools/threeblood/host/web/gpu/screen.js', 'tools/web/keys.js']) cpSync(file, join(site, file.split('/').at(-1)))
   }
   if (want('node')) await node(readFileSync(join(site, 'app.wasm')))
+  if (want('loading')) {
+    const late = join(work, 'late'), place = join(work, 'late-site')
+    cpSync(app, late, {recursive: true})
+    mkdirSync(join(late, 'assets/Resources'), {recursive: true})
+    writeFileSync(join(late, 'assets/Resources/late.txt'), 'late')
+    wasm(late, place)
+    await loading(readFileSync(join(place, 'app.wasm')))
+  }
   if (want('browser') || want('linux')) {
     const dir = join(work, 'native'), list = join(work, 'events.json')
     writeFileSync(list, JSON.stringify(hostEvents()))
