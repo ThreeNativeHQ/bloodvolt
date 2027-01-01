@@ -93,58 +93,20 @@ fn rigLevelsMade(geometry:three.BufferGeometry) -> bool {
     }
 }
 // The levels of each skinned geometry of a loaded model, made one time for all its characters: they share it. The
-// simplifier gets the position of each vertex at rest and in four poses, spread over the clips of the model, so a
-// level keeps the vertices that a bend needs. A geometry with blend shapes gets no levels.
+// simplifier gets the position of each vertex at rest, as the bones hold it. Four poses of the clips as attributes
+// gave no better picture (PRD-042, AC-3). A geometry with blend shapes gets no levels.
 fn rigLevels(model:three.GLTF) {
-    let missing=false
-    model.scene.traverse { body => if body.isSkinnedMesh() && !rigLevelsMade(body.geometry()) { missing=true } }
-    if !missing { return }
-    // The poses move the bones of a copy, not those of the model.
-    let copy=three.SkeletonUtils.duplicate(model.scene)
-    let bodies:Vec<three.Object3D> = []
-    copy.traverse { body =>
+    model.scene.updateMatrixWorld(true)
+    model.scene.traverse { body =>
         if !body.isSkinnedMesh() || rigLevelsMade(body.geometry()) { return }
         let geometry=body.geometry()
-        if geometry.morphAttributes().len()>0 { rigLevelsAdd(geometry,Mesh.none()) }
-        else { bodies.push(body) }
-    }
-    copy.updateMatrixWorld(true)
-    let rest:Vec<Vec<f32>> = []
-    for body in bodies { rest.push(rigPositions(body)) }
-    let poses:Vec<Vec<Vec<f32>>> = []
-    for _ in 0..bodies.len().to_i32() { poses.push(Vec.new()) }
-    let total=0.0f64
-    for track in model.animations { total+=track.duration() }
-    let mixer=three.AnimationMixer.new(copy)
-    for k:u64 in 0..4 {
-        let at=(k.to_f64()+0.5)/4.0*total
-        for track in model.animations {
-            if at<track.duration() {
-                if mixer.clipAction(track,.None,.None) is .Some(action) {
-                    action.setTime(at)
-                    let _=action.play()
-                    let _=mixer.update(0.0)
-                    // ThreeBlood poses a skeleton when it draws it, or when a script reads a bone. The copy is never drawn.
-                    for body in bodies { for bone in body.skeleton().bones() { let _=bone.quaternion().get() } }
-                    copy.updateMatrixWorld(true)
-                    for i:u64 in 0..bodies.len() { poses[i].push(rigPositions(bodies[i])) }
-                    let _=mixer.stopAllAction()
-                }
-                break
-            }
-            at-=track.duration()
-        }
-    }
-    for i:u64 in 0..bodies.len() {
-        let geometry=bodies[i].geometry()
-        // Two bodies can share a geometry.
-        if !rigLevelsMade(geometry) { rigLevelsAdd(geometry,meshRigLevels(geometry,rest[i].clone(),poses[i].clone())) }
+        rigLevelsAdd(geometry,if geometry.morphAttributes().len()>0 { Mesh.none() } else { meshRigLevels(geometry,rigPositions(body)) })
     }
 }
 fn rigLevelsAdd(geometry:three.BufferGeometry,mesh:Mesh) {
     renderState().edit { s => s.rigLevels.push(RigLevels { geometry:geometry.id,mesh }) }
 }
-// The positions of the vertices of a skinned body as its bones hold them now, in the root of the model.
+// The positions of the vertices of a skinned body as its bones hold them, in the root of the model.
 fn rigPositions(body:three.Object3D) -> Vec<f32> {
     let out:Vec<f32> = []
     let position=body.geometry().getAttribute("position") ?? return out
