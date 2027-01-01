@@ -64,7 +64,7 @@ pub fn JumpKey(b: MonoBehaviour, step: i32) -> YieldInstruction {
 
 Each public function in `tests/**/*.blood` needs a unique name and the signature above. Keep helper functions private. `Press`, `Release` and `PressAndRelease` take effect at the start of the next frame. Normal builds leave out `tests/`.
 
-The command builds once and runs each test in its own process with fixed time steps and a fixed seed. Finish within 30 seconds of game time with at least one assertion. Failed assertions, errors and exceptions fail the test, including errors during startup. The command exits with 1 if any test fails.
+The command builds once and runs each test in its own process with fixed time steps and a fixed seed. Finish within 30 seconds of game time with at least one assertion. Even with the game paused, a test times out after 3,600 capture frames, including loading frames. Failed assertions, errors and exceptions fail the test, including errors during startup. The command exits with 1 if any test fails.
 
 Open `build/tests/jump.png` to see the requested frame. Use a distinct PNG filename for each picture. On failure the command replays the test to save `build/tests/<name>.png`. A replay runs game code again, so keep tests deterministic.
 

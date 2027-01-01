@@ -1462,7 +1462,7 @@ pub fn PausedForever(b:MonoBehaviour,step:i32) -> YieldInstruction {
       assert.match(log, /^TEST EndError logged error frame 1$/m)
       assert.match(log, /^TEST ChangeScene passed frame 2$/m)
       assert.match(log, /^TEST Paused passed frame 4$/m)
-      assert.match(log, /^TEST PausedForever timeout /m)
+      assert.match(log, /^TEST PausedForever timeout after 3600 capture frames$/m)
     }
     if (!group || group === 'move') {
       writeFileSync(file, move)

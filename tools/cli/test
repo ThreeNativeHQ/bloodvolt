@@ -76,6 +76,7 @@ fi
 
 export STRESS_MODE=capture STRESS_FREEZE=0 STRESS_STEP=16.667 STRESS_SEED=40 STRESS_HOLD=0
 unset ENGINE_TEST_REPLAY
+frame_limit=3600
 player=$work/player/threeblood-host
 mkdir -p build/tests
 
@@ -91,7 +92,7 @@ picture() {
     file=$2
     case "$file" in ''|*[!A-Za-z0-9_.-]*|.*) return 1 ;; esac
     case "$file" in *.png) ;; *) return 1 ;; esac
-    [ "$frames" -ge 1 ] && [ "$frames" -le 3600 ] || return 1
+    [ "$frames" -ge 1 ] && [ "$frames" -le "$frame_limit" ] || return 1
     rm -f "$work/frame.png"
     ENGINE_TEST_REPLAY="$3" STRESS_FRAMES="$frames" STRESS_OUT="$work/frame.png" play replay || {
         case $? in 124|137) echo "Replay of $name did not respond for $seconds seconds" >&2 ;; esac
@@ -106,7 +107,7 @@ while IFS= read -r name; do
     export ENGINE_TEST="$name"
     # Leave loading frames before the runner starts its own 30 second clock.
     status=0
-    STRESS_FRAMES=3600 STRESS_OUT="$work/end.png" play log || status=$?
+    STRESS_FRAMES="$frame_limit" STRESS_OUT="$work/end.png" play log || status=$?
     case "$status" in
         124|137)
             failed=1
@@ -120,6 +121,8 @@ while IFS= read -r name; do
     if [ "$status" = 101 ] && grep -q 'NullReferenceException:' "$work/log"; then
         reason=NullReferenceException
         replay=2
+    elif [ "$status" = 0 ] && [ -z "$result" ] && [ "$(grep -cx ENGINE_FRAME "$work/log")" = "$frame_limit" ]; then
+        reason="timeout after $frame_limit capture frames"
     elif [ "$(grep -c '^TEST ' "$work/log")" = 1 ]; then
         if [ "$status" = 0 ] && printf '%s\n' "$result" | grep -Eq "^TEST $name passed frame [1-9][0-9]*$"; then
             reason=
