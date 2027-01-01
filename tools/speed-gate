@@ -572,6 +572,8 @@ def table():
     any_row = rows("empty", "player") or rows("transforms1", "player")
     graphics = any_row[0]["graphics"] if any_row else "no GPU run"
     godot = next((r["godot"] for name in CASES for player in CASES[name][2] for r in rows(name, player, "godot") if "godot" in r), "?")
+    # The rows say where they ran: the next run can have other threads.
+    threads = sorted({str(json.load(open(path)).get("cpus")) for path in glob.glob(os.path.join(ROWS, "*.json"))})
     out = [
         "# Speed gate", "",
         "Unity numbers that the other PRDs compare with, and the three engines side by side. `tools/speed-gate <engine> --all`",
@@ -587,7 +589,7 @@ def table():
         "  `GPUParticles3D`, `NavigationAgent3D`. Headless for the CPU cases; boxes and agents run one physics step a frame.",
         "- This engine: `bench/cases/` through the Unity API, release build. CPU cases: the app without a window",
         "  (`drive.py`). Drawn cases: the native host. Browser: Chromium with no vsync and no frame limit (`web.mjs`).",
-        f"- **Each player runs on the threads {CPUS} (`taskset`), one L3 cache group.** Compare on the same set.",
+        f"- **Each player runs on the threads of one L3 cache group (`taskset`): {' or '.join(threads)}.** The engines of one case use the same group.",
         "- Cases: `rivals/unity/Assets/Runtime/Cases.cs`. Characters are an FBX with a generic avatar and no Transform for each bone.",
         "- Stress scene: `Stress.cs`. Trees and rocks are `Graphics.RenderMeshInstanced` in 45 m cells (the fastest of four ways measured), the town is static batched.",
         "  Pictures beside the ThreeBlood one: `tools/speed-gate <engine> stress --picture`.",
