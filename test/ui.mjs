@@ -183,7 +183,7 @@ const tests = {
   },
   // Twenty changes, one after the other, draw only the changed elements. The picture is the same as with all of them at once.
   async changes() {
-    const dir = mkdtempSync(join(tmpdir(), 'ua037-changes-')), shots = []
+    const dir = mkdtempSync(join(tmpdir(), 'ua037-changes-')), shots = [], wrong = [], moved = []
     try {
       execFileSync(resolve('tools/web/build'), [resolve('test/ui/changes')], { cwd: dir, stdio: 'inherit' })
       await browser(join(dir, 'dist'), async page => {
@@ -194,13 +194,27 @@ const tests = {
         // Step n is in frame 4 * n + 4, and frame 0 waits for the files.
         for (let k = 0; k < 90; k++) { await frame(k * 16); if (k >= 6 && k % 4 === 2 && shots.length < 20) await shot() }
         for (let n = 1; n <= 20; n++) { await open(n * 100000); for (let k = 0; k < 6; k++) await frame(n * 100000 + k * 16); await shot() }
+        // The pixels that differ by more than one level. One level is rounding: a glyph can have another place in the
+        // atlas, and the software driver of CI then rounds an edge pixel the other way.
+        const far = (a, b) => page.evaluate(async pictures => {
+          const [x, y] = await Promise.all(pictures.map(async data => {
+            const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob(), { colorSpaceConversion: 'none' })
+            const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')
+            ctx.drawImage(image, 0, 0)
+            return ctx.getImageData(0, 0, image.width, image.height).data
+          }))
+          return x.length === y.length ? x.reduce((n, v, i) => n + (Math.abs(v - y[i]) > 1), 0) : Infinity
+        }, [a.toString('base64'), b.toString('base64')])
+        for (let n = 0; n < 20; n++) {
+          if (await far(shots[n], shots[20 + n])) wrong.push(n)
+          if (n && await far(shots[n], shots[n - 1])) moved.push(n)
+        }
       }, async page => {
         await hook(page)
         await startAt(page)
       })
-      const wrong = Array.from({ length: 20 }, (_, n) => n).filter(n => !shots[n].equals(shots[20 + n]))
       if (process.env.UI_SHEETS) for (const n of wrong) for (const i of [0, 20]) writeFileSync(join(process.env.UI_SHEETS, `changes-${n}-${i ? 'once' : 'steps'}.png`), shots[i + n])
-      assert.ok(shots.slice(1, 20).filter((shot, n) => !shot.equals(shots[n])).length === 19, 'a step changed nothing')
+      assert.equal(moved.length, 19, 'a step changed nothing')
       assert.deepEqual(wrong, [], 'steps with another picture')
     } finally { rmSync(dir, { recursive: true }) }
   },
@@ -258,7 +272,7 @@ const tests = {
   async pictures() {
     const dir = mkdtempSync(join(tmpdir(), 'ua037-pictures-')), app = join(dir, 'pictures'), sheets = resolve(process.env.UI_SHEETS ?? join(dir, 'sheets'))
     const names = readdirSync('test/ui/screens').filter(f => f.endsWith('.uxml')).map(f => f.slice(0, -5)).sort(), failed = [], looks = [0, 1, 2, 3]
-    const numbers = [...names.flatMap((_, i) => looks.map(look => look * 100 + i)), 111, 211, 12], taken = { browser: {}, linux: {} }
+    const numbers = [...names.flatMap((_, i) => looks.map(look => look * 100 + i)), 111, 211, 311, 411, 12], taken = { browser: {}, linux: {} }
     try {
       mkdirSync(sheets, { recursive: true })
       cpSync('test/ui/pictures', app, { recursive: true })
@@ -298,9 +312,12 @@ const tests = {
             }
             await letters(where, name, golden(name), file(name + '-ink'), ours[100 + i], ours[200 + i], boxes, inks[name])
           }
-          // Each size of text on a screen with 3 pixels for each point (AC-3). A soft text has the same ink with fewer full pixels.
-          const big = JSON.parse(readFileSync('test/golden/ui/letters.json', 'utf8'))
-          for (const [where, ours] of Object.entries(taken)) await letters(where, 'letters', golden('letters'), file('letters-ink'), ours[111], ours[211], big.boxes, big.ink)
+          // Each size of text on a screen with 3 pixels for each point and with 1 (AC-3). A soft text has the same ink with fewer
+          // full pixels, which counts at 3: at 1 the small sizes are soft in Chromium too.
+          for (const [name, first] of [['letters', 111], ['letters-1x', 311]]) {
+            const sizes = JSON.parse(readFileSync(`test/golden/ui/${name}.json`, 'utf8'))
+            for (const [where, ours] of Object.entries(taken)) await letters(where, name, golden(name), file(name + '-ink'), ours[first], ours[first + 100], sizes.boxes, sizes.ink)
+          }
           // The classes of shadows, filters and texts (PRD-038), against Chromium.
           const parts = JSON.parse(readFileSync('test/golden/ui/effects.json', 'utf8')).effects['1280x720']
           for (const [where, ours] of Object.entries(taken)) {
@@ -343,11 +360,11 @@ const tests = {
     }
     for (const line of wrong) console.log('  ' + line)
     assert.equal(wrong.length, 0, `${wrong.length} of ${Object.keys(golden).length} lines`)
-    const file = Buffer.from('<ui:UXML xmlns:ui="UnityEngine.UIElements"><Style src="a.uss" /><ui:Label name="points" text="Style Points" /><ui:Label name="last" /></ui:UXML>')
+    const file = Buffer.from('<ui:UXML xmlns:ui="UnityEngine.UIElements"><Style src="a.uss" /><engine:Style src="b.uss" /><ui:Label name="points" text="Style Points" /><ui:Label name="last" /></ui:UXML>')
     const place = Number(app.blood_alloc(file.length, 1))
     new Uint8Array(app.memory.buffer).set(file, place)
     app.more(place, file.length)
-    assert.deepEqual(text(app).trimEnd().split('\n'), ['texts|points,last|Style Points', 'end|400.0', 'shorter|0.0|0.0'])
+    assert.deepEqual(text(app).trimEnd().split('\n'), ['texts|points,last|Style Points|2|72.0', 'end|400.0', 'kept|400.0|0.0|true', 'shorter|0.0|0.0'])
   },
   // A wrong element or a wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).
   check() {

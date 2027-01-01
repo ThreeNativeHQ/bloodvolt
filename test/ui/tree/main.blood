@@ -163,8 +163,10 @@ fn classes(e: VisualElement) -> str {
     Log.text = ""
     let document = GameObject.new("more").AddComponent<UIDocument>()
     let page = document.rootVisualElement
-    page.Add((VisualTreeAsset { id: UnityEngine.assetsTree(file, "more") }).Instantiate())
-    write("texts|${names(page.at(0))}|${page.Q<Label>("points").text}")
+    page.Add((VisualTreeAsset { id: UnityEngine.assetsTree(file, "more") }).CloneTree())
+    let panel = ScriptableObject.CreateInstance<PanelSettings>()
+    panel.fallbackDpi = 72.0
+    write("texts|${names(page.at(0))}|${page.Q<Label>("points").text}|${page.at(0).childCount}|${panel.fallbackDpi}")
     let list = ScrollView.new()
     list.style.height = 100.0
     page.Add(list)
@@ -174,6 +176,10 @@ fn classes(e: VisualElement) -> str {
     }
     list.scrollOffset = Vector2.new(0.0, 999.0)
     write("end|${list.scrollOffset.y}")
+    list.style.display = DisplayStyle.None
+    let gone = list.worldBound.height
+    list.style.display = DisplayStyle.Flex
+    write("kept|${list.scrollOffset.y}|$gone|${list.worldBound.height > 0.0}")
     list.Clear()
     let only = box("only", list)
     only.style.height = 50.0

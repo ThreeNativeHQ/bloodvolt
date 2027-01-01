@@ -730,7 +730,8 @@ fn uiPlace(mut s:Ui,id:u64,ox:f32,oy:f32,zoom:f32) {
     let scroll=s.nodes[row].scroll*inner
     for i:u64 in 0..s.nodes[row].children.len() { let child=s.nodes[row].children[i]; uiPlace(mut s,child,x,y-scroll,inner) }
     // The content is shorter than before, or the view is taller: the end of the list is the last place.
-    if s.nodes[row].scroll>0.0f32 && s.nodes[row].scroll>uiScrollRange(s,id) {
+    // A hidden view has no height, and it keeps its place.
+    if h>0.0f32 && s.nodes[row].scroll>0.0f32 && s.nodes[row].scroll>uiScrollRange(s,id) {
         s.nodes[row].scroll=uiScrollRange(s,id)
         s.dirty=true
         uiPlace(mut s,id,ox,oy,zoom)
