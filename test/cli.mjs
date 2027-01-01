@@ -1375,6 +1375,20 @@ function testPart() {
         .replace(/^    if Time.frameCount==(?:2|12) .*$/gm, '')
     writeFileSync(main, scene)
     const move = 'namespace playtest\npub ' + source.slice(source.indexOf('fn Move('), source.indexOf('fn Empty('))
+    if (!group || group === 'types') {
+      const bad = '{\n    let x: i32 = "text"'
+      // The game error must win even when no test is available to build.
+      writeFileSync(main, scene.replace('RuntimeInitializeOnLoadMethod() {', 'RuntimeInitializeOnLoadMethod() ' + bad))
+      const gameError = run('', 1, /./)
+      console.log(gameError)
+      writeFileSync(main, scene)
+      writeFileSync(file, move.replace('{', bad))
+      const testError = run('', 1, /./)
+      console.log(testError)
+      assert.ok(gameError.includes(main + ':4:'), gameError)
+      assert.ok(testError.includes(file + ':3:'), testError)
+      assert.doesNotMatch(testError, /engine-probes/)
+    }
     if (!group || group === 'move') {
       writeFileSync(file, move)
       run('Move', 0, /^TEST Move passed frame 2$/m)
