@@ -94,6 +94,7 @@ Checked on 2026-12-31:
 - 2027-01-01 (agent, after the review): a page draws each pixel of the screen, as Unity does by default. A phone with 3 pixels for each point shades 9 times the pixels of a page before this PRD. A `Canvas` with a constant pixel size is 3 times smaller there, as in Unity.
 - 2027-01-01 (agent, after the review): `Instantiate` gives each clone its own `UnityEvent`, without the listeners that code added. The event is a handle since AC-1, and all clones had the same one.
 - 2027-01-01 (agent, after the review): known limit. An element that is removed keeps its memory, because a script can add it again. `docs/ui.md` tells to change a text and not to make a new element each second.
+- 2027-01-01 (agent, after the second review): known limit. A copy of an object with a `UnityEvent` keeps the memory of its event after `Destroy`, because two scripts can hold the same event.
 - 2027-01-01 (agent): a game that does not use the UI has none of its code (`uiUsed` in `src/ui/fonts.blood`). Before, the sample game was 4.2% larger in the browser.
 - 2026-12-31 (agent): the reference has true text widths (`geometricPrecision`). Chromium on Linux rounds each letter to a whole pixel (160 instead of 154.5 at 12 px), other systems do not. So the letters of a UI text advance by fractions of a pixel.
 

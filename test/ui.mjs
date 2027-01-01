@@ -349,11 +349,11 @@ const tests = {
     }
     for (const line of wrong) console.log('  ' + line)
     assert.equal(wrong.length, 0, `${wrong.length} of ${Object.keys(golden).length} lines`)
-    const file = Buffer.from('<ui:UXML xmlns:ui="UnityEngine.UIElements"><Style src="a.uss" /><ui:Label name="points" text="Style Points" /><ui:Label name="last" /></ui:UXML>')
+    const file = Buffer.from('<ui:UXML xmlns:ui="UnityEngine.UIElements"><Style src="a.uss" /><engine:Style src="b.uss" /><ui:Label name="points" text="Style Points" /><ui:Label name="last" /></ui:UXML>')
     const place = Number(app.blood_alloc(file.length, 1))
     new Uint8Array(app.memory.buffer).set(file, place)
     app.more(place, file.length)
-    assert.deepEqual(text(app).trimEnd().split('\n'), ['texts|points,last|Style Points', 'end|400.0', 'shorter|0.0|0.0'])
+    assert.deepEqual(text(app).trimEnd().split('\n'), ['texts|points,last|Style Points|2', 'end|400.0', 'kept|400.0|0.0|true', 'shorter|0.0|0.0'])
   },
   // A wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).
   check() {

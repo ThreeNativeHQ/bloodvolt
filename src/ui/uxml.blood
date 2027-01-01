@@ -48,7 +48,12 @@ fn uiTag(tag:str,depth:i32) -> UiTag {
     out
 }
 // <Style src="…" /> or <ui:Style …>: a link to a style sheet, and not an element.
-fn uiIsStyle(tag:str) -> bool { tag.starts_with("Style ") || tag.starts_with("ui:Style ") }
+fn uiIsStyle(tag:str) -> bool {
+    let at=0u64
+    while at<tag.len && tag.byte(at)>32 && tag.byte(at)!=47 { at+=1 }
+    let parts=tag[0..at].clone().split(":")
+    parts[parts.len()-1]=="Style"
+}
 fn uiParse(source:str,name:str) -> UiTree {
     let tree=UiTree { name:name.clone() }
     let depth:i32= -1
