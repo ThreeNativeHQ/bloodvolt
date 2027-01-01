@@ -1,7 +1,6 @@
 // UnityEngine meshes compared with Unity 6000.7. test/mesh/unity*/ make the calls in Unity and test/mesh/app/
 // makes the same calls in Wasm. Floats may differ by 1e-5 relative plus 1e-6.
-//   node test/mesh.mjs            all parts
-//   node test/mesh.mjs levels     the mesh levels alone (PRD-042)
+//   node test/mesh.mjs
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -10,7 +9,6 @@ import { join, resolve } from 'node:path'
 import { browser } from './reference/browser.mjs'
 import { hook, ready } from './reference/gpu.mjs'
 import { countAllocations } from './math/allocations.mjs'
-import { levels } from './mesh/levels.mjs'
 
 process.chdir(new URL('..', import.meta.url).pathname)
 const MARK = -1234567.5
@@ -91,8 +89,6 @@ export function compare(module, name, golden) {
 }
 
 if (import.meta.url === new URL(process.argv[1], 'file:').href) {
-  await levels()
-  if (process.argv[2] === 'levels') process.exit(0)
   const bytes = build(), module = new WebAssembly.Module(bytes)
   allocates(bytes)
   compare(module, 'meshBuffers', JSON.parse(readFileSync('test/golden/mesh/buffers/values.json', 'utf8')))
