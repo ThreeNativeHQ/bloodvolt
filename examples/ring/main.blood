@@ -2,14 +2,6 @@
 namespace ring
 pub fn root() {}
 
-pub struct Spinner { component: Component, speed: f32 = 90.0, phase: f32 = 0.0 }
-
-fn Spinner.Update(mut this: Spinner) {
-    transform.Rotate(Vector3.up * this.speed * Time.deltaTime)
-    let p = transform.position
-    transform.position = Vector3.new(p.x, 1 + Mathf.Abs(Mathf.Sin(Time.time * 2 + this.phase)), p.z)
-}
-
 fn paint(go: GameObject, color: Color) {
     let material = Material.new(Shader.Find("Standard"))
     material.color = color

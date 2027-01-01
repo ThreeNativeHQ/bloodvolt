@@ -1,0 +1,26 @@
+#!/bin/sh
+# tools/cli/check <folder>   Stops when the project of an app is not complete: a build calls this before it reads the app.
+# The apps below examples/, test/ and bench/ of the engine's own folder are exempt.
+set -eu
+root=$(cd "$(dirname "$0")/../.." && pwd -P)
+[ $# -eq 1 ] || { echo "usage: tools/cli/check <folder>" >&2; exit 2; }
+
+fail() {
+    echo "engine: $*" >&2
+    exit 1
+}
+
+[ -d "$1" ] || fail "no folder: $1"
+app=$(cd -- "$1" && pwd -P)
+case "$app" in
+    "$root"/examples/*|"$root"/test/*|"$root"/bench/*) exit 0 ;;
+esac
+for file in project.json package.blood main.blood AGENTS.md CLAUDE.md; do
+    [ -f "$app/$file" ] || fail "$file is missing in $app. Run this in that folder: engine init"
+done
+scaffold=$(sed -n 's/.*"scaffold"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$app/project.json" | head -n 1)
+case "$scaffold" in
+    1) ;;
+    "") fail "project.json in $app has no scaffold number; this engine knows 1" ;;
+    *) fail "project.json in $app has scaffold $scaffold; this engine knows 1" ;;
+esac

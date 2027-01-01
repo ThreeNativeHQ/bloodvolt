@@ -141,6 +141,7 @@ It also moves the LLVM download of `tools/package` into a script that both use, 
 - 2026-12-31 (DeepSeek lane): `workflow_dispatch` runs only when the workflow is on main, so the ten equal-build comparisons and the red run came from temporary commits in the pull request.
 - 2026-12-31 (Claude): The browser decodes the 16×1 picture of the warden beside the frames, so its 64 bytes sometimes arrived in a measured frame (672, then 608 bytes). The start of the smoke test now draws frames until that picture is uploaded.
 - 2026-12-31 (Claude): With ThreeBlood 1.5.3 and PRD-031, `PlayInFixedTime` waits for the next update as in Unity, so the scene calls `Update(0)` like its Unity twin. The picture had found the old call: 95.8% instead of 99%. A frame needs less work now, so `counts.json` went from 12 to 11 draw calls and from 608 to 480 bytes.
+- 2026-12-31 (Claude): Only a pull request cancels its old run. The first run on `main` (53058758122) was cancelled by the next push, and then no run compares the speed of that commit.
 
 ## Engine differences found by the scene
 
