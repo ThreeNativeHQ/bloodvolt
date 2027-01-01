@@ -40,7 +40,9 @@ const uiGoPrevious: i32 = 6
 // free: a function. method: one that gets its script. An event of each type has the same layout as EventBase.
 struct UiHear { kind:i32,down:bool,owner:u64,words:Vec<u32>,free:Option<fn(UIElements.EventBase) -> ()> = .None,method:Option<fn(Component,UIElements.EventBase) -> ()> = .None,
     // The form with a value of the game: RegisterCallback<ClickEvent,i32>(this.OnRow,3). at: where the function and its value are.
-    with:Option<fn(Component,UIElements.EventBase,u64) -> ()> = .None,at:u64=0 }
+    with:Option<fn(Component,UIElements.EventBase,u64) -> ()> = .None,at:u64=0,
+    // Frees what is at `at`, when the screen of the listener goes.
+    end:Option<fn(u64) -> ()> = .None }
 // element.schedule.Execute(...): next, every and until are times in seconds.
 struct UiTimer { id:u64,element:u64,owner:u64,free:Option<fn() -> ()> = .None,method:Option<fn(Component) -> ()> = .None,next:f64=0.0,every:f64=0.0,until:f64=0.0,on:bool=true }
 // A mouse (0) or a finger (1 and up). told: the element that knows that it has the pointer. pressed: the target of the press.
@@ -81,7 +83,8 @@ fn uiLive(s:Ui,id:u64) -> bool { id!=0 && s.nodes[uiAt(id)].gen==(id>>32) }
 // After a screen is freed, the input keeps no handle to it: no listener, timer, focus, pointer or glide.
 fn uiForget(mut s:Ui) {
     let dead:Vec<u64> = []
-    for (id,_) in s.input.hears { if !uiLive(s,id) { dead.push(id) } }
+    // The draw frees screens, so no event is on its way and no listener runs.
+    for (id,h) in s.input.hears { if !uiLive(s,id) { dead.push(id); if h.end is .Some(f) { f(h.at) } } }
     for t in s.input.timers { if !uiLive(s,t.element) { dead.push(t.element) } }
     s.input.hears.retain { x => let (at,_)=x; !uiListed(dead,at) }
     s.input.timers.retain { t => !uiListed(dead,t.element) }
@@ -90,7 +93,7 @@ fn uiForget(mut s:Ui) {
         if !uiLive(s,s.input.pointers[i].told) { s.input.pointers[i].told=0 }
         if !uiLive(s,s.input.pointers[i].pressed) { s.input.pointers[i].pressed=0 }
         if !uiLive(s,s.input.pointers[i].over) { s.input.pointers[i].over=0 }
-        if !uiLive(s,s.input.pointers[i].scroll) { s.input.pointers[i].scroll=0 }
+        if !uiLive(s,s.input.pointers[i].scroll) { s.input.pointers[i].scroll=0; s.input.pointers[i].drag=false; s.input.pointers[i].speed=0.0f32 }
     }
     if !uiLive(s,s.input.focus) { s.input.focus=0 }
     let glides:Vec<UiGlide> = []
@@ -135,6 +138,13 @@ fn uiOnScreen(s:Ui,id:u64) -> bool {
         at=s.nodes[uiAt(at)].parent
     }
     false
+}
+// The element can take input: in a document, shown, visible, enabled and not ignored by the pointer. A scroll view that
+// the pointer ignores still scrolls, because the drag starts on its content.
+fn uiTakes(s:Ui,id:u64) -> bool {
+    if !uiOnScreen(s,id) { return false }
+    let n=uiAt(id)
+    s.nodes[n].look.enabled && s.nodes[n].look.visible && (s.nodes[n].picking || s.nodes[n].kind==uiScroll)
 }
 fn uiHolds(s:Ui,id:u64,x:f32,y:f32) -> bool {
     let n=uiAt(id)
@@ -228,7 +238,7 @@ fn uiAct(e:UiEvent,id:u64) -> bool {
     let pressable=kind==uiButton || kind==uiToggle || uiSlides(kind)
     if e.kind==uiDown && pressable && e.button==0 { ui().edit { s => s.input.pointers[at].captured=id }; return true }
     if e.kind==uiUp && pressable && e.button==0 {
-        let click=ui().edit { s => s.input.pointers[at].captured==id && uiHolds(s,id,e.x,e.y) }
+        let click=ui().edit { s => s.input.pointers[at].captured==id && uiTakes(s,id) && uiHolds(s,id,e.x,e.y) }
         if click && kind==uiButton { UIElements.uiClick(id) }
         return click
     }
@@ -379,7 +389,7 @@ fn uiRelease(id:i32,x:f32,y:f32,button:i32) {
     if button==0 {
         // A click is for the nearest element that had the press and the release.
         let target=ui().edit { s =>
-            if p.captured!=0 && !uiHolds(s,p.captured,x,y) { return 0u64 }
+            if p.captured!=0 && !(uiTakes(s,p.captured) && uiHolds(s,p.captured,x,y)) { return 0u64 }
             let at=if p.captured!=0 { p.captured } else { hit }
             while at!=0 && !uiInside(s,p.pressed,at) { at=s.nodes[uiAt(at)].parent }
             at
@@ -397,7 +407,7 @@ fn uiLet(id:i32) {
     let over=ui().edit { s =>
         let i=uiPointerAt(mut s,id)
         let p=s.input.pointers[i]
-        if p.drag && Mathf.Abs(p.speed)>1.0f32 { s.input.glides.push(UiGlide { id:p.scroll,speed:p.speed }) }
+        if p.drag && Mathf.Abs(p.speed)>1.0f32 && uiOnScreen(s,p.scroll) { s.input.glides.push(UiGlide { id:p.scroll,speed:p.speed }) }
         if p.buttons==0 || p.touch { s.input.pointers[i].captured=0; s.input.pointers[i].pressed=0; s.input.pointers[i].scroll=0; s.input.pointers[i].drag=false }
         p.touch
     }
@@ -557,7 +567,7 @@ fn uiTimers() {
         if t.method is .Some(f) { f(Component { id:t.owner }) }
     }
 }
-// An element that is disabled, hidden or removed loses the focus and the pointer.
+// An element that is disabled, hidden or removed loses the focus and the pointer. One that the pointer ignores loses the pointer.
 fn uiGone() {
     let (focus,keep)=ui().edit { s =>
         let id=s.input.focus
@@ -575,7 +585,7 @@ fn uiGone() {
     if focus!=0 && !keep { uiFocusTo(0) }
     let (lost,changed)=ui().edit { s =>
         let lost:Vec<i32> = []
-        for p in s.input.pointers { if p.captured!=0 && !(uiOnScreen(s,p.captured) && s.nodes[uiAt(p.captured)].look.enabled) { lost.push(p.id) } }
+        for p in s.input.pointers { if p.captured!=0 && !uiTakes(s,p.captured) { lost.push(p.id) } }
         let changed=s.input.layouts!=s.layouts
         s.input.layouts=s.layouts
         (lost,changed)

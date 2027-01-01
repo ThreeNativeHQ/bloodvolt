@@ -124,6 +124,21 @@ const tests = {
     u.mouse('down', 90, 40); assert.deepEqual([u.ask(4), u.ask(5)], ['blue', 'green'])
     u.mouse('move', 300, 300); assert.equal(u.ask(4), 'black')
     u.mouse('up', 300, 300); u.mouse('move', 90, 40); assert.equal(u.ask(4), 'red')
+    // A held button that cannot take input any more does not click at the release: hidden, or ignored by the pointer.
+    for (const [name, x, y, off, on] of [['a', 90, 40, [29, 0], [29, 1]], ['b', 90, 100, [5, 0], [5, 1]]]) {
+      u.mouse('down', x, y); u.op(...off); u.frame(2); u.log(); u.mouse('up', x, y)
+      assert.doesNotMatch(u.log(), new RegExp(`${name}\\.click`), name)
+      u.op(...on); u.frame(2); u.mouse('down', x, y); u.mouse('up', x, y); assert.match(u.log(), new RegExp(`${name}\\.clicked`), `${name} again`)
+    }
+  },
+  // A screen that is replaced: during a drag of a scroll view, and with listeners that keep a value.
+  async replaced() {
+    const t = await open()
+    t.op(7); t.frame(2); t.finger('down', 250, 100); for (let y = 90; y >= 40; y -= 10) t.finger('move', 250, y)
+    t.op(28); t.frame(2); t.finger('up', 250, 40); t.frame(30)
+    const u = await open(), rounds = n => { for (let i = 0; i < n; i++) { u.op(30); u.frame() } }
+    rounds(20); const size = u.app.wasm.memory.buffer.byteLength
+    rounds(200); assert.equal(u.app.wasm.memory.buffer.byteLength, size, '200 screens leave the values of their listeners')
   },
   // AC-2: fingers.
   async touch() {
@@ -154,6 +169,8 @@ const tests = {
     t.step('Clamped drag d', unity['Clamped drag d'].replace('d.captureOut- ', 'd.captureOut- page.captureOut- ')); t.frame(60); t.finger('up', 250, 30); t.step('Clamped the drag ends')
     t.frame(60); assert.equal(Number(t.ask(2)), 20, 'a finger that stands still before it goes up leaves no speed')
     t.op(17); t.frame(); t.finger('down', 250, 50); for (let y = 60; y <= 100; y += 10) { t.finger('move', 250, y); assert.equal(Number(t.ask(2)), unity[`Clamped pull down to ${y}`]) } t.finger('up', 250, 100); t.frame(5)
+    // A scroll view that the pointer ignores scrolls all the same.
+    t.op(31); t.op(17); t.frame(); t.finger('down', 250, 100); for (let y = 90; y >= 40; y -= 10) t.finger('move', 250, y); t.frame(5); t.finger('move', 250, 30); assert.equal(Number(t.ask(2)), 70, 'ignored scroll view'); t.finger('up', 250, 30); t.frame(240)
     // A flick glides on, slows down and stops. Each second leaves 13.5% of the speed.
     t.op(17); t.frame(); t.finger('down', 250, 100); for (let y = 90; y >= 40; y -= 10) t.finger('move', 250, y); t.finger('up', 250, 40)
     const from = Number(t.ask(2)), way = []

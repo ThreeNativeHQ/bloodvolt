@@ -117,10 +117,10 @@ pub fn VisualElement.hearRegisterCallback<T:uiEvent>(e:VisualElement,owner:Unity
 struct With<A> { call:fn(UnityEngine.Component,EventBase,A) -> (),value:A }
 pub fn VisualElement.hearRegisterCallbackWith<T:uiEvent,A>(e:VisualElement,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,T,A) -> (),move userArgs:A,useTrickleDown:i32=0) {
     if gone(e.id) { return }
-    // ponytail: these bytes stay until the game ends. Free them in unlisten if a screen makes thousands of rows.
+    // The listener owns these bytes. UnregisterCallback cannot name such a listener, so only a freed screen ends it.
     let at=std.web.cells<With<A>>(1)
     std.web.store<With<A>>(at,With<A> { call:erased<fn(UnityEngine.Component,T,A) -> (),fn(UnityEngine.Component,EventBase,A) -> ()>(callback),value:userArgs })
-    listen(e,useTrickleDown,UnityEngine.UiHear { kind:kindOf<T>(),down:false,owner:owner.id,words:[at.to_u32()],with:.Some({ c,ev,own => callWith<A>(c,ev,own) }),at })
+    listen(e,useTrickleDown,UnityEngine.UiHear { kind:kindOf<T>(),down:false,owner:owner.id,words:[at.to_u32()],with:.Some({ c,ev,own => callWith<A>(c,ev,own) }),at,end:.Some({ own => endWith<A>(own) }) })
 }
 // The load takes the value out and the store puts it back, so its text is freed by neither.
 fn callWith<A>(c:UnityEngine.Component,e:EventBase,at:u64) {
@@ -129,6 +129,8 @@ fn callWith<A>(c:UnityEngine.Component,e:EventBase,at:u64) {
     call(c,e,w.value)
     std.web.store<With<A>>(at,w)
 }
+// The value goes out of the bytes for the last time, so its text is freed too.
+fn endWith<A>(at:u64) { let _last=std.web.load<With<A>>(at); std.web.drop(at) }
 pub fn VisualElement.hearUnregisterCallback<T:uiEvent>(e:VisualElement,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,T) -> (),useTrickleDown:i32=0) {
     unlisten(e,kindOf<T>(),useTrickleDown,owner.id,wordsOf(callback))
 }

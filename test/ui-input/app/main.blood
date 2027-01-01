@@ -254,6 +254,20 @@ pub fn op(step: i32, arg: i32) {
         page.Q<Button>("r1").RegisterCallback<ClickEvent, str>(table.Name, "second")
     }
     if step == 18 { page.Q<ScrollView>("scroll").ScrollTo(page.Q<Button>("end")) }
+    // The screen is replaced in the middle of the next frame, as when a script or a timer opens a menu.
+    if step == 28 { page.schedule.Execute({ => GameObject.Find("ui").GetComponent<UIDocument>().visualTreeAsset = null }) }
+    if step == 29 { page.Q<Button>("a").style.visibility = if arg == 0 { Visibility.Hidden } else { Visibility.Visible } }
+    if step == 31 { page.Q<ScrollView>("scroll").pickingMode = PickingMode.Ignore }
+    // A new screen with a row that keeps a long text for its listener.
+    if step == 30 {
+        let document = GameObject.Find("ui").GetComponent<UIDocument>()
+        document.visualTreeAsset = null
+        let row = Button.new()
+        document.rootVisualElement.Add(row)
+        let long = "x"
+        for i: i32 in 0..16 { long = "$long$long" }
+        row.RegisterCallback<ClickEvent, str>(table.Name, long)
+    }
 }
 // 0: the log since the last call. 1: the element with the focus. 2: the offset of the scroll view. 3: the value of the slider.
 // 4: the color of a. 5: the color of its text. 6: the safe area and the box inside it.
