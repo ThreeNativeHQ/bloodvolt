@@ -8,7 +8,7 @@
 // Variants: dense-full (10), dense-far (11), dense-quarter (12), stress-full (6), stress-quarter (13) and the
 // copies of step 6, copies (14) and copies-levels (15). Builds go to dist-levels/<variant>/ (ignored by git).
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { dirname, join, resolve, sep } from 'node:path'
@@ -36,10 +36,15 @@ function appDir(hostCase) {
     if (name.endsWith('.blood') || name.endsWith('.entry')) copyFileSync(join(cases, name), join(work, name))
   }
   execFileSync('node', [join(cases, 'meshes.mjs'), join(work, 'meshes.blood')])
-  mkdirSync(join(work, 'assets'), { recursive: true })
-  cpSync(join(cases, 'assets/Resources'), join(work, 'assets/Resources'), { recursive: true })
+  // The models live in bench/cases/models, not in bench/cases/assets/Resources: the tests that copy bench/cases as an
+  // app (test/workers.mjs, the gate) must keep the files of assets/Resources empty so that the player starts at once.
+  mkdirSync(join(work, 'assets/Resources/models'), { recursive: true })
+  for (const name of readdirSync(join(cases, 'models'))) {
+    if (name.startsWith('mannequin')) continue
+    copyFileSync(join(cases, 'models', name), join(work, 'assets/Resources/models', name))
+  }
   copyFileSync(MANNEQUIN, join(work, 'assets/mannequin.glb'))
-  copyFileSync(join(cases, 'assets/mannequin-q.glb'), join(work, 'assets/mannequin-q.glb'))
+  copyFileSync(join(cases, 'models/mannequin-q.glb'), join(work, 'assets/mannequin-q.glb'))
   const main = join(work, 'main.blood')
   const text = readFileSync(main, 'utf8')
   if (!text.includes('const HOST_CASE: i32 = -1')) throw Error('no HOST_CASE in main.blood')

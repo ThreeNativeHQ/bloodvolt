@@ -1,5 +1,5 @@
 // Writes the four imported models of scene A (bench/cases/main.blood, case 10) as .glb files into
-// bench/cases/assets/Resources/models. They are generated here, so no licensed asset is needed: a conifer, a
+// bench/cases/models. (bench/cases/levels.mjs copies them into the assets/Resources folder of its app.) They are generated here, so no licensed asset is needed: a conifer, a
 // broadleaf tree and two rocks of 5,000 to 20,000 triangles, one submesh each, smooth normals, no textures.
 //   node bench/cases/models.mjs [out dir]
 // The quarter models (tree0_q, ...) are made from these by bench/cases/simplify.mjs.
@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const out = process.argv[2] ?? join(root, 'bench/cases/assets/Resources/models')
+const out = process.argv[2] ?? join(root, 'bench/cases/models')
 
 // A surface of revolution around Y. profile: [radius, y] from bottom to top; radius 0 is one apex vertex.
 // The faces point outward (glTF winding), and the ring closes onto shared vertices.

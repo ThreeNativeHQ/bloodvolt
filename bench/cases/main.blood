@@ -335,12 +335,13 @@ fn build(kind: i32, auto: bool) {
     if kind == STRESS || kind == STRESS_QUARTER { stressScene(mut driver) }
     if kind == DENSE || kind == DENSE_FAR || kind == DENSE_QUARTER { denseScene(mut driver) }
     if kind == COPIES || kind == COPIES_LEVELS { copiesScene(mut driver) }
-    ThreeBlood.onAfterRender(benchStats)
+    // The cases that exist keep the work they do on main, so the counts are installed for the new kinds only.
+    if kind >= DENSE { ThreeBlood.onAfterRender(benchStats) }
     // 120 animated characters in a grid. One sun without shadows.
     if kind == CHARACTERS {
         let _ = camera(Vector3.new(0, 7, -15), Vector3.new(0, 0, -1))
         let _ = sun(LightShadows.None)
-        loadWalkers()
+        loadWalkers(kind)
     }
 }
 
@@ -397,7 +398,7 @@ fn boxes(mut driver: Bench) {
 // once for each walker, under an object that the case moves. Each one starts at its own time of the clip.
 // STRESS_QUARTER is the same scene with the quarter model of bench/cases/simplify.mjs.
 fn walkerModel(kind: i32) -> str { if kind == STRESS_QUARTER { "mannequin-q.glb" } else { "mannequin.glb" } }
-fn loadWalkers() { three.GLTFLoader.new().load(walkerModel(bench().kind), .Some(walkers)) }
+fn loadWalkers(kind: i32) { three.GLTFLoader.new().load(walkerModel(kind), .Some(walkers)) }
 
 fn walkers(model: three.GLTF) {
     let driver = bench()
@@ -572,7 +573,7 @@ fn stressScene(mut driver: Bench) {
     // Harness: the host gives the time of a picture only to the engine below the Unity API.
     driver.began = -three.time() / 1000.0
     pose(driver, (-driver.began).to_f32())
-    loadWalkers()
+    loadWalkers(driver.kind)
 }
 
 // The walkers on their circles and the orbit camera.

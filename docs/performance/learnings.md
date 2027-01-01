@@ -2382,9 +2382,12 @@ frame save? Nothing in `src/` changed. Six new cases in `bench/cases/main.blood`
 uses four procedural models from `bench/cases/models.mjs` (one submesh, smooth normals, no textures, 91 to 357 KiB:
 `tree0` 19,949 triangles, `tree1` 7,840, `rock0` 7,024, `rock1` 5,120); their quarter versions come from
 `bench/cases/simplify.mjs` (`meshoptimizer` npm in a temp folder outside the repo, `simplifyWithAttributes` with
-normals: 4,986, 1,960, 1,756 and 1,280 triangles, error 0.0004 to 0.0045). `bench/cases/assets/mannequin-q.glb` is the
+normals: 4,986, 1,960, 1,756 and 1,280 triangles, error 0.0004 to 0.0045). `bench/cases/models/mannequin-q.glb` is the
 stress mannequin with a quarter of its triangles (5,732 → 1,433 and 8,012 → 2,003), joints, weights and clips kept.
-The committed assets are 8 files under `bench/cases/assets/Resources/models` (897 KiB) and `mannequin-q.glb` (507 KiB), 1.37 MiB together.
+The committed assets are 8 model files in `bench/cases/models` (897 KiB) and `mannequin-q.glb` (507 KiB) there, 1.37 MiB
+together; `bench/cases/levels.mjs` copies the 8 models into the `assets/Resources/models` folder of its app and the two
+mannequins beside it, so `bench/cases/assets/Resources` stays empty and the tests that copy `bench/cases` as an app
+(`test/workers.mjs`, the gate) start without waiting for files.
 
 Scene A: 2,000 instances (`Resources.Load<GameObject>` then `Object.Instantiate`), half trees and half rocks, z from
 -20 to 210 at random x across the view, camera at (0, 14, -40) looking at (0, 3, 30) (60°, 16:9), soft directional
