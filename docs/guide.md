@@ -30,6 +30,7 @@ engine run
 | `engine run` | Builds the game and opens it in a Linux window |
 | `engine run web` | Builds the game and serves it for a WebGPU browser. This needs Python 3 |
 | `engine build web` | Writes the page to `build/web` |
+| `engine build web --single` | Also writes `build/<name>.html`, one page that opens with a double click. It uses one processor core, so the folder is the fast form. It needs Node.js |
 | `engine build linux` | Writes the player to `build/linux` |
 | `engine shot <file.png> [seconds]` | Builds the game and saves a picture after 2 seconds, or after the number of seconds you give, without input |
 | `engine build windows`, `macos`, `android`, `ios` or `iphone` | Writes the player for [that system](#export-a-game) |
