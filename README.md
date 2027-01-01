@@ -34,9 +34,6 @@ You write scripts in [Blood](https://github.com/anomalyco/blood), and one source
 
 </div>
 
-> [!WARNING]
-> **This is an early version and not ready for real games.** It has no visual editor, and it does not open Unity projects or run C#.
-
 ## Quick start
 
 You need Linux x86-64 (Debian 12, Ubuntu 22.04 or newer) and a graphics card with Vulkan. The download is about 200 MB.
