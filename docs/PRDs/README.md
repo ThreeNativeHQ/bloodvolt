@@ -47,3 +47,6 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [046](PRD-046-automatic-resolution.md) | A game keeps its frame rate by drawing fewer pixels | 045 | Opus 5.6 high |
 | [047](done/PRD-047-starter-game.md) | Done · A new project can start as a complete game | 036, 040 | DeepSeek V4.1 Flash max |
 | [048](done/PRD-048-app-settings.md) | Done · A game sets its name, id, version and icon, and the Application API returns them | 033, ThreeBlood 033 | Astra 6.3 medium |
+| [052](PRD-052-stricter-game-tests.md) | Game tests that catch more, and a stats line with draw calls | 040, 045 | Sonnet 5.6 high |
+| [053](PRD-053-record-and-replay.md) | Record a game session and play it again | 052 | Opus 5.6 high |
+| [054](PRD-054-inspect-a-running-game.md) | Agents read and change a running game | 015, 040 | Opus 5.6 high |

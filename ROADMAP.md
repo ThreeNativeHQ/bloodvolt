@@ -90,6 +90,9 @@ graph LR
 | 6 | [045 Frame times and the limit](docs/PRDs/done/PRD-045-frame-timing.md) | 036 | DeepSeek max | `src/render/frameTiming.blood`, `src/player.blood` |
 | 6 | [046 Automatic resolution](docs/PRDs/PRD-046-automatic-resolution.md) | 045 | Opus high | `src/render/dynamicResolution.blood`, `src/player.blood` |
 | 6 | [047 A complete starter game](docs/PRDs/done/PRD-047-starter-game.md) | 036, 040 | DeepSeek max | `tools/cli/engine`, `tools/cli/tests/` |
+| 8 | [052 Stricter game tests](docs/PRDs/PRD-052-stricter-game-tests.md) | 040, 045 | Sonnet high | `tools/cli/test`, `src/render/frameTiming.blood` |
+| 8 | [053 Record and replay](docs/PRDs/PRD-053-record-and-replay.md) | 052 | Opus high | `src/scripting/replay.blood`, `tools/cli/` |
+| 8 | [054 Inspect a running game](docs/PRDs/PRD-054-inspect-a-running-game.md) | 015, 040 | Opus high | `src/scripting/inspect.blood`, `tools/lower/` |
 
 ## Libraries
 
