@@ -62,6 +62,6 @@ The last fact shows a hole in our tests: the compiler checks only the functions 
 
 **Status:** NOT STARTED
 **Files:** tools/cli/engine, tools/cli/AGENTS.md, test/cli.mjs, README.md
-**Implementation:** Start after PRD-036 is on `main`. First write the part `check` of `test/cli.mjs` and see it fail. Reuse the functions of the builds.
+**Implementation:** Start after PRD-036 is on `main`. The part `check` of `test/cli.mjs` is an own entry in `tools/ci`, because the whole file is over the time limit there. First write the part `check` of `test/cli.mjs` and see it fail. Reuse the functions of the builds.
 
 - [ ] Good games pass, wrong games fail with their own file and line, in a clone and in the download. — proof: `node test/cli.mjs check && node test/cli.mjs clean` — covers AC-1, AC-2, AC-4.
