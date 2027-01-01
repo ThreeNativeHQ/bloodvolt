@@ -25,6 +25,7 @@ engine run
 | Command | What it does |
 |---|---|
 | `engine new <folder>` | Makes a new game with the full project, from the ring example |
+| `engine new <folder> --game` | The same project with a complete small game: player, enemies, gems, sound, a win, a loss and a restart. `tests/` has one test that wins and one that loses |
 | `engine init` | Writes each missing file of the project in this folder, and keeps each file that exists |
 | `engine check` | Finds type errors without a build, in a few seconds, and writes nothing in the game |
 | `engine run` | Builds the game and opens it in a Linux window |
