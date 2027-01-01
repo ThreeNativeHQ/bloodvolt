@@ -366,7 +366,7 @@ fn uiDrag(id:i32,x:f32,y:f32) {
         let i=uiPointerAt(mut s,id)
         let p=s.input.pointers[i]
         if p.scroll==0 || p.buttons==0 || (p.captured!=0 && uiSlides(s.nodes[uiAt(p.captured)].kind)) { return }
-        if !p.drag && Mathf.Abs(y-p.startY)>=10.0f32 && uiScrollRange(s,p.scroll)>0.0f32 { s.input.pointers[i].drag=true; s.input.pointers[i].captured=p.scroll }
+        if !p.drag && Mathf.Abs(y-p.startY)>=10.0f32 && uiScrollRange(s,uiAt(p.scroll))>0.0f32 { s.input.pointers[i].drag=true; s.input.pointers[i].captured=p.scroll }
         if s.input.pointers[i].drag { uiScrollTo(mut s,p.scroll,p.from+p.startY-y) }
     }
     uiTellCapture(id)

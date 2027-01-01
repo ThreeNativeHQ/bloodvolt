@@ -272,7 +272,7 @@ const tests = {
   async pictures() {
     const dir = mkdtempSync(join(tmpdir(), 'ua037-pictures-')), app = join(dir, 'pictures'), sheets = resolve(process.env.UI_SHEETS ?? join(dir, 'sheets'))
     const names = readdirSync('test/ui/screens').filter(f => f.endsWith('.uxml')).map(f => f.slice(0, -5)).sort(), failed = [], looks = [0, 1, 2, 3]
-    const numbers = [...names.flatMap((_, i) => looks.map(look => look * 100 + i)), 111, 211, 311, 411, 12], taken = { browser: {}, linux: {} }
+    const numbers = [...names.flatMap((_, i) => looks.map(look => look * 100 + i)), 111, 211, 311, 411, 12, 13], taken = { browser: {}, linux: {} }
     try {
       mkdirSync(sheets, { recursive: true })
       cpSync('test/ui/pictures', app, { recursive: true })
@@ -427,11 +427,11 @@ const tests = {
       assert.match(said, /the attribute `style` has no effect\. .* at app\/assets\/Resources\/hud\.uxml:4:16/)
       assert.doesNotMatch(said, /Nothing/)
       writeFileSync(file, uxml.replace('CLASS', 'text-slate-200').replace('ELEMENT', 'ScrollView'))
-      writeFileSync(file, uxml.replace('CLASS', "text-slate-200").replace('</ui:UXML>', "  <ui:Label class = 'shadw' />\n</ui:UXML>"))
+      writeFileSync(file, uxml.replace('CLASS', "text-slate-200").replace('ELEMENT', 'ScrollView').replace('</ui:UXML>', "  <ui:Label class = 'shadw' />\n</ui:UXML>"))
       const quoted = made()
-      assert.match(quoted.stdout + quoted.stderr, /unknown class `shadw`, did you mean `shadow`\? at app\/assets\/Resources\/hud\.uxml:3:/, 'single quotes and spaces')
+      assert.match(quoted.stdout + quoted.stderr, /unknown class `shadw`, did you mean `shadow`\? at app\/assets\/Resources\/hud\.uxml:5:/, 'single quotes and spaces')
       // A class in a comment is not read.
-      writeFileSync(file, uxml.replace('CLASS', 'text-slate-200').replace('</ui:UXML>', '  <!-- don\'t é: <ui:Label class="nope-1" /> -->\n  <ui:Label text="Olá ção ✓" class="text-lg" />\n</ui:UXML>'))
+      writeFileSync(file, uxml.replace('CLASS', 'text-slate-200').replace('ELEMENT', 'ScrollView').replace('</ui:UXML>', '  <!-- don\'t é: <ui:Label class="nope-1" /> -->\n  <ui:Label text="Olá ção ✓" class="text-lg" />\n</ui:UXML>'))
       // Not a class of an element: a comment, and a function of the game with a similar name.
       writeFileSync(join(app, 'main.blood'), code + '\nstruct Door { open: i32 = 0 }\nfn Door.ToggleInClassList(d: Door, name: str) {}\nfn knock() { Door {}.ToggleInClassList("ajar") }\n// root.AddToClassList("old")\n// é ção ✓\npub fn ola(v: VisualElement) { let said = "é"; v.AddToClassList("hidden") }\npub fn mode(v: VisualElement, m: str) { v.EnableInClassList("hidden", "inventory" == m) }\npub fn said() -> str { "x.AddToClassList(\\"nope\\")" }\nfn SetClassList(name: str) -> str { name }\npub fn hero() -> str { SetClassList("warrior") }\n')
       const good = made()
