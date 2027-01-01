@@ -92,7 +92,9 @@ fn Online.Take(mut this: Online, one: Case, mut reader: DataStreamReader, pipe: 
     if one.job == "join" {
         if pipe == this.reliable { this.got += 1 } else { this.looseGot += 1 }
         if pipe == this.reliable && this.first == "" {
-            for i: i32 in 0..Mathf.Min(reader.Length, 60) { let b = reader.ReadByte(); if b >= 32 && b < 127 && b != 34 && b != 92 { this.first = "${this.first}${b.to_char()}" } }
+            let letters: Vec<u8> = []
+            for i: i32 in 0..Mathf.Min(reader.Length, 60) { let b = reader.ReadByte(); if b >= 32 && b < 127 && b != 34 && b != 92 { letters.push(b) } }
+            this.first = letters.into_str() ?? ""
         }
         return
     }

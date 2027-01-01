@@ -433,8 +433,9 @@ async function play(system, cases) {
       children.push(host)
       let rest = ''
       for (const stream of [host.stdout, host.stderr]) stream.on('data', data => { const all = (rest + data).split('\n'); rest = all.pop(); all.forEach(line) })
-      await Promise.race([done, limit, once(host, 'exit').then(([code]) => assert.ok(lines.some(l => l.includes('CASES DONE')), 'the player ended with ' + code))])
-      host.kill()
+      // The game ends itself after the last case.
+      const [code] = await Promise.race([once(host, 'exit'), limit])
+      assert.equal(code, 0, 'the end of the player')
     }
   } catch (error) { throw Error(`${error.message}\n${told()}`, { cause: error }) }
   const results = lines.filter(l => l.includes('CASE {')).map(l => JSON.parse(l.slice(l.indexOf('{'), l.lastIndexOf('}') + 1)))
@@ -492,6 +493,7 @@ for (const system of ['browser', 'linux'].filter(runs)) {
   for (const [name, reason] of Object.entries(ends)) assert.deepEqual([one[name].ends, one[name].reason], [1, reason], name)
   const faults = server.child.log.split('\n').filter(l => l.startsWith('fault') && !/a bad credential|another protocol/.test(l))
   assert.deepEqual(faults, [], 'the server found a wrong frame')
+  for (const { child } of [server, blocked, first, second]) child.kill()
   console.log(`${system}: both transports, the fallback, the slow line and ${Object.keys(ends).length} ends`)
 }
 
@@ -515,6 +517,7 @@ if (runs('match')) {
       assert.deepEqual([r.way, r.ends], [r.name, 0])
       assert.ok(r.got > 0 && r.bytes > 0, 'no message of the match')
     }
+    for (const child of children.splice(0)) child.kill()
     console.log(system + ': the game joins the match server over both transports')
   }
 }
