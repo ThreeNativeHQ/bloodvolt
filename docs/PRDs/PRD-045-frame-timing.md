@@ -65,7 +65,7 @@ ThreeBlood needs no change for this plan.
 #### Phase 2: The command
 
 **Status:** NOT STARTED
-**Files:** tools/cli/engine, tools/entry/entry.blood, test/cli.mjs, README.md
+**Files:** tools/cli/engine, tools/entry/entry.blood, test/cli.mjs, docs/guide.md
 **Implementation:** Start after PRD-036 and PRD-043 are on `main`.
 
 - [ ] The flag writes the line for both targets. — proof: `node test/cli.mjs stats` — covers AC-6.

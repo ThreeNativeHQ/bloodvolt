@@ -59,7 +59,7 @@ PRD-036 owns `engine new`, `engine init`, `project_write`, the list of required 
 #### Phase 1: The flag and its tests
 
 **Status:** NOT STARTED
-**Files:** tools/cli/engine, tools/package, tools/cli/tests/ (new), test/cli.mjs, README.md
+**Files:** tools/cli/engine, tools/package, tools/cli/tests/ (new), test/cli.mjs, docs/guide.md
 **Implementation:** Write the part `starter` first, as an own entry in `tools/ci`, and see it fail. Put the two play tests where `tools/package` includes them.
 
 - [ ] A new project is a game that a test wins and loses. — proof: `node test/cli.mjs scaffold && node test/cli.mjs starter && node test/cli.mjs clean && node test/game.mjs` — covers AC-1, AC-2, AC-3, AC-4, AC-5.
