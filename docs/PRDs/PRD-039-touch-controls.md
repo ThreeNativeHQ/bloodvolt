@@ -1,7 +1,7 @@
 # PRD-039 — Touch controls: gestures, text field, joystick and vibration
 
 **Status:** NOT STARTED
-**Priority:** P2 — AC-1 to AC-6 are open: a phone game has no text field, no joystick and no vibration today.
+**Priority:** P2 — AC-1 to AC-7 are open: a phone game has no text field, no joystick and no vibration today.
 **Complexity:** 7 (HIGH)
 **Owner:** João
 **Depends on:** PRD-038
@@ -16,6 +16,8 @@ João asked for these on 2026-12-31. `Input.touches` already gives all fingers. 
 - **Text field:** `TextField` with `value`, `isPasswordField`, `maxLength` and the change event. It opens the phone keyboard through `TouchScreenKeyboard`. In the browser, a hidden HTML input field opens the keyboard. The focused field stays above the keyboard.
 - **Joystick:** one script and one `.uxml` file in `examples/ui`, which a game copies. `OnScreenStick` is in a Unity package that is not in our API list.
 - **Vibration:** `Handheld.Vibrate()`. It does nothing on a system without a motor, as in Unity.
+- **Horizontal list:** a `ScrollView` with `mode="Horizontal"` scrolls to the side. Today the build stops there.
+- **Name of a key:** `KeyCode.ToString()` for a screen that shows the controls. Today the build stops there.
 - The ThreeBlood hosts need the keyboard and the vibration calls. The coordinator does that part there and pins a new version.
 
 ## Non-Goals
@@ -32,6 +34,7 @@ João asked for these on 2026-12-31. `Input.touches` already gives all fingers. 
 - [ ] AC-4 [shared] The same on the iOS simulator. — proof: `.github/workflows/platforms.yml` — Evidence: pending.
 - [ ] AC-5 [local] The joystick moves a character while a second finger holds a button, and it returns to its center on release. — proof: `node test/ui-input.mjs joystick` — Evidence: pending.
 - [ ] AC-6 [local] `Handheld.Vibrate()` reaches the system on Android and in the browser, and does nothing on a desktop. — proof: `node test/platforms.mjs vibrate` — Evidence: pending.
+- [ ] AC-7 [local] A horizontal `ScrollView` follows a finger and the wheel, and `KeyCode.ToString()` gives the names of Unity. — proof: `node test/ui-input.mjs sideways` — Evidence: pending.
 
 ## Blocked on
 
@@ -48,6 +51,7 @@ João asked for these on 2026-12-31. `Input.touches` already gives all fingers. 
 ## Decisions
 
 - 2026-12-31 (João): these four are in the plan, after the current work.
+- 2027-01-01 (agent): the horizontal list and the name of a key are here because two menus of AI agents used them (PRD-038, AC-7).
 
 ## Execution Phases
 
@@ -56,7 +60,7 @@ João asked for these on 2026-12-31. `Input.touches` already gives all fingers. 
 **Status:** NOT STARTED
 **Files:** `examples/ui/`, `docs/ui.md`, `test/ui-input.mjs`
 
-- [ ] A character moves with the joystick while another finger holds a button — covers AC-1, AC-5.
+- [ ] A character moves with the joystick while another finger holds a button, and a list scrolls to the side — covers AC-1, AC-5, AC-7.
 
 #### Phase 2: Text field and vibration
 
