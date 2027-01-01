@@ -1,11 +1,11 @@
 # PRD-040 — `engine test` plays a game with keys and proves that it works
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Priority:** P1 — an AI agent can build a game and take a picture of it, but it cannot press a key and check the result (AC-1, AC-2).
 **Complexity:** 4 (MEDIUM)
 **Owner:** João
-**Depends on:** [PRD-036](done/PRD-036-project-scaffold.md), done. Phases 2 and 3 also wait for PRD-043 (`engine check`, branch `fast-check`), because both edit `tools/cli/engine`, `tools/workspace` and `test/cli.mjs`
-**Lane:** branch `engine-test`, Astra 6.3 medium. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Depends on:** [PRD-036](PRD-036-project-scaffold.md), done. Final integration waits for PRD-043 (`engine check`, branch `fast-check`), because both edit `tools/cli/engine`, `tools/workspace` and `test/cli.mjs`
+**Lane:** branch `engine-test`, Astra 6.3 medium. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
 
 ## Context
 
@@ -35,7 +35,7 @@ pub fn PlayerJumps(b: MonoBehaviour, step: i32) -> YieldInstruction {
     let player = GameObject.Find("Player")
     match step {
         0 => { InputTestFixture.PressAndRelease(KeyCode.Space); WaitForSeconds.new(0.2) }
-        _ => { Assert.IsTrue(player.transform.position.y > 1.5, "the player did not jump"); finishRoutine() }
+        _ => { Assertions.Assert.IsTrue(player.transform.position.y > 1.5, "the player did not jump"); finishRoutine() }
     }
 }
 ```
@@ -61,13 +61,13 @@ The player learns the name of the test from an environment variable, through a n
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local]: In a new game, a test that presses a key and checks a position passes, and the command exits with 0. With the movement code removed, the same test fails and the command exits with 1. — proof: `node test/cli.mjs test` — Evidence: pending.
-- [ ] AC-2 [local]: These tests fail, each with its own message: no assertion, a logged error, a null object, and no end within the time limit. — proof: `node test/cli.mjs test` — Evidence: pending.
+- [x] AC-1 [local]: In a new game, a test that presses a key and checks a position passes, and the command exits with 0. With the movement code removed, the same test fails and the command exits with 1. — proof: `node test/cli.mjs test` — Evidence: The move group passed Move at frame 2 with exit 0. Removing the movement produced exit 1 and “player did not move”.
+- [x] AC-2 [local]: These tests fail, each with its own message: no assertion, a logged error, a null object, and no end within the time limit. — proof: `node test/cli.mjs test` — Evidence: The cases group distinguished no assertion, failed assertion, logged error, exception, null and timeout. The pictures group rejected a missing result and a duplicate pass.
 - [x] AC-3 [local]: A key from a test gives the same `GetKey`, `GetKeyDown`, `GetKeyUp` and `GetAxis` values in each frame as the recorded key script of Unity. — proof: `node test/input.mjs` with `test/golden/input` — Evidence: all 330 fixture frames matched the Unity recording, including same-frame taps and mouse buttons.
-- [ ] AC-4 [local]: Ten runs of a test with physics and a key give the same position in the last frame, bit for bit. — proof: `node test/cli.mjs test` — Evidence: pending.
-- [ ] AC-5 [local]: A failed test leaves a picture of the frame of the failure. An object that the test shows only in that frame is in the picture. Two `CaptureScreenshot` calls in one test give the pictures of their two frames. — proof: `node test/cli.mjs test` — Evidence: pending.
-- [ ] AC-6 [local]: The web and Linux builds of a game have the same bytes with and without `tests/`. — proof: `node test/cli.mjs test` — Evidence: pending.
-- [ ] AC-7 [local]: The installed download runs `engine test` in a clean Debian container. — proof: `node test/cli.mjs clean` — Evidence: pending.
+- [x] AC-4 [local]: Ten runs of a test with physics and a key give the same position in the last frame, bit for bit. — proof: `node test/cli.mjs test` — Evidence: The cases group matched all nine position words in ten processes at frame 60, with the player at x = 10.
+- [x] AC-5 [local]: A failed test leaves a picture of the frame of the failure. An object that the test shows only in that frame is in the picture. Two `CaptureScreenshot` calls in one test give the pictures of their two frames. — proof: `node test/cli.mjs test` — Evidence: The pictures group found no red cube before the failure. Frame 2 showed the cube and matched the failure PNG byte for byte.
+- [x] AC-6 [local]: The web and Linux builds of a game have the same bytes with and without `tests/`. — proof: `node test/cli.mjs test` — Evidence: The linux and web groups compared all 8 and 29 output files respectively. Invalid Blood in tests/ changed no bytes.
+- [x] AC-7 [local]: The installed download runs `engine test` in a clean Debian container. — proof: `node test/cli.mjs clean` — Evidence: The Debian 12 slim container installed the archive, ran engine test Smoke on software Vulkan and reported a pass at frame 1. Both installed builds drew.
 
 ## Integration Ledger
 
@@ -109,16 +109,24 @@ The player learns the name of the test from an environment variable, through a n
 
 #### Phase 2: The command `engine test`
 
-**Status:** NOT STARTED, waits for PRD-043 on main
-**Files:** tools/cli/engine, tools/workspace, test/cli.mjs, tools/ci
-**Implementation:** Write the tests of AC-1 and AC-2 and see them fail. Make the list of tests from the functions in `tests/` when the command builds the player. Run `engine check` first.
+**Status:** DONE
+**Files:** tools/cli/engine, tools/cli/test, tools/cli/tests.awk, tools/workspace, test/cli.mjs, tools/ci
+**Implementation:** Write the tests of AC-1 and AC-2 and see them fail. Make the list of tests from the functions in `tests/` when the command builds the player. The separate integration step below follows PR 7.
 
-- [ ] Good tests pass, and each kind of bad test fails with its reason. — proof: `node test/cli.mjs test && node test/input.mjs` — covers AC-1, AC-2, AC-3, AC-4, AC-6.
+- [x] Good tests pass, and each kind of bad test fails with its reason. — proof: `node test/cli.mjs test && node test/input.mjs` — covers AC-1, AC-2, AC-3, AC-4, AC-6.
+
+The CLI test ran in groups to fit the desktop job limit. Blood reserves `tests/` and test filename suffixes for its own unit tests. The generated game package uses numbered copies and registers a temporary script after game initialization.
 
 #### Phase 3: A failure has a picture, and the download has the command
 
-**Status:** NOT STARTED, waits for phase 2
+**Status:** DONE
 **Files:** tools/cli/engine, tools/cli/AGENTS.md, tools/package, test/cli.mjs, docs/guide.md
 **Implementation:** Play a failed test again with the frame limit at the failure, and do not end the process early in that run. `CaptureScreenshot` uses the same way. Add the line to `AGENTS.md` and keep that file under 60 lines.
 
-- [ ] A failed test shows its picture, and the command works from the download. — proof: `node test/cli.mjs test && node test/cli.mjs clean` — covers AC-5, AC-7.
+- [x] A failed test shows its picture, and the command works from the download. — proof: `node test/cli.mjs test && node test/cli.mjs clean` — covers AC-5, AC-7.
+
+The generated entry counts host frames including asset loading. Replays suppress the normal result exit. A null trap cannot draw, so the replay keeps the scene just before the trapping coroutine step. A missing picture is reported.
+
+## Open integration after PR 7
+
+- [ ] Merge main once PRD-043 is on it. Call `engine check` before the test build, rerun the affected checks and complete the merge review for PR 15.
