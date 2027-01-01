@@ -32,7 +32,7 @@ See [PRD-037](PRD-037-game-ui.md#non-goals).
 - [x] AC-3 [local] Arrows, Tab and a gamepad move the focus in the order of Unity, and Submit clicks. — proof: `node test/ui-input.mjs focus` — Evidence: 2026-12-31: `ok focus`. Next, Previous and the four directions from eight buttons end on the same element as in Unity, with keys, direction pad and stick. Submit clicks. Named difference: in a list that is longer than its view, each press goes one row on and the view follows.
 - [ ] AC-4 [local] `Screen.safeArea` and `p-safe` follow the cutout in the browser and on the Android emulator, also after a rotation. — proof: `node test/ui-input.mjs screen` — Evidence: pending.
 - [ ] AC-5 [local] In a real window on Linux, in the browser and on the Android emulator at its own density, each button is at the expected place and a system tap on Play starts the game. — proof: `node test/platforms.mjs ui` — Evidence: pending.
-- [ ] AC-6 [shared] The same on Windows, macOS and the iOS simulator. On iOS, AXe sends the touch through the simulator, because `simctl` has no tap command. — proof: `.github/workflows/platforms.yml` — Evidence: pending.
+- [x] AC-6 [shared] The same on Windows, macOS and the iOS simulator. On iOS, AXe sends the touch through the simulator, because `simctl` has no tap command. — proof: `.github/workflows/platforms.yml` — Evidence: 2027-01-01, `platforms` run 53116323925 on 45f2ea1: `windows`, `apple (macos-arm64)` and `apple (ios-sim-arm64)` are green. On each one, a tap of the system on PLAY starts the game, and a tap on PLAY AGAIN starts it again. The pictures of macOS, iOS and Linux show the same menu with its text.
 - [ ] AC-7 [local] 4 of 5 new menus from agents without UI documentation build on the first try. — proof: the five recorded runs — Evidence: pending.
 - [ ] AC-8 [local] The sample game without UI does not get slower, and its browser build grows by at most 1%. — proof: `tools/speed-gate` and the size of `app.wasm` — Evidence: pending.
 
@@ -58,6 +58,23 @@ See [PRD-037](PRD-037-game-ui.md#non-goals).
 - 2026-12-31 (João): the `AGENTS.md` of a new game gets one line that points to `docs/ui.md`. PRD-036 merges first. The session of PRD-036 named the places: the guide list in `tools/cli/engine`, `! -name ui.md` in `tools/package`, the `TextMesh` line of `tools/cli/AGENTS.md` (under 60 lines), and the two guide checks in `test/cli.mjs`.
 
 - 2027-01-01 (agent): the engine accepts `PanelSettings`, `element.schedule`, `ContainsPoint` and `RegisterCallback<E, A>(this.Method, value)`. All five menus of AC-7 used `PanelSettings` from memory, and it stopped each build. A document without it works as before. The sizes of its three scale modes equal Unity (`node test/ui-input.mjs panel schedule`, Unity side in `test/ui-input/panel`).
+
+- 2027-01-01 (agent): on a phone, a game starts on the full screen, under the system bars, as a Unity game does. Before, Android drew the window below the status bar, and a tap landed 128 pixels beside the button. `p-safe` keeps the content off the notch.
+- 2027-01-01 (agent): `ProgressBar`, `SliderInt`, `landscape:`, `portrait:`, and a `grid` with equal columns are here, because the agents of AC-7 wrote them from memory. PRD-037 had the grid as a non-goal. The boxes of `test/ui/grid/grid.uxml` equal real Tailwind in Chromium (`node test/ui.mjs tailwind`, 561 boxes in all).
+- 2027-01-01 (agent): an unknown element, the attribute `style`, a horizontal `ScrollView` and an `EventSystem` stop the build with the reason. Before, the first two did nothing and gave no message.
+
+## The rounds of AC-7
+
+Each round has five new menus from five agents. They know the language guide and one sample, and they get no UI documentation. No agent builds. A menu counts when its first build passes. After a round, the engine gets the missing part, and the next round has new agents and new menus.
+
+| Round | First try | What stopped the builds |
+|---|---|---|
+| 1 | 0 of 5 | `PanelSettings` in all five, `schedule`, `RegisterCallback` with a value, `ContainsPoint` |
+| 2 | 0 of 5 | `as Button` for an element, `.Length`, an index of type `i32` (2 menus), `ListView` with `ProgressBar` |
+| 3 | 2 of 5 | A `KeyCode` as a number, and `let mut` (2 menus, one of them with a wrong message) |
+| 4 | 3 of 5 | `SliderInt` with `landscape:`, `remove` on a list |
+| 5 | 3 of 5 | A text parameter in a list, a keyword of the language as a name (`requires`). A third one built, but its horizontal list did not scroll. Today the build stops there. |
+| 6 | 3 of 5 | `EventSystem` of the old UI, `grid-cols-2` |
 
 ## Execution Phases
 
