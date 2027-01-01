@@ -2,7 +2,8 @@
 // input records and reads the log of each step.
 namespace game
 pub fn root() {}
-pub struct Table { component: Component }
+pub struct Item { name: str = "", amount: i32 = 0 }
+pub struct Table { component: Component, items: Vec<Item> = Vec.new(), hits: Vec<i32> = Vec.new() }
 pub struct TableStatics { text: str = "", at: u64 = 0, page: VisualElement = null, panel: PanelSettings = null, counts: Vec<i32> = [], paused: IVisualElementScheduledItem = null, again: IVisualElementScheduledItem = null, away: VisualElement = null }
 fn say(word: str) { Table.text = if Table.text == "" { word.clone() } else { "${Table.text} $word" } }
 fn hear(e: VisualElement) {
@@ -58,7 +59,20 @@ fn key(parent: VisualElement, name: str, x: f32, y: f32) -> Button {
     b
 }
 fn Table.StopIt(mut this: Table, e: PointerDownEvent) { e.StopPropagation() }
-fn Table.Row(mut this: Table, e: ClickEvent, row: i32) { say("row$row:${e.currentTarget.name}") }
+fn Table.Row(mut this: Table, e: ClickEvent, row: i32) {
+    this.items[row].amount -= row + 1
+    this.items[row].name = "${this.items[row].name}!"
+    this.hits[row] = this.hits[row] + 5
+    this.hits[row] += 1
+    let button = asType<Button>(e.currentTarget)
+    button.text = word(row)
+    let other = asType<Slider>(e.currentTarget)
+    say("row$row:${button.text}:${this.items[row].name}${this.items[row].amount}:${this.hits[row]}:${isType<Button>(e.currentTarget)}${other == null}:${this.items.Count}${button.text.Length}")
+}
+fn word(row: i32) -> str {
+    let words = ["zero", "one", "second"]
+    words[row]
+}
 fn Table.Name(mut this: Table, e: ClickEvent, name: str) { say("name:$name") }
 fn Table.Values(mut this: Table, e: PointerDownEvent) {
     let p = e.position
@@ -192,6 +206,8 @@ pub fn op(step: i32, arg: i32) {
     }
     if step == 24 {
         page.Clear()
+        table.items = [Item { name: "axe", amount: 10 }, Item { name: "bow", amount: 20 }, Item { name: "rope", amount: 30 }]
+        table.hits = [0, 10, 20]
         for i: i32 in 0..3 {
             let row = Button.new()
             put(page, "r$i", 20.0, 20.0 + 50.0 * i.to_f32(), 100.0, 40.0, row)
@@ -215,7 +231,7 @@ pub fn ask(what: i32) -> u64 {
         text = "${a.x} ${a.y} ${a.width} ${a.height} ${b.x} ${b.y} ${b.width} ${b.height}"
     }
     if what == 7 { let r = Table.page.parent.worldBound; text = "${r.width} ${r.height}" }
-    if what == 8 { for n in Table.counts { text = "$text$n " }; text = "$text${Table.paused.isActive} ${Table.again.isActive}" }
+    if what == 8 { text = ""; for n in Table.counts { text = "$text$n " }; text = "$text${Table.paused.isActive} ${Table.again.isActive}" }
     if what == 4 || what == 5 {
         let style = Table.page.Q<Button>("a").resolvedStyle
         let c = if what == 4 { style.backgroundColor } else { style.color }

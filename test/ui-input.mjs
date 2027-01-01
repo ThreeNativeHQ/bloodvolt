@@ -190,24 +190,23 @@ const tests = {
   },
   async schedule() {
     const t = await open(), numbers = () => t.ask(8).split(' ')
-    t.op(21); assert.equal(t.log(), String(panel['in the call'][0]), 'Execute does not call at once')
-    const end = performance.now() + 1050
+    t.op(21); assert.equal(t.log(), String(panel['in the call']), 'Execute does not call at once')
     t.op(23); t.frame(2)
     let counts = numbers()
     assert.deepEqual(counts.slice(0, 8).map(Number), panel['after two frames'])
     assert.deepEqual(counts.slice(8), panel.active.map(x => String(x).toLowerCase()), 'isActive')
     assert.equal(t.log(), panel.contains.map(x => String(x).toLowerCase()).join(' '), 'ContainsPoint')
-    while (performance.now() < end) { t.frame(); await new Promise(done => setTimeout(done, 8)) }
+    t.frame(61)
     counts = numbers().slice(0, 8).map(Number)
-    // The times are real times on both sides, so a repeat can be one off.
+    // Unity counts real time, so a repeat can be one off.
     counts.forEach((n, i) => assert.ok(Math.abs(n - panel['after a second'][i]) <= ([1, 3, 7].includes(i) ? 1 : 0), `${i}: ${counts}, Unity ${panel['after a second']}`))
     t.op(22); t.frame(3)
     const later = numbers().map(Number)
     assert.deepEqual([later[4], later[5], later[6]], panel.later)
-    // RegisterCallback with a value for the function.
+    // RegisterCallback with a value for the function. The function writes to lists and casts the element, as in C#.
     t.op(24); t.frame(2); t.log()
     for (const y of [140, 90, 40]) { t.mouse('down', 50, y); t.mouse('up', 50, y) }
-    assert.equal(t.log(), 'row2:r2 row1:r1 name:second row0:r0')
+    assert.equal(t.log().split(' ').filter(word => /^(row|name)/.test(word)).join(' '), 'row2:second:rope!27:26:truetrue:36 row1:one:bow!18:16:truetrue:33 name:second row0:zero:axe!9:6:truetrue:34')
   },
   // AC-3: the keyboard and a gamepad.
   async focus() {

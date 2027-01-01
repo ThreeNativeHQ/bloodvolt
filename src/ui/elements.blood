@@ -118,6 +118,14 @@ pub fn VisualElement.Q<T:uiElement>(e:VisualElement,name:str="",className:str=""
     uiElement.uiHandle(id)
 }
 
+// element as Button, and element is Button. The build step writes these for asType<Button>(element).
+pub fn asType<T:uiElement>(e:VisualElement) -> T { uiElement.uiHandle(if isType<T>(e) { e.id } else { 0 }) }
+pub fn isType<T:uiElement>(e:VisualElement) -> bool {
+    if e.id==0 { return false }
+    let none:T=uiElement.uiHandle(0)
+    uiElement.uiFits(none,rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].kind }))
+}
+
 // ---- text ----
 
 fn withText(kind:i32,text:str) -> u64 {

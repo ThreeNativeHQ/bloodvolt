@@ -195,11 +195,12 @@ async function ui(target, programs, pictures) {
     assert.fail(`no ${name} screen: ` + app.log().slice(-2000))
   }
   const press = async name => {
-    const [x, y, w, h, width, height, density] = await shown(name), [wide, high, below] = PLACES[name]
+    const [x, y, w, h, width, height, density, title] = await shown(name), [wide, high, below] = PLACES[name]
     const expected = [(width / density - wide) / 2, height / density / 2 + below, wide, high], got = [x, y, w, h].map(v => v / density)
-    console.log(target, name, {pixels: [width, height], density, points: got.map(v => +v.toFixed(2)), expected})
+    console.log(target, name, {pixels: [width, height], density, title, points: got.map(v => +v.toFixed(2)), expected})
     assert.ok(!app.density || Math.abs(density - app.density) < 0.01, `the system has ${app.density} pixels for each point`)
     assert.ok(got.every((v, i) => Math.abs(v - expected[i]) <= 1), name + ' is at another place')
+    assert.ok(title > 100, 'the screen has no text')
     app.picture(resolve(pictures, `ui-${name}.png`))
     await app.tap(x + w / 2, y + h / 2, density, height)
     await shown('hud')

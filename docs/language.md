@@ -24,7 +24,7 @@ Each row names a check in [the game](../test/language/game/main.blood), the [tut
 | `transform.position += Vector3.up * speed * Time.deltaTime;` | `transform.position += Vector3.up * this.speed * Time.deltaTime` | step |
 | `Inc(ref x, out y)` | Initialize both locals and pass `Inc(mut x, mut y)`. Declare both parameters with `mut`. | lambda |
 | `rb == null` | Same. Object equality checks the lifetime of a handle. | destroyed |
-| `c as Rigidbody`, `c is Rigidbody` | `asType<Rigidbody>(c)`, `isType<Rigidbody>(c)` | cast |
+| `c as Rigidbody`, `c is Rigidbody` | `asType<Rigidbody>(c)`, `isType<Rigidbody>(c)`. Also for an element: `asType<Button>(e.currentTarget)`. | cast |
 | `yield return null;` | `yieldReturn(null)` | steps |
 | `Apply(y, a => a + x)` | `Apply(y, { a => a + x })` | lambda |
 | `play.clicked += () => Show(true);` | `play.clicked += { => this.Show(true) }`. A listener can use its script and its event, and no local of the method. | listeners |
@@ -34,7 +34,7 @@ Each row names a check in [the game](../test/language/game/main.blood), the [tut
 | `string title = "Score";` | `title: str = "Score"`, then `this.title = "Coins"` | text |
 | `Label label;` with a string field | `label: Label = Label { text: "" }` | text |
 | `int? last;` | `last: Option<i32> = .None`, then `this.last = .Some(points)` | last |
-| `List<GameObject> items = new List<GameObject>();` | `items: Vec<GameObject> = Vec.new()`, then `this.items.push(item)`, `this.items.len()`, `this.items[i]` | first, count |
+| `List<GameObject> items = new List<GameObject>();` | `items: Vec<GameObject> = Vec.new()`, then `this.items.push(item)`, `this.items.len()` or `this.items.Count`, `this.items[i]`, `this.items[i].amount -= 1` | first, count |
 | `foreach (var item in items)` | `for item in this.items` | total |
 | `List<Vector3> path = new List<Vector3>();` | `path: Vec<Vector3> = Vec.new()` | path |
 | `Transform target;`, `Health health;` | `target: Transform = null`, `health: Health = null` | defaults |

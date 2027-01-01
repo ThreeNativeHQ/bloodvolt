@@ -394,6 +394,12 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
                 if owner == "" || w.table.method(owner, name) is .None { return w.reference(from, to, path, known) }
             }
             let b = w.emit(t, base, "", false)
+            // The names of C# for the length of a text, an array and a list, as an int.
+            if (name == "Length" || name == "Count") && !b.ty.starts_with("UnityEngine.") && (b.ty == "str" || w.table.itemOf(b.ty) != "") {
+                let pieces = joined([text("(")],b.pieces)
+                pieces.push(text(if b.ty == "str" { ".len.to_i32())" } else { ".len().to_i32())" }))
+                return Out { pieces, ty: "i32" }
+            }
             if w.table.isScript(b.ty) && w.table.owner("UnityEngine.Component",name) != "" {
                 b.pieces.push(text(".component"))
                 b.ty = "UnityEngine.Component"
@@ -430,6 +436,8 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             }
             let pieces = if moved { joined(joined(opened.pieces, [text("[")]), joined(i2.pieces, [text("]")])) }
                 else { build(from, to, [Splice { lo: lo(t, base), hi: hi(t, base), pieces: opened.pieces.clone() }, Splice { lo: lo(t, index), hi: hi(t, index), pieces: i2.pieces.clone() }]) }
+            // A text that leaves the function cannot be a view of its list.
+            if want == "str" && element(opened.ty) == "str" { pieces.push(text(".clone()")) }
             Out { pieces, ty: element(opened.ty), place: opened.place, plain: opened.plain && i2.plain }
         }
         .Assign { place, value } => w.assign(t, id, place, value)
@@ -514,7 +522,7 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
                 }
             }
             // Destroy(x), print(x) and CompareTag(tag): a member that a script inherits, without a type name.
-            if w.inScript && path != "" && !path.contains(".") && w.fun(path) is .None && w.find(path) is .None && w.table.owner("UnityEngine.MonoBehaviour",path) != "" {
+            if w.inScript && path != "" && path != "isType" && !path.contains(".") && w.fun(path) is .None && w.find(path) is .None && w.table.owner("UnityEngine.MonoBehaviour",path) != "" {
                 if isStaticMember(path) { return w.unityCall(t,Out { pieces: Vec.new(), ty: "UnityEngine.MonoBehaviour" },path,args,from) }
                 if w.script() is .Some(c) { return w.unityCall(t,handle(move c,"UnityEngine.MonoBehaviour"),path,args,from) }
             }
@@ -523,6 +531,10 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
                 if path=="asType" && args.len()==1 && (ty=="UnityEngine.Texture2D" || ty=="UnityEngine.Texture" || ty=="UnityEngine.TextAsset" || ty=="UnityEngine.GameObject" || ty=="UnityEngine.AudioClip") {
                     let v = w.value(t,args[0].value,"UnityEngine.Object")
                     return Out { pieces:joined([text("UnityEngine.assetsAs<$ty>(")],joined(v.pieces,[text(")")])),ty }
+                }
+                if (path == "isType" || path == "asType") && args.len() == 1 && w.table.derives(ty,"UnityEngine.UIElements.VisualElement") {
+                    let v = w.value(t,args[0].value,"UnityEngine.UIElements.VisualElement")
+                    return Out { pieces: joined([text("UnityEngine.UIElements.$path<$ty>(")],joined(v.pieces,[text(")")])), ty: if path == "isType" { "bool" } else { ty } }
                 }
                 if (path == "isType" || path == "asType") && args.len() == 1 {
                     let code = w.table.componentIds.get_cloned(ty) ?? ""
@@ -899,6 +911,28 @@ fn Work.staticProperty(w: Work, t: blood.Surface, id: blood.SurfaceExprId) -> bo
     } else { false }
 }
 
+// this.items[i].amount -= 1 for a list of records in a script: reads the record, changes it and writes it back.
+fn Work.itemField(mut w: Work, t: blood.Surface, base: blood.SurfaceExprId, name: str, sign: str, right: blood.SurfaceExprId) -> Option<Out> {
+    let .Index { base: list, index } = t.exprs[base.index()].kind else { return .None }
+    let .Field { .. } = t.exprs[list.index()].kind else { return .None }
+    let all = w.open(w.emit(t,list,"",false),"")
+    let f = w.table.method(all.ty,"setAt") ?? return .None
+    let row = f.params[2].ty.clone()
+    if row.starts_with("UnityEngine.") || w.table.isScript(row) { return .None }
+    let ty = w.table.field(row,name) ?? return .None
+    let it = w.fresh("it")
+    let at = w.fresh("at")
+    let item = w.fresh("item")
+    let out = joined([text("{ let $it = ")],all.pieces)
+    out.push(text("; let $at: u64 = "))
+    let i = w.emit(t,index,"",false)
+    if i.ty == "i32" { i = w.number(move i,"u64") }
+    append(mut out,i.pieces)
+    out.push(text("; let $item = $it.at($at); $item.$name ${if sign == "" { "=" } else { "$sign=" }} "))
+    append(mut out,w.value(t,right,ty).pieces)
+    out.push(text("; $it.setAt($at, $item) }"))
+    .Some(Out { pieces: out, ty: "()" })
+}
 fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: blood.SurfaceExprId, value: blood.SurfaceExprId) -> Out {
     let from = lo(t, id)
     let to = hi(t, id)
@@ -941,6 +975,7 @@ fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: bl
                 pieces.push(text(")"))
                 return Out { pieces, ty: "()" }
             }
+            if w.itemField(t,base,name,sign,right) is .Some(out) { return out }
             let b = w.emit(t, base, "", false)
             if w.table.isScript(b.ty) && w.table.owner("UnityEngine.Component","set${capital(name)}") != "" {
                 b.pieces.push(text(".component"))
@@ -1031,6 +1066,8 @@ fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: bl
             let b = w.emit(t, base, "", false)
             let o = w.open(move b, "")
             let i = w.emit(t, index, "", false)
+            // C# indexes a list with an int.
+            if i.ty == "i32" { i = w.number(move i, "u64") }
             if w.table.method(o.ty, "setAt") is .Some(f) {
                 let v = w.value(t, right, f.params[2].ty)
                 return w.store(o, ".setAt(", if compound { ".at(#) $sign " } else { "" }, v, i.pieces, simple(t, right))
