@@ -1,6 +1,6 @@
 #!/bin/sh
 # engine <command>   The command-line tool of the engine.
-#   engine new <folder>       Makes a new game from examples/ring.
+#   engine new <folder> [--game]  Makes a new game from examples/ring, or with --game from examples/game with its tests.
 #   engine init               Writes the missing files of the project in this folder, and keeps each file that exists.
 #   engine check              Finds type errors without a build.
 #   engine build <target>     Builds build/<target>: web, linux, windows, macos, android, ios or iphone.
@@ -35,7 +35,7 @@ cleanup() {
 trap 'status=$?; cleanup; exit "$status"' EXIT INT HUP TERM
 
 usage() {
-    echo "usage: $name new <folder> | init | check | build web [--single]|linux|windows|macos|android|ios|iphone | setup windows|android | run [web] [--stats] | test [name] (Linux only) | shot <file.png> [seconds] | api [words]" >&2
+    echo "usage: $name new <folder> [--game] | init | check | build web [--single]|linux|windows|macos|android|ios|iphone | setup windows|android | run [web] [--stats] | test [name] (Linux only) | shot <file.png> [seconds] | api [words]" >&2
     exit 2
 }
 
@@ -256,7 +256,23 @@ say_kept() {
     echo "kept: $1"
 }
 
-# project_write <folder> <init>   Writes the files of a game project: all of them, or with init only the missing ones.
+# copy_game <folder>   Writes main.blood, scripts/ and assets/ from examples/game, and the play tests of it.
+copy_game() {
+    mkdir -p -- "$1/tests"
+    for file in "$root"/examples/game/*.blood "$root"/tools/cli/tests/*.blood; do
+        case "$file" in
+            */examples/game/package.blood) continue ;;
+            */examples/game/main.blood) to=main.blood ;;
+            */tools/cli/tests/*) to=tests/${file##*/} ;;
+            *) to=scripts/${file##*/} ;;
+        esac
+        # The comment of main.blood names the sample and its C# files, which the project does not get.
+        sed -e "s/^namespace game\$/namespace $pkg/" -e 's/Gem Run: collect/Collect/' -e 's| Each script has its C# twin in unity/\.||' "$file" > "$1/$to"
+    done
+    cp -R -- "$root/examples/game/assets/." "$1/assets/"
+}
+
+# project_write <folder> <init> [--game]   Writes the files of a game project: all of them, or with init only the missing ones.
 project_write() {
     dir=$1
     init=$2
@@ -267,7 +283,7 @@ project_write() {
     if [ -e "$dir/package.blood" ]; then say_kept package.blood; else
         sed -e "s/\"ring\"/\"$pkg\"/" -e "s/ring\.root/$pkg.root/" "$root/examples/ring/package.blood" > "$dir/package.blood"
     fi
-    if [ -e "$dir/main.blood" ]; then say_kept main.blood; else
+    if [ -e "$dir/main.blood" ]; then say_kept main.blood; elif [ "${3:-}" = --game ]; then copy_game "$dir"; else
         sed -e "s/^namespace ring\$/namespace $pkg/" "$root/examples/ring/main.blood" > "$dir/main.blood"
         # An existing game gets no sample script: spinner.blood only comes with a new main.blood.
         if [ -e "$dir/scripts/spinner.blood" ]; then say_kept scripts/spinner.blood; else
@@ -302,7 +318,7 @@ new_game() {
     fi
     project_name "$(basename -- "$real")"
     mkdir -p -- "$folder"
-    project_write "$folder" 0
+    project_write "$folder" 0 "${2:-}"
     quoted=$(printf '%s' "$folder" | sed "s/'/'\\\\''/g")
     if [ "$(uname -s)" = Darwin ]; then echo "cd -- '$quoted' && $name build macos"
     else echo "cd -- '$quoted' && $name run"; fi
@@ -542,8 +558,8 @@ command=$1
 shift
 case "$command" in
     new)
-        [ $# -eq 1 ] || usage
-        new_game "$1"
+        [ $# -eq 1 ] || { [ $# -eq 2 ] && [ "$2" = --game ]; } || usage
+        new_game "$@"
         ;;
     init)
         [ $# -eq 0 ] || usage
