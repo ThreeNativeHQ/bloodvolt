@@ -421,8 +421,10 @@ function build(system, cases) {
   if (system === 'browser') execFileSync(join(process.cwd(), 'tools/web/build'), [app], { cwd: dir, stdio: ['ignore', 'ignore', 'inherit'] })
   else execFileSync('tools/native/build', [app, join(dir, 'linux')], { stdio: ['ignore', 'ignore', 'inherit'] })
 }
-async function play(system, cases) {
+// `ready` runs between the build and the game.
+async function play(system, cases, ready) {
   build(system, cases)
+  await ready?.()
   console.log(system, 'load', loadavg().map(n => n.toFixed(1)).join(' '))
   const lines = []
   let over
@@ -515,13 +517,14 @@ if (runs('match')) {
   process.env.WEB_PORT = String(20000 + Math.floor(Math.random() * 20000))
   const hash = createHash('sha256').update(new X509Certificate(readFileSync(cert)).raw).digest('hex')
   for (const system of (process.env.MATCH_ON ?? 'browser linux').split(' ')) {
-    const list = []
+    const list = [], servers = []
     for (const [name, secure] of [['WebTransport', true], ['WebSocket', false]]) {
       const port = 40000 + Math.floor(Math.random() * 20000)
-      await start(process.env.MATCH_SERVER, ['--dev-seats', '2'], /listening/, { MATCH_PORT: String(port), MATCH_ALLOWED_ORIGINS: 'http://127.0.0.1:' + process.env.WEB_PORT, ...secure && { MATCH_TLS_CERT: cert, MATCH_TLS_KEY: key } })
+      // It ends itself when nobody comes for a minute, so it starts after the build.
+      servers.push(() => start(process.env.MATCH_SERVER, ['--dev-seats', '2'], /listening/, { MATCH_PORT: String(port), MATCH_ALLOWED_ORIGINS: 'http://127.0.0.1:' + process.env.WEB_PORT, ...secure && { MATCH_TLS_CERT: cert, MATCH_TLS_KEY: key } }))
       list.push({ name, job: 'join', url: `${secure ? 'https' : 'http'}://127.0.0.1:${port}`, hash: secure ? hash : '', protocol: 'threenative-backend/1', token: 'dev-0', channels: process.env.MATCH_CHANNELS ?? 'ur' })
     }
-    const results = await play(system, list)
+    const results = await play(system, list, () => Promise.all(servers.map(begin => begin())))
     for (const r of results) console.log(system, JSON.stringify(r))
     for (const r of results) {
       assert.deepEqual([r.way, r.ends], [r.name, 0])
