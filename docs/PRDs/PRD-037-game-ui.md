@@ -1,7 +1,7 @@
 # PRD-037 — A HUD from a UXML file with Tailwind classes
 
 **Status:** IN PROGRESS
-**Priority:** P2 — AC-1 to AC-9 are open: a game has no labels, buttons or layout today.
+**Priority:** P2 — AC-9 is open: the speed against Unity waits for a quiet machine.
 **Complexity:** 7 (HIGH)
 **Owner:** João
 **Depends on:** PRD-016, PRD-012, PRD-032. PRD-036 merges first, because it edits `tools/workspace` too. PRD-035 follows Phase 1, because its Mac download must include Yoga
@@ -62,7 +62,7 @@ Checked on 2026-12-31:
 ## Acceptance Criteria
 
 - [x] AC-1 [local] `+= this.StartGame`, `AddListener(this.StartGame)` and a method with an event parameter reach the right script, and do nothing after it is destroyed. — proof: `node test/ui.mjs listeners` — Evidence: ok. `clicked +=`, `-=`, `AddListener` and `RegisterValueChangedCallback` take a method or a lambda, each script gets its own call, and a destroyed script gets none.
-- [ ] AC-2 [local] Yoga links for the browser, Linux, Windows and Android, from the clone and from the download, with its license. — proof: `node test/cli.mjs package`, `clean` and `export` — Evidence: pending.
+- [x] AC-2 [local] Yoga links for the browser, Linux, Windows and Android, from the clone and from the download, with its license. — proof: `node test/cli.mjs package`, `clean` and `export` — Evidence: 2026-12-31: `package`, `clean` and `export` exit 0. In a clean Debian 12, the browser page and the Linux player that the download builds show a red box at the size that Yoga gives it. The Windows program and `libmain.so` of Android contain the text of Yoga, and `LICENSE-Yoga` is in the web, Linux and Windows folders and in the package.
 - [x] AC-3 [local] Labels at all Tailwind sizes, at scale 1 and 3, are sharp and within 1 pixel of the width in Chromium. — proof: `node test/ui.mjs text`, `pictures` and `dense` — Evidence: ok. 130 texts, at most 0.014 pixels from the width in Chromium. At 3 pixels for each point, the 13 sizes have at least 90% of the full pixels of Chromium and bounds within 1 pixel, in the browser and on Linux. A page at ratio 3 has a canvas of 1170 by 2532 pixels (red: 390 by 844), and a click at (100, 200) arrives at pixel (300, 1931).
 - [x] AC-4 [local] Tree, `Q`, class list and styles set in code equal Unity. — proof: `node test/ui.mjs unity` against `tools/oracle/run` — Evidence: ok. 37 of 37 lines of `test/ui/unity/Tree.cs` are equal: tree, `Q`, classes, 15 boxes with styles in code, resolved values, `Slider` and `Toggle` events.
 - [x] AC-5 [local] The 10 collected screens at 3 sizes have the boxes of real Tailwind in Chromium within 1 pixel. — proof: `node test/ui.mjs tailwind` — Evidence: ok. 405 of 405 boxes of 10 screens at 1280x720, 1920x1080 and 390x844.
@@ -97,21 +97,21 @@ Checked on 2026-12-31:
 
 #### Phase 1: The four risks
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Files:** `tools/lower/`, `tools/yoga/`, `tools/libraries`, `tools/workspace`, `tools/package`, `src/state.blood` (64 slots), `src/input/screen.blood`. First, collect 10 menus and HUDs from agents that get no documentation. They choose the classes and become the test screens.
 
-- [ ] Listeners, Yoga, text and density work in small programs — covers AC-1, AC-2, AC-3.
+- [x] Listeners, Yoga, text and density work in small programs — covers AC-1, AC-2, AC-3.
 
 #### Phase 2: Tree, classes and layout
 
-**Status:** NOT STARTED
+**Status:** DONE
 **Files:** `src/ui/`, `src/assets/resources.blood`, `tools/lower/` (bare `UIElements` names)
 
-- [ ] The collected screens have the boxes of Tailwind — covers AC-4, AC-5, AC-6.
+- [x] The collected screens have the boxes of Tailwind — covers AC-4, AC-5, AC-6.
 
 #### Phase 3: Drawing and speed
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Files:** `src/ui/draw.blood`, `src/canvas/draw.blood`, `src/player.blood`, `examples/ui/`
 
 - [ ] `examples/ui` draws its screens in the browser and on Linux — covers AC-7, AC-8, AC-9.
