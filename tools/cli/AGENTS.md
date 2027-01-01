@@ -51,7 +51,8 @@ Add it with `gameObject.AddComponent<Mover>()`. `RuntimeInitializeOnLoadMethod` 
 
 ## Check your work
 
-1. `@NAME@ build linux` after each change. An error shows the file, line and column.
-2. `@NAME@ shot shot.png 5` plays 5 seconds without input and saves the picture. Open it, and fix what looks wrong before you say that it is done.
-3. `@NAME@ run` opens the game in a window, `@NAME@ run web` serves it for a browser, and `@NAME@ build web` writes `build/web`.
-4. On a Mac, use `@NAME@ build ios` for the simulator or `@NAME@ build iphone` for an unsigned device app.
+1. `@NAME@ check` after each change. It takes about 3 seconds, and an error shows the file, line and column.
+2. `@NAME@ build linux` before you look at the game.
+3. `@NAME@ shot shot.png 5` plays 5 seconds without input and saves the picture. Open it, and fix what looks wrong before you say that it is done.
+4. `@NAME@ run` opens the game in a window, `@NAME@ run web` serves it for a browser, and `@NAME@ build web` writes `build/web`.
+5. On a Mac, use `@NAME@ build ios` for the simulator or `@NAME@ build iphone` for an unsigned device app.
