@@ -16,6 +16,7 @@ struct InputState {
     pressed:Vec<u32> = Vec.filled(INPUT_KEYS,0u32)
     released:Vec<u32> = Vec.filled(INPUT_KEYS,0u32)
     testRun:TestRun=TestRun {}
+    captureFrame:i64=0
     testKeys:Vec<i32> = []
     heldCount:u32=0
     anyDown:u32=0

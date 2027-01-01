@@ -47,27 +47,59 @@ if ! ENGINE_TEST_RUNNER="$work" "$root/tools/native/build" "$PWD" "$work/player"
 fi
 
 export STRESS_MODE=capture STRESS_FREEZE=0 STRESS_STEP=16.667 STRESS_SEED=40 STRESS_HOLD=0
+unset ENGINE_TEST_REPLAY
 player=$work/player/threeblood-host
+mkdir -p build/tests
+
+# The last capture frame is the only one the host writes. Count host frames,
+# including frames spent waiting for assets before the first script Update.
+picture() {
+    frames=$1
+    file=$2
+    case "$file" in ''|*[!A-Za-z0-9_.-]*|.*) return 1 ;; esac
+    case "$file" in *.png) ;; *) return 1 ;; esac
+    [ "$frames" -ge 1 ] && [ "$frames" -le 3600 ] || return 1
+    rm -f "$work/frame.png"
+    ENGINE_TEST_REPLAY="$3" STRESS_FRAMES="$frames" STRESS_OUT="$work/frame.png" "$player" > "$work/replay" 2>&1 || return 1
+    [ -s "$work/frame.png" ] && [ "$(grep -cx ENGINE_FRAME "$work/replay")" = "$frames" ] || return 1
+    mv -fT "$work/frame.png" "build/tests/$file"
+}
+
 failed=0
 while IFS= read -r name; do
+    export ENGINE_TEST="$name"
     # Leave loading frames before the runner starts its own 30 second clock.
     status=0
-    ENGINE_TEST="$name" STRESS_FRAMES=3600 STRESS_OUT="$work/end.png" "$player" > "$work/log" 2>&1 || status=$?
+    STRESS_FRAMES=3600 STRESS_OUT="$work/end.png" "$player" > "$work/log" 2>&1 || status=$?
     result=$(grep '^TEST ' "$work/log" || :)
-    if [ "$status" = 0 ] && [ "$(grep -c '^TEST ' "$work/log")" = 1 ] &&
-        printf '%s\n' "$result" | grep -Eq "^TEST $name passed frame [0-9]+$"; then
-        echo "$result"
-        continue
-    fi
-    failed=1
-    grep -v '^TEST ' "$work/log" >&2 || :
+    reason="failed without a valid result (exit $status)"
+    replay=1
     if [ "$status" = 101 ] && grep -q 'NullReferenceException:' "$work/log"; then
-        echo "TEST $name NullReferenceException"
-    elif [ "$status" = 1 ] && [ "$(grep -c '^TEST ' "$work/log")" = 1 ] &&
-        printf '%s\n' "$result" | grep -Eq "^TEST $name .+ frame [0-9]+$" && ! echo "$result" | grep -q ' passed '; then
+        reason=NullReferenceException
+        replay=2
+    elif [ "$(grep -c '^TEST ' "$work/log")" = 1 ]; then
+        if [ "$status" = 0 ] && printf '%s\n' "$result" | grep -Eq "^TEST $name passed frame [1-9][0-9]*$"; then
+            reason=
+        elif [ "$status" = 1 ] && printf '%s\n' "$result" | grep -Eq "^TEST $name .+ frame [0-9]+$" && ! echo "$result" | grep -q ' passed '; then
+            reason=${result#"TEST $name "}
+        fi
+    fi
+
+    awk '/^ENGINE_FRAME$/ { n++ } /^ENGINE_SHOT / { print n, substr($0,13) }' "$work/log" > "$work/shots"
+    while read -r frame file; do
+        if ! picture "$frame" "$file" 1; then
+            echo "could not capture $file on frame $frame" >&2
+            reason=${reason:-screenshot failed}
+        fi
+    done < "$work/shots"
+    if [ -z "$reason" ]; then
         echo "$result"
     else
-        echo "TEST $name failed without a valid result (exit $status)"
+        failed=1
+        echo "TEST $name $reason"
+        grep -Ev '^(TEST |ENGINE_FRAME$|ENGINE_SHOT )' "$work/log" >&2 || :
+        picture "$(grep -cx ENGINE_FRAME "$work/log")" "$name.png" "$replay" ||
+            echo "could not capture $name.png" >&2
     fi
 done < "$work/names"
 exit "$failed"

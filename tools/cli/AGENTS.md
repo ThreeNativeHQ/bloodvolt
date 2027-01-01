@@ -53,3 +53,4 @@ Add it with `gameObject.AddComponent<Mover>()`. `RuntimeInitializeOnLoadMethod` 
 1. `@NAME@ build linux` after each change. An error shows the file, line and column.
 2. `@NAME@ shot shot.png 5` plays 5 seconds without input and saves the picture. Open it, and fix what looks wrong before you say that it is done.
 3. `@NAME@ run` opens the game in a window, `@NAME@ run web` serves it for a browser, and `@NAME@ build web` writes `build/web`.
+4. Put Blood tests in `tests/` and run `@NAME@ test [name]`. Check failure pictures in `build/tests/`.

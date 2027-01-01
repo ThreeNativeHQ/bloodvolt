@@ -148,6 +148,12 @@ static atomic_int first_test_failure = -1;
 
 int64_t platform_number(int32_t kind) {
     if (kind == 7) return atomic_load(&first_test_failure);
+    if (kind == 8) {
+        const char *replay = getenv("ENGINE_TEST_REPLAY");
+        if (!replay) return 0;
+        const char *frames = getenv("STRESS_FRAMES");
+        return *replay == '2' && frames ? atoi(frames) : -1;
+    }
 #if defined(__ANDROID__)
     if (kind == 0) return 11;
 #elif defined(__APPLE__)

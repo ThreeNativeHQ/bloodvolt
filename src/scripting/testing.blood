@@ -4,6 +4,7 @@ pub struct TestRunner {}
 // Lives beside the fixture queue. The engine root table has only 32 slots.
 struct TestRun {
     name:str=""
+    replay:i64=0
     routine:Option<fn(MonoBehaviour,i32) -> YieldInstruction> = .None
     deadline:f64=0.0
     assertions:u64=0
@@ -14,8 +15,9 @@ pub fn TestRunner.start(owner:MonoBehaviour,find:fn(str) -> Option<fn(MonoBehavi
     let name=systemText(9)
     if name=="" { return }
     let routine=find(name.clone())
+    let replay=std.platform.number(8)
     let deadline=Time.timeAsDouble()+30.0
-    inputState().edit { s => s.testRun=TestRun { name:name.clone(),routine,deadline } }
+    inputState().edit { s => s.testRun=TestRun { name:name.clone(),routine,deadline,replay } }
     if routine is .None { testResult("unknown test",1); return }
     Application.logMessageReceived(testLog)
     let early=std.platform.number(7)
@@ -33,6 +35,9 @@ pub fn countTestAssertion() {
 }
 
 fn testStep(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    // A null trap cannot draw. On its replay keep the scene just before the trapping step.
+    let skip=inputState().edit { s => s.testRun.replay>0 && s.testRun.replay==s.captureFrame }
+    if skip { return finishRoutine() }
     let routine=inputState().edit { s => s.testRun.routine }
     if routine is .Some(call) {
         let wait=call(b,step)
@@ -59,7 +64,23 @@ fn testFrame() {
 }
 
 fn testResult(reason:str,code:i32) {
+    if (inputState().edit { s => s.testRun.replay!=0 }) { return }
     let name=inputState().edit { s => s.testRun.name.clone() }
     std.platform.log(3,"TEST $name $reason frame ${Time.frameCount()}")
     std.platform.quit(code)
+}
+
+// Only the generated test entry calls this, once per host frame including asset loading.
+pub fn testCaptureFrame() {
+    inputState().edit { s => s.captureFrame+=1 }
+    std.platform.log(3,"ENGINE_FRAME")
+}
+
+pub struct ScreenCapture {}
+pub fn ScreenCapture.CaptureScreenshot(filename:str) {
+    if stateRoot(12)==0 { return }
+    let active=inputState().edit { s => s.testRun.name!="" && s.testRun.replay==0 }
+    if !active { return }
+    if filename.contains("\n") || filename.contains("\r") { testResult("invalid screenshot name",1); return }
+    std.platform.log(3,"ENGINE_SHOT $filename")
 }
