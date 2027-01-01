@@ -38,7 +38,7 @@ my-game/
   assets/Resources/    models, textures and sounds for Resources.Load
   AGENTS.md            the instructions for AI agents
   CLAUDE.md            @AGENTS.md
-  .gitignore           /build/
+  .gitignore           /build/, /downloads/*, !/downloads/CREDITS.md
 ```
 
 `examples/ring` stays the template. Its `Spinner` moves to `examples/ring/scripts/spinner.blood`, so the example shows the layout.

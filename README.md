@@ -179,7 +179,7 @@ engine run
 | `engine build windows`, `macos`, `android` or `ios` | Writes the player for [that system](#export-a-game) |
 | `engine setup windows` or `android` | Gets the files of Microsoft or Google for that export, one time |
 | `engine api <words>` | Searches the API, for example `engine api bloom` |
-| `engine api` | Shows the number of names, the folder of the source and the paths of the two guides |
+| `engine api` | Shows the number of names, the folder of the source and the paths of the three guides |
 
 A build error shows the file, line and column in your game. The name `engine` can still change before version 1.0.
 

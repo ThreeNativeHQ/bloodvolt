@@ -201,7 +201,7 @@ function api() {
     assert.match(readFileSync(join(game, 'package.blood'), 'utf8'), /name: "new_game"/)
     assert.match(readFileSync(join(game, 'main.blood'), 'utf8'), /namespace new_game/)
     assert.equal(readFileSync(join(game, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n')
-    assert.equal(readFileSync(join(game, '.gitignore'), 'utf8'), '/build/\n')
+    assert.equal(readFileSync(join(game, '.gitignore'), 'utf8'), '/build/\n/downloads/*\n!/downloads/CREDITS.md\n')
     const agents = readFileSync(join(game, 'AGENTS.md'), 'utf8')
     assert.ok(agents.includes('engine api <words>'), 'AGENTS.md names the api search')
     assert.ok(agents.split('\n').filter(Boolean).length < 60, 'AGENTS.md has fewer than 60 lines')
@@ -234,6 +234,8 @@ function api() {
     spawnSync('git', ['init', '-q'], {cwd: game, encoding: 'utf8'})
     const ignore = spawnSync('git', ['check-ignore', 'build/x'], {cwd: game, encoding: 'utf8'})
     assert.equal(ignore.status, 0, 'git ignores build/')
+    assert.equal(spawnSync('git', ['check-ignore', 'downloads/pack/model.glb'], {cwd: game, encoding: 'utf8'}).status, 0, 'git ignores the files in downloads/')
+    assert.notEqual(spawnSync('git', ['check-ignore', 'downloads/CREDITS.md'], {cwd: game, encoding: 'utf8'}).status, 0, 'git keeps downloads/CREDITS.md')
 
     const bloom = ok(['api', 'bloom'], {cwd: game})
     assert.ok(bloom.includes('BloomNode.new'), bloom)
@@ -715,6 +717,7 @@ async function mcp() {
     }
     for (const tool of ['asset_search', 'sketchfab_search_models', 'asset_import_unity'])
       assert.ok(lists.assets.includes(tool), 'the assets server has the tool ' + tool)
+    console.log('mcp: the five servers start with the written command and list their tools')
 
     // AC-9: engine init keeps the two files that exist, also after an edit.
     writeFileSync(join(game, '.mcp.json'), readFileSync(join(game, '.mcp.json'), 'utf8') + '\n')
@@ -766,6 +769,7 @@ ${model}
     }
     assert.ok(!readFileSync(join(dir, 'no-model.png')).equals(readFileSync(join(dir, 'dwarf-knight.png'))), 'the downloaded model shows in the picture')
     if (evidence) for (const [name] of pictures) copyFileSync(join(dir, name), join(evidence, name))
+    console.log('mcp: the downloaded dwarf-knight shows in the picture of engine shot')
 
     // AC-11: the devtools server opens the page of engine run web, gets a WebGPU adapter and takes a picture.
     web = await startProcess(engine, ['run', 'web'], {cwd: game})
@@ -871,6 +875,16 @@ async function run() {
     const relative = tool(['shot', 'frame.png'], {cwd: shotGame, env: noWindow})
     assert.equal(relative.status, 0, 'engine shot with the default seconds failed:\n' + relative.stdout + relative.stderr)
     assert.ok(existsSync(join(shotGame, 'frame.png')), 'shot writes a relative name in the folder of the caller')
+    // A name that is not a .png is refused before the build, and no file of the game is touched.
+    const nameGame = newGame(dir, 'shot name')
+    const mainBefore = readFileSync(join(nameGame, 'main.blood'))
+    for (const name of ['main.blood', 'picture.jpg']) {
+      const refused = tool(['shot', name, '1'], {cwd: nameGame, env: noWindow})
+      assert.notEqual(refused.status, 0, `shot refuses the file name ${name}`)
+      assert.ok((refused.stdout + refused.stderr).trim().length > 0, `shot says why it refuses ${name}`)
+      assert.ok(!existsSync(join(nameGame, 'build')), `shot refuses ${name} before the build`)
+    }
+    assert.ok(readFileSync(join(nameGame, 'main.blood')).equals(mainBefore), 'shot keeps main.blood')
     // Seconds that are not a positive number are refused, and write no picture.
     const bad = join(dir, 'bad.png')
     for (const seconds of ['0', '-1', 'abc', '', '1e2', '.']) {

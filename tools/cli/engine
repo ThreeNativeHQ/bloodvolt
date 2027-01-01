@@ -243,7 +243,10 @@ project_write() {
         sed "s/@NAME@/$name/g" "$root/tools/cli/AGENTS.md" > "$dir/AGENTS.md"
     fi
     if [ -e "$dir/CLAUDE.md" ]; then say_kept CLAUDE.md; else echo '@AGENTS.md' > "$dir/CLAUDE.md"; fi
-    if [ -e "$dir/.gitignore" ]; then say_kept .gitignore; else echo '/build/' > "$dir/.gitignore"; fi
+    if [ -e "$dir/.gitignore" ]; then say_kept .gitignore; else
+        # The downloads of the assets server can be big: git keeps only the credits of their licenses.
+        printf '/build/\n/downloads/*\n!/downloads/CREDITS.md\n' > "$dir/.gitignore"
+    fi
     # The MCP servers of the game. A game without AI agents only needs them in the editor, not in the engine.
     if [ -e "$dir/.mcp.json" ]; then say_kept .mcp.json; else cp "$root/tools/cli/mcp.json" "$dir/.mcp.json"; fi
     if [ -e "$dir/.codex/config.toml" ]; then say_kept .codex/config.toml; else cp "$root/tools/cli/codex.toml" "$dir/.codex/config.toml"; fi
@@ -278,6 +281,10 @@ shot() {
     [ $# -ge 1 ] && [ $# -le 2 ] || usage
     file=$1
     seconds=${2-2}
+    case "$file" in
+        *.png) ;;
+        *) fail "shot writes a picture with the .png ending, not: $file" ;;
+    esac
     awk -v s="$seconds" 'BEGIN { exit !(s ~ /^[0-9]*\.?[0-9]+$/ && s + 0 > 0) }' ||
         fail "shot needs a positive number of seconds, not: $seconds"
     case "$file" in
@@ -288,11 +295,15 @@ shot() {
     need_game
     build_native linux linux-x64
     cleanup
-    rm -f -- "$out"
-    if ! STRESS_MODE=capture STRESS_FREEZE=0 STRESS_STEP=16.667 STRESS_FRAMES="$frames" STRESS_OUT="$out" "build/linux/threeblood-host"; then
+    # The player writes a new file beside the old one, so a failure keeps the last good picture.
+    picture=$out.tmp
+    rm -f -- "$picture"
+    if ! STRESS_MODE=capture STRESS_FREEZE=0 STRESS_STEP=16.667 STRESS_FRAMES="$frames" STRESS_OUT="$picture" "build/linux/threeblood-host"; then
+        rm -f -- "$picture"
         fail "the player did not write the picture: $out"
     fi
-    [ -f "$out" ] || fail "the player wrote no picture: $out"
+    [ -f "$picture" ] || fail "the player wrote no picture: $out"
+    mv -f "$picture" "$out"
 }
 
 api_search() {
