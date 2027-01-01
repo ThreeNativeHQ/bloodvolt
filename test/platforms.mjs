@@ -104,6 +104,8 @@ function compare(reference, pictures) {
 
 // ---- the menu ----
 
+// The menu of examples/ui sets no id of its own.
+const APP = appId('ui')
 // Each way to play gives log(), tap(x, y) in pixels of the app, picture(file) and end().
 const menus = {
   // A virtual display, so that the tap never goes to the desktop of a person.
