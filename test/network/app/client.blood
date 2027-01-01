@@ -29,13 +29,14 @@ fn text(at: u64, count: u64) -> str { std.web.bytes(at, count).into_str() ?? "" 
 }
 fn name(s: NetworkConnection.State) -> str { match s { .Disconnected => "Disconnected", .Disconnecting => "Disconnecting", .Connecting => "Connecting", .Connected => "Connected" } }
 
-// One frame of the host. With `update` the game reads its network, as in Update.
+// One frame of the host. With `update` 1 the game reads its network, as in Update. With 2 it leaves the events.
 @export("frame") pub fn frame(time: f64, update: u32, mut output: [u32]) -> u32 {
     three.setTime(time)
     three.gpu.receive(mut output)
     UnityEngine.networkFrame()
     if update != 0 {
         Client.driver.ScheduleUpdate().Complete()
+        if update == 2 { return three.gpu.flush(mut output, 1, 1, 1, 1) }
         let from = NetworkConnection {}
         let reader = DataStreamReader {}
         let pipe = NetworkPipeline.Null
@@ -77,3 +78,4 @@ fn name(s: NetworkConnection.State) -> str { match s { .Disconnected => "Disconn
 }
 // The work of a frame without a network.
 @export("idle") pub fn idle() { UnityEngine.networkFrame() }
+@export("queued") pub fn queued() -> i32 { Client.driver.GetEventQueueSizeForConnection(Client.link) }

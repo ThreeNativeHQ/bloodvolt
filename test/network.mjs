@@ -18,6 +18,7 @@ const parts = process.argv.slice(2), runs = name => parts.length === 0 ? name !=
 const golden = JSON.parse(readFileSync('test/golden/network/values.json'))
 const dir = mkdtempSync(join(tmpdir(), 'network-'))
 const children = []
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1))
 process.on('exit', () => { for (const child of children) child.kill(); rmSync(dir, { recursive: true, force: true }) })
 
 let module
@@ -139,6 +140,12 @@ function events() {
   const lines = all(play.log())
   for (const name of ['reliable', 'plain', 'null']) assert.deepEqual(lines.filter(l => l.includes(` ${name} `)), golden['data ' + name])
   assert.deepEqual([lines.at(-1), lines.length], golden['data end'])
+  // An update throws away the events that the game left.
+  play.give(id, 0, frame(MESSAGE, 2, number(40)), frame(MESSAGE, 2, number(41)))
+  const queue = [0, 0].map(() => { play.frame({ update: 2 }); return play.game.queued() })
+  assert.deepEqual(queue, golden.queue)
+  play.frame()
+  assert.deepEqual(play.log(), [])
   play.give(id, 0, frame(MESSAGE, 1, number(50)), frame(MESSAGE, 1, number(51)))
   play.closed(id, 1000, 'bye')
   play.frame()
