@@ -3,7 +3,7 @@
 #   engine new <folder>       Makes a new game from examples/ring.
 #   engine init               Writes the missing files of the project in this folder, and keeps each file that exists.
 #   engine check              Finds type errors without a build.
-#   engine build <target>     Builds build/<target>: web, linux, windows, macos, android or ios.
+#   engine build <target>     Builds build/<target>: web, linux, windows, macos, android, ios or iphone.
 #   engine setup <target>     Gets the files of Microsoft for windows, or those of Google for android. One time for each user.
 #   engine run [web]          Builds and runs the Linux player, or serves the web page.
 #   engine shot <file> [s]    Builds the Linux player and saves a picture after s seconds without input.
@@ -28,7 +28,7 @@ cleanup() {
 trap 'status=$?; cleanup; exit "$status"' EXIT INT HUP TERM
 
 usage() {
-    echo "usage: $name new <folder> | init | check | build web|linux|windows|macos|android|ios | setup windows|android | run [web] | shot <file.png> [seconds] | api [words]" >&2
+    echo "usage: $name new <folder> | init | check | build web|linux|windows|macos|android|ios|iphone | setup windows|android | run [web] | shot <file.png> [seconds] | api [words]" >&2
     exit 2
 }
 
@@ -90,7 +90,7 @@ need_system() {
         android)
             need_android_tools
             [ -z "$(android_packages)" ] || fail "run this one time first: $name setup android" ;;
-        macos|ios)
+        macos|ios|iphone)
             [ "$(uname -s)" = Darwin ] || fail "a build for $1 needs a Mac with Xcode" ;;
     esac
 }
@@ -545,6 +545,7 @@ case "$command" in
             macos) build_native macos macos-arm64 ;;
             android) build_native android android-arm64 ;;
             ios) build_native ios ios-sim-arm64 ;;
+            iphone) build_native iphone ios-arm64 ;;
             *) usage ;;
         esac
         ;;
