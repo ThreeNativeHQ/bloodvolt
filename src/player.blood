@@ -56,12 +56,13 @@ pub fn Player.frame(mut player: Player, time: f64) {
         if alive(c.id) { renderCamera(mut player,c,false) }
     }
     if pending>0 { renderState().edit { s => s.manual.clear() } }
+    dynamicFrame()
     for index:u64 in 0..player.cameras.len() {
         let c=player.cameras[index]
         c.beginRender()
         renderCamera(mut player,c,true)
     }
-    canvasOverlay()
+    dynamicOverlay()
     graphicsEndFrame()
     player.renderer.edit { r => textureReadFrame(mut r) }
     scriptEndOfFrame()
@@ -76,13 +77,17 @@ pub fn Player.flush(mut player: Player, mut output: [u32]) -> u32 {
     count
 }
 fn renderCamera(mut player:Player,c:Camera,automatic:bool) {
-    let r=c.pixelRect()
+    let area=c.area()
+    // WebGPU counts rows from the top.
+    let r=Rect.new(area.x,c.surface().y-area.y-area.height,area.width,area.height)
     let target=textureCameraTarget(c.renderTarget(),r)
-    player.renderer.edit { renderer =>
+    let scaled=player.renderer.edit { renderer =>
         if target is .None { renderer.setViewport(r.x.to_f64(),r.y.to_f64(),r.width.to_f64(),r.height.to_f64()) }
         renderer.setRenderTarget(target)
         renderClear(c,mut renderer)
+        let scaled=target is .None && dynamicBegin(c,area,mut renderer)
         c.executeEvents(mut renderer,true)
+        scaled
     }
     ribbonsDraw(c)
     player.renderer.edit { renderer => particleDraw(player.scene,c,mut renderer) }
@@ -96,6 +101,7 @@ fn renderCamera(mut player:Player,c:Camera,automatic:bool) {
     if sky is .Some(_) { player.scene.setBackgroundNode(.None) }
     lightShadowLayers(c)
     let skip=bridgeBefore(c)
+    if scaled { dynamicGrade(skip) }
     // A callback can change a renderer of a group for this camera.
     instancingFrame()
     canvasBeforeCamera(c)
@@ -106,6 +112,7 @@ fn renderCamera(mut player:Player,c:Camera,automatic:bool) {
     player.renderer.edit { renderer => c.executeEvents(mut renderer,false) }
     if automatic { c.endRender() }
     renderOverlay(c)
+    if scaled { dynamicCopy() }
     if target is .Some(_) { player.renderer.edit { renderer => renderer.setRenderTarget(.None) } }
 }
 pub fn Player.resize(mut player: Player, width: f64, height: f64) {
