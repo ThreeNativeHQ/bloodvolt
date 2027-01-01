@@ -1,0 +1,28 @@
+namespace probe
+pub fn root() {}
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let _=GameObject.new("Floor").AddComponent<BoxCollider>()
+    for y in [1.0f32,3.0f32] {
+        let box=GameObject.new(if y>2.0 { "Top" } else { "Base" })
+        box.transform.position=Vector3.new(0,y,0)
+        let _=box.AddComponent<BoxCollider>()
+        let _=box.AddComponent<Rigidbody>()
+    }
+    GameObject.new("Player").AddComponent<Player>()
+}
+
+pub struct Player { component:Component }
+fn bits(p:Vector3) -> str {
+    "${std.f32.to_bits(p.x)} ${std.f32.to_bits(p.y)} ${std.f32.to_bits(p.z)}"
+}
+fn Player.Update(mut this:Player) {
+    if Input.GetKey(KeyCode.D) { transform.position+=Vector3.right }
+    if Time.frameCount==60 {
+        let top=GameObject.Find("Top").transform.position
+        let baseBox=GameObject.Find("Base").transform.position
+        if top.y>1.9 && top.y<2.1 && baseBox.y>0.9 && baseBox.y<1.1 {
+            Debug.Log("positions ${bits(top)} ${bits(baseBox)} ${bits(transform.position)}")
+        }
+    }
+}
