@@ -18,6 +18,8 @@ const STRESS: i32 = 6
 const CHARACTERS: i32 = 7
 const PARTICLES: i32 = 8
 const AGENTS: i32 = 9
+// 10 is the sample game.
+const INTERFACE: i32 = 11
 
 pub fn RuntimeInitializeOnLoadMethod() {
     QualitySettings.vSyncCount = 0
@@ -38,6 +40,8 @@ pub struct Bench {
     bodies: Vec<Rigidbody> = Vec.new()
     emitter: ParticleSystem = null
     agents: Vec<UnityEngine.AI.NavMeshAgent> = Vec.new()
+    label: Label = null
+    root: VisualElement = null
     sum: Vector3 = Vector3.zero
     camera: Transform = null
     began: f64 = 0.0
@@ -89,6 +93,7 @@ fn Bench.Step(mut this: Bench) {
             }
         }
     }
+    if kind == INTERFACE { this.label.text = "Score ${this.frame}" }
     this.frame += 1
 }
 
@@ -122,6 +127,12 @@ fn Bench.Value(this: Bench, index: u32) -> f64 {
             if agent.isOnNavMesh && agent.velocity.sqrMagnitude > 0.01f32 { moving += 1 }
         }
         return moving.to_f64()
+    }
+    if kind == INTERFACE {
+        if index == 1 { return if this.label.resolvedStyle.width > 10.0f32 { 1.0 } else { 0.0 } }
+        let count = this.root.childCount
+        for card in this.root.Children() { count += card.childCount }
+        return count.to_f64()
     }
     if kind == CUBES || kind == CHARACTERS { return this.items.len().to_f64() }
     if kind == STRESS {
@@ -291,6 +302,7 @@ fn build(kind: i32, auto: bool) {
         for i: u64 in 0..10000 { let _ = GameObject.new("s").AddComponent<Counter>() }
     }
     if kind == CUBES { cubes(mut driver) }
+    if kind == INTERFACE { interface(mut driver) }
     if kind == BOXES { boxes(mut driver) }
     if kind == STRESS { stressScene(mut driver) }
     // 120 animated characters in a grid. One sun without shadows.
@@ -299,6 +311,24 @@ fn build(kind: i32, auto: bool) {
         let _ = sun(LightShadows.None)
         loadWalkers()
     }
+}
+
+// 200 elements: 100 cards with one label each. The text of the first label changes in each frame.
+fn interface(mut driver: Bench) {
+    let _ = camera(Vector3.new(0, 10, -30), Vector3.zero)
+    let root = GameObject.new("ui").AddComponent<UIDocument>().rootVisualElement
+    for name in ["flex-1", "flex-row", "flex-wrap", "items-start", "content-start"] { root.AddToClassList(name) }
+    for i: i32 in 0..100 {
+        let card = VisualElement.new()
+        for name in ["w-28", "h-14", "m-1", "rounded-lg", "bg-slate-800", "items-center", "justify-center"] { card.AddToClassList(name) }
+        let label = Label.new("Item $i")
+        label.AddToClassList("text-xl")
+        label.AddToClassList("text-white")
+        card.Add(label)
+        root.Add(card)
+        if i == 0 { driver.label = label }
+    }
+    driver.root = root
 }
 
 // 10,000 cubes with one instanced material, all moving. One sun without shadows.

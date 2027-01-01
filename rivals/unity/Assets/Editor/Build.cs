@@ -8,6 +8,7 @@ using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 public static class Build {
     public static void Player() {
@@ -104,6 +105,12 @@ public static class Build {
         }
         Make("cube", "Standard");
         Make("particle", "Particles/Standard Unlit");
+        // The panel of the interface with the default theme, as the Editor creates it.
+        File.WriteAllText("Assets/Resources/theme.tss", "@import url(\"unity-theme://default\");\n");
+        AssetDatabase.ImportAsset("Assets/Resources/theme.tss");
+        var panel = ScriptableObject.CreateInstance<PanelSettings>();
+        panel.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>("Assets/Resources/theme.tss");
+        AssetDatabase.CreateAsset(panel, "Assets/Resources/panel.asset");
         // The character as a developer would import it: a generic avatar, a looping clip and no Transform for each bone.
         const string model = "Assets/Resources/mannequin.fbx";
         var importer = (ModelImporter)AssetImporter.GetAtPath(model);

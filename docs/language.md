@@ -27,6 +27,10 @@ Each row names a check in [the game](../test/language/game/main.blood), the [tut
 | `c as Rigidbody`, `c is Rigidbody` | `asType<Rigidbody>(c)`, `isType<Rigidbody>(c)` | cast |
 | `yield return null;` | `yieldReturn(null)` | steps |
 | `Apply(y, a => a + x)` | `Apply(y, { a => a + x })` | lambda |
+| `play.clicked += () => Show(true);` | `play.clicked += { => this.Show(true) }`. A listener can use its script and its event, and no local of the method. | listeners |
+| `play.clicked += StartGame;` | `play.clicked += this.StartGame` | listeners |
+| `slider.RegisterValueChangedCallback(e => volume = e.newValue);` | `slider.RegisterValueChangedCallback({ e => this.volume = e.newValue })` | listeners |
+| `root.Q(className: "card"); card.style.width = Length.Percent(50);` | The same text without `;`. Arguments by name come last, and not inside a `"${...}"`. | unity |
 | `string title = "Score";` | `title: str = "Score"`, then `this.title = "Coins"` | text |
 | `Label label;` with a string field | `label: Label = Label { text: "" }` | text |
 | `int? last;` | `last: Option<i32> = .None`, then `this.last = .Some(points)` | last |
@@ -69,7 +73,7 @@ The generated script handle is Copy. AddComponent initializes the column from fi
 
 The column owns strings, lists, options and records with owned fields. A list view keeps the component handle. Indexing, indexed assignment, push, length and iteration resolve the current row each time. Iteration reads the initial length once. Keep the length unchanged inside the loop. Cloning a row duplicates its owned values. Destroying it drops those values once. Direct handle fields register their offsets for remapping.
 
-To share state, declare `FooStatics` next to script `Foo`. Its fields are available as `Foo.field` to scripts in the same namespace. They initialize once per player in `stateRoot(2)`. Use a namespace constant for a value that cannot change.
+To share state, declare `FooStatics` next to `Foo`, a script or a plain struct such as `pub struct Foo {}`. Its fields are available as `Foo.field` in the same namespace. They initialize once per player in `stateRoot(2)`. Use a namespace constant for a value that cannot change.
 
 For each callback present, the build emits a direct entry such as `Mover__Update(mut instance: game.Mover)`. The test drives these entries itself. PRD-004 owns scheduling, coroutine resumption and callback order. The tests use stand-ins for engine types being built in parallel, including the component type predicate, the yield operation and the clock. The Editor supplies the first update's actual delta time.
 

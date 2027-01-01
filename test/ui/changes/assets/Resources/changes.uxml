@@ -1,0 +1,31 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="w-full h-full p-4 flex-row">
+        <ui:VisualElement name="panel" class="w-80 mr-4 rounded-lg bg-slate-900/80 p-4">
+            <ui:Label name="score" text="Score 0" class="text-2xl font-bold text-white self-start rounded bg-slate-700 px-2" />
+            <ui:VisualElement class="h-3 w-64 mt-4 overflow-hidden rounded-full bg-slate-700">
+                <ui:VisualElement name="bar" class="h-full w-full bg-emerald-500" />
+            </ui:VisualElement>
+            <ui:Slider name="volume" low-value="0" high-value="10" value="2" class="mt-4" />
+            <ui:Toggle name="sound" label="Sound" class="mt-4 text-white" />
+            <ui:Label name="empty" text="" class="text-white" />
+            <ui:Label name="gone" text="I go away" class="text-white" />
+            <ui:Label name="secret" text="" class="hidden text-amber-300" />
+        </ui:VisualElement>
+        <ui:VisualElement class="w-64">
+            <ui:ScrollView name="list" class="h-32 rounded-2xl bg-slate-800 p-2">
+                <ui:Label name="row0" text="Row zero" class="text-white text-lg" />
+                <ui:Label name="row1" text="Row one" class="text-white text-lg" />
+                <ui:Label name="row2" text="Row two" class="text-white text-lg" />
+                <ui:Label name="row3" text="Row three" class="text-white text-lg" />
+                <ui:Label name="row4" text="Row four" class="text-white text-lg" />
+                <ui:Label name="row5" text="Row five" class="text-white text-lg" />
+            </ui:ScrollView>
+            <ui:VisualElement name="badge" class="mt-4 self-start bg-indigo-600 px-3 py-1 text-white">
+                <ui:Label text="New" />
+            </ui:VisualElement>
+            <ui:VisualElement name="plain" class="mt-4 bg-white">
+                <ui:Label text="A card" class="text-slate-900" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

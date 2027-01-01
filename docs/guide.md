@@ -39,13 +39,17 @@ engine run
 | `engine build windows`, `macos`, `android`, `ios` or `iphone` | Writes the player for [that system](#export-a-game) |
 | `engine setup windows` or `android` | Gets the files of Microsoft or Google for that export, one time |
 | `engine api <words>` | Searches the API, for example `engine api bloom` |
-| `engine api` | Shows the number of names, the folder of the source and the paths of the three guides |
+| `engine api` | Shows the number of names, the folder of the source and the paths of the four guides |
 
 An error of `engine check` or of a build shows the file, line and column in your game. The name `engine` can still change before version 1.0.
 
 Serve `build/web` over HTTPS with the headers `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Physics and navigation use several cores only with them.
 
 To remove the engine, delete `~/.local/share/unityengine` and `~/.local/bin/engine`.
+
+## Menus and a HUD
+
+A screen is a `.uxml` file in `assets/Resources` with the elements of UI Toolkit and Tailwind classes. A class that does not exist stops the build and names the file and line. [The UI](ui.md) shows a complete HUD, and [examples/ui](../examples/ui/) has a menu, a HUD and an end screen.
 
 ## Play a test
 
@@ -65,7 +69,7 @@ pub fn JumpKey(b: MonoBehaviour, step: i32) -> YieldInstruction {
 }
 ```
 
-Each public function in `tests/**/*.blood` needs a unique name and the signature above. Keep helper functions private. `Press`, `Release` and `PressAndRelease` take effect at the start of the next frame. Normal builds leave out `tests/`.
+Each public function in `tests/**/*.blood` needs a unique name and the signature above. Keep helper functions private. `finishRoutine()` is a value, so inside an `if` block write `return finishRoutine()`. To keep a value from one step to the next, use [a static](language.md). `Press`, `Release` and `PressAndRelease` take effect at the start of the next frame. Normal builds leave out `tests/`.
 
 The command builds once and runs each test in its own process with fixed time steps and a fixed seed. Finish within 30 seconds of game time with at least one assertion. Only assertions made during a test step count, including synchronous helpers and listeners but excluding other coroutines. Even with the game paused, a test times out after 3,600 capture frames, including loading frames. Failed assertions, errors and exceptions fail the test, including errors during startup. The command exits with 1 if any test fails.
 

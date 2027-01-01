@@ -1,0 +1,11 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="absolute inset-0 items-center justify-center bg-gradient-to-b from-slate-900/90 to-indigo-950/90">
+        <ui:Label text="RING" class="text-7xl font-bold tracking-widest text-white drop-shadow-lg" />
+        <ui:Label text="Press Enter to play" class="mt-2 mb-10 text-sm tracking-widest text-indigo-300" />
+        <ui:VisualElement class="w-72 rounded-2xl border border-white/10 bg-slate-800/90 p-6 shadow-2xl">
+            <ui:Button name="play" text="PLAY" class="h-14 rounded-lg bg-indigo-600 text-lg font-bold text-white hover:bg-indigo-500 active:bg-indigo-700" />
+            <ui:Label text="Speed" class="mt-6 text-sm text-slate-300" />
+            <ui:Slider name="speed" low-value="0.2" high-value="3" value="1" class="mt-2" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

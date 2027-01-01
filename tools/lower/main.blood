@@ -12,8 +12,10 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std.sys.I
 priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, std.Malformed, blood.Rejected } {
     let trees: Vec<blood.Surface> = Vec.new()
     let files: Vec<(str, str)> = Vec.new()
+    let sources: Vec<str> = Vec.new()
     let first: u64 = 0
     let app = false
+    let failed = false
     for i: u64 in 1..args.len() {
         if args[i] == "--" {
             app = true
@@ -21,10 +23,21 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
             continue
         }
         let src = std.sys.Fs.read_text(args[i])?
+        if args[i].ends_with(".uxml") {
+            if wrongClasses(args[i], src)? { failed = true }
+            continue
+        }
         // A syntax error is a compiler error of the build. It has its own message there.
-        let tree = blood.parse(src) catch { _ => return }
+        let tree = blood.parse(if app { parseable(src) } else { src.clone() }) catch { _ => return }
         trees.push(move tree)
+        sources.push(src.clone())
         if app { files.push((args[i].clone(), move src)) }
+    }
+    let own: Vec<str> = Vec.new()
+    for name in ["AddToClassList", "RemoveFromClassList", "EnableInClassList", "ToggleInClassList"] { if defines(files, name) { own.push(name.clone()) } }
+    for n: u64 in 0..files.len() {
+        let (path, src) = files[n].clone()
+        if wrongCalls(path, src, trees[first+n], own)? { failed = true }
     }
     let table = Table {}
     let hierarchy = std.sys.Fs.read_text("hierarchy.txt") catch { _ => "" }
@@ -40,14 +53,21 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
     }
     for (_, src) in files { if src.contains("JsonUtility") { table.json = true } }
     for t in trees { table.learnNames(t) }
-    for i: u64 in 0..trees.len() { table.learn(trees[i], i < first) }
+    for i: u64 in 0..trees.len() { table.learn(trees[i], i < first, sources[i]) }
+    for i: u64 in first..trees.len() {
+        for item in trees[i].items {
+            if item.kind is .Struct { .. } {
+                let ty = "${itemNs(trees[i], item)}.${item.name}"
+                if table.shapes.contains("${ty}Statics") { table.statics.push(ty) }
+            }
+        }
+    }
     for script in table.scripts {
         table.componentIds.insert(script.clone(), "$next")
         next += 1
     }
     for i:u64 in first..trees.len() { table.findLocalUpdates(trees[i]) }
     table.scriptAccessors()
-    let failed = false
     let work = Work { table: move table, src: "", vars: Vec.new(), errors: Vec.new() }
     for n: u64 in 0..files.len() {
         let (path, src) = files[n].clone()
@@ -67,6 +87,148 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
         std.sys.Fs.write_atomic(path, bytesOf(out))?
     }
     if failed { fail std.Malformed { at: 0 } }
+}
+// AddToClassList and its family, and not a comment or a function of the game with a similar name.
+// The index after the last character before `at` that is not a space or a line end.
+priv fn back(src: str, at: u64) -> u64 {
+    let i = at
+    while i > 0 && src.byte(i - 1) <= 32 { i -= 1 }
+    i
+}
+priv fn past(src: str, from: u64, mark: str) -> u64 {
+    let found = std.text.find_from(src, mark, from) catch { _ => return src.len }
+    found + mark.len
+}
+// Byte by byte: a slice that ends inside a letter such as "ã" stops the program.
+priv fn starts(src: str, at: u64, mark: str) -> bool {
+    if at + mark.len > src.len { return false }
+    for i: u64 in 0..mark.len { if src.byte(at + i) != mark.byte(i) { return false } }
+    true
+}
+// True when the quoted text at `at` is the value of a `class` attribute.
+priv fn classAttribute(src: str, at: u64) -> bool {
+    let i = back(src, at)
+    if i == 0 || src.byte(i - 1) != '=' { return false }
+    i = back(src, i - 1)
+    i > 5 && starts(src, i - 5, "class") && src.byte(i - 6) <= 32
+}
+// A class list of the UI starts at `from`.
+priv fn wrongList(path: str, src: str, from: u64, end: u64) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let wrong = false
+    let at = from
+    while at < end {
+        let from = at
+        while at < end && src.byte(at) > 32 { at += 1 }
+        let class = src[from..at].clone()
+        at += 1
+        let rules: Vec<tailwind.Rule> = Vec.new()
+        // A text such as "$name" is known only when the game runs.
+        if class == "" || class.contains("$") || tailwind.parse(class, mut rules) { continue }
+        let near = tailwind.nearest(class)
+        let (line, column) = position(src, from)
+        let more = if near == "" { "" } else { ", did you mean `$near`?" }
+        std.sys.Stdio.write_out("[lower] rejected: unknown class `$class`$more at $path:$line:$column\n --> $path:$line:$column\n  |\n$line | ${lineAt(src, line)}\n")?
+        wrong = true
+    }
+    wrong
+}
+// The `class` attributes of a .uxml file. Comments are not read.
+priv fn wrongClasses(path: str, src: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let wrong = false
+    let tag = false
+    let i: u64 = 0
+    while i < src.len {
+        let c = src.byte(i)
+        if starts(src, i, "<!--") { i = past(src, i + 4, "-->"); continue }
+        if c == '<' { tag = true } else if c == '>' { tag = false }
+        if !tag || (c != '"' && c != '\'') { i += 1; continue }
+        let at = i + 1
+        let end = at
+        while end < src.len && src.byte(end) != c { end += 1 }
+        i = end + 1
+        if end >= src.len { break }
+        if classAttribute(src, at - 1) && wrongList(path, src, at, end)? { wrong = true }
+    }
+    wrong
+}
+// A file of the game has its own function with this name.
+priv fn defines(files: Vec<(str, str)>, name: str) -> bool {
+    for (_, src) in files {
+        let at: u64 = 0
+        while true {
+            at = std.text.find_from(src, "fn ", at) catch { _ => break }
+            at += 3
+            let end = at
+            while end < src.len && (isWord(src.byte(end)) || src.byte(end) == '.') { end += 1 }
+            let full = src[at..end].clone()
+            if full == name || full.ends_with(".$name") { return true }
+        }
+    }
+    false
+}
+// The text literals that a file gives to AddToClassList("hidden") and the other class list calls.
+// ponytail: the build step does not know the type of the receiver here. A game that has a function with one of these
+// names gets no check of the calls with that name. Resolve the type if a game needs both.
+priv fn named(src: str, at: u64) -> bool {
+    let i = back(src, at)
+    if i == 0 || src.byte(i - 1) != ':' { return false }
+    i = back(src, i - 1)
+    i >= 9 && starts(src, i - 9, "className")
+}
+// The argument ends here.
+priv fn closes(src: str, from: u64) -> bool {
+    let i = from
+    while i < src.len && src.byte(i) <= 32 { i += 1 }
+    i < src.len && (src.byte(i) == ',' || src.byte(i) == ')')
+}
+priv fn listCall(name: str) -> bool { name == "AddToClassList" || name == "RemoveFromClassList" || name == "EnableInClassList" || name == "ToggleInClassList" }
+priv fn wrongCalls(path: str, src: str, t: blood.Surface, own: Vec<str>) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let wrong = false
+    for e in t.exprs {
+        if e.kind is .DotCall { member, args, .. } {
+            let mine = false
+            for name in own { if name == member { mine = true } }
+            if !listCall(member) || mine { continue }
+            // Only className: the first argument, or the one with this name. Only a whole text literal is known now.
+            for k: u64 in 0..args.len() {
+                let lo = t.exprs[args[k].value.index()].span.lo.to_u64()
+                let hi = t.exprs[args[k].value.index()].span.hi.to_u64()
+                if t.exprs[args[k].value.index()].kind is .Lit { .. } {
+                    if k == 0 && src.byte(lo) == '"' && wrongList(path, src, lo + 1, hi - 1)? { wrong = true }
+                    continue
+                }
+                // The parser keeps a named argument in a wrapper.
+                for x in t.exprs {
+                    let at = x.span.lo.to_u64()
+                    let end = x.span.hi.to_u64()
+                    if x.kind is .Lit { .. } && src.byte(at) == '"' && at >= lo && end <= hi && named(src, at) && closes(src, end)
+                        && wrongList(path, src, at + 1, end - 1)? { wrong = true }
+                }
+            }
+        }
+    }
+    wrong
+}
+// The parser refuses `root.Q<Button>("play").clicked += this.Play`, a += after a call. It gets a plain = here, and
+// Work.assign reads the sign in the source. Each position stays the same.
+priv fn isWord(b: u8) -> bool { b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') }
+priv fn parseable(src: str) -> str {
+    let out = ""
+    let from: u64 = 0
+    for i: u64 in 1..src.len {
+        let sign = src.byte(i-1)
+        if src.byte(i) != '=' || (sign != '+' && sign != '-' && sign != '*' && sign != '/') { continue }
+        let at = i-1
+        while at > 0 && src.byte(at-1) == ' ' { at -= 1 }
+        let end = at
+        while at > 0 && (isWord(src.byte(at-1)) || src.byte(at-1) == '.') { at -= 1 }
+        if at == end || at == 0 || src.byte(at-1) != ')' || src.byte(at) != '.' { continue }
+        out.push(src[from..i-1])
+        out.push(" ")
+        from = i
+    }
+    out.push(src[from..src.len])
+    out
 }
 priv fn bytesOf(s: str) -> Vec<u8> {
     let out: Vec<u8> = Vec.with_capacity<u8>(s.len)
@@ -142,15 +304,13 @@ priv fn lowerFile(mut w: Work, t: blood.Surface, end: u64) -> Vec<Piece> {
                     else { local.push(part.clone()) }
                 }
             }
-            if item.name == "RuntimeInitializeOnLoadMethod" && w.table.scripts.len() > 0 {
+            if item.name == "RuntimeInitializeOnLoadMethod" && w.table.scripts.len() + w.table.statics.len() > 0 {
                 let init = "{ "
                 let statics = ""
-                for script in w.table.scripts {
-                    init.push(w.table.registration(script))
-                    if w.table.shapes.contains("${script}Statics") { statics.push("${script}__initStatics(); ") }
-                }
+                for script in w.table.scripts { init.push(w.table.registration(script)) }
+                for owner in w.table.statics { statics.push("${owner}__initStatics(); ") }
                 if statics != "" {
-                    init.push("if UnityEngine.stateRoot(2) == 0 { UnityEngine.setStateRoot(2, std.web.cells<u64>(${w.table.scripts.len()})); $statics }; ")
+                    init.push("if UnityEngine.stateRoot(2) == 0 { UnityEngine.setStateRoot(2, std.web.cells<u64>(${w.table.statics.len()})); $statics }; ")
                 }
                 out.pieces = joined([text(init)], out.pieces)
                 out.pieces.push(text(" }"))
@@ -162,15 +322,21 @@ priv fn lowerFile(mut w: Work, t: blood.Surface, end: u64) -> Vec<Piece> {
     std.slice.sort_by(mut parts, { (a: Splice, b: Splice) -> Ordering => if a.lo < b.lo { Ordering.Less } else if a.lo > b.lo { Ordering.Greater } else { Ordering.Equal } })
     let out = build(0, end, parts)
     append(mut out,local)
+    append(mut out,w.lifted)
+    w.lifted.clear()
     for item in t.items { out.push(text(w.table.jsonSource(t,item,itemNs(t,item)))) }
     for item in t.items {
         let ns = itemNs(t, item)
         if item.kind is .Struct { .. } {
             let ty = "$ns.${item.name}"
+            for index: u64 in 0..w.table.statics.len() {
+                if ty != w.table.statics[index] { continue }
+                out.push(text("\nnamespace $ns\n"))
+                out.push(text(w.table.staticSource(ty,item.name,index)))
+            }
             for index: u64 in 0..w.table.scripts.len() {
                 if ty != w.table.scripts[index] { continue }
                 out.push(text(w.table.scriptSource(ty,ns,item.name)))
-                out.push(text(w.table.staticSource(ty,item.name,index)))
                 if w.table.has(ty,"OnTriggerEnter") {
                     out.push(text("pub fn ${item.name}__OnTriggerEnter(mut instance: $ty, other: UnityEngine.Collider) { instance.OnTriggerEnter(other) }\n"))
                 }

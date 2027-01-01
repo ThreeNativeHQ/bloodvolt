@@ -1,0 +1,8 @@
+Package {
+    name: "text"
+    src: "."
+    entry: "text.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["run","text","length"] }
+}
