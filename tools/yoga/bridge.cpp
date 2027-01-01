@@ -48,12 +48,12 @@ __attribute__((weak, noreturn)) void yogaVerboseAbort(const char*, ...) { abort(
 __attribute__((weak, noreturn)) void yogaTerminate() { abort(); }
 #endif
 #ifdef __wasi__
-// Yoga logs through stdio; the module has no WASI imports.
+// Yoga logs through stdio; the module has no WASI imports. Weak: the physics library of a page has its own stdio.
 #undef stderr
 extern "C" {
-int vfprintf(FILE*, const char*, va_list) { return 0; }
-int vprintf(const char*, va_list) { return 0; }
-FILE* const stderr = nullptr;
+__attribute__((weak)) int vfprintf(FILE*, const char*, va_list) { return 0; }
+__attribute__((weak)) int vprintf(const char*, va_list) { return 0; }
+extern FILE* const stderr __attribute__((weak)) = nullptr;
 }
 #endif
 

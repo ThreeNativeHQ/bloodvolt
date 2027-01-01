@@ -30,6 +30,7 @@ pub fn Player.frame(mut player: Player, time: f64) {
     particleFrame(Time.deltaTime())
     textureSpriteFrame(player.scene)
     canvasFrame()
+    uiFrame()
     renderStreamFrame()
     renderQueues()
     lightFrame(mut player)

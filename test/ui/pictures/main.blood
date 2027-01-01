@@ -1,0 +1,28 @@
+// One collected screen over a plain background, for test/ui.mjs. The start time in seconds is the number of the screen in
+// the order of the names. 100 more: without text, toggles and sliders, as in the pictures of Tailwind that have no text.
+namespace pictures
+
+pub struct Screens { component: Component }
+fn bare(e: VisualElement) {
+    e.style.color = Color.clear
+    for child in e.Children() { bare(child) }
+}
+pub fn RuntimeInitializeOnLoadMethod() {
+    let n = (three.time() / 1000.0).to_i32()
+    let camera = GameObject.new("camera").AddComponent<Camera>()
+    camera.clearFlags = CameraClearFlags.SolidColor
+    camera.backgroundColor = Color.new(0.2509804, 0.3764706, 0.5019608)
+    let names = ["dialog", "gameover", "hud", "inventory", "leaderboard", "mainmenu", "mobile", "pause", "settings", "shop"]
+    let document = GameObject.new("ui").AddComponent<UIDocument>()
+    document.visualTreeAsset = Resources.Load<VisualTreeAsset>(names[(n % 100).to_u64()])
+    let root = document.rootVisualElement
+    root.at(0).RemoveFromClassList("hidden")
+    if n >= 100 {
+        bare(root)
+        for name in ["music-volume", "effects-volume", "voice-volume", "volume", "fullscreen"] {
+            let e = root.Q<VisualElement>(name)
+            if e != null { e.visible = false }
+        }
+    }
+}
+pub fn root() {}

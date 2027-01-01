@@ -205,7 +205,7 @@ fn fontGlyphAt(mut s:CanvasState,fi:u64,code:i32,size:i32,style:i32) -> GlyphInf
     let pixels:Vec<u8> = Vec.filled(canvasGlyphBytes,0u8)
     let out:Vec<i32> = [0,0,0,0,0,0]
     let atlas=fontAtlasOf(mut s,fi,size)
-    std.codecs.fontRender(s.fonts[fi].data.view_of(),index,size.to_f32(),mut pixels.slice_mut(0,canvasGlyphBytes),mut out.slice_mut(0,6))
+    std.codecs.fontRender(s.fonts[fi].data.view_of(),index,size.to_f32(),0.0f32,mut pixels.slice_mut(0,canvasGlyphBytes),mut out.slice_mut(0,6))
     let width=out[0]
     let height=out[1]
     let x0=out[2]

@@ -1,3 +1,727 @@
-// The drawing of the UI.
+// The drawing of the UI: triangles in the overlay pass of src/canvas/draw.blood, with a soft edge of one pixel. A UI that
+// did not change builds nothing and uploads nothing. Here y goes down and all lengths are pixels of the screen.
 namespace UnityEngine
-struct UiAtlas { id:u64=0 }
+
+// The place of a letter in the atlas in pixels, and where it goes from the pen.
+@derive(Copy) struct UiGlyph { x:i32=0,y:i32=0,w:i32=0,h:i32=0,left:i32=0,top:i32=0 }
+// The letters of both fonts in one texture. The first pixels are white, for the shapes.
+struct UiAtlas { texture:u64=0,size:i32=0,x:i32=0,y:i32=0,row:i32=0,glyphs:Map<u64,UiGlyph> = Map.new(),changed:bool=false,full:bool=false }
+@derive(Copy) struct UiPart { mesh:three.Object3D,material:three.Material,texture:u64=0 }
+
+// A rounded box that cuts its children. An element inside `safe` needs no cut.
+struct UiClip { x0:f32=0.0f32,y0:f32=0.0f32,x1:f32=0.0f32,y1:f32=0.0f32,safe:f32=0.0f32,cells:Vec<ClipCell>=[] }
+struct UiPen { batches:Vec<CanvasPending>=[],clips:Vec<UiClip>=[],verts:Vec<ClipVert>=[],index:Vec<u32>=[],texture:u64=0,white:f32=0.0f32,height:f32=0.0f32,linear:Vec<f32> = [] }
+@derive(Copy) struct UiPoint { x:f32=0.0f32,y:f32=0.0f32,nx:f32=0.0f32,ny:f32=0.0f32,edge:u64=0 }
+
+// ---- the atlas ----
+
+fn uiAtlasStart(mut a:UiAtlas,size:i32) {
+    // ponytail: the atlas holds the letters of each size that was used. At 4096 pixels it starts again when it is full.
+    let t=if a.texture==0 { Texture2D.new(size,size,TextureFormat.RGBA32,false) } else { Texture2D { id:a.texture } }
+    if a.texture!=0 { let _=t.Reinitialize(size,size) }
+    a.texture=t.id
+    a.size=size
+    a.glyphs=Map.new()
+    t.SetPixels32__Color32Array(Vec.filled((size*size).to_u64(),Color32 { r:255u8,g:255u8,b:255u8,a:0u8 }).view_of())
+    t.SetPixels32(0,0,4,4,Vec.filled(16u64,Color32 { r:255u8,g:255u8,b:255u8,a:255u8 }).view_of())
+    a.x=5
+    a.y=0
+    a.row=5
+    a.changed=true
+}
+// A letter at a size in quarter pixels, moved right by `shift` quarter pixels.
+fn uiGlyph(mut s:Ui,face:u64,code:i32,size:i32,shift:i32) -> UiGlyph {
+    let key=code.to_u64()|(size.to_u64()<<21)|(shift.to_u64()<<40)|(face<<42)
+    if s.atlas.glyphs.get_cloned(key) is .Some(known) { return known }
+    let index=std.codecs.fontGlyph(s.faces[face].data.view_of(),code)
+    let high=size.to_f32()*0.25f32
+    let room=((high*2.0f32+8.0f32)*(high*2.0f32+8.0f32)).to_u64()
+    let pixels:Vec<u8> = Vec.filled(room,0u8)
+    let out:Vec<i32> = [0,0,0,0,0,0]
+    std.codecs.fontRender(s.faces[face].data.view_of(),index,high,shift.to_f32()*0.25f32,mut pixels.slice_mut(0,room),mut out.slice_mut(0,6))
+    let w=out[0]
+    let h=out[1]
+    let glyph=UiGlyph { w,h,left:out[2],top:out[3]+h }
+    if w>0 && h>0 {
+        if s.atlas.x+w+1>s.atlas.size { s.atlas.x=0; s.atlas.y+=s.atlas.row; s.atlas.row=0 }
+        if s.atlas.y+h+1>s.atlas.size { s.atlas.full=true; return UiGlyph {} }
+        glyph.x=s.atlas.x
+        glyph.y=s.atlas.y
+        let colors:Vec<Color32> = Vec.with_capacity<Color32>((w*h).to_u64())
+        // A texture has its first row at the bottom.
+        for row:i32 in 0..h { for col:i32 in 0..w { colors.push(Color32 { r:255u8,g:255u8,b:255u8,a:pixels[((h-1-row)*w+col).to_u64()] }) } }
+        (Texture2D { id:s.atlas.texture }).SetPixels32(glyph.x,glyph.y,w,h,colors.view_of())
+        s.atlas.x+=w+1
+        s.atlas.row=std.num.max(s.atlas.row,h+1)
+        s.atlas.changed=true
+    }
+    s.atlas.glyphs.insert(key,glyph)
+    glyph
+}
+
+// ---- triangles ----
+
+fn uiVert(x:f32,y:f32,color:u32,alpha:f32,white:f32) -> ClipVert {
+    ClipVert { x,y,u:white,v:white,r:(color>>24).to_f32()/255.0f32,g:((color>>16)&255u32).to_f32()/255.0f32,b:((color>>8)&255u32).to_f32()/255.0f32,
+        a:(color&255u32).to_f32()/255.0f32*alpha }
+}
+fn uiOut(mut b:CanvasPending,v:ClipVert,fade:f32,height:f32) {
+    b.position.push(v.x); b.position.push(height-v.y); b.position.push(0.0f32)
+    b.uv.push(v.u); b.uv.push(v.v)
+    b.color.push(v.r); b.color.push(v.g); b.color.push(v.b); b.color.push(v.a*fade)
+}
+// Cuts a polygon with the clips from `level` up, and writes what is left.
+fn uiCut(mut p:UiPen,at:u64,poly:Vec<ClipVert>,level:u64,need:Vec<bool>) {
+    if poly.len()<3 { return }
+    let k=level
+    while k<need.len() && !need[k] { k+=1 }
+    if k==need.len() {
+        let base=(p.batches[at].position.len()/3).to_u32()
+        let height=p.height
+        for v in poly { uiOut(mut p.batches[at],v,1.0f32,height) }
+        for i:u64 in 1..poly.len()-1 { p.batches[at].index.push(base); p.batches[at].index.push(base+i.to_u32()); p.batches[at].index.push(base+i.to_u32()+1u32) }
+        return
+    }
+    for c:u64 in 0..p.clips[k].cells.len() {
+        let cell=p.clips[k].cells[c].clone()
+        let piece=poly.clone()
+        let n=cell.xs.len()
+        for e:u64 in 0..n {
+            if piece.len()<3 { break }
+            let next=(e+1)%n
+            piece=clipPoly(piece,cell.xs[e],cell.ys[e],cell.xs[next],cell.ys[next])
+        }
+        if piece.len()<3 { continue }
+        for i:u64 in 0..piece.len() { piece[i].a*=std.num.min(std.num.max(cell.ax*piece[i].x+cell.ay*piece[i].y+cell.c,0.0f32),1.0f32) }
+        uiCut(mut p,at,piece,k+1,need)
+    }
+}
+// Writes the triangles in verts and index to the last batch, or to a new one for another texture.
+fn uiFlush(mut p:UiPen,texture:u64) {
+    if p.index.len()>0 {
+        // Shapes have sRGB colors up to here. The GPU mixes linear ones.
+        if p.linear.len()==0 { for i:i32 in 0..256 { p.linear.push(Mathf.GammaToLinearSpace(i.to_f32()/255.0f32)) } }
+        for i:u64 in 0..p.verts.len() {
+            let v=p.verts[i]
+            v.r=p.linear[(v.r*255.0f32+0.5f32).to_u64()]
+            v.g=p.linear[(v.g*255.0f32+0.5f32).to_u64()]
+            v.b=p.linear[(v.b*255.0f32+0.5f32).to_u64()]
+            p.verts[i]=v
+        }
+        let n=p.batches.len()
+        if n==0 || p.batches[n-1].texture!=texture { p.batches.push(CanvasPending { texture,overlay:true }); n+=1 }
+        let at=n-1
+        let x0=p.verts[0].x
+        let y0=p.verts[0].y
+        let x1=x0
+        let y1=y0
+        if p.clips.len()>0 {
+            for v in p.verts { x0=std.num.min(x0,v.x); y0=std.num.min(y0,v.y); x1=std.num.max(x1,v.x); y1=std.num.max(y1,v.y) }
+        }
+        let need:Vec<bool> = []
+        let cut=false
+        let gone=false
+        for c in p.clips {
+            if x1<=c.x0-0.5f32 || y1<=c.y0-0.5f32 || x0>=c.x1+0.5f32 || y0>=c.y1+0.5f32 { gone=true }
+            let inside=x0>=c.x0+c.safe && y0>=c.y0+c.safe && x1<=c.x1-c.safe && y1<=c.y1-c.safe
+            need.push(!inside)
+            if !inside { cut=true }
+        }
+        if gone {}
+        else if cut {
+            for i:u64 in 0..p.index.len()/3 {
+                let poly:Vec<ClipVert> = [p.verts[p.index[i*3].to_u64()],p.verts[p.index[i*3+1].to_u64()],p.verts[p.index[i*3+2].to_u64()]]
+                // The cells of a clip go around in one direction only, and so must nothing else: a cut keeps any triangle.
+                uiCut(mut p,at,poly,0,need)
+            }
+        } else {
+            let base=(p.batches[at].position.len()/3).to_u32()
+            let height=p.height
+            for i:u64 in 0..p.verts.len() { let v=p.verts[i]; uiOut(mut p.batches[at],v,1.0f32,height) }
+            for i:u64 in 0..p.index.len() { let v=p.index[i]; p.batches[at].index.push(base+v) }
+        }
+    }
+    p.verts.clear()
+    p.index.clear()
+}
+
+// ---- shapes ----
+
+// The outline of a rounded box, from the left side over the top, with the direction out of the box at each point.
+fn uiOutline(x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4]) -> Vec<UiPoint> {
+    let out:Vec<UiPoint> = []
+    for k:u64 in 0..4 {
+        let sx=if k==0 || k==3 { -1.0f32 } else { 1.0f32 }
+        let sy=if k<2 { -1.0f32 } else { 1.0f32 }
+        let px=if sx<0.0f32 { x0 } else { x1 }
+        let py=if sy<0.0f32 { y0 } else { y1 }
+        let edge=k
+        let next=(k+1)%4
+        if r[k]<0.5f32 { out.push(UiPoint { x:px,y:py,nx:sx,ny:sy,edge }); out.push(UiPoint { x:px,y:py,nx:sx,ny:sy,edge:next }); continue }
+        let n=std.num.min((1.756f32*Mathf.Sqrt(r[k])).to_i32()+1,64)
+        for i:i32 in 0..n+1 {
+            let turn=(k.to_f32()+i.to_f32()/n.to_f32())*1.5707964f32
+            let nx=0.0f32-Mathf.Cos(turn)
+            let ny=0.0f32-Mathf.Sin(turn)
+            out.push(UiPoint { x:px-sx*r[k]+nx*r[k],y:py-sy*r[k]+ny*r[k],nx,ny,edge:if i*2<=n { edge } else { next } })
+        }
+    }
+    out
+}
+// The corners of CSS: both on one side get smaller together when they do not fit.
+fn uiRadii(r:[f32;4],w:f32,h:f32,scale:f32) -> [f32;4] {
+    let f=scale
+    for (a,b,side) in [(0u64,1u64,w),(2u64,3u64,w),(1u64,2u64,h),(0u64,3u64,h)] { let sum=(r[a]+r[b])*scale; if sum>side { f=std.num.min(f,scale*side/sum) } }
+    [r[0]*f,r[1]*f,r[2]*f,r[3]*f]
+}
+// Joins two outlines with the same points. `first` and `second` are their first vertices.
+fn uiStrip(mut p:UiPen,first:u32,second:u32,n:u32) {
+    for i:u32 in 0..n {
+        let j=(i+1)%n
+        for v in [first+i,first+j,second+j,first+i,second+j,second+i] { p.index.push(v) }
+    }
+}
+fn uiFill(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4],color:u32,alpha:f32) {
+    if x1<=x0 || y1<=y0 { return }
+    let half=std.num.min(0.5f32,std.num.min(x1-x0,y1-y0)*0.5f32)
+    let line=uiOutline(x0,y0,x1,y1,r)
+    let n=line.len().to_u32()
+    let base=p.verts.len().to_u32()
+    let white=p.white
+    for q in line { p.verts.push(uiVert(q.x-q.nx*half,q.y-q.ny*half,color,alpha*half*2.0f32,white)) }
+    for q in line { p.verts.push(uiVert(q.x+q.nx*0.5f32,q.y+q.ny*0.5f32,color,0.0f32,white)) }
+    for i:u32 in 1..n-1 { p.index.push(base); p.index.push(base+i); p.index.push(base+i+1u32) }
+    uiStrip(mut p,base,base+n,n)
+}
+// The part of a rounded box outside an inner box: a border with a width and a color for each side.
+fn uiRing(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4],b:[f32;4],color:[u32;4],alpha:f32) {
+    let line=uiOutline(x0,y0,x1,y1,r)
+    let n=line.len().to_u32()
+    let base=p.verts.len().to_u32()
+    let inner:Vec<UiPoint> = []
+    for q in line {
+        // The corner that the point belongs to, from its direction.
+        let right=q.nx>0.0f32
+        let low=q.ny>0.0f32
+        let k:u64=if low { if right { 2 } else { 3 } } else if right { 1 } else { 0 }
+        let bx=if right { b[2] } else { b[0] }
+        let by=if low { b[3] } else { b[1] }
+        let sharp=r[k]<0.5f32
+        let rx=std.num.max(r[k]-bx,0.0f32)
+        let ry=std.num.max(r[k]-by,0.0f32)
+        let cx=if right { x1-std.num.max(r[k],bx) } else { x0+std.num.max(r[k],bx) }
+        let cy=if low { y1-std.num.max(r[k],by) } else { y0+std.num.max(r[k],by) }
+        inner.push(if sharp { UiPoint { x:if right { x1-bx } else { x0+bx },y:if low { y1-by } else { y0+by } } } else { UiPoint { x:cx+q.nx*rx,y:cy+q.ny*ry } })
+    }
+    let white=p.white
+    for lane:i32 in 0..4 {
+        for i:u64 in 0..line.len() {
+            let q=line[i]
+            let t=inner[i]
+            let wide=b[q.edge]
+            let full=alpha*std.num.min(wide,1.0f32)
+            let c=color[q.edge]
+            let half=std.num.min(wide*0.5f32,0.5f32)
+            p.verts.push(if lane==0 { uiVert(q.x+q.nx*0.5f32,q.y+q.ny*0.5f32,c,0.0f32,white) }
+                else if lane==1 { uiVert(q.x-q.nx*half,q.y-q.ny*half,c,full,white) }
+                else if lane==2 { uiVert(t.x+q.nx*half,t.y+q.ny*half,c,full,white) }
+                else { uiVert(t.x-q.nx*0.5f32,t.y-q.ny*0.5f32,c,0.0f32,white) })
+        }
+    }
+    for lane:u32 in 0..3 { uiStrip(mut p,base+lane*n,base+(lane+1)*n,n) }
+}
+fn uiBorder(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4],b:[f32;4],color:[u32;4],alpha:f32,dashed:bool) {
+    if b[0]+b[1]+b[2]+b[3]<=0.0f32 { return }
+    let square:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
+    if dashed {
+        // ponytail: dashes on the straight sides only. The corners of a dashed border stay open.
+        for k:u64 in 0..4 {
+            let across=k==1 || k==3
+            let from=(if across { x0 } else { y0 })+std.num.max(r[k],r[(k+1)%4])
+            let to=(if across { x1 } else { y1 })-std.num.max(r[k],r[(k+1)%4])
+            let dash=b[k]*3.0f32
+            if b[k]<=0.0f32 || to<=from { continue }
+            let count=std.num.max(((to-from)/dash).to_i32()|1,1)
+            let step=(to-from)/count.to_f32()
+            for i:i32 in 0..count {
+                if (i&1)==1 { continue }
+                let a=from+step*i.to_f32()
+                if k==0 { uiFill(mut p,x0,a,x0+b[0],a+step,square,color[0],alpha) }
+                if k==1 { uiFill(mut p,a,y0,a+step,y0+b[1],square,color[1],alpha) }
+                if k==2 { uiFill(mut p,x1-b[2],a,x1,a+step,square,color[2],alpha) }
+                if k==3 { uiFill(mut p,a,y1-b[3],a+step,y1,square,color[3],alpha) }
+            }
+        }
+        return
+    }
+    if r[0]+r[1]+r[2]+r[3]<0.5f32 {
+        uiFill(mut p,x0,y0,x1,y0+b[1],square,color[1],alpha)
+        uiFill(mut p,x0,y1-b[3],x1,y1,square,color[3],alpha)
+        uiFill(mut p,x0,y0+b[1],x0+b[0],y1-b[3],square,color[0],alpha)
+        uiFill(mut p,x1-b[2],y0+b[1],x1,y1-b[3],square,color[2],alpha)
+        return
+    }
+    uiRing(mut p,x0,y0,x1,y1,r,b,color,alpha)
+}
+fn uiMix(a:u32,b:u32,t:f32) -> u32 {
+    let out=0u32
+    for shift:u32 in [24u32,16u32,8u32,0u32] {
+        let x=((a>>shift)&255u32).to_f32()
+        let y=((b>>shift)&255u32).to_f32()
+        out=out|((x+(y-x)*t+0.5f32).to_u32()<<shift)
+    }
+    out
+}
+// Colors the triangles in verts with a gradient of CSS, which mixes sRGB values: narrow bands make up for linear colors.
+fn uiGradient(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,look:UiLook,alpha:f32) {
+    // t tr r br b bl l tl
+    let g=look.gradient
+    let w=x1-x0
+    let h=y1-y0
+    let dx=if g>=2 && g<=4 { 1.0f32 } else if g>=6 { -1.0f32 } else { 0.0f32 }
+    let dy=if g==1 || g==2 || g==8 { -1.0f32 } else if g>=4 && g<=6 { 1.0f32 } else { 0.0f32 }
+    // To a corner: the middle line goes through the two other corners.
+    if dx!=0.0f32 && dy!=0.0f32 { dx*=h; dy*=w }
+    let long=Mathf.Abs(dx)*w+Mathf.Abs(dy)*h
+    let from=if look.hasStop[0] { look.stops[0] } else { (if look.hasStop[1] { look.stops[1] } else { look.stops[2] })&0xffffff00u32 }
+    let to=if look.hasStop[2] { look.stops[2] } else { (if look.hasStop[1] { look.stops[1] } else { look.stops[0] })&0xffffff00u32 }
+    let mid=if look.hasStop[1] { look.stops[1] } else { uiMix(from,to,0.5f32) }
+    let cx=(x0+x1)*0.5f32
+    let cy=(y0+y1)*0.5f32
+    let verts=p.verts.clone()
+    let index=p.index.clone()
+    p.verts.clear()
+    p.index.clear()
+    let white=p.white
+    let bands:i32=32
+    for i:u64 in 0..index.len()/3 {
+        for k:i32 in 0..bands {
+            let poly:Vec<ClipVert> = [verts[index[i*3].to_u64()],verts[index[i*3+1].to_u64()],verts[index[i*3+2].to_u64()]]
+            // The two lines across the direction at the ends of this band.
+            let a=(k.to_f32()/bands.to_f32()-0.5f32)*long/(dx*dx+dy*dy)
+            let b=((k+1).to_f32()/bands.to_f32()-0.5f32)*long/(dx*dx+dy*dy)
+            if k>0 { poly=clipPoly(poly,cx+dx*a,cy+dy*a,cx+dx*a+dy,cy+dy*a-dx) }
+            if poly.len()>=3 && k<bands-1 { poly=clipPoly(poly,cx+dx*b,cy+dy*b,cx+dx*b-dy,cy+dy*b+dx) }
+            if poly.len()<3 { continue }
+            let base=p.verts.len().to_u32()
+            for v in poly {
+                let t=std.num.min(std.num.max(((v.x-cx)*dx+(v.y-cy)*dy)/long+0.5f32,0.0f32),1.0f32)
+                let c=if t<0.5f32 { uiMix(from,mid,t*2.0f32) } else { uiMix(mid,to,t*2.0f32-1.0f32) }
+                // The soft edge of the shape is in the alpha of its vertex.
+                p.verts.push(uiVert(v.x,v.y,c,alpha*v.a,white))
+            }
+            for j:u64 in 1..poly.len()-1 { p.index.push(base); p.index.push(base+j.to_u32()); p.index.push(base+j.to_u32()+1u32) }
+        }
+    }
+}
+// A black shadow with a soft edge: outlines at some distances, with the alpha of a blurred edge.
+fn uiShade(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4],down:f32,blur:f32,spread:f32,strength:f32,alpha:f32) {
+    let soft=std.num.min(blur,std.num.min(x1-x0,y1-y0)*0.5f32+spread)
+    if soft<=0.0f32 { return }
+    let rings:i32=12
+    let big:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
+    let base=p.verts.len().to_u32()
+    let white=p.white
+    for k:i32 in 0..rings+1 {
+        let d=(k.to_f32()/rings.to_f32()*2.0f32-1.0f32)*soft
+        for i:u64 in 0..4 { big[i]=std.num.max(r[i]+spread,0.0f32)+blur+d }
+        let grow=spread+d
+        // The number of points must not change with the radius.
+        let line=uiOutlineN(x0-grow,y0-grow+down,x1+grow,y1+grow+down,big,8)
+        let n=line.len().to_u32()
+        let t=d/blur*2.0f32
+        // The integral of a bell curve, from 1 inside to 0 outside.
+        let level=1.0f32/(1.0f32+Mathf.Exp(1.702f32*t))
+        if k==rings { level=0.0f32 }
+        // CSS mixes sRGB values. This is the alpha that gives the same black with linear colors.
+        let a=1.0f32-Mathf.Pow(1.0f32-strength*level,2.2f32)
+        for q in line { p.verts.push(uiVert(q.x,q.y,255u32,a*alpha,white)) }
+        if k>0 { uiStrip(mut p,base+(k.to_u32()-1u32)*n,base+k.to_u32()*n,n) }
+    }
+    uiOutside(mut p,x0,y0,x1,y1,r)
+}
+// Cuts a rounded box out of the triangles in verts: CSS shows a shadow only outside its box.
+fn uiOutside(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4]) {
+    let line=uiOutline(x0,y0,x1,y1,r)
+    let verts=p.verts.clone()
+    let index=p.index.clone()
+    p.index.clear()
+    // The middle of the box, where no corner is.
+    let room=std.num.max(std.num.max(r[0],r[1]),std.num.max(r[2],r[3]))*0.3f32
+    for i:u64 in 0..index.len()/3 {
+        let a=verts[index[i*3].to_u64()]
+        let b=verts[index[i*3+1].to_u64()]
+        let c=verts[index[i*3+2].to_u64()]
+        let left=std.num.min(a.x,std.num.min(b.x,c.x))
+        let right=std.num.max(a.x,std.num.max(b.x,c.x))
+        let top=std.num.min(a.y,std.num.min(b.y,c.y))
+        let low=std.num.max(a.y,std.num.max(b.y,c.y))
+        if left>=x0+room && right<=x1-room && top>=y0+room && low<=y1-room { continue }
+        if right<=x0 || left>=x1 || low<=y0 || top>=y1 { for k:u64 in 0..3 { p.index.push(index[i*3+k]) }; continue }
+        // What is outside one side of the box stays, and the rest goes to the next side.
+        let rest:Vec<ClipVert> = [a,b,c]
+        for k:u64 in 0..line.len() {
+            let q=line[k]
+            let t=line[(k+1)%line.len()]
+            if (q.x==t.x && q.y==t.y) || rest.len()<3 { continue }
+            let piece=clipPoly(rest,t.x,t.y,q.x,q.y)
+            if piece.len()>=3 {
+                let base=p.verts.len().to_u32()
+                for v in piece { p.verts.push(v) }
+                for j:u64 in 1..piece.len()-1 { p.index.push(base); p.index.push(base+j.to_u32()); p.index.push(base+j.to_u32()+1u32) }
+            }
+            rest=clipPoly(rest,q.x,q.y,t.x,t.y)
+        }
+    }
+}
+fn uiOutlineN(x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4],n:i32) -> Vec<UiPoint> {
+    let out:Vec<UiPoint> = []
+    let fit=std.num.min(x1-x0,y1-y0)*0.5f32
+    for k:u64 in 0..4 {
+        let left=k==0 || k==3
+        let c=std.num.min(r[k],fit)
+        for i:i32 in 0..n+1 {
+            let turn=(k.to_f32()+i.to_f32()/n.to_f32())*1.5707964f32
+            out.push(UiPoint { x:(if left { x0+c } else { x1-c })-Mathf.Cos(turn)*c,y:(if k<2 { y0+c } else { y1-c })-Mathf.Sin(turn)*c })
+        }
+    }
+    out
+}
+// The cells of a rounded clip: the inside, and a soft edge of one pixel along each piece of the outline.
+fn uiClipOf(x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4]) -> UiClip {
+    let out=UiClip { x0,y0,x1,y1,safe:0.5f32+std.num.max(std.num.max(r[0],r[1]),std.num.max(r[2],r[3]))*0.3f32 }
+    let line:Vec<UiPoint> = []
+    for q in uiOutline(x0,y0,x1,y1,r) {
+        // A corner without a radius gives one point twice.
+        let n=line.len()
+        if n>0 && line[n-1].x==q.x && line[n-1].y==q.y { continue }
+        line.push(q)
+    }
+    let inside=ClipCell { c:1.0f32 }
+    for q in line { inside.xs.push(q.x-q.nx*0.5f32); inside.ys.push(q.y-q.ny*0.5f32) }
+    out.cells.push(inside)
+    for i:u64 in 0..line.len() {
+        let a=line[i]
+        let b=line[(i+1)%line.len()]
+        let ex=b.x-a.x
+        let ey=b.y-a.y
+        let len=Mathf.Sqrt(ex*ex+ey*ey)
+        if len<0.001f32 { continue }
+        // The direction into the box.
+        let ix=0.0f32-ey/len
+        let iy=ex/len
+        out.cells.push(ClipCell {
+            xs:[a.x+a.nx*0.5f32,b.x+b.nx*0.5f32,b.x-b.nx*0.5f32,a.x-a.nx*0.5f32],
+            ys:[a.y+a.ny*0.5f32,b.y+b.ny*0.5f32,b.y-b.ny*0.5f32,a.y-a.ny*0.5f32],
+            ax:ix,ay:iy,c:0.5f32-ix*a.x-iy*a.y
+        })
+    }
+    out
+}
+
+// ---- text ----
+
+// Writes a line of text. x is the left end, and y the baseline.
+fn uiWrite(mut p:UiPen,mut s:Ui,text:str,x:f32,y:f32,style:UiStyle,scale:f32,color:u32,alpha:f32) {
+    let face:u64=if style.bold { 1 } else { 0 }
+    let size=std.num.min((style.size*scale*4.0f32+0.5f32).to_i32(),2000)
+    let pen=x
+    let base=Mathf.Round(y)
+    let at=0u64
+    let paint=uiVert(0.0f32,0.0f32,color,alpha,0.0f32)
+    while at<text.len {
+        let (code,step)=textCode(text,at)
+        at+=step
+        let quarter=Mathf.Floor(pen*4.0f32+0.5f32)
+        let whole=Mathf.Floor(quarter*0.25f32)
+        let g=uiGlyph(mut s,face,code,size,(quarter-whole*4.0f32).to_i32())
+        pen+=uiAdvance(mut s.faces[face],code,style)*scale
+        if g.w==0 { continue }
+        let n=p.verts.len().to_u32()
+        let side=s.atlas.size.to_f32()
+        let left=whole+g.left.to_f32()
+        let top=base-g.top.to_f32()
+        let right=left+g.w.to_f32()
+        let low=top+g.h.to_f32()
+        let u0=g.x.to_f32()/side
+        let u1=(g.x+g.w).to_f32()/side
+        let v0=g.y.to_f32()/side
+        let v1=(g.y+g.h).to_f32()/side
+        p.verts.push(ClipVert { x:left,y:top,u:u0,v:v1,..paint })
+        p.verts.push(ClipVert { x:right,y:top,u:u1,v:v1,..paint })
+        p.verts.push(ClipVert { x:right,y:low,u:u1,v:v0,..paint })
+        p.verts.push(ClipVert { x:left,y:low,u:u0,v:v0,..paint })
+        for v in [0u32,1u32,2u32,0u32,2u32,3u32] { p.index.push(n+v) }
+    }
+}
+// The share of the free space before a text: justify or align of its element, as for a child.
+fn uiShare(v:f32) -> f32 { if v==1.0f32 || v==4.0f32 || v==5.0f32 { 0.5f32 } else if v==2.0f32 { 1.0f32 } else { 0.0f32 } }
+fn uiText(mut p:UiPen,mut s:Ui,row:u64,x:f32,y:f32,w:f32,h:f32,scale:f32,alpha:f32) {
+    let look=s.nodes[row].look
+    let style=uiTextStyle(look)
+    let text=uiShownText(s.nodes[row].text,look)
+    let wrap=!look.nowrap && s.nodes[row].kind!=uiToggle
+    let lines=uiLines(mut s,text,style,w,wrap)
+    if look.truncate && lines[0].width>w+0.01f32 {
+        // The letters that fit before three dots.
+        let dots=uiWidth(mut s,"…",style)
+        let cut=""
+        let at=0u64
+        while at<text.len {
+            let (_,step)=textCode(text,at)
+            let more="$cut${text[at..at+step]}"
+            if uiWidth(mut s,more,style)+dots>w { break }
+            cut=more
+            at+=step
+        }
+        lines=[UiLine { text:"$cut…",width:w }]
+    }
+    let widest=0.0f32
+    for line in lines { widest=std.num.max(widest,line.width) }
+    let high=uiLineHeight(look)
+    let across=s.nodes[row].slots[0].value>=2.0f32
+    let main=uiShare(s.nodes[row].slots[1].value)
+    let items=s.nodes[row].slots[2].value
+    let side=if items==2.0f32 { 0.5f32 } else if items==3.0f32 { 1.0f32 } else { 0.0f32 }
+    let down=if across { side } else { main }
+    if look.vertical>=0 { down=look.vertical.to_f32()*0.5f32 }
+    // The block of the lines: as wide as the element, or as its text when the element places it like a child.
+    let block=if across || items!=4.0f32 { std.num.min(widest,w) } else { w }
+    let left=x+(w-block)*(if across { main } else { side })
+    let top=y+(h-high*lines.len().to_f32())*down
+    let face=if style.bold { s.faces[1] } else { s.faces[0] }
+    let ascent=Mathf.Floor(face.ascent*look.size+0.5f32)
+    let descent=Mathf.Floor(face.descent*look.size+0.5f32)
+    for i:u64 in 0..lines.len() {
+        let line=lines[i]
+        let from=left+(block-line.width)*(if look.align==1 { 0.5f32 } else if look.align==2 { 1.0f32 } else { 0.0f32 })
+        let base=top+high*i.to_f32()+Mathf.Floor((high-ascent-descent)*0.5f32)+ascent
+        uiWrite(mut p,mut s,line.text,(from)*scale,(base)*scale,style,scale,look.color,alpha)
+    }
+}
+
+// ---- elements ----
+
+fn uiDrawNode(mut p:UiPen,mut s:Ui,id:u64,alpha:f32) {
+    let row=id-1
+    let look=s.nodes[row].look
+    let faded=alpha*look.opacity
+    if look.hidden || faded<=0.0f32 { return }
+    let scale=s.density*s.nodes[row].zoom
+    // The sides are on whole pixels, as in a browser. An element with a scale can move by less.
+    let whole=s.nodes[row].zoom==1.0f32
+    let x0=s.nodes[row].x*s.density
+    let y0=s.nodes[row].y*s.density
+    let x1=x0+s.nodes[row].w*scale
+    let y1=y0+s.nodes[row].h*scale
+    if whole { x1=Mathf.Floor(x1+0.5f32); y1=Mathf.Floor(y1+0.5f32); x0=Mathf.Floor(x0+0.5f32); y0=Mathf.Floor(y0+0.5f32) }
+    let r=uiRadii(look.radius,x1-x0,y1-y0,scale)
+    let b:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
+    for k:u64 in 0..4 { let v=uiPoints(s.nodes[row].slots[26+k])*scale; b[k]=if v>0.0f32 && whole { std.num.max(Mathf.Floor(v+0.01f32),1.0f32) } else { v } }
+    let atlas=s.atlas.texture
+    if look.visible && x1>x0 && y1>y0 {
+        if look.shadow>1 || look.shadow==1 {
+            let v=look.shadow
+            // The two shadows of each size in Tailwind: down, blur, spread. 2xl has one.
+            let (a,c)=if v==1 { ((1.0f32,2.0f32,0.0f32),(0.0f32,0.0f32,0.0f32)) } else if v==2 { ((1.0f32,3.0f32,0.0f32),(1.0f32,2.0f32,-1.0f32)) }
+                else if v==3 { ((4.0f32,6.0f32,-1.0f32),(2.0f32,4.0f32,-2.0f32)) } else if v==4 { ((10.0f32,15.0f32,-3.0f32),(4.0f32,6.0f32,-4.0f32)) }
+                else if v==5 { ((20.0f32,25.0f32,-5.0f32),(8.0f32,10.0f32,-6.0f32)) } else { ((25.0f32,50.0f32,-12.0f32),(0.0f32,0.0f32,0.0f32)) }
+            let strength=if v==1 { 0.05f32 } else if v==6 { 0.25f32 } else { 0.1f32 }
+            for (down,blur,spread) in [c,a] { if blur>0.0f32 { uiShade(mut p,x0,y0,x1,y1,r,down*scale,blur*scale,spread*scale,strength,faded) } }
+            uiFlush(mut p,atlas)
+        }
+        if look.ring>0.0f32 {
+            let w=look.ring*scale
+            let big:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
+            for k:u64 in 0..4 { if r[k]>0.0f32 { big[k]=r[k]+w } }
+            uiBorder(mut p,x0-w,y0-w,x1+w,y1+w,big,[w,w,w,w],[look.ringColor,look.ringColor,look.ringColor,look.ringColor],faded,false)
+            uiFlush(mut p,atlas)
+        }
+        if (look.background&255u32)!=0u32 { uiFill(mut p,x0,y0,x1,y1,r,look.background,faded); uiFlush(mut p,atlas) }
+        if look.gradient>0 { uiFill(mut p,x0,y0,x1,y1,r,0xffffffffu32,1.0f32); uiGradient(mut p,x0,y0,x1,y1,look,faded); uiFlush(mut p,atlas) }
+        uiBorder(mut p,x0,y0,x1,y1,r,b,look.border,faded,look.dashed)
+        uiFlush(mut p,atlas)
+        uiContent(mut p,mut s,row,scale,faded)
+    }
+    let n=s.nodes[row].children.len()
+    if n==0 { return }
+    if look.clip {
+        let inner:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
+        for k:u64 in 0..4 { inner[k]=std.num.max(r[k]-std.num.max(b[k],b[(k+1)%4]),0.0f32) }
+        if x1-b[2]<=x0+b[0] || y1-b[3]<=y0+b[1] { return }
+        p.clips.push(uiClipOf(x0+b[0],y0+b[1],x1-b[2],y1-b[3],inner))
+    }
+    // Lowest z first, and the order of the tree for an equal z.
+    let order=s.nodes[row].children.clone()
+    for i:u64 in 1..n {
+        let child=order[i]
+        let j=i
+        while j>0 && s.nodes[order[j-1]-1].look.z>s.nodes[child-1].look.z { order[j]=order[j-1]; j-=1 }
+        order[j]=child
+    }
+    for child in order { uiDrawNode(mut p,mut s,child,faded) }
+    if look.clip { let n=p.clips.len()-1; p.clips.truncate(n) }
+    if s.nodes[row].kind==uiScroll && look.visible {
+        let range=uiScrollRange(s,id)
+        if range>0.0f32 {
+            // A thin bar at the right shows how much is below.
+            let high=y1-y0
+            let bar=std.num.max(high*s.nodes[row].h/(s.nodes[row].h+range),16.0f32*scale)
+            let at=y0+(high-bar)*s.nodes[row].scroll/range
+            let half=2.0f32*scale
+            uiFill(mut p,x1-half*3.0f32,at,x1-half,at+bar,[half,half,half,half],0x94a3b880u32,faded)
+            uiFlush(mut p,atlas)
+        }
+    }
+}
+// What an element shows inside its box.
+fn uiContent(mut p:UiPen,mut s:Ui,row:u64,scale:f32,alpha:f32) {
+    let atlas=s.atlas.texture
+    let d=s.density
+    let zoom=s.nodes[row].zoom
+    let side:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
+    for k:u64 in 0..4 { side[k]=uiPoints(s.nodes[row].slots[22+k])+uiPoints(s.nodes[row].slots[26+k]) }
+    // The content box in points of this element.
+    let x=s.nodes[row].x/zoom+side[0]
+    let y=s.nodes[row].y/zoom+side[1]
+    let w=std.num.max(s.nodes[row].w-side[0]-side[2],0.0f32)
+    let h=std.num.max(s.nodes[row].h-side[1]-side[3],0.0f32)
+    let kind=s.nodes[row].kind
+    if s.nodes[row].text.len>0 { uiText(mut p,mut s,row,x,y,w,h,scale,alpha); uiFlush(mut p,atlas) }
+    let none:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
+    if kind==uiToggle {
+        let text=if s.nodes[row].text.len>0 { let look=s.nodes[row].look; let shown=uiShownText(s.nodes[row].text,look); uiWidth(mut s,shown,uiTextStyle(look))+8.0f32 } else { 0.0f32 }
+        let bx=Mathf.Floor((x+text)*scale+0.5f32)
+        let by=Mathf.Floor((y+(h-16.0f32)*0.5f32)*scale+0.5f32)
+        let box=16.0f32*scale
+        let r=4.0f32*scale
+        let on=s.nodes[row].value!=0.0f32
+        uiFill(mut p,bx,by,bx+box,by+box,[r,r,r,r],if on { 0x0ea5e9ffu32 } else { 0x64748b40u32 },alpha)
+        if on {
+            // The mark: two thick lines.
+            let white=p.white
+            for (ax,ay,cx,cy) in [(3.5f32,8.0f32,6.8f32,11.3f32),(6.8f32,11.3f32,12.5f32,5.2f32)] { uiStroke(mut p,bx+ax*scale,by+ay*scale,bx+cx*scale,by+cy*scale,2.0f32*scale,0xffffffffu32,alpha) }
+            let _=white
+        } else { let b=std.num.max(scale,1.0f32); let c=0x94a3b8ffu32; uiRing(mut p,bx,by,bx+box,by+box,[r,r,r,r],[b,b,b,b],[c,c,c,c],alpha) }
+        uiFlush(mut p,atlas)
+    }
+    if kind==uiSlider {
+        let low=s.nodes[row].low
+        let range=s.nodes[row].high-low
+        let part=if range==0.0f32 { 0.0f32 } else { std.num.min(std.num.max((s.nodes[row].value-low)/range,0.0f32),1.0f32) }
+        let mid=(y+h*0.5f32)*scale
+        let half=2.0f32*scale
+        let knob=8.0f32*scale
+        let left=x*scale
+        let right=(x+w)*scale
+        let at=left+knob+(right-left-knob*2.0f32)*part
+        uiFill(mut p,left,mid-half,right,mid+half,[half,half,half,half],0x64748b80u32,alpha)
+        uiFill(mut p,left,mid-half,at,mid+half,[half,half,half,half],0x0ea5e9ffu32,alpha)
+        uiFill(mut p,at-knob,mid-knob,at+knob,mid+knob,[knob,knob,knob,knob],0xffffffffu32,alpha)
+        uiFlush(mut p,atlas)
+    }
+    if kind==uiImage && s.nodes[row].texture!=0 {
+        let t=Texture { id:s.nodes[row].texture }
+        let tw=t.width().to_f32()
+        let th=t.height().to_f32()
+        if tw>0.0f32 && th>0.0f32 {
+            // ScaleToFit, the default of Unity.
+            let fit=std.num.min(w/tw,h/th)
+            let ix=(x+(w-tw*fit)*0.5f32)*scale
+            let iy=(y+(h-th*fit)*0.5f32)*scale
+            let paint=uiVert(0.0f32,0.0f32,0xffffffffu32,alpha,0.0f32)
+            p.verts.push(ClipVert { x:ix,y:iy,u:0.0f32,v:1.0f32,..paint })
+            p.verts.push(ClipVert { x:ix+tw*fit*scale,y:iy,u:1.0f32,v:1.0f32,..paint })
+            p.verts.push(ClipVert { x:ix+tw*fit*scale,y:iy+th*fit*scale,u:1.0f32,v:0.0f32,..paint })
+            p.verts.push(ClipVert { x:ix,y:iy+th*fit*scale,u:0.0f32,v:0.0f32,..paint })
+            for v in [0u32,1u32,2u32,0u32,2u32,3u32] { p.index.push(v) }
+            uiFlush(mut p,t.id)
+        }
+    }
+    let _=none
+    let _=d
+}
+fn uiStroke(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,wide:f32,color:u32,alpha:f32) {
+    let dx=x1-x0
+    let dy=y1-y0
+    let len=Mathf.Sqrt(dx*dx+dy*dy)
+    let nx=dy/len
+    let ny=0.0f32-dx/len
+    let n=p.verts.len().to_u32()
+    let white=p.white
+    for (off,a) in [(wide*0.5f32+0.5f32,0.0f32),(wide*0.5f32-0.5f32,1.0f32),(0.5f32-wide*0.5f32,1.0f32),(0.0f32-wide*0.5f32-0.5f32,0.0f32)] {
+        p.verts.push(uiVert(x0+nx*off,y0+ny*off,color,alpha*a,white))
+        p.verts.push(uiVert(x1+nx*off,y1+ny*off,color,alpha*a,white))
+    }
+    for k:u32 in 0..3 { let a=n+k*2u32; for v in [0u32,1u32,3u32,0u32,3u32,2u32] { p.index.push(a+v) } }
+}
+
+// ---- the frame ----
+
+// Builds the triangles of all documents when something changed.
+fn uiBuild(mut s:Ui) -> Vec<CanvasPending> {
+    if s.atlas.texture==0 { uiAtlasStart(mut s.atlas,1024) }
+    while true {
+        s.atlas.full=false
+        let p=UiPen { texture:s.atlas.texture,white:2.0f32/s.atlas.size.to_f32(),height:Screen.height().to_f32() }
+        for i:u64 in 0..s.documents.len() { let root=s.documents[i].root; uiDrawNode(mut p,mut s,root,1.0f32) }
+        if !s.atlas.full { return p.batches }
+        // No room for a letter: a larger atlas, or a new one of the same size that has only the letters of this frame.
+        let size=s.atlas.size
+        if size>=4096 && s.atlas.glyphs.len()==0 { return p.batches }
+        uiAtlasStart(mut s.atlas,std.num.min(size*2,4096))
+    }
+    []
+}
+pub fn uiBuildCount() -> u64 { if stateRoot(37)==0 { 0 } else { ui().edit { s => s.builds } } }
+// Called once a frame after the scripts.
+pub fn uiFrame() {
+    if stateRoot(37)==0 && componentCount(109)==0 { return }
+    uiUpdate()
+    let dirty=ui().edit { s => s.dirty }
+    if !dirty { return }
+    canvasRegister()
+    let batches=ui().edit { s => s.dirty=false; s.builds+=1; uiBuild(mut s) }
+    let upload=ui().edit { s => let c=s.atlas.changed; s.atlas.changed=false; if c { s.atlas.texture } else { 0 } }
+    if upload!=0 { (Texture2D { id:upload }).Apply(false) }
+    let scene=canvasState().edit { s => canvasOverlayScene(mut s) }
+    ui().edit { s =>
+        while s.parts.len()>batches.len() {
+            let old=s.parts[s.parts.len()-1]
+            let _=old.mesh.removeFromParent()
+            old.mesh.geometry().dispose()
+            old.material.dispose()
+            s.parts.truncate(s.parts.len()-1)
+        }
+        for i:u64 in 0..batches.len() {
+            let b=batches[i]
+            let geometry=three.BufferGeometry.new()
+            geometry.setAttribute("position",three.Float32BufferAttribute.new(b.position.clone(),3.0))
+            geometry.setAttribute("uv",three.Float32BufferAttribute.new(b.uv.clone(),2.0))
+            geometry.setAttribute("color",three.Float32BufferAttribute.new(b.color.clone(),4.0))
+            geometry.setIndex(b.index.clone())
+            if i<s.parts.len() {
+                let part=s.parts[i]
+                part.mesh.geometry().dispose()
+                part.mesh.setGeometry(geometry)
+                if part.texture!=b.texture {
+                    part.material.dispose()
+                    part.material=canvasMaterialFor(b.texture,0,true)
+                    part.texture=b.texture
+                    part.mesh.setMaterial(part.material)
+                    s.parts[i]=part
+                }
+                continue
+            }
+            let material=canvasMaterialFor(b.texture,0,true)
+            let mesh=three.Mesh.new(geometry,.Some(material))
+            mesh.setFrustumCulled(false)
+            // Over each canvas.
+            mesh.setRenderOrder(1000000000.0+i.to_f64())
+            mesh.layers().setMask(0xffffffffu32)
+            let _=scene.add(mesh)
+            s.parts.push(UiPart { mesh,material,texture:b.texture })
+        }
+    }
+}
+fn uiShown() -> bool { stateRoot(37)!=0 && ui().edit { s => s.parts.len()>0 } }

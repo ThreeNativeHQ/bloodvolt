@@ -30,6 +30,8 @@ impl uiElement for Image { fn uiHandle(id:u64) -> Image { Image { id } } fn uiFi
 pub fn VisualElement.new() -> VisualElement { VisualElement { id:UnityEngine.uiMake(UnityEngine.uiPlain) } }
 fn rows() -> std.web.Ref<UnityEngine.Ui> { UnityEngine.ui() }
 
+pub fn VisualElement.op_Equality(x:VisualElement,y:VisualElement) -> bool { x.id==y.id }
+pub fn VisualElement.op_Inequality(x:VisualElement,y:VisualElement) -> bool { x.id!=y.id }
 pub fn VisualElement.name(e:VisualElement) -> str { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].name.clone() }) }
 pub fn VisualElement.setName(e:VisualElement,value:str) { rows().edit({ s => let i=UnityEngine.uiRow(s,e.id); s.nodes[i].name=value.clone() }) }
 pub fn VisualElement.style(e:VisualElement) -> IStyle { IStyle { id:e.id } }

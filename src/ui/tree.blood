@@ -106,6 +106,8 @@ struct Ui {
     layout:bool=false
     dirty:bool=false
     atlas:UiAtlas=UiAtlas {}
+    parts:Vec<UiPart>=[]
+    builds:u64=0
 }
 fn ui() -> std.web.Ref<Ui> {
     if stateRoot(37)==0 {

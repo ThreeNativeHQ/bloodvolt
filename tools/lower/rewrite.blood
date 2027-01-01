@@ -131,7 +131,7 @@ fn Work.fit(w: Work, move out: Out, want: str) -> Out {
         o.pieces.push(text(".component"))
         o.ty = "UnityEngine.Component"
     }
-    if want.starts_with("UnityEngine.") && (w.table.derives(o.ty,want) || (o.ty == "null" && w.table.derives(want,"UnityEngine.Object"))) { return handle(move o,want) }
+    if want.starts_with("UnityEngine.") && (w.table.derives(o.ty,want) || (o.ty == "null" && w.table.nullable(want))) { return handle(move o,want) }
     if isNumber(want) && (o.ty == "int" || isNumber(o.ty)) { return w.number(move o, want) }
     let inner = option(want)
     if inner != "" {
