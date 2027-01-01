@@ -169,7 +169,11 @@ async function pictures(page, linux) {
     for (const variant of [1, 2]) {
       await show(page, scene, variant)
       await draw(page, 0, 4)
-      if (name === 'window') await page.setViewportSize({ width: 960, height: 540 })
+      if (name === 'window') {
+        await page.setViewportSize({ width: 960, height: 540 })
+        // The page learns its new size some time later, and the game takes it at the next frame.
+        for (let i = 0; (await page.locator('canvas').evaluate(c => c.width)) !== 960; i++) { assert.ok(i < 500, 'no resize'); await page.waitForTimeout(20); await draw(page, 4, 1) }
+      }
       await draw(page, 4, 8)
       web[variant] = await page.locator('canvas').screenshot({ path: join(shots, `chrome-${name}-${variant}.png`) })
       // A capture has no window. The run in a window shows the resize.
@@ -212,7 +216,7 @@ async function resized(player) {
 }
 // The pictures at the scales 1 and 0.5: the same means of blocks of 8 x 8 pixels, and the same pixels of the text.
 async function same(page, where, one, half, name) {
-  const { size, mean, worst, moved, letters, sharp, probes } = await page.evaluate(async ([a, b]) => {
+  const { size, mean, worst, moved, shape, far, letters, sharp, probes } = await page.evaluate(async ([a, b]) => {
     const pixels = async s => {
       const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob())
       const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
@@ -222,7 +226,7 @@ async function same(page, where, one, half, name) {
     const x = await pixels(a), y = await pixels(b)
     const size = [x.w, x.h, y.w, y.h]
     if (x.w !== y.w || x.h !== y.h) return { size }
-    let sum = 0, worst = 0, blocks = 0, moved = 0, letters = 0, sharp = 0
+    let sum = 0, worst = 0, blocks = 0, moved = 0, shape = 0, far = 0, letters = 0, sharp = 0
     for (let by = 0; by + 8 <= x.h; by += 8) for (let bx = 0; bx + 8 <= x.w; bx += 8) {
       let most = 0
       for (let c = 0; c < 3; c++) {
@@ -235,21 +239,27 @@ async function same(page, where, one, half, name) {
     for (let py = x.h - 60; py < x.h; py++) for (let px = 440; px < 760; px++) for (let c = 0; c < 3; c++) {
       const k = (py * x.w + px) * 4 + c
       if (x.d[k] !== y.d[k]) moved++
+      if (x.d[k] > 200 !== y.d[k] > 200) shape++
+      far = Math.max(far, Math.abs(x.d[k] - y.d[k]))
       if (c === 0 && x.d[k] > 200) letters++
     }
-    const probes = [[90, 640], [1200, 60], [20, 20]].map(([px, py]) => [...y.d.slice((py * y.w + px) * 4, (py * y.w + px) * 4 + 3)])
-    return { size, mean: sum / blocks, worst, moved, letters, sharp, probes }
+    const probes = [[90, 640], [1200, 60], [20, 20], [405, 300]].map(([px, py]) => [...y.d.slice((py * y.w + px) * 4, (py * y.w + px) * 4 + 3)])
+    return { size, mean: sum / blocks, worst, moved, shape, far, letters, sharp, probes }
   }, [one, half].map(b => b.toString('base64')))
   assert.deepEqual(size.slice(2), size.slice(0, 2), where + ': the size of the pictures')
-  console.log('AC-5', where, size.slice(2).join(' x ') + ', mean', mean.toFixed(2), 'worst', worst.toFixed(1), 'text pixels', letters, 'changed', moved)
+  console.log('AC-5', where, size.slice(2).join(' x ') + ', mean', mean.toFixed(2), 'worst', worst.toFixed(1), 'text pixels', letters, 'changed', moved, 'letters', shape, 'levels', far)
   assert.ok(letters > 300, `${where}: the text shows (${letters})`)
-  assert.equal(moved, 0, `AC-1 ${where}: the text at 0.5 has the pixels of the text at 1`)
+  // The bloom has a radius in pixels of its picture, so at 0.5 the glow behind the text is a little wider. The letters stay.
+  if (name === 'post') assert.ok(shape <= 10 && far <= 12, `${where}: the letters at 0.5 are the letters at 1 (${shape} pixels, ${far} levels)`)
+  else assert.equal(moved, 0, `AC-1 ${where}: the text at 0.5 has the pixels of the text at 1`)
   assert.ok(sharp > 1000, `${where}: the picture at 0.5 has pixels of its own (${sharp})`)
   // A line of GL is one pixel of the picture wide, so at 0.5 it is two pixels of the screen wide.
-  assert.ok(mean < 1.5 && worst < (name === 'stack' ? 100 : 60), `AC-5 ${where}: the picture at 0.5 is the one at 1 (mean ${mean}, worst ${worst})`)
+  assert.ok(mean < (name === 'post' ? 8 : 1.5) && worst < (name === 'stack' ? 100 : 60), `AC-5 ${where}: the picture at 0.5 is the one at 1 (mean ${mean}, worst ${worst})`)
+  // The bloom lights the background beside the first bar.
+  if (name === 'post') assert.ok(probes[3][0] > probes[2][0] + 20, where + ': the glow of the bloom ' + JSON.stringify(probes))
   // The colors of the three cameras: green at the lower left, red at the upper right, blue behind them.
   if (name !== 'rectangles') return
-  const main = probes.map(([r, g, b]) => r > g && r > b ? 'red' : g > r && g > b ? 'green' : 'blue')
+  const main = probes.slice(0, 3).map(([r, g, b]) => r > g && r > b ? 'red' : g > r && g > b ? 'green' : 'blue')
   assert.deepEqual(main, ['green', 'red', 'blue'], where + ': the places of the cameras ' + JSON.stringify(probes))
 }
 
