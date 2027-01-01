@@ -376,6 +376,10 @@ const tests = {
     app.wrapped(listsAt, lists.length)
     const [oneLine, twoLines] = text(app).trim().split('|')
     assert.equal(twoLines, oneLine, 'a class list over two lines loses no class')
+    app.teardown(place, file.length, 20)
+    const warm = app.memory.buffer.byteLength
+    app.teardown(place, file.length, 200)
+    assert.equal(app.memory.buffer.byteLength, warm, 'an old handle allocates nothing')
     assert.deepEqual(more, ['texts|points,last|Style Points|2', 'end|400.0', 'kept|400.0|0.0|true', 'shorter|0.0|0.0'])
   },
   // A wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).
@@ -388,11 +392,12 @@ const tests = {
       const uxml = '<ui:UXML xmlns:ui="UnityEngine.UIElements">\n  <ui:Label class="text-lg CLASS hover:bg-black/50" />\n</ui:UXML>\n'
       writeFileSync(file, uxml.replace('CLASS', 'text-slate-20'))
       const code = readFileSync(join(app, 'main.blood'), 'utf8')
-      writeFileSync(join(app, 'main.blood'), code.replace('("hidden")', '(className: "hiden")'))
+      writeFileSync(join(app, 'main.blood'), code.replace('RemoveFromClassList("hidden")', 'EnableInClassList(enable: "inventory" == "x", className: "hiden")'))
       const bad = made(), line = code.split('\n').findIndex(l => l.includes('("hidden")')) + 1
       assert.notEqual(bad.status, 0, 'the build stops')
       const said = bad.stdout + bad.stderr
       assert.match(said, /unknown class `text-slate-20`, did you mean `text-slate-\d+`\? at app\/assets\/Resources\/hud\.uxml:2:28/)
+      assert.doesNotMatch(said, /unknown class `inventory`/)
       assert.match(said, new RegExp('unknown class `hiden`, did you mean `hidden`\\? at app/main\\.blood:' + line + ':\\d+'))
       writeFileSync(file, uxml.replace('CLASS', "text-slate-200").replace('</ui:UXML>', "  <ui:Label class = 'shadw' />\n</ui:UXML>"))
       const quoted = made()
@@ -400,7 +405,7 @@ const tests = {
       // A class in a comment is not read.
       writeFileSync(file, uxml.replace('CLASS', 'text-slate-200').replace('</ui:UXML>', '  <!-- don\'t é: <ui:Label class="nope-1" /> -->\n  <ui:Label text="Olá ção ✓" class="text-lg" />\n</ui:UXML>'))
       // Not a class of an element: a comment, and a function of the game with a similar name.
-      writeFileSync(join(app, 'main.blood'), code + '\nstruct Door { open: i32 = 0 }\nfn Door.EnableInClassList(d: Door, name: str) {}\nfn knock() { Door {}.EnableInClassList("ajar") }\n// root.AddToClassList("old")\n// é ção ✓\npub fn ola(v: VisualElement) { let said = "é"; v.AddToClassList("hidden") }\npub fn said() -> str { "x.AddToClassList(\\"nope\\")" }\nfn SetClassList(name: str) -> str { name }\npub fn hero() -> str { SetClassList("warrior") }\n')
+      writeFileSync(join(app, 'main.blood'), code + '\nstruct Door { open: i32 = 0 }\nfn Door.ToggleInClassList(d: Door, name: str) {}\nfn knock() { Door {}.ToggleInClassList("ajar") }\n// root.AddToClassList("old")\n// é ção ✓\npub fn ola(v: VisualElement) { let said = "é"; v.AddToClassList("hidden") }\npub fn mode(v: VisualElement, m: str) { v.EnableInClassList("hidden", "inventory" == m) }\npub fn said() -> str { "x.AddToClassList(\\"nope\\")" }\nfn SetClassList(name: str) -> str { name }\npub fn hero() -> str { SetClassList("warrior") }\n')
       const good = made()
       assert.equal(good.status, 0, good.stderr)
     } finally { rmSync(dir, { recursive: true, force: true }) }

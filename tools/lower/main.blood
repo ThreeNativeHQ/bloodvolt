@@ -167,6 +167,12 @@ priv fn named(src: str, at: u64) -> bool {
     i = back(src, i - 1)
     i >= 9 && starts(src, i - 9, "className")
 }
+// The argument ends here.
+priv fn closes(src: str, from: u64) -> bool {
+    let i = from
+    while i < src.len && src.byte(i) <= 32 { i += 1 }
+    i < src.len && (src.byte(i) == ',' || src.byte(i) == ')')
+}
 priv fn listCall(name: str) -> bool { name == "AddToClassList" || name == "RemoveFromClassList" || name == "EnableInClassList" || name == "ToggleInClassList" }
 priv fn wrongCalls(path: str, src: str, t: blood.Surface, own: Vec<str>) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
     let wrong = false
@@ -175,14 +181,20 @@ priv fn wrongCalls(path: str, src: str, t: blood.Surface, own: Vec<str>) -> bool
             let mine = false
             for name in own { if name == member { mine = true } }
             if !listCall(member) || mine { continue }
-            for arg in args {
-                let lo = t.exprs[arg.value.index()].span.lo.to_u64()
-                let hi = t.exprs[arg.value.index()].span.hi.to_u64()
+            // Only className: the first argument, or the one with this name. Only a whole text literal is known now.
+            for k: u64 in 0..args.len() {
+                let lo = t.exprs[args[k].value.index()].span.lo.to_u64()
+                let hi = t.exprs[args[k].value.index()].span.hi.to_u64()
+                if t.exprs[args[k].value.index()].kind is .Lit { .. } {
+                    if k == 0 && src.byte(lo) == '"' && wrongList(path, src, lo + 1, hi - 1)? { wrong = true }
+                    continue
+                }
+                // The parser keeps a named argument in a wrapper.
                 for x in t.exprs {
                     let at = x.span.lo.to_u64()
-                    // The argument itself, or the text after its name: the parser keeps a named argument in a wrapper.
-                    if x.kind is .Lit { .. } && src.byte(at) == '"' && at >= lo && x.span.hi.to_u64() <= hi && (at == lo || named(src, at))
-                        && wrongList(path, src, at + 1, x.span.hi.to_u64() - 1)? { wrong = true }
+                    let end = x.span.hi.to_u64()
+                    if x.kind is .Lit { .. } && src.byte(at) == '"' && at >= lo && end <= hi && named(src, at) && closes(src, end)
+                        && wrongList(path, src, at + 1, end - 1)? { wrong = true }
                 }
             }
         }

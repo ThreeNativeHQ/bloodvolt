@@ -246,6 +246,38 @@ fn classes(e: VisualElement) -> str {
     write("${one.width}x${one.height}|${two.width}x${two.height}")
 }
 
+// A teardown after the screen changed, as in OnDisable, on the elements of the screen before.
+@export("teardown") pub fn teardown(file: [u8], rounds: i32) {
+    Log.text = ""
+    let document = GameObject.new("teardown").AddComponent<UIDocument>()
+    let screen = VisualTreeAsset { id: UnityEngine.assetsTree(file, "one") }
+    let button = Button {}
+    let toggle = Toggle {}
+    let slider = Slider {}
+    for i: i32 in 0..rounds {
+        document.visualTreeAsset = screen
+        let page = document.rootVisualElement
+        let next = Button.new()
+        let flip = Toggle.new()
+        let slide = Slider.new()
+        page.Add(next)
+        page.Add(flip)
+        page.Add(slide)
+        UnityEngine.uiFrame()
+        // The frame freed the screen before: the elements of the round before are old now.
+        if i > 0 {
+            for k: i32 in 0..2000 {
+                button.clicked -= { => Log.heard = "" }
+                toggle.RegisterValueChangedCallback({ e => Log.heard = "" })
+                slider.RegisterValueChangedCallback({ e => Log.heard = "" })
+            }
+        }
+        button = next
+        toggle = flip
+        slider = slide
+    }
+}
+
 @export("text") pub fn text() -> u64 {
     let t = Log.text
     let p = std.web.cells<u8>(t.len)

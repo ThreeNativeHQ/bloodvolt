@@ -4,5 +4,5 @@ Package {
     entry: "tree.root"
     deps: [Dep { name: "UnityEngine", caps: [] }]
     caps: []
-    ffi: Ffi { symbols: ["run","more","swap","wrapped","text","length"] }
+    ffi: Ffi { symbols: ["run","more","swap","wrapped","teardown","text","length"] }
 }

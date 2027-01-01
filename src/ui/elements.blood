@@ -140,22 +140,26 @@ pub fn TextElement.setText(e:TextElement,value:str) {
 pub fn Button.new() -> Button { Button { id:UnityEngine.uiMake(UnityEngine.uiButton) } }
 // The constructor takes the click of the button.
 pub fn Button.new__Action(clickEvent:fn() -> ()) -> Button { let b=Button.new(); b.addClicked(clickEvent); b }
-fn clicks(b:Button) -> UnityEngine.Events.UnityEvent {
-    // A button of a screen that is gone is never clicked, and it keeps no listener.
-    // ponytail: each such call costs one empty list. Keep one for all of them if a game adds listeners to old screens.
-    if rows().edit({ s => UnityEngine.uiRow(mut s,b.id) })==0 { return UnityEngine.Events.UnityEvent.new() }
+// An old handle allocates nothing: nobody would free it. Row 0 never has an event or a list.
+fn gone(id:u64) -> bool { rows().edit({ s => UnityEngine.uiRow(mut s,id)==0 }) }
+// The event of a button, when it has one. A remove and a click only look.
+fn heard(b:Button) -> Option<UnityEngine.Events.UnityEvent> {
     let id=rows().edit({ s => let i=UnityEngine.uiRow(mut s,b.id); s.nodes[i].clicked })
-    if id!=0 { return UnityEngine.Events.UnityEvent { id } }
+    if id==0 { .None } else { .Some(UnityEngine.Events.UnityEvent { id }) }
+}
+// The event of a button of a screen that is there. The first listener makes it.
+fn clicks(b:Button) -> UnityEngine.Events.UnityEvent {
+    if heard(b) is .Some(e) { return e }
     let made=UnityEngine.Events.UnityEvent.new()
     rows().edit({ s => let i=UnityEngine.uiRow(mut s,b.id); s.nodes[i].clicked=made.id })
     made
 }
-pub fn Button.addClicked(b:Button,call:fn() -> ()) { clicks(b).AddListener(call) }
-pub fn Button.removeClicked(b:Button,call:fn() -> ()) { clicks(b).RemoveListener(call) }
-pub fn Button.hearAddClicked(b:Button,owner:UnityEngine.Component,call:fn(UnityEngine.Component) -> ()) { clicks(b).hearAddListener(owner,call) }
-pub fn Button.hearRemoveClicked(b:Button,owner:UnityEngine.Component,call:fn(UnityEngine.Component) -> ()) { clicks(b).hearRemoveListener(owner,call) }
+pub fn Button.addClicked(b:Button,call:fn() -> ()) { if !gone(b.id) { clicks(b).AddListener(call) } }
+pub fn Button.removeClicked(b:Button,call:fn() -> ()) { if heard(b) is .Some(e) { e.RemoveListener(call) } }
+pub fn Button.hearAddClicked(b:Button,owner:UnityEngine.Component,call:fn(UnityEngine.Component) -> ()) { if !gone(b.id) { clicks(b).hearAddListener(owner,call) } }
+pub fn Button.hearRemoveClicked(b:Button,owner:UnityEngine.Component,call:fn(UnityEngine.Component) -> ()) { if heard(b) is .Some(e) { e.hearRemoveListener(owner,call) } }
 // A click on a button that is enabled.
-pub fn uiClick(id:u64) { if (VisualElement { id }).enabledInHierarchy() { clicks(Button { id }).Invoke() } }
+pub fn uiClick(id:u64) { if (VisualElement { id }).enabledInHierarchy() { if heard(Button { id }) is .Some(e) { e.Invoke() } } }
 
 // ---- values ----
 
@@ -163,7 +167,6 @@ pub struct ChangeEvent<T> { previousValue:T,newValue:T }
 struct ChangeCall<T> { owner:UnityEngine.Component=UnityEngine.Component {},free:Option<fn(ChangeEvent<T>) -> ()> = .None,method:Option<fn(UnityEngine.Component,ChangeEvent<T>) -> ()> = .None }
 struct ChangeList<T> { calls:Vec<ChangeCall<T>> }
 fn changes<T:std.Storable>(id:u64) -> std.web.Ref<ChangeList<T>> {
-    if rows().edit({ s => UnityEngine.uiRow(mut s,id) })==0 { return std.web.Ref.new(ChangeList<T> { calls:[] }) }
     let at=rows().edit({ s => let i=UnityEngine.uiRow(mut s,id); s.nodes[i].changed })
     if at==0 {
         at=std.web.Ref.new(ChangeList<T> { calls:[] }).id()
@@ -190,9 +193,9 @@ pub fn Toggle.setText(t:Toggle,value:str) { t.setLabel(value) }
 pub fn Toggle.value(t:Toggle) -> bool { rows().edit({ s => let i=UnityEngine.uiRow(mut s,t.id); s.nodes[i].value!=0.0f32 }) }
 pub fn Toggle.SetValueWithoutNotify(t:Toggle,newValue:bool) { rows().edit({ s => let i=UnityEngine.uiRow(mut s,t.id); s.nodes[i].value=if newValue { 1.0f32 } else { 0.0f32 }; UnityEngine.uiTouch(mut s,i) }) }
 pub fn Toggle.setValue(t:Toggle,value:bool) { let old=t.value(); if old!=value { t.SetValueWithoutNotify(value); changed(t.id,old,value) } }
-pub fn Toggle.RegisterValueChangedCallback(t:Toggle,callback:fn(ChangeEvent<bool>) -> ()) -> bool { changes<bool>(t.id).edit { r => r.calls.push(ChangeCall { free:.Some(callback) }) }; true }
+pub fn Toggle.RegisterValueChangedCallback(t:Toggle,callback:fn(ChangeEvent<bool>) -> ()) -> bool { if !gone(t.id) { changes<bool>(t.id).edit { r => r.calls.push(ChangeCall { free:.Some(callback) }) } }; true }
 pub fn Toggle.hearRegisterValueChangedCallback(t:Toggle,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,ChangeEvent<bool>) -> ()) -> bool {
-    changes<bool>(t.id).edit { r => r.calls.push(ChangeCall { owner,method:.Some(callback) }) }
+    if !gone(t.id) { changes<bool>(t.id).edit { r => r.calls.push(ChangeCall { owner,method:.Some(callback) }) } }
     true
 }
 
@@ -220,9 +223,9 @@ pub fn Slider.setValue(t:Slider,value:f32) {
     let now=t.value()
     if old!=now { changed(t.id,old,now) }
 }
-pub fn Slider.RegisterValueChangedCallback(t:Slider,callback:fn(ChangeEvent<f32>) -> ()) -> bool { changes<f32>(t.id).edit { r => r.calls.push(ChangeCall { free:.Some(callback) }) }; true }
+pub fn Slider.RegisterValueChangedCallback(t:Slider,callback:fn(ChangeEvent<f32>) -> ()) -> bool { if !gone(t.id) { changes<f32>(t.id).edit { r => r.calls.push(ChangeCall { free:.Some(callback) }) } }; true }
 pub fn Slider.hearRegisterValueChangedCallback(t:Slider,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,ChangeEvent<f32>) -> ()) -> bool {
-    changes<f32>(t.id).edit { r => r.calls.push(ChangeCall { owner,method:.Some(callback) }) }
+    if !gone(t.id) { changes<f32>(t.id).edit { r => r.calls.push(ChangeCall { owner,method:.Some(callback) }) } }
     true
 }
 
