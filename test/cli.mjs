@@ -1,11 +1,13 @@
-// node test/cli.mjs [api|scaffold|errors|check|check-time|run|mcp|package|clean|export|game]   The command-line tool and the download.
-// Without a part it runs only api, scaffold, errors, check and run; check-time needs a quiet PC, mcp needs the network, and package, clean, export and game need Docker and minutes.
+// node test/cli.mjs [api|scaffold|errors|check|check-time|run|single|mcp|package|clean|export|game]   The command-line tool and the download.
+// Without a part it runs only api, scaffold, errors, check and run; single makes three web builds, check-time needs a quiet PC, mcp needs the network, and package, clean, export and game need Docker and minutes.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn, spawnSync} from 'node:child_process'
+import {createHash} from 'node:crypto'
 import {createServer} from 'node:http'
 import {chmodSync, closeSync, copyFileSync, cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync} from 'node:fs'
 import {homedir, loadavg, tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
+import {pathToFileURL} from 'node:url'
 import {chromium} from 'playwright'
 import {decodePng} from '../.tools/threeblood/test/png.mjs'
 import {browser, gpuArgs} from './reference/browser.mjs'
@@ -997,6 +999,41 @@ async function run() {
   }
 }
 
+// engine build web --single writes build/<name>.html, and build/web is the same as without the flag (PRD-044, AC-5).
+async function single() {
+  const dir = tempDir()
+  try {
+    const game = newGame(dir, 'one page')
+    const build = join(game, 'build'), web = join(build, 'web'), page = join(build, 'one_page.html')
+    const hashes = () => walkFiles(web).sort().map(file => `${file} ${createHash('sha256').update(readFileSync(join(web, file))).digest('hex')}`)
+
+    ok(['build', 'web'], {cwd: game})
+    assert.deepEqual(readdirSync(build), ['web'], 'build web without the flag writes only the folder')
+    const plain = hashes()
+    ok(['build', 'web', '--single'], {cwd: game})
+    assert.deepEqual(readdirSync(build).sort(), ['one_page.html', 'web'], 'build web --single writes the page beside the folder, and nothing else')
+    assert.deepEqual(hashes(), plain, 'the folder has the same bytes as without the flag')
+    const good = readFileSync(page)
+    assert.ok(good.includes('id="single-files"'), 'the page holds the files of the build')
+
+    const main = join(game, 'main.blood')
+    writeFileSync(main, readFileSync(main, 'utf8') + '\npub fn Bad() {\n    let x = noSuchName\n}\n')
+    const broken = tool(['build', 'web', '--single'], {cwd: game})
+    assert.equal(broken.status, 1, 'the bad build fails:\n' + broken.stdout + broken.stderr)
+    assert.ok(readFileSync(page).equals(good), 'the last good page stays')
+    assert.deepEqual(readdirSync(build).sort(), ['one_page.html', 'web'], 'the failed build leaves nothing')
+
+    for (const args of [['linux', '--single'], ['web', '--other'], ['--single']]) {
+      const result = tool(['build', ...args], {cwd: game})
+      assert.equal(result.status, 2, `build ${args.join(' ')} is a usage error:\n${result.stdout}${result.stderr}`)
+      assert.match(result.stderr, /^usage:/)
+    }
+    console.log(`single: build/one_page.html is ${good.length} bytes, build/web has the same ${plain.length} files, a bad build keeps the page`)
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
+
 function packagePart() {
   const pkg = mac ? {archive: pkgArchive, version: pkgVersion} : ensurePackage()
   const size = statSync(pkg.archive).size
@@ -1176,8 +1213,19 @@ if engine check > /tmp/check.txt 2>&1; then echo "a check with a wrong name pass
 grep -q "$PWD/main.blood:" /tmp/check.txt || { cat /tmp/check.txt >&2; exit 1; }
 cp /tmp/main.blood main.blood
 engine build web
+if engine build web --single > /tmp/single.txt 2>&1; then echo "--single without Node passed" >&2; exit 1; fi
+[ "$(wc -l < /tmp/single.txt)" -eq 1 ] && grep -q "Node.js" /tmp/single.txt || { cat /tmp/single.txt >&2; exit 1; }
+[ ! -e build/my_game.html ] || { echo "a page without Node" >&2; exit 1; }
 engine build linux
 cp -R build/. /out/
+`
+    const nodeScript = `
+export PATH="$HOME/.local/bin:$PATH"
+cd "$HOME/my game"
+cp -R build/web /tmp/plain
+engine build web --single
+diff -r /tmp/plain build/web
+cp build/my_game.html /out/
 `
     const script = `
 set -eu
@@ -1189,6 +1237,10 @@ useradd -m -s /bin/sh player
 uid=$(id -u player)
 gid=$(id -g player)
 setpriv --reuid="$uid" --regid="$gid" --init-groups env HOME=/home/player ENGINE_URL=${good.url} PATH="$PATH" sh -eu -c '${playerScript}'
+apt-get update
+apt-get install -y --no-install-recommends nodejs
+echo "node $(node --version)"
+setpriv --reuid="$uid" --regid="$gid" --init-groups env HOME=/home/player PATH="$PATH" sh -eu -c '${nodeScript}'
 mkdir -p /home/bad
 chown "$uid:$gid" /home/bad
 if setpriv --reuid="$uid" --regid="$gid" --init-groups env HOME=/home/bad ENGINE_URL=${bad.url} PATH="$PATH" sh -eu -c '
@@ -1232,6 +1284,25 @@ cat /tmp/bad.out
       const type = await page.evaluate(async () => (await fetch('./app.wasm')).headers.get('content-type'))
       assert.equal(type, 'application/wasm')
     }, hook)
+    const chrome = await chromium.launch({args: gpuArgs})
+    try {
+      const page = await chrome.newPage()
+      const errors = []
+      page.on('pageerror', error => errors.push(error.message))
+      await hook(page)
+      await page.goto(pathToFileURL(join(out, 'my_game.html')).href)
+      await ready(page)
+      let time = 0
+      for (let i = 0; i < 60; i++) {
+        await page.evaluate(t => window.tick(t), time += 1000 / 60)
+        await page.waitForTimeout(20)
+      }
+      assert.equal(await page.locator('p').textContent(), '', 'the one page of the download has no error')
+      assert.deepEqual(errors, [])
+      assert.ok(await page.evaluate(() => window.stats.draws) > 0, 'the one page of the download draws')
+    } finally {
+      await chrome.close()
+    }
     const png = join(dir, 'frame.png')
     const [command, ...runArgs] = display(join(out, 'linux/threeblood-host'), [])
     const linux = spawnSync(command, runArgs, {
@@ -1342,7 +1413,7 @@ async function gamePart() {
   }
 }
 
-const parts = {api, scaffold, mcp, errors, check, 'check-time': checkTime, run, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
+const parts = {api, scaffold, mcp, errors, check, 'check-time': checkTime, run, single, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
 const chosen = process.argv[2] ? [process.argv[2]] : ['api', 'scaffold', 'errors', 'check', 'run']
 for (const part of chosen) {
   assert.ok(parts[part], 'unknown part: ' + part)
