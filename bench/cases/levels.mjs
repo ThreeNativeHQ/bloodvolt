@@ -91,7 +91,8 @@ function runPlayer(variant, seconds = 5, settle = 3) {
   try {
     execFileSync(player(variant), [], {
       env: { ...process.env, WAYLAND_DISPLAY: '', STRESS_MODE: 'measure', STRESS_SETTLE: String(settle), STRESS_PROFILE: String(seconds), STRESS_OUT: csv, STRESS_UNCAPPED: '1' },
-      stdio: 'pipe', timeout: 180,
+      // The lines of gamescope are noise; a failure shows in the exit code of the player.
+      stdio: 'ignore', timeout: 180000,
     })
     const rows = readFileSync(csv, 'utf8').trim().split('\n').slice(1).map(line => line.split(',').map(Number))
     const after = loadavg()
@@ -159,9 +160,10 @@ async function speedDraws(kind, seconds = 3) {
       '--disable-gpu-vsync', '--disable-frame-rate-limit'] })
     const page = await chrome.newPage({ viewport: { width: 1280, height: 720 } })
     const errors = []
-    page.on('pageerror', error => errors.push(error.message))
+    page.on('pageerror', error => { errors.push(error.message); console.error('page error: ' + error.message) })
+    page.on('console', message => { console.error(`page ${message.type()}: ${message.text()}`) })
     await page.addInitScript(({ kind, seconds }) => {
-      let wasm, measuring = false, count = 0, start = 0, last = 0
+      let wasm, built = false, measuring = false, count = 0, start = 0, last = 0
       const frames = [], main = [], draws = [], triangles = []
       const live = { draws: 0, triangles: 0, indirect: 0 }
       window.levelLive = live
@@ -184,7 +186,10 @@ async function speedDraws(kind, seconds = 3) {
         const instance = await instantiate(...args)
         wasm = instance.exports ?? instance.instance.exports
         const wrapped = { ...wasm }
-        wrapped.start = (width, height, time, scale) => { const app = wasm.start(width, height, time, scale); wasm.bench_build(kind); return app }
+        wrapped.start = (width, height, time, scale) => {
+          try { return wasm.start(width, height, time, scale) } catch (error) { console.error('trap in wasm.start: ' + error.message); throw error }
+        }
+        wrapped.frame = (app, time, ...rest) => { try { return wasm.frame(app, time, ...rest) } catch (error) { if (!window.trapped) { window.trapped = true; console.error('trap in frame: ' + error.message) } throw error } }
         return instance.exports ? { exports: wrapped } : { ...instance, instance: { exports: wrapped } }
       }
       const request = window.requestAnimationFrame.bind(window)
@@ -192,13 +197,20 @@ async function speedDraws(kind, seconds = 3) {
         if (callback.name !== 'tick') return request(callback)
         return request(async function tick(time) {
           if (window.row) return
+          // bench_build gives 0 until the files of assets/Resources are in memory; the scene is built once.
+          if (!built) { try { built = wasm.bench_build(kind) === 1 } catch (error) { console.error('trap in bench_build: ' + error.message); throw error } }
           const now = performance.now(), delta = now - last
           last = now
-          if (!measuring && now >= 3000 && count >= 100) { measuring = true; start = now; live.draws = 0; live.triangles = 0; live.indirect = 0 }
+          if (!measuring && built && now >= 2000 && count >= 3) { measuring = true; start = now; live.draws = 0; live.triangles = 0; live.indirect = 0 }
           else if (measuring) frames.push(delta)
-          if (measuring && now - start >= seconds * 1000 && frames.length >= 60) {
-            window.row = { frames: frames.length, frame: stat(frames), main: stat(main), draws: stat(draws), triangles: stat(triangles), indirect: live.indirect,
-              values: [0, 1, 2, 3, 4, 5].map(i => wasm.bench_value(i)) }
+          if (measuring && now - start >= seconds * 1000 && frames.length >= 3) {
+            // The raw exports give a trap without its cause; the trap byte of the module names it.
+            const cause = () => { try { return ' (cause ' + new Uint8Array(wasm.memory.buffer)[wasm.__blood_last_trap_ptr()] + ')' } catch { return '' } }
+            const values = []
+            for (let i = 0; i < 6; i++) {
+              try { values.push(wasm.bench_value(i)) } catch (error) { values.push('trap: ' + error.message + cause()) }
+            }
+            window.row = { frames: frames.length, frame: stat(frames), main: stat(main), draws: stat(draws), triangles: stat(triangles), indirect: live.indirect, values }
             return
           }
           const before = performance.now()
@@ -231,7 +243,7 @@ async function speedDraws(kind, seconds = 3) {
 function picture(kind, path) {
   execFileSync(player(kind), [], {
     env: { ...process.env, WAYLAND_DISPLAY: '', STRESS_MODE: 'capture', STRESS_FREEZE: '10', STRESS_FRAMES: '12', STRESS_OUT: path },
-    stdio: 'inherit', timeout: 180,
+    stdio: 'ignore', timeout: 180000,
   })
 }
 

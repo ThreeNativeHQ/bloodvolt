@@ -705,7 +705,14 @@ fn copiesScene(mut driver: Bench) {
 
 // The harness of the drivers that can call an export: harness.entry exports these.
 fn bench() -> Bench { GameObject.Find("Bench").GetComponent<Bench>() }
-pub fn benchBuild(kind: u32) { build(kind.to_i32(), false) }
+// Resources.Load gives its model only after the player has read the files of assets/Resources, and a component needs
+// the registration that RuntimeInitializeOnLoadMethod makes. So a driver that calls bench_build before that gets 0
+// and calls again in a later frame; 1 means that the scene is built.
+pub fn benchBuild(kind: u32) -> i32 {
+    if UnityEngine.assetsPending() { return 0 }
+    build(kind.to_i32(), false)
+    1
+}
 pub fn benchStep() { bench().Step() }
 pub fn benchValue(index: u32) -> f64 { bench().Value(index) }
 // For a driver that serves no files: the bytes of mannequin.glb.

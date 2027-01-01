@@ -1,6 +1,6 @@
 # PRD-042 — Imported models draw fewer triangles when they are small on the screen
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS — phase 1 done 2026-12-31: the ceiling is measured (scene A far saves 42.3% GPU, all-quarter limit 58.5%; stress quarter characters save 22.9% GPU and its frame stays main-thread bound).
 **Priority:** P2 — each imported model draws all its triangles at each distance (AC-1, AC-5).
 **Complexity:** 5 (MEDIUM)
 **Owner:** João
@@ -20,6 +20,8 @@ Read in the code on 2026-12-31, not yet run:
 | meshoptimizer 1.3 (MIT) is pinned and linked here for `Mesh.Optimize`. It has `meshopt_simplifyWithAttributes`, which this build does not compile yet | `tools/meshopt/build` |
 | ThreeBlood has levels for shadow maps only. They cut the GPU time of the stress scene by 31% | [learnings](../performance/learnings.md) |
 | The two character meshes of the stress scene have 5,732 and 8,012 triangles. 120 characters are about 1.6 million triangles in the color pass | [learnings](../performance/learnings.md) |
+
+Measured on 2026-12-31 (phase 1, 500 copies of a 19,949-triangle model, cases 14 and 15): the copy per `MeshFilter` is real. `SetLods` gives 501 geometries against 2 for the shared mesh, 500 draws against 1 instanced draw, main thread 16.5 ms against 0.097 ms (spread 19% and 16%) and GPU 5.40 ms against 1.58 ms (GPU spread 39.8%, not decided). See [learnings](../performance/learnings.md).
 
 How others do it:
 
@@ -57,7 +59,7 @@ ThreeBlood needs no change: a level is a normal geometry for it.
 - [ ] AC-2 [local]: Just after each change of level, at least 99.5% of the pixels are within 8 levels of the picture with the full mesh, in the browser and on Linux. — proof: `node test/mesh.mjs levels` — Evidence: pending.
 - [ ] AC-3 [local]: The same limit holds for a skinned model in eight moments of its clips that are not the four poses of the simplifier. — proof: `node test/animation.mjs levels` — Evidence: pending.
 - [ ] AC-4 [local]: 500 copies of a model at mixed distances need at most one draw for each level in use, and at most two times the vertex memory of one copy. — proof: `node test/mesh.mjs levels` — Evidence: pending.
-- [ ] AC-5 [local]: A scene with 2,000 imported trees and rocks needs at least 25% less GPU time, and the main thread is not slower. — proof: three alternating pairs of old and new through `tools/gpu-lock` — Evidence: pending.
+- [ ] AC-5 [local]: A scene with 2,000 imported trees and rocks needs at least 25% less GPU time, and the main thread is not slower. — proof: three alternating pairs of old and new through `tools/gpu-lock` — Evidence: pending. Phase 1 ceiling, 2026-12-31: quarter files behind the eighth-height distance save 42.3% of GPU time (frame −41.8%, main +0.9%) and all-quarter files 58.5%, spread 1.3% to 1.9% at load 9 to 16 on the RTX 2080.
 - [ ] AC-6 [local]: The cases `stress`, `characters` and `cubes` are not slower than before. — proof: three alternating pairs with `tools/speed-compare` — Evidence: pending.
 - [ ] AC-7 [local]: The load of the sample game takes at most 5% longer in the browser, and `app.wasm` grows by at most 2%. — proof: the start time of `examples/game` in the browser, old and new in turns, and the two file sizes — Evidence: pending.
 - [ ] AC-8 [local]: Scripts see the same mesh as in Unity: `lodCount`, `triangles` and `vertexCount` of an imported model do not change. — proof: `node test/mesh.mjs && node test/render.mjs && node test/assets.mjs` — Evidence: pending.
@@ -79,11 +81,11 @@ ThreeBlood needs no change: a level is a normal geometry for it.
 
 #### Phase 1: The gain is real
 
-**Status:** NOT STARTED
+**Status:** DONE — 2026-12-31. Numbers in [learnings](../performance/learnings.md), pictures and commands in the lane's evidence.
 **Files:** bench/cases/, docs/performance/learnings.md
 **Implementation:** Before the engine work, make the scene of AC-5 and draw it, and the stress scene, with meshes of a quarter of the triangles. This is the most that levels can give. If the scene of AC-5 gains less than 25% of its GPU time, stop, write the numbers down and ask João.
 
-- [ ] The largest possible gain is measured in both scenes. — proof: three alternating pairs through `tools/gpu-lock` — covers the risk of AC-5.
+- [x] The largest possible gain is measured in both scenes. — proof: three alternating pairs through `tools/gpu-lock` — covers the risk of AC-5. — Evidence: 2026-12-31, RTX 2080, three alternating pairs through `desk.sh`, spread beside each median. Scene A (2,000 instances, triangles 19,966,512 full / 7,605,902 far / 4,991,012 quarter): GPU p50 2.8485 → 1.6450 ms for far (−42.3%, spread 1.8% / 1.7%, load 11.8 to 15.9) and 2.8813 → 1.1962 ms for quarter (−58.5%, spread 1.7% / 1.3%, load 9.2 to 11.8); main thread not slower (0.529 → 0.533 and 0.483 → 0.455). Scene B (stress, 120 skinned characters): GPU p50 0.7115 → 0.5489 ms (−22.9%, spread 3.4% / 2.2%, load 9.1 to 14.3), triangles 2,289,795 → 955,569 (−58.3%); the frame stays main-thread bound (main 0.906 → 0.892 ms, spread 50% / 10%) and moves −2.0%. The 25% of AC-5 is passed with room; phase 2 can start.
 
 #### Phase 2: Static models have levels
 
