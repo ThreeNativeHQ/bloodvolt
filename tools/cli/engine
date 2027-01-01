@@ -571,6 +571,8 @@ case "$command" in
         ;;
     test)
         [ "$#" -le 1 ] || usage
+        check_game
+        cleanup
         exec "$root/tools/cli/test" "$@"
         ;;
     shot)

@@ -1362,7 +1362,10 @@ function testPart() {
     const file = join(tests, 'play.blood')
     const group = process.argv[3]
     const run = (name, status, pattern, env = process.env) => {
+      const timed = group === 'hang' || group === 'cases'
+      if (timed) env = {...env, ENGINE_TEST_TIMINGS: '1'}
       const result = tool(name ? ['test', name] : ['test'], {cwd, env})
+      if (timed) console.log(result.stderr.match(/^timing .+$/gm)?.join('\n'))
       const log = result.stdout + result.stderr
       assert.equal(result.status, status, log)
       assert.match(log, pattern)
@@ -1379,15 +1382,14 @@ function testPart() {
       const bad = '{\n    let x: i32 = "text"'
       // The game error must win even when no test is available to build.
       writeFileSync(main, scene.replace('RuntimeInitializeOnLoadMethod() {', 'RuntimeInitializeOnLoadMethod() ' + bad))
-      const gameError = run('', 1, /./)
-      console.log(gameError)
+      const gameError = run('', 1, /type_mismatch/)
       writeFileSync(main, scene)
       writeFileSync(file, move.replace('{', bad))
-      const testError = run('', 1, /./)
-      console.log(testError)
+      const testError = run('', 1, /type_mismatch/)
       assert.ok(gameError.includes(main + ':4:'), gameError)
       assert.ok(testError.includes(file + ':3:'), testError)
       assert.doesNotMatch(testError, /engine-probes/)
+      console.log('Type errors reported at main.blood:4 and tests/play.blood:3')
     }
     if (!group || group === 'move') {
       writeFileSync(file, move)
@@ -1397,7 +1399,7 @@ function testPart() {
       writeFileSync(main, scene)
       console.log('AC-1 Move passed, removing movement failed')
     }
-    if (!group || group === 'cases') {
+    if (!group || group === 'hang') {
       // Use the short wall clock only for this pair. The game-time case needs a slow driver allowance.
       writeFileSync(file, `namespace playtest
 pub fn Hang(b:MonoBehaviour,step:i32) -> YieldInstruction {
@@ -1406,10 +1408,12 @@ pub fn Hang(b:MonoBehaviour,step:i32) -> YieldInstruction {
     finishRoutine()
 }
 ` + move.slice(move.indexOf('pub fn Move')))
-      const hung = run('', 1, /^TEST Hang did not respond for 3 seconds$/m, {...process.env, ENGINE_TEST_TIMEOUT: '3'})
+      const hung = run('', 1, /^TEST Hang did not respond for 20 seconds$/m, {...process.env, ENGINE_TEST_TIMEOUT: '20'})
       assert.match(hung, /entering endless loop/)
       assert.match(hung, /^TEST Move passed frame 2$/m)
-      console.log('Hang stopped after 3 seconds and Move passed')
+      console.log('Hang stopped after 20 seconds and Move passed')
+    }
+    if (!group || group === 'cases') {
       writeFileSync(file, move + source.slice(source.indexOf('fn Empty(')).replace(/^fn /gm, 'pub fn '))
       const signature = '(b:MonoBehaviour,step:i32) -> YieldInstruction'
       const repeats = Array.from({length:10}, (_, i) => `pub fn Repeat${i}${signature} { repeatStep(b,step) }`)

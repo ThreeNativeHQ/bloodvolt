@@ -2,7 +2,6 @@
 # engine test [name] — build once and isolate tests in fresh Linux players.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
-"$root/tools/cli/check" "$PWD"
 fail() { echo "engine test: $*" >&2; exit 1; }
 # Allow ten times the 30 seconds of game time for software rendering.
 seconds=${ENGINE_TEST_TIMEOUT:-300}
@@ -45,8 +44,29 @@ fn engineFindTest(name:str) -> Option<fn(MonoBehaviour,i32) -> YieldInstruction>
 BLOOD
 awk '{print "        \"" $1 "\" => .Some(" $2 ")"}' "$work/list" >> "$work/runner.blood"
 printf '        _ => .None\n    }\n}\n' >> "$work/runner.blood"
-if ! ENGINE_TEST_RUNNER="$work" "$root/tools/native/build" "$PWD" "$work/player" > "$work/build" 2>&1; then
-    cat "$work/build" >&2
+# Keep timing diagnostics separate from the player's result and frame log.
+record() {
+    log=$1
+    shift
+    code=0
+    if [ -n "${ENGINE_TEST_TIMINGS:-}" ]; then start=$(date +%s%3N); fi
+    "$@" > "$work/$log" 2>&1 || code=$?
+    if [ -n "${ENGINE_TEST_TIMINGS:-}" ]; then
+        echo "timing $log ${name:-} $(( $(date +%s%3N) - start )) ms load $(cut -d' ' -f1-3 /proc/loadavg)" >&2
+    fi
+    return "$code"
+}
+if ! ENGINE_TEST_RUNNER="$work" record build "$root/tools/native/build" "$PWD" "$work/player"; then
+    # Probe numbers follow the sorted file list. Copying preserves line and column.
+    awk 'NR==FNR { path[NR]=ENVIRON["PWD"] "/" $0; next }
+        {
+            while (match($0, /game\/engine-probes\/[0-9]+\.blood/)) {
+                split(substr($0,RSTART,RLENGTH), parts, "/")
+                printf "%s%s", substr($0,1,RSTART-1), path[parts[3]+0]
+                $0=substr($0,RSTART+RLENGTH)
+            }
+            print
+        }' "$work/files" "$work/build" >&2
     exit 1
 fi
 
@@ -56,7 +76,7 @@ player=$work/player/threeblood-host
 mkdir -p build/tests
 
 play() {
-    timeout --kill-after=2 "$seconds" "$player" </dev/null
+    record "$1" timeout --kill-after=2 "$seconds" "$player" </dev/null
 }
 
 # The last capture frame is the only one the host writes. Count host frames,
@@ -68,7 +88,7 @@ picture() {
     case "$file" in *.png) ;; *) return 1 ;; esac
     [ "$frames" -ge 1 ] && [ "$frames" -le 3600 ] || return 1
     rm -f "$work/frame.png"
-    ENGINE_TEST_REPLAY="$3" STRESS_FRAMES="$frames" STRESS_OUT="$work/frame.png" play > "$work/replay" 2>&1 || {
+    ENGINE_TEST_REPLAY="$3" STRESS_FRAMES="$frames" STRESS_OUT="$work/frame.png" play replay || {
         case $? in 124|137) echo "Replay of $name did not respond for $seconds seconds" >&2 ;; esac
         return 1
     }
@@ -81,7 +101,7 @@ while IFS= read -r name; do
     export ENGINE_TEST="$name"
     # Leave loading frames before the runner starts its own 30 second clock.
     status=0
-    STRESS_FRAMES=3600 STRESS_OUT="$work/end.png" play > "$work/log" 2>&1 || status=$?
+    STRESS_FRAMES=3600 STRESS_OUT="$work/end.png" play log || status=$?
     case "$status" in
         124|137)
             failed=1

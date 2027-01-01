@@ -1,10 +1,10 @@
 # PRD-040 — `engine test` plays a game with keys and proves that it works
 
-**Status:** IN PROGRESS — waiting for PR 7 to add the `engine check` call before the test build.
+**Status:** DONE
 **Priority:** P1 — an AI agent can build a game and take a picture of it, but it cannot press a key and check the result (AC-1, AC-2).
 **Complexity:** 4 (MEDIUM)
 **Owner:** João
-**Depends on:** [PRD-036](PRD-036-project-scaffold.md), done. Final integration waits for PRD-043 (`engine check`, branch `fast-check`), because both edit `tools/cli/engine`, `tools/workspace` and `test/cli.mjs`
+**Depends on:** [PRD-036](PRD-036-project-scaffold.md), done. PR 15 contains the commits of PR 7 ([PRD-043](../PRD-043-engine-check.md)) and merges after it.
 **Lane:** branch `engine-test`, Astra 6.3 medium. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
 
 ## Context
@@ -48,7 +48,7 @@ pub fn PlayerJumps(b: MonoBehaviour, step: i32) -> YieldInstruction {
 6. **Pictures at chosen moments.** `ScreenCapture.CaptureScreenshot("door.png")` in a test saves `build/tests/door.png` in the same way: the command plays the test again up to that frame. Outside `engine test` the call does nothing yet.
 7. `engine build` and `engine run` leave `tests/` out of the game.
 
-If `engine check` exists (type errors without a build, planned in another session), `engine test` runs it first.
+On Linux, `engine test` runs `engine check` first. The test build checks the files in `tests/` and reports errors at their original paths and lines.
 
 The player learns the name of the test from an environment variable, through a new text kind in `tools/platform`.
 
@@ -111,7 +111,7 @@ The player learns the name of the test from an environment variable, through a n
 
 **Status:** DONE
 **Files:** tools/cli/engine, tools/cli/test, tools/cli/tests.awk, tools/workspace, test/cli.mjs, tools/ci
-**Implementation:** Write the tests of AC-1 and AC-2 and see them fail. Make the list of tests from the functions in `tests/` when the command builds the player. The separate integration step below follows PR 7.
+**Implementation:** Write the tests of AC-1 and AC-2 and see them fail. Make the list of tests from the functions in `tests/` when the command builds the player. The command uses the game check from PR 7 before building.
 
 - [x] Good tests pass, and each kind of bad test fails with its reason. — proof: `node test/cli.mjs test && node test/input.mjs` — covers AC-1, AC-2, AC-3, AC-4, AC-6.
 
@@ -127,6 +127,6 @@ The CLI test ran in groups to fit the desktop job limit. Blood reserves `tests/`
 
 The generated entry counts host frames including asset loading. Replays suppress the normal result exit. A null trap cannot draw, so the replay keeps the scene just before the trapping coroutine step. A missing picture is reported.
 
-## Open integration after PR 7
+## Integration with PR 7
 
-- [ ] Merge main once PRD-043 is on it. Call `engine check` before the test build, rerun the affected checks and complete the merge review for PR 15.
+- [x] Merged `origin/fast-check` at b6f6412 and called its unchanged `check_game` before the test build. `node test/cli.mjs test types` passed. The game error exited 1 at `main.blood:4` before discovery. The test error exited 1 at `tests/play.blood:3`. The move, pictures, cases, hang and discovery groups also passed separately.
