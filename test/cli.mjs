@@ -1488,8 +1488,31 @@ function testPart() {
       const prefs = join(folder, 'prefs')
       const original = Buffer.from([1, 1,0,0,0, 120, 42,0,0,0]) // integer x = 42
       writeFileSync(prefs, original)
+      const tmp = join(dir, 'tmp')
+      const cache = join(tmp, 'DefaultCompany/playtest')
+      mkdirSync(cache, {recursive:true})
+      const marker = join(cache, 'marker')
+      const bytes = Buffer.from([0, 255, 42])
+      writeFileSync(marker, bytes)
+      // Blood game scripts lack filesystem access. Mark the path each player reports before the next launch.
+      writeFileSync(join(dir, 'timeout'), `#!/bin/sh
+set -eu
+case "$ENGINE_TEST" in Save|Clean) ;; *) exec /usr/bin/timeout "$@" ;; esac
+code=0
+/usr/bin/timeout "$@" > "$HOME/output" 2>&1 || code=$?
+cat "$HOME/output"
+dir=$(dirname "$0")
+cache=$(sed -n 's/^CACHE //p' "$HOME/output")
+case "$cache" in "$dir/tmp/"*/DefaultCompany/playtest|"$dir/tmp/DefaultCompany/playtest") ;; *) exit 1 ;; esac
+mkdir -p "$cache"
+if [ -n "$(ls -A "$cache")" ]; then echo dirty >> "$dir/launches"; fi
+echo "$ENGINE_TEST" >> "$dir/launches"
+echo "$ENGINE_TEST" > "$cache/marker"
+exit "$code"
+`, {mode:0o755})
       writeFileSync(file, `namespace playtest
 pub fn Save(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    Debug.Log("CACHE \${Application.temporaryCachePath()}")
     if PlayerPrefs.HasKey("saved") { std.platform.quit(1) }
     PlayerPrefs.SetInt("saved",1)
     PlayerPrefs.Save()
@@ -1498,6 +1521,7 @@ pub fn Save(b:MonoBehaviour,step:i32) -> YieldInstruction {
     finishRoutine()
 }
 pub fn Clean(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    Debug.Log("CACHE \${Application.temporaryCachePath()}")
     Assertions.Assert.IsFalse(PlayerPrefs.HasKey("saved"),"read previous test save")
     finishRoutine()
 }
@@ -1564,12 +1588,14 @@ pub fn PausedForever(b:MonoBehaviour,step:i32) -> YieldInstruction {
     if step==0 { Time.timeScale=0.0 }
     yieldReturn(null)
 }`)
-      const env = {...process.env, HOME:home, XDG_CONFIG_HOME:config}
+      const env = {...process.env, HOME:home, XDG_CONFIG_HOME:config, TMPDIR:tmp, PATH:dir + ':' + process.env.PATH}
       env.RUSTUP_HOME ??= join(process.env.HOME, '.rustup')
       env.CARGO_HOME ??= join(process.env.HOME, '.cargo')
       const log = run('', 1, /^TEST /m, env)
       console.log(log)
       assert.deepEqual(readFileSync(prefs), original)
+      assert.deepEqual(readFileSync(marker), bytes)
+      assert.deepEqual(readFileSync(join(dir, 'launches'), 'utf8').trim().split('\n'), ['Save', 'Save', 'Clean'])
       assert.match(log, /^TEST Save passed frame 1$/m)
       assert.match(log, /^TEST Clean passed frame 1$/m)
       assert.ok(statSync(join(cwd, 'build/tests/clean.png')).size > 0)
