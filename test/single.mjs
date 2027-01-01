@@ -38,6 +38,8 @@ function fixed(page) {
       return fetch(...args).then(response => {
         let done = false
         const finish = () => { if (!done) { done = true; window.pending-- } }
+        // compileStreaming reads the body itself, and the app waits for the module before its first frame.
+        if (!response.ok || String(args[0]?.url ?? args[0]).endsWith('.wasm')) { finish(); return response }
         for (const name of ['arrayBuffer', 'blob', 'text', 'json']) {
           const read = response[name]
           if (typeof read === 'function') response[name] = async (...rest) => { try { return await read.apply(response, rest) } finally { finish() } }
