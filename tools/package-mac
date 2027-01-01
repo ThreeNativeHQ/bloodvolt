@@ -7,7 +7,7 @@ out=$pkg/unityengine-$version-macos-arm64.tar.xz
 stage_sources
 acl=$stage/.tools/threeblood
 "$stage/tools/lower/build" --prepare
-stage_libraries macos-arm64 ios-sim-arm64
+stage_libraries macos-arm64 ios-sim-arm64 ios-arm64
 
 # Match the partial link in ThreeBlood. Only the sound API can be public beside the Rust runtime of wgpu.
 sound=$three/host/native/sound/Cargo.toml
@@ -15,10 +15,11 @@ export CARGO_TARGET_DIR="$pkg/work/sound"
 export RUSTFLAGS="--remap-path-prefix=$HOME=/home --remap-path-prefix=$root=/src"
 export CFLAGS="-ffile-prefix-map=${TMPDIR%/}=/tmp -ffile-prefix-map=$root=/src"
 mkdir -p "$acl/tools/acl/bin"
-for target in macos-arm64 ios-sim-arm64; do
+for target in macos-arm64 ios-sim-arm64 ios-arm64; do
     case $target in
         macos-arm64) rust=aarch64-apple-darwin sdk=macosx platform=macos minimum=15.0 ;;
         ios-sim-arm64) rust=aarch64-apple-ios-sim sdk=iphonesimulator platform=ios-simulator minimum=17.4 ;;
+        ios-arm64) rust=aarch64-apple-ios sdk=iphoneos platform=ios minimum=17.4 ;;
     esac
     built=$("$three/tools/acl/build" "$target")
     cp "$built/pack" "$built/libacl.$target.a" "$acl/tools/acl/bin/"
@@ -44,7 +45,7 @@ gpu=$pkg/cache/wgpu-native
 cat "$gpu"/LICENSE* > "$stage/licenses/wgpu-native.txt"
 for manifest in "$sound" "$gpu/Cargo.toml"; do
     cargo tree --locked --manifest-path "$manifest" -e normal,build --target aarch64-apple-darwin \
-        --target aarch64-apple-ios-sim --prefix none --no-dedupe --format '{p}|{l}'
+        --target aarch64-apple-ios-sim --target aarch64-apple-ios --prefix none --no-dedupe --format '{p}|{l}'
 done > "$pkg/work/crates-tree.txt"
 crate_licenses "${CARGO_HOME:-$HOME/.cargo}/registry/src"
 trim_stage

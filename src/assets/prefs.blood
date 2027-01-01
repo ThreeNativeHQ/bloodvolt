@@ -8,7 +8,7 @@ pub fn PlayerPrefs.new() -> PlayerPrefs { PlayerPrefs {} }
 // kind: 1 int, 2 float, 3 string. A getter of another kind gives its default, as Unity.
 struct Pref { kind:u8 = 0, bits:u32 = 0, text:str = "" }
 
-pub fn assetsProduct(name:str) { assetState().edit { s => s.product=name.clone() } }
+pub fn assetsProduct() { let folder=applicationSaveFolder(); assetState().edit { s => s.product=folder.clone() } }
 
 fn assetsPrefsPut(mut out:Vec<u8>,v:u32) { for i:u32 in 0..4 { out.push(((v>>(i*8))&255).to_u8()) } }
 fn assetsPrefsText(mut out:Vec<u8>,text:str) {

@@ -1,0 +1,9 @@
+{
+  "app": {
+    "name": "Gem Run",
+    "id": "com.example.gemrun",
+    "company": "Example Studio",
+    "version": "2.3.4",
+    "build": 42
+  }
+}

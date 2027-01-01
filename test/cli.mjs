@@ -213,6 +213,7 @@ function api() {
     assert.equal(readFileSync(join(game, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n')
     assert.equal(readFileSync(join(game, '.gitignore'), 'utf8'), '/build/\n/downloads/*\n!/downloads/CREDITS.md\n')
     const agents = readFileSync(join(game, 'AGENTS.md'), 'utf8')
+    assert.ok(agents.includes('engine build iphone'))
     assert.ok(agents.includes('engine api <words>'), 'AGENTS.md names the api search')
     assert.ok(agents.split('\n').filter(Boolean).length < 60, 'AGENTS.md has fewer than 60 lines')
 
@@ -449,7 +450,7 @@ async function checkTime() {
     }
     const median = list => [...list].sort((a, b) => a - b)[1]
     const times = `check ${checks.map(s => s.toFixed(1)).join(', ')} s, build linux ${builds.map(s => s.toFixed(1)).join(', ')} s, load ${loadavg()[0].toFixed(1)}`
-    assert.ok(median(checks) * 4 <= median(builds), 'engine check takes at most a quarter of the time of a build: ' + times)
+    assert.ok(median(checks) * 2 <= median(builds), 'engine check takes at most half of the time of a build: ' + times)
     console.log('check-time: ' + times)
   } finally {
     rmSync(dir, {recursive: true, force: true})

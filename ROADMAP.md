@@ -85,7 +85,7 @@ graph LR
 | 5 | [029 One download with a command-line tool](docs/PRDs/done/PRD-029-cli.md) | 027 | DeepSeek max | `tools/cli/`, `tools/package` |
 | 5 | [030 A light CI](docs/PRDs/done/PRD-030-ci.md) | – | DeepSeek max | `tools/ci`, `.github/workflows/`, `test/smoke/`, `tools/speed-compare` |
 | 6 | [031 Seven differences in light and materials](docs/PRDs/PRD-031-lighting-differences.md) | — | DeepSeek max | `src/lights/`, `src/animation/import.blood` |
-| 6 | [043 Type check without a build](docs/PRDs/PRD-043-engine-check.md) | 036 | DeepSeek max | `tools/cli/engine` |
+| 6 | [043 Type check without a build](docs/PRDs/done/PRD-043-engine-check.md) | 036 | DeepSeek max | `tools/cli/engine` |
 | 6 | [044 A web game in one HTML file](docs/PRDs/done/PRD-044-one-html-file.md) | 036 | DeepSeek max | `tools/web/single` |
 | 6 | [045 Frame times and the limit](docs/PRDs/PRD-045-frame-timing.md) | 036 | DeepSeek max | `src/render/frameTiming.blood`, `src/player.blood` |
 | 6 | [046 Automatic resolution](docs/PRDs/PRD-046-automatic-resolution.md) | 045 | Opus high | `src/render/dynamicResolution.blood`, `src/player.blood` |

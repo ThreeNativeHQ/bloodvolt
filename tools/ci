@@ -11,7 +11,7 @@ import { join, resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '..')
 
 // The parts of a test that run without Unity, a graphics card or quiet time. Each part is a run of its own with its own time limit.
-const parts = { cli: ['api', 'scaffold', 'errors', 'check', 'run', 'single'], speed: ['round'] }
+const parts = { 'app-settings': ['web', 'linux'], cli: ['api', 'scaffold', 'errors', 'check', 'run', 'single'], speed: ['round'] }
 
 // The tests that a machine without Unity, a graphics card and quiet time cannot run.
 const skip = {
