@@ -80,6 +80,24 @@ engine: AGENTS.md is missing in /home/me/my-game. Run this in that folder: engin
 
 `engine api` without words also prints the full paths of the two guides and the folder of the source paths. `engine api <words>` stays as it is.
 
+### The MCP servers of a game
+
+João, 2026-12-31: a new game gets the MCP servers of `threenative-engine` that help here. `init` writes them for Claude Code (`.mcp.json`) and for Codex (`.codex/config.toml`), with pinned versions and no secrets. Each server ran with a real task on 2026-12-31:
+
+| Server | Package | Result of the real task | In |
+|---|---|---|---|
+| `assets` | `threenative-asset-mcp@0.24.2` | Found and downloaded a rigged knight (`.glb`, 3 clips), a crate and a sound, each with its license file | Yes |
+| `game-references` | `github:ThreeNativeHQ/threenative-reverse-engineer-mcp#34105abe626a4c0ff715f94b99b064b4087cac47` | New server, [PR 23](https://github.com/ThreeNativeHQ/threenative-reverse-engineer-mcp/pull/23). Before, only the engine server had these cards, and it does not start outside its engine | Yes |
+| `animation` | `threenative-animation-mcp@0.1.42` | Read the bones and clips of `warden.glb` and measured its `Run` clip | Yes |
+| `sculpt` | `threenative-sculpt-mcp@0.2.4` | Made a build plan from a picture. Its recipes are for three.js, so the agent writes the result with `three.*` | Yes |
+| `devtools` | `chrome-devtools-mcp@1.11.0` | Lists its tools. WebGPU without a window: see AC-11 | Yes |
+| `terrain` | `@threenative/terrain@0.1.41` | Stops: it needs `@threenative/core`, the JavaScript engine | No |
+| `engine` | `threenative-engine-mcp@0.2.45` | Describes another engine | No |
+
+- Downloads go to `downloads/`, not to `assets/Resources/`, because the player loads each file in `Resources` before the game starts. The agent copies what it uses.
+- The servers need Node 20.19 or newer. A build does not, so the check of the project does not ask for the two files.
+- **Limit:** the tool list of `assets` is about 61,000 tokens. Claude Code loads tools when it needs them. A client that loads all at the start pays this in each session.
+
 ### The text of `AGENTS.md`
 
 `tools/cli/AGENTS.md` becomes this. `@NAME@` is the name of the command. `CLAUDE.md` stays `@AGENTS.md`: Claude Code loads that file, so both have the same instructions and cannot drift apart.
@@ -153,6 +171,9 @@ Add it with `gameObject.AddComponent<Mover>()`. `RuntimeInitializeOnLoadMethod` 
 - [ ] AC-6 [local]: The apps of the repository still build, and the tests that build a copy pass. — proof: `node test/game.mjs && node test/input.mjs && node test/first-use.mjs` — Evidence: pending.
 - [ ] AC-7 [local]: The download makes, checks and builds a project in a clean Debian container. — proof: `node test/cli.mjs clean` — Evidence: pending.
 - [ ] AC-8 [local]: `engine shot a.png 1` and `engine shot b.png 3` in a new game write two different pictures with more than one color, and open no window on the desktop. — proof: `node test/cli.mjs run` — Evidence: pending.
+- [ ] AC-9 [local]: Each server in the `.mcp.json` and in the `.codex/config.toml` of a new game starts with the written command and lists its tools. `init` keeps a file that exists. — proof: `node test/cli.mjs mcp` — Evidence: pending.
+- [ ] AC-10 [local]: A rigged model that the `assets` server downloads, copied to `assets/Resources/`, shows in the picture of `engine shot`. — proof: `node test/cli.mjs mcp` — Evidence: pending.
+- [ ] AC-11 [local]: The `devtools` server, with the written arguments, opens the page of `engine run web` without a window on the desktop, gets a WebGPU adapter and takes a picture that is not one color. — proof: `node test/cli.mjs mcp` — Evidence: pending.
 
 ## Integration Ledger
 
@@ -161,6 +182,7 @@ Add it with `gameObject.AddComponent<Mover>()`. `RuntimeInitializeOnLoadMethod` 
 | Full project | `engine new`, `engine init` → one function in `tools/cli/engine` | Replaces the body of `new_game` | AC-1, AC-3 |
 | Check | `engine build`, `engine run` → `tools/cli/check`, and each app build → `tools/workspace` → `tools/cli/check` | Replaces `need_game` | AC-2, AC-6 |
 | Picture | `engine shot` → `build_native` → the picture mode of the player | New command on a mode that exists | AC-8 |
+| MCP servers | `engine new`, `engine init` → `.mcp.json`, `.codex/config.toml` → the client starts each server with `npx` | New | AC-9, AC-10, AC-11 |
 | Guide paths | `engine api` → `api_search` | Added to the output without words | AC-5 |
 
 ## Decisions
@@ -172,6 +194,7 @@ Add it with `gameObject.AddComponent<Mover>()`. `RuntimeInitializeOnLoadMethod` 
 
 - 2026-12-31 (João): the text of the agent files is free, if it helps an agent to make the best games and stays under 60 lines.
 - 2026-12-31 (coordinator): `engine shot` joins this PRD, because "look at your game" is the instruction with the most value and has no usable command today.
+- 2026-12-31 (João): the scaffold installs the MCP servers of `threenative-engine`, without the engine and the terrain server. This adds a third phase and three criteria, so the PRD is over the limit of 8 boxes.
 
 ## Execution Phases
 
@@ -191,3 +214,11 @@ Add it with `gameObject.AddComponent<Mover>()`. `RuntimeInitializeOnLoadMethod` 
 
 - [ ] Each missing file stops each way to build, and the repository still builds its own apps. — proof: `node test/cli.mjs scaffold && node test/game.mjs && node test/input.mjs && node test/first-use.mjs` — covers AC-2, AC-6.
 - [ ] The download does the same. — proof: `node test/cli.mjs clean` — covers AC-7.
+
+#### Phase 3: A new game has its MCP servers
+
+**Status:** NOT STARTED
+**Files:** tools/cli/mcp.json, tools/cli/codex.toml, tools/cli/engine, tools/cli/AGENTS.md, tools/workspace, test/cli.mjs, README.md
+**Implementation:** Two template files, written by the shared function of `new` and `init`. A section in `AGENTS.md` says when to use each server. `tools/workspace` leaves `downloads/` out of its copy. The part `mcp` of the test needs the network, so it is not in the default list.
+
+- [ ] The servers of a new game start, and a downloaded model and the web page show in pictures. — proof: `node test/cli.mjs mcp && node test/cli.mjs scaffold` — covers AC-9, AC-10, AC-11.
