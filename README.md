@@ -4,8 +4,8 @@
 
 # Menstrual Blood Engine
 
-**The Unity scripting API, compiled to native code and WebAssembly.**<br>
-Write the `MonoBehaviour` scripts that you know in [Blood](https://github.com/anomalyco/blood). Run one source in the browser, on desktop and on Android.
+**A code-only 3D game engine with the scripting API of Unity.**<br>
+You write the scripts in [Blood](https://github.com/anomalyco/blood), a fast compiled language, in place of C#. One source runs in the browser, on desktop and on Android.
 
 [![CI](https://github.com/ThreeNativeHQ/menstrual-blood/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThreeNativeHQ/menstrual-blood/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ThreeNativeHQ/menstrual-blood)](https://github.com/ThreeNativeHQ/menstrual-blood/releases/latest)
@@ -22,19 +22,19 @@ Write the `MonoBehaviour` scripts that you know in [Blood](https://github.com/an
 </div>
 
 > [!WARNING]
-> **This is an early version and not ready for real games.** Names and behavior can still change. The project name is a joke, and it is temporary too.
+> **This is an early version and not ready for real games.** It has no visual editor, and it does not open Unity projects or run C#. The project name is a joke, and it is temporary.
 
 ## Why
 
 - **You know the API already.** `GameObject`, `Transform`, `Rigidbody`, `Animator`, `ParticleSystem`, `NavMeshAgent` and coroutines have the names, arguments and callbacks of Unity.
 - **It is checked, not guessed.** A real Unity Editor writes the expected values and pictures. The tests compare this engine with them.
-- **It is fast.** On Linux it is faster than the Unity release player in [all ten benchmark cases](#benchmarks). Three of those results are still provisional.
-- **One command builds a game.** The Linux download contains the compilers. You need no Editor, no account and no Node.
-- **It is ready for AI agents.** A new game has an `AGENTS.md`, five MCP servers, and a command that takes a picture of the game.
+- **It is fast.** On Linux it is 1.5 to 8 times faster than the Unity release player in [seven of ten benchmark cases](#benchmarks). The other three have no valid result yet.
+- **One command builds a game.** The Linux download contains the compilers, and you need no account.
+- **It is ready for AI agents.** A new game has an `AGENTS.md` with the rules, and `engine api <words>` searches the API.
 
 ## Quick start
 
-On Linux x86-64 with glibc 2.34 or newer (Debian 12, Ubuntu 22.04):
+You need Linux x86-64 with glibc 2.34 or newer (Debian 12, Ubuntu 22.04) and a graphics card with Vulkan. The download has about 200 MB.
 
 ```sh
 curl -fsSL https://github.com/ThreeNativeHQ/menstrual-blood/releases/latest/download/install.sh | sh
@@ -43,49 +43,37 @@ cd my-game
 engine run
 ```
 
-A window opens with a ring of spinning cubes. Change `scripts/spinner.blood` and run it again. For the browser, use `engine run web`.
+A window opens with a ring of spinning cubes. Change the speed of `Spinner` in the code and run it again. For the browser, use `engine run web`, which needs Python 3.
 
-If the shell does not find `engine`, run `export PATH="$HOME/.local/bin:$PATH"`. The installer writes only to `~/.local`.
+If the shell does not find `engine`, run `export PATH="$HOME/.local/bin:$PATH"`. The installer writes to `~/.local` and needs no root.
 
 **Next:** [make your own game](docs/guide.md) · [write Unity scripts in Blood](docs/language.md) · [build from source](CONTRIBUTING.md#build-from-source)
 
 ## What you write
 
-<table>
-<tr><th>Unity C#</th><th>This engine</th></tr>
-<tr>
-<td valign="top">
+A script in Unity C#:
 
 ```csharp
 public class Spinner : MonoBehaviour {
     public float speed = 90;
 
     void Update() {
-        transform.Rotate(
-            Vector3.up * speed * Time.deltaTime);
+        transform.Rotate(Vector3.up * speed * Time.deltaTime);
     }
 }
 ```
 
-</td>
-<td valign="top">
+The same script in this engine:
 
 ```rust
-pub struct Spinner {
-    component: Component, speed: f32 = 90.0
-}
+pub struct Spinner { component: Component, speed: f32 = 90.0 }
 
 fn Spinner.Update(mut this: Spinner) {
-    transform.Rotate(
-        Vector3.up * this.speed * Time.deltaTime)
+    transform.Rotate(Vector3.up * this.speed * Time.deltaTime)
 }
 ```
 
-</td>
-</tr>
-</table>
-
-The result looks the same too. This is one scene in both engines:
+The pictures match too. This is the town and forest of the benchmarks, in both engines:
 
 | Unity 6000.7 | This engine |
 |:---:|:---:|
@@ -99,7 +87,9 @@ The result looks the same too. This is one scene in both engines:
 
 Release builds on Linux, Ryzen 9 5900X and GeForce RTX 2080, median of three runs, 2026-12-30. Unity DOTS and Burst are not in the comparison.
 
-**Where it is not faster yet:** particles are level with Godot. In the browser, the crowd, the particles, the falling boxes and the drawn cubes are slower than native Unity or Godot.
+- **Hollow bars are not valid results yet.** Their runs are too far apart.
+- **Particles:** this engine and Godot run them on the graphics card, and Unity runs them on the processor. That is the reason for the large bar.
+- **In the browser it is not faster everywhere.** The 300 agents, the particles, the falling boxes and the drawn cubes are slower there than in native Unity or Godot.
 
 <details>
 <summary><b>All numbers</b></summary>
@@ -120,10 +110,10 @@ Release builds on Linux, Ryzen 9 5900X and GeForce RTX 2080, median of three run
 <!-- speed:end -->
 
 - **Factor:** this engine against the faster of Unity and Godot. More than 1× is faster.
-- **†** Provisional: the runs are more than 5% apart, or fewer than three are valid.
+- **†** Not valid yet: the runs are more than 5% apart, or fewer than three are valid.
 - **Engines:** Unity 6000.7.0f1 (IL2CPP for the cases without a picture, Mono for the others) and Godot 4.7.1 with GDScript, each on the same 12 threads.
 - **Browser:** Chromium with worker threads, compared with the native Linux builds of Unity and Godot.
-- **Particles:** the same `ParticleSystem` code runs on the graphics card here and on the processor in Unity. A system that a script reads runs on the processor here too.
+- **Particles:** a system that a script reads runs on the processor here too.
 
 </details>
 
@@ -152,7 +142,7 @@ Release builds on Linux, Ryzen 9 5900X and GeForce RTX 2080, median of three run
 One box is one type, one cell is one public member, and an enum is one cell. Green cells have a test that compares them with Unity 6000.7. The [roadmap](ROADMAP.md) gives the order, and [docs/api](docs/api/) lists the work for each PRD. [Differences](docs/api/differences.md) lists each exception with its reason.
 <!-- api-status:end -->
 
-Physics 2D, tilemaps, terrain and UI Toolkit come after v1.
+**v1 is the part that a 3D game uses, about a third of the scripting API.** UI Toolkit, Physics 2D, tilemaps, terrain, Timeline, video and the scriptable render pipelines come after v1. The Unity Editor is not a goal.
 
 ## Documentation
 

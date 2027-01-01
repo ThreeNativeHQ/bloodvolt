@@ -2,6 +2,9 @@
 
 [Install the engine](../README.md#quick-start) first. [Writing Unity scripts in Blood](language.md) explains the language, and `engine api <words>` searches the API.
 
+> [!NOTE]
+> This guide describes the newest source. Release 0.1.1 does not have `engine init`, `engine shot`, the `scripts/` folder of a new game and the MCP servers yet. To use them now, [build from source](../CONTRIBUTING.md#build-from-source).
+
 ## Make your own game
 
 The command `engine` makes, runs and builds a game in its own folder. The [installer](../README.md#quick-start) puts it on your `PATH`. In a [clone](../CONTRIBUTING.md#build-from-source), run this after the setup:
@@ -24,7 +27,7 @@ engine run
 | `engine new <folder>` | Makes a new game with the full project, from the ring example |
 | `engine init` | Writes each missing file of the project in this folder, and keeps each file that exists |
 | `engine run` | Builds the game and opens it in a Linux window |
-| `engine run web` | Builds the game and serves it for a WebGPU browser |
+| `engine run web` | Builds the game and serves it for a WebGPU browser. This needs Python 3 |
 | `engine build web` | Writes the page to `build/web` |
 | `engine build linux` | Writes the player to `build/linux` |
 | `engine shot <file.png> [seconds]` | Builds the game and saves a picture after 2 seconds, or after the number of seconds you give, without input |
