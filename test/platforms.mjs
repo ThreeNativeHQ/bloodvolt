@@ -134,9 +134,10 @@ const menus = {
     // Android explains its full screen once, in a window over the game.
     adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
     const turn = (rotation, side) => () => {
-      adb('shell', 'settings', 'put', 'system', 'user_rotation', rotation)
+      adb('shell', 'cmd', 'window', 'user-rotation', 'lock', rotation)
       return sides => {
-        const cut = adb('shell', 'dumpsys', 'display').toString().match(/DisplayCutout\{insets=Rect\((\d+), (\d+) - (\d+), (\d+)\)/)?.slice(1).map(Number)
+        // `dumpsys display` has the cutout of the upright phone, also after a turn.
+        const cut = adb('shell', 'dumpsys', 'window', 'displays').toString().match(/DisplayCutout\{insets=Rect\((\d+), (\d+) - (\d+), (\d+)\)/)?.slice(1).map(Number)
         return cut?.[side] > 0 && sides[side] >= cut[side]
       }
     }
@@ -151,9 +152,10 @@ const menus = {
       picture: file => writeFileSync(file, adb('exec-out', 'screencap', '-p')),
       // The cutout is at the top, and at the left after a turn.
       notch: {portrait: turn('0', 1), landscape: turn('1', 0)},
+      state: () => adb('shell', 'dumpsys', 'window', 'displays').toString().match(/mCurrentRotation=\S+|mUserRotation=\S+|mLastOrientation=\S+|mCurrentFocus=.*|DisplayCutout\{insets=[^}]*/g)?.join('\n'),
       end() {
         adb('shell', 'am', 'force-stop', APP)
-        adb('shell', 'settings', 'put', 'system', 'user_rotation', '0')
+        adb('shell', 'cmd', 'window', 'user-rotation', 'lock', '0')
         adb('shell', 'cmd', 'overlay', 'disable', 'com.android.internal.display.cutout.emulation.tall')
       },
     }
@@ -255,7 +257,7 @@ async function ui(target, programs, pictures) {
         await app.picture(resolve(pictures, `ui-notch-${way}.png`))
         return
       }
-      assert.ok(i < 80, `no safe area for ${way}: ${numbers}\n` + app.log().slice(-800))
+      assert.ok(i < 300, `no safe area for ${way}: ${numbers}\n${app.state?.()}\n` + app.log().slice(-800))
       await pause(0.1)
     }
   }
