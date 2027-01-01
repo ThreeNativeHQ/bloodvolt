@@ -141,10 +141,6 @@ jobs:
     timeout-minutes: 75
     steps:
       - *checkout
-      - name: GNU tools
-        run: |
-          brew install coreutils findutils flock gnu-sed
-          for tool in coreutils findutils gnu-sed; do echo "$(brew --prefix)/opt/$tool/libexec/gnubin" >> "$GITHUB_PATH"; done
       - *setup
       - name: Rust for the simulator
         if: matrix.target == 'ios-sim-arm64'
