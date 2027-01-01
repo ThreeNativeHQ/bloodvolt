@@ -2,6 +2,13 @@ namespace probe
 pub fn root() {}
 
 pub fn RuntimeInitializeOnLoadMethod() {
+    let bytes=Vec.filled(512,0u8)
+    let length=std.platform.text(9,mut bytes.slice_mut(0,512))
+    bytes.truncate(length)
+    let name=bytes.into_str() ?? ""
+    if name=="EarlyError" { Debug.LogError("startup error") }
+    if name=="EarlyAssert" { Assertions.Assert.IsTrue(false,"startup assertion") }
+    if name=="EarlyException" { UnityEngine.applicationLog(.Exception,"startup exception") }
     let _=GameObject.new("Floor").AddComponent<BoxCollider>()
     for y in [1.0f32,3.0f32] {
         let box=GameObject.new(if y>2.0 { "Top" } else { "Base" })
@@ -36,7 +43,7 @@ fn Player.Start(this:Player) {
 
 fn findTest(name:str) -> Option<fn(MonoBehaviour,i32) -> YieldInstruction> {
     match name {
-        "Move" => .Some(Move)
+        "Move" | "EarlyError" | "EarlyAssert" | "EarlyException" => .Some(Move)
         "Empty" => .Some(Empty)
         "Wrong" => .Some(Wrong)
         "Error" => .Some(LoggedError)

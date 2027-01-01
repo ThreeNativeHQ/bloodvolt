@@ -33,6 +33,9 @@ try {
   if (process.argv[2] !== 'repeat') {
     for (const [name, code, reason] of [
       ['Move', 0, 'passed'], ['Empty', 1, 'no assertion'], ['Wrong', 1, 'failed assertion'],
+      ['EarlyError', 1, 'logged error before the test'],
+      ['EarlyAssert', 1, 'failed assertion before the test'],
+      ['EarlyException', 1, 'logged exception before the test'],
       ['Error', 1, 'logged error'], ['Exception', 1, 'logged exception'],
       ['Unknown', 1, 'unknown test'], ['Timeout', 1, 'timeout after 30 seconds'],
     ]) {
