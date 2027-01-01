@@ -1,0 +1,44 @@
+# PRD-045: frame times and the limit of the frame. test/frameTiming/unity/FrameTiming.cs recorded the Unity values
+# of test/golden/frameTiming/values.json with tools/oracle/run; test/frameTiming.mjs compares the app with them.
+test/frameTiming.mjs: FrameTimingManager.CaptureFrameTimings FrameTimingManager.GetLatestTimings FrameTimingManager.GetCpuTimerFrequency FrameTimingManager.GetGpuTimerFrequency FrameTimingManager.GetVSyncsPerSecond FrameTimingManager.IsFeatureEnabled
+test/frameTiming.mjs: FrameTiming.cpuFrameTime FrameTiming.cpuMainThreadFrameTime FrameTiming.cpuMainThreadPresentWaitTime FrameTiming.cpuRenderThreadFrameTime FrameTiming.cpuTimeFrameComplete FrameTiming.cpuTimePresentCalled FrameTiming.firstSubmitTimestamp FrameTiming.frameStartTimestamp FrameTiming.gpuFrameTime FrameTiming.heightScale FrameTiming.syncInterval FrameTiming.widthScale
+test/frameTiming.mjs: AdaptivePerformance.FrameTiming.AverageFrameTime AdaptivePerformance.FrameTiming.AverageCpuFrameTime AdaptivePerformance.FrameTiming.AverageGpuFrameTime AdaptivePerformance.FrameTiming.CurrentFrameTime AdaptivePerformance.FrameTiming.CurrentCpuFrameTime AdaptivePerformance.FrameTiming.CurrentGpuFrameTime AdaptivePerformance.PerformanceBottleneck.values AdaptivePerformance.Holder.Instance AdaptivePerformance.IPerformanceStatus.FrameTiming AdaptivePerformance.IPerformanceStatus.PerformanceMetrics AdaptivePerformance.PerformanceMetrics.PerformanceBottleneck AdaptivePerformance.IAdaptivePerformance.PerformanceStatus
+
+differs FrameTimingManager.GetCpuTimerFrequency: the timestamps of the engine tick in microseconds (1000000); Unity reports the processor clock
+differs FrameTimingManager.GetVSyncsPerSecond: the engine reads the refresh rate of the host's display (0 in a page); Unity in batch mode reported 1
+differs FrameTiming.gpuFrameTime: the Unity editor has no graphics card time (0); the engine measures the passes of the frame with WebGPU timestamps, 0 on a device without them
+differs FrameTiming.firstSubmitTimestamp: the Unity editor writes 0; the engine writes the ticks of its clock before the flush
+differs FrameTiming.cpuTimePresentCalled: the Unity editor writes 0; the engine writes the ticks of its clock before the flush
+differs FrameTiming.cpuTimeFrameComplete: the Unity editor writes 0; the engine writes the ticks of its clock after the flush
+
+skip AdaptivePerformance.Holder.Initialize: the AdaptivePerformance provider subsystem is out of scope; Holder.Instance gives the status
+skip AdaptivePerformance.Holder.Deinitialize: the AdaptivePerformance provider subsystem is out of scope; Holder.Instance gives the status
+skip AdaptivePerformance.Holder.LifecycleEventHandler: the subsystem has no lifecycle events in Blood
+skip AdaptivePerformance.IAdaptivePerformance.Active: only PerformanceStatus is in Blood (PRD-045 Non-Goals: temperature, battery, boost)
+skip AdaptivePerformance.IAdaptivePerformance.Initialized: only PerformanceStatus is in Blood (PRD-045 Non-Goals: temperature, battery, boost)
+skip AdaptivePerformance.IAdaptivePerformance.Subsystem: the provider subsystem is out of scope
+skip AdaptivePerformance.IAdaptivePerformance.InitializeAdaptivePerformance: the provider subsystem is out of scope
+skip AdaptivePerformance.IAdaptivePerformance.DeinitializeAdaptivePerformance: the provider subsystem is out of scope
+skip AdaptivePerformance.IAdaptivePerformance.StartAdaptivePerformance: the provider subsystem is out of scope
+skip AdaptivePerformance.IAdaptivePerformance.StopAdaptivePerformance: the provider subsystem is out of scope
+skip AdaptivePerformance.IAdaptivePerformance.Settings: settings of the provider subsystem are out of scope
+skip AdaptivePerformance.IAdaptivePerformance.DevelopmentSettings: settings of the provider subsystem are out of scope
+skip AdaptivePerformance.IAdaptivePerformance.SupportedFeature: the feature set of the provider subsystem is out of scope
+skip AdaptivePerformance.IAdaptivePerformance.Indexer: the subsystem list is out of scope
+skip AdaptivePerformance.IAdaptivePerformance.DevicePerformanceControl: control of the device performance is out of scope (PRD-045 Non-Goals)
+skip AdaptivePerformance.IAdaptivePerformance.OperationModeStatus: the operation mode of the provider is out of scope
+skip AdaptivePerformance.IAdaptivePerformance.PerformanceModeStatus: the performance mode of the provider is out of scope
+skip AdaptivePerformance.IAdaptivePerformance.ThermalStatus: temperature is a Non-Goal of PRD-045
+skip AdaptivePerformance.IPerformanceStatus.PerformanceMode: the performance mode is out of scope; the averages and the limit are in Blood
+skip AdaptivePerformance.IPerformanceStatus.PerformanceBottleneckChangeEvent: events of the performance mode are out of scope
+skip AdaptivePerformance.IPerformanceStatus.PerformanceBoostChangeEvent: events of the performance mode are out of scope
+skip AdaptivePerformance.IPerformanceStatus.PerformanceLevelChangeEvent: events of the performance mode are out of scope
+skip AdaptivePerformance.PerformanceMetrics.CpuUtilization: utilization, levels and boost are Non-Goals of PRD-045
+skip AdaptivePerformance.PerformanceMetrics.GpuUtilization: utilization, levels and boost are Non-Goals of PRD-045
+skip AdaptivePerformance.PerformanceMetrics.CurrentCpuLevel: utilization, levels and boost are Non-Goals of PRD-045
+skip AdaptivePerformance.PerformanceMetrics.CurrentGpuLevel: utilization, levels and boost are Non-Goals of PRD-045
+skip AdaptivePerformance.PerformanceMetrics.CpuPerformanceBoost: utilization, levels and boost are Non-Goals of PRD-045
+skip AdaptivePerformance.PerformanceMetrics.GpuPerformanceBoost: utilization, levels and boost are Non-Goals of PRD-045
+skip AdaptivePerformance.PerformanceMetrics.LowPowerMode: battery is a Non-Goal of PRD-045
+skip AdaptivePerformance.PerformanceMetrics.EnergyUsage: energy is a Non-Goal of PRD-045
+skip AdaptivePerformance.PerformanceMetrics.ClusterInfo: the cluster of a device is a platform detail
