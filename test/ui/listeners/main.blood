@@ -7,6 +7,15 @@ pub struct Log { component: Component }
 pub struct Menu { component: Component, title: str = "", onPlay: Events.UnityEvent = Events.UnityEvent.new() }
 fn Menu.StartGame(mut this: Menu) { Log.text = "${Log.text}start ${this.title};" }
 fn Menu.Listen(mut this: Menu) { this.onPlay.AddListener(this.StartGame) }
+fn Menu.Show(mut this: Menu, text: str) { Log.text = "${Log.text}$text ${this.title};" }
+// C#: onPlay.AddListener(() => Show("options")). The lambda reads its script at the time of the call.
+fn Menu.ListenLambda(mut this: Menu) {
+    this.onPlay.AddListener({ => this.Show("options") })
+    this.onPlay.AddListener({ =>
+        let twice = "${this.title}${this.title}"
+        this.Show(twice)
+    })
+}
 fn Menu.Forget(mut this: Menu) { this.onPlay.RemoveListener(this.StartGame) }
 
 pub struct Sound { component: Component }
@@ -37,6 +46,15 @@ pub fn RuntimeInitializeOnLoadMethod() {
     Log.text = "${Log.text}|"
     Object.DestroyImmediate(b.component.gameObject)
     a.onPlay.Invoke()
+    Log.text = "${Log.text}|"
+    let c = GameObject.new("c").AddComponent<Menu>()
+    c.ListenLambda()
+    c.title = "C"
+    c.onPlay.Invoke()
+    Log.text = "${Log.text}|"
+    let event = c.onPlay
+    Object.DestroyImmediate(c.component.gameObject)
+    event.Invoke()
 }
 @export("run") pub fn run() { RuntimeInitializeOnLoadMethod() }
 @export("text") pub fn text() -> u64 {

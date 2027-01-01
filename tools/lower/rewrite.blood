@@ -7,7 +7,9 @@ struct Piece { lo: u64 = 0, hi: u64 = 0, text: str = "" }
 struct Out { pieces: Vec<Piece>, ty: str = "", place: bool = false, plain: bool = false }
 struct Var { name: str, ty: str, renderer: str = "" }
 // inScript: the item is a member of a script, so it uses the members that the script inherits without a type name.
-struct Work { table: Table, src: str, ns: str = "", ret: str = "", vars: Vec<Var>, errors: Vec<(u64, str)>, names: u32 = 0, inScript: bool = false }
+struct Work { table: Table, src: str, ns: str = "", ret: str = "", vars: Vec<Var>, errors: Vec<(u64, str)>, names: u32 = 0, inScript: bool = false,
+    // The functions that lambdas became, and the locals that the lambda of now cannot use.
+    lifted: Vec<Piece> = [], lambdas: u32 = 0, outside: Vec<Var> = [] }
 
 fn text(s: str) -> Piece { Piece { text: s.clone() } }
 fn piece(lo: u64, hi: u64) -> Piece { Piece { lo, hi } }
@@ -356,6 +358,7 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
                 if w.script() is .Some(receiver) { return w.read(move receiver,name,[text(".$name")]) }
             }
             if name == "null" { return Out { pieces: [text(".None")], ty: "null" } }
+            for v in w.outside { if v.name == name { w.fail(from, "a listener runs later, so it cannot use the local `$name`. Keep the value in a field of the script, or read it from the event"); break } }
             let known = w.table.values.get_cloned("${w.ns}.$name") ?? functionType(w.fun(name))
             w.reference(from, to, name, known)
         }
@@ -945,7 +948,7 @@ fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: bl
                 let owner = w.table.owner(o.ty,event)
                 if owner != "" {
                     if owner != o.ty { o = handle(move o,owner) }
-                    let heard = w.heard(t,right)
+                    let heard = w.heard(t,right,w.table.listenerType(owner,event))
                     let pieces = joined([text("$owner.${if heard.len() == 0 { event.clone() } else { "hear${capital(event)}" }}(")],o.pieces)
                     if heard.len() == 0 { heard.push(w.value(t,right,"fn()->()")) }
                     for v in heard { pieces.push(text(", ")); append(mut pieces,v.pieces) }

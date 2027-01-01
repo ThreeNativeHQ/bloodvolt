@@ -210,8 +210,54 @@ fn Work.operator(mut w: Work, name: str, args: Vec<Out>, at: u64) -> Option<Out>
 }
 
 // this.StartGame as a listener: the component and the function of the method. Empty for every other expression.
-fn Work.heard(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId) -> Vec<Out> {
+// The type of the function that `hear<Member>` takes, "" when a listener cannot be given to this member.
+fn Table.listenerType(d: Table, owner: str, member: str) -> str {
+    let f = d.funs.get_cloned("$owner.hear${capital(member)}") ?? return ""
+    if f.params.len() == 0 { "" } else { f.params[f.params.len()-1].ty.clone() }
+}
+// { => this.Show(true) } inside a script method: a function of its own, which gets the script at each call.
+fn Work.lift(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str) -> Vec<Out> {
     let none: Vec<Out> = Vec.new()
+    let .Closure { params, body, .. } = t.exprs[id.index()].kind else { return none }
+    if want == "" || w.vars.len() == 0 || w.vars[0].name != "this" || !w.table.isScript(w.vars[0].ty) { return none }
+    let ty = w.vars[0].ty.clone()
+    let script = ty.split(".")[ty.split(".").len()-1].clone()
+    let types = callParams(want)
+    let vars = w.vars.clone()
+    let outside = w.outside.clone()
+    let ret = w.ret.clone()
+    for i: u64 in 1..vars.len() { w.outside.push(vars[i].clone()) }
+    w.vars.truncate(1)
+    w.ret = "()"
+    w.lambdas += 1
+    let name = "${script}__lambda_${w.lambdas}"
+    let more = ""
+    let event = ""
+    for i: u64 in 0..params.len() {
+        let kind = if params[i].ty is .Some(at) { w.table.typeOf(t,at,w.ns) } else if i+1 < types.len() { types[i+1].clone() } else { "" }
+        w.bind(params[i].name,kind)
+        more.push(",${params[i].name}:$kind")
+        event.push(",$kind")
+    }
+    let b = w.emit(t,body,"()",true)
+    w.vars = vars
+    w.outside = outside
+    w.ret = ret
+    w.lifted.push(text("\nnamespace ${w.ns}\nfn $name(c:UnityEngine.Component$more) { let this=$ty { component:c }; "))
+    // The body has the span of the lambda: its `{ x =>` becomes `{`.
+    let from = lo(t,id)
+    let arrow = from
+    while arrow+1 < hi(t,id) && !(w.src.byte(arrow) == '=' && w.src.byte(arrow+1) == '>') { arrow += 1 }
+    for p in b.pieces {
+        if p.text == "" && p.lo == from && p.hi >= arrow+2 { w.lifted.push(text("{")); w.lifted.push(piece(arrow+2,p.hi)) }
+        else { w.lifted.push(p.clone()) }
+    }
+    w.lifted.push(text(" }\nfn ${name}__value() -> fn(UnityEngine.Component$event) -> () { $name }\n"))
+    [Out { pieces: [text("this.component")], ty: "UnityEngine.Component" }, Out { pieces: [text("${name}__value()")], ty: "fn(UnityEngine.Component$event)->()" }]
+}
+fn Work.heard(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str) -> Vec<Out> {
+    let none: Vec<Out> = Vec.new()
+    if t.exprs[id.index()].kind is .Closure { .. } { return w.lift(t,id,want) }
     let .Field { base, name } = t.exprs[id.index()].kind else { return none }
     if w.path(t,id) != "" { return none }
     let b = w.emit(t,base,"",false)
@@ -227,7 +273,7 @@ fn Work.unityCall(mut w: Work, t: blood.Surface, receiver: Out, member: str, arg
     let values: Vec<Out> = Vec.new()
     let name = member.clone()
     for arg in args {
-        let heard = w.heard(t,arg.value)
+        let heard = w.heard(t,arg.value,w.table.listenerType(w.table.owner(receiver.ty,member),member))
         if heard.len() == 0 { values.push(w.emit(t,arg.value,"",false)); continue }
         // AddListener(this.StartGame) is hearAddListener(owner, function).
         name = "hear${capital(member)}"

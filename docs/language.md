@@ -27,6 +27,8 @@ Each row names a check in [the game](../test/language/game/main.blood), the [tut
 | `c as Rigidbody`, `c is Rigidbody` | `asType<Rigidbody>(c)`, `isType<Rigidbody>(c)` | cast |
 | `yield return null;` | `yieldReturn(null)` | steps |
 | `Apply(y, a => a + x)` | `Apply(y, { a => a + x })` | lambda |
+| `play.clicked += () => Show(true);` | `play.clicked += { => this.Show(true) }` | A listener can use its script and its event. It cannot use a local of the method. |
+| `play.clicked += StartGame;` | `play.clicked += this.StartGame` | A listener that is a method |
 | `string title = "Score";` | `title: str = "Score"`, then `this.title = "Coins"` | text |
 | `Label label;` with a string field | `label: Label = Label { text: "" }` | text |
 | `int? last;` | `last: Option<i32> = .None`, then `this.last = .Some(points)` | last |

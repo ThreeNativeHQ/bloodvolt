@@ -1,8 +1,8 @@
 // The game UI: UI Toolkit elements with Tailwind classes (PRD-037).
 //   node test/ui.mjs [listeners|classes|compare]
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
@@ -18,6 +18,19 @@ function build(app) {
     return new WebAssembly.Instance(new WebAssembly.Module(readFileSync(file))).exports
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
+// The build errors of a test program after a change of its source.
+function refused(app, from, to) {
+  const dir = mkdtempSync(join(tmpdir(), 'ua037-')), main = join(dir, app, 'main.blood')
+  try {
+    cpSync(`test/ui/${app}`, join(dir, app), { recursive: true })
+    const source = readFileSync(main, 'utf8')
+    assert.ok(source.includes(from), from)
+    writeFileSync(main, source.replace(from, to))
+    const run = spawnSync('tools/runtime/build', [join(dir, app), `${app}.root`, join(dir, 'app.wasm')], { encoding: 'utf8' })
+    assert.notEqual(run.status, 0, 'the build must stop')
+    return run.stdout + run.stderr
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}
 const text = app => Buffer.from(app.memory.buffer, Number(app.text()), Number(app.length())).toString()
 
 const tests = {
@@ -25,8 +38,11 @@ const tests = {
     const app = build('listeners')
     app.run()
     assert.deepEqual(text(app).split('|'), [
-      'start A;free;sound;start B;', 'start B;', 'sound;start B;', 'sound;',
+      'start A;free;sound;start B;', 'start B;', 'sound;start B;', 'sound;', 'options C;CC C;', '',
     ])
+    // A listener runs later: a local of its method is gone by then.
+    assert.match(refused('listeners', 'this.onPlay.AddListener({ => this.Show("options") })',
+      'let slot = "one"\n    this.onPlay.AddListener({ => this.Show(slot) })'), /cannot use the local `slot`.* at app\/main\.blood:14:44/)
   },
   yoga() {
     const app = build('yoga')
