@@ -97,6 +97,26 @@ fn endpoints(mut out: str) {
     write(mut out, "endpoint equal", "[${NetworkEndpoint.Parse("127.0.0.1", 5) == NetworkEndpoint.LoopbackIpv4.WithPort(5)},${NetworkEndpoint.Parse("127.0.0.1", 5) == NetworkEndpoint.Parse("127.0.0.1", 6)},${NetworkEndpoint.Parse("127.0.0.1", 5) != NetworkEndpoint.Parse("127.0.0.2", 5)}]")
 }
 
+fn kind(t: NetworkEvent.Type) -> str { match t { .Empty => "Empty", .Data => "Data", .Connect => "Connect", .Disconnect => "Disconnect" } }
+// What the driver says without a connection, and its numbers.
+fn numbers(mut out: str) {
+    write(mut out, "reasons", "[\"Default=${DisconnectReason.Default}\",\"Timeout=${DisconnectReason.Timeout}\",\"MaxConnectionAttempts=${DisconnectReason.MaxConnectionAttempts}\",\"ClosedByRemote=${DisconnectReason.ClosedByRemote}\",\"AuthenticationFailure=${DisconnectReason.AuthenticationFailure}\",\"ProtocolError=${DisconnectReason.ProtocolError}\",\"HostNotFound=${DisconnectReason.HostNotFound}\"]")
+    write(mut out, "codes", "[\"Success=${StatusCode.Success}\",\"NetworkSocketError=${StatusCode.NetworkSocketError}\",\"NetworkReceiveQueueFull=${StatusCode.NetworkReceiveQueueFull}\",\"NetworkSendHandleInvalid=${StatusCode.NetworkSendHandleInvalid}\",\"NetworkDriverParallelForErr=${StatusCode.NetworkDriverParallelForErr}\",\"NetworkSendQueueFull=${StatusCode.NetworkSendQueueFull}\",\"NetworkPacketOverflow=${StatusCode.NetworkPacketOverflow}\",\"NetworkStateMismatch=${StatusCode.NetworkStateMismatch}\",\"NetworkVersionMismatch=${StatusCode.NetworkVersionMismatch}\",\"NetworkIdMismatch=${StatusCode.NetworkIdMismatch}\"]")
+    let client = NetworkDriver.Create()
+    let reliable = client.CreatePipeline(typeof(ReliableSequencedPipelineStage))
+    let plain = client.CreatePipeline(typeof(NullPipelineStage))
+    write(mut out, "driver", "[${client.IsCreated},${(NetworkDriver {}).IsCreated},${NetworkPipeline {} == NetworkPipeline.Null},${reliable == plain},${reliable == NetworkPipeline.Null}]")
+    let none = NetworkConnection {}
+    let writer = DataStreamWriter {}
+    let reader = DataStreamReader {}
+    let from = NetworkConnection {}
+    write(mut out, "none", "[${none.IsCreated},${quoted(name(client.GetConnectionState(none)))},${client.Disconnect(none)},${client.BeginSend(none, mut writer)},${writer.IsCreated},${quoted(kind(client.PopEventForConnection(none, mut reader)))}]")
+    let first = client.PopEvent(mut from, mut reader)
+    write(mut out, "empty", "[\"${kind(first)} ${reader.Length}\",${from.IsCreated},${from == none}]")
+    client.Dispose()
+    write(mut out, "disposed", "${client.IsCreated}")
+}
+
 fn give(text: str) -> u64 {
     let at = std.web.cells<u64>(1 + (text.len + 11) / 8)
     std.web.store<u32>(at, text.len.to_u32())
@@ -108,5 +128,6 @@ fn give(text: str) -> u64 {
     let out = "{"
     streams(mut out)
     endpoints(mut out)
+    numbers(mut out)
     give("$out\n}")
 }
