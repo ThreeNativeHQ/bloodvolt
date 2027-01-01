@@ -44,8 +44,8 @@ fn TransparentMaterial() -> Material {
     m
 }
 
-fn SceneStart() {
-    QualitySettings.setShadows(ShadowQuality.All)
+fn SceneStart(shadows: bool) {
+    QualitySettings.setShadows(if shadows { ShadowQuality.All } else { ShadowQuality.Disable })
     QualitySettings.setShadowDistance(30.0)
     QualitySettings.setShadowCascades(0)
     QualitySettings.setPixelLightCount(4)
@@ -74,7 +74,7 @@ fn SceneStart() {
     sun.type = LightType.Directional
     sun.color = Color.white()
     sun.intensity = 1.25
-    sun.shadows = LightShadows.Hard
+    sun.shadows = if shadows { LightShadows.Hard } else { LightShadows.None }
 }
 
 // ---------- MODE 0: the longest frame of each round ----------
@@ -204,8 +204,125 @@ fn Counted.Update(mut this: Counted) {
     }
 }
 
+// ---------- MODE 2: many equal objects that the engine groups (instancingFrame) ----------
+
+// 64 equal cubes with a material that has instancing on. The engine joins them into one batch. Group A is made at the
+// start, so the automatic warm-up of the first frame must keep its batch: one draw in the first picture and no
+// pipeline after the warm-up. Group B is made after the warm-up: nothing warms it, so its batch pipeline comes in a
+// frame, as a control that shows the difference.
+const GROUP:i32 = 64
+
+pub struct Grouped {
+    component: Component,
+    tick: i32 = 0,
+    draws: u32 = 0,
+    before: i32 = 0,
+    kept: Vec<GameObject> = []
+}
+
+fn MakeGroup(mat: Material, at: f32) -> Vec<GameObject> {
+    let made: Vec<GameObject> = []
+    for i:i32 in 0..GROUP {
+        let cube = GameObject.CreatePrimitive(PrimitiveType.Cube)
+        cube.name = "Grouped"
+        cube.transform().setPosition(Vector3.new(at + (i%8).to_f32()*0.35, 0.5 + (i/8).to_f32()*0.35, 0.0))
+        cube.transform().setLocalScale(Vector3.one * 0.3)
+        cube.GetComponent<MeshRenderer>().sharedMaterial = mat
+        made.push(cube)
+    }
+    made
+}
+
+fn GroupStart() {
+    let mat = Paint(0.35, 0.42, 0.5)
+    mat.enableInstancing = true
+    let kept = MakeGroup(mat, -3.0)
+    // autoReset off: the draw calls of the first picture stay until the app reads them.
+    UnityEngine.ThreeBlood.renderer().edit { r => r.info.autoReset = false }
+    let g = GameObject.new("Grouped").AddComponent<Grouped>()
+    g.kept = kept
+}
+
+fn Grouped.Update(mut this: Grouped) {
+    this.tick += 1
+    if this.tick == 2 {
+        // The draw calls of the first picture: the 64 cubes of the start are one batch.
+        this.draws = UnityEngine.ThreeBlood.renderer().edit { r => r.info.render.drawCalls }
+        UnityEngine.ThreeBlood.renderer().edit { r => r.info.reset() }
+        Debug.Log("first-draw instancing draws ${this.draws}")
+        // The pipelines of the first picture with the warm-up: one (the batch). A warm-up that leaves the groups
+        // makes one for the single meshes, then the batch makes another in the picture itself.
+        Debug.Log("first-draw instancing made ${pipelines()}")
+        this.before = pipelines()
+    } else if this.tick == 3 {
+        // After the warm-up: the second group has no warm-up, so its batch pipeline is made in the next frame.
+        let mat = FreshMaterial()
+        mat.enableInstancing = true
+        let late = MakeGroup(mat, 1.0)
+        for c in late { this.kept.push(c) }
+    } else if this.tick == 60 {
+        Debug.Log("first-draw instancing count ${pipelines() - this.before}")
+        Debug.Log("first-draw instancing done")
+    }
+}
+
+// ---------- MODE 3: Shader.WarmupAllShaders() from Awake and from Start ----------
+
+// A script calls the function in Awake and in Start, before the light of the first frame is on. The automatic call of
+// the engine must still run in that frame: the cube this script makes in the first Update waits hidden and has a
+// material the scene does not use, so only that automatic call makes its pipelines. When it shows at frame 10, no
+// pipeline may be made.
+pub struct Starter {
+    component: Component,
+    tick: i32 = 0,
+    before: i32 = 0,
+    late: GameObject = null
+}
+
+fn Starter.Awake(mut this: Starter) {
+    Shader.WarmupAllShaders()
+    Debug.Log("first-draw starter awake")
+}
+
+fn Starter.Start(mut this: Starter) {
+    Shader.WarmupAllShaders()
+    Debug.Log("first-draw starter start")
+}
+
+fn Starter.Update(mut this: Starter) {
+    this.tick += 1
+    if this.tick == 1 {
+        let cube = GameObject.CreatePrimitive(PrimitiveType.Cube)
+        cube.name = "Late"
+        cube.transform().setPosition(Vector3.new(0.0, 0.8, 0.0))
+        cube.GetComponent<MeshRenderer>().sharedMaterial = FreshMaterial()
+        cube.SetActive(false)
+        this.late = cube
+    } else if this.tick == 2 {
+        this.before = pipelines()
+    } else if this.tick == 10 {
+        this.late.SetActive(true)
+    } else if this.tick == 40 {
+        Debug.Log("first-draw starter count ${pipelines() - this.before}")
+        Debug.Log("first-draw starter done")
+    }
+}
+
 pub fn RuntimeInitializeOnLoadMethod() {
-    SceneStart()
+    if MODE == 2 {
+        SceneStart(false)
+        GroupStart()
+        return
+    }
+    SceneStart(true)
     if MODE == 1 { let _ = GameObject.new("Count").AddComponent<Counted>() }
+    else if MODE == 3 {
+        let floor = GameObject.CreatePrimitive(PrimitiveType.Cube)
+        floor.name = "Floor"
+        floor.transform().setPosition(Vector3.new(0.0, -0.55, 0.0))
+        floor.transform().setLocalScale(Vector3.new(24.0, 1.0, 24.0))
+        floor.GetComponent<MeshRenderer>().sharedMaterial = Paint(0.35, 0.42, 0.5)
+        let _ = GameObject.new("Starter").AddComponent<Starter>()
+    }
     else { MeasureStart() }
 }

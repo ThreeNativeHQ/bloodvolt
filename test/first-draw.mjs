@@ -3,8 +3,9 @@
 //     speed  the measurement of both hosts: three runs each, the longest frame of each round of 60 frames
 //     linux  the same on Linux only (AC-1)
 //     web    the same in the browser (AC-2), with a new profile of the browser for each run
-//     count  the pipelines made after Shader.WarmupAllShaders() while the game spawns (AC-3)
-//     build  builds the two apps and runs nothing: with FIRST_DRAW_WORKSPACE the next parts reuse them
+//     count  the pipelines made after Shader.WarmupAllShaders() while the game spawns (AC-3), the groups of
+//            instancingFrame and the calls from Awake and Start
+//     build  builds the apps and runs nothing: with FIRST_DRAW_WORKSPACE the next parts reuse them
 //   No argument runs linux, web and count. The time measurements need the graphics card alone, so the command
 //   holds the word speed, which gives it the exclusive lock of desk.sh.
 import assert from 'node:assert/strict'
@@ -86,15 +87,18 @@ async function webRun(dist, max) {
     await ready(page)
     result = await page.evaluate(async limit => {
       const snapshots = []
+      const durations = []
       for (let i = 0; i < limit; i++) {
         window.tickIndex = i
-        await window.tick(performance.now())
+        const at = performance.now()
+        await window.tick(at)
+        durations.push(performance.now() - at)
         snapshots.push(window.stats.pipelines)
         if (window.logs.some(line => line.text.includes('first-draw done'))) break
         // The frame of the app alone resolves in microtasks: a turn of the event loop lets the files of Resources arrive.
         await new Promise(resolve => setTimeout(resolve, 0))
       }
-      return { logs: window.logs, snapshots, shapes: window.shapes }
+      return { logs: window.logs, snapshots, durations, shapes: window.shapes }
     }, max)
   }, async page => {
     await hook(page)
@@ -146,42 +150,108 @@ function check(host, runs) {
 }
 
 // AC-3: after Shader.WarmupAllShaders() the game spawns a static prefab, a skinned prefab, a transparent material
-// and a shadow caster in 300 frames. No pipeline may be made.
-async function count(built) {
+// and a shadow caster in 300 frames. No pipeline may be made. MODE 2 checks the groups of instancingFrame (the
+// first picture draws the 64 equal cubes in one draw and the warm-up keeps the batch) and MODE 3 the calls from
+// Awake and Start (the automatic call of the first frame still runs).
+async function count(built, modes) {
   const failures = []
-  const result = await webRun(built.web, 400)
-  const lines = result.logs
-  const warm = lines.find(line => line.text.includes('first-draw warmup'))
-  const end = lines.find(line => line.text.includes('first-draw count'))
-  assert.ok(warm && end, 'the warm-up and its count in the log of the game:\n' + lines.map(line => line.text).join('\n'))
-  const made = result.snapshots[end.tick] - result.snapshots[warm.tick]
-  if (process.env.FIRST_DRAW_SHAPES) {
-    for (const line of lines) console.log(`first-draw log ${line.tick}: ${line.text}`)
-    for (const shape of result.shapes) console.log('first-draw shape ' + JSON.stringify({ ...shape, vertex: shape.vertex.length, fragment: shape.fragment.length }))
+  if (modes.includes(1)) {
+    const runs = []
+    for (let i = 0; i < 3; i++) runs.push(await webRun(built[1].web, 400))
+    const result = runs[0]
+    const lines = result.logs
+    const warm = lines.find(line => line.text.includes('first-draw warmup'))
+    const end = lines.find(line => line.text.includes('first-draw count'))
+    assert.ok(warm && end, 'the warm-up and its count in the log of the game:\n' + lines.map(line => line.text).join('\n'))
+    const made = result.snapshots[end.tick] - result.snapshots[warm.tick]
+    if (process.env.FIRST_DRAW_SHAPES) {
+      for (const line of lines) console.log(`first-draw log ${line.tick}: ${line.text}`)
+      for (const shape of result.shapes) console.log('first-draw shape ' + JSON.stringify({ ...shape, vertex: shape.vertex.length, fragment: shape.fragment.length }))
+    }
+    if (process.env.FIRST_DRAW_WGSL) {
+      mkdirSync(process.env.FIRST_DRAW_WGSL, { recursive: true })
+      result.shapes.forEach((shape, i) => {
+        writeFileSync(join(process.env.FIRST_DRAW_WGSL, `${String(i).padStart(2, '0')}-tick${shape.tick}-${shape.label.replace(/[^a-z0-9]/gi, '_')}-v.wgsl`), shape.vertex)
+        writeFileSync(join(process.env.FIRST_DRAW_WGSL, `${String(i).padStart(2, '0')}-tick${shape.tick}-${shape.label.replace(/[^a-z0-9]/gi, '_')}-f.wgsl`), shape.fragment)
+      })
+    }
+    // Where the pipelines of the count came from: the ticks whose count grew, with the lines the game logged then.
+    for (let i = warm.tick+1; i <= end.tick; i++) if (result.snapshots[i] !== result.snapshots[i-1]) {
+      const said = lines.filter(line => line.tick === i).map(line => line.text).join('; ')
+      console.log(`first-draw count browser tick ${i}: +${result.snapshots[i]-result.snapshots[i-1]} pipelines${said ? ' (' + said + ')' : ''}`)
+    }
+    console.log(`first-draw count browser: ${made} pipelines in the ${end.tick - warm.tick} frames after Shader.WarmupAllShaders() (${result.snapshots[warm.tick]} at the warm-up)`)
+    if (made !== 0) failures.push(`the browser made ${made} pipelines after Shader.WarmupAllShaders()`)
+    // The frame that makes the copy pipeline against its neighbours, in three new profiles.
+    const frames = []
+    for (const run of runs) {
+      const warmTick = run.logs.find(line => line.text.includes('first-draw warmup'))?.tick
+      const endTick = run.logs.find(line => line.text.includes('first-draw count'))?.tick
+      if (warmTick === undefined || endTick === undefined) continue
+      let at = -1
+      for (let i = warmTick+1; i <= endTick; i++) if (run.snapshots[i] !== run.snapshots[i-1]) { at = i; break }
+      if (at < 0) continue
+      const around = [...run.durations.slice(Math.max(0, at-5), at), ...run.durations.slice(at+1, at+6)]
+      const near = median(around)
+      frames.push({ at, ms: run.durations[at], near, excess: run.durations[at] - near })
+      console.log(`first-draw count browser frame: tick ${at} ${run.durations[at].toFixed(1)} ms, its neighbours ${near.toFixed(1)} ms, ${(run.durations[at]-near).toFixed(1)} ms longer`)
+    }
+    if (frames.length > 0) {
+      const excess = frames.map(f => f.excess)
+      const low = Math.min(...excess), high = Math.max(...excess), mid = median(excess)
+      console.log(`first-draw count browser frame: the frame that makes the pipeline is ${mid.toFixed(1)} ms longer than its neighbours (median of [${excess.map(v => v.toFixed(1)).join(', ')}], spread ${(100*(high-low)/Math.abs(mid)).toFixed(1)}% of the median)`)
+    }
+    const logged = /first-draw count (-?\d+)/.exec(linuxCount(built[1].host, 340))
+    assert.ok(logged, 'the count of the game in its log')
+    console.log(`first-draw count linux: ${logged[1]} pipelines after Shader.WarmupAllShaders() (renderer.info.memory.programs)`)
+    if (Number(logged[1]) !== 0) failures.push(`Linux made ${logged[1]} pipelines after Shader.WarmupAllShaders()`)
   }
-  if (process.env.FIRST_DRAW_WGSL) {
-    mkdirSync(process.env.FIRST_DRAW_WGSL, { recursive: true })
-    result.shapes.forEach((shape, i) => {
-      writeFileSync(join(process.env.FIRST_DRAW_WGSL, `${String(i).padStart(2, '0')}-tick${shape.tick}-${shape.label.replace(/[^a-z0-9]/gi, '_')}-v.wgsl`), shape.vertex)
-      writeFileSync(join(process.env.FIRST_DRAW_WGSL, `${String(i).padStart(2, '0')}-tick${shape.tick}-${shape.label.replace(/[^a-z0-9]/gi, '_')}-f.wgsl`), shape.fragment)
-    })
+  if (modes.includes(2)) {
+    const result = await webRun(built[2].web, 200)
+    const text = result.logs.map(line => line.text).join('\n')
+    const draws = /first-draw instancing draws (\d+)/.exec(text)
+    const made = /first-draw instancing made (\d+)/.exec(text)
+    const late = /first-draw instancing count (-?\d+)/.exec(text)
+    assert.ok(draws && made && late, 'the instancing logs of the browser:\n' + text)
+    console.log(`first-draw instancing browser: ${draws[1]} draws in the first picture of 64 equal cubes, ${made[1]} pipelines with the warm-up, ${late[1]} after it (the late group)`)
+    if (Number(draws[1]) > 8) failures.push(`the browser drew the 64 grouped cubes in ${draws[1]} draws, not one batch`)
+    if (Number(made[1]) !== 1) failures.push(`the browser made ${made[1]} pipelines with the warm-up of the 64 grouped cubes, not 1`)
+    if (Number(late[1]) !== 1) failures.push(`the browser made ${late[1]} pipelines in the instancing mode after the warm-up, not 1`)
+    const log = linuxCount(built[2].host, 90)
+    const linuxDraws = /first-draw instancing draws (\d+)/.exec(log)
+    const linuxMade = /first-draw instancing made (\d+)/.exec(log)
+    const linuxLate = /first-draw instancing count (-?\d+)/.exec(log)
+    assert.ok(linuxDraws && linuxMade && linuxLate, 'the instancing logs of the Linux player:\n' + log.slice(-2000))
+    console.log(`first-draw instancing linux: ${linuxDraws[1]} draws in the first picture of 64 equal cubes, ${linuxMade[1]} pipelines with the warm-up, ${linuxLate[1]} after it (the late group)`)
+    if (Number(linuxDraws[1]) > 8) failures.push(`Linux drew the 64 grouped cubes in ${linuxDraws[1]} draws, not one batch`)
+    if (Number(linuxMade[1]) !== 1) failures.push(`Linux made ${linuxMade[1]} pipelines with the warm-up of the 64 grouped cubes, not 1`)
+    if (Number(linuxLate[1]) !== 1) failures.push(`Linux made ${linuxLate[1]} pipelines in the instancing mode after the warm-up, not 1`)
   }
-  // Where the pipelines of the count came from: the ticks whose count grew, with the lines the game logged then.
-  for (let i = warm.tick+1; i <= end.tick; i++) if (result.snapshots[i] !== result.snapshots[i-1]) {
-    const said = lines.filter(line => line.tick === i).map(line => line.text).join('; ')
-    console.log(`first-draw count browser tick ${i}: +${result.snapshots[i]-result.snapshots[i-1]} pipelines${said ? ' (' + said + ')' : ''}`)
+  if (modes.includes(3)) {
+    const result = await webRun(built[3].web, 200)
+    const text = result.logs.map(line => line.text).join('\n')
+    assert.match(text, /first-draw starter awake/, 'the Awake call in the log of the browser:\n' + text)
+    assert.match(text, /first-draw starter start/, 'the Start call in the log of the browser:\n' + text)
+    const made = /first-draw starter count (-?\d+)/.exec(text)
+    assert.ok(made, 'the count of the Awake and Start mode in the log of the browser:\n' + text)
+    console.log(`first-draw starter browser: ${made[1]} pipelines after the automatic call of the first frame (a hidden cube of a new material shows at frame 10)`)
+    if (Number(made[1]) !== 0) failures.push(`the browser made ${made[1]} pipelines after the automatic warm-up of the first frame was skipped by a call from Awake and Start`)
+    const log = linuxCount(built[3].host, 60)
+    const linuxMade = /first-draw starter count (-?\d+)/.exec(log)
+    assert.ok(linuxMade, 'the count of the Awake and Start mode in the log of the Linux player:\n' + log.slice(-2000))
+    console.log(`first-draw starter linux: ${linuxMade[1]} pipelines after the automatic call of the first frame`)
+    if (Number(linuxMade[1]) !== 0) failures.push(`Linux made ${linuxMade[1]} pipelines after the automatic warm-up of the first frame was skipped by a call from Awake and Start`)
   }
-  console.log(`first-draw count browser: ${made} pipelines in the ${end.tick - warm.tick} frames after Shader.WarmupAllShaders() (${result.snapshots[warm.tick]} at the warm-up)`)
-  if (made !== 0) failures.push(`the browser made ${made} pipelines after Shader.WarmupAllShaders()`)
-  const png = join(workspace, 'count.png')
-  const run = spawnSync(built.countHost, [], { encoding: 'utf8', timeout: 120000, env: { ...process.env, WAYLAND_DISPLAY: '',
-    STRESS_MODE: 'capture', STRESS_FREEZE: '10', STRESS_FRAMES: '340', STRESS_OUT: png } })
-  assert.equal(run.status, 0, 'the Linux player: ' + run.stderr.slice(-2000))
-  const logged = /first-draw count (-?\d+)/.exec(run.stderr)
-  assert.ok(logged, 'the count of the game in its log:\n' + run.stderr.slice(-2000))
-  console.log(`first-draw count linux: ${logged[1]} pipelines after Shader.WarmupAllShaders() (renderer.info.memory.programs)`)
-  if (Number(logged[1]) !== 0) failures.push(`Linux made ${logged[1]} pipelines after Shader.WarmupAllShaders()`)
   return failures
+}
+
+// The log of the Linux player in capture mode: the app logs its count and the player exits after the frames.
+function linuxCount(host, frames) {
+  const png = join(workspace, `count-${frames}.png`)
+  const run = spawnSync(host, [], { encoding: 'utf8', timeout: 120000, env: { ...process.env, WAYLAND_DISPLAY: '',
+    STRESS_MODE: 'capture', STRESS_FREEZE: '10', STRESS_FRAMES: String(frames), STRESS_OUT: png } })
+  assert.equal(run.status, 0, 'the Linux player: ' + run.stderr.slice(-2000))
+  return run.stderr
 }
 
 async function main() {
@@ -189,15 +259,12 @@ async function main() {
   try {
     const built = {}
     if (wantLinux || wantWeb || !wantCount) Object.assign(built, build(0))
-    if (wantCount) {
-      const counted = build(1)
-      built.countWeb = counted.web
-      built.countHost = counted.host
-    }
+    const countModes = process.env.FIRST_DRAW_COUNT_MODES ? process.env.FIRST_DRAW_COUNT_MODES.split(',').map(Number) : [1, 2, 3]
+    if (wantCount) for (const mode of countModes) built[mode] = build(mode)
     if (buildOnly) return
     if (wantLinux) { const failed = check('linux', linuxRuns(built)); if (failed) failures.push(failed) }
     if (wantWeb) { const failed = check('web', await webRuns(built)); if (failed) failures.push(failed) }
-    if (wantCount) failures = failures.concat(await count({ web: built.countWeb, countHost: built.countHost }))
+    if (wantCount) failures = failures.concat(await count(built, countModes))
   } finally {
     if (!process.env.FIRST_DRAW_WORKSPACE) rmSync(workspace, { recursive: true, force: true })
   }

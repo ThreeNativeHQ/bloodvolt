@@ -92,8 +92,6 @@ pub fn Shader.GetPropertyDefaultIntValue(s:Shader,propertyIndex:i32) -> i32 { s.
 // A material that a script makes later can still compile in a frame. Make it at the start, on an object of the scene or
 // on a prefab of Resources, and call this.
 pub fn Shader.WarmupAllShaders() {
-    // The engine warms the scene one time: after this call it has nothing left to do (warmupShaders).
-    renderState().edit { s => s.warmUp=false }
     // A host without a window or a renderer, as a test program of the API, has nothing to warm.
     let scene=world().edit { w => w.renderScene } ?? return
     // A script calls this after making objects in a frame: give their nodes the shadow flags and the skins that the
@@ -124,13 +122,21 @@ pub fn Shader.WarmupAllShaders() {
 // The shadow flags and the bodies of the renderers, as the light and animation stages of a frame write them.
 fn warmupRenderers() {
     updateTransforms()
-    for i:u64 in 0..componentCount(72) {
-        let r=Renderer { id:componentAt(72,i).id }
-        if r.id==0 { continue }
-        let b=r.binding()
-        let node=r.node()
-        node.setCastShadow(b.shadowCastingMode!=0)
-        node.setReceiveShadow(b.receiveShadows)
+    world().edit { w =>
+        for i:u64 in 0..componentCount(72) {
+            let r=Renderer { id:componentAt(72,i).id }
+            if r.id==0 { continue }
+            let g=Component { id:r.id }.gameObject()
+            let row=poseIndex(w,g.id)
+            // A member of an instancing batch keeps its batch: the batch carries the flags of the renderer, and
+            // Renderer.node() would take the member out of its batch.
+            if w.poses[row].instance is .Some(_) { continue }
+            if w.poses[row].mesh is .Some(node) {
+                let b=r.binding()
+                node.setCastShadow(b.shadowCastingMode!=0)
+                node.setReceiveShadow(b.receiveShadows)
+            }
+        }
     }
     for i:u64 in 0..componentCount(87) {
         let r=Renderer { id:componentAt(87,i).id }
@@ -149,11 +155,15 @@ fn warmupCamera() -> three.Object3D {
     }
     three.PerspectiveCamera.new(60.0,1.0,0.3,1000.0)
 }
-// The one call of the engine, after the first scene is made and before its first picture. A game that called
-// Shader.WarmupAllShaders() itself already cleared the mark.
+// The one call of the engine, after the first scene is made and before its first picture, with the lights and the
+// batches of the frame ready. The mark stays on when a script calls the function earlier, in Start or Awake: the
+// scene is warmed again here, after those objects have their shadows, skins and batches.
 fn warmupShaders() {
     let pending=renderState().edit { s => s.warmUp }
-    if pending { Shader.WarmupAllShaders() }
+    if pending {
+        Shader.WarmupAllShaders()
+        renderState().edit { s => s.warmUp=false }
+    }
 }
 // A hash of the shader and of its properties. Unity hashes its own serialized form, so the numbers differ.
 pub fn Material.ComputeCRC(m:Material) -> i32 {
