@@ -36,6 +36,8 @@ fn levelsDrop(mut s: MeshState) {
     s.levels.made.clear()
     s.levels.errors.clear()
 }
+// The card can write the buffers that a script gets. The levels are copies, so they go.
+fn meshDropLevels(mesh: Mesh) { meshState(mesh.id).edit { s => levelsDrop(mut s) } }
 fn meshLevelUsers(mesh: Mesh, change: i32) {
     meshState(mesh.id).edit { s =>
         s.levels.users += change

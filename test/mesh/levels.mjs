@@ -299,6 +299,7 @@ async function loaded() {
                     assert.ok(triangles <= TRIANGLES / 4, `${triangles} of ${TRIANGLES} triangles at an eighth of the screen height (AC-1)`)
                     console.log(`${scene.model ? 'checked' : 'tinted'} at an eighth of the screen height: ${triangles} of ${TRIANGLES} triangles`)
                 }
+                if (scene.kind === 'buffered') assert.equal(triangles, TRIANGLES, 'a mesh that gave its vertex buffer to a script draws all its triangles')
                 if (scene.kind === 'level') {
                     assert.ok(triangles < TRIANGLES, `level ${scene.level} draws ${triangles}`)
                     assert.equal(pictures[i + 1].triangles - base, TRIANGLES, 'forceMeshLod 0 draws the full mesh')
@@ -310,7 +311,7 @@ async function loaded() {
             await page.setViewportSize({ width: 1280, height: 720 })
             page.on('console', m => {
                 const text = m.text()
-                const scene = text.match(/scene (\d+) model (\d) (full|eighth|level|forced) ?(\d*)/)
+                const scene = text.match(/scene (\d+) model (\d) (full|eighth|level|forced|buffered) ?(\d*)/)
                 if (scene) scenes[+scene[1]] = { model: +scene[2], kind: scene[3], level: +scene[4] }
                 if (text.includes('lodCount')) meshes.push(text.slice(text.indexOf('mesh ')))
                 if (/scene|mesh/.test(text)) console.log(text)

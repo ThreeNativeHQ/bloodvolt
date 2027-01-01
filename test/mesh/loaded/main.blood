@@ -3,7 +3,7 @@
 namespace loaded
 pub fn root() {}
 pub struct Driver { component: Component }
-@derive(Copy) pub struct Scene { model: u64, z: f32, forced: bool }
+@derive(Copy) pub struct Scene { model: u64, z: f32, forced: bool, buffered: bool = false }
 pub struct State {
     objects: Vec<GameObject> = []
     scenes: Vec<Scene> = []
@@ -44,6 +44,11 @@ pub fn RuntimeInitializeOnLoadMethod() {
             Debug.Log("scene ${s.scenes.len() - 1} model $m forced ${k + 1}")
         }
     }
+    // A script takes the vertex buffer of the mesh, which the card can write: the mesh has no levels after that.
+    // The last scene: the second model, at the distance of its second level.
+    let z = UnityEngine.meshLevelErrors(s.objects[1].GetComponentInChildren<MeshFilter>(true).sharedMesh())[1] * camera.projectionMatrix().m11 * camera.pixelHeight().to_f32() * 1.002f32 + s.objects[1].GetComponentInChildren<MeshFilter>(true).sharedMesh().bounds().extents.z
+    s.scenes.push(Scene { model: 1, z, forced: false, buffered: true })
+    Debug.Log("scene ${s.scenes.len() - 1} model 1 buffered 2")
     let at = std.web.cells<u64>(1)
     std.web.store<u64>(at, std.web.Ref.new(move s).id())
     UnityEngine.setStateRoot(29, at)
@@ -62,6 +67,7 @@ fn Driver.Update(mut this: Driver) {
         for m: u64 in 0..s.objects.len() { s.objects[m].SetActive(m == scene.model) }
         let object = s.objects[scene.model]
         object.transform.position = Vector3.new(0, 0, scene.z)
+        if scene.buffered { let _ = object.GetComponentInChildren<MeshFilter>(true).sharedMesh().GetVertexBuffer(0) }
         object.GetComponentInChildren<MeshRenderer>(true).forceMeshLod = if scene.forced { 0i16 } else { -1i16 }
     }
 }
