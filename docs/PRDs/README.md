@@ -47,3 +47,6 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [046](PRD-046-automatic-resolution.md) | A game keeps its frame rate by drawing fewer pixels | 045 | Opus 5.6 high |
 | [047](done/PRD-047-starter-game.md) | Done · A new project can start as a complete game | 036, 040 | DeepSeek V4.1 Flash max |
 | [048](done/PRD-048-app-settings.md) | Done · A game sets its name, id, version and icon, and the Application API returns them | 033, ThreeBlood 033 | Astra 6.3 medium |
+| [049](PRD-049-addressables.md) | A game loads an asset when it needs it, and frees it after that | 015, ThreeBlood 040 | Sonnet 5.6 high |
+| [050](PRD-050-streamed-audio.md) | A music clip set to Streaming plays without a full decode | 013, 015, ThreeBlood 041 | Sonnet 5.6 high |
+| [051](PRD-051-world-streaming.md) | A large world loads around the player | 049 | Opus 5.6 high |

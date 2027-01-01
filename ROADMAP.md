@@ -90,6 +90,9 @@ graph LR
 | 6 | [045 Frame times and the limit](docs/PRDs/done/PRD-045-frame-timing.md) | 036 | DeepSeek max | `src/render/frameTiming.blood`, `src/player.blood` |
 | 6 | [046 Automatic resolution](docs/PRDs/PRD-046-automatic-resolution.md) | 045 | Opus high | `src/render/dynamicResolution.blood`, `src/player.blood` |
 | 6 | [047 A complete starter game](docs/PRDs/done/PRD-047-starter-game.md) | 036, 040 | DeepSeek max | `tools/cli/engine`, `tools/cli/tests/` |
+| 7 | [049 Assets on demand](docs/PRDs/PRD-049-addressables.md) | 015, ThreeBlood 040 | Sonnet high | `src/assets/addressables.blood`, `tools/resources` |
+| 7 | [050 Streamed music](docs/PRDs/PRD-050-streamed-audio.md) | 013, 015, ThreeBlood 041 | Sonnet high | `src/audio/` |
+| 7 | [051 World streaming](docs/PRDs/PRD-051-world-streaming.md) | 049 | Opus high | `examples/world/`, `tools/world-cells` |
 
 ## Libraries
 
