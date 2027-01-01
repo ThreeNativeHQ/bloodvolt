@@ -1,4 +1,4 @@
-// PlayerPrefs of a native player, on Linux ~/.config/unity3d/DefaultCompany/<product>/prefs, as the Unity player. The browser host keeps
+// PlayerPrefs of a native player, on Linux ~/.config/unity3d/<company>/<product>/prefs, as the Unity player. The browser host keeps
 // them in localStorage, so the Wasm build reads and writes nothing here.
 #include <stddef.h>
 #include <stdint.h>
@@ -31,7 +31,7 @@ uint64_t platform_text(int32_t kind, uint8_t *out, size_t cap);
 static int prefs_path(char *path, size_t size, const uint8_t *product, size_t product_len) {
     size_t base = (size_t)platform_text(6, (uint8_t *)path, size - 1);
     if (!base) return 0;
-    int n = snprintf(path + base, size - base, "/DefaultCompany/%.*s/prefs", (int)product_len, product);
+    int n = snprintf(path + base, size - base, "/%.*s/prefs", (int)product_len, product);
     if (n < 0 || (size_t)n >= size - base) return 0;
     for (char *p = path + 1; *p; p++) if (*p == '/' && p[-1] != ':') { *p = 0; folder(path); *p = '/'; }
     return 1;
