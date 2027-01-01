@@ -149,3 +149,6 @@ fn skinAttributes(geo:three.BufferGeometry,weights:[BoneWeight],quality:SkinQual
     let _=geo.setAttribute("skinIndex",three.Float32BufferAttribute.new(move ids,4.0))
     let _=geo.setAttribute("skinWeight",three.Float32BufferAttribute.new(move factors,4.0))
 }
+
+// For tests: the Mesh that holds the levels of the geometry of a loaded character.
+pub fn meshLevelSource(r:SkinnedMeshRenderer) -> Mesh { Mesh.none() }

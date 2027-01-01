@@ -1,10 +1,13 @@
 import {threaded} from './reference/threaded.mjs'
+import {levels} from './animation/levels.mjs'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {mkdtempSync, readFileSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 process.chdir(new URL('..',import.meta.url).pathname)
+// node test/animation.mjs levels: the levels of a skinned model alone (PRD-042).
+if(process.argv[2]==='levels') { await levels(); process.exit(0) }
 async function animation({glb,wardenGlb,order,golden},a) {
   a ??= await globalThis.create()
   a.__wasm_call_ctors?.()
@@ -46,3 +49,4 @@ if(process.argv.includes('--threads')) {
     await animation({glb,wardenGlb,order,golden},a)
   } finally { rmSync(dir,{recursive:true,force:true}) }
 }
+if(!process.argv.includes('--threads')) await levels()
