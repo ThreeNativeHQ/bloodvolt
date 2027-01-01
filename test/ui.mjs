@@ -272,7 +272,7 @@ const tests = {
   async pictures() {
     const dir = mkdtempSync(join(tmpdir(), 'ua037-pictures-')), app = join(dir, 'pictures'), sheets = resolve(process.env.UI_SHEETS ?? join(dir, 'sheets'))
     const names = readdirSync('test/ui/screens').filter(f => f.endsWith('.uxml')).map(f => f.slice(0, -5)).sort(), failed = [], looks = [0, 1, 2, 3]
-    const numbers = [...names.flatMap((_, i) => looks.map(look => look * 100 + i)), 111, 211], taken = { browser: {}, linux: {} }
+    const numbers = [...names.flatMap((_, i) => looks.map(look => look * 100 + i)), 111, 211, 311, 411], taken = { browser: {}, linux: {} }
     try {
       mkdirSync(sheets, { recursive: true })
       cpSync('test/ui/pictures', app, { recursive: true })
@@ -311,9 +311,12 @@ const tests = {
             }
             await letters(where, name, golden(name), file(name + '-ink'), ours[100 + i], ours[200 + i], boxes, inks[name])
           }
-          // Each size of text on a screen with 3 pixels for each point (AC-3). A soft text has the same ink with fewer full pixels.
-          const big = JSON.parse(readFileSync('test/golden/ui/letters.json', 'utf8'))
-          for (const [where, ours] of Object.entries(taken)) await letters(where, 'letters', golden('letters'), file('letters-ink'), ours[111], ours[211], big.boxes, big.ink)
+          // Each size of text on a screen with 3 pixels for each point and with 1 (AC-3). A soft text has the same ink with fewer
+          // full pixels, which counts at 3: at 1 the small sizes are soft in Chromium too.
+          for (const [name, first] of [['letters', 111], ['letters-1x', 311]]) {
+            const sizes = JSON.parse(readFileSync(`test/golden/ui/${name}.json`, 'utf8'))
+            for (const [where, ours] of Object.entries(taken)) await letters(where, name, golden(name), file(name + '-ink'), ours[first], ours[first + 100], sizes.boxes, sizes.ink)
+          }
           async function letters(where, name, plain, text, ourPlain, ourText, boxes, colors) {
             const a = await ink(page, plain, text, boxes, colors, false), b = await ink(page, ourPlain, ourText, boxes, colors, true)
             for (const path of Object.keys(a)) {

@@ -198,27 +198,27 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:${pageBackg
       }
     }
 
-    // The letters at 3 pixels for each point: letters.png without them and letters-ink.png.
-    const phone = await (await chrome.newContext({viewport: {width: 430, height: 240}, deviceScaleFactor: 3})).newPage(), clip = {x: 0, y: 0, width: 1280 / 3, height: 240}
-    await phone.setContent(page(letters), {waitUntil: 'load'})
-    await loadFonts(phone)
-    boxes.letters = {'1280x720': Object.fromEntries(await phone.evaluate(() => [...document.querySelectorAll('[data-path]')].map(el => {
-      const r = el.getBoundingClientRect()
-      return [el.dataset.path, [r.left, r.top, r.width, r.height].map(v => Math.round(v * 3000) / 1000)]
-    })))}
-    inks.letters = Object.fromEntries(Object.keys(boxes.letters['1280x720']).filter(path => path.split('.').length === 3 || path === '0.2' || path === '0.3').map(path => [path, [255, 255, 255]]))
-    // With geometricPrecision, Chromium on Linux draws a text one point higher when the part below its baseline (494/2048 of
-    // the size in Inter) rounds down. Other systems do not, so those letters go back.
-    await phone.evaluate(() => { for (const el of document.querySelectorAll('[data-path]')) {
-      const low = parseFloat(getComputedStyle(el).fontSize) * 494 / 2048
-      if (!el.children.length && Math.round(low) < low) el.style.transform = 'translateY(1px)'
-    } })
-    await phone.screenshot({path: join(goldenDir, 'letters-ink.png'), clip})
-    await phone.addStyleTag({content: '*{color:transparent!important}'})
-    await phone.screenshot({path: join(goldenDir, 'letters.png'), clip})
-    writeFileSync(join(goldenDir, 'letters.json'), JSON.stringify({boxes: boxes.letters['1280x720'], ink: inks.letters}) + '\n')
-    delete boxes.letters
-    delete inks.letters
+    // The letters at 3 pixels for each point and at 1: letters.png without them and letters-ink.png, and letters-1x.
+    for (const [name, ratio, width, height] of [['letters', 3, 430, 240], ['letters-1x', 1, 1280, 720]]) {
+      const phone = await (await chrome.newContext({viewport: {width, height}, deviceScaleFactor: ratio})).newPage(), clip = {x: 0, y: 0, width: 1280 / ratio, height: 720 / ratio}
+      await phone.setContent(page(letters), {waitUntil: 'load'})
+      await loadFonts(phone)
+      const found = Object.fromEntries(await phone.evaluate(ratio => [...document.querySelectorAll('[data-path]')].map(el => {
+        const r = el.getBoundingClientRect()
+        return [el.dataset.path, [r.left, r.top, r.width, r.height].map(v => Math.round(v * ratio * 1000) / 1000)]
+      }), ratio))
+      const ink = Object.fromEntries(Object.keys(found).filter(path => path.split('.').length === 3 || path === '0.2' || path === '0.3').map(path => [path, [255, 255, 255]]))
+      // With geometricPrecision, Chromium on Linux draws a text one point higher when the part below its baseline (494/2048 of
+      // the size in Inter) rounds down. Other systems do not, so those letters go back.
+      await phone.evaluate(() => { for (const el of document.querySelectorAll('[data-path]')) {
+        const low = parseFloat(getComputedStyle(el).fontSize) * 494 / 2048
+        if (!el.children.length && Math.round(low) < low) el.style.transform = 'translateY(1px)'
+      } })
+      await phone.screenshot({path: join(goldenDir, `${name}-ink.png`), clip})
+      await phone.addStyleTag({content: '*{color:transparent!important}'})
+      await phone.screenshot({path: join(goldenDir, `${name}.png`), clip})
+      writeFileSync(join(goldenDir, `${name}.json`), JSON.stringify({boxes: found, ink}) + '\n')
+    }
 
     await tab.setViewportSize({width: 1280, height: 720})
     await tab.setContent(page(textSizes.map(s => `<span class="text-${s} font-normal"></span><span class="text-${s} font-bold"></span>`).join('')), {waitUntil: 'load'})
