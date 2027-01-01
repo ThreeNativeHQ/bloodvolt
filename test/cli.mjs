@@ -1,11 +1,13 @@
-// node test/cli.mjs [api|scaffold|errors|run|mcp|package|clean|export|game]   The command-line tool and the download.
-// Without a part it runs only api, scaffold, errors and run; mcp needs the network, and package, clean, export and game need Docker and minutes.
+// node test/cli.mjs [api|scaffold|errors|check|check-time|run|single|mcp|package|clean|export|game]   The command-line tool and the download.
+// Without a part it runs only api, scaffold, errors, check and run; single makes three web builds, check-time needs a quiet PC, mcp needs the network, and package, clean, export and game need Docker and minutes.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn, spawnSync} from 'node:child_process'
+import {createHash} from 'node:crypto'
 import {createServer} from 'node:http'
 import {chmodSync, closeSync, copyFileSync, cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync} from 'node:fs'
-import {homedir, tmpdir} from 'node:os'
+import {homedir, loadavg, tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
+import {pathToFileURL} from 'node:url'
 import {chromium} from 'playwright'
 import {decodePng} from '../.tools/threeblood/test/png.mjs'
 import {browser, gpuArgs} from './reference/browser.mjs'
@@ -244,6 +246,7 @@ function api() {
     assert.equal(readFileSync(join(game, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n')
     assert.equal(readFileSync(join(game, '.gitignore'), 'utf8'), '/build/\n/downloads/*\n!/downloads/CREDITS.md\n')
     const agents = readFileSync(join(game, 'AGENTS.md'), 'utf8')
+    assert.ok(agents.includes('engine build iphone'))
     assert.ok(agents.includes('engine api <words>'), 'AGENTS.md names the api search')
     assert.ok(agents.split('\n').filter(Boolean).length < 60, 'AGENTS.md has fewer than 60 lines')
 
@@ -399,6 +402,89 @@ async function errors() {
       await stopProcess(interrupted)
     }
     console.log(`errors: the bad build names main.blood:${line}:${column} and keeps the last good build`)
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
+
+// engine check finds the errors of a build without a program: in the files of the game and without a change there.
+async function check() {
+  const dir = tempDir()
+  try {
+    const game = newGame(dir, 'check app')
+    const path = realpathSync(game)
+    const temp = join(dir, 'temp')
+    mkdirSync(temp)
+    const run = () => tool(['check'], {cwd: game, env: {...process.env, TMPDIR: temp}})
+    // The folders of mktemp. The compiler keeps its own empty lock files there, as in each build.
+    const left = () => readdirSync(temp).filter(name => name.startsWith('tmp.'))
+    const snapshot = () => readdirSync(game, {recursive: true}).sort()
+      .map(name => [name, statSync(join(game, name)).isFile() ? readFileSync(join(game, name), 'base64') : null])
+    const passes = () => {
+      const before = snapshot()
+      const result = run()
+      assert.equal(result.status, 0, `engine check of a good game failed:\n${result.stdout}${result.stderr}`)
+      assert.deepEqual(snapshot(), before, 'engine check changes no file in the game')
+      assert.deepEqual(left(), [], 'engine check removes its temporary folder')
+    }
+    const fails = (file, what) => {
+      const before = snapshot()
+      const result = run()
+      const text = result.stdout + result.stderr
+      assert.equal(result.status, 1, `${what} exits 1:\n${text}`)
+      assert.ok(text.includes(file), `${what} names ${file}:\n${text}`)
+      assert.deepEqual(snapshot(), before, 'engine check changes no file in the game')
+      assert.deepEqual(left(), [], 'engine check removes its temporary folder')
+      return text
+    }
+    passes()
+
+    for (const [what, name, statement, word] of [
+      ['a wrong type', 'scripts/spinner.blood', 'let x: i32 = "text"', '"text"'],
+      ['a wrong name', 'main.blood', 'let x = noSuchName', 'noSuchName'],
+    ]) {
+      const file = join(game, name)
+      const good = readFileSync(file, 'utf8')
+      writeFileSync(file, `${good.trimEnd()}\npub fn Bad() {\n    ${statement}\n}\n`)
+      const line = readFileSync(file, 'utf8').split('\n').findIndex(text => text.includes(word)) + 1
+      const text = fails(`${path}/${name}:${line}:`, what)
+      assert.ok(!text.includes(`(game/`) && !text.includes(` game/`), `${what} shows only paths of the game:\n${text}`)
+      writeFileSync(file, good)
+    }
+    rmSync(join(game, 'CLAUDE.md'))
+    assert.ok(fails('CLAUDE.md', 'a missing project file').includes(path), 'the message names the game folder')
+    console.log('check: good and wrong games, no change in the game')
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
+
+// The time of engine check against a build. It measures time, so tools/ci does not run it.
+async function checkTime() {
+  const dir = tempDir()
+  try {
+    const game = newGame(dir, 'time app')
+    // Three runs of each command in turn, each after an edit of one line. The first build fills the caches and does not count.
+    const script = join(game, 'scripts/spinner.blood')
+    const edit = speed => writeFileSync(script, readFileSync(script, 'utf8').replace(/speed: f32 = [\d.]+/, `speed: f32 = ${speed}.0`))
+    const seconds = args => {
+      const began = performance.now()
+      ok(args, {cwd: game})
+      return (performance.now() - began) / 1000
+    }
+    ok(['build', 'linux'], {cwd: game})
+    const checks = [], builds = []
+    for (let i = 1; i <= 3; i++) {
+      edit(90 + i)
+      const source = readFileSync(script, 'utf8')
+      assert.match(source, new RegExp(`speed: f32 = ${90 + i}\\.0`), 'the edit changes one line')
+      checks.push(seconds(['check']))
+      builds.push(seconds(['build', 'linux']))
+    }
+    const median = list => [...list].sort((a, b) => a - b)[1]
+    const times = `check ${checks.map(s => s.toFixed(1)).join(', ')} s, build linux ${builds.map(s => s.toFixed(1)).join(', ')} s, load ${loadavg()[0].toFixed(1)}`
+    assert.ok(median(checks) * 2 <= median(builds), 'engine check takes at most half of the time of a build: ' + times)
+    console.log('check-time: ' + times)
   } finally {
     rmSync(dir, {recursive: true, force: true})
   }
@@ -947,6 +1033,58 @@ async function run() {
   }
 }
 
+// engine build web --single writes build/<name>.html, and build/web is the same as without the flag (PRD-044, AC-5).
+async function single() {
+  const dir = tempDir()
+  try {
+    const game = newGame(dir, 'one page')
+    const build = join(game, 'build'), web = join(build, 'web'), page = join(build, 'one_page.html')
+    const hashes = () => walkFiles(web).sort().map(file => `${file} ${createHash('sha256').update(readFileSync(join(web, file))).digest('hex')}`)
+
+    ok(['build', 'web'], {cwd: game})
+    assert.deepEqual(readdirSync(build), ['web'], 'build web without the flag writes only the folder')
+    const plain = hashes()
+    ok(['build', 'web', '--single'], {cwd: game})
+    assert.deepEqual(readdirSync(build).sort(), ['one_page.html', 'web'], 'build web --single writes the page beside the folder, and nothing else')
+    assert.deepEqual(hashes(), plain, 'the folder has the same bytes as without the flag')
+    const good = readFileSync(page)
+    assert.ok(good.includes('id="single-files"'), 'the page holds the files of the build')
+
+    // Another build of this game replaces build/web while the packer runs: the page still has the files of its own build.
+    const other = join(dir, 'bin')
+    mkdirSync(other)
+    writeFileSync(join(other, 'node'), `#!/bin/sh
+case "$1" in */tools/web/single)
+    rm -rf "${web}" && mkdir -p "${web}"
+    echo '<script src="./other.js"></script>' > "${web}/index.html"
+    echo 'other build' > "${web}/other.js" ;;
+esac
+exec "${process.execPath}" "$@"
+`)
+    chmodSync(join(other, 'node'), 0o755)
+    ok(['build', 'web', '--single'], {cwd: game, env: {...process.env, PATH: `${other}:${process.env.PATH}`}})
+    assert.ok(!readFileSync(page, 'utf8').includes('other build'), 'the page has the files of another build')
+    assert.ok(readFileSync(page).equals(good), 'the page is the one of this build')
+    assert.deepEqual(hashes(), plain, 'the folder is the one of this build')
+
+    const main = join(game, 'main.blood')
+    writeFileSync(main, readFileSync(main, 'utf8') + '\npub fn Bad() {\n    let x = noSuchName\n}\n')
+    const broken = tool(['build', 'web', '--single'], {cwd: game})
+    assert.equal(broken.status, 1, 'the bad build fails:\n' + broken.stdout + broken.stderr)
+    assert.ok(readFileSync(page).equals(good), 'the last good page stays')
+    assert.deepEqual(readdirSync(build).sort(), ['one_page.html', 'web'], 'the failed build leaves nothing')
+
+    for (const args of [['linux', '--single'], ['web', '--other'], ['--single']]) {
+      const result = tool(['build', ...args], {cwd: game})
+      assert.equal(result.status, 2, `build ${args.join(' ')} is a usage error:\n${result.stdout}${result.stderr}`)
+      assert.match(result.stderr, /^usage:/)
+    }
+    console.log(`single: build/one_page.html is ${good.length} bytes, build/web has the same ${plain.length} files, a bad build keeps the page`)
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
+
 function packagePart() {
   const pkg = mac ? {archive: pkgArchive, version: pkgVersion} : ensurePackage()
   const size = statSync(pkg.archive).size
@@ -1120,9 +1258,26 @@ if engine build web > /tmp/missing.txt 2>&1; then echo "a build without AGENTS.m
 grep -q AGENTS.md /tmp/missing.txt && grep -q "engine init" /tmp/missing.txt || { cat /tmp/missing.txt >&2; exit 1; }
 engine init
 ${ADD_PANEL}
+engine check
+cp main.blood /tmp/main.blood
+printf "pub fn Bad() {\\n    let x = noSuchName\\n}\\n" >> main.blood
+if engine check > /tmp/check.txt 2>&1; then echo "a check with a wrong name passed" >&2; exit 1; fi
+grep -q "$PWD/main.blood:" /tmp/check.txt || { cat /tmp/check.txt >&2; exit 1; }
+cp /tmp/main.blood main.blood
 engine build web
+if engine build web --single > /tmp/single.txt 2>&1; then echo "--single without Node passed" >&2; exit 1; fi
+[ "$(wc -l < /tmp/single.txt)" -eq 1 ] && grep -q "Node.js" /tmp/single.txt || { cat /tmp/single.txt >&2; exit 1; }
+[ ! -e build/my_game.html ] || { echo "a page without Node" >&2; exit 1; }
 engine build linux
 cp -R build/. /out/
+`
+    const nodeScript = `
+export PATH="$HOME/.local/bin:$PATH"
+cd "$HOME/my game"
+cp -R build/web /tmp/plain
+engine build web --single
+diff -r /tmp/plain build/web
+cp build/my_game.html /out/
 `
     const script = `
 set -eu
@@ -1134,6 +1289,10 @@ useradd -m -s /bin/sh player
 uid=$(id -u player)
 gid=$(id -g player)
 setpriv --reuid="$uid" --regid="$gid" --init-groups env HOME=/home/player ENGINE_URL=${good.url} PATH="$PATH" sh -eu -c '${playerScript}'
+apt-get update
+apt-get install -y --no-install-recommends nodejs
+echo "node $(node --version)"
+setpriv --reuid="$uid" --regid="$gid" --init-groups env HOME=/home/player PATH="$PATH" sh -eu -c '${nodeScript}'
 mkdir -p /home/bad
 chown "$uid:$gid" /home/bad
 if setpriv --reuid="$uid" --regid="$gid" --init-groups env HOME=/home/bad ENGINE_URL=${bad.url} PATH="$PATH" sh -eu -c '
@@ -1179,6 +1338,25 @@ cat /tmp/bad.out
       const type = await page.evaluate(async () => (await fetch('./app.wasm')).headers.get('content-type'))
       assert.equal(type, 'application/wasm')
     }, hook)
+    const chrome = await chromium.launch({args: gpuArgs})
+    try {
+      const page = await chrome.newPage()
+      const errors = []
+      page.on('pageerror', error => errors.push(error.message))
+      await hook(page)
+      await page.goto(pathToFileURL(join(out, 'my_game.html')).href)
+      await ready(page)
+      let time = 0
+      for (let i = 0; i < 60; i++) {
+        await page.evaluate(t => window.tick(t), time += 1000 / 60)
+        await page.waitForTimeout(20)
+      }
+      assert.equal(await page.locator('p').textContent(), '', 'the one page of the download has no error')
+      assert.deepEqual(errors, [])
+      assert.ok(await page.evaluate(() => window.stats.draws) > 0, 'the one page of the download draws')
+    } finally {
+      await chrome.close()
+    }
     const png = join(dir, 'frame.png')
     const [command, ...runArgs] = display(join(out, 'linux/threeblood-host'), [])
     const linux = spawnSync(command, runArgs, {
@@ -1293,8 +1471,8 @@ async function gamePart() {
   }
 }
 
-const parts = {api, scaffold, mcp, errors, run, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
-const chosen = process.argv[2] ? [process.argv[2]] : ['api', 'scaffold', 'errors', 'run']
+const parts = {api, scaffold, mcp, errors, check, 'check-time': checkTime, run, single, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
+const chosen = process.argv[2] ? [process.argv[2]] : ['api', 'scaffold', 'errors', 'check', 'run']
 for (const part of chosen) {
   assert.ok(parts[part], 'unknown part: ' + part)
   await parts[part]()

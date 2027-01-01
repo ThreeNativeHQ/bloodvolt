@@ -9,7 +9,7 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs'
 import {join, resolve} from 'node:path'
 import {decodePng} from '../.tools/threeblood/test/png.mjs'
 
-const APP = 'org.threeblood.app'
+const appId = name => name === 'game' ? 'com.example.gemrun' : 'org.threeblood.app'
 // The clock goes on by 1/60 s in each frame, so each system draws the same moment: physics, paths and animation too.
 const settings = (name, out) => ({
   STRESS_MODE: 'capture', STRESS_THREADS: '2', STRESS_FREEZE: '0', STRESS_STEP: '16.6666667', STRESS_FRAMES: name === 'game' ? '300' : '3',
@@ -36,16 +36,18 @@ const players = {
     return run.stderr
   },
   async android(program, name, out, first) {
+    const APP = appId(name)
     if (first) adb('install', '-r', '-g', join(program, 'threeblood.apk'))
     adb('shell', 'am', 'force-stop', APP)
     adb('shell', 'run-as', APP, 'rm', '-f', 'files/host.log')
     const text = await phone(
-      () => adb('shell', 'am', 'start', '-W', '-n', APP + '/.GameActivity', ...Object.entries(settings(name, name + '.png')).flatMap(([key, value]) => ['-e', key, value])),
+      () => adb('shell', 'am', 'start', '-W', '-n', APP + '/org.threeblood.app.GameActivity', ...Object.entries(settings(name, name + '.png')).flatMap(([key, value]) => ['-e', key, value])),
       () => spawnSync('adb', ['exec-out', 'run-as', APP, 'cat', 'files/host.log'], {encoding: 'utf8', maxBuffer: 1 << 28}).stdout)
     writeFileSync(out, adb('exec-out', 'run-as', APP, 'cat', `files/${name}.png`))
     return text
   },
   ios(program, name, out, first) {
+    const APP = appId(name)
     if (first) simctl('install', 'booted', join(program, 'threeblood-host.app'))
     const log = resolve('ios.log')
     writeFileSync(log, '')
@@ -77,8 +79,9 @@ async function draw(target, programs, pictures) {
   assert.deepEqual([+two.platform, +two.family, two.mobile], [...system.slice(0, 2), String(mobile)])
   assert(two.system.startsWith(system[2]), two.system)
   assert(+two.processors >= 1 && +two.memory > 500, 'the processors and the memory')
-  assert.match(two.data, /^(\/|[A-Z]:\/).*system$/)
-  assert.match(two.temporary, /^(\/|[A-Z]:\/).*system$/)
+  const folder = /^(\/|[A-Z]:\/).*\/%00Nul\.txt\/Ca\$h%3A Deluxe%2E$/
+  assert.match(two.data, folder)
+  assert.match(two.temporary, folder)
   assert.equal(+two.runs, +one.runs + 1, 'PlayerPrefs of the run before')
   console.log(target + ': the game plays, the system answers and a setting stays')
 }

@@ -159,7 +159,7 @@ trim_stage() {
 tools_new=$pkg/work/tools
 rm -rf "$tools_new"
 mkdir -p "$tools_new"
-for item in cli entry resources workspace libraries lower/build 'lower/*.blood' web/build native/build; do
+for item in cli entry resources workspace libraries lower/build 'lower/*.blood' web/build web/single web/package.json native/build; do
     for file in "$stage/tools"/$item; do
         [ -e "$file" ] || continue
         rel=${file#"$stage/tools/"}
