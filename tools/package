@@ -60,7 +60,7 @@ mkdir -p "$stage"
 git -C "$root" archive HEAD | tar -x -C "$stage"
 rsync -a --exclude='.cache' "$root/tools/" "$stage/tools/"
 mkdir -p "$stage/.tools/threeblood/tools/runtime" "$stage/.tools/threeblood/.tools/$(basename "$pinned")"
-cp -a "$three/src" "$stage/.tools/threeblood/"
+cp -a "$three/src" "$three/vendor" "$stage/.tools/threeblood/"
 cp -a "$three/LICENSE" "$stage/.tools/threeblood/"
 cp -a "$three/tools/runtime/state.blood" "$stage/.tools/threeblood/tools/runtime/"
 cp -a "$three/tools/compiler" "$three/tools/acl" "$three/tools/native" "$stage/.tools/threeblood/tools/"
@@ -169,6 +169,8 @@ cp "$three/src/core/LICENSE-three" "$stage/licenses/three.js.txt"
 cp "$stage/tools/box3d/LICENSE-Box3D" "$stage/licenses/Box3D.txt"
 cp "$stage/tools/recast/LICENSE-Recast" "$stage/licenses/Recast.txt"
 cp "$acl/tools/acl/LICENSE-ACL" "$stage/licenses/ACL.txt"
+cp "$three/vendor/blood-3d-formats/LICENSE" "$stage/licenses/blood-3d-formats.txt"
+cp "$three/vendor/blood-3d-formats/draco/LICENSE" "$stage/licenses/Draco.txt"
 cp "$stage/tools/codecs/LICENSE-stb" "$stage/licenses/stb.txt"
 cp "$stage/tools/codecs/LICENSE-Wuffs" "$stage/licenses/Wuffs.txt"
 cp "$pkg/cache/dr_libs-LICENSE" "$stage/licenses/dr_libs.txt"
@@ -304,7 +306,7 @@ for entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do
         *) rm -rf "$entry" ;;
     esac
 done
-find "$stage/docs" -mindepth 1 -maxdepth 1 ! -name language.md ! -name threeblood.md -exec rm -rf {} +
+find "$stage/docs" -mindepth 1 -maxdepth 1 ! -name language.md ! -name threeblood.md ! -name sculpt.md -exec rm -rf {} +
 find "$stage/examples" -mindepth 1 -maxdepth 1 ! -name ring -exec rm -rf {} +
 
 min=$pkg/work/sysroot-min

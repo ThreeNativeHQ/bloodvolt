@@ -9,6 +9,8 @@ const dir = mkdtempSync(join(tmpdir(), 'ua027-'))
 try {
   const app = join(dir,'cases')
   cpSync('bench/cases',app,{recursive:true})
+  // The copy is outside the repository, so the build needs the files of the project.
+  execFileSync(resolve('tools/cli/engine'),['init'],{cwd:app,stdio:'inherit'})
   execFileSync('node',['bench/cases/meshes.mjs',join(app,'meshes.blood')])
   // Add a readback to the temporary copy. bench_value reports only aggregate counts.
   appendFileSync(join(app,'main.blood'), `
