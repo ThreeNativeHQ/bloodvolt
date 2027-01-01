@@ -28,3 +28,52 @@ fn Player.Update(mut this:Player) {
         }
     }
 }
+
+fn Player.Start(this:Player) {
+    let b=MonoBehaviour { id:this.component.id }
+    TestRunner.start(b,findTest)
+}
+
+fn findTest(name:str) -> Option<fn(MonoBehaviour,i32) -> YieldInstruction> {
+    match name {
+        "Move" => .Some(Move)
+        "Empty" => .Some(Empty)
+        "Wrong" => .Some(Wrong)
+        "Error" => .Some(LoggedError)
+        "Exception" => .Some(LoggedException)
+        "Null" => .Some(NullObject)
+        "Timeout" => .Some(Timeout)
+        _ => .None
+    }
+}
+fn Move(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    if step==0 {
+        InputTestFixture.PressAndRelease(KeyCode.D)
+        return yieldReturn(null)
+    }
+    Assertions.Assert.IsTrue(GameObject.Find("Player").transform.position.x==1.0,"player did not move")
+    finishRoutine()
+}
+fn Empty(b:MonoBehaviour,step:i32) -> YieldInstruction { finishRoutine() }
+fn Wrong(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    Assertions.Assert.IsFalse(true,"wrong")
+    finishRoutine()
+}
+fn LoggedError(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    Assertions.Assert.IsTrue(true)
+    Debug.LogError("broken")
+    finishRoutine()
+}
+fn LoggedException(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    Assertions.Assert.IsTrue(true)
+    UnityEngine.applicationLog(.Exception,"exception")
+    finishRoutine()
+}
+fn NullObject(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    Debug.Log(GameObject.Find("Missing").transform.position)
+    finishRoutine()
+}
+fn Timeout(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    Assertions.Assert.IsTrue(true)
+    WaitForSeconds.new(31.0)
+}

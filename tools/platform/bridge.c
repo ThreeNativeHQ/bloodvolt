@@ -203,6 +203,15 @@ static void value(const char *path, const char *key, char *out, size_t cap) {
 
 uint64_t platform_text(int32_t kind, uint8_t *out, size_t cap) {
     char text[1024] = "";
+    if (kind == 9) {
+        const char *name = getenv("ENGINE_TEST");
+        if (!name) return 0;
+        if (!*name || strlen(name) > cap) name = "<invalid>";
+        size_t length = strlen(name);
+        if (length > cap) return 0;
+        memcpy(out, name, length);
+        return length;
+    }
 #if defined(__APPLE__)
     if (kind == 0) {
         char version[64];

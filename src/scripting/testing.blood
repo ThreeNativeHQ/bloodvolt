@@ -1,0 +1,61 @@
+namespace UnityEngine
+
+pub struct TestRunner {}
+// Lives beside the fixture queue. The engine root table has only 32 slots.
+struct TestRun {
+    name:str=""
+    routine:Option<fn(MonoBehaviour,i32) -> YieldInstruction> = .None
+    deadline:f64=0.0
+    assertions:u64=0
+    finished:bool=false
+}
+
+pub fn TestRunner.start(owner:MonoBehaviour,find:fn(str) -> Option<fn(MonoBehaviour,i32) -> YieldInstruction>) {
+    let name=systemText(9)
+    if name=="" { return }
+    let routine=find(name.clone())
+    let deadline=Time.timeAsDouble()+30.0
+    inputState().edit { s => s.testRun=TestRun { name:name.clone(),routine,deadline } }
+    if routine is .None { testResult("unknown test",1); return }
+    Application.logMessageReceived(testLog)
+    Application.onBeforeRender(testFrame)
+    let _=owner.StartCoroutine(testStep)
+}
+
+pub fn countTestAssertion() {
+    if stateRoot(12)!=0 {
+        inputState().edit { s => if s.testRun.routine is .Some(_) { s.testRun.assertions+=1 } }
+    }
+}
+
+fn testStep(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    let routine=inputState().edit { s => s.testRun.routine }
+    if routine is .Some(call) {
+        let wait=call(b,step)
+        if wait.stage==3 { inputState().edit { s => s.testRun.finished=true } }
+        return wait
+    }
+    testResult("unknown test",1)
+    finishRoutine()
+}
+
+fn testLog(message:str,stack:str,kind:LogType) {
+    if kind==.Assert { testResult("failed assertion",1) }
+    if kind==.Error { testResult("logged error",1) }
+    if kind==.Exception { testResult("logged exception",1) }
+}
+
+fn testFrame() {
+    let (deadline,finished,count)=inputState().edit { s => (s.testRun.deadline,s.testRun.finished,s.testRun.assertions) }
+    if Time.timeAsDouble()>=deadline { testResult("timeout after 30 seconds",1) }
+    else if finished {
+        if count==0 { testResult("no assertion",1) }
+        else { testResult("passed",0) }
+    }
+}
+
+fn testResult(reason:str,code:i32) {
+    let name=inputState().edit { s => s.testRun.name.clone() }
+    std.platform.log(3,"TEST $name $reason frame ${Time.frameCount()}")
+    std.platform.quit(code)
+}
