@@ -2,19 +2,11 @@
 # tools/package <version>   Builds .package/unityengine-<version>-linux-x64.tar.xz
 # It needs Docker for the Linux libraries, and what "engine setup windows" and "engine setup android" get for the other two.
 set -eu
-root=$(cd "$(dirname "$0")/.." && pwd)
-[ $# -eq 1 ] || { echo "usage: tools/package <version>" >&2; exit 2; }
-version=$1
-pkg=$root/.package
-stage=$pkg/stage/unityengine-$version
+. "$(dirname "$0")/package-common"
 out=$pkg/unityengine-$version-linux-x64.tar.xz
 llvm=$pkg/cache/llvm.tar.xz
 toolchain=$pkg/toolchain
 sysroot=$pkg/sysroot
-three=$(cd "$root/.tools/threeblood" && pwd -P)
-pinned=$three/.tools/blood-037eb2aa20363c98c916fedfe5dfd4d4d20b1e56
-mkdir -p "$pkg/cache/debs" "$pkg/stage" "$pkg/work"
-
 "$root/tools/llvm" "$toolchain" "$llvm"
 ln -sf lld "$toolchain/bin/lld-link"
 printf '%s\n' '--sysroot=<CFGDIR>/../../sysroot' > "$toolchain/bin/x86_64-unknown-linux-gnu.cfg"
@@ -55,22 +47,7 @@ find "$sysroot" -type l | while IFS= read -r link; do
     esac
 done
 
-rm -rf "$stage"
-mkdir -p "$stage"
-git -C "$root" archive HEAD | tar -x -C "$stage"
-rsync -a --exclude='.cache' "$root/tools/" "$stage/tools/"
-mkdir -p "$stage/.tools/threeblood/tools/runtime" "$stage/.tools/threeblood/.tools/$(basename "$pinned")"
-cp -a "$three/src" "$three/vendor" "$stage/.tools/threeblood/"
-cp -a "$three/LICENSE" "$stage/.tools/threeblood/"
-cp -a "$three/tools/runtime/state.blood" "$stage/.tools/threeblood/tools/runtime/"
-cp -a "$three/tools/compiler" "$three/tools/acl" "$three/tools/native" "$stage/.tools/threeblood/tools/"
-cp -a "$three/.tools/blood" "$three/.tools/LICENSE" "$three/.tools/THIRD-PARTY-NOTICES.md" "$three/.tools/UNICODE-LICENSE.txt" "$stage/.tools/threeblood/.tools/"
-for dir in std compiler pkg; do
-    cp -a "$pinned/$dir" "$stage/.tools/threeblood/.tools/$(basename "$pinned")/"
-done
-cp -a "$pinned/LICENSE" "$pinned/UNICODE-LICENSE.txt" "$stage/.tools/threeblood/.tools/$(basename "$pinned")/"
-mkdir -p "$stage/.tools/threeblood/host"
-cp -a "$three/host/web" "$three/host/blood" "$three/host/platforms" "$stage/.tools/threeblood/host/"
+stage_sources
 cp -a "$toolchain" "$stage/toolchain"
 cp -a "$sysroot" "$stage/sysroot"
 export PATH="$stage/toolchain/bin:$PATH"
@@ -93,22 +70,7 @@ mkdir -p "$stage/prebuilt/page"
 cp -a "$page/dist/." "$stage/prebuilt/page/"
 rm -f "$stage/prebuilt/page/app.wasm"
 
-# Keep only the files that tools/libraries adds to a workspace.
-gen=$pkg/work/gen
-for target in wasm linux windows-x64 android-arm64; do
-    rm -rf "$gen"
-    mkdir -p "$gen/ref" "$gen/full"
-    "$stage/tools/workspace" "$gen/ref"
-    "$stage/tools/workspace" "$gen/full"
-    case $target in
-        wasm) WEB_SOLVER=1 "$stage/tools/libraries" "$gen/full" --target wasm32-unknown-unknown ;;
-        linux) "$stage/tools/libraries" "$gen/full" --release --emit cdylib ;;
-        *) "$stage/tools/libraries" "$gen/full" --release --target $target ;;
-    esac
-    mkdir -p "$stage/prebuilt/$target"
-    rsync -a --checksum --no-times --compare-dest="$gen/ref/" "$gen/full/" "$stage/prebuilt/$target/"
-done
-
+stage_libraries wasm linux windows-x64 android-arm64
 # The native host is Blood source of ThreeBlood. Its C and Rust libraries are ready.
 "$root/tools/package-host" "$acl/.tools/native-linux-x64"
 # The Rust of this PC makes the sound library of the other two. The paths of this PC stay out of it.
@@ -132,20 +94,11 @@ export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_HOME:-$HOME/Android/Sdk}/
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang"
 sound 'cargo build' aarch64-linux-android
 cp "$pkg/host-target/export/aarch64-linux-android/release/libthreeblood_sound.so" "$acl/.tools/native-android-arm64/lib/"
-mkdir -p "$stage/prebuilt/licenses"
-cp -a "$stage/tools/recast/LICENSE-Recast" "$stage/tools/box3d/LICENSE-Box3D" \
-    "$stage/tools/codecs/LICENSE-stb" "$stage/tools/codecs/LICENSE-Wuffs" \
-    "$stage/tools/meshopt/LICENSE-meshoptimizer" "$stage/tools/yoga/LICENSE-Yoga" "$stage/prebuilt/licenses/"
-
-mkdir -p "$stage/licenses"
+stage_licenses
 if [ ! -f "$pkg/cache/LLVM-LICENSE.TXT" ]; then
     curl -fsSL --retry 3 https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-23.1.7/LICENSE.TXT -o "$pkg/cache/LLVM-LICENSE.TXT"
 fi
 echo '8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee  '"$pkg/cache/LLVM-LICENSE.TXT" | sha256sum -c --quiet
-if [ ! -f "$pkg/cache/dr_libs-LICENSE" ]; then
-    curl -fsSL --retry 3 https://raw.githubusercontent.com/mackron/dr_libs/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/LICENSE -o "$pkg/cache/dr_libs-LICENSE"
-fi
-echo 'dd1c647e6f767f8ff4b2dfae0fed314726600a01e0cf1ef556afddd5fa96ff15  '"$pkg/cache/dr_libs-LICENSE" | sha256sum -c --quiet
 wasi=1b72a152edb329d7b8400d03d5db85ede3dd13ac
 for item in \
     'LICENSE 2711a8b5a5cdfef0e639f96c1aca12ae23d7d64a02d0507f1bdf14d2b27bbc3a' \
@@ -161,21 +114,6 @@ for item in \
     echo "$sha  $file" | sha256sum -c --quiet
 done
 cp "$pkg/cache/LLVM-LICENSE.TXT" "$stage/licenses/LLVM.txt"
-cp "$three/.tools/LICENSE" "$stage/licenses/Blood.txt"
-cp "$three/.tools/THIRD-PARTY-NOTICES.md" "$stage/licenses/Blood-third-party-notices.txt"
-cp "$three/.tools/UNICODE-LICENSE.txt" "$stage/licenses/Blood-Unicode.txt"
-cp "$three/LICENSE" "$stage/licenses/ThreeBlood.txt"
-cp "$three/src/core/LICENSE-three" "$stage/licenses/three.js.txt"
-cp "$stage/tools/box3d/LICENSE-Box3D" "$stage/licenses/Box3D.txt"
-cp "$stage/tools/recast/LICENSE-Recast" "$stage/licenses/Recast.txt"
-cp "$acl/tools/acl/LICENSE-ACL" "$stage/licenses/ACL.txt"
-cp "$three/vendor/blood-3d-formats/LICENSE" "$stage/licenses/blood-3d-formats.txt"
-cp "$three/vendor/blood-3d-formats/draco/LICENSE" "$stage/licenses/Draco.txt"
-cp "$stage/tools/codecs/LICENSE-stb" "$stage/licenses/stb.txt"
-cp "$stage/tools/codecs/LICENSE-Wuffs" "$stage/licenses/Wuffs.txt"
-cp "$pkg/cache/dr_libs-LICENSE" "$stage/licenses/dr_libs.txt"
-cp "$stage/tools/meshopt/LICENSE-meshoptimizer" "$stage/licenses/meshoptimizer.txt"
-cp "$stage/tools/yoga/LICENSE-Yoga" "$stage/licenses/Yoga.txt"
 : > "$stage/licenses/wasi-libc.txt"
 for name in LICENSE LICENSE-APACHE-LLVM LICENSE-APACHE LICENSE-MIT; do
     cat "$pkg/cache/wasi-libc-$name" >> "$stage/licenses/wasi-libc.txt"
@@ -193,18 +131,6 @@ done
     echo
     cat "$sysroot/usr/share/doc/gcc-10-base/copyright"
 } > "$stage/licenses/libgcc.txt"
-spdx=3.29.0
-for item in \
-    'MPL-2.0 66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172' \
-    'Unlicense 0bdebfeda07d45dada625ae1317c6f833186e798b171d0db640bcf32e92a8240'; do
-    name=${item%% *}
-    sha=${item#* }
-    file=$pkg/cache/spdx-$spdx-$name.txt
-    if [ ! -f "$file" ]; then
-        curl -fsSL --retry 3 "https://raw.githubusercontent.com/spdx/license-list-data/v$spdx/text/$name.txt" -o "$file"
-    fi
-    echo "$sha  $file" | sha256sum -c --quiet
-done
 for manifest in "$three/host/native/sound/Cargo.toml" "$pkg/host-target/wgpu-native/Cargo.toml"; do
     CARGO_HOME="$pkg/host-home/.cargo" RUSTUP_HOME="$pkg/host-home/.rustup" \
         "$pkg/host-home/.cargo/bin/cargo" tree --manifest-path "$manifest" --locked --offline \
@@ -213,103 +139,11 @@ done > "$pkg/work/crates-tree.txt"
 cp "$pkg/host-target/SDL3-3.4.22/LICENSE.txt" "$stage/licenses/SDL.txt"
 cat "$pkg/host-target"/wgpu-native/LICENSE* > "$stage/licenses/wgpu-native.txt"
 cp "$acl/.tools/native-windows-x64/LICENSE-DirectXShaderCompiler" "$stage/licenses/DirectXShaderCompiler.txt"
-node --input-type=commonjs -e '
-const fs = require("node:fs")
-const path = require("node:path")
-const crypto = require("node:crypto")
-const tree = process.argv[1], registry = process.argv[2], out = process.argv[3]
-const crates = new Map()
-for (const raw of fs.readFileSync(tree, "utf8").split("\n")) {
-  const line = raw.trim()
-  if (!line) continue
-  const at = line.indexOf("|")
-  if (at < 0) continue
-  const m = /^(\S+) v(\S+)/.exec(line.slice(0, at))
-  if (!m || line.includes("(/")) continue
-  const license = line.slice(at + 1).trim()
-  crates.set(m[1] + " " + m[2], {name: m[1], version: m[2], license: license || "-"})
-}
-const list = [...crates.values()].sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version))
-const index = fs.readdirSync(registry).find(n => n.startsWith("index.crates.io-"))
-const texts = new Map()
-const missing = []
-for (const crate of list) {
-  const dir = path.join(registry, index, crate.name + "-" + crate.version)
-  if (!fs.existsSync(dir)) throw Error("missing crate source: " + crate.name + " " + crate.version)
-  const files = fs.readdirSync(dir)
-    .filter(n => /^(LICENSE|COPYING|NOTICE)/i.test(n) && fs.statSync(path.join(dir, n)).isFile())
-    .sort()
-  if (!files.length) { missing.push(crate); continue }
-  for (const file of files) {
-    const data = fs.readFileSync(path.join(dir, file))
-    const hash = crypto.createHash("sha256").update(data).digest("hex")
-    if (!texts.has(hash)) texts.set(hash, {data, files: new Set(), crates: new Set()})
-    const group = texts.get(hash)
-    group.files.add(file)
-    group.crates.add(crate.name + " " + crate.version)
-  }
-}
-const parts = [list.map(c => c.name + " " + c.version + " " + c.license + "\n").join(""), "\n"]
-const groups = [...texts.values()].sort((a, b) =>
-  [...a.crates].sort()[0].localeCompare([...b.crates].sort()[0]))
-for (const group of groups) {
-  parts.push("=== " + [...group.crates].sort().join(", ") + " (" + [...group.files].sort().join(", ") + ") ===\n")
-  parts.push(group.data)
-  if (group.data.length && group.data[group.data.length - 1] !== 10) parts.push("\n")
-  parts.push("\n")
-}
-if (missing.length) {
-  parts.push("=== Crates without a license file ===\n")
-  for (const crate of missing)
-    parts.push(crate.name + " " + crate.version + " " + crate.license + " https://crates.io/crates/" + crate.name + "/" + crate.version + "\n")
-  parts.push("\n")
-  for (const [id, file] of [["MPL-2.0", process.argv[4]], ["Unlicense", process.argv[5]]]) {
-    if (!missing.some(crate => crate.license.includes(id))) continue
-    parts.push("=== " + id + " ===\n")
-    const data = fs.readFileSync(file)
-    parts.push(data)
-    if (data.length && data[data.length - 1] !== 10) parts.push("\n")
-    parts.push("\n")
-  }
-}
-fs.writeFileSync(out, Buffer.concat(parts.map(p => Buffer.isBuffer(p) ? p : Buffer.from(p))))
-for (const crate of missing) console.log("no license file: " + crate.name + " " + crate.version + " (" + crate.license + ")")
-' "$pkg/work/crates-tree.txt" "$pkg/host-home/.cargo/registry/src" "$stage/licenses/crates.txt" \
-    "$pkg/cache/spdx-$spdx-MPL-2.0.txt" "$pkg/cache/spdx-$spdx-Unlicense.txt"
+crate_licenses "$pkg/host-home/.cargo/registry/src"
 
 # The prebuilt files are made: a game build calls only clang-23, wasm-ld and ld.lld.
 rm -rf "$stage/toolchain/bin/llvm-ar" "$stage/toolchain/lib"
-# Keep only the files in tools/ that a game build or the command reads.
-tools_new=$pkg/work/tools
-rm -rf "$tools_new"
-mkdir -p "$tools_new"
-for item in cli entry resources workspace libraries lower/build 'lower/*.blood' web/build native/build; do
-    for file in "$stage/tools"/$item; do
-        [ -e "$file" ] || continue
-        rel=${file#"$stage/tools/"}
-        dest=$tools_new/$rel
-        mkdir -p "$(dirname "$dest")"
-        cp -a "$file" "$dest"
-    done
-done
-rm -rf "$stage/tools"
-mv "$tools_new" "$stage/tools"
-
-# Remove build-only files, caches and files that a game build does not read.
-rm -rf "$acl/host/web/gpu"/*.js "$acl/host/web"/*.html
-rm -rf "$stage/.tools/threeblood/.tools/$(basename "$pinned")/compiler"
-find "$stage/.tools/threeblood/.tools/$(basename "$pinned")/pkg" -mindepth 1 -maxdepth 1 ! -name image -exec rm -rf {} +
-rm -rf "$stage"/tools/*/.cache
-for entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do
-    [ -e "$entry" ] || continue
-    case "${entry##*/}" in
-        src|tools|examples|docs|LICENSE|prebuilt|toolchain|sysroot|licenses|.blood|.tools) ;;
-        *) rm -rf "$entry" ;;
-    esac
-done
-find "$stage/docs" -mindepth 1 -maxdepth 1 ! -name language.md ! -name threeblood.md ! -name sculpt.md ! -name ui.md -exec rm -rf {} +
-find "$stage/examples" -mindepth 1 -maxdepth 1 ! -name ring -exec rm -rf {} +
-
+trim_stage
 min=$pkg/work/sysroot-min
 rm -rf "$min"
 mkdir -p "$min"
@@ -354,10 +188,6 @@ tar -C "$pkg/stage" --owner=0 --group=0 --numeric-owner --sort=name -cf - "unity
 size=$(stat -c %s "$tmp")
 [ "$size" -le $((250 * 1024 * 1024)) ] || { echo "error: archive is larger than 250 MB: $size bytes" >&2; exit 1; }
 mv "$tmp" "$out"
-sha256=$(sha256sum "$out" | cut -d' ' -f1)
-origin=$(git -C "$root" remote get-url origin)
-repo=$(printf '%s' "$origin" | sed -e 's|^git@github.com:|https://github.com/|' -e 's|^ssh://git@github.com/|https://github.com/|' -e 's|\.git$||')
-sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/$sha256/g" -e "s|@REPOSITORY@|$repo|g" \
-    "$root/tools/cli/install.sh" > "$pkg/install.sh"
-chmod +x "$pkg/install.sh"
+linux_sha=$(sha256sum "$out" | cut -d' ' -f1)
+write_installer
 echo "package: unityengine-$version-linux-x64.tar.xz ($size bytes)"

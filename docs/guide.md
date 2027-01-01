@@ -72,10 +72,25 @@ Each build gives one program with the engine and the game in it. `tools/native/b
 | `web` | | Linux | A page with `app.wasm` | Chromium |
 | `linux` | `linux-x64` | Linux | `threeblood-host` | A desktop and CI |
 | `windows` | `windows-x64` | Linux, after `engine setup windows` | `threeblood-host.exe` and its DLLs | CI, Windows Server 2025 |
-| `macos` | `macos-arm64` | A Mac, in the clone | `threeblood-host` | CI, macOS 15 |
+| `macos` | `macos-arm64` | Apple silicon with Xcode | `threeblood-host` | CI, macOS 15 |
 | `android` | `android-arm64` | Linux with a JDK, after `engine setup android` | `threeblood.apk`, a debug package | CI, in the emulator |
-| `ios` | `ios-sim-arm64` | A Mac, in the clone | `threeblood-host.app` | CI, in the simulator |
+| `ios` | `ios-sim-arm64` | Apple silicon with Xcode | `threeblood-host.app` | CI, in the simulator |
 
-Give the whole folder to your players, because the assets of the game are beside the program. On Windows they also need the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) of Microsoft, which most PCs with games have. In the clone, the Windows build also needs `lld`. For macOS and iOS, install the GNU tools with `brew install coreutils findutils flock gnu-sed` and put them first on the `PATH`. A build for a real iPhone does not exist yet, and packages for the stores are not tested.
+Give the whole folder to your players, because the assets of the game are beside the program. On Windows they also need the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) of Microsoft, which most PCs with games have. In the clone, the Windows build also needs `lld`. The iOS export is for the simulator only. Store packages are untested.
+
+### Test the Mac download
+
+The Mac archive is a CI artifact. On a Mac with Apple silicon, macOS 15 and Xcode, extract the `mac-download` artifact. Open a terminal in the folder with `install.sh` and the archive. Use a path without spaces.
+
+```sh
+ENGINE_URL="file://$PWD" sh install.sh
+export PATH="$HOME/.local/bin:$PATH"
+engine new my-game
+cd my-game
+engine build macos
+engine build ios
+```
+
+Start the Mac game with `build/macos/threeblood-host`. The simulator app is in `build/ios/`.
 
 On each system, CI plays 5 seconds of the sample game with a fixed clock, compares the picture with the one of Linux, and reads a `PlayerPrefs` value of the run before.

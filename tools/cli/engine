@@ -90,7 +90,7 @@ need_system() {
             need_android_tools
             [ -z "$(android_packages)" ] || fail "run this one time first: $name setup android" ;;
         macos|ios)
-            [ "$(uname -s)" = Darwin ] || fail "a build for $1 needs a Mac with a clone of the engine: see the README" ;;
+            [ "$(uname -s)" = Darwin ] || fail "a build for $1 needs a Mac with Xcode" ;;
     esac
 }
 
@@ -269,7 +269,8 @@ new_game() {
     mkdir -p -- "$folder"
     project_write "$folder" 0
     quoted=$(printf '%s' "$folder" | sed "s/'/'\\\\''/g")
-    echo "cd -- '$quoted' && $name run"
+    if [ "$(uname -s)" = Darwin ]; then echo "cd -- '$quoted' && $name build macos"
+    else echo "cd -- '$quoted' && $name run"; fi
 }
 
 init_game() {
