@@ -89,14 +89,14 @@ João, 2026-12-31: a new game gets the MCP servers of `threenative-engine` that 
 | `assets` | `threenative-asset-mcp@0.24.2` | Found and downloaded a rigged knight (`.glb`, 3 clips), a crate and a sound, each with its license file | Yes |
 | `game-references` | `github:ThreeNativeHQ/threenative-reverse-engineer-mcp#34105abe626a4c0ff715f94b99b064b4087cac47` | New server, [PR 23](https://github.com/ThreeNativeHQ/threenative-reverse-engineer-mcp/pull/23). Before, only the engine server had these cards, and it does not start outside its engine | Yes |
 | `animation` | `threenative-animation-mcp@0.1.42` | Read the bones and clips of `warden.glb` and measured its `Run` clip | Yes |
-| `sculpt` | `threenative-sculpt-mcp@0.2.4` | Made a build plan from a picture. Its recipes are for three.js, so the agent writes the result with `three.*` | Yes |
+| `sculpt` | `threenative-sculpt-mcp@0.2.4` | Made a build plan from a picture. Its pages are for TypeScript and name three tools that do not exist, so `docs/sculpt.md` translates them for this engine | Yes |
 | `devtools` | `chrome-devtools-mcp@1.11.0` | Lists its tools. WebGPU without a window: see AC-11 | Yes |
 | `terrain` | `@threenative/terrain@0.1.41` | Stops: it needs `@threenative/core`, the JavaScript engine | No |
 | `engine` | `threenative-engine-mcp@0.2.45` | Describes another engine | No |
 
 - Downloads go to `downloads/`, not to `assets/Resources/`, because the player loads each file in `Resources` before the game starts. The agent copies what it uses.
 - The servers need Node 20.19 or newer. A build does not, so the check of the project does not ask for the two files.
-- **Limit:** the tool list of `assets` is about 61,000 tokens. Claude Code loads tools when it needs them. A client that loads all at the start pays this in each session.
+- `assets` runs with `ASSET_MCP_PROFILE=studio`, a smaller profile that the package has. Its tool list goes from 61,613 to 6,211 tokens (60 to 24 tools), and a search answer from 24,667 to 8,218 letters. Search, download and credits still work, measured on 2026-12-31. It leaves out Sketchfab, Fab, itch.io and the import of Unity and Unreal packages. Delete the line in `.mcp.json` to get them.
 
 ### The text of `AGENTS.md`
 
@@ -173,6 +173,7 @@ Add it with `gameObject.AddComponent<Mover>()`. `RuntimeInitializeOnLoadMethod` 
 - [ ] AC-8 [local]: `engine shot a.png 1` and `engine shot b.png 3` in a new game write two different pictures with more than one color, and open no window on the desktop. — proof: `node test/cli.mjs run` — Evidence: pending.
 - [ ] AC-9 [local]: Each server in the `.mcp.json` and in the `.codex/config.toml` of a new game starts with the written command and lists its tools. `init` keeps a file that exists. — proof: `node test/cli.mjs mcp` — Evidence: pending.
 - [ ] AC-10 [local]: A rigged model that the `assets` server downloads, copied to `assets/Resources/`, shows in the picture of `engine shot`. — proof: `node test/cli.mjs mcp` — Evidence: pending.
+- [ ] AC-12 [local]: The example of `docs/sculpt.md` builds in a new game, and its pictures show the barrel from different sides. `engine api` prints the path of the guide, and the download has it. — proof: `node test/cli.mjs scaffold && node test/cli.mjs clean` — Evidence: pending.
 - [ ] AC-11 [local]: The `devtools` server, with the written arguments, opens the page of `engine run web` without a window on the desktop, gets a WebGPU adapter and takes a picture that is not one color. — proof: `node test/cli.mjs mcp` — Evidence: pending.
 
 ## Integration Ledger
@@ -221,4 +222,4 @@ Add it with `gameObject.AddComponent<Mover>()`. `RuntimeInitializeOnLoadMethod` 
 **Files:** tools/cli/mcp.json, tools/cli/codex.toml, tools/cli/engine, tools/cli/AGENTS.md, tools/workspace, test/cli.mjs, README.md
 **Implementation:** Two template files, written by the shared function of `new` and `init`. A section in `AGENTS.md` says when to use each server. `tools/workspace` leaves `downloads/` out of its copy. The part `mcp` of the test needs the network, so it is not in the default list.
 
-- [ ] The servers of a new game start, and a downloaded model and the web page show in pictures. — proof: `node test/cli.mjs mcp && node test/cli.mjs scaffold` — covers AC-9, AC-10, AC-11.
+- [ ] The servers of a new game start, and a downloaded model and the web page show in pictures. — proof: `node test/cli.mjs mcp && node test/cli.mjs scaffold` — covers AC-9, AC-10, AC-11, AC-12.
