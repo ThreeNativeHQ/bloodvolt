@@ -30,11 +30,11 @@ Read in the scripts on 2026-12-31, not yet run: `engine` uses `sha256sum`, `tool
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [shared]: With only Xcode on the `PATH` (no Rust, CMake, Node or Homebrew), `install.sh`, `engine new`, `engine build macos` and `engine build ios` work from the archive. — proof: job `mac-download` in `platforms.yml` — Evidence: pending.
+- [x] AC-1 [shared]: With only Xcode on the `PATH` (no Rust, CMake, Node or Homebrew), `install.sh`, `engine new`, `engine build macos` and `engine build ios` work from the archive. — proof: job `mac-download` in `platforms.yml` — Evidence: Run 53090592278, job 164400981364. Xcode and the system tools built the new game, the sample and the system test for both targets.
 - [ ] AC-2 [shared]: The sample game exported by the download gives the picture of Linux on macOS and in the iOS simulator. — proof: `node test/platforms.mjs` in the same job, then the job `compare` — Evidence: pending.
 - [ ] AC-3 [shared]: The sample game links for a real iPhone with the target `ios-arm64` of ThreeBlood. It does not run. — proof: job `apple` in `platforms.yml`, `xcrun vtool -show-build` says `IOS` — Open. ThreeBlood 1.6.0 has no `ios-arm64` case in `tools/acl/build`. The sample has GLB models. On a Mac, run `tools/native/build examples/game out ios-arm64` after the next release.
-- [ ] AC-4 [local]: The Linux download still installs, and exports to Windows and Android. — proof: `node test/cli.mjs package && node test/cli.mjs export` — Evidence: pending.
-- [ ] AC-5 [shared]: The Mac archive has the license of each part and no path of the build computer. — proof: the package test in the job `mac-download` — Evidence: pending.
+- [x] AC-4 [local]: The Linux download still installs, and exports to Windows and Android. — proof: `node test/cli.mjs package && node test/cli.mjs export` — Evidence: At a004e77, both commands passed on Linux. The archive was 204313936 bytes. Debian 12 built the Windows and Android games.
+- [x] AC-5 [shared]: The Mac archive has the license of each part and no path of the build computer. — proof: the package test in the job `mac-download` — Evidence: Run 53090592278, job 164400981364. The package test checked the licenses, numeric owners and build paths in the extracted files.
 
 ## Blocked on
 
