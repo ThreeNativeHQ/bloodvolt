@@ -146,7 +146,15 @@ fn uiTakes(s:Ui,id:u64) -> bool {
     let n=uiAt(id)
     s.nodes[n].look.enabled && s.nodes[n].look.visible && (s.nodes[n].picking || s.nodes[n].kind==uiScroll)
 }
+// The point is on the element and on each parent that cuts it. A click, a hover and the pressed look end there, as in
+// Unity (test/golden/ui/clipped.json).
 fn uiHolds(s:Ui,id:u64,x:f32,y:f32) -> bool {
+    if !uiInRect(s,id,x,y) { return false }
+    let at=s.nodes[uiAt(id)].parent
+    while at!=0 { if s.nodes[uiAt(at)].look.clip && !uiInRect(s,at,x,y) { return false }; at=s.nodes[uiAt(at)].parent }
+    true
+}
+fn uiInRect(s:Ui,id:u64,x:f32,y:f32) -> bool {
     let n=uiAt(id)
     let z=s.nodes[n].zoom
     x>=s.nodes[n].x && y>=s.nodes[n].y && x<s.nodes[n].x+s.nodes[n].w*z && y<s.nodes[n].y+s.nodes[n].h*z
@@ -155,7 +163,8 @@ fn uiHolds(s:Ui,id:u64,x:f32,y:f32) -> bool {
 fn uiHitIn(s:Ui,id:u64,x:f32,y:f32) -> u64 {
     let n=uiAt(id)
     if s.nodes[n].look.hidden { return 0 }
-    let inside=uiHolds(s,id,x,y)
+    // The way down has tested the parents already.
+    let inside=uiInRect(s,id,x,y)
     if s.nodes[n].look.clip && !inside { return 0 }
     let best=0u64
     let high=0.0f32

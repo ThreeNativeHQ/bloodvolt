@@ -12,6 +12,7 @@ const root = new URL('..', import.meta.url).pathname
 process.chdir(root)
 const { input, textWords, real } = await import(join(root, '.tools/threeblood/host/web/input.js'))
 const unity = JSON.parse(readFileSync('test/golden/ui/events.json', 'utf8')), panel = JSON.parse(readFileSync('test/golden/ui/panel.json', 'utf8'))
+const clip = JSON.parse(readFileSync('test/golden/ui/clipped.json', 'utf8'))
 
 function build() {
   const dir = mkdtempSync(join(tmpdir(), 'ua038-')), app = join(dir, 'app'), site = join(dir, 'site')
@@ -129,6 +130,14 @@ const tests = {
       u.mouse('down', x, y); u.op(...off); u.frame(2); u.log(); u.mouse('up', x, y)
       assert.doesNotMatch(u.log(), new RegExp(`${name}\\.click`), name)
       u.op(...on); u.frame(2); u.mouse('down', x, y); u.mouse('up', x, y); assert.match(u.log(), new RegExp(`${name}\\.clicked`), `${name} again`)
+    }
+    // A parent that cuts a button ends its click there, at the press and at the release, as in Unity.
+    u.op(32); u.frame(2); u.log()
+    for (const [kind, name, x] of [['scroll', 'd', 60], ['hidden', 'b', 260]]) {
+      for (const [how, press, release] of [['release at 108', 100, 108], ['release at 120', 100, 120], ['press on the cut part', 120, 120]]) {
+        u.mouse('down', x, press); u.mouse('up', x, release)
+        assert.equal(u.log().includes(`${name}.clicked`), clip[`${kind} ${how}`].includes('clicked'), `${kind} ${how}`)
+      }
     }
   },
   // A screen that is replaced: during a drag of a scroll view, and with listeners that keep a value.

@@ -258,6 +258,23 @@ pub fn op(step: i32, arg: i32) {
     if step == 28 { page.schedule.Execute({ => GameObject.Find("ui").GetComponent<UIDocument>().visualTreeAsset = null }) }
     if step == 29 { page.Q<Button>("a").style.visibility = if arg == 0 { Visibility.Hidden } else { Visibility.Visible } }
     if step == 31 { page.Q<ScrollView>("scroll").pickingMode = PickingMode.Ignore }
+    // As test/ui-input/clip/Clip.cs: a ScrollView and a box with overflow hidden cut a button in half.
+    if step == 32 {
+        page.Clear()
+        let scroll = ScrollView.new()
+        put(page, "scroll", 20.0, 50.0, 150.0, 60.0, scroll)
+        let box = VisualElement.new()
+        box.style.overflow = Overflow.Hidden
+        put(page, "box", 220.0, 50.0, 150.0, 60.0, box)
+        let first = VisualElement.new()
+        first.style.height = 200.0
+        scroll.Add(first)
+        let second = VisualElement.new()
+        second.style.height = 200.0
+        box.Add(second)
+        let _ = key(first, "d", 10.0, 40.0)
+        let _ = key(second, "b", 10.0, 40.0)
+    }
     // A new screen with a row that keeps a long text for its listener.
     if step == 30 {
         let document = GameObject.Find("ui").GetComponent<UIDocument>()
