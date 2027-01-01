@@ -1,0 +1,331 @@
+// PRD-045: the frame timing app of test/frameTiming.mjs. It logs the numbers that test/frameTiming.mjs checks.
+// test/frameTiming/unity/FrameTiming.cs is the Unity twin of the ac2 phase: capacity, order and limits of
+// FrameTimingManager.GetLatestTimings, before and after the first CaptureFrameTimings.
+// The cpu phase is a script that waits 20 ms. The Linux player has a clock: the script waits in it. A page has no clock
+// inside a frame: there the test makes each engine frame call of this phase 20 ms longer.
+// The once phase calls CaptureFrameTimings exactly one time: the frame after the call has both times.
+// The scene of the gpu phases is a stack of transparent lit layers over the whole view. The app tunes the number of
+// layers to a frame of the graphics card of about 28 ms (tune lines), then doubles it: a fast card gets more layers.
+// A card raises its clock some time after a load starts, so the tune ends after 2 rounds in a row in the range.
+namespace frameTiming
+pub fn root() {}
+
+const AC2_CAPTURE:i32=60
+const AC2_WAIT:i32=10
+const PHASE:i32=52
+const ONCE_CALL:i32=6
+const ONCE_LOG:i32=12
+const ROUND_FRAMES:i32=8
+const ROUNDS:i32=14
+const HITS:i32=2
+const NEED_MIN:i32=4
+const NEED_MAX:i32=4096
+// The graphics card time of a frame of the gpu phase in milliseconds, and the range that ends the tune.
+const GPU_TARGET:f64=28.0
+const GPU_LOW:f64=24.0
+const GPU_HIGH:f64=45.0
+
+fn word(b:bool) -> str { if b { "true" } else { "false" } }
+fn fixed(x:f64) -> str {
+    let n=(x*1000.0+0.5).to_i64()
+    let frac=n%1000i64
+    if frac<10i64 { "${n/1000i64}.00${frac}" } else if frac<100i64 { "${n/1000i64}.0${frac}" } else { "${n/1000i64}.${frac}" }
+}
+// The names of the values of UnityEngine.AdaptivePerformance.PerformanceBottleneck.
+fn bottleneckName(b:UnityEngine.AdaptivePerformance.PerformanceBottleneck) -> str {
+    if b==UnityEngine.AdaptivePerformance.PerformanceBottleneck.CPU { return "CPU" }
+    if b==UnityEngine.AdaptivePerformance.PerformanceBottleneck.GPU { return "GPU" }
+    if b==UnityEngine.AdaptivePerformance.PerformanceBottleneck.TargetFrameRate { return "TargetFrameRate" }
+    "Unknown"
+}
+
+pub struct Probe {
+    component: Component,
+    clock: bool = false,
+    idle: bool = false,
+    mark: u64 = 0u64,
+    sink: f64 = 0.0,
+    glass: Material = null,
+    lights: Vec<GameObject> = [],
+    layers: Vec<GameObject> = [],
+    // The stage of the run: 0 ac2 capture, 1 ac2 wait, 2 empty, 3 cpu, 4 tune, 5 once, 6 gpu, 7 gpu2, 8 end.
+    stage: i32 = 0,
+    step: i32 = 0,
+    round: i32 = 0,
+    need: i32 = 8,
+    hits: i32 = 0,
+}
+
+pub fn RuntimeInitializeOnLoadMethod() { GameObject.new("Probe").AddComponent<Probe>() }
+
+fn Probe.Start(mut this: Probe) {
+    // A tick at the time 0 runs the app without CaptureFrameTimings: the scene without the measurement.
+    this.idle=three.time()==0.0
+    // The platform clock moves inside a frame; a page has none.
+    let t0=Time.realtimeSinceStartupAsDouble()
+    this.Churn(200000i64)
+    let t1=Time.realtimeSinceStartupAsDouble()
+    this.clock=t1>t0
+    QualitySettings.vSyncCount=1
+    Application.targetFrameRate=60
+    Physics.simulationMode=SimulationMode.Script
+    let camera=GameObject.new("Camera").AddComponent<Camera>()
+    camera.transform().setPosition(Vector3.new(0.0,0.0,0.0))
+    camera.setFieldOfView(60.0)
+    camera.setNearClipPlane(0.3)
+    camera.setFarClipPlane(100.0)
+    camera.setAllowHDR(false)
+    camera.setAllowMSAA(false)
+    camera.setClearFlags(CameraClearFlags.SolidColor)
+    camera.setBackgroundColor(Color.new(0.05,0.06,0.1))
+    // A transparent lit layer covers the whole view: every layer shades the same pixels again, with 4 point lights.
+    let m=Material.new(Shader.Find("Standard"))
+    m.color=Color.new(0.35,0.72,0.95,0.5)
+    m.SetFloat("_Mode",2.0)
+    m.SetInt("_SrcBlend",5)
+    m.SetInt("_DstBlend",10)
+    m.SetInt("_ZWrite",0)
+    m.SetFloat("_Glossiness",0.5)
+    m.SetFloat("_Metallic",0.25)
+    m.EnableKeyword("_ALPHABLEND_ON")
+    m.renderQueue=3000
+    this.glass=m
+    let spots=[Vector3.new(2.0,2.0,6.0),Vector3.new(-2.0,2.0,6.0),Vector3.new(2.0,-2.0,6.0),Vector3.new(-2.0,-2.0,6.0)]
+    for i in 0..4 {
+        let g=GameObject.new("Lamp")
+        g.transform().setPosition(spots[i])
+        let l=g.AddComponent<Light>()
+        l.type=LightType.Point
+        l.color=Color.new(1.0,0.9,0.7,1.0)
+        l.intensity=2.5
+        l.range=30.0
+        l.shadows=LightShadows.None
+        this.lights.push(g)
+    }
+    if this.idle {
+        Debug.Log("idle gpu ${FrameTimingManager.GetGpuTimerFrequency().to_i64()}")
+        return
+    }
+    // The ac2 phase: before the first CaptureFrameTimings there is no result and the array is left as it was.
+    let enabled=FrameTimingManager.IsFeatureEnabled()
+    let before:Vec<FrameTiming>=Vec.filled(4,FrameTiming {})
+    for i:u64 in 0..4 { before[i].cpuFrameTime=-1.0 }
+    let cb=FrameTimingManager.GetLatestTimings(4,mut before)
+    let wb=0i64
+    for i:u64 in 0..4 { if before[i].cpuFrameTime != -1.0 { wb+=1i64 } }
+    let zero:Vec<FrameTiming>=Vec.filled(3,FrameTiming {})
+    let cz=FrameTimingManager.GetLatestTimings(0,mut zero)
+    Debug.Log("start clock ${word(this.clock)} gpu ${FrameTimingManager.GetGpuTimerFrequency().to_i64()} cpu ${FrameTimingManager.GetCpuTimerFrequency().to_i64()} vsync ${fixed(FrameTimingManager.GetVSyncsPerSecond().to_f64())}")
+    Debug.Log("ac2 enabled ${word(enabled)}")
+    Debug.Log("ac2 before ${cb.to_i32()}")
+    Debug.Log("ac2 beforewritten ${wb}")
+    Debug.Log("ac2 zero ${cz.to_i32()}")
+}
+
+// One layer for each count, made on demand.
+fn Probe.Active(mut this: Probe, count: i32) {
+    let want=std.num.max(count,0)
+    while this.layers.len()<want.to_u64() {
+        let i=this.layers.len().to_i32()
+        let q=GameObject.CreatePrimitive(PrimitiveType.Quad)
+        q.name="Layer"
+        q.transform().setPosition(Vector3.new(0.0,0.0,5.0+i.to_f64()*0.001))
+        q.transform().setLocalScale(Vector3.new(30.0,30.0,1.0))
+        let r=q.GetComponent<MeshRenderer>()
+        r.sharedMaterial=this.glass
+        r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off
+        q.SetActive(false)
+        this.layers.push(q)
+    }
+    for i:u64 in 0..this.layers.len() { this.layers[i].SetActive(i.to_i32()<want) }
+}
+fn Probe.Churn(mut this: Probe, n: i64) {
+    let a=1.0f64
+    let b=0.5f64
+    let i=0i64
+    while i<n {
+        a=a*0.999999+b*0.000001
+        b=b*0.999999+a*0.000001
+        i+=1
+    }
+    this.sink=a+b
+}
+// A frame of the cpu phase: 20 ms of work in the script.
+fn Probe.Wait(this: Probe) {
+    if !this.clock { return }
+    let start=Time.realtimeSinceStartupAsDouble()
+    while Time.realtimeSinceStartupAsDouble()-start<0.020 { }
+}
+
+fn Probe.Ac2(this: Probe) {
+    let big:Vec<FrameTiming>=Vec.filled(1000,FrameTiming {})
+    for i:u64 in 0..1000 { big[i].cpuFrameTime=-1.0 }
+    let capacity=FrameTimingManager.GetLatestTimings(1000,mut big)
+    let changed=0i64
+    for i:u64 in 0..1000 { if big[i].cpuFrameTime != -1.0 { changed+=1i64 } }
+    Debug.Log("ac2 capacity ${capacity.to_i32()}")
+    Debug.Log("ac2 written ${changed}")
+    let sizes=[1i32,2,3,4,31,32,33,64]
+    let limits=""
+    for k:u64 in 0..8 {
+        let size=sizes[k]
+        let a:Vec<FrameTiming>=Vec.filled(size.to_u64(),FrameTiming {})
+        let c=FrameTimingManager.GetLatestTimings(size.to_u32(),mut a)
+        limits="${limits}${if k==0u64 { "" } else { " " }}${c.to_i32()}"
+    }
+    Debug.Log("ac2 limits $limits")
+    let four:Vec<FrameTiming>=Vec.filled(4,FrameTiming {})
+    for i:u64 in 0..4 { four[i].cpuFrameTime=-1.0 }
+    let c4=FrameTimingManager.GetLatestTimings(4,mut four)
+    let b0=four[0].frameStartTimestamp>four[1].frameStartTimestamp
+    let b1=four[1].frameStartTimestamp>four[2].frameStartTimestamp
+    let b2=four[2].frameStartTimestamp>four[3].frameStartTimestamp
+    Debug.Log("ac2 order ${c4.to_i32()} ${word(b0)} ${word(b1)} ${word(b2)}")
+    let one:Vec<FrameTiming>=Vec.filled(4,FrameTiming {})
+    for i:u64 in 0..4 { one[i].cpuFrameTime=-1.0 }
+    let c1=FrameTimingManager.GetLatestTimings(1,mut one)
+    Debug.Log("ac2 one ${c1.to_i32()} ${word(one[1].cpuFrameTime==-1.0)}")
+    let again:Vec<FrameTiming>=Vec.filled(64,FrameTiming {})
+    let g1=FrameTimingManager.GetLatestTimings(64,mut again)
+    let g2=FrameTimingManager.GetLatestTimings(64,mut again)
+    Debug.Log("ac2 again ${g1.to_i32()} ${g2.to_i32()}")
+    let latest:Vec<FrameTiming>=Vec.filled(1,FrameTiming {})
+    let _=FrameTimingManager.GetLatestTimings(1,mut latest)
+    let last=latest[0]
+    Debug.Log("ac2 fieldcpu ${word(last.cpuFrameTime>0.0)}")
+    Debug.Log("ac2 fieldmain ${word(last.cpuMainThreadFrameTime>=0.0 && last.cpuMainThreadFrameTime<=last.cpuFrameTime+0.000001)}")
+    Debug.Log("ac2 fieldwait ${fixed(last.cpuMainThreadPresentWaitTime)}")
+    Debug.Log("ac2 fieldrender ${fixed(last.cpuRenderThreadFrameTime)}")
+    Debug.Log("ac2 fieldwidth ${fixed(last.widthScale.to_f64())}")
+    Debug.Log("ac2 fieldheight ${fixed(last.heightScale.to_f64())}")
+    Debug.Log("ac2 fieldsync ${last.syncInterval}")
+    Debug.Log("ac2 fieldstart ${word(last.frameStartTimestamp>0u64)}")
+    Debug.Log("stamps ${last.frameStartTimestamp} ${last.firstSubmitTimestamp} ${last.cpuTimePresentCalled} ${last.cpuTimeFrameComplete} ${fixed(last.cpuFrameTime)}")
+}
+
+// One line per phase: its limit, the averages and the latest frame of PerformanceStatus.FrameTiming, the newest
+// FrameTiming of the ring, and the averages over the 32 entries of the ring.
+fn Probe.Report(this: Probe, name: str) {
+    let ap=UnityEngine.AdaptivePerformance.Holder.Instance
+    let status=ap.PerformanceStatus
+    let metrics=status.PerformanceMetrics
+    let limit=metrics.PerformanceBottleneck
+    let ft=status.FrameTiming
+    let ring:Vec<FrameTiming>=Vec.filled(32,FrameTiming {})
+    let n=FrameTimingManager.GetLatestTimings(32,mut ring)
+    let sumCpu=0.0f64
+    let sumGpu=0.0f64
+    let sumFrame=0.0f64
+    for i:u64 in 0..n.to_u64() {
+        let row=ring[i]
+        sumCpu+=row.cpuFrameTime
+        sumGpu+=row.gpuFrameTime
+        sumFrame+=std.num.max(row.cpuFrameTime,row.gpuFrameTime)
+    }
+    let d=if n>0u32 { n.to_u64().to_f64() } else { 1.0 }
+    let t=ring[0]
+    Debug.Log("ring $name ${n.to_i32()} ${fixed(sumCpu/d)} ${fixed(sumGpu/d)} ${fixed(sumFrame/d)}")
+    Debug.Log("phase $name ${bottleneckName(limit)} ${fixed(ft.AverageFrameTime.to_f64())} ${fixed(ft.AverageCpuFrameTime.to_f64())} ${fixed(ft.AverageGpuFrameTime.to_f64())} ${fixed(ft.CurrentFrameTime.to_f64())} ${fixed(ft.CurrentCpuFrameTime.to_f64())} ${fixed(ft.CurrentGpuFrameTime.to_f64())} ${fixed(t.cpuFrameTime)} ${fixed(t.cpuMainThreadFrameTime)} ${fixed(t.gpuFrameTime)}")
+}
+
+fn newest() -> FrameTiming {
+    let latest:Vec<FrameTiming>=Vec.filled(1,FrameTiming {})
+    let _=FrameTimingManager.GetLatestTimings(1,mut latest)
+    latest[0]
+}
+
+fn Probe.Next(mut this: Probe) { this.stage+=1; this.step=0 }
+// The tune: rounds of ROUND_FRAMES with NEED layers; the newest graphics card time picks the next count.
+fn Probe.TuneFrame(mut this: Probe, k: i32) {
+    if k==0 { this.Active(this.need) }
+    FrameTimingManager.CaptureFrameTimings()
+    if k<ROUND_FRAMES-1 { return }
+    let latest:Vec<FrameTiming>=Vec.filled(1,FrameTiming {})
+    let _=FrameTimingManager.GetLatestTimings(1,mut latest)
+    let gpu=latest[0].gpuFrameTime
+    Debug.Log("tune ${this.round} ${this.need} ${fixed(gpu)}")
+    let timed=FrameTimingManager.GetGpuTimerFrequency()>0u64
+    let inside=gpu>=GPU_LOW && gpu<=GPU_HIGH
+    this.hits=if inside { this.hits+1 } else { 0 }
+    let done=!timed || this.hits>=HITS
+    if !done && !inside && gpu>0.0001 {
+        let next=(this.need.to_f64()*GPU_TARGET/gpu+0.5).to_i32()
+        if next<=this.need { next=if gpu<GPU_LOW { this.need+this.need/2+1 } else { this.need-this.need/4 } }
+        if next<NEED_MIN { next=NEED_MIN }
+        if next>NEED_MAX { next=NEED_MAX }
+        if next==this.need { done=true } else { this.need=next }
+    }
+    this.round+=1
+    if done || this.round>=ROUNDS {
+        Debug.Log("gpu layers ${this.need}")
+        this.Next()
+        return
+    }
+    this.step=0
+}
+
+fn Probe.Update(mut this: Probe) {
+    if this.idle {
+        this.step+=1
+        if this.step==30 { Debug.Log("done"); Application.Quit() }
+        return
+    }
+    let stage=this.stage
+    let step=this.step
+    this.step=step+1
+    if stage==0 {
+        FrameTimingManager.CaptureFrameTimings()
+        if step==AC2_CAPTURE-1 { this.Next() }
+        return
+    }
+    if stage==1 {
+        if step==AC2_WAIT-1 { this.Ac2(); this.Next() }
+        return
+    }
+    if stage==2 {
+        // The vsync run of the test: a page 800 pixels wide. The game then shows every 2nd refresh of the display.
+        if step==0 && !this.clock && Screen.width()==800 { QualitySettings.vSyncCount=2 }
+        FrameTimingManager.CaptureFrameTimings()
+        if step==PHASE-1 { this.Report("empty"); this.Next() }
+        return
+    }
+    if stage==3 {
+        FrameTimingManager.CaptureFrameTimings()
+        this.Wait()
+        if step==PHASE-1 { this.Report("cpu"); this.Next() }
+        return
+    }
+    if stage==4 {
+        this.TuneFrame(step)
+        return
+    }
+    if stage==5 {
+        // No capture before the one call, so that the frames of the tune leave the queue first.
+        if step==0 { this.Active(this.need) }
+        if step==ONCE_CALL {
+            this.mark=newest().frameStartTimestamp
+            FrameTimingManager.CaptureFrameTimings()
+        }
+        if step==ONCE_LOG {
+            let t=newest()
+            Debug.Log("once ${fixed(t.cpuFrameTime)} ${fixed(t.gpuFrameTime)} ${word(t.frameStartTimestamp>this.mark)}")
+            this.Next()
+        }
+        return
+    }
+    if stage==6 {
+        FrameTimingManager.CaptureFrameTimings()
+        if step==PHASE-1 { this.Report("gpu"); this.Next() }
+        return
+    }
+    if stage==7 {
+        if step==0 { this.Active(this.need*2) }
+        FrameTimingManager.CaptureFrameTimings()
+        if step==PHASE-1 { this.Report("gpu2"); this.Next() }
+        return
+    }
+    if stage==8 {
+        Debug.Log("done")
+        Application.Quit()
+    }
+}

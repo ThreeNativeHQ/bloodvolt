@@ -6,7 +6,8 @@
 #   engine build <target>     Builds build/<target>: web, linux, windows, macos, android, ios or iphone.
 #   engine build web --single Also writes build/<name>.html. This page uses one processor core: the folder is the fast form.
 #   engine setup <target>     Gets the files of Microsoft for windows, or those of Google for android. One time for each user.
-#   engine run [web]          Builds and runs the Linux player, or serves the web page.
+#   engine run [web] [--stats]  Builds and runs the Linux player, or serves the web page. --stats writes one line
+#                             each second to the log: frames per second, processor ms, graphics card ms, the limit.
 #   engine test [name]        Plays one test or all tests in tests/ on Linux.
 #   engine shot <file> [s]    Builds the Linux player and saves a picture after s seconds without input.
 #   engine api [words]        Searches the public names of the engine source.
@@ -34,7 +35,7 @@ cleanup() {
 trap 'status=$?; cleanup; exit "$status"' EXIT INT HUP TERM
 
 usage() {
-    echo "usage: $name new <folder> | init | check | build web [--single]|linux|windows|macos|android|ios|iphone | setup windows|android | run [web] | test [name] (Linux only) | shot <file.png> [seconds] | api [words]" >&2
+    echo "usage: $name new <folder> | init | check | build web [--single]|linux|windows|macos|android|ios|iphone | setup windows|android | run [web] [--stats] | test [name] (Linux only) | shot <file.png> [seconds] | api [words]" >&2
     exit 2
 }
 
@@ -220,7 +221,7 @@ run_web() {
     command -v python3 >/dev/null 2>&1 || fail "python3 is needed to serve the web page"
     build_web
     cleanup
-    exec python3 "$root/tools/cli/serve.py" "$PWD/build/web"
+    exec python3 "$root/tools/cli/serve.py" "$PWD/build/web" "$@"
 }
 
 # project_name <raw>   Sets $pkg to the Blood package name of raw, or stops.
@@ -573,10 +574,11 @@ case "$command" in
         esac
         ;;
     run)
-        [ $# -le 1 ] || usage
-        case "${1:-}" in
+        case "$*" in
             "") run_linux ;;
+            --stats) ENGINE_STATS=1; export ENGINE_STATS; run_linux ;;
             web) run_web ;;
+            "web --stats") run_web '?stats' ;;
             *) usage ;;
         esac
         ;;

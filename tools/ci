@@ -14,6 +14,7 @@ const root = resolve(import.meta.dirname, '..')
 const parts = {
   'app-settings': ['web', 'linux'],
   cli: ['api', 'scaffold', 'errors', 'check', 'run', 'single', 'test move', 'test cases', 'test hang', 'test types', 'test isolation', 'test pictures', 'test discovery', 'test web', 'test linux'],
+  frameTiming: ['browser'],
   speed: ['round']
 }
 

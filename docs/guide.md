@@ -29,6 +29,7 @@ engine run
 | `engine check` | Finds type errors without a build, in a few seconds, and writes nothing in the game |
 | `engine run` | Builds the game and opens it in a Linux window |
 | `engine run web` | Builds the game and serves it for a WebGPU browser. This needs Python 3 |
+| `engine run --stats` or `engine run web --stats` | Also writes one line each second to the log or the browser console: frames per second, processor time, graphics card time and the limit |
 | `engine build web` | Writes the page to `build/web` |
 | `engine build web --single` | Also writes `build/<name>.html`, one page that opens with a double click. It uses one processor core, so the folder is the fast form. It needs Node.js |
 | `engine build linux` | Writes the player to `build/linux` |
