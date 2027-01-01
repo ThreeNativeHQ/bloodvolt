@@ -5,6 +5,7 @@ pub fn RuntimeInitializeOnLoadMethod() {
     let g=UnityEngine.GameObject.new()
     let c=g.AddComponent<Camera>()
     c.setFarClipPlane(32.0)
+    if i==118 { projection(c); return }
     if i==116 || i==117 { streamPicture(c,i==117); return }
     if i==108 {
         c.clearFlags=CameraClearFlags.SolidColor

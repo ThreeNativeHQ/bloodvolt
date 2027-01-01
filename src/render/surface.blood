@@ -141,6 +141,18 @@ fn renderColoredState(m:Material,name:str,value:i32) {
 pub fn Material.SetFloat(m:Material,name:str,value:f32) {
     let r=m.row()
     if r.shader.id==7 { renderColoredState(m,name,value.to_i32()) }
+    if r.shader.id==9 || r.shader.id==10 {
+        // The particle shaders have the same properties for the pass. They start with One and Zero, which is opaque.
+        if name=="_SrcBlend" || name=="_DstBlend" {
+            if r.node.blending()!=three.CustomBlending {
+                r.node.setBlending(three.CustomBlending)
+                r.node.setBlendSrc(three.OneFactor)
+                r.node.setBlendDst(three.ZeroFactor)
+            }
+            if name=="_DstBlend" { r.node.setTransparent(value!=0.0) }
+        }
+        renderColoredState(m,name,value.to_i32())
+    }
     if name=="_Metallic" {
         r.metallic=value
         r.node.setMetalness(Mathf.GammaToLinearSpace(value).to_f64())

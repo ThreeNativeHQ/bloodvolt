@@ -164,6 +164,11 @@ pub fn GeometryUtility.CalculateFrustumPlanes__Camera(camera:Camera) -> Vec<Plan
 pub fn GeometryUtility.CalculateFrustumPlanes__Camera_PlaneArray(camera:Camera,mut planes:[Plane]) {
     GeometryUtility.CalculateFrustumPlanes__Matrix4x4_PlaneArray(camera.cullingMatrix(),mut planes)
 }
+fn renderLens(m:Matrix4x4) -> three.Matrix4 {
+    let n=three.Matrix4.new()
+    for i:u64 in 0..16 { n.elements[i]=m.get_Item(i.to_i32()).to_f64() }
+    n
+}
 fn Camera.drawNode(c:Camera) -> three.Object3D {
     renderLODs(c)
     let s=c.settings()
@@ -199,6 +204,12 @@ fn Camera.drawNode(c:Camera) -> three.Object3D {
             } else { node.clearViewOffset() }
         }
         node.updateProjectionMatrix()
+        // A matrix of the game replaces the lens. It has the depth range of OpenGL, and ThreeBlood maps that range itself.
+        if s.projection is .Some(own) {
+            node.setCoordinateSystem(.Some(three.WebGLCoordinateSystem))
+            node.setProjectionMatrix(renderLens(own))
+            node.setProjectionMatrixInverse(renderLens(own.inverse()))
+        }
         node.layers().setMask(s.cullingMask.to_u32())
         let t=c.transform()
         let position=t.position()
@@ -209,7 +220,9 @@ fn Camera.drawNode(c:Camera) -> three.Object3D {
         s.previousPosition=.Some(position)
         s.node=.Some(node)
         std.web.store<RenderCamera>(c.data(),s)
-        node.setMatrix(renderMatrix(trs(position,t.rotation(),Vector3.one())))
+        node.setMatrix(if s.viewMatrix is .Some(own) {
+            renderThreeMatrix(Matrix4x4.op_Multiply(own.inverse(),Matrix4x4.Scale(vec(1.0,1.0,-1.0))))
+        } else { renderMatrix(trs(position,t.rotation(),Vector3.one())) })
         node.setMatrixWorldNeedsUpdate(true)
         return node
     }
