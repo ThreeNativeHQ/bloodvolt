@@ -248,8 +248,8 @@ project_write() {
         printf '/build/\n/downloads/*\n!/downloads/CREDITS.md\n' > "$dir/.gitignore"
     fi
     # The MCP servers of the game. A game without AI agents only needs them in the editor, not in the engine.
-    if [ -e "$dir/.mcp.json" ]; then say_kept .mcp.json; else cp "$root/tools/cli/mcp.json" "$dir/.mcp.json"; fi
-    if [ -e "$dir/.codex/config.toml" ]; then say_kept .codex/config.toml; else cp "$root/tools/cli/codex.toml" "$dir/.codex/config.toml"; fi
+    if [ -e "$dir/.mcp.json" ]; then say_kept .mcp.json; else cp -- "$root/tools/cli/mcp.json" "$dir/.mcp.json"; fi
+    if [ -e "$dir/.codex/config.toml" ]; then say_kept .codex/config.toml; else cp -- "$root/tools/cli/codex.toml" "$dir/.codex/config.toml"; fi
 }
 
 new_game() {
