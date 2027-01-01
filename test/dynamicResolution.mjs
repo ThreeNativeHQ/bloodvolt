@@ -178,10 +178,16 @@ async function orders(page) {
     'a new scale inside a stack': [12, null, [at.back, at.bar, at.yellow, at.cube]],
     'GL outside the rectangle': [13, null, [at.back, at.bar, at.inset, [200, 180, mark], [1000, 180, mark]]],
     'GL after bloom': [14, null, [at.square, [900, 480, [190, 235, 240]], [20, 20, [8, 35, 82]]]],
-    'a destroyed camera': [15, 'order destroyed', [at.back, at.bar, at.cube]]
+    'a destroyed camera': [15, 'order destroyed', [at.back, at.bar, at.cube]],
+    // The second camera needs the depth of the first: the whole picture is the one of the scale 1.
+    'a camera without the flag that keeps the depth': [18, null, [at.back, at.bar], true],
+    'a smaller camera that keeps the depth': [19, null, [at.back, at.bar], true],
+    'a third camera that keeps the depth': [20, null, [at.back, at.bar, at.yellow], true],
+    'a smaller camera that clears the depth': [21, null, [at.back, at.bar]]
   }
   const faults = []
-  for (const [name, [scene, last, places]] of Object.entries(scenes)) for (const variant of [1, 2]) {
+  const pictures = {}
+  for (const [name, [scene, last, places, equal]] of Object.entries(scenes)) for (const variant of [1, 2]) {
     await show(page, scene, variant)
     await draw(page, 1, 6)
     for (let i = 0; last && (await page.evaluate(() => window.lines.at(-1))) !== last && i < 20; i++) await draw(page, 7 + i, 1)
@@ -194,8 +200,21 @@ async function orders(page) {
     }, [image.toString('base64'), places])
     const wrong = places.flatMap(([x, y, want], i) => want.some((c, k) => Math.abs(c - got[i][k]) > 14) ? [`${x},${y} is ${got[i]}, not ${want}`] : [])
     if (wrong.length) faults.push(`${name}, scale ${variant === 1 ? 1 : 0.5}: ${wrong.join('; ')}`)
+    if (equal && variant === 2 && !image.equals(pictures[scene])) faults.push(`${name}: the picture at 0.5 is not the one at 1`)
+    pictures[scene] = image
     // The next frame must work too.
     await draw(page, 40, 2)
+  }
+  // A camera that changes its samples, and a chain that comes and goes, make their objects one time.
+  for (const [name, scene] of [['allowMSAA changes in each frame', 16], ['a chain in each second frame', 17]]) {
+    await show(page, scene, 2)
+    // Textures of scene 16: ThreeBlood makes the targets of the canvas again when the samples change, also with the flag off.
+    const count = () => page.evaluate(scene => [scene === 16 ? '' : window.stats.textures, window.stats.pipelines, window.stats.buffers, window.lines.filter(l => l.startsWith('memory ')).at(-1)], scene)
+    await draw(page, 1, 12)
+    const first = await count()
+    await draw(page, 13, 200)
+    const after = await count()
+    if (String(first) !== String(after)) faults.push(`${name}: textures, pipelines, buffers, memory ${first} become ${after} in 200 frames`)
   }
   assert.deepEqual(faults, [], 'AC-5: the order of cameras and callbacks')
   console.log('AC-5', Object.keys(scenes).length, 'orders of cameras and callbacks draw the same colors at 1 and 0.5')

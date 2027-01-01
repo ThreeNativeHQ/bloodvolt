@@ -50,8 +50,8 @@ pub fn Player.frame(mut player: Player, time: f64) {
             player.cameras[j]=c
         }
     }
-    dynamicFrame()
     let pending=renderState().edit { s => s.manual.len() }
+    if dynamicOn() { dynamicFrame(renderState().edit { s => s.manual.clone() },player.cameras.clone()) }
     for i:u64 in 0..pending {
         let c=renderState().edit { s => s.manual[i] }
         if alive(c.id) { renderCamera(mut player,c,false) }

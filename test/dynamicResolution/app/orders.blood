@@ -2,11 +2,13 @@
 // 7 a callback before the camera draws the scene, 8 a stack with two numbers of samples, 9 a camera by hand and one of the
 // engine, 10 a stack and then, in the next frame, one camera by hand that keeps the picture, 11 GL before the second camera
 // of a stack, 12 a new scale between the cameras of a stack, 13 GL outside the rectangle of its camera, 14 GL after bloom,
-// 15 a callback that destroys its camera and the next one.
+// 15 a callback that destroys its camera and the next one. 16 allowMSAA changes in each frame, 17 a chain is on in each
+// second frame. 18 to 21 a second camera that needs or clears the depth of the first: without the flag, with a smaller
+// rectangle, a third camera, and one that clears the depth in a smaller rectangle.
 namespace dynamicResolution
 
 pub struct Order { component: Component, frame: i32 = 0 }
-pub struct OrderStatics { scene: i32 = 0, scale: f32 = 1, first: Camera = Camera {}, second: Camera = Camera {}, mark: Option<Material> = .None }
+pub struct OrderStatics { chained: bool = false, scene: i32 = 0, scale: f32 = 1, first: Camera = Camera {}, second: Camera = Camera {}, mark: Option<Material> = .None }
 
 fn order(scene: i32, scale: f32, base: Camera, on: bool) {
     Order.scene = scene
@@ -31,6 +33,23 @@ fn order(scene: i32, scale: f32, base: Camera, on: bool) {
     if scene == 12 { Camera.onPostRender = rescale }
     if scene == 13 { Camera.onPostRender = band }
     if scene == 15 { Camera.onPostRender = destroy }
+    if scene == 16 { Screen.SetMSAASamples(4) }
+    if scene == 17 { ThreeBlood.onBeforeRender(flip) }
+    if scene >= 18 {
+        base.cullingMask = 1
+        block(Vector3.new(0.4, 0.2, 9), Vector3.new(2.2, 1.4, 1), -12, Color.new(0.8, 0.8, 0.2), 8)
+        let part = Rect.new(0.3, 0.3, 0.4, 0.4)
+        let whole = Rect.new(0, 0, 1, 1)
+        let over = eye(if scene == 19 || scene == 21 { part } else { whole }, 1, Color.black, scene != 18 && on)
+        over.clearFlags = if scene == 20 || scene == 21 { CameraClearFlags.Depth } else { CameraClearFlags.Nothing }
+        over.cullingMask = 256
+        if scene == 20 {
+            block(Vector3.new(0.4, 0.2, 10), Vector3.new(5, 0.8, 1), 0, Color.new(0.2, 0.9, 0.2), 9)
+            let third = eye(whole, 2, Color.black, false)
+            third.clearFlags = CameraClearFlags.Nothing
+            third.cullingMask = 512
+        }
+    }
     GameObject.new("Order").AddComponent<Order>()
 }
 fn Order.Update(mut this: Order) {
@@ -48,6 +67,18 @@ fn Order.Update(mut this: Order) {
     }
     if Order.scene == 12 { ScalableBufferManager.ResizeBuffers(Order.scale, Order.scale) }
     if Order.scene == 15 { Debug.Log("order frame") }
+    if Order.scene == 16 { let first = Order.first; first.allowMSAA = this.frame % 2 == 0 }
+    if Order.scene == 17 { Order.chained = this.frame % 2 == 0 }
+    if Order.scene == 16 || Order.scene == 17 {
+        let (geometries, programs) = ThreeBlood.renderer().edit { r => (r.info.memory.geometries, r.info.memory.programs) }
+        Debug.Log("memory $geometries $programs")
+    }
+}
+fn flip(camera: Camera) {
+    if Order.chained { ThreeBlood.skipScene(); compose(camera) }
+    // Without tone mapping: ThreeBlood makes its output pass again when the tone mapping of the draws on the screen
+    // changes, and a chain on and off changes it (see the PRD).
+    ThreeBlood.renderer().edit { r => r.toneMapping = three.NoToneMapping }
 }
 fn whole(camera: Camera) {
     ThreeBlood.renderer().edit { r => r.render(ThreeBlood.scene(), camera.object3D()) }
