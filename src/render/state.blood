@@ -2,10 +2,6 @@ namespace UnityEngine
 struct RenderState {
     writeSlots:[RenderWriteSlot;8]=[RenderWriteSlot {};8]
     meshLevels:Vec<RenderMeshLevel> = []
-    // Whether the game took a node of the engine (src/bridge.blood), so that it can hold a level geometry.
-    nodesGiven:bool=false
-    // Level geometries that the next level pass retires.
-    retiredLevels:Vec<RetiredLevel> = []
     // For a level pass that looks at a part of the entries (src/render/lod.blood).
     levelsChanged:bool=false
     levelCamera:u64=0

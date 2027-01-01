@@ -169,9 +169,6 @@ struct RenderMeshLevel {
     stamp:u32=0
     geometry:u32=0
 }
-// A level that goes, and the whole geometry of its mesh.
-struct RetiredLevel { level:three.BufferGeometry, base:three.BufferGeometry }
-struct LevelHolder { object:u64, base:three.BufferGeometry }
 // Something that a level depends on changed: the next level pass looks at all entries.
 fn renderLevelsChanged() { renderState().edit { s => s.levelsChanged=true } }
 fn renderTrackFilter(f:MeshFilter) {
@@ -284,8 +281,8 @@ fn renderInnerLevel(view:RenderLevelView,t:Transform,plan:MeshLevelPlan) -> i32 
     level
 }
 fn renderMeshLevels(c:Camera) {
-    // A scene without levels has nothing to select and nothing to dispose.
-    if (renderState().edit { s => s.meshLevels.len()==0 && s.retiredLevels.len()==0 }) { return }
+    // A scene without levels has nothing to select.
+    if (renderState().edit { s => s.meshLevels.len()==0 }) { return }
     let view=renderLevelView(c)
     let i=renderTrackedFilters()
     // ponytail: with more than 256 entries, a pass looks at a quarter of them, so an object changes its level at
@@ -295,7 +292,7 @@ fn renderMeshLevels(c:Camera) {
         s.levelPass+=1
         // A cut: another camera (so each of two cameras looks at all), another projection, or a move of more than
         // 1 unit since the last pass. A turn alone selects the same levels.
-        let all=s.levelsChanged || s.retiredLevels.len()>0 || s.meshLevels.len()<=256 || s.levelCamera!=c.id ||
+        let all=s.levelsChanged || s.meshLevels.len()<=256 || s.levelCamera!=c.id ||
             view.pixels!=s.levelView.pixels || view.orthographic!=s.levelView.orthographic || Vector3.Distance(view.position,s.levelView.position)>1.0f32
         s.levelsChanged=false
         s.levelCamera=c.id
@@ -369,36 +366,6 @@ fn renderMeshLevels(c:Camera) {
         // Without a mesh node there is nothing to draw: the entry keeps 0, so the next pass leaves it.
         let id=if node.1==0u32 { 0u32 } else { next.id }
         renderState().edit { s => s.meshLevels[i]=RenderMeshLevel { filter:f,object:entry.object,mesh:.Some(mesh),renderer,level,stamp:plan.stamp,geometry:id } }
-    }
-    renderRetireLevels(renderState().edit { s => std.mem.take(mut s.retiredLevels) })
-}
-// A level goes only when no node of the engine holds it. A node that the pass did not give another geometry takes
-// the whole mesh here, whatever the reason was. A game that never took a node cannot hold the level, so it is
-// disposed. Else a walk of the scene can have given it to the game: it is not changed, so its attributes stay, and
-// only its GPU buffers go.
-// ponytail: such a level stays until the app ends: about 20 KB for one change of a SetLods mesh whose level has 561
-// vertices. Dispose the oldest if a game that takes nodes changes such a mesh all the time.
-pub fn renderNodesTaken() -> bool { renderState().edit { s => s.nodesGiven } }
-fn renderRetireLevels(retired:Vec<RetiredLevel>) {
-    if retired.len()==0 { return }
-    let holders:Vec<LevelHolder> = []
-    world().edit { w =>
-        for row:u64 in 0..w.poses.len() {
-            let node=w.poses[row].mesh ?? continue
-            let id=w.columns[1].ids[row]
-            if id==0 { continue }
-            let shown=renderNodeGeometry(node) ?? continue
-            for i:u64 in 0..retired.len() {
-                if retired[i].level.id==shown.id { holders.push(LevelHolder { object:ownerOf(w,id),base:retired[i].base }) }
-            }
-        }
-    }
-    for i:u64 in 0..holders.len() { renderLevelGeometry(holders[i].object,holders[i].base) }
-    for i:u64 in 0..retired.len() {
-        let level=retired[i].level
-        if !renderNodesTaken() { level.dispose() }
-        // A geometry change frees the GPU buffers. A draw of a game mesh that holds the level uploads them again.
-        else if level.getIndex() is .Some(index) { let _=level.setIndex(index) }
     }
 }
 pub fn renderTrackedFilters() -> u64 { renderState().edit { s => s.meshLevels.len() } }
