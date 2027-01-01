@@ -4,12 +4,12 @@
 **Priority:** P2 — AC-1 to AC-8 are open: a button cannot be clicked, tapped or focused, and a phone hides UI under its notch.
 **Complexity:** 7 (HIGH)
 **Owner:** João
-**Depends on:** [PRD-037](PRD-037-game-ui.md)
+**Depends on:** [PRD-037](done/PRD-037-game-ui.md)
 **Lane:** Opus 5.6 high, branch `game-ui`. Follow the [lane rules](../../ROADMAP.md#lane-rules).
 
 ## Context
 
-[PRD-037](PRD-037-game-ui.md) draws screens. A menu also needs input, and it must look and work the same on Linux, Windows, macOS, iPhone, Android and in the browser.
+[PRD-037](done/PRD-037-game-ui.md) draws screens. A menu also needs input, and it must look and work the same on Linux, Windows, macOS, iPhone, Android and in the browser.
 
 - `Screen.safeArea` is always the full screen (`src/input/screen.blood:10`).
 - The platform test draws 1280×720 at scale 1 without a window and sends no input, so it cannot prove a phone UI.
@@ -23,7 +23,7 @@
 
 ## Non-Goals
 
-See [PRD-037](PRD-037-game-ui.md#non-goals).
+See [PRD-037](done/PRD-037-game-ui.md#non-goals).
 
 ## Acceptance Criteria
 
