@@ -1,0 +1,197 @@
+// What a script keeps from a walk of the scene, after its mesh changes, for test/bridge.mjs (PRD-042). One key for
+// each row, A for the first.
+namespace kept
+pub fn root() {}
+pub struct Driver { component: Component }
+pub struct State {
+    mesh: Mesh
+    item: GameObject = GameObject {}
+    geometry: Option<three.BufferGeometry> = .None
+    position: Option<three.BufferAttribute> = .None
+    row: i32
+    frame: i32 = 0
+    edits: i32 = 0
+}
+fn state() -> std.web.Ref<State> { std.web.Ref.from_id<State>(std.web.load<u64>(UnityEngine.stateRoot(29))) }
+
+const RINGS: i32 = 32
+const SEGMENTS: i32 = 64
+
+// A unit sphere with three index lists: every vertex, every second and every fourth one.
+fn ball(levels: bool) -> Mesh {
+    let points: Vec<Vector3> = []
+    let triangles: Vec<i32> = []
+    let ranges: Vec<MeshLodRange> = []
+    for r in 0..RINGS + 1 {
+        let a = Mathf.PI * r.to_f32() / RINGS.to_f32()
+        for s in 0..SEGMENTS + 1 {
+            let b = 2.0f32 * Mathf.PI * s.to_f32() / SEGMENTS.to_f32()
+            points.push(Vector3.new(Mathf.Sin(a) * Mathf.Cos(b), Mathf.Cos(a), Mathf.Sin(a) * Mathf.Sin(b)))
+        }
+    }
+    for level in 0..3i32 {
+        let step = 1i32 << level
+        let start = triangles.len().to_u32()
+        for r in 0..RINGS / step {
+            for s in 0..SEGMENTS / step {
+                let at = r * step * (SEGMENTS + 1) + s * step
+                let below = at + step * (SEGMENTS + 1)
+                triangles.push(at); triangles.push(at + step); triangles.push(below)
+                triangles.push(at + step); triangles.push(below + step); triangles.push(below)
+            }
+        }
+        ranges.push(MeshLodRange.new(start, triangles.len().to_u32() - start))
+    }
+    let mesh = Mesh.new()
+    mesh.vertices = points.view_of()
+    mesh.triangles = triangles.view_of()
+    mesh.RecalculateNormals()
+    if !levels {
+        mesh.triangles = triangles.view_of()
+        return mesh
+    }
+    mesh.lodCount = 3
+    mesh.lodSelectionCurve = Mesh.LodSelectionCurve.new(1.0f32, 8.0f32)
+    mesh.SetLods(ranges.view_of(), 0)
+    mesh
+}
+
+// `count` triangles with no shared vertex. Level 1 has one less, so that each count gives levels of another shape.
+fn strip(mesh: Mesh, count: i32) {
+    let points: Vec<Vector3> = []
+    let triangles: Vec<i32> = []
+    for t in 0..count {
+        let x = t.to_f32() * 0.01f32
+        points.push(Vector3.new(x, 0, 0))
+        points.push(Vector3.new(x, 1, 0))
+        points.push(Vector3.new(x + 0.01f32, 0, 0))
+    }
+    for i in 0..count * 3 { triangles.push(i) }
+    for i in 0..(count - 1) * 3 { triangles.push(i) }
+    mesh.Clear()
+    mesh.vertices = points.view_of()
+    mesh.triangles = triangles.view_of()
+    mesh.lodCount = 2
+    let ranges: Vec<MeshLodRange> = []
+    ranges.push(MeshLodRange.new(0u32, (count * 3).to_u32()))
+    ranges.push(MeshLodRange.new((count * 3).to_u32(), ((count - 1) * 3).to_u32()))
+    mesh.SetLods(ranges.view_of(), 0)
+}
+
+// The same mesh with another radius: the vertex count stays.
+fn scale(mesh: Mesh, by: f32) {
+    let points: Vec<Vector3> = []
+    for p in mesh.vertices { points.push(Vector3.new(p.x * by, p.y * by, p.z * by)) }
+    mesh.vertices = points.view_of()
+}
+
+fn memory() -> u32 { ThreeBlood.renderer().edit { r => r.info.memory.geometries } }
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let camera = GameObject.new("Camera").AddComponent<Camera>()
+    camera.fieldOfView = 60
+    camera.clearFlags = CameraClearFlags.SolidColor
+    let at = std.web.cells<u64>(1)
+    std.web.store<u64>(at, std.web.Ref.new(State { row: -1, mesh: Mesh.new() }).id())
+    UnityEngine.setStateRoot(29, at)
+    let _ = GameObject.new("Driver").AddComponent<Driver>()
+}
+
+fn Driver.Update(mut this: Driver) {
+    state().edit { s =>
+        if s.row < 0 {
+            for k in 0..9i32 { if Input.GetKeyDown(KeyCode.A + k) { s.row = k } }
+            if s.row < 0 { return }
+            if s.row == 6 || s.row == 8 { strip(s.mesh, 10) }
+            else { s.mesh = ball(s.row < 3 || s.row == 7) }
+            let item = GameObject.new("item")
+            item.AddComponent<MeshFilter>().sharedMesh = s.mesh
+            let renderer = item.AddComponent<MeshRenderer>()
+            renderer.sharedMaterial = Material.new(Shader.Find("Unlit/Color"))
+            if s.row < 3 || s.row > 5 { renderer.forceMeshLod = 1i16 }
+            s.item = item
+            item.transform.position = Vector3.new(0, 0, 6)
+        }
+        s.frame += 1
+        // 200 edits, one in each second frame, each with another vertex count.
+        if s.row == 6 {
+            if s.frame < 6 { return }
+            if s.frame % 2 == 0 && s.edits < 200 {
+                s.edits += 1
+                strip(s.mesh, 10 + s.edits)
+            } else if s.frame % 2 == 1 && s.edits > 0 {
+                Debug.Log("kept memory ${memory()}")
+                if s.edits == 200 {
+                    s.edits = 201
+                    Debug.Log("kept done")
+                }
+            }
+            return
+        }
+        if s.frame >= 5 && s.row == 8 {
+            // The level of the first edit is kept. It is readable after 10 newer ones, and gone after 20.
+            if s.frame > 5 && s.frame % 2 == 0 && s.edits < 20 {
+                s.edits += 1
+                strip(s.mesh, 10 + s.edits)
+            }
+            if s.frame == 5 {
+                let found: Vec<three.BufferGeometry> = []
+                ThreeBlood.scene().traverse { n => if n.isMesh() && found.len() == 0 { found.push(n.geometry()) } }
+                if found[0].getAttribute("position") is .Some(a) { s.position = .Some(a) }
+            }
+            if s.position is .Some(a) {
+                if s.frame == 25 { Debug.Log("kept after 10 newer: ${a.count()} vertices") }
+                if s.frame == 47 {
+                    Debug.Log("kept after 20 newer: ${a.count()} vertices")
+                    Debug.Log("kept done")
+                }
+            }
+            return
+        }
+        if s.frame == 5 {
+            let found: Vec<three.BufferGeometry> = []
+            ThreeBlood.scene().traverse { n => if n.isMesh() && found.len() == 0 { found.push(n.geometry()) } }
+            s.geometry = .Some(found[0])
+            if found[0].getAttribute("position") is .Some(a) {
+                s.position = .Some(a)
+                Debug.Log("kept kept: ${a.count()} vertices, x1 ${a.getX(1.0)}")
+            }
+        }
+        if s.frame == 8 {
+            if s.row == 0 { s.item.GetComponent<MeshRenderer>().forceMeshLod = 0i16 }
+            if s.row == 1 || s.row == 4 { s.mesh.vertices = s.mesh.vertices }
+            if s.row == 2 || s.row == 3 { s.mesh.Clear() }
+            if s.row == 5 {
+                let points: Vec<Vector3> = [Vector3.new(0, 0, 0), Vector3.new(0, 1, 0), Vector3.new(1, 0, 0)]
+                let three: Vec<i32> = [0, 1, 2]
+                s.mesh.Clear()
+                s.mesh.vertices = points.view_of()
+                s.mesh.triangles = three.view_of()
+            }
+        }
+        // The third shape is written into the parked level of the first.
+        if s.row == 7 {
+            if s.frame == 8 { scale(s.mesh, 0.5f32) }
+            if s.frame == 12 { scale(s.mesh, 1.6f32) }
+            if s.frame == 15 {
+                if s.geometry is .Some(g) {
+                    let same: Vec<bool> = []
+                    ThreeBlood.scene().traverse { n => if n.isMesh() { same.push(n.geometry().id == g.id) } }
+                    Debug.Log("kept reused ${same.len() > 0 && same[0]}")
+                }
+            }
+            if s.frame == 16 { Debug.Log("kept done") }
+            return
+        }
+        if s.frame == 12 {
+            if s.geometry is .Some(g) {
+                if g.getAttribute("position") is .Some(a) { Debug.Log("kept geometry: ${a.count()} vertices, x1 ${a.getX(1.0)}") }
+                else { Debug.Log("kept geometry: no position") }
+            }
+        }
+        if s.frame == 13 {
+            if s.position is .Some(a) { Debug.Log("kept attribute: ${a.count()} vertices, x1 ${a.getX(1.0)}") }
+        }
+        if s.frame == 16 { Debug.Log("kept done") }
+    }
+}

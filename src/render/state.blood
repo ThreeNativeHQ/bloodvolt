@@ -2,7 +2,8 @@ namespace UnityEngine
 struct RenderState {
     writeSlots:[RenderWriteSlot;8]=[RenderWriteSlot {};8]
     meshLevels:Vec<RenderMeshLevel> = []
-    // Level geometries that the next level pass empties, and the empty ones that the next levels fill.
+    // Level geometries that the next level pass parks, and the parked ones, the oldest first. A level of the same
+    // shape is written into a parked one (src/mesh/levels.blood).
     retiredLevels:Vec<RetiredLevel> = []
     spareLevels:Vec<three.BufferGeometry> = []
     // For a level pass that looks at a part of the entries (src/render/lod.blood).

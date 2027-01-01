@@ -108,10 +108,21 @@ fn meshStaticGeometry(mesh: Mesh) -> three.BufferGeometry {
         made
     }
 }
-// A geometry with the vertices of `source` that `indices` uses, and each attribute that `source` has. It fills a
-// level geometry that went, if there is one (renderEmptyLevels).
+// Whether a level of `vertices` vertices and `indices` indices of `source` can be written into `old` in place.
+fn levelShape(old: three.BufferGeometry, source: three.BufferGeometry, vertices: u64, indices: u64) -> bool {
+    let index = old.getIndex() ?? return false
+    let names = source.attributes().keys()
+    if index.count().to_u64() != indices || old.attributes().keys().len() != names.len() { return false }
+    for n: u64 in 0..names.len() {
+        let into = old.getAttribute(names[n]) ?? return false
+        let from = source.getAttribute(names[n]) ?? return false
+        if into.count().to_u64() != vertices || into.itemSize() != from.itemSize() { return false }
+    }
+    true
+}
+// A geometry with the vertices of `source` that `indices` uses, and each attribute that `source` has. It is written
+// into a parked level of the same shape, if there is one (renderParkLevels): no attribute is released.
 fn compactGeometry(source: three.BufferGeometry, indices: [u32]) -> three.BufferGeometry {
-    let out = renderState().edit { s => s.spareLevels.pop() ?? three.BufferGeometry.new() }
     let vertices = if source.getAttribute("position") is .Some(position) { position.count().to_u64() } else { 0u64 }
     let none = 0xffffffffu32
     let remap: Vec<u32> = Vec.filled(vertices, none)
@@ -125,23 +136,40 @@ fn compactGeometry(source: three.BufferGeometry, indices: [u32]) -> three.Buffer
         }
         list.push(remap[v])
     }
+    let spare = renderState().edit { s =>
+        let found: Option<three.BufferGeometry> = .None
+        for i: u64 in 0..s.spareLevels.len() {
+            let old = s.spareLevels[i]
+            if levelShape(old, source, used.len(), list.len()) {
+                found = .Some(s.spareLevels.remove(i) ?? old)
+                break
+            }
+        }
+        found
+    }
+    let out = if spare is .Some(old) { old } else { three.BufferGeometry.new() }
     let names = source.attributes().keys()
     for n: u64 in 0..names.len() {
         if source.getAttribute(names[n]) is .Some(attribute) {
             let size = attribute.itemSize().to_u64()
             let values: Vec<f32> = Vec.with_capacity(used.len() * size)
             for v in used { for c: u64 in 0..size { values.push(attribute.getComponent(v.to_f64(), c.to_f64()).to_f32()) } }
-            let _ = out.setAttribute(names[n], three.Float32BufferAttribute.new(move values, size.to_f64()))
+            let into = if spare is .Some(_) { out.getAttribute(names[n]) } else { Option<three.BufferAttribute>.None }
+            if into is .Some(old) { let _ = old.copyArray(values).setNeedsUpdate(true) }
+            else { let _ = out.setAttribute(names[n], three.Float32BufferAttribute.new(move values, size.to_f64())) }
         }
     }
-    if used.len() > 65535 { let _ = out.setIndex(three.BufferAttribute.new(move list, 1.0)) }
+    let into = if spare is .Some(_) { out.getIndex() } else { Option<three.BufferAttribute>.None }
+    if into is .Some(old) { let _ = old.copyArray(list).setNeedsUpdate(true) }
+    else if used.len() > 65535 { let _ = out.setIndex(three.BufferAttribute.new(move list, 1.0)) }
     else {
         let short: Vec<u16> = Vec.with_capacity(list.len())
         for v in list { short.push(v.to_u16()) }
         let _ = out.setIndex(three.BufferAttribute.new(move short, 1.0))
     }
     // The culling of a level is that of the whole mesh.
-    if source.boundingSphere() is .Some(sphere) { let _ = out.setBoundingSphere(.Some(sphere)) }
+    let _ = out.setBoundingBox(.None)
+    let _ = out.setBoundingSphere(source.boundingSphere())
     out
 }
 // Makes the levels of a loaded mesh: each from the full mesh, with half the triangles of the one before. They stop
