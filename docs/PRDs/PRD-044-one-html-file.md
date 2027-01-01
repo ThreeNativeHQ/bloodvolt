@@ -1,6 +1,6 @@
 # PRD-044 — A web game in one HTML file that opens with a double click
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Priority:** P2 — to show a web build to another person you need a web server with special headers (AC-1).
 **Complexity:** 4 (MEDIUM)
 **Owner:** João
@@ -39,10 +39,10 @@ The tool uses only Node, without a package. ThreeBlood needs no change. If one a
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local]: `examples/game` as one file, opened from a `file://` address in Chrome, makes zero network requests, writes no error, and draws the same picture as the folder at the same frame. — proof: `node test/single.mjs` — Evidence: pending.
-- [ ] AC-2 [local]: In that page a key moves the player, a sound plays, and a value of `PlayerPrefs` is there after a reload. — proof: `node test/single.mjs` — Evidence: pending.
-- [ ] AC-3 [local]: A text asset with `</script>`, `<!--` and characters outside ASCII arrives in the game byte for byte. — proof: `node test/single.mjs` — Evidence: pending.
-- [ ] AC-4 [local]: The file of `examples/game` is at most 1.4 times the gzip size of its folder. Record both sizes and the time to the first frame. — proof: `node test/single.mjs` — Evidence: pending.
+- [x] AC-1 [local]: `examples/game` as one file, opened from a `file://` address in Chrome, makes zero network requests, writes no error, and draws the same picture as the folder at the same frame. — proof: `node test/single.mjs` — Evidence: 2026-12-31, Debian laptop: `AC-1 the one page makes no request, writes no error and draws the picture of the folder at the same frame`. Protocol requests of the one page: only the page itself and its blob addresses. The two screenshots are equal byte for byte: `evidence/single044-folder.png` and `evidence/single044-single.png` (sha256 f70968a4…).
+- [x] AC-2 [local]: In that page a key moves the player, a sound plays, and a value of `PlayerPrefs` is there after a reload. — proof: `node test/single.mjs` — Evidence: 2026-12-31, Debian laptop: `AC-2 a key moved the player from z -8 to z -7.833333`, `AC-2 a sound played: 1 source(s) started`, `AC-2 PlayerPrefs kept its value over the reload` (`runs 0` then `runs 1` after `page.reload()`).
+- [x] AC-3 [local]: A text asset with `</script>`, `<!--` and characters outside ASCII arrives in the game byte for byte. — proof: `node test/single.mjs` — Evidence: 2026-12-31, Debian laptop: `AC-3 the text asset with </script>, <!-- and letters outside ASCII arrived byte for byte`. A TextAsset of 82 bytes (`weird.txt`: `héllo — 日本語 😀`, `</script><script>…`, `<!--`) was compared with `TextAsset.bytes` inside the game.
+- [x] AC-4 [local]: The file of `examples/game` is at most 1.4 times the gzip size of its folder. Record both sizes and the time to the first frame. — proof: `node test/single.mjs` — Evidence: 2026-12-31, Debian laptop: `AC-4 the file is 3248289 bytes, the folder gzip is 2386392 bytes, ratio 1.361, first frame after 423 ms`. The gzip size is the sum of `gzipSync` (default level) of each file of the folder.
 - [ ] AC-5 [local]: `engine build web --single` in a new game writes the file, and the folder has the same bytes as without the flag. It works from the installed download. — proof: `node test/cli.mjs single && node test/cli.mjs clean` — Evidence: pending.
 
 ## Integration Ledger
@@ -55,11 +55,11 @@ The tool uses only Node, without a package. ThreeBlood needs no change. If one a
 
 #### Phase 1: The page opens from the disk
 
-**Status:** NOT STARTED
+**Status:** DONE
 **Files:** tools/web/single (new), test/single.mjs (new)
 **Implementation:** Write the test first, with the browser helpers of the existing web tests, and see it fail. This phase touches no file of PRD-036.
 
-- [ ] The one file plays as the folder does, without a server. — proof: `node test/single.mjs` — covers AC-1, AC-2, AC-3, AC-4.
+- [x] The one file plays as the folder does, without a server. — proof: `node test/single.mjs` — covers AC-1, AC-2, AC-3, AC-4. — Evidence: 2026-12-31, Debian laptop, exit 0: `PASS`.
 
 #### Phase 2: The command
 
