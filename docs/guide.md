@@ -64,7 +64,7 @@ pub fn JumpKey(b: MonoBehaviour, step: i32) -> YieldInstruction {
 }
 ```
 
-Each public function in `tests/**/*.blood` needs a unique name and the signature above. Keep helper functions private. `Press`, `Release` and `PressAndRelease` take effect at the start of the next frame. Normal builds leave out `tests/`.
+Each public function in `tests/**/*.blood` needs a unique name and the signature above. Keep helper functions private. `finishRoutine()` is a value, so inside an `if` block write `return finishRoutine()`. To keep a value from one step to the next, use [a static](language.md). `Press`, `Release` and `PressAndRelease` take effect at the start of the next frame. Normal builds leave out `tests/`.
 
 The command builds once and runs each test in its own process with fixed time steps and a fixed seed. Finish within 30 seconds of game time with at least one assertion. Only assertions made during a test step count, including synchronous helpers and listeners but excluding other coroutines. Even with the game paused, a test times out after 3,600 capture frames, including loading frames. Failed assertions, errors and exceptions fail the test, including errors during startup. The command exits with 1 if any test fails.
 
