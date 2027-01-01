@@ -9,13 +9,14 @@ pub fn RuntimeInitializeOnLoadMethod() { GameObject.new("Online").AddComponent<O
 //      talk   one message, and then the server ends the connection
 //      slow   60 KB in each frame to a server that reads nothing for 2 seconds
 //      join   what a match server sends in 3 seconds
-pub struct Case { name: str, job: str, url: str, hash: str = "", protocol: str = "test/1", token: str = "me" }
+pub struct Case { name: str, job: str, url: str, hash: str = "", protocol: str = "test/1", token: str = "me", channels: str = "uru" }
 
 pub struct Online {
     component: Component,
     index: u64 = 0,
     open: bool = false,
     driver: NetworkDriver = NetworkDriver {},
+    mate: NetworkDriver = NetworkDriver {},
     link: NetworkConnection = NetworkConnection {},
     reliable: NetworkPipeline = NetworkPipeline {},
     voice: NetworkPipeline = NetworkPipeline {},
@@ -51,8 +52,16 @@ fn Online.Update(mut this: Online) {
         if one.hash != "" { settings.WithServerCertificateHash(one.hash) }
         this.driver = NetworkDriver.Create(settings)
         this.reliable = this.driver.CreatePipeline(typeof(ReliableSequencedPipelineStage))
-        this.voice = this.driver.CreatePipeline(typeof(NullPipelineStage))
+        // A server needs its own list of channels, and the match server has two.
+        if one.channels == "uru" { this.voice = this.driver.CreatePipeline(typeof(NullPipelineStage)) }
         this.link = this.driver.Connect(one.url, one.token)
+        // A match starts when each seat has a player.
+        if one.job == "join" {
+            this.mate = NetworkDriver.Create(settings)
+            this.mate.CreatePipeline(typeof(ReliableSequencedPipelineStage))
+            if one.channels == "uru" { this.mate.CreatePipeline(typeof(NullPipelineStage)) }
+            this.mate.Connect(one.url, "dev-1")
+        }
         this.open = true
         this.began = now
         this.ready = 0.0
@@ -61,6 +70,7 @@ fn Online.Update(mut this: Online) {
         this.sent = 0; this.got = 0; this.loose = 0; this.looseGot = 0; this.looseLast = -1; this.wrong = 0; this.ends = 0; this.reason = -1; this.bytes = 0
         this.first = ""
     }
+    if this.mate.IsCreated { this.mate.ScheduleUpdate().Complete() }
     this.driver.ScheduleUpdate().Complete()
     let from = NetworkConnection {}
     let reader = DataStreamReader {}
@@ -82,6 +92,7 @@ fn Online.Update(mut this: Online) {
     let over = if this.ended > 0.0 { Mathf.RoundToInt(((this.ended - this.began) * 1000.0).to_f32()) } else { -1 }
     Debug.Log("CASE {\"name\":\"${one.name}\",\"way\":\"${this.way}\",\"ready\":$open,\"ended\":$over,\"ends\":${this.ends},\"reason\":${this.reason},\"sent\":${this.sent},\"got\":${this.got},\"loose\":${this.loose},\"looseGot\":${this.looseGot},\"looseLast\":${this.looseLast},\"wrong\":${this.wrong},\"bytes\":${this.bytes},\"first\":\"${this.first}\",\"frame\":${Time.frameCount}}")
     this.driver.Dispose()
+    if this.mate.IsCreated { this.mate.Dispose() }
     this.open = false
     this.index += 1
     if this.index == all.len() { Debug.Log("CASES DONE"); Application.Quit() }

@@ -3,7 +3,8 @@
 //   node test/network.mjs wire    the handshake, the fallback, each broken frame and a slow line, on bytes. This file is the host
 //   node test/network.mjs speed   the time of a frame without a network, and the memory with 60 messages each second
 //   node test/network.mjs browser, or linux   a game in Chromium or in the Linux player, with the server of test/network/server
-//   MATCH_SERVER=<fps-server of Omaha Beach> node test/network.mjs match   the same game joins a real match server, in both
+//   MATCH_SERVER=<fps-server of Omaha Beach> node test/network.mjs match   the same game joins a real match server, in both.
+//     MATCH_ON=browser or linux takes one of them, and MATCH_CHANNELS=uru fits a server with a voice channel
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { X509Certificate, createHash } from 'node:crypto'
@@ -448,6 +449,7 @@ async function play(system, cases) {
   const results = lines.filter(l => l.includes('CASE {')).map(l => JSON.parse(l.slice(l.indexOf('{'), l.lastIndexOf('}') + 1)))
   assert.deepEqual(results.map(r => r.name), cases.map(c => c.name), told())
   assert.ok(!lines.some(l => /panic|trap|unreachable/i.test(l)), told())
+  for (const l of lines) if (l.includes('the connection ended')) console.log(system, l.trim())
   return results
 }
 
@@ -512,15 +514,16 @@ if (runs('match')) {
   // The server takes a page only from an address that it knows.
   process.env.WEB_PORT = String(20000 + Math.floor(Math.random() * 20000))
   const hash = createHash('sha256').update(new X509Certificate(readFileSync(cert)).raw).digest('hex')
-  for (const system of ['browser', 'linux']) {
+  for (const system of (process.env.MATCH_ON ?? 'browser linux').split(' ')) {
     const list = []
     for (const [name, secure] of [['WebTransport', true], ['WebSocket', false]]) {
       const port = 40000 + Math.floor(Math.random() * 20000)
       await start(process.env.MATCH_SERVER, ['--dev-seats', '2'], /listening/, { MATCH_PORT: String(port), MATCH_ALLOWED_ORIGINS: 'http://127.0.0.1:' + process.env.WEB_PORT, ...secure && { MATCH_TLS_CERT: cert, MATCH_TLS_KEY: key } })
-      list.push({ name, job: 'join', url: `${secure ? 'https' : 'http'}://127.0.0.1:${port}`, hash: secure ? hash : '', protocol: 'threenative-backend/1', token: 'dev-0' })
+      list.push({ name, job: 'join', url: `${secure ? 'https' : 'http'}://127.0.0.1:${port}`, hash: secure ? hash : '', protocol: 'threenative-backend/1', token: 'dev-0', channels: process.env.MATCH_CHANNELS ?? 'ur' })
     }
-    for (const r of await play(system, list)) {
-      console.log(system, JSON.stringify(r))
+    const results = await play(system, list)
+    for (const r of results) console.log(system, JSON.stringify(r))
+    for (const r of results) {
       assert.deepEqual([r.way, r.ends], [r.name, 0])
       assert.ok(r.got > 0 && r.bytes > 0, 'no message of the match')
     }
