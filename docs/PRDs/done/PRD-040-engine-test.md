@@ -1,6 +1,6 @@
 # PRD-040 — `engine test` plays a game with keys and proves that it works
 
-**Status:** DONE
+**Status:** IN PROGRESS — waiting for PR 7 to add the `engine check` call before the test build.
 **Priority:** P1 — an AI agent can build a game and take a picture of it, but it cannot press a key and check the result (AC-1, AC-2).
 **Complexity:** 4 (MEDIUM)
 **Owner:** João
