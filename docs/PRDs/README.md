@@ -41,7 +41,7 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [035](done/PRD-035-mac-download.md) | Done · The download works on a Mac and exports to macOS and iOS | 033, ThreeBlood 032 | — |
 | [036](done/PRD-036-project-scaffold.md) | Done · Each game starts from `engine init`, with its folders and its agent instructions | 029 | DeepSeek V4.1 Flash max |
 | [040](done/PRD-040-engine-test.md) | Done · `engine test` plays a game with keys and proves that it works | 036, 043 for integration | Astra 6.3 medium |
-| [041](PRD-041-first-draw.md) | A new material or enemy does not stop the game when it first appears | — | DeepSeek V4.1 Flash max |
+| [041](done/PRD-041-first-draw.md) | Done · A new material or enemy does not stop the game when it first appears | — | DeepSeek V4.1 Flash max |
 | [043](done/PRD-043-engine-check.md) | Done · `engine check` finds type errors without a build | 036 | DeepSeek V4.1 Flash max |
 | [044](done/PRD-044-one-html-file.md) | Done · A web game in one HTML file that opens with a double click | 036 for phase 2 | DeepSeek V4.1 Flash max |
 | [045](done/PRD-045-frame-timing.md) | Done · Frame times that say what makes the game slow | 036 for phase 2 | DeepSeek V4.1 Flash max |
