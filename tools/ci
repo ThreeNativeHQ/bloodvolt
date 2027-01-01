@@ -10,8 +10,8 @@ import { join, resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
 
-// Tests that run only one part without Unity, a graphics card or quiet time.
-const args = { speed: ['round'] }
+// The parts of a test that run without Unity, a graphics card or quiet time. Each part is a run of its own with its own time limit.
+const parts = { cli: ['api', 'scaffold', 'errors', 'run'], speed: ['round'] }
 
 // The tests that a machine without Unity, a graphics card and quiet time cannot run.
 const skip = {
@@ -47,16 +47,18 @@ function tests(arg) {
   const names = readdirSync('test').filter(file => file.endsWith('.mjs')).map(file => file.slice(0, -4)).sort()
   for (const name of names) if (skip[name]) console.log(`skip ${name}: ${skip[name]}`)
   const runnable = names.filter(name => !skip[name])
-  const chosen = part ? runnable.filter((_, i) => i % part[1] === part[0] - 1) : runnable
+  const runs = runnable.flatMap(name => parts[name]?.map(part => [name, part]) ?? [[name]])
+  const chosen = part ? runs.filter((_, i) => i % part[1] === part[0] - 1) : runs
   const dir = mkdtempSync(join(tmpdir(), 'ci-'))
   const start = performance.now()
   let failed = 0
   try {
-    for (const name of chosen) {
+    for (const [test, ...args] of chosen) {
+      const name = [test, ...args].join(' ')
       const log = join(dir, name + '.log')
       const fd = openSync(log, 'w')
       const began = performance.now()
-      const result = spawnSync(process.execPath, [join('test', name + '.mjs'), ...(args[name] ?? [])], { cwd: root, stdio: ['ignore', fd, fd], timeout: 600000 })
+      const result = spawnSync(process.execPath, [join('test', test + '.mjs'), ...args], { cwd: root, stdio: ['ignore', fd, fd], timeout: 600000 })
       closeSync(fd)
       const seconds = ((performance.now() - began) / 1000).toFixed(1)
       if (result.status === 0) {
