@@ -8,6 +8,9 @@ pub struct Crowd {
     plain: GameObject
     copies: Vec<GameObject> = []
     points: Vec<Vector3> = []
+    ranges: Vec<MeshLodRange> = []
+    triangles: Vec<i32> = []
+    material: Material
     frame: i32 = 0
 }
 fn crowd() -> std.web.Ref<Crowd> { std.web.Ref.from_id<Crowd>(std.web.load<u64>(UnityEngine.stateRoot(29))) }
@@ -63,7 +66,7 @@ pub fn RuntimeInitializeOnLoadMethod() {
     mesh.lodSelectionCurve = Mesh.LodSelectionCurve.new(1.0f32, 8.0f32)
     mesh.SetLods(ranges.view_of(), 0)
     let at = std.web.cells<u64>(1)
-    std.web.store<u64>(at, std.web.Ref.new(Crowd { mesh, plain: GameObject {}, points }).id())
+    std.web.store<u64>(at, std.web.Ref.new(Crowd { mesh, plain: GameObject {}, points, ranges, triangles, material: Material.new(Shader.Find("Unlit/Color")) }).id())
     UnityEngine.setStateRoot(29, at)
     let _ = GameObject.new("Driver").AddComponent<Driver>()
 }
@@ -79,16 +82,44 @@ fn one(mut c: Crowd) {
     c.plain = model("plain", mesh, Material.new(Shader.Find("Unlit/Color")), Vector3.new(0, 0, 20))
 }
 
-// 500 copies from 5 to 80 m, all in the view.
+// 500 copies from 5 to 80 m, all in the view. With Unity instancing, each level is one draw.
 fn many(mut c: Crowd) {
     c.plain.SetActive(false)
-    let material = Material.new(Shader.Find("Unlit/Color"))
+    c.material.enableInstancing = true
     for i in 0..500i32 {
         let z = 5.0f32 + 75.0f32 * (i % 100).to_f32() / 100.0f32
         let x = ((i * 37 % 101).to_f32() / 100.0f32 - 0.5f32) * z
         let y = ((i * 53 % 97).to_f32() / 96.0f32 - 0.5f32) * z * 0.6f32
-        c.copies.push(model("copy", c.mesh, material, Vector3.new(x, y, z)))
+        c.copies.push(model("copy", c.mesh, c.material, Vector3.new(x, y, z)))
     }
+}
+
+fn force(mut c: Crowd, level: i16) {
+    for item in c.copies { item.GetComponent<MeshRenderer>().forceMeshLod = level }
+}
+
+// A script moves all vertices out of the view: a level that keeps the old vertices would still draw.
+fn shift(mut c: Crowd, x: f32) {
+    let points: Vec<Vector3> = []
+    for p in c.points { points.push(Vector3.new(p.x + x, p.y, p.z)) }
+    c.mesh.vertices = points.view_of()
+    // Unity keeps the bounds at a change of the vertices.
+    c.mesh.RecalculateBounds()
+    c.mesh.SetLods(c.ranges.view_of(), 0)
+    // An instanced batch is not culled, so the moved crowd draws alone.
+    c.material.enableInstancing = x == 0.0f32
+}
+
+// Two cameras that want different levels of one object.
+fn two(mut c: Crowd) {
+    c.plain.SetActive(false)
+    let far = GameObject.new("Far").AddComponent<Camera>()
+    far.fieldOfView = 60
+    far.farClipPlane = 1000
+    far.depth = 1
+    far.clearFlags = CameraClearFlags.Depth
+    far.transform.position = Vector3.new(0, 0, -190)
+    let _ = model("shared", c.mesh, c.material, Vector3.new(0, 0, 10))
 }
 
 fn Driver.Update(mut this: Driver) {
@@ -96,5 +127,29 @@ fn Driver.Update(mut this: Driver) {
         c.frame += 1
         if c.frame == 4 { one(mut c) }
         if c.frame == 9 { many(mut c) }
+        if c.frame == 15 { force(mut c, 0i16) }
+        if c.frame == 20 { force(mut c, 2i16) }
+        if c.frame == 25 { force(mut c, -1i16); shift(mut c, 10000.0f32) }
+        if c.frame == 30 { shift(mut c, 0.0f32) }
+        if c.frame == 35 {
+            // Half of the sphere. In Unity, setting the triangles leaves the levels behind the first one empty,
+            // so the three ranges are set to the new list.
+            let half: Vec<i32> = []
+            for i: u64 in 0..(RINGS * SEGMENTS * 3).to_u64() { half.push(c.triangles[i]) }
+            c.mesh.triangles = half.view_of()
+            let all = MeshLodRange.new(0u32, half.len().to_u32())
+            let ranges: Vec<MeshLodRange> = [all, all, all]
+            c.mesh.SetLods(ranges.view_of(), 0)
+        }
+        if c.frame == 40 {
+            c.mesh.triangles = c.triangles.view_of()
+            c.mesh.SetLods(c.ranges.view_of(), 0)
+            c.material.enableInstancing = false
+        }
+        if c.frame == 45 {
+            for item in c.copies { Object.Destroy(item) }
+            c.copies.truncate(0)
+        }
+        if c.frame == 50 { two(mut c) }
     }
 }

@@ -9,11 +9,13 @@ import { browser } from '../reference/browser.mjs'
 import { hook, ready } from '../reference/gpu.mjs'
 
 // window.gpu: the draws and triangles so far, and the bytes of the vertex buffers that live now.
+// window.sizes(): the size of each of these buffers.
 export function count(page) {
     return page.addInitScript(() => {
-        window.gpu = { draws: 0, triangles: 0, vertexBytes: 0 }
-        if (!window.GPUDevice) return
         const live = new Map()
+        window.gpu = { draws: 0, triangles: 0, vertexBytes: 0 }
+        window.sizes = () => [...live.values()]
+        if (!window.GPUDevice) return
         const make = GPUDevice.prototype.createBuffer
         GPUDevice.prototype.createBuffer = function (d) {
             const buffer = make.call(this, d)
@@ -54,7 +56,10 @@ export function frames(page) {
     }
 }
 
-const FULL = 64 * 128 * 2
+// The triangles of the three levels of the sphere of test/mesh/levels/.
+const FULL = 64 * 128 * 2, QUARTER = FULL / 16
+// The vertex buffer of each level: position and normal, 24 bytes for each vertex.
+const LEVELS = [65 * 129, 33 * 65, 17 * 33].map(v => v * 24)
 
 async function crowd() {
     const root = mkdtempSync(join(tmpdir(), 'ua042-crowd-'))
@@ -63,18 +68,47 @@ async function crowd() {
         await browser(join(root, 'dist'), async page => {
             await ready(page)
             const frame = frames(page)
-            const until = async n => { let last; while (n-- > 0) last = await frame(); return last }
-            const empty = await until(3)
-            const one = await until(5)
-            const many = await until(6)
+            let at = 0
+            // The last frame before the step of frame `n` of the game.
+            const before = async n => { let last; while (at < n - 1) { last = await frame(); at++ } return last }
+            const empty = await before(4)
+            const one = await before(9)
+            const buffers = async () => { const sizes = await page.evaluate(() => window.sizes()); return LEVELS.map(n => sizes.filter(s => s === n).length) }
+            assert.deepEqual(await buffers(), [1, 0, 0], 'one copy has the vertex buffer of the mesh')
+            const many = await before(15)
+            // The one copy, and each level one time. Level 0 of a script is a part of the indices, so it has its own.
+            assert.deepEqual(await buffers(), [2, 1, 1], 'each level one time')
             const first = one.vertexBytes - empty.vertexBytes, all = many.vertexBytes - one.vertexBytes
             // The frame without a mesh has the draws of the output pass.
-            const draws = many.draws - empty.draws
-            console.log(`one copy: ${first} bytes of vertices; 500 copies with 3 levels: ${draws} draws, ${many.triangles} triangles, ${all} bytes more`)
+            const draws = d => d.draws - empty.draws
+            const triangles = d => d.triangles - empty.triangles
+            console.log(`one copy: ${first} bytes of vertices; 500 copies with 3 levels: ${draws(many)} draws, ${triangles(many)} triangles, ${all} bytes more`)
             assert.ok(first > 0, 'the one copy has no vertex buffer')
-            assert.ok(draws <= 3, `${draws} draws for 3 levels`)
+            assert.equal(draws(many), 3, 'one draw for each level')
             assert.ok(all <= 2 * first, `500 copies need ${all} bytes of vertices, one copy needs ${first}`)
-            assert.ok(many.triangles < 500 * FULL / 2, `${many.triangles} triangles: the far copies draw all of theirs`)
+            assert.ok(triangles(many) < 500 * FULL / 2, `${triangles(many)} triangles: the far copies draw all of theirs`)
+            const full = await before(20)
+            assert.deepEqual([draws(full), triangles(full)], [1, 500 * FULL], 'forceMeshLod 0')
+            const coarse = await before(25)
+            assert.deepEqual([draws(coarse), triangles(coarse)], [1, 500 * QUARTER], 'forceMeshLod 2')
+            assert.equal(triangles(await before(30)), 0, 'the levels keep the old vertices')
+            const back = await before(35)
+            assert.deepEqual([draws(back), triangles(back)], [3, triangles(many)], 'the vertices come back')
+            const cut = await before(40)
+            assert.deepEqual([draws(cut), triangles(cut)], [1, 500 * FULL / 2], 'the levels keep the old triangles')
+            const plain = await before(45)
+            console.log(`500 copies without instancing: ${draws(plain)} draws`)
+            assert.equal(triangles(plain), triangles(many), 'without instancing')
+            assert.ok(draws(plain) < 50, `${draws(plain)} draws without instancing`)
+            const gone = await before(50)
+            // The instance matrix buffers of Unity instancing stay. The geometry of each level goes.
+            assert.ok(gone.vertexBytes < many.vertexBytes)
+            const kept = await buffers()
+            assert.deepEqual(kept, [1, 0, 0], `the levels stay after the last renderer: ${kept}`)
+            console.log(`after the last copy: buffers of the vertices of each level: ${kept}`)
+            const two = await before(56)
+            assert.equal(triangles(two), FULL + QUARTER, 'two cameras with two levels')
+            assert.equal(await page.locator('p').textContent(), '')
         }, async page => { await hook(page); await count(page) })
     } finally { rmSync(root, { recursive: true, force: true }) }
 }

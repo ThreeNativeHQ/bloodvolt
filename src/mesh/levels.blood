@@ -1,0 +1,84 @@
+// The levels of detail that are drawn. Each level of a Mesh has one geometry with only the vertices that it uses,
+// and all renderers of the mesh share it, so that equal levels join into one draw. Level 0 is mesh.geometry itself
+// when its range is the whole mesh. The levels of a script come from Mesh.SetLods. src/render/lod.blood selects one.
+namespace UnityEngine
+
+struct MeshLevels {
+    // The geometry of each level, made at its first use. .None also for a level that is mesh.geometry.
+    drawn: Vec<Option<three.BufferGeometry>> = []
+    // The tracked MeshFilters that have this mesh. The geometries go when the last one goes.
+    users: i32 = 0
+}
+// What a selection reads of a mesh.
+@derive(Copy) struct MeshLevelPlan { subs: u64, lodCount: i32, curve: Mesh_LodSelectionCurve, bounds: Bounds }
+
+fn meshHasLevels(mesh: Mesh) -> bool { mesh.id != 0 && mesh.lodCount() > 1 }
+fn meshLevelPlan(mesh: Mesh) -> MeshLevelPlan {
+    meshState(mesh.id).edit { s => MeshLevelPlan { subs: s.subs.len(), lodCount: s.lodCount, curve: s.lodCurve, bounds: s.bounds } }
+}
+fn meshLevelUsers(mesh: Mesh, change: i32) {
+    meshState(mesh.id).edit { s =>
+        s.levels.users += change
+        if s.levels.users <= 0 { levelsRetire(mut s) }
+    }
+}
+// A node can still draw an old geometry, so the disposal waits for the pass that gives each node a new one.
+fn levelsRetire(mut s: MeshState) {
+    for i: u64 in 0..s.levels.drawn.len() {
+        if s.levels.drawn[i] is .Some(old) { renderState().edit { r => r.retiredLevels.push(old) } }
+    }
+    s.levels.drawn.clear()
+}
+fn meshLevelGeometry(mesh: Mesh, level: i32) -> three.BufferGeometry {
+    meshState(mesh.id).edit { s =>
+        let k = std.num.max(level, 0).to_u64()
+        if k < s.levels.drawn.len() { if s.levels.drawn[k] is .Some(made) { return made } }
+        let index = mesh.geometry.getIndex() ?? return mesh.geometry
+        let range = lodRange(s, 0, level)
+        if range.indexStart == 0u32 && range.indexCount.to_f64() == index.count() { return mesh.geometry }
+        let part: Vec<u32> = Vec.with_capacity(range.indexCount.to_u64())
+        for i: u64 in 0..range.indexCount.to_u64() {
+            let at = range.indexStart.to_u64() + i
+            if at.to_f64() < index.count() { part.push(index.getX(at.to_f64()).to_u32()) }
+        }
+        while s.levels.drawn.len() <= k { s.levels.drawn.push(.None) }
+        let made = compactGeometry(mesh.geometry, part.view_of())
+        s.levels.drawn[k] = .Some(made)
+        made
+    }
+}
+// A geometry with the vertices of `source` that `indices` uses, and each attribute that `source` has.
+fn compactGeometry(source: three.BufferGeometry, indices: [u32]) -> three.BufferGeometry {
+    let out = three.BufferGeometry.new()
+    let vertices = if source.getAttribute("position") is .Some(position) { position.count().to_u64() } else { 0u64 }
+    let none = 0xffffffffu32
+    let remap: Vec<u32> = Vec.filled(vertices, none)
+    let used: Vec<u32> = []
+    let list: Vec<u32> = Vec.with_capacity(indices.len)
+    for i: u64 in 0..indices.len {
+        let v = indices[i].to_u64()
+        if remap[v] == none {
+            remap[v] = used.len().to_u32()
+            used.push(indices[i])
+        }
+        list.push(remap[v])
+    }
+    let names = source.attributes().keys()
+    for n: u64 in 0..names.len() {
+        if source.getAttribute(names[n]) is .Some(attribute) {
+            let size = attribute.itemSize().to_u64()
+            let values: Vec<f32> = Vec.with_capacity(used.len() * size)
+            for v in used { for c: u64 in 0..size { values.push(attribute.getComponent(v.to_f64(), c.to_f64()).to_f32()) } }
+            let _ = out.setAttribute(names[n], three.Float32BufferAttribute.new(move values, size.to_f64()))
+        }
+    }
+    if used.len() > 65535 { let _ = out.setIndex(three.BufferAttribute.new(move list, 1.0)) }
+    else {
+        let short: Vec<u16> = Vec.with_capacity(list.len())
+        for v in list { short.push(v.to_u16()) }
+        let _ = out.setIndex(three.BufferAttribute.new(move short, 1.0))
+    }
+    // The culling of a level is that of the whole mesh.
+    if source.boundingSphere() is .Some(sphere) { let _ = out.setBoundingSphere(.Some(sphere)) }
+    out
+}
