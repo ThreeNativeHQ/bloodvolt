@@ -49,7 +49,7 @@ You write [Blood](https://github.com/anomalyco/blood) in place of C#, and one so
 
 - **You know the API already.** `GameObject`, `Transform`, `Rigidbody`, `Animator`, `ParticleSystem`, `NavMeshAgent` and coroutines have the names, arguments and callbacks of Unity.
 - **Checked, not guessed.** A real Unity Editor writes the expected values and pictures. The tests compare this engine with them.
-- **Made for AI agents.** [One CLI and five MCP servers](#one-cli-and-five-mcp-servers) let an agent find assets, build the game and look at the result.
+- **Made for AI agents.** In the newest source, [one CLI and five MCP servers](#one-cli-and-five-mcp-servers) let an agent find assets, build the game and look at the result.
 
 ## Quick start
 
@@ -120,7 +120,7 @@ You or your agent can make a complete game from the terminal. No editor is neces
 | `sculpt` | Check a model that it builds from a picture |
 | `devtools` | Open the browser version and look for errors |
 
-\* In the newest source, not in release 0.1.1. [Build from source](CONTRIBUTING.md#build-from-source) to use it now. The MCP servers need Node 20.19 or newer, and the engine does not. [All commands](docs/guide.md#make-your-own-game)
+\* In the newest source, not in release 0.1.1. To use it now, [build from source](CONTRIBUTING.md#build-from-source) and [put `engine` on your `PATH`](docs/guide.md#make-your-own-game). The MCP servers need Node 20.19 or newer, and `devtools` needs Chrome. The release download needs no Node. [All commands](docs/guide.md#make-your-own-game)
 
 ## Why the Unity and Three.js APIs
 
