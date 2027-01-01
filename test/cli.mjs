@@ -954,10 +954,11 @@ function packagePart() {
       for (const part of ['toolchain', 'sysroot', 'prebuilt/linux', '.tools/threeblood/host/native/sound'])
         assert.ok(!existsSync(join(folder, part)), 'unexpected ' + part)
       const paths = [root, homedir(), tmpdir()].map(path => Buffer.from(path))
-      for (const file of walkFiles(folder)) {
+      const leaks = walkFiles(folder).filter(file => {
         const data = readFileSync(join(folder, file))
-        assert.ok(!paths.some(path => data.includes(path)), 'build path in ' + file)
-      }
+        return paths.some(path => data.includes(path))
+      })
+      assert.deepEqual(leaks, [], 'files with build paths')
       const licenses = readFileSync(join(folder, 'licenses/crates.txt'), 'utf8')
       assert.match(licenses, /^web-audio-api /m)
       assert.match(licenses, /^wgpu-core /m)

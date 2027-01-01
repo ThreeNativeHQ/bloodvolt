@@ -24,13 +24,18 @@ for target in macos-arm64 ios-sim-arm64; do
     cp "$built/pack" "$built/libacl.$target.a" "$acl/tools/acl/bin/"
     "$three/tools/native/setup" "$target"
     cp -R "$three/.tools/native-$target" "$acl/.tools/"
-    # The upstream Rust diagnostics include the runner home. Keep the byte count so the object offsets stay valid.
-    perl -pi -e 's|/Users/runner/\.cargo/|/rust/sources/.cargo/|g' "$acl/.tools/native-$target/lib/libwgpu_native.a"
     cargo build --release --locked --quiet --target "$rust" --manifest-path "$sound"
     xcrun -sdk "$sdk" ld -r -arch arm64 -platform_version "$platform" "$minimum" "$minimum" -all_load \
         "$CARGO_TARGET_DIR/$rust/release/libthreeblood_sound.a" -exported_symbol '_threeblood_*' -o "$pkg/work/sound.o"
     xcrun libtool -static -o "$acl/.tools/native-$target/lib/libthreeblood_sound.a" "$pkg/work/sound.o"
 done
+
+# Rust diagnostics in static libraries can include absolute paths even with --remap-path-prefix.
+# Replace only path prefixes and keep each byte offset in the archive.
+find "$stage" -name '*.a' -type f -exec perl -pi -e '
+    BEGIN { @paths = grep { length > 4 } (shift, shift, shift, "/Users/runner/.cargo") }
+    for my $path (@paths) { s{\Q$path\E/}{"/src" . "/" x (length($path) - 3)}ge }
+' "$root" "${TMPDIR%/}" "$HOME" {} +
 
 stage_licenses
 tar -xOf "$three/.tools/downloads/SDL3-3.4.22.tar.gz" SDL3-3.4.22/LICENSE.txt > "$stage/licenses/SDL.txt"
