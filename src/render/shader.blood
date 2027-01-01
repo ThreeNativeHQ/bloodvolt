@@ -86,8 +86,53 @@ pub fn Shader.GetPropertyRangeLimits(s:Shader,propertyIndex:i32) -> Vector2 { s.
 pub fn Shader.GetPropertyTextureDefaultName(s:Shader,propertyIndex:i32) -> str { s.property(propertyIndex).texture }
 pub fn Shader.GetPropertyDefaultFloatValue(s:Shader,propertyIndex:i32) -> f32 { s.property(propertyIndex).scalar }
 pub fn Shader.GetPropertyDefaultIntValue(s:Shader,propertyIndex:i32) -> i32 { s.property(propertyIndex).scalar.to_i32() }
-// WebGPU builds a pipeline at the first draw. There is no list of variants to build ahead.
-pub fn Shader.WarmupAllShaders() {}
+// The pipelines of the objects of the scene, of its inactive objects and of the prefabs of Resources, with the lights and
+// the shadows of the scene, before the first picture of them. ThreeBlood makes them without a draw.
+// An object that waits hidden is visible for the call only: no frame runs between the two calls, so no picture sees it.
+// A material that a script makes later can still compile in a frame. Make it at the start, on an object of the scene or
+// on a prefab of Resources, and call this.
+pub fn Shader.WarmupAllShaders() {
+    // The engine warms the scene one time: after this call it has nothing left to do (warmupShaders).
+    renderState().edit { s => s.warmUp=false }
+    // A host without a window or a renderer, as a test program of the API, has nothing to warm.
+    let scene=world().edit { w => w.renderScene } ?? return
+    let camera=warmupCamera()
+    let nodes:Vec<three.Object3D> = []
+    world().edit { w =>
+        let count=w.columns[1].ids.len()
+        for i:u64 in 0..count {
+            // A row of a destroyed object keeps its node until the next compaction: its id is 0.
+            if w.columns[1].ids[i]!=0 { if w.poses[i].mesh is .Some(node) { nodes.push(node) } }
+        }
+    }
+    let hidden:Vec<three.Object3D> = []
+    let culled:Vec<three.Object3D> = []
+    for node in nodes {
+        if !node.visible() { node.setVisible(true); hidden.push(node) }
+        // The compile draws no picture, so the frustum must not leave out an object that the camera does not see now.
+        if node.frustumCulled() { node.setFrustumCulled(false); culled.push(node) }
+    }
+    ThreeBlood.renderer().edit { r => r.compile(scene,camera) }
+    for node in hidden { node.setVisible(false) }
+    for node in culled { node.setFrustumCulled(true) }
+}
+// The camera whose layers and lens the compile uses: the main camera, else the first enabled one, else a plain camera
+// of the default layer.
+fn warmupCamera() -> three.Object3D {
+    let main=Camera.main()
+    if main.id!=0 { return main.drawNode() }
+    for i:u64 in 0..componentCount(36) {
+        let c=Camera { id:componentAt(36,i).id }
+        if c.id!=0 && (Behaviour { id:c.id }).isActiveAndEnabled() { return c.drawNode() }
+    }
+    three.PerspectiveCamera.new(60.0,1.0,0.3,1000.0)
+}
+// The one call of the engine, after the first scene is made and before its first picture. A game that called
+// Shader.WarmupAllShaders() itself already cleared the mark.
+fn warmupShaders() {
+    let pending=renderState().edit { s => s.warmUp }
+    if pending { Shader.WarmupAllShaders() }
+}
 // A hash of the shader and of its properties. Unity hashes its own serialized form, so the numbers differ.
 pub fn Material.ComputeCRC(m:Material) -> i32 {
     let hash=0x811c9dc5u32.wrapping_add(m.shader().id.to_u32())

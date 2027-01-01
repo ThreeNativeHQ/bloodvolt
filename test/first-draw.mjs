@@ -89,6 +89,8 @@ async function webRun(dist, max) {
         await window.tick(performance.now())
         snapshots.push(window.stats.pipelines)
         if (window.logs.some(line => line.text.includes('first-draw done'))) break
+        // The frame of the app alone resolves in microtasks: a turn of the event loop lets the files of Resources arrive.
+        await new Promise(resolve => setTimeout(resolve, 0))
       }
       return { logs: window.logs, snapshots }
     }, max)
@@ -116,14 +118,17 @@ async function webRuns(built) {
 }
 
 function check(host, runs) {
-  const first = median(runs.map(ms => ms[1] - ms[2]))
-  console.log(`first-draw ${host}: the first enemy adds ${show(first)} to the longest frame against the second enemy (three runs, median)`)
-  assert.ok(first <= limit, `${host}: the first enemy adds ${show(first)} to the longest frame, more than ${limit} ms`)
+  const values = runs.map(ms => ms[1] - ms[2])
+  const first = median(values)
+  const spread = (Math.max(...values) - Math.min(...values)) / Math.abs(first) * 100
+  console.log(`first-draw ${host}: the first enemy adds ${show(first)} to the longest frame against the second enemy (median of [${values.map(show).join(', ')}], spread ${spread.toFixed(1)}% of the median)`)
+  return first <= limit ? null : `${host}: the first enemy adds ${show(first)} to the longest frame, more than ${limit} ms`
 }
 
 // AC-3: after Shader.WarmupAllShaders() the game spawns a static prefab, a skinned prefab, a transparent material
 // and a shadow caster in 300 frames. No pipeline may be made.
 async function count(built) {
+  const failures = []
   const result = await webRun(built.web, 400)
   const lines = result.logs
   const warm = lines.find(line => line.text.includes('first-draw warmup'))
@@ -131,7 +136,7 @@ async function count(built) {
   assert.ok(warm && end, 'the warm-up and its count in the log of the game:\n' + lines.map(line => line.text).join('\n'))
   const made = result.snapshots[end.tick] - result.snapshots[warm.tick]
   console.log(`first-draw count browser: ${made} pipelines in the ${end.tick - warm.tick} frames after Shader.WarmupAllShaders()`)
-  assert.equal(made, 0, `the browser made ${made} pipelines after Shader.WarmupAllShaders()`)
+  if (made !== 0) failures.push(`the browser made ${made} pipelines after Shader.WarmupAllShaders()`)
   const png = join(workspace, 'count.png')
   const run = spawnSync(built.countHost, [], { encoding: 'utf8', timeout: 120000, env: { ...process.env, WAYLAND_DISPLAY: '',
     STRESS_MODE: 'capture', STRESS_FREEZE: '10', STRESS_FRAMES: '340', STRESS_OUT: png } })
@@ -139,10 +144,12 @@ async function count(built) {
   const logged = /first-draw count (-?\d+)/.exec(run.stderr)
   assert.ok(logged, 'the count of the game in its log:\n' + run.stderr.slice(-2000))
   console.log(`first-draw count linux: ${logged[1]} pipelines after Shader.WarmupAllShaders() (renderer.info.memory.programs)`)
-  assert.equal(Number(logged[1]), 0, `Linux made ${logged[1]} pipelines after Shader.WarmupAllShaders()`)
+  if (Number(logged[1]) !== 0) failures.push(`Linux made ${logged[1]} pipelines after Shader.WarmupAllShaders()`)
+  return failures
 }
 
 async function main() {
+  let failures = []
   try {
     const built = {}
     if (wantLinux || wantWeb || !wantCount) Object.assign(built, build(0))
@@ -152,11 +159,12 @@ async function main() {
       built.countHost = counted.host
     }
     if (buildOnly) return
-    if (wantLinux) check('linux', linuxRuns(built))
-    if (wantWeb) check('web', await webRuns(built))
-    if (wantCount) await count({ web: built.countWeb, countHost: built.countHost })
+    if (wantLinux) { const failed = check('linux', linuxRuns(built)); if (failed) failures.push(failed) }
+    if (wantWeb) { const failed = check('web', await webRuns(built)); if (failed) failures.push(failed) }
+    if (wantCount) failures = failures.concat(await count({ web: built.countWeb, countHost: built.countHost }))
   } finally {
     if (!process.env.FIRST_DRAW_WORKSPACE) rmSync(workspace, { recursive: true, force: true })
   }
+  assert.deepEqual(failures, [], failures.join('\n'))
 }
 await main()

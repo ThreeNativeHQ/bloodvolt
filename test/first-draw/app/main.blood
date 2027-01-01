@@ -39,12 +39,8 @@ fn FreshMaterial() -> Material {
 fn TransparentMaterial() -> Material {
     let m = Paint(0.35, 0.72, 0.95)
     m.color = Color.new(0.35, 0.72, 0.95, 0.4)
+    // _Mode 2 is the alpha blend of the Standard shader: transparent, no depth write, queue 3000, _ALPHABLEND_ON.
     m.SetFloat("_Mode", 2.0)
-    m.SetInt("_SrcBlend", 5)
-    m.SetInt("_DstBlend", 10)
-    m.SetInt("_ZWrite", 0)
-    m.EnableKeyword("_ALPHABLEND_ON")
-    m.renderQueue = 3000
     m
 }
 
@@ -194,13 +190,14 @@ fn Counted.Build(mut this: Counted) {
 
 fn Counted.Update(mut this: Counted) {
     this.tick += 1
-    if this.tick == 1 { this.Build() }
-    else if this.tick == 2 { this.before = pipelines() }
-    else if this.tick == 11 { this.Keep(Instantiate(this.staticPrefab)) }
-    else if this.tick == 61 { this.Keep(Instantiate(this.skinnedPrefab)) }
-    else if this.tick == 111 { this.glass.SetActive(true) }
-    else if this.tick == 161 { this.caster.SetActive(true) }
-    else if this.tick == 302 {
+    // The second frame: the light of the first frame is in the scene and the shadow map of the renderer is on.
+    if this.tick == 2 { this.Build() }
+    else if this.tick == 3 { this.before = pipelines() }
+    else if (this.tick == 11) { this.Keep(Instantiate(this.staticPrefab)) }
+    else if (this.tick == 61) { this.Keep(Instantiate(this.skinnedPrefab)) }
+    else if (this.tick == 111) { this.glass.SetActive(true) }
+    else if (this.tick == 161) { this.caster.SetActive(true) }
+    else if (this.tick == 302) {
         Debug.Log("first-draw count ${pipelines() - this.before}")
         Debug.Log("first-draw done")
     }

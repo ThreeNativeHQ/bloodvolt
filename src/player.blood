@@ -34,6 +34,7 @@ pub fn Player.frame(mut player: Player, time: f64) {
     renderQueues()
     lightFrame(mut player)
     instancingFrame()
+    warmupShaders()
     if componentCount(36)==0 { player.renderer.edit { r => r.render(player.scene,player.camera) } }
     player.cameras.clear()
     for i:u64 in 0..componentCount(36) {

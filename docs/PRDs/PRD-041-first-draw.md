@@ -37,8 +37,8 @@ A material that a script makes later can still compile in a frame. To avoid that
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local]: On Linux, the first enemy from a prefab of `Resources` with a material that the scene does not use adds at most 2 ms to the longest frame, against the second enemy. The report has the value before the change. — proof: `node test/first-draw.mjs linux` through `tools/gpu-lock` — Evidence: pending.
-- [ ] AC-2 [local]: The same in the browser. — proof: `node test/first-draw.mjs web` through `tools/gpu-lock` — Evidence: pending.
+- [ ] AC-1 [local]: On Linux, the first enemy from a prefab of `Resources` with a material that the scene does not use adds at most 2 ms to the longest frame, against the second enemy. The report has the value before the change. — proof: `node test/first-draw.mjs linux` through `tools/gpu-lock` — Evidence: before the change, desktop (RTX 2080), load 11.7 to 12.7, three runs: the first enemy adds 89.6 ms, 99.1 ms and 87.8 ms to the longest frame (median 89.6 ms, spread 12.6% of the median). Round 1 311 ms, round 2 124 ms, round 3 34.5 ms; the p50 frame of the player is 16.6 ms (60 Hz under Xvfb). After the change: pending.
+- [ ] AC-2 [local]: The same in the browser. — proof: `node test/first-draw.mjs web` through `tools/gpu-lock` — Evidence: before the change, desktop (RTX 2080), load 12.8, three new browser profiles: the first enemy adds 146.9 ms, 44.3 ms and 38.6 ms (median 44.3 ms, spread 244% of the median; the first profile of a job is slower). Round 3 is 4.5 ms, round 2 43 to 151 ms. After the change: pending.
 - [ ] AC-3 [local]: After `WarmupAllShaders()` no pipeline is made in the next 300 frames, while the game spawns a static prefab, a skinned prefab, a transparent material and a shadow caster. — proof: `node test/first-draw.mjs count` — Evidence: pending.
 - [ ] AC-4 [local]: The load of the sample game takes at most 10% longer, in the browser and on Linux. — proof: `node test/game-start.mjs <player of examples/game>`, and the same start time in the browser — Evidence: pending.
 - [ ] AC-5 [local]: The pictures and the speed cases do not change. — proof: `node test/render.mjs && node test/lights.mjs && node test/smoke.mjs picture` — Evidence: pending.
@@ -54,11 +54,11 @@ A material that a script makes later can still compile in a frame. To avoid that
 
 #### Phase 1: The stop is measured, on Linux and in the browser
 
-**Status:** NOT STARTED
+**Status:** DONE — 2026-12-31. The cost of a first draw is 89.6 ms on Linux and 44.3 ms in the browser: above the 2 ms of the stop rule, so steps 2 and 3 of the solution both stay.
 **Files:** test/first-draw.mjs (new), test/first-draw/ (new)
 **Implementation:** Build the test game and record the longest frame for each spawn, three runs for each host. If a new material adds less than 2 ms on both hosts, stop: implement only step 2 of the solution, and delete AC-1 and AC-2 with a decision.
 
-- [ ] The report shows the cost of a first draw on both hosts. — proof: `node test/first-draw.mjs` — covers the red results of AC-1 and AC-2.
+- [x] The report shows the cost of a first draw on both hosts. — proof: `node test/first-draw.mjs` — covers the red results of AC-1 and AC-2. Evidence: 2026-12-31, desktop (RTX 2080), before the change. Linux, 3 runs in measure mode with `__GL_SHADER_DISK_CACHE=0`, load 11.7 to 12.7: the longest frame of the round with the new material is 89.6 to 99.1 ms above the round with the second enemy of the same material. Browser, 3 runs with a new browser profile each, load 12.8: 38.6 to 146.9 ms above. The game runs at 60 Hz in the player under Xvfb, so the longest frame of a round is the measure, not the mean (p50 16.6 ms).
 
 #### Phase 2: The load makes the pipelines
 
