@@ -71,15 +71,10 @@ pub fn RuntimeInitializeOnLoadMethod() {
     let _ = GameObject.new("Driver").AddComponent<Driver>()
 }
 
-// One mesh of the same vertices without levels, at the same distance as the middle of the crowd.
+// One copy of the mesh of the crowd, at full detail, at the same distance as the middle of the crowd.
 fn one(mut c: Crowd) {
-    let triangles: Vec<i32> = []
-    for i: u64 in 0..(RINGS * SEGMENTS * 6).to_u64() { triangles.push(c.mesh.triangles[i]) }
-    let mesh = Mesh.new()
-    mesh.vertices = c.points.view_of()
-    mesh.triangles = triangles.view_of()
-    mesh.RecalculateNormals()
-    c.plain = model("plain", mesh, Material.new(Shader.Find("Unlit/Color")), Vector3.new(0, 0, 20))
+    c.plain = model("plain", c.mesh, Material.new(Shader.Find("Unlit/Color")), Vector3.new(0, 0, 20))
+    c.plain.GetComponent<MeshRenderer>().forceMeshLod = 0
 }
 
 // 500 copies from 5 to 80 m, all in the view. With Unity instancing, each level is one draw.
@@ -112,7 +107,6 @@ fn shift(mut c: Crowd, x: f32) {
 
 // Two cameras that want different levels of one object.
 fn two(mut c: Crowd) {
-    c.plain.SetActive(false)
     let far = GameObject.new("Far").AddComponent<Camera>()
     far.fieldOfView = 60
     far.farClipPlane = 1000
@@ -148,6 +142,7 @@ fn Driver.Update(mut this: Driver) {
         }
         if c.frame == 45 {
             for item in c.copies { Object.Destroy(item) }
+            Object.Destroy(c.plain)
             c.copies.truncate(0)
         }
         if c.frame == 50 { two(mut c) }

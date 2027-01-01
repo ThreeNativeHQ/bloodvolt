@@ -182,6 +182,16 @@ fn assetsPrefab(data:[u8],name:str) -> u64 {
         0
     }
 }
+// Whether the object is a part of a prefab of Resources. A prefab is not in the scene.
+fn assetsIsTemplate(object:u64) -> bool {
+    if (assetState().edit { s => s.prefabs.len()==0 }) { return false }
+    let root=(GameObject { id:object }).transform().root().gameObject().id
+    assetState().edit { s =>
+        let found=false
+        for id in s.prefabs { if id==root { found=true } }
+        found
+    }
+}
 // Object.Instantiate calls this. The prefab is inactive so that it is not drawn, and its clone is active.
 pub fn assetsCloned(source:u64,copy:u64) {
     if (assetState().edit { s => s.prefabs.len()==0 }) { return }

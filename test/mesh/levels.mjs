@@ -77,8 +77,8 @@ async function crowd() {
             const buffers = async () => { const sizes = await page.evaluate(() => window.sizes()); return LEVELS.map(n => sizes.filter(s => s === n).length) }
             assert.deepEqual(await buffers(), [1, 0, 0], 'one copy has the vertex buffer of the mesh')
             const many = await before(15)
-            // The one copy, and each level one time. Level 0 of a script is a part of the indices, so it has its own.
-            assert.deepEqual(await buffers(), [2, 1, 1], 'each level one time')
+            // Each level one time. Level 0 is the vertex buffer of the mesh, which the one copy has already.
+            assert.deepEqual(await buffers(), [1, 1, 1], 'each level one time')
             const first = one.vertexBytes - empty.vertexBytes, all = many.vertexBytes - one.vertexBytes
             // The frame without a mesh has the draws of the output pass.
             const draws = d => d.draws - empty.draws
@@ -86,7 +86,8 @@ async function crowd() {
             console.log(`one copy: ${first} bytes of vertices; 500 copies with 3 levels: ${draws(many)} draws, ${triangles(many)} triangles, ${all} bytes more`)
             assert.ok(first > 0, 'the one copy has no vertex buffer')
             assert.equal(draws(many), 3, 'one draw for each level')
-            assert.ok(all <= 2 * first, `500 copies need ${all} bytes of vertices, one copy needs ${first}`)
+            // The one copy has the same mesh, so this is each vertex buffer of the model: mesh, levels and instance matrices.
+            assert.ok(first + all <= 2 * first, `the model needs ${first + all} bytes with 500 copies, ${first} with one copy`)
             assert.ok(triangles(many) < 500 * FULL / 2, `${triangles(many)} triangles: the far copies draw all of theirs`)
             const full = await before(20)
             assert.deepEqual([draws(full), triangles(full)], [1, 500 * FULL], 'forceMeshLod 0')
@@ -290,7 +291,7 @@ async function loaded() {
                 const drew = await until(10 + i * 3 + 1)
                 const shot = await page.locator('canvas').screenshot()
                 save(`browser-${scene.model ? 'checked' : 'tinted'}-${scene.kind}-${scene.level}`, shot)
-                pictures[i] = { shot, triangles: Math.round(drew.triangles) }
+                pictures[i] = { shot, triangles: Math.round(drew.triangles), sizes: await page.evaluate(() => window.sizes()) }
             }
             for (const [i, scene] of scenes.entries()) {
                 const triangles = pictures[i].triangles - base
@@ -300,6 +301,16 @@ async function loaded() {
                     console.log(`${scene.model ? 'checked' : 'tinted'} at an eighth of the screen height: ${triangles} of ${TRIANGLES} triangles`)
                 }
                 if (scene.kind === 'buffered') assert.equal(triangles, TRIANGLES, 'a mesh that gave its vertex buffer to a script draws all its triangles')
+                if (scene.kind === 'again') assert.ok(triangles > 0 && triangles < TRIANGLES, `a level before the mesh is cleared: ${triangles}`)
+                if (scene.kind === 'cleared') assert.equal(triangles, 0, 'a filter without a mesh draws nothing')
+                if (scene.kind === 'destroyed') {
+                    assert.equal(triangles, 0)
+                    // The two whole meshes stay with their prefabs: position and normal, and the color or the uv.
+                    const vertices = (RINGS + 1) * (SEGMENTS + 1)
+                    const kept = pictures[i].sizes.filter(n => n > 64).sort((a, b) => a - b)
+                    assert.deepEqual(kept, [8, 12, 24, 24].map(n => n * vertices), 'the levels stay after the last instance, while the prefab has none on the screen')
+                }
+                if (scene.kind === 'reborn') assert.ok(triangles > 0 && triangles < TRIANGLES, `a new instance has levels again: ${triangles}`)
                 if (scene.kind === 'level') {
                     assert.ok(triangles < TRIANGLES, `level ${scene.level} draws ${triangles}`)
                     assert.equal(pictures[i + 1].triangles - base, TRIANGLES, 'forceMeshLod 0 draws the full mesh')
@@ -311,7 +322,7 @@ async function loaded() {
             await page.setViewportSize({ width: 1280, height: 720 })
             page.on('console', m => {
                 const text = m.text()
-                const scene = text.match(/scene (\d+) model (\d) (full|eighth|level|forced|buffered) ?(\d*)/)
+                const scene = text.match(/scene (\d+) model (\d) (full|eighth|level|forced|buffered|again|cleared|destroyed|reborn) ?(\d*)/)
                 if (scene) scenes[+scene[1]] = { model: +scene[2], kind: scene[3], level: +scene[4] }
                 if (text.includes('lodCount')) meshes.push(text.slice(text.indexOf('mesh ')))
                 if (/scene|mesh/.test(text)) console.log(text)

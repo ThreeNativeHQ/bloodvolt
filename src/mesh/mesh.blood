@@ -6,7 +6,12 @@ pub fn Mesh.new() -> Mesh { Mesh { id: newMeshState() } }
 fn Mesh.change(mesh: Mesh, work: (mut MeshState) -> u64) {
     meshState(mesh.id).edit { s =>
         let changed = work(mut s)
-        if changed != 0 { syncGeometry(s, mesh.geometry, changed); levelsDrop(mut s) }
+        if changed != 0 {
+            syncGeometry(s, mesh.geometry, changed)
+            // A level of a script sets a range on this geometry: the new triangles are all drawn.
+            mesh.geometry.setDrawRange(0.0, std.f64.INFINITY)
+            levelsDrop(mut s)
+        }
     }
 }
 fn Mesh.read<T>(mesh: Mesh, work: MeshState -> T) -> T { meshState(mesh.id).edit { s => work(s) } }

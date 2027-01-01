@@ -205,7 +205,7 @@ fn renderStaticGeometry(g:GameObject,shown:three.BufferGeometry) -> three.Buffer
     if filter.id==0 { return shown }
     let mesh=MeshFilter { id:filter.id }.data().mesh
     if !meshHasLevels(mesh) || mesh.subMeshCount()!=1 { return shown }
-    meshLevelGeometry(mesh,0)
+    meshStaticGeometry(mesh)
 }
 // The level of a script, as Unity selects it.
 fn renderScriptLevel(c:Camera,r:Renderer,plan:MeshLevelPlan) -> i32 {
@@ -257,6 +257,12 @@ fn renderMeshLevels(c:Camera) {
             let mesh=f.data().mesh
             if mesh.id!=0 { now=.Some(mesh) }
         }
+        // A prefab is no user of the levels: they go with the last object of the scene. An entry is looked at
+        // here one time, when it is new, and its clones have entries of their own.
+        if entry.mesh is .None && assetsIsTemplate(entry.object) {
+            renderState().edit { s => let _=s.meshLevels.swap_remove(i) ?? RenderMeshLevel { filter:f } }
+            continue
+        }
         let before=if entry.mesh is .Some(old) { old.id } else { 0u64 }
         let after=if now is .Some(mesh) { mesh.id } else { 0u64 }
         if before!=after {
@@ -268,7 +274,11 @@ fn renderMeshLevels(c:Camera) {
             // The node can show a level that goes now.
             if alive(entry.object) {
                 if now is .Some(mesh) { renderLevelGeometry(entry.object,mesh.geometry) }
-                else if entry.mesh is .Some(old) { renderLevelGeometry(entry.object,old.geometry) }
+                // Without a mesh, the node keeps what the filter gave it. Only a level that goes now is replaced.
+                else if entry.mesh is .Some(old) {
+                    let drawn=world().edit { w => if w.poses[poseIndex(w,entry.object)].mesh is .Some(node) { node.geometry().id } else { 0u32 } }
+                    if entry.level>=0 && drawn==entry.geometry { renderLevelGeometry(entry.object,old.geometry) }
+                }
             }
             if now is .Some(mesh) { meshLevelUsers(mesh,-1) }
             renderState().edit { s => let _=s.meshLevels.swap_remove(i) ?? RenderMeshLevel { filter:f } }

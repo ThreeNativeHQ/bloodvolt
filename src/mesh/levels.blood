@@ -11,6 +11,8 @@ struct MeshLevels {
     errors: Vec<f32> = []
     // The geometry of each level, made at its first use. .None also for a level that is mesh.geometry.
     drawn: Vec<Option<three.BufferGeometry>> = []
+    // For a static batch: level 0 of the levels of a script alone, which is a range of mesh.geometry.
+    still: Option<three.BufferGeometry> = .None
     // The tracked MeshFilters that have this mesh. The geometries go when the last one goes.
     users: i32 = 0
     // Changes when the geometries go, so that the pass gives each node a new one.
@@ -50,6 +52,7 @@ fn levelsRetire(mut s: MeshState) {
         if s.levels.drawn[i] is .Some(old) { renderState().edit { r => r.retiredLevels.push(old) } }
     }
     s.levels.drawn.clear()
+    if std.mem.replace(mut s.levels.still, .None) is .Some(old) { renderState().edit { r => r.retiredLevels.push(old) } }
     s.levels.stamp += 1
 }
 fn meshLevelGeometry(mesh: Mesh, level: i32) -> three.BufferGeometry {
@@ -59,8 +62,15 @@ fn meshLevelGeometry(mesh: Mesh, level: i32) -> three.BufferGeometry {
         let index = mesh.geometry.getIndex() ?? return mesh.geometry
         let part: Vec<u32> = []
         if s.lodCount > 1 {
+            let first = lodRange(s, 0, 0)
+            // Level 0 is mesh.geometry, drawn with its range: it holds the vertices of the level already.
+            if k == 0 {
+                mesh.geometry.setDrawRange(first.indexStart.to_f64(), first.indexCount.to_f64())
+                return mesh.geometry
+            }
             let range = lodRange(s, 0, level)
-            if range.indexStart == 0u32 && range.indexCount.to_f64() == index.count() { return mesh.geometry }
+            let all = index.count()
+            if range.indexStart == 0u32 && range.indexCount.to_f64() == all && first.indexStart == 0u32 && first.indexCount.to_f64() == all { return mesh.geometry }
             for i: u64 in 0..range.indexCount.to_u64() {
                 let at = range.indexStart.to_u64() + i
                 if at.to_f64() < index.count() { part.push(index.getX(at.to_f64()).to_u32()) }
@@ -72,6 +82,24 @@ fn meshLevelGeometry(mesh: Mesh, level: i32) -> three.BufferGeometry {
         while s.levels.drawn.len() <= k { s.levels.drawn.push(.None) }
         let made = compactGeometry(mesh.geometry, part.view_of())
         s.levels.drawn[k] = .Some(made)
+        made
+    }
+}
+// What a static batch copies: level 0 alone, in a geometry whose whole index list is that level.
+fn meshStaticGeometry(mesh: Mesh) -> three.BufferGeometry {
+    meshState(mesh.id).edit { s =>
+        if s.lodCount <= 1 { return mesh.geometry }
+        if s.levels.still is .Some(made) { return made }
+        let index = mesh.geometry.getIndex() ?? return mesh.geometry
+        let range = lodRange(s, 0, 0)
+        if range.indexStart == 0u32 && range.indexCount.to_f64() == index.count() { return mesh.geometry }
+        let part: Vec<u32> = []
+        for i: u64 in 0..range.indexCount.to_u64() {
+            let at = range.indexStart.to_u64() + i
+            if at.to_f64() < index.count() { part.push(index.getX(at.to_f64()).to_u32()) }
+        }
+        let made = compactGeometry(mesh.geometry, part.view_of())
+        s.levels.still = .Some(made)
         made
     }
 }

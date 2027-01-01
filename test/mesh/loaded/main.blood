@@ -3,7 +3,7 @@
 namespace loaded
 pub fn root() {}
 pub struct Driver { component: Component }
-@derive(Copy) pub struct Scene { model: u64, z: f32, forced: bool, buffered: bool = false }
+@derive(Copy) pub struct Scene { model: u64, z: f32, forced: bool, buffered: bool = false, cleared: bool = false, destroyed: bool = false, reborn: bool = false }
 pub struct State {
     objects: Vec<GameObject> = []
     scenes: Vec<Scene> = []
@@ -49,6 +49,16 @@ pub fn RuntimeInitializeOnLoadMethod() {
     let z = UnityEngine.meshLevelErrors(s.objects[1].GetComponentInChildren<MeshFilter>(true).sharedMesh())[1] * camera.projectionMatrix().m11 * camera.pixelHeight().to_f32() * 1.002f32 + s.objects[1].GetComponentInChildren<MeshFilter>(true).sharedMesh().bounds().extents.z
     s.scenes.push(Scene { model: 1, z, forced: false, buffered: true })
     Debug.Log("scene ${s.scenes.len() - 1} model 1 buffered 2")
+    // The first model with a level on the screen, then without its mesh, then both gone, then a new one.
+    let near = UnityEngine.meshLevelErrors(s.objects[0].GetComponentInChildren<MeshFilter>(true).sharedMesh())[1] * camera.projectionMatrix().m11 * camera.pixelHeight().to_f32() * 1.002f32 + s.objects[0].GetComponentInChildren<MeshFilter>(true).sharedMesh().bounds().extents.z
+    s.scenes.push(Scene { model: 0, z: near, forced: false })
+    Debug.Log("scene ${s.scenes.len() - 1} model 0 again 2")
+    s.scenes.push(Scene { model: 0, z: near, forced: false, cleared: true })
+    Debug.Log("scene ${s.scenes.len() - 1} model 0 cleared 2")
+    s.scenes.push(Scene { model: 0, z: near, forced: false, destroyed: true })
+    Debug.Log("scene ${s.scenes.len() - 1} model 0 destroyed 0")
+    s.scenes.push(Scene { model: 0, z: near, forced: false, reborn: true })
+    Debug.Log("scene ${s.scenes.len() - 1} model 0 reborn 2")
     let at = std.web.cells<u64>(1)
     std.web.store<u64>(at, std.web.Ref.new(move s).id())
     UnityEngine.setStateRoot(29, at)
@@ -64,9 +74,20 @@ fn Driver.Update(mut this: Driver) {
         let i = ((frame - 10) / 3).to_u64()
         if i >= s.scenes.len() { return }
         let scene = s.scenes[i]
+        let first = (frame - 10) % 3 == 0
+        if scene.destroyed {
+            if first { for m: u64 in 0..s.objects.len() { Object.Destroy(s.objects[m]) } }
+            return
+        }
+        if scene.reborn {
+            if first { let _ = Object.Instantiate(Resources.Load<GameObject>("models/tinted"), Vector3.new(0, 0, scene.z), Quaternion.identity()) }
+            return
+        }
         for m: u64 in 0..s.objects.len() { s.objects[m].SetActive(m == scene.model) }
         let object = s.objects[scene.model]
         object.transform.position = Vector3.new(0, 0, scene.z)
+        // A filter that never had a mesh gives the empty value.
+        if scene.cleared && first { object.GetComponentInChildren<MeshFilter>(true).sharedMesh = GameObject.new("none").AddComponent<MeshFilter>().sharedMesh }
         if scene.buffered { let _ = object.GetComponentInChildren<MeshFilter>(true).sharedMesh().GetVertexBuffer(0) }
         object.GetComponentInChildren<MeshRenderer>(true).forceMeshLod = if scene.forced { 0i16 } else { -1i16 }
     }
