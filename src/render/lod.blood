@@ -202,8 +202,8 @@ fn renderTrackLevels(mesh:Mesh) {
 fn renderNodeGeometry(node:three.Object3D) -> Option<three.BufferGeometry> {
     if node.isMesh() { .Some(node.geometry()) } else { .None }
 }
-// The node of an object that the game holds (Renderer.object3D) stays the same node with the whole mesh: the level
-// pass gives it no level from here on.
+// The node of an object that the game holds (Renderer.object3D) stays the same node and takes the whole mesh. The
+// level pass gives it no level of its own from here on. A level of a script (SetLods) comes back with the next pass.
 fn renderKeepWhole(object:u64) {
     let shown=world().edit { w =>
         let row=poseIndex(w,object)
@@ -212,7 +212,14 @@ fn renderKeepWhole(object:u64) {
         if w.poses[row].mesh is .Some(node) { found=renderNodeGeometry(node) }
         found
     }
-    if shown is .Some(level) { renderLevelGeometry(object,renderFullGeometry(object,level)) }
+    if shown is .Some(level) {
+        let full=renderFullGeometry(object,level)
+        if full.id!=level.id {
+            renderLevelGeometry(object,full)
+            // Also a pass that looks at a part of the entries sees this one.
+            renderLevelsChanged()
+        }
+    }
 }
 // Gives the node of an object another geometry. Unity instancing takes it into the group of that geometry next frame.
 fn renderLevelGeometry(object:u64,next:three.BufferGeometry) {
@@ -357,13 +364,13 @@ fn renderMeshLevels(c:Camera) {
         let renderer=entry.renderer
         if renderer==0 || !alive(renderer) { renderer=if entry.skin { f.id } else { GameObject { id:entry.object }.GetComponent(72).id } }
         // Whether the node is on the screen, and the geometry that it draws. A group counts as no node. A node that
-        // the game holds counts as off the screen: it draws the whole mesh.
+        // the game holds counts as off the screen for the levels that the engine makes: it draws the whole mesh.
         let node=if body is .Some(loaded) { (loaded.visible() && GameObject { id:entry.object }.activeInHierarchy(),loaded.geometry().id) }
             else {
                 world().edit { w =>
                     let found=(false,0u32)
                     if w.poses[poseIndex(w,entry.object)].mesh is .Some(node) {
-                        if renderNodeGeometry(node) is .Some(g) { found=(node.visible() && !w.poses[poseIndex(w,entry.object)].own,g.id) }
+                        if renderNodeGeometry(node) is .Some(g) { found=(node.visible() && (plan.lodCount>1 || !w.poses[poseIndex(w,entry.object)].own),g.id) }
                     }
                     found
                 }
