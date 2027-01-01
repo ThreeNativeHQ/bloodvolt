@@ -30,6 +30,12 @@ if [ -d tools/entry ]; then
     case "$*" in *wasm32*) target=wasm ;; esac
     for name in windows-x64 macos-arm64 android-arm64 ios-sim-arm64 ios-arm64; do case "$*" in *$name*) target=$name ;; esac; done
     "$three/tools/acl/link" "$PWD" "$PWD/tools/entry" "$target"
+    # Only an app section replaces this file. Explicit ThreeBlood defaults also count.
+    if ! cmp -s "$three/src/app-settings.blood" threeblood/app-settings.blood; then
+        # ThreeBlood 1.7.0 leaves dollar signs unescaped in Blood literals. Keep package labels unchanged.
+        sed -i.bak 's/[$]/$$/g' threeblood/app-settings.blood
+        sed -i.bak 's/const applicationConfigured:bool=false/const applicationConfigured:bool=true/' src/input/application.blood
+    fi
 fi
 app=$2
 shift 2

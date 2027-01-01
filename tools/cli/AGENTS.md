@@ -29,6 +29,7 @@ Add it with `gameObject.AddComponent<Mover>()`. `RuntimeInitializeOnLoadMethod` 
 
 - `scripts/`: one file for each script, with the same `namespace` line as `main.blood`.
 - `assets/Resources/`: models (`.glb`), textures, sounds and fonts (`.ttf`) for `Resources.Load`.
+- Set the name, id, company, version, build number and icon in `app` in `threeblood.json`. Keep signing keys outside the project.
 - Keep `project.json`, `AGENTS.md` and `CLAUDE.md`. A build stops without them, and `@NAME@ init` writes a missing one again.
 
 ## Make a good game
@@ -53,3 +54,4 @@ Add it with `gameObject.AddComponent<Mover>()`. `RuntimeInitializeOnLoadMethod` 
 1. `@NAME@ build linux` after each change. An error shows the file, line and column.
 2. `@NAME@ shot shot.png 5` plays 5 seconds without input and saves the picture. Open it, and fix what looks wrong before you say that it is done.
 3. `@NAME@ run` opens the game in a window, `@NAME@ run web` serves it for a browser, and `@NAME@ build web` writes `build/web`.
+4. On a Mac, use `@NAME@ build ios` for the simulator or `@NAME@ build iphone` for an unsigned device app.
