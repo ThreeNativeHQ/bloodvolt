@@ -1,11 +1,11 @@
 # PRD-044 — A web game in one HTML file that opens with a double click
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Priority:** P2 — to show a web build to another person you need a web server with special headers (AC-1).
 **Complexity:** 4 (MEDIUM)
 **Owner:** João
 **Depends on:** PRD-036 for phase 2 only, which changes `tools/cli/engine`
-**Lane:** branch `one-html-file`, DeepSeek V4.1 Flash max. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** branch `one-html-file`, DeepSeek V4.1 Flash max. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
 
 ## Context
 
@@ -43,7 +43,7 @@ The tool uses only Node, without a package. ThreeBlood needs no change. If one a
 - [x] AC-2 [local]: In that page a key moves the player, a sound plays, and a value of `PlayerPrefs` is there after a reload. — proof: `node test/single.mjs` — Evidence: 2026-12-31, Debian laptop: `AC-2 a key moved the player from z -8 to z -7.833333`, `AC-2 a sound played: 1 source(s) started`, `AC-2 PlayerPrefs kept its value over the reload` (`runs 0` then `runs 1` after `page.reload()`).
 - [x] AC-3 [local]: A text asset with `</script>`, `<!--` and characters outside ASCII arrives in the game byte for byte. — proof: `node test/single.mjs` — Evidence: 2026-12-31, Debian laptop: `AC-3 the text asset with </script>, <!-- and letters outside ASCII arrived byte for byte`. A TextAsset of 82 bytes (`weird.txt`: `héllo — 日本語 😀`, `</script><script>…`, `<!--`) was compared with `TextAsset.bytes` inside the game.
 - [x] AC-4 [local]: The file of `examples/game` is at most 1.4 times the gzip size of its folder. Record both sizes and the time to the first frame. — proof: `node test/single.mjs` — Evidence: 2026-12-31, Debian laptop: `AC-4 the file is 3248289 bytes, the folder gzip is 2386392 bytes, ratio 1.361, first frame after 423 ms`. The gzip size is the sum of `gzipSync` (default level) of each file of the folder.
-- [ ] AC-5 [local]: `engine build web --single` in a new game writes the file, and the folder has the same bytes as without the flag. It works from the installed download. — proof: `node test/cli.mjs single && node test/cli.mjs clean` — Evidence: pending.
+- [x] AC-5 [local]: `engine build web --single` in a new game writes the file, and the folder has the same bytes as without the flag. It works from the installed download. — proof: `node test/cli.mjs single && node test/cli.mjs clean` — Evidence: 2027-01-01, commit 521985c. Red first: `engine build web --single` stopped with the usage error. `single`, desktop and Debian laptop: `build/one_page.html is 2564177 bytes, build/web has the same 29 files, a bad build keeps the page`. `clean`, Debian laptop, exit 0: the download in a Debian 12 container without Node stops with one line that names Node.js, and with the Node 18 of Debian it writes the page, which draws from a `file://` address. The Mac download keeps `tools/web/single` but builds no web page (PRD-035), and it was not built here.
 
 ## Integration Ledger
 
@@ -63,8 +63,8 @@ The tool uses only Node, without a package. ThreeBlood needs no change. If one a
 
 #### Phase 2: The command
 
-**Status:** NOT STARTED
-**Files:** tools/cli/engine, test/cli.mjs, docs/guide.md
+**Status:** DONE
+**Files:** tools/cli/engine, test/cli.mjs, docs/guide.md, tools/ci, tools/package-common, tools/package-mac, tools/web/package.json (new)
 **Implementation:** Start after PRD-036 and PRD-043 are on `main`.
 
-- [ ] The flag works in a clone and in the download. — proof: `node test/cli.mjs single && node test/cli.mjs clean` — covers AC-5.
+- [x] The flag works in a clone and in the download. — proof: `node test/cli.mjs single && node test/cli.mjs clean` — covers AC-5. — Evidence: as AC-5. The download removes the root `package.json`, so it needs `tools/web/package.json`: without it Node 18 stops with `Cannot use import statement outside a module`.
