@@ -41,20 +41,24 @@ function android(app) {
   console.log('Android release package, icon and signing certificate passed')
 }
 
-async function runtime(app) {
-  const folder = join(config, 'unity3d', app.company, app.name)
+const literal = text => JSON.stringify(text).replaceAll('$', () => '$$')
+async function runtime(app, relative) {
+  const folder = join(config, 'unity3d', relative)
   mkdirSync(folder, {recursive: true})
   // The previous PlayerPrefs format, one integer named score with value 37.
   writeFileSync(join(folder, 'prefs'), Buffer.from('010500000073636f726525000000', 'hex'))
   const checks = Object.entries({productName: app.name, identifier: app.id, version: app.version, companyName: app.company})
-    .map(([key, value]) => `    assert Application.${key} == ${JSON.stringify(value)}`).join('\n')
+    .map(([key, value]) => `    assert Application.${key} == ${literal(value)}`).join('\n')
   const main = join(game, 'main.blood')
   const source = readFileSync(join(root, 'examples/game/main.blood'), 'utf8')
-  writeFileSync(main, source.replace('    GameObject.new', `    checkSettings()
+  writeFileSync(main, source.replace('    GameObject.new', () => `    checkSettings()
     if Application.platform == RuntimePlatform.LinuxPlayer {
-        assert Application.persistentDataPath == "${folder}"
+        assert Application.persistentDataPath == ${literal(folder)}
         assert PlayerPrefs.GetInt("score") == 37
-        Debug.Log("settings passed")
+        let runs = PlayerPrefs.GetInt("runs")
+        Debug.Log("settings passed \${runs}")
+        PlayerPrefs.SetInt("runs", runs + 1)
+        PlayerPrefs.Save()
     }
     GameObject.new`) + `
 pub fn checkSettings() {
@@ -77,9 +81,10 @@ pub fn settings() -> u32 {
     if (process.argv[2] === 'web') return
   }
   run(engine, ['build', 'linux'])
-  const log = run(join(root, 'tools/gpu-lock'), ['-s', 'build/linux/threeblood-host'], {XDG_CONFIG_HOME: config, STRESS_CPU_ADAPTER: '1',
+  const play = () => run(join(root, 'tools/gpu-lock'), ['-s', 'build/linux/threeblood-host'], {XDG_CONFIG_HOME: config, STRESS_CPU_ADAPTER: '1',
     STRESS_MODE: 'capture', STRESS_FRAMES: '30', STRESS_OUT: join(dir, 'frame.png')})
-  assert.match(log, /settings passed/)
+  assert.match(play(), /settings passed 0/)
+  assert.match(play(), /settings passed 1/)
   console.log('Linux settings and save passed for ' + app.name)
 }
 
@@ -89,9 +94,12 @@ try {
   const {app} = JSON.parse(readFileSync(file))
   if (process.argv[2] === 'android') android(app)
   else {
-    await runtime(app)
+    app.name = 'Ca$h: Deluxe.'
+    app.company = 'Nul.txt'
+    writeFileSync(file, JSON.stringify({app}))
+    await runtime(app, '%00Nul.txt/Ca$h%3A Deluxe%2E')
     rmSync(file)
-    await runtime({name: 'game', company: 'DefaultCompany', version: '1.0', id: ''})
+    await runtime({name: 'game', company: 'DefaultCompany', version: '1.0', id: ''}, 'DefaultCompany/game')
   }
 } finally {
   rmSync(dir, {recursive: true, force: true})

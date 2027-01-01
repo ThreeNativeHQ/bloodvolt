@@ -52,7 +52,7 @@ Add an `app` section to `threeblood.json` beside `package.blood`. Keep any `anim
 
 Use a PNG inside the game folder. Use at least two parts in the id. Start each part with an ASCII letter and use only letters and digits after it. Use one to three numbers separated by dots for the version. Increase the whole number in `build` for each release.
 
-Read the values with `Application.productName`, `Application.identifier`, `Application.companyName` and `Application.version`. A change to the company or product name moves the save folder. Copy old saves before you change either name. Without `app`, the game keeps its package name, empty identifier, `DefaultCompany`, version `1.0` and old save folder.
+Read the values with `Application.productName`, `Application.identifier`, `Application.companyName` and `Application.version`. A change to the company or product name moves the save folder. Copy old saves before you change either name. Use the path from `Application.persistentDataPath`. The engine escapes characters and names that Windows reserves, such as a colon or `NUL`. Without `app`, the game keeps its package name, empty identifier, `DefaultCompany`, version `1.0` and old save folder.
 
 For a signed Android release, set `ANDROID_KEY` to the full path of your keystore and `ANDROID_KEY_PASSWORD` to its password in the build environment. Run `engine build android`. Back up the key and password in a safe place. You need the same key for updates. Keep both out of the project and version control. Without the key the build makes a debug package.
 

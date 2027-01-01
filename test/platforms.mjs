@@ -78,8 +78,9 @@ async function draw(target, programs, pictures) {
   assert.deepEqual([+two.platform, +two.family, two.mobile], [...system.slice(0, 2), String(mobile)])
   assert(two.system.startsWith(system[2]), two.system)
   assert(+two.processors >= 1 && +two.memory > 500, 'the processors and the memory')
-  assert.match(two.data, /^(\/|[A-Z]:\/).*system$/)
-  assert.match(two.temporary, /^(\/|[A-Z]:\/).*system$/)
+  const folder = /^(\/|[A-Z]:\/).*\/%00Nul\.txt\/Ca\$h%3A Deluxe%2E$/
+  assert.match(two.data, folder)
+  assert.match(two.temporary, folder)
   assert.equal(+two.runs, +one.runs + 1, 'PlayerPrefs of the run before')
   console.log(target + ': the game plays, the system answers and a setting stays')
 }
