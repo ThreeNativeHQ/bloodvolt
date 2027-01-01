@@ -4,7 +4,9 @@
 //     linux  the same on Linux only (AC-1)
 //     web    the same in the browser (AC-2), with a new profile of the browser for each run
 //     count  the pipelines made after Shader.WarmupAllShaders() while the game spawns (AC-3), the groups of
-//            instancingFrame and the calls from Awake and Start
+//            instancingFrame, the calls from Awake and Start, and modes 4 to 8 of the app (a late caster, pools of
+//            instancing enemies, engine callbacks). FIRST_DRAW_COUNT_MODES picks modes, FIRST_DRAW_WEB_ONLY=1 leaves
+//            out the Linux player of modes 4 to 8.
 //     build  builds the apps and runs nothing: with FIRST_DRAW_WORKSPACE the next parts reuse them
 //   No argument runs linux, web and count. The time measurements need the graphics card alone, so the command
 //   holds the word speed, which gives it the exclusive lock of desk.sh.
@@ -45,7 +47,7 @@ function build(mode) {
     mkdirSync(join(dir, 'web'), { recursive: true })
     execFileSync(join(root, 'tools/web/build'), [app], { cwd: join(dir, 'web'), stdio: 'inherit' })
   }
-  if (!existsSync(join(dir, 'linux/threeblood-host'))) execFileSync(join(root, 'tools/native/build'), [app, join(dir, 'linux')], { stdio: 'inherit' })
+  if (!process.env.FIRST_DRAW_WEB_ONLY && !existsSync(join(dir, 'linux/threeblood-host'))) execFileSync(join(root, 'tools/native/build'), [app, join(dir, 'linux')], { stdio: 'inherit' })
   return { web: join(dir, 'web/dist'), host: join(dir, 'linux/threeblood-host') }
 }
 
@@ -258,6 +260,20 @@ async function count(built, modes) {
     console.log(`first-draw starter linux: ${linuxMade[1]} pipelines after the automatic call of the first frame`)
     if (Number(linuxMade[1]) !== 0) failures.push(`Linux made ${linuxMade[1]} pipelines after the automatic warm-up of the first frame was skipped by a call from Awake and Start`)
   }
+  // Modes 4 to 8: one late appearance each. Modes 4 to 7 count pipelines, mode 8 counts calls of engine callbacks.
+  const cases = { 4: 'a caster behind the camera', 5: '8 of 20 pooled instancing enemies', 6: 'one pooled instancing enemy',
+    7: 'a pool from a prefab of Resources', 8: 'engine callbacks during the warm-up' }
+  for (const mode of modes.filter(mode => mode >= 4)) {
+    const result = await webRun(built[mode].web, 200)
+    const warm = result.logs.find(line => line.text.includes('first-draw warmup'))
+    const end = result.logs.find(line => line.text.includes('first-draw count'))
+    assert.ok(warm && end, `mode ${mode}, the log of the browser:\n` + result.logs.map(line => line.text).join('\n'))
+    const web = mode === 8 ? Number(/first-draw count (-?\d+)/.exec(end.text)[1]) : result.snapshots[end.tick] - result.snapshots[warm.tick]
+    const linux = process.env.FIRST_DRAW_WEB_ONLY ? null : Number(/first-draw count (-?\d+)/.exec(linuxCount(built[mode].host, 90))?.[1])
+    const what = mode === 8 ? 'calls' : 'pipelines'
+    console.log(`first-draw case ${mode} (${cases[mode]}): browser ${web} ${what}, linux ${linux ?? 'not run'}`)
+    if (web !== 0 || (linux !== null && linux !== 0)) failures.push(`${cases[mode]}: ${web} ${what} in the browser, ${linux ?? 'not run'} on Linux`)
+  }
   return failures
 }
 
@@ -275,7 +291,7 @@ async function main() {
   try {
     const built = {}
     if (wantLinux || wantWeb || !wantCount) Object.assign(built, build(0))
-    const countModes = process.env.FIRST_DRAW_COUNT_MODES ? process.env.FIRST_DRAW_COUNT_MODES.split(',').map(Number) : [1, 2, 3]
+    const countModes = process.env.FIRST_DRAW_COUNT_MODES ? process.env.FIRST_DRAW_COUNT_MODES.split(',').map(Number) : [1, 2, 3, 4, 5, 6, 7, 8]
     if (wantCount) for (const mode of countModes) built[mode] = build(mode)
     if (buildOnly) return
     if (wantLinux) { const failed = check('linux', linuxRuns(built)); if (failed) failures.push(failed) }

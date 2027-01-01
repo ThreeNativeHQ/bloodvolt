@@ -89,6 +89,7 @@ pub fn Shader.GetPropertyDefaultIntValue(s:Shader,propertyIndex:i32) -> i32 { s.
 // The pipelines of the objects of the scene, of its inactive objects and of the prefabs of Resources, with the lights and
 // the shadows of the scene, before the first picture of them. ThreeBlood makes them without a draw.
 // An object that waits hidden is visible for the call only: no frame runs between the two calls, so no picture sees it.
+// A script callback of a ThreeBlood mesh (onBeforeRender, onAfterRender) runs during the call, as in Three.js r188.
 // A material that a script makes later can still compile in a frame. Make it at the start, on an object of the scene or
 // on a prefab of Resources, and call this.
 pub fn Shader.WarmupAllShaders() {
@@ -97,7 +98,22 @@ pub fn Shader.WarmupAllShaders() {
     // A script calls this after making objects in a frame: give their nodes the shadow flags and the skins that the
     // stages of the frame would write, so the pipelines compiled now are the ones the next picture asks for.
     warmupRenderers()
-    let camera=warmupCamera()
+    // The compile draws no picture, so its camera holds the whole world: an object behind the game camera gets its
+    // pipeline too, and no culling flag changes. ThreeBlood hashes that flag into the signature of a shadow map.
+    // ThreeBlood also builds another pipeline for an orthographic camera, so the camera is of the kind of the game's:
+    // a perspective camera takes the matrix of the wide box.
+    let wide=three.OrthographicCamera.new(-1.0e7,1.0e7,1.0e7,-1.0e7,-1.0e7,1.0e7)
+    let view=warmupView()
+    let camera=wide
+    let mask=1u32
+    if view is .Some(main) {
+        mask=main.layers().mask()
+        if !main.isOrthographicCamera() {
+            camera=three.PerspectiveCamera.new(60.0,1.0,0.1,1000.0)
+            camera.setProjectionMatrix(wide.projectionMatrix().get())
+        }
+    }
+    camera.layers().setMask(mask)
     let nodes:Vec<three.Object3D> = []
     world().edit { w =>
         let count=w.columns[1].ids.len()
@@ -107,17 +123,46 @@ pub fn Shader.WarmupAllShaders() {
         }
     }
     let hidden:Vec<three.Object3D> = []
-    let culled:Vec<three.Object3D> = []
-    for node in nodes {
-        if !node.visible() { node.setVisible(true); hidden.push(node) }
-        // The compile draws no picture, so the frustum must not leave out an object that the camera does not see now.
-        // A caster keeps its flag: ThreeBlood hashes it into the signature of the shadow map, so clearing it here would
-        // make the next frame take the caster for a moved one, redraw its map and make the copy of the still casters.
-        if node.frustumCulled() && !node.castShadow() { node.setFrustumCulled(false); culled.push(node) }
-    }
+    for node in nodes { if !node.visible() { node.setVisible(true); hidden.push(node) } }
+    let batches=warmupBatches()
+    for batch in batches { let _=scene.add(batch) }
     ThreeBlood.renderer().edit { r => r.compile(scene,camera) }
+    for batch in batches { batch.removeFromParent(); batch.dispose() }
     for node in hidden { node.setVisible(false) }
-    for node in culled { node.setFrustumCulled(true) }
+}
+// A renderer with an instancing material that waits outside of a batch, as an inactive enemy of a pool, draws in a
+// batch when it shows. A batch has a pipeline of its own, so one batch of one stands for each kind of them.
+fn warmupBatches() -> Vec<three.Object3D> {
+    let keys:Vec<InstanceKey> = []
+    let batches:Vec<three.Object3D> = []
+    for i:u64 in 0..componentCount(72) {
+        let r=Renderer { id:componentAt(72,i).id }
+        if r.id==0 { continue }
+        let binding=r.binding()
+        if binding.shared.id==0 || !binding.block.isEmpty() || binding.slots!=0 { continue }
+        let material=binding.shared.row()
+        if !material.instancing { continue }
+        let g=Component { id:r.id }.gameObject()
+        world().edit { w =>
+            let row=poseIndex(w,g.id)
+            if w.poses[row].instance is .None && !w.poses[row].own {
+                if w.poses[row].mesh is .Some(mesh) {
+                    if instanceKey(mesh,material,binding.renderingLayerMask) is .Some(key) {
+                        let known=false
+                        for other in keys { known=known || sameBatch(other,key) }
+                        if !known {
+                            keys.push(key)
+                            let batch=batchOfGroup(key,mesh.geometry(),16)
+                            let _=batch.setMatrixAt(0u32,mesh.matrixWorld().get())
+                            batch.setCount(1u32)
+                            batches.push(batch)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    batches
 }
 // The shadow flags and the bodies of the renderers, as the light and animation stages of a frame write them.
 fn warmupRenderers() {
@@ -144,16 +189,15 @@ fn warmupRenderers() {
         skinShadow(r,r.binding())
     }
 }
-// The camera whose layers and lens the compile uses: the main camera, else the first enabled one, else a plain camera
-// of the default layer.
-fn warmupCamera() -> three.Object3D {
+// The node of the camera that draws the game: the main camera, else the first enabled one.
+fn warmupView() -> Option<three.Object3D> {
     let main=Camera.main()
-    if main.id!=0 { return main.drawNode() }
+    if main.id!=0 { return .Some(main.drawNode()) }
     for i:u64 in 0..componentCount(36) {
         let c=Camera { id:componentAt(36,i).id }
-        if c.id!=0 && (Behaviour { id:c.id }).isActiveAndEnabled() { return c.drawNode() }
+        if c.id!=0 && (Behaviour { id:c.id }).isActiveAndEnabled() { return .Some(c.drawNode()) }
     }
-    three.PerspectiveCamera.new(60.0,1.0,0.3,1000.0)
+    .None
 }
 // The one call of the engine, after the first scene is made and before its first picture, with the lights and the
 // batches of the frame ready. The mark stays on when a script calls the function earlier, in Start or Awake: the
