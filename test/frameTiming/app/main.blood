@@ -16,7 +16,7 @@ const CAL_FRAMES:i32=8
 const ROUND_FRAMES:i32=8
 const ROUNDS:i32=6
 const NEED_MIN:i32=4
-const NEED_MAX:i32=1024
+const NEED_MAX:i32=4096
 const SPIN_DEFAULT:i64=25000000
 // The graphics card time of a frame of the gpu phase in milliseconds, and the range that ends the tune.
 const GPU_TARGET:f64=28.0
