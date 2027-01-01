@@ -238,7 +238,7 @@ pub fn ScrollView.setScrollOffset(v:ScrollView,value:UnityEngine.Vector2) { if !
 
 pub fn Image.new() -> Image { Image { id:UnityEngine.uiMake(UnityEngine.uiImage) } }
 pub fn Image.image(x:Image) -> UnityEngine.Texture { rows().edit({ s => let i=UnityEngine.uiRow(s,x.id); UnityEngine.Texture { id:s.nodes[i].texture } }) }
-pub fn Image.setImage(x:Image,value:UnityEngine.Texture) { UnityEngine.uiChange(x.id,{ s,i => if s.nodes[i].texture!=value.id { s.nodes[i].texture=value.id; UnityEngine.uiMeasure(mut s,i); s.dirty=true } }) }
+pub fn Image.setImage(x:Image,value:UnityEngine.Texture) { UnityEngine.uiChange(x.id,{ s,i => if s.nodes[i].texture!=value.id || (value.id!=0 && s.nodes[i].pictured!=UnityEngine.textureSize(value)) { s.nodes[i].texture=value.id; UnityEngine.uiMeasure(mut s,i); s.dirty=true } }) }
 
 // ---- UIDocument ----
 

@@ -1798,6 +1798,30 @@ fn classes(e: VisualElement) -> str {
     write("end")
 }
 
+// Texture2D.LoadImage changes the size of a texture in place, so the same texture again can have another shape.
+@export("resized") pub fn resized(file: [u8], frames: i32) {
+    Log.text = ""
+    let document = GameObject.new("resized").AddComponent<UIDocument>()
+    document.visualTreeAsset = VisualTreeAsset { id: UnityEngine.assetsTree(file, "one") }
+    let image = Image.new()
+    image.style.alignSelf = Align.FlexStart
+    document.rootVisualElement.Add(image)
+    let picture = Texture2D.new(40, 20)
+    image.image = picture
+    UnityEngine.uiFrame()
+    write("${image.worldBound.width}x${image.worldBound.height}")
+    picture.LoadImage(Texture2D.new(20, 60).EncodeToPNG())
+    image.image = picture
+    UnityEngine.uiFrame()
+    write("${image.worldBound.width}x${image.worldBound.height}")
+    let before = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        image.image = picture
+        UnityEngine.uiFrame()
+    }
+    write("${UnityEngine.uiBuildCount() - before}")
+}
+
 @export("text") pub fn text() -> u64 {
     let t = Log.text
     let p = std.web.cells<u8>(t.len)
