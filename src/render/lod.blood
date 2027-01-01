@@ -193,6 +193,18 @@ fn renderTrackLevels(mesh:Mesh) {
 fn renderNodeGeometry(node:three.Object3D) -> Option<three.BufferGeometry> {
     if node.isMesh() { .Some(node.geometry()) } else { .None }
 }
+// The node of an object that the game holds (Renderer.object3D) stays the same node with the whole mesh: the level
+// pass gives it no level from here on.
+fn renderKeepWhole(object:u64) {
+    let shown=world().edit { w =>
+        let row=poseIndex(w,object)
+        w.poses[row].own=true
+        let found:Option<three.BufferGeometry> = .None
+        if w.poses[row].mesh is .Some(node) { found=renderNodeGeometry(node) }
+        found
+    }
+    if shown is .Some(level) { renderLevelGeometry(object,renderFullGeometry(object,level)) }
+}
 // Gives the node of an object another geometry. Unity instancing takes it into the group of that geometry next frame.
 fn renderLevelGeometry(object:u64,next:three.BufferGeometry) {
     world().edit { w =>
@@ -326,11 +338,12 @@ fn renderMeshLevels(c:Camera) {
         let mesh=now ?? continue
         let renderer=entry.renderer
         if renderer==0 || !alive(renderer) { renderer=GameObject { id:entry.object }.GetComponent(72).id }
-        // Whether the node is on the screen, and the geometry that it draws. A group counts as no node.
+        // Whether the node is on the screen, and the geometry that it draws. A group counts as no node. A node that
+        // the game holds counts as off the screen: it draws the whole mesh.
         let node=world().edit { w =>
             let found=(false,0u32)
             if w.poses[poseIndex(w,entry.object)].mesh is .Some(node) {
-                if renderNodeGeometry(node) is .Some(g) { found=(node.visible(),g.id) }
+                if renderNodeGeometry(node) is .Some(g) { found=(node.visible() && !w.poses[poseIndex(w,entry.object)].own,g.id) }
             }
             found
         }
@@ -350,11 +363,12 @@ fn renderMeshLevels(c:Camera) {
         let id=if node.1==0u32 { 0u32 } else { next.id }
         renderState().edit { s => s.meshLevels[i]=RenderMeshLevel { filter:f,object:entry.object,mesh:.Some(mesh),renderer,level,stamp:plan.stamp,geometry:id } }
     }
-    renderDisposeLevels(renderState().edit { s => std.mem.take(mut s.retiredLevels) })
+    renderEmptyLevels(renderState().edit { s => std.mem.take(mut s.retiredLevels) })
 }
-// A level is disposed only when no node holds it. A node that the pass did not give another geometry takes the
-// whole mesh here, whatever the reason was.
-fn renderDisposeLevels(retired:Vec<RetiredLevel>) {
+// A level goes only when no node of the engine holds it. A node that the pass did not give another geometry takes
+// the whole mesh here, whatever the reason was. A game can hold it too, from a walk of the scene, so it is not
+// disposed: it is emptied, which frees its buffers, and the next level that is made fills it.
+fn renderEmptyLevels(retired:Vec<RetiredLevel>) {
     if retired.len()==0 { return }
     let holders:Vec<LevelHolder> = []
     world().edit { w =>
@@ -369,6 +383,17 @@ fn renderDisposeLevels(retired:Vec<RetiredLevel>) {
         }
     }
     for i:u64 in 0..holders.len() { renderLevelGeometry(holders[i].object,holders[i].base) }
-    for i:u64 in 0..retired.len() { retired[i].level.dispose() }
+    for i:u64 in 0..retired.len() {
+        let level=retired[i].level
+        let none:Map<str,three.BufferAttribute> = Map.new()
+        let _=level.setAttributes(none)
+        let _=level.setAttribute("position",three.Float32BufferAttribute.new(Vec.new(),3.0))
+        let empty:Vec<u16> = []
+        let _=level.setIndex(three.BufferAttribute.new(move empty,1.0))
+        level.setDrawRange(0.0,std.f64.INFINITY)
+        let _=level.setBoundingBox(.None)
+        let _=level.setBoundingSphere(.None)
+        renderState().edit { s => s.spareLevels.push(level) }
+    }
 }
 pub fn renderTrackedFilters() -> u64 { renderState().edit { s => s.meshLevels.len() } }

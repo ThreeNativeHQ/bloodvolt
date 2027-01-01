@@ -1,17 +1,56 @@
 // PRD-024: a game without threeblood in its package.blood uses three.*, tsl.* and the bridge, in the browser and on Linux.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync, spawn } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { once } from 'node:events'
 import { loadavg, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { browser } from './reference/browser.mjs'
 import { hook, ready } from './reference/gpu.mjs'
+import { bumpy, count, frames } from './mesh/levels.mjs'
 
 if (!process.env.DISPLAY) {
   execFileSync('xvfb-run', ['-a', process.execPath, process.argv[1]], { stdio: 'inherit' })
   process.exit(0)
 }
+// What a game holds from the bridge stays alive while the engine changes the levels of detail (test/bridge/handle).
+async function handle() {
+  const root = mkdtempSync(join(tmpdir(), 'ua042-handle-'))
+  try {
+    const app = join(root, 'handle')
+    cpSync('test/bridge/handle', app, { recursive: true })
+    execFileSync(resolve('tools/cli/engine'), ['init'], { cwd: app, stdio: 'ignore' })
+    mkdirSync(join(app, 'assets/Resources/models'), { recursive: true })
+    writeFileSync(join(app, 'assets/Resources/models/bumpy.glb'), bumpy(false))
+    execFileSync(resolve('tools/web/build'), [app], { cwd: root, stdio: 'inherit' })
+    const logs = []
+    await browser(join(root, 'dist'), async page => {
+      await ready(page)
+      const frame = frames(page)
+      const drawn = []
+      for (let i = 0; i < 30 && !logs.includes('handle done'); i++) {
+        drawn.push(Math.round((await frame()).triangles))
+        await page.waitForTimeout(i < 8 ? 80 : 20)
+      }
+      for (let i = 0; i < 3; i++) drawn.push(Math.round((await frame()).triangles))
+      const text = await page.locator('p').textContent()
+      console.log(`handle: ${drawn[2]} triangles at the start, ${drawn.at(-1)} at the end, ${logs.join(', ')}, error text '${text}'`)
+      assert.equal(text, '')
+      assert.deepEqual(logs, ['handle walked 1', 'handle same true whole true', 'handle done'])
+      // Two copies of 40,640 triangles at a reduced level at the start. At the end the object that the game holds, the
+      // other one and the mesh of the game with the geometry of the handle draw all of them, and the box of the game 12.
+      assert.ok(drawn[2] < 40640, `the copies draw a reduced level: ${drawn[2]}`)
+      assert.ok(drawn.at(-1) >= 3 * 40640 + 12, `${drawn.at(-1)} triangles at the end`)
+      assert.deepEqual(await page.evaluate(() => window.gpu.errors.slice(0, 3)), [])
+    }, async page => {
+      page.on('console', m => { if (m.text().startsWith('handle ')) logs.push(m.text()) })
+      await hook(page)
+      await count(page)
+    })
+  } finally { rmSync(root, { recursive: true, force: true }) }
+}
+await handle()
+if (process.argv[2] === 'handle') process.exit(0)
 assert.ok(!readFileSync('test/bridge/app/package.blood', 'utf8').includes('threeblood'))
 const root = mkdtempSync(join(tmpdir(), 'ua024-')), png = join(root, 'linux.png')
 let lock
