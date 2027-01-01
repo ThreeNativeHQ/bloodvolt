@@ -39,7 +39,7 @@ fn Hud.Show(mut this: Hud) {
 ## Rules
 
 - **Elements:** `VisualElement`, `Label`, `Button`, `Toggle`, `Slider`, `SliderInt`, `ScrollView`, `Image`, `ProgressBar`. Each one is a flex column, as in UI Toolkit. Write `flex-row` for a row.
-- **Classes:** the names, sizes and colors of Tailwind CSS 3.4, with values in brackets (`w-[340px]`) and opacity (`bg-black/50`). There is no `grid`, `dark:` or `md:`.
+- **Classes:** the names, sizes and colors of Tailwind CSS 3.4, with values in brackets (`w-[340px]`) and opacity (`bg-black/50`). A `grid` has equal columns: `grid-cols-3`, `col-span-2`. There is no `dark:`.
 - **Change a screen from a script:** `label.text`, `AddToClassList`, `RemoveFromClassList`, `EnableInClassList("hidden", true)`, or one value with `element.style`.
 - **Colors with opacity** mix as in Unity. Over a bright game they are a little lighter than on a web page.
 

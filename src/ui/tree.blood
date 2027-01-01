@@ -50,6 +50,8 @@ fn uiSlides(kind:i32) -> bool { kind==uiSlider || kind==uiSliderInt }
     hidden:bool=false
     truncate:bool=false
     dashed:bool=false
+    columns:f32=0.0f32
+    span:f32=1.0f32
     vertical:i32=-1
 }
 struct UiNode {
@@ -70,6 +72,8 @@ struct UiNode {
     fit:bool=false
     need:f32=0.0f32
     wide:bool=false
+    // The width of its columns in a grid (-1: none).
+    cell:f32=-1.0f32
     look:UiLook=UiLook {}
     // The place on the screen in points, with each scale and scroll, and the layout in the parent.
     x:f32=0.0f32
@@ -349,6 +353,8 @@ fn uiApply(mut look:UiLook,mut slots:Vec<UiSlot>,rule:tailwind.Rule,s:Ui) {
     else if p==tailwind.Z { look.z=rule.value }
     else if p==tailwind.TRUNCATE { look.truncate=rule.value>0.0f32 }
     else if p==tailwind.DASHED { look.dashed=rule.value>0.0f32 }
+    else if p==tailwind.COLUMNS { look.columns=rule.value }
+    else if p==tailwind.SPAN { look.span=rule.value }
     else if p==tailwind.TABULAR { look.tabular=rule.value>0.0f32 }
 }
 fn uiPut(yoga:u64,slot:u64,v:UiSlot) {
@@ -390,6 +396,8 @@ fn uiRestyle(mut s:Ui,id:u64,up:UiLook,first:bool) {
     }
     // Rows that wrap start at the top in UI Toolkit. Those of the class flex-wrap share the height, as in a browser.
     if slots[5].value==0.0f32 && slots[4].value==4.0f32 { slots[4].value=1.0f32 }
+    // An element in a grid has the width of its columns.
+    if up.columns>0.0f32 { slots[9].value=0.0f32; slots[10].value=0.0f32; slots[11]=UiSlot { unit:3 } }
     for i:u64 in 0..s.nodes[row].inline.len() { let rule=s.nodes[row].inline[i]; uiApply(mut look,mut slots,rule,s) }
     // As in a browser, an element in a column does not become lower than its content. uiLeast does this for a row.
     // ponytail: one with a height of its own, or with flex-1, still can.
@@ -406,6 +414,7 @@ fn uiRestyle(mut s:Ui,id:u64,up:UiLook,first:bool) {
         if old.unit==now.unit && (old.value==now.value || now.unit==0) { continue }
         uiPut(yoga,i,now)
         if i==14 { s.nodes[row].least=-1.0f32 }
+        if i==12 || i==18 || i==20 { s.nodes[row].cell=-1.0f32 }
         s.nodes[row].slots[i]=now
         s.layout=true
         uiTouch(mut s,row)
@@ -481,7 +490,7 @@ fn uiLeast(mut s:Ui,id:u64) -> f32 {
         if across {
             let floor=if s.nodes[c].look.clip { 0.0f32 } else if width.unit==1 { std.num.min(width.value,least) } else { least }
             if s.nodes[c].slots[16].unit==1 { floor=std.num.min(floor,s.nodes[c].slots[16].value) }
-            if s.nodes[c].slots[11].unit!=3 { floor=0.0f32 }
+            if s.nodes[c].slots[11].unit!=3 || s.nodes[row].look.columns>0.0f32 { floor=0.0f32 }
             if s.nodes[c].slots[14].unit==0 && s.nodes[c].least!=floor {
                 s.nodes[c].least=floor
                 uiPut(s.nodes[c].yoga,14,UiSlot { value:floor,unit:1 })
@@ -509,6 +518,43 @@ fn uiOver(mut s:Ui,id:u64) -> bool {
         if box[2]+0.01f32<s.nodes[row].need { s.nodes[row].wide=true; uiPut(s.nodes[row].yoga,16,UiSlot { value:s.nodes[row].need,unit:1 }); again=true }
     }
     for i:u64 in 0..s.nodes[row].children.len() { let child=s.nodes[row].children[i]; if uiOver(mut s,child) { again=true } }
+    again
+}
+
+// Gives the elements of each grid the width of their columns. True when the layout must run again.
+fn uiGrid(mut s:Ui,id:u64) -> bool {
+    let row=id-1
+    if s.nodes[row].look.hidden { return false }
+    let again=false
+    let columns=s.nodes[row].look.columns
+    let gap=uiPoints(s.nodes[row].slots[34])
+    let one=0.0f32
+    if columns>0.0f32 {
+        let box:Vec<f32> = [0.0f32,0.0f32,0.0f32,0.0f32]
+        std.yoga.read(s.nodes[row].yoga,mut box.slice_mut(0,4))
+        for i:u64 in [22u64,24u64,26u64,28u64] { box[2]-=uiPoints(s.nodes[row].slots[i]) }
+        one=std.num.max((box[2]-gap*(columns-1.0f32))/columns,0.0f32)
+    }
+    for i:u64 in 0..s.nodes[row].children.len() {
+        let child=s.nodes[row].children[i]
+        let c=child-1
+        let span=std.num.min(s.nodes[c].look.span,columns)
+        let sides=uiPoints(s.nodes[c].slots[18])+uiPoints(s.nodes[c].slots[20])
+        // A little less, so that the sum of a row is not wider than the row. An absolute element is not in the grid.
+        let cell=if columns<=0.0f32 || s.nodes[c].slots[6].value==2.0f32 { -1.0f32 } else { std.num.max(one*span+gap*(span-1.0f32)-sides-0.001f32,0.0f32) }
+        if s.nodes[c].cell!=cell {
+            s.nodes[c].cell=cell
+            let width=s.nodes[c].slots[12]
+            let margin=s.nodes[c].slots[20]
+            // One with a width of its own keeps it, and its right margin fills the cell.
+            if cell>=0.0f32 && width.unit==1 { margin=UiSlot { value:uiPoints(margin)+std.num.max(cell-width.value,0.0f32),unit:1 } }
+            else if cell>=0.0f32 { width=UiSlot { value:cell,unit:1 } }
+            uiPut(s.nodes[c].yoga,12,width)
+            uiPut(s.nodes[c].yoga,20,margin)
+            again=true
+        }
+        if uiGrid(mut s,child) { again=true }
+    }
     again
 }
 
@@ -584,6 +630,8 @@ fn uiUpdate() {
                 if root==0 { continue }
                 let _=uiLeast(mut s,root)
                 std.yoga.layout(s.nodes[root-1].yoga,s.width,s.height)
+                // Each turn settles one more level of grids in grids.
+                for turn:u64 in 0..4 { if !uiGrid(mut s,root) { break }; std.yoga.layout(s.nodes[root-1].yoga,s.width,s.height) }
                 if uiOver(mut s,root) { std.yoga.layout(s.nodes[root-1].yoga,s.width,s.height) }
                 uiPlace(mut s,root,0.0f32,0.0f32,1.0f32)
             }

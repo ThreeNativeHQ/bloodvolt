@@ -1,5 +1,6 @@
 // The Tailwind reference for the UI tests (PRD-037, AC-5): real Tailwind CSS 3.4 in Chromium.
 //   node test/ui/reference.mjs
+//   node test/ui/reference.mjs grid    only the boxes of test/ui/grid/grid.uxml, in test/golden/ui/grid.json
 // Writes test/ui/classes.txt, test/golden/ui/tailwind.json, test/golden/ui/text.json and these pictures of each screen:
 //   <screen>-text.png    the real screen, for a person.
 //   <screen>.png         no text, and each translucent color made opaque (bg-black/50 is bg-black): Unity and this engine blend
@@ -16,7 +17,8 @@ import {join, resolve} from 'node:path'
 import {chromium} from 'playwright'
 
 const root = resolve(import.meta.dirname, '../..')
-const screensDir = join(root, 'test/ui/screens')
+const grid = process.argv[2] === 'grid'
+const screensDir = join(root, grid ? 'test/ui/grid' : 'test/ui/screens')
 const goldenDir = join(root, 'test/golden/ui')
 const fontsDir = join(root, 'src/ui/fonts')
 const sizes = [[1280, 720], [1920, 1080], [390, 844]]
@@ -82,13 +84,13 @@ const screens = readdirSync(screensDir).filter(f => f.endsWith('.uxml')).sort().
   const html = toHtml(parseUxml(source), '', false)
   return {name: file.slice(0, -5), source, html, opaque: html.replace(/(class=")([^"]*)/g, (_, a, b) => a + b.replace(/\/\d+(?=\s|$)/g, ''))}
 })
-assert.equal(screens.length, 11, 'ten screens of games and the shapes')
+assert.equal(screens.length, grid ? 1 : 11, 'ten screens of games and the shapes')
 
 const classes = new Set()
 for (const screen of screens)
   for (const m of screen.source.matchAll(/class="([^"]*)"/g))
     for (const c of m[1].split(/\s+/)) if (c) classes.add(c)
-writeFileSync(join(root, 'test/ui/classes.txt'), [...classes].sort().join('\n') + '\n')
+if (!grid) writeFileSync(join(root, 'test/ui/classes.txt'), [...classes].sort().join('\n') + '\n')
 
 // One line for each element, for test/ui/unity/Screens.cs: the parent, the box in the padding box of the parent, the borders,
 // the corners, the clip and five colors. Runs in the page.
@@ -111,7 +113,7 @@ const letters = toHtml(parseUxml(readFileSync(join(root, 'test/ui/screens3x/lett
 // ---- Tailwind CSS 3.4 in a temp folder ----
 
 const temp = mkdtempSync(join(tmpdir(), 'ua037-ui-'))
-try {
+make: try {
   writeFileSync(join(temp, 'package.json'), '{"private":true}\n')
   execFileSync('npm', ['install', 'tailwindcss@3.4.17', '--no-save', '--no-package-lock', '--no-audit', '--no-fund'],
     {cwd: temp, stdio: 'pipe'})
@@ -176,7 +178,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:${pageBackg
         await tab.setViewportSize({width, height})
         await tab.setContent(page(screen.html), {waitUntil: 'load'})
         await loadFonts(tab)
-        if (width === 1280 && height === 720) {
+        if (!grid && width === 1280 && height === 720) {
           await tab.screenshot({path: join(goldenDir, screen.name + '-text.png')})
           unity[screen.name] = await tab.evaluate(unityLines)
           await tab.setContent(page(screen.opaque), {waitUntil: 'load'})
@@ -197,6 +199,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:${pageBackg
         boxes[screen.name][`${width}x${height}`] = Object.fromEntries(found)
       }
     }
+
+    if (grid) { writeFileSync(join(goldenDir, 'grid.json'), JSON.stringify(boxes) + '\n'); break make }
 
     // The letters at 3 pixels for each point: letters.png without them and letters-ink.png.
     const phone = await (await chrome.newContext({viewport: {width: 430, height: 240}, deviceScaleFactor: 3})).newPage(), clip = {x: 0, y: 0, width: 1280 / 3, height: 240}

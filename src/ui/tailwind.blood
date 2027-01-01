@@ -55,6 +55,9 @@ pub const Z: i32 = 54
 pub const TRUNCATE: i32 = 55
 pub const DASHED: i32 = 56
 pub const TABULAR: i32 = 57
+// The equal columns of a grid, and how many of them an element takes.
+pub const COLUMNS: i32 = 58
+pub const SPAN: i32 = 59
 
 // The units of a value. The first four are those of std.yoga.
 pub const NONE: i32 = 0
@@ -125,6 +128,20 @@ fn set(mut out: Vec<Rule>, prop: i32, value: f32, rank: i32 = 0) { out.push(Rule
 fn word(name: str, mut out: Vec<Rule>) -> bool {
     // As on the web, `flex` is a row. Without it, an element is a column, as in UI Toolkit.
     if name == "flex" || name == "inline-flex" { set(mut out, DISPLAY, 0.0f32); set(mut out, DIRECTION, 2.0f32); return true }
+    // ponytail: a grid is a row that wraps, with equal widths (uiGrid). No grid-rows, col-start or columns of other widths.
+    if name == "grid" { set(mut out, DISPLAY, 0.0f32); return true }
+    if name == "grid-cols-none" { set(mut out, COLUMNS, 0.0f32); set(mut out, DIRECTION, 0.0f32); return true }
+    if name == "col-span-full" { set(mut out, SPAN, 99.0f32); return true }
+    for key in ["grid-cols-", "col-span-"] {
+        if !name.starts_with(key) { continue }
+        let (n, ok) = number(name[key.len..name.len].clone())
+        if !ok || n < 1.0f32 || n > 12.0f32 || n != std.f32.floor(n) { return false }
+        if key == "col-span-" { set(mut out, SPAN, n); return true }
+        set(mut out, COLUMNS, n)
+        set(mut out, DIRECTION, 2.0f32)
+        set(mut out, WRAP, 1.0f32)
+        return true
+    }
     if name == "block" { set(mut out, DISPLAY, 0.0f32); return true }
     if name == "hidden" { set(mut out, DISPLAY, 1.0f32, 1); return true }
     if name == "flex-row" { set(mut out, DIRECTION, 2.0f32, 1); return true }
@@ -535,11 +552,11 @@ pub fn nearest(class: str) -> str {
     let parts = name.split("/")
     // The opacity of a color stays as it is.
     if parts.len() == 2 && !name.starts_with("w-") && !name.starts_with("h-") { tail = "/${parts[1]}"; name = parts[0].clone() }
-    let all = "flex hidden flex-row flex-col flex-wrap flex-1 flex-none grow shrink relative absolute overflow-hidden uppercase truncate whitespace-nowrap whitespace-normal whitespace-pre whitespace-pre-line whitespace-pre-wrap border border-dashed tabular-nums font-mono rounded shadow ring transition select-none aspect-square invisible visible"
+    let all = "flex grid hidden flex-row flex-col flex-wrap flex-1 flex-none grow shrink relative absolute overflow-hidden uppercase truncate whitespace-nowrap whitespace-normal whitespace-pre whitespace-pre-line whitespace-pre-wrap border border-dashed tabular-nums font-mono rounded shadow ring transition select-none aspect-square invisible visible"
     for key in "p px py pt pr pb pl m mx my mt mr mb ml gap gap-x gap-y space-x space-y w h size min-w min-h max-w max-h inset inset-x inset-y top right bottom left".split(" ") {
         for value in "0 1 2 3 4 5 6 8 10 12 16 20 24 32 40 48 64 80 96 px full auto 1/2 1/3 2/3".split(" ") { all.push(" $key-$value") }
     }
-    for pairs in "justify:start center end between around evenly|items:start center end stretch baseline|self:auto start center end stretch|text:left center right xs sm base lg xl 2xl 3xl 4xl 5xl 6xl 7xl 8xl 9xl|font:thin extralight light normal medium semibold bold extrabold black|tracking:tighter tight normal wide wider widest|leading:none tight snug normal relaxed loose|rounded:none sm md lg xl 2xl 3xl full t r b l tl tr br bl|shadow:none sm md lg xl 2xl|border:0 2 4 8 t r b l x y|opacity:0 25 50 75 100|ring:0 1 2 4 8|bg-gradient-to:t tr r br b bl l tl|p:safe|pt:safe|pb:safe|pl:safe|pr:safe|max-w:xs sm md lg xl 2xl".split("|") {
+    for pairs in "grid-cols:1 2 3 4 5 6 8 12 none|col-span:1 2 3 4 5 6 full|justify:start center end between around evenly|items:start center end stretch baseline|self:auto start center end stretch|text:left center right xs sm base lg xl 2xl 3xl 4xl 5xl 6xl 7xl 8xl 9xl|font:thin extralight light normal medium semibold bold extrabold black|tracking:tighter tight normal wide wider widest|leading:none tight snug normal relaxed loose|rounded:none sm md lg xl 2xl 3xl full t r b l tl tr br bl|shadow:none sm md lg xl 2xl|border:0 2 4 8 t r b l x y|opacity:0 25 50 75 100|ring:0 1 2 4 8|bg-gradient-to:t tr r br b bl l tl|p:safe|pt:safe|pb:safe|pl:safe|pr:safe|max-w:xs sm md lg xl 2xl".split("|") {
         let half = pairs.split(":")
         for value in half[1].split(" ") { all.push(" ${half[0]}-$value") }
     }

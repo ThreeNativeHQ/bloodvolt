@@ -79,7 +79,7 @@ const tests = {
       `md:hover:bg-red-500 30.0=0.0u1c${0xef4444ff}s1f768.0r20100`, `bg-[#ff8800]/25 30.0=0.0u1c${0xff880040}s0f0.0r0`,
       'border-t-4 20.1=4.0u1c0s0f0.0r2',
       'bg-slat-500 ? bg-slate-500', 'flex-colum ? flex-col', 'hover:bg-blu-500/50 ? hover:bg-blue-500/50', 'text-whit ? text-white',
-      '-p-4 ? p-4', 'columns-3 ?', 'grid ?',
+      '-p-4 ? p-4', 'columns-3 ?', 'grid-cols-3 58.0=3.0u1c0s0f0.0r0 0.0=2.0u1c0s0f0.0r0 5.0=1.0u1c0s0f0.0r0', 'grid-rows-2 ? grid-cols-2',
     ]
     const bytes = Buffer.from([...names, ...expected.map(line => line.split(' ')[0])].join('\n'))
     const lines = answers(app, bytes)
@@ -88,11 +88,11 @@ const tests = {
   },
   // Each element of the collected screens has the box that real Tailwind gives it in Chromium.
   tailwind() {
-    const module = compile('boxes'), all = JSON.parse(readFileSync('test/golden/ui/tailwind.json', 'utf8')), wrong = []
+    const module = compile('boxes'), all = Object.assign({}, ...['tailwind', 'grid'].map(name => JSON.parse(readFileSync(`test/golden/ui/${name}.json`, 'utf8')))), wrong = []
     let count = 0
     for (const [screen, sizes] of Object.entries(all)) for (const [size, boxes] of Object.entries(sizes)) {
       const app = new WebAssembly.Instance(module).exports
-      const lines = answers(app, Buffer.from(`${size.replace('x', '|')}|${readFileSync(`test/ui/screens/${screen}.uxml`, 'utf8')}`))
+      const lines = answers(app, Buffer.from(`${size.replace('x', '|')}|${readFileSync(`test/ui/${screen === 'grid' ? 'grid' : 'screens'}/${screen}.uxml`, 'utf8')}`))
       const ours = new Map(lines.map(line => [line.split(' ')[0], line.split(' ').slice(1).map(Number)]))
       delete boxes[''] // the page
       assert.deepEqual([...ours.keys()].sort(), Object.keys(boxes).sort(), screen)
