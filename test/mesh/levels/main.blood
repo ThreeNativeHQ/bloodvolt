@@ -264,6 +264,13 @@ fn Driver.Update(mut this: Driver) {
             mesh.MarkModified()
             c.alone = .Some(mesh)
         }
+        // One instanced copy and two cameras, 60 frames without a change.
+        if c.frame == 156 {
+            c.alone = .None
+            move_camera(0.0f32)
+            two(mut c)
+        }
+        if c.frame > 220 { c.mesh.MarkModified() }
         if c.alone is .Some(mesh) { Graphics.DrawMesh(mesh, Matrix4x4.identity(), c.material, 0) }
     }
 }

@@ -2524,4 +2524,7 @@ largest level whose error is below half a pixel. All objects of a mesh share one
 - A range into a list is only as good as each writer of that list. `syncIndex` wrote level 0 alone, so each later
   write of a mesh (a copy, `MarkModified`, a buffer write, `lodCount`) emptied the other levels. A review named one
   caller. Repair the writer, and test more than one caller.
+- A slot that is given away must dispose what it holds. Levels for each camera move an instanced copy between two
+  groups in each frame, which an old overwrite in the grouping turned into a leak. A crowd with two copies in a level
+  hides it: test with one, and count the live GPU buffers, uniform buffers too.
 - `app.wasm` of the sample game grows by 0.8% with the simplifier and the level code.

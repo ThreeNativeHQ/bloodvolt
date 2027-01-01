@@ -1,7 +1,7 @@
 // Mesh levels (PRD-042) in the browser: the draws, the triangles and the vertex memory of each frame.
 // test/mesh.mjs runs this as its part "levels".
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { crc32, deflateSync, inflateSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
@@ -9,17 +9,27 @@ import { join, resolve } from 'node:path'
 import { browser } from '../reference/browser.mjs'
 import { hook, ready } from '../reference/gpu.mjs'
 
-// window.gpu: the draws and triangles so far, and the bytes of the vertex buffers that live now.
+// window.gpu: the draws and triangles so far, the bytes of the vertex buffers that live now, and the WebGPU errors.
+// window.live(): the count and the bytes of all buffers that live now.
 // window.sizes(): the size of each of these buffers.
 export function count(page) {
     return page.addInitScript(() => {
         const live = new Map()
-        window.gpu = { draws: 0, triangles: 0, vertexBytes: 0 }
+        const all = new Map()
+        window.gpu = { draws: 0, triangles: 0, vertexBytes: 0, errors: [] }
         window.sizes = () => [...live.values()]
+        window.live = () => [all.size, [...all.values()].reduce((a, b) => a + b, 0)]
         if (!window.GPUDevice) return
+        const request = GPUAdapter.prototype.requestDevice
+        GPUAdapter.prototype.requestDevice = async function (d) {
+            const device = await request.call(this, d)
+            device.addEventListener('uncapturederror', e => window.gpu.errors.push(e.error.message))
+            return device
+        }
         const make = GPUDevice.prototype.createBuffer
         GPUDevice.prototype.createBuffer = function (d) {
             const buffer = make.call(this, d)
+            all.set(buffer, d.size)
             // A buffer that a compute pass can write is not a vertex copy of a mesh.
             if (d.usage & GPUBufferUsage.VERTEX && !(d.usage & GPUBufferUsage.STORAGE)) {
                 live.set(buffer, d.size)
@@ -31,6 +41,7 @@ export function count(page) {
         GPUBuffer.prototype.destroy = function () {
             window.gpu.vertexBytes -= live.get(this) ?? 0
             live.delete(this)
+            all.delete(this)
             return destroy.call(this)
         }
         for (const type of [GPURenderPassEncoder, GPURenderBundleEncoder]) for (const name of ['draw', 'drawIndexed']) {
@@ -132,8 +143,30 @@ async function crowd() {
             for (const entry of Object.values(written)) entry.push(await read(entry[0]))
             for (const [what, [, want, drew]] of Object.entries(written)) console.log(`${what}: ${drew} triangles, ${want} expected`)
             for (const [what, [, want, drew]] of Object.entries(written)) assert.equal(drew, want, `${what} loses a level`)
+            // Two cameras want two levels of one instanced copy, so each of them moves it to another group.
+            const alive = async n => { await before(n + 1); return page.evaluate(() => window.live()) }
+            const early = await alive(166), late = await alive(216)
+            console.log(`two cameras, one instanced copy: ${early} buffers and bytes after 10 frames, ${late} after 60`)
+            assert.equal(triangles(await before(218)), FULL + QUARTER, 'each camera has its level')
+            assert.deepEqual(late, early, 'an instance buffer stays in each frame')
+            // Now each frame also writes the mesh: new level geometries and a new index list, with two cameras.
+            const written10 = await alive(230), written60 = await alive(280)
+            console.log(`two cameras, a write in each frame: ${written10} buffers and bytes after 10 writes, ${written60} after 60`)
+            assert.deepEqual(written60, written10, 'a buffer stays after a write of the mesh')
+            await page.waitForTimeout(200)
+            assert.deepEqual(await page.evaluate(() => window.gpu.errors.slice(0, 3)), [], 'the browser reports a WebGPU error')
             assert.equal(await page.locator('p').textContent(), '')
         }, async page => { await hook(page); await count(page) })
+        // The Linux player runs the same frames, with the disposals of each step.
+        execFileSync(resolve('tools/native/build'), [resolve('test/mesh/levels'), join(root, 'linux')], { stdio: 'inherit' })
+        const player = spawnSync(join(root, 'linux/threeblood-host'), [], {
+            env: { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), STRESS_MODE: 'capture', STRESS_FRAMES: '280', STRESS_STEP: '16', STRESS_OUT: join(root, 'last.png') },
+            timeout: 120000, encoding: 'utf8',
+        })
+        const log = player.stdout + player.stderr
+        console.log(`the Linux player ran 280 frames: ${log.split('\n').length} lines of log`)
+        assert.equal(player.status, 0, log)
+        assert.doesNotMatch(log, /validation|destroyed|uncaptured/i)
     } finally { rmSync(root, { recursive: true, force: true }) }
 }
 
