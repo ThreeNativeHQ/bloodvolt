@@ -36,5 +36,5 @@ else
     formats=$root/.tools/threeblood/vendor/blood-3d-formats
     cp "$formats/LICENSE" dist/LICENSE-blood-3d-formats
     cp "$formats/draco/LICENSE" dist/LICENSE-draco
-    cp "$root"/tools/codecs/LICENSE-* "$root"/tools/meshopt/LICENSE-* "$root/tools/yoga/LICENSE-Yoga" dist/
+    cp "$root"/tools/codecs/LICENSE-* "$root"/tools/meshopt/LICENSE-* "$root/tools/yoga/LICENSE-Yoga" "$root/src/ui/fonts/LICENSE-Inter" dist/
 fi

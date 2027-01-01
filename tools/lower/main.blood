@@ -75,13 +75,24 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
     }
     if failed { fail std.Malformed { at: 0 } }
 }
+// AddToClassList and its family, and not a comment or a function of the game with a similar name.
+priv fn classCall(src: str, at: u64) -> bool {
+    let line = at
+    while line > 0 && src.byte(line - 1) != 10 { line -= 1 }
+    let text = src[line..at].clone()
+    if text.contains("//") { return false }
+    for verb in [".AddTo", ".RemoveFrom", ".EnableIn", ".ToggleIn"] { if text.ends_with(verb) { return true } }
+    false
+}
 // The classes of the UI in a file: each text after `before`, in a .uxml file or in a call such as AddToClassList("hidden").
 priv fn wrongClasses(path: str, src: str, before: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
     let wrong = false
     let at: u64 = 0
     while true {
         at = std.text.find_from(src, before, at) catch { _ => break }
+        let call = at
         at += before.len
+        if before != "class=\"" && !classCall(src, call) { continue }
         let end = at
         while end < src.len && src.byte(end) != '"' { end += 1 }
         while at < end {

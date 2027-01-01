@@ -35,8 +35,10 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     mkdir -p "$dir/yoga/style"
     sed 's/std::bit_cast<\([^>]*\)>(/__builtin_bit_cast(\1, /g' \
         "$src/yoga/style/StyleValuePool.h" > "$dir/yoga/style/StyleValuePool.h"
+    # No log: with stdio, the web module gets the files of the C library or not, by the order of the link.
+    sed 's/vfprintf(stderr, format, args)/0/; s/vprintf(format, args)/0/' "$src/yoga/debug/Log.cpp" > "$dir/Log.cpp"
     flags+=(-std=c++20 -O3 -DNDEBUG -fno-exceptions -fno-rtti -fno-threadsafe-statics -I"$dir" -I"$src")
-    for source in "$src"/yoga/*.cpp $(find "$src/yoga" -mindepth 2 -name '*.cpp' | sort); do
+    for source in "$src"/yoga/*.cpp $(find "$src/yoga" -mindepth 2 -name '*.cpp' ! -name Log.cpp | sort) "$dir/Log.cpp"; do
         clang++ "${flags[@]}" -c "$source" -o "$dir/${source##*/}.o"
     done
     clang++ "${flags[@]}" -c bridge.cpp -o "$dir/bridge.o"

@@ -1189,7 +1189,7 @@ cat /tmp/bad.out
     assert.equal(linux.status, 0, `the cleaned Linux player failed:\n${linux.stdout}${linux.stderr}`)
     assert.ok(existsSync(png), 'the cleaned Linux player wrote a picture')
     assert.ok(await hasPanel(png), 'the cleaned Linux picture shows the panel')
-    for (const folder of ['web', 'linux']) assert.ok(existsSync(join(out, folder, 'LICENSE-Yoga')), folder + '/LICENSE-Yoga')
+    for (const folder of ['web', 'linux']) for (const file of ['LICENSE-Yoga', 'LICENSE-Inter']) assert.ok(existsSync(join(out, folder, file)), folder + '/' + file)
     console.log('clean: the clean container installs and builds, both pictures draw, and failures leave nothing')
   } finally {
     if (docker && docker.exitCode === null) await stopProcess(docker)
@@ -1247,7 +1247,7 @@ cp -R build/. /out/
       'a build for macos needs a Mac', 'a build for ios needs a Mac']) assert.ok(run.stdout.includes('refused: engine: ' + line), `no message "${line}":\n` + run.stdout)
     const exe = readFileSync(join(out, 'windows/threeblood-host.exe'))
     assert.equal(exe.readUInt16LE(exe.readUInt32LE(60) + 4), 0x8664, 'the Windows program is for x64')
-    for (const file of ['SDL3.dll', 'wgpu_native.dll', 'threeblood_sound.dll', 'dxcompiler.dll', 'dxil.dll', 'LICENSE-DirectXShaderCompiler', 'LICENSE-Yoga'])
+    for (const file of ['SDL3.dll', 'wgpu_native.dll', 'threeblood_sound.dll', 'dxcompiler.dll', 'dxil.dll', 'LICENSE-DirectXShaderCompiler', 'LICENSE-Yoga', 'LICENSE-Inter'])
       assert.ok(existsSync(join(out, 'windows', file)), 'windows/' + file)
     assert.ok(exe.includes(YOGA), 'the Windows program has Yoga')
     const apk = execFileSync('unzip', ['-l', join(out, 'android/threeblood.apk')], {encoding: 'utf8'})

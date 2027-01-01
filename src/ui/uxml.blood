@@ -47,6 +47,8 @@ fn uiTag(tag:str,depth:i32) -> UiTag {
     }
     out
 }
+// <Style src="…" /> or <ui:Style …>: a link to a style sheet, and not an element.
+fn uiIsStyle(tag:str) -> bool { tag.starts_with("Style ") || tag.starts_with("ui:Style ") }
 fn uiParse(source:str,name:str) -> UiTree {
     let tree=UiTree { name:name.clone() }
     let depth:i32= -1
@@ -67,13 +69,14 @@ fn uiParse(source:str,name:str) -> UiTree {
         if tag.byte(0)==47 { depth-=1; continue }
         let closed=tag.byte(tag.len-1)==47
         // UXML is the file itself.
-        if depth>=0 && !tag.contains("Style ") { tree.tags.push(uiTag(tag,depth)) }
+        if depth>=0 && !uiIsStyle(tag) { tree.tags.push(uiTag(tag,depth)) }
         if !closed { depth+=1 }
     }
     tree
 }
 // The file of Resources as a tree. 0 is not a tree.
 pub fn assetsTree(data:[u8],name:str) -> u64 {
+    if !uiUsed() { return 0 }
     let tree=uiParse(std.text.from_utf8_lossy(data),name)
     ui().edit { s => s.trees.push(tree.clone()); s.trees.len() }
 }

@@ -1,5 +1,6 @@
-// The two fonts of the UI, in base64. tools/resources writes them here in the build of a game that uses the UI, so that
-// another game does not carry them.
+// The two fonts of the UI, in base64. tools/resources writes this file again in the build of a game that uses the UI.
+// Another game carries no font, and with uiUsed() false the compiler removes the code of the UI.
 namespace UnityEngine
 
+fn uiUsed() -> bool { false }
 fn uiFontData(bold:bool) -> str { "" }

@@ -62,6 +62,7 @@ fn Table.scriptAccessors(mut d: Table) {
     }
 }
 
+const anEvent: str = "UnityEngine.Events.UnityEvent"
 fn Table.registration(d: Table, ty: str) -> str {
     let code = d.componentIds.get_cloned(ty) ?? "0"
     let row = d.shapes.get_cloned("${ty}__Row") ?? return ""
@@ -70,7 +71,7 @@ fn Table.registration(d: Table, ty: str) -> str {
     let offset = "0u64"
     for field in row.fields {
         if field.name == "component" { continue }
-        if d.owns(field.ty) { hooks = ", .Some(${ty}__drop), .Some(${ty}__clone)" }
+        if d.owns(field.ty) || field.ty==anEvent { hooks = ", .Some(${ty}__drop), .Some(${ty}__clone)" }
         if d.isScript(field.ty) || d.derives(field.ty,"UnityEngine.Object") {
             refs.push("UnityEngine.registerReference($code, $offset); ")
         }
@@ -152,6 +153,7 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
     let cached=""
     let init = "pub fn ${name}__AddComponent(c: UnityEngine.Component) -> $ty { let defaults = $row { component: c }; "
     let release = ""
+    let events = false
     let duplicate = ""
     src.push("pub fn ${name}__GetComponent(c: UnityEngine.Component) -> $ty { $ty { component: c } }\n")
     let offset = "0u64"
@@ -182,6 +184,9 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
             set = "let old = std.web.load<$ft>($addr); std.web.store<$ft>($addr, value.clone())"
             release.push("let old_$key = std.web.load<$ft>(ptr + $offset); ")
             duplicate.push("let copy_$key = std.web.Ref.from_id<$ft>(a + $offset).edit { v => v.clone() }; std.web.store<$ft>(b + $offset, move copy_$key); ")
+        } else if ft==anEvent {
+            events = true
+            duplicate.push("$anEvent.duplicate(a + $offset,b + $offset); ")
         } else {
             duplicate.push("std.web.store<$ft>(b + $offset, std.web.load<$ft>(a + $offset)); ")
         }
@@ -200,7 +205,7 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
         duplicate.push("std.web.store<u64>(b+$offset,std.web.load<u64>(a+$offset)); ")
         offset="$offset + 8u64"
     }
-    if release != "" {
+    if release != "" || events {
         src.push("pub fn ${name}__drop(ptr: u64) { $release }\n")
         src.push("pub fn ${name}__clone(a: u64,b: u64) { $duplicate }\n")
     }

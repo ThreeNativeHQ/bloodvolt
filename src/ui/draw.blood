@@ -757,6 +757,7 @@ fn uiStroke(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,wide:f32,color:u32,alpha:f32
 fn uiBuild(mut s:Ui) -> Vec<CanvasPending> {
     if s.atlas.texture==0 { uiAtlasStart(mut s.atlas,1024) }
     for i:u64 in 0..s.nodes.len() { s.nodes[i].span=UiSpan {} }
+    let last=false
     while true {
         s.atlas.full=false
         let p=UiPen { texture:s.atlas.texture,white:2.0f32/s.atlas.size.to_f32(),height:Screen.height().to_f32() }
@@ -764,7 +765,8 @@ fn uiBuild(mut s:Ui) -> Vec<CanvasPending> {
         if !s.atlas.full { return p.batches }
         // No room for a letter: a larger atlas, or a new one of the same size that has only the letters of this frame.
         let size=s.atlas.size
-        if size>=4096 && s.atlas.glyphs.len()==0 { return p.batches }
+        if last { return p.batches }
+        last=size>=4096
         uiAtlasStart(mut s.atlas,std.num.min(size*2,4096))
     }
     []
@@ -829,7 +831,7 @@ fn uiMaterial(texture:u64) -> three.Material {
 pub fn uiBuildCount() -> u64 { if stateRoot(37)==0 { 0 } else { ui().edit { s => s.builds } } }
 // Called once a frame after the scripts.
 pub fn uiFrame() {
-    if stateRoot(37)==0 && componentCount(109)==0 { return }
+    if !uiUsed() || (stateRoot(37)==0 && componentCount(109)==0) { return }
     uiUpdate()
     let work=ui().edit { s => s.dirty || s.touched.len()>0 }
     if !work { return }
@@ -902,4 +904,4 @@ pub fn uiFrame() {
         }
     }
 }
-fn uiShown() -> bool { stateRoot(37)!=0 && ui().edit { s => s.parts.len()>0 } }
+fn uiShown() -> bool { uiUsed() && stateRoot(37)!=0 && ui().edit { s => s.parts.len()>0 } }
