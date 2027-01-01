@@ -25,6 +25,7 @@ __attribute__((weak)) void operator delete[](void* p, size_t) noexcept { free(p)
 namespace std {
 __attribute__((weak)) void terminate() noexcept { abort(); }
 __attribute__((weak)) void __throw_bad_alloc() { abort(); }
+__attribute__((weak)) void __throw_bad_array_new_length() { abort(); }
 __attribute__((weak)) void __throw_length_error(const char*) { abort(); }
 __attribute__((weak)) void __throw_bad_function_call() { abort(); }
 __attribute__((weak)) void __throw_out_of_range_fmt(const char*, ...) { abort(); }
@@ -33,6 +34,9 @@ __attribute__((weak)) ios_base::Init::~Init() {}
 }
 #endif
 #ifdef _LIBCPP_VERSION
+// An asm name is the name in the object file. On Apple systems that has one more _ in front.
+#define YOGA_TEXT(x) #x
+#define YOGA_PREFIX(x) YOGA_TEXT(x)
 #if defined(__ANDROID__)
 #define YOGA_VERBOSE_ABORT "_ZNSt6__ndk122__libcpp_verbose_abortEPKcz"
 #elif _LIBCPP_ABI_VERSION >= 2
@@ -41,8 +45,8 @@ __attribute__((weak)) ios_base::Init::~Init() {}
 #define YOGA_VERBOSE_ABORT "_ZNSt3__122__libcpp_verbose_abortEPKcz"
 #endif
 extern "C" {
-__attribute__((weak, noreturn)) void yogaVerboseAbort(const char*, ...) __asm__(YOGA_VERBOSE_ABORT);
-__attribute__((weak, noreturn)) void yogaTerminate() __asm__("_ZSt9terminatev");
+__attribute__((weak, noreturn)) void yogaVerboseAbort(const char*, ...) __asm__(YOGA_PREFIX(__USER_LABEL_PREFIX__) YOGA_VERBOSE_ABORT);
+__attribute__((weak, noreturn)) void yogaTerminate() __asm__(YOGA_PREFIX(__USER_LABEL_PREFIX__) "_ZSt9terminatev");
 }
 __attribute__((weak, noreturn)) void yogaVerboseAbort(const char*, ...) { abort(); }
 __attribute__((weak, noreturn)) void yogaTerminate() { abort(); }
