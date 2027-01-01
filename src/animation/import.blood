@@ -91,14 +91,18 @@ fn animationCloned(pairs:[Pair]) {
     let from:Vec<three.Object3D> = []
     let to:Vec<three.Object3D> = []
     for pair in pairs {
-        if (world().edit { w => w.slots[idx(pair.copy)].kind })!=18 { continue }
-        let source=(Component { id:pair.source }).gameObject()
-        if !animationIsRig(source) { continue }
+        if (world().edit { w => w.slots[idx(pair.copy)].kind })!=0 { continue }
+        let source=GameObject { id:pair.source }
+        let made=world().edit { w => w.poses[poseIndex(w,source.id)].made }
+        if made==0 { continue }
         let a=animationNode(source) ?? continue
-        let b=animationNode((Component { id:pair.copy }).gameObject()) ?? continue
-        a.traverse { node => from.push(node) }
+        let b=animationNode(GameObject { id:pair.copy }) ?? continue
+        // Only the nodes of the engine: the copy has none of the game's (rigCopy), and the two walks stay in step.
+        let nodes=rigMade(made)
+        a.traverse { node => if rigHas(nodes,node) { from.push(node) } }
         b.traverse { node => to.push(node) }
-        (Animator { id:pair.copy }).record().edit { d => d.mixer=.Some(three.AnimationMixer.new(b)) }
+        let player=Animator { id:GameObject { id:pair.copy }.GetComponent(18).id }
+        if player.id!=0 { player.record().edit { d => d.mixer=.Some(three.AnimationMixer.new(b)) } }
     }
     for pair in pairs {
         if (world().edit { w => w.slots[idx(pair.copy)].kind })!=87 { continue }
@@ -251,14 +255,18 @@ fn exposeBones(r:SkinnedMeshRenderer) {
         readJoint(joints[i],bones[i])
     }
     r.record().edit { d => d.rootBone=root }
+    // A skin that left its character has no Animator to follow.
+    if parent.id==0 { return }
     let player=Animator { id:parent.gameObject().GetComponent(18).id }
-    player.record().edit { d => d.exposed.push(r) }
+    if player.id!=0 { player.record().edit { d => d.exposed.push(r) } }
 }
 fn syncBones(r:SkinnedMeshRenderer,write:bool) {
     r.record().edit { d =>
         for i:u64 in 0..d.joints.len() {
             let b=d.bones[i]
             let j=d.joints[i]
+            // A bone can be destroyed while a skin that left its character lives. Its joint stays where it is.
+            if !alive(b.id) { continue }
             if !write { readJoint(j,b); continue }
             if !b.hasChanged() { continue }
             let p=b.localPosition()

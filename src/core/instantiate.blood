@@ -22,7 +22,6 @@ fn copyTree(g:GameObject,parent:Transform,mut pairs:Vec<Pair>) -> GameObject {
     copy.setLayer(g.layer())
     copy.setIsStatic(g.isStatic())
     copy.SetActive(g.activeSelf())
-    let rig=animationIsRig(g)
     world().edit { w =>
         let from=poseIndex(w,g.id)
         // A disabled Renderer stays hidden: the pose keeps that, not only the component.
@@ -30,9 +29,11 @@ fn copyTree(g:GameObject,parent:Transform,mut pairs:Vec<Pair>) -> GameObject {
         w.poses[to].rendererEnabled=w.poses[from].rendererEnabled
         if w.poses[from].mesh is .Some(mesh) {
             // The root of an imported rig holds its skinned meshes and its skeleton: the copy takes the whole tree.
-            let duplicate=if rig { three.SkeletonUtils.duplicate(mesh) } else { mesh.duplicate(false) }
+            // A rig stays a rig without its Animator.
+            let made=w.poses[from].made
+            let duplicate=if made!=0 { three.SkeletonUtils.duplicate(mesh) } else { mesh.duplicate(false) }
             attachMesh(mut w,copy.id,duplicate)
-            if rig { w.poses[to].made=rigNodes(duplicate) }
+            if made!=0 { w.poses[to].made=rigCopy(mesh,duplicate,rigMade(made)) }
         }
     }
     for i:u64 in 1..g.GetComponentCount().to_u64() {

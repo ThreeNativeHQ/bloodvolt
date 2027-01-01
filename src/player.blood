@@ -79,7 +79,10 @@ pub fn Player.flush(mut player: Player, mut output: [u32]) -> u32 {
     count
 }
 fn renderCamera(mut player:Player,c:Camera,automatic:bool) {
-    if !alive(c.id) { return }
+    if !alive(c.id) {
+        if automatic { Camera.SetupCurrent(Camera {}) }
+        return
+    }
     let r=c.pixelRect()
     let target=textureCameraTarget(c.renderTarget(),r)
     player.renderer.edit { renderer =>
@@ -113,8 +116,8 @@ fn renderCamera(mut player:Player,c:Camera,automatic:bool) {
     if alive(c.id) {
         player.renderer.edit { renderer => c.executeEvents(mut renderer,false) }
         if automatic { c.endRender() }
-        renderOverlay(c)
-    }
+        if alive(c.id) { renderOverlay(c) }
+    } else if automatic { Camera.SetupCurrent(Camera {}) }
     if target is .Some(_) { player.renderer.edit { renderer => renderer.setRenderTarget(.None) } }
 }
 pub fn Player.resize(mut player: Player, width: f64, height: f64) {

@@ -323,6 +323,49 @@ test('a game keeps its own picture when only the MeshRenderer is destroyed',()=>
     assert.deepEqual([before,after],['255,255,255','0,0,0'],'Unity')
     assert.deepEqual([got.with,got.without,got.again],[12,0,[12,true]])
 })
+test('a shared material list stays when one of its meshes goes or changes',()=>{
+    assert.deepEqual(heldBy(6).list,[true,36])
+})
+test('a character lives on after one of its skin renderers is destroyed',()=>{
+    // The game goes on. (The skin of a destroyed renderer still draws, as on main.)
+    assert.equal(heldBy(7).lives[0],true)
+})
+test('Camera.current is no camera after the one that draws is destroyed',()=>{
+    assert.deepEqual(heldBy(8).current,[true,0])
+})
+test('a camera can be destroyed in onPreCull, onPreRender and onPostRender',()=>{
+    for(const which of [14,15,16,17]) assert.deepEqual(heldBy(which).callback,[true,0],'case '+which)
+})
+test('a copy of a character has none of the meshes that the game added to it',()=>{
+    assert.deepEqual(heldBy(9).copy,[13756,13744])
+})
+test('one skin object of a character can be copied alone',()=>{
+    assert.deepEqual(heldBy(10).alone,true)
+})
+test('one skin object that left its character can be copied',()=>{
+    assert.deepEqual(heldBy(12).left,true)
+})
+test('a skin that left its character stays usable after the character is destroyed',()=>{
+    assert.equal(typeof heldBy(13).orphan,'number')
+})
+// Life and death (life() in app/clone.blood): 300 random steps of spawns, changes and destroys, a frame after each.
+// The probe takes small blocks, so that the holes of a used heap count as free. With large blocks they read as a leak.
+function lived(seed,rounds,older) {
+    const run=files(game()); run.e.life(seed,rounds,older)
+    const size=run.e.memory.buffer.byteLength
+    let free=0
+    while(run.e.memory.buffer.byteLength===size) { run.e.cells(47n); free+=48 }
+    return size-free
+}
+test('life and death: random steps stop nothing, and a second run of the same steps keeps no memory',()=>{
+    const seed=1
+    // Every step.
+    lived(seed,1,1)
+    // Without the steps that hit older faults which keep memory.
+    const one=lived(seed,1,0), two=lived(seed,2,0)
+    // A second run measured 8 KiB. The rest of a used heap, not a leak of one object: a character is over 50 KiB.
+    assert.ok(two-one<32*1024,`${two-one} bytes more after a second run`)
+})
 const run=game()
 const json=run.values('json'), prefs=run.values('prefs'), texts=run.values('text')
 // Unity imports each file again (Vorbis, quality 100), so its samples are close to the file, not equal.
