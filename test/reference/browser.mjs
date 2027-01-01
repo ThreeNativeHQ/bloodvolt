@@ -34,7 +34,7 @@ export async function browser(root, run, before, phone, watch) {
     page.on("pageerror", e => console.error(e))
     page.on("console", m => { if (m.type() === "error") console.error(m.text()) })
     await before?.(page)
-    watch?.(page)
+    await watch?.(page)
     await page.goto('http://127.0.0.1:' + server.address().port + (before || watch ? '/index.html' : '/'))
     await run(page)
   } finally {

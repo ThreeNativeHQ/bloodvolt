@@ -131,6 +131,7 @@ const menus = {
     spawnSync('adb', ['shell', 'run-as', APP, 'rm', '-f', 'files/host.log'])
     adb('shell', 'am', 'start', '-W', '-n', APP + '/.GameActivity')
     return {
+      density: Number(adb('shell', 'wm', 'density').toString().match(/\d+/g).at(-1)) / 160,
       log: () => spawnSync('adb', ['exec-out', 'run-as', APP, 'cat', 'files/host.log'], {encoding: 'utf8', maxBuffer: 1 << 28}).stdout,
       tap: (x, y) => adb('shell', 'input', 'tap', String(Math.round(x)), String(Math.round(y))),
       picture: file => writeFileSync(file, adb('exec-out', 'screencap', '-p')),
@@ -156,9 +157,13 @@ const menus = {
     let page, close, text = ''
     const over = new Promise(done => close = done)
     const open = new Promise((done, fail) => browser(join(program, 'dist'), async it => { page = it; done(); await over }, null, {viewport: {width: 844, height: 390}, deviceScaleFactor: 3, hasTouch: true, isMobile: true},
-      it => it.on('console', message => text += message.text() + '\n')).catch(fail))
+      async it => {
+        it.on('console', message => text += message.text() + '\n')
+        // A slow network: the size and the density of the page arrive before the files of the game.
+        await it.route('**/assets/**', async route => { await pause(2); await route.continue() })
+      }).catch(fail))
     await open
-    return {log: () => text, tap: (x, y, density) => page.touchscreen.tap(x / density, y / density), picture: file => page.screenshot({path: file}), end: close}
+    return {density: 3, log: () => text, tap: (x, y, density) => page.touchscreen.tap(x / density, y / density), picture: file => page.screenshot({path: file}), end: close}
   },
 }
 function desktop(program, env) {
@@ -192,6 +197,7 @@ async function ui(target, programs, pictures) {
     const [x, y, w, h, width, height, density] = await shown(name), [wide, high, below] = PLACES[name]
     const expected = [(width / density - wide) / 2, height / density / 2 + below, wide, high], got = [x, y, w, h].map(v => v / density)
     console.log(target, name, {pixels: [width, height], density, points: got.map(v => +v.toFixed(2)), expected})
+    assert.ok(!app.density || Math.abs(density - app.density) < 0.01, `the system has ${app.density} pixels for each point`)
     assert.ok(got.every((v, i) => Math.abs(v - expected[i]) <= 1), name + ' is at another place')
     app.picture(resolve(pictures, `ui-${name}.png`))
     await app.tap(x + w / 2, y + h / 2, density, height)

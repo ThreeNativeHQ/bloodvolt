@@ -42,4 +42,31 @@ fn Hud.Show(mut this: Hud) {
 - **Classes:** the names, sizes and colors of Tailwind CSS 3.4, with values in brackets (`w-[340px]`) and opacity (`bg-black/50`). There is no `grid`, `dark:` or `md:`.
 - **Change a screen from a script:** `label.text`, `AddToClassList`, `RemoveFromClassList`, `EnableInClassList("hidden", true)`, or one value with `element.style`.
 - **Colors with opacity** mix as in Unity. Over a bright game they are a little lighter than on a web page.
-- **Input is not ready yet.** A `Button` has `clicked`, but no mouse or touch calls it. Use `Input.GetKeyDown` for a menu.
+
+## Buttons, touch, keys and gamepad
+
+```blood
+fn Menu.Start(mut this: Menu) {
+    let root = GetComponent<UIDocument>().rootVisualElement
+    root.Q<Button>("play").clicked += this.Play
+    root.Q<Button>("play").Focus()
+    root.Q<Slider>("volume").RegisterValueChangedCallback({ e => this.volume = e.newValue })
+    root.Q<Button>("fire").RegisterCallback<PointerDownEvent>(this.OnFire)
+    root.Q<Button>("fire").RegisterCallback<PointerUpEvent>(this.OnFireEnd)
+}
+fn Menu.OnFire(mut this: Menu, e: PointerDownEvent) { this.firing = true }
+fn Menu.OnFireEnd(mut this: Menu, e: PointerUpEvent) { this.firing = false }
+```
+
+- **The events and their order** are those of Unity: `PointerDownEvent`, `PointerUpEvent`, `PointerMoveEvent`, `PointerEnterEvent`, `PointerLeaveEvent`, `ClickEvent`, `WheelEvent`, `FocusInEvent`, `KeyDownEvent`, `NavigationSubmitEvent` and the others, with `StopPropagation` and `TrickleDown`.
+- **States:** `hover:`, `active:`, `focus:` and `disabled:`. A finger does not hover.
+- **A menu for keys and a gamepad:** call `Focus()` on the first button, and give each button a `focus:` class. The arrows, W, A, S, D, the stick, the direction pad and Tab move the focus. Enter, Space and the south button press it.
+- **A HUD button** of a game that uses the keys: write `focusable="false"`, so that Space does not press it after a click.
+- **A `ScrollView`** scrolls with a finger and with the wheel. It has no scroll bar.
+- `UnregisterCallback` takes the method of a script, for example `this.OnFire`.
+
+## Differences from Unity
+
+- A `Button`, `Toggle` or `Slider` also hears its own `PointerDownEvent` without `TrickleDown.TrickleDown`. In Unity it does not.
+- In a list that is longer than its view, each press of a key goes one row on, and the view follows.
+- Without a focus, only the arrows, Tab and a gamepad start one. W, A, S, D and Space stay with the game.
