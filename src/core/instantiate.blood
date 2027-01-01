@@ -26,9 +26,12 @@ fn copyTree(g:GameObject,parent:Transform,mut pairs:Vec<Pair>) -> GameObject {
         let from=poseIndex(w,g.id)
         if w.poses[from].mesh is .Some(mesh) {
             let duplicate=mesh.duplicate(false)
-            let shown=mesh.geometry()
-            let full=renderFullGeometry(g.id,shown)
-            if full.id!=shown.id { duplicate.setGeometry(full) }
+            // The node of a sprite or of a loaded character is a group: it has no geometry.
+            if mesh.isMesh() {
+                let shown=mesh.geometry()
+                let full=renderFullGeometry(g.id,shown)
+                if full.id!=shown.id { duplicate.setGeometry(full) }
+            }
             attachMesh(mut w,copy.id,duplicate)
         }
     }
