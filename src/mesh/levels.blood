@@ -39,7 +39,7 @@ fn levelsDrop(mut s: MeshState, geometry: three.BufferGeometry) {
         let first = lodRange(s, 0, 0)
         geometry.setDrawRange(first.indexStart.to_f64(), first.indexCount.to_f64())
     } else { geometry.setDrawRange(0.0, std.f64.INFINITY) }
-    levelsRetire(mut s)
+    levelsRetire(mut s,geometry)
     s.levels.made.clear()
     s.levels.errors.clear()
 }
@@ -48,16 +48,16 @@ fn meshDropLevels(mesh: Mesh) { meshState(mesh.id).edit { s => levelsDrop(mut s,
 fn meshLevelUsers(mesh: Mesh, change: i32) {
     meshState(mesh.id).edit { s =>
         s.levels.users += change
-        if s.levels.users <= 0 { levelsRetire(mut s) }
+        if s.levels.users <= 0 { levelsRetire(mut s, mesh.geometry) }
     }
 }
 // A node can still draw an old geometry, so the disposal waits for the pass that gives each node a new one.
-fn levelsRetire(mut s: MeshState) {
+fn levelsRetire(mut s: MeshState, base: three.BufferGeometry) {
     for i: u64 in 0..s.levels.drawn.len() {
-        if s.levels.drawn[i] is .Some(old) { renderState().edit { r => r.retiredLevels.push(old) } }
+        if s.levels.drawn[i] is .Some(old) { renderState().edit { r => r.retiredLevels.push(RetiredLevel { level: old, base }) } }
     }
     s.levels.drawn.clear()
-    if std.mem.replace(mut s.levels.still, .None) is .Some(old) { renderState().edit { r => r.retiredLevels.push(old) } }
+    if std.mem.replace(mut s.levels.still, .None) is .Some(old) { renderState().edit { r => r.retiredLevels.push(RetiredLevel { level: old, base }) } }
     s.levels.stamp += 1
     renderLevelsChanged()
 }

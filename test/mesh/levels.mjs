@@ -446,4 +446,58 @@ export async function clones() {
     } finally { rmSync(root, { recursive: true, force: true }) }
 }
 
-export async function levels() { await clones(); await crowd(); await loaded() }
+// The rows of test/mesh/holders/main.blood: each way in which a node can keep a level that the level pass does not
+// reach. No row may stop the app after the mesh changes and one object is cloned. `draws`: the clone must be drawn.
+const HOLDERS = [
+    ['static batch', true], ['instance group', true], ['a node that leaves its group', true], ['inactive object', true],
+    ['disabled renderer', false], ['destroyed renderer', false], ['destroyed filter', false], ['DontDestroyOnLoad and an unload', true],
+    ['camera off', true], ['no camera', true], ['two cameras', true], ['DrawMesh, MeshCollider, second filter', true],
+    ['mesh.Clear', false], ['destroyed filter of a static batch', false],
+]
+export async function holders() {
+    const root = mkdtempSync(join(tmpdir(), 'ua042-holders-'))
+    try {
+        const app = join(root, 'holders')
+        cpSync('test/mesh/holders', app, { recursive: true })
+        execFileSync(resolve('tools/cli/engine'), ['init'], { cwd: app, stdio: 'ignore' })
+        mkdirSync(join(app, 'assets/Resources/models'), { recursive: true })
+        writeFileSync(join(app, 'assets/Resources/models/bumpy.glb'), bumpy(false))
+        execFileSync(resolve('tools/web/build'), [app], { cwd: root, stdio: 'inherit' })
+        const failed = []
+        let logs = []
+        await browser(join(root, 'dist'), async page => {
+            const runs = [false, true].flatMap(imported => HOLDERS.map(([name, draws], row) => ({ imported, name, draws, row })))
+            for (const [i, { imported, name, draws, row }] of runs.entries()) {
+                if (i > 0) await page.reload()
+                logs = []
+                await ready(page)
+                const frame = frames(page)
+                for (let i = 0; i < 4; i++) { await frame(); await page.waitForTimeout(60) }
+                if (imported) await page.keyboard.down('Space')
+                await page.keyboard.down(String.fromCharCode(97 + row))
+                let before = 0, last = 0
+                for (let i = 0; i < 40 && !logs.includes('row done'); i++) {
+                    const cloned = logs.includes('row cloned')
+                    last = Math.round((await frame()).triangles)
+                    if (!cloned && !logs.includes('row cloned')) before = last
+                    await page.waitForTimeout(20)
+                }
+                await page.keyboard.up(String.fromCharCode(97 + row))
+                if (imported) await page.keyboard.up('Space')
+                await page.waitForTimeout(100)
+                const text = await page.locator('p').textContent()
+                const errors = await page.evaluate(() => window.gpu.errors.slice(0, 2))
+                const good = text === '' && errors.length === 0 && logs.includes('row done') && (!draws || last > before)
+                console.log(`holder ${row} ${name}, ${imported ? 'imported mesh' : 'SetLods'}: ${good ? 'ok' : 'FAILED'}, ${before} triangles before the clone, ${last} at the end${text ? `, error text '${text}'` : ''}${errors.length ? `, WebGPU '${errors[0].slice(0, 120)}'` : ''}`)
+                if (!good) failed.push(`${name} (${imported ? 'imported mesh' : 'SetLods'})`)
+            }
+        }, async page => {
+            page.on('console', m => { if (m.text().startsWith('row ')) logs.push(m.text()) })
+            await hook(page)
+            await count(page)
+        })
+        assert.deepEqual(failed, [], 'a node keeps a level that is disposed')
+    } finally { rmSync(root, { recursive: true, force: true }) }
+}
+
+export async function levels() { await clones(); await holders(); await crowd(); await loaded() }

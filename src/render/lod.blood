@@ -172,6 +172,9 @@ struct RenderMeshLevel {
     stamp:u32=0
     geometry:u32=0
 }
+// A level that goes, and the whole geometry of its mesh.
+struct RetiredLevel { level:three.BufferGeometry, base:three.BufferGeometry }
+struct LevelHolder { object:u64, base:three.BufferGeometry }
 // Something that a level depends on changed: the next level pass looks at all entries.
 fn renderLevelsChanged() { renderState().edit { s => s.levelsChanged=true } }
 fn renderTrackFilter(f:MeshFilter) {
@@ -206,12 +209,9 @@ fn renderLevelGeometry(object:u64,next:three.BufferGeometry) {
         let node=w.poses[row].mesh ?? return
         let shown=renderNodeGeometry(node) ?? return
         if shown.id==next.id { return }
+        // A static batch has its own copy of the vertices: its node takes the geometry and stays out of the scene.
         let grouped=false
-        if w.poses[row].instance is .Some(entry) {
-            // A static batch has its own copy of the vertices.
-            if entry.group==0 { return }
-            grouped=true
-        }
+        if w.poses[row].instance is .Some(entry) { grouped=entry.group!=0 }
         if grouped { leaveGroup(mut w,w.slots[idx(object)].parts[0]) }
         node.setGeometry(next)
         if grouped { recheckObject(mut w,object) }
@@ -372,7 +372,25 @@ fn renderMeshLevels(c:Camera) {
         let id=if node.1==0u32 { 0u32 } else { next.id }
         renderState().edit { s => s.meshLevels[i]=RenderMeshLevel { filter:f,skin:entry.skin,object:entry.object,mesh:.Some(mesh),renderer,level,stamp:plan.stamp,geometry:id } }
     }
-    let retired=renderState().edit { s => std.mem.take(mut s.retiredLevels) }
-    for g in retired { g.dispose() }
+    renderDisposeLevels(renderState().edit { s => std.mem.take(mut s.retiredLevels) })
+}
+// A level is disposed only when no node holds it. A node that the pass did not give another geometry takes the
+// whole mesh here, whatever the reason was.
+fn renderDisposeLevels(retired:Vec<RetiredLevel>) {
+    if retired.len()==0 { return }
+    let holders:Vec<LevelHolder> = []
+    world().edit { w =>
+        for row:u64 in 0..w.poses.len() {
+            let node=w.poses[row].mesh ?? continue
+            let id=w.columns[1].ids[row]
+            if id==0 { continue }
+            let shown=renderNodeGeometry(node) ?? continue
+            for i:u64 in 0..retired.len() {
+                if retired[i].level.id==shown.id { holders.push(LevelHolder { object:ownerOf(w,id),base:retired[i].base }) }
+            }
+        }
+    }
+    for i:u64 in 0..holders.len() { renderLevelGeometry(holders[i].object,holders[i].base) }
+    for i:u64 in 0..retired.len() { retired[i].level.dispose() }
 }
 pub fn renderTrackedFilters() -> u64 { renderState().edit { s => s.meshLevels.len() } }

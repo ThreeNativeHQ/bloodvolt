@@ -5,7 +5,7 @@ struct RenderState {
     // The levels of each skinned geometry that was loaded (src/animation/import.blood).
     rigLevels:Vec<RigLevels> = []
     // Level geometries that the next level pass disposes.
-    retiredLevels:Vec<three.BufferGeometry> = []
+    retiredLevels:Vec<RetiredLevel> = []
     // For a level pass that looks at a part of the entries (src/render/lod.blood).
     levelsChanged:bool=false
     levelCamera:u64=0
