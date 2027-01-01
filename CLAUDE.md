@@ -19,7 +19,7 @@ Say `UnityEngine` for the API and its Blood package, and "this engine" in text. 
 
 ## Working rules
 
-1. The goal is the Unity API and performance. Keep names, argument order, argument names, defaults and property syntax as in Unity, so that a person or an AI can write the code from memory.
+1. The goal is the Unity API and performance. Keep names, argument order, argument names, defaults and property syntax as in Unity, so that a person or an AI can write the code from memory. When Unity has no API for a need, add a new capability that `engine api` finds: a public name with a `///` line of the words that a developer searches, and a line under `Own features` in `tools/cli/engine`.
 2. Use the `prd-manager` skill before picking work: `node ~/.codex/skills/prd-manager/scripts/prd-board.mjs`. Follow the dependency order. Keep changes inside the active PRD.
 3. **Clean room.** Do not read, copy or translate Unity source code: not the UnityCsReference repository, not a decompiled DLL, not package or built-in shader source. Allowed: the public documentation, `api/unity/api.json` (names and parameters) and measured results of `tools/oracle/run`.
 4. Red first: a test that compares with Unity and fails, then the code. Record the real result beside each criterion. Leave unverified criteria open and name the blocker.
