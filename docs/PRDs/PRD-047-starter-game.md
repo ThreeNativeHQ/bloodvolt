@@ -16,6 +16,9 @@
 | `GameManager` writes `win`, `lose` and `restart` to the log | `examples/game/gameManager.blood:186`, `:205`, `:213` |
 | The speed rows and `test/game.mjs` use this game. Its behavior must stay | `tools/speed-gate:139`, `test/game.mjs:11` |
 | `engine new` copies the smallest game | PRD-036 |
+| `project_write` changes the namespace in two files only. The sample game has 9 `.blood` files, and each one needs the new namespace | `tools/cli/engine` of PRD-036 |
+| `project_write` makes no `tests/` folder. This PRD adds it, only with the flag | same |
+| The download removes each example except `ring`. It must keep `examples/game` without its `unity` folder | `tools/package:308` |
 
 ## Solution
 
