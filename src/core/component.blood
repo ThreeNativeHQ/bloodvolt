@@ -67,6 +67,7 @@ fn world() -> std.web.Ref<World> {
         setStateRoot(3,header)
         physicsRegister()
         AI.navRegister()
+        UIElements.uiRegister()
     }
     std.web.Ref.from_id<World>(std.web.load<u64>(header))
 }
@@ -194,6 +195,7 @@ pub fn GameObject.AddComponent(g:GameObject,componentType:u64) -> Component {
     // A TextMesh has a MeshRenderer but no MeshFilter: its mesh is drawn from the text itself.
     if componentType==100 { let _=g.AddComponent(72) }
     if componentType==106 || componentType==107 { AI.navAttach(part,componentType) }
+    if componentType==109 { UIElements.uiAttach(part) }
     if componentType==67 { Light { id:part.id }.Reset() }
     if componentType==82 { lightProbeAdded(part.id) }
     if componentType==36 { std.web.store<RenderCamera>(componentData(part),RenderCamera {}) }
@@ -232,7 +234,7 @@ fn indexPart(owner:u64,kind:u64,id:u64) {
     if std.web.load<u64>(table+kind*8)==0 { std.web.store<u64>(table+kind*8,id) }
 }
 // The classes that other components derive from: Behaviour, Collider, Joint, MonoBehaviour and Renderer. The numbers
-// come from tools/lower/hierarchy.mjs, and the scripts of a game follow after 107.
+// come from tools/lower/hierarchy.mjs, and the scripts of a game follow after 109.
 @inline fn baseKind(type:u64) -> bool { type==31 || type==46 || type==64 || type==73 || type==84 }
 fn isKind(kind:u64,type:u64) -> bool {
     if kind==type { return true }
@@ -240,7 +242,7 @@ fn isKind(kind:u64,type:u64) -> bool {
         31 => match kind { 17 | 18 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 36 | 37 | 38 | 51 | 67 | 68 | 73 | 75 | 82 | 88 | 95 | 98 | 108 => true, _ => kind>105 },
         46 => match kind { 33 | 40 | 42 | 70 | 90 | 99 | 103 => true, _ => false },
         64 => match kind { 43 | 50 | 57 | 62 | 91 => true, _ => false },
-        73 => kind>107,
+        73 => kind>108,
         84 => match kind { 32 | 69 | 72 | 76 | 87 | 93 | 94 | 101 => true, _ => false },
         _ => false,
     }

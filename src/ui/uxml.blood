@@ -1,0 +1,115 @@
+// UXML files. The build step checks them (tools/lower), so a mistake here only skips an element.
+namespace UnityEngine
+
+fn uiKindOf(tag:str) -> i32 {
+    let names:Vec<str> = ["VisualElement","Label","Button","Toggle","Slider","ScrollView","Image","TextElement"]
+    for i:u64 in 0..names.len() { if names[i]==tag { return i.to_i32() } }
+    0
+}
+fn uiUnescape(text:str) -> str {
+    if !text.contains("&") { return text.clone() }
+    let out=std.text.replace(text,"&#10;","\n")
+    out=std.text.replace(out,"&lt;","<")
+    out=std.text.replace(out,"&gt;",">")
+    out=std.text.replace(out,"&quot;","\"")
+    out=std.text.replace(out,"&apos;","'")
+    std.text.replace(out,"&amp;","&")
+}
+fn uiNumber(text:str) -> f32 { (std.num.parse_f64(text) catch { _ => 0.0 }).to_f32() }
+fn uiTag(tag:str,depth:i32) -> UiTag {
+    let out=UiTag { depth }
+    let at=0u64
+    while at<tag.len && tag.byte(at)>32 && tag.byte(at)!=47 { at+=1 }
+    let head=tag[0..at].clone()
+    let parts=head.split(":")
+    out.kind=uiKindOf(parts[parts.len()-1])
+    while at<tag.len {
+        while at<tag.len && (tag.byte(at)<=32 || tag.byte(at)==47) { at+=1 }
+        let from=at
+        while at<tag.len && tag.byte(at)!=61 && tag.byte(at)>32 { at+=1 }
+        let name=tag[from..at].clone()
+        while at<tag.len && tag.byte(at)!=34 && tag.byte(at)!=39 { at+=1 }
+        if at>=tag.len { break }
+        let quote=tag.byte(at)
+        at+=1
+        let start=at
+        while at<tag.len && tag.byte(at)!=quote { at+=1 }
+        let value=uiUnescape(tag[start..at].clone())
+        at+=1
+        if name=="name" { out.name=value }
+        else if name=="class" { out.classes=value }
+        else if name=="text" || name=="label" { out.text=value }
+        else if name=="picking-mode" { out.picking=value!="Ignore" }
+        else if name=="enabled" { out.enabled=value!="false" }
+        else if name=="low-value" { out.low=uiNumber(value) }
+        else if name=="high-value" { out.high=uiNumber(value) }
+        else if name=="value" { out.value=if value=="true" { 1.0f32 } else { uiNumber(value) } }
+    }
+    out
+}
+// <Style src="…" /> or <ui:Style …>: a link to a style sheet, and not an element.
+fn uiIsStyle(tag:str) -> bool {
+    let at=0u64
+    while at<tag.len && tag.byte(at)>32 && tag.byte(at)!=47 { at+=1 }
+    let parts=tag[0..at].clone().split(":")
+    parts[parts.len()-1]=="Style"
+}
+fn uiParse(source:str,name:str) -> UiTree {
+    let tree=UiTree { name:name.clone() }
+    let depth:i32= -1
+    let at=0u64
+    while at<source.len {
+        if source.byte(at)!=60 { at+=1; continue }
+        if std.text.matches_at(source,at,"<!--") { at=(std.text.find_from(source,"-->",at) catch { _ => source.len-3 })+3; continue }
+        let from=at+1
+        let quote=0u8
+        while at<source.len && (quote!=0 || source.byte(at)!=62) {
+            let b=source.byte(at)
+            if quote!=0 { if b==quote { quote=0u8 } } else if b==34 || b==39 { quote=b }
+            at+=1
+        }
+        let tag=source[from..at].clone()
+        at+=1
+        if tag.len==0 || tag.byte(0)==63 || tag.byte(0)==33 { continue }
+        if tag.byte(0)==47 { depth-=1; continue }
+        let closed=tag.byte(tag.len-1)==47
+        // UXML is the file itself.
+        if depth>=0 && !uiIsStyle(tag) { tree.tags.push(uiTag(tag,depth)) }
+        if !closed { depth+=1 }
+    }
+    tree
+}
+// The file of Resources as a tree. 0 is not a tree.
+pub fn assetsTree(data:[u8],name:str) -> u64 {
+    if !uiUsed() { return 0 }
+    let tree=uiParse(std.text.from_utf8_lossy(data),name)
+    ui().edit { s => s.trees.push(tree.clone()); s.trees.len() }
+}
+// Makes the elements of a tree in `target`.
+fn uiClone(tree:u64,target:u64) {
+    // Nothing goes into an element of a screen that is gone.
+    if tree==0 { return }
+    let gone=ui().edit { s => uiRow(s,target)==0 }
+    if gone { return }
+    let tags=ui().edit { s => s.trees[tree-1].tags.clone() }
+    let open:Vec<u64> = [target]
+    for tag in tags {
+        let id=uiMake(tag.kind)
+        open.truncate(tag.depth.to_u64()+1)
+        let parent=open[open.len()-1]
+        open.push(id)
+        ui().edit { s =>
+            let row=uiAt(id)
+            s.nodes[row].name=tag.name.clone()
+            s.nodes[row].text=tag.text.clone()
+            s.nodes[row].picking=tag.picking
+            s.nodes[row].enabled=tag.enabled
+            s.nodes[row].low=tag.low
+            s.nodes[row].high=tag.high
+            s.nodes[row].value=tag.value
+            uiAddClass(mut s,row,tag.classes)
+            uiInsert(mut s,parent,1000000,id)
+            uiMeasure(mut s,row)
+        }
+    }
+}

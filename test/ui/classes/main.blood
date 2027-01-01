@@ -1,0 +1,24 @@
+// Prints the rules of each class of a list, for test/ui.mjs.
+namespace classes
+pub struct LogStatics { text: str = "", list: str = "" }
+pub struct Log { component: Component }
+fn line(class: str) {
+    let rules: Vec<tailwind.Rule> = []
+    if !tailwind.parse(class, mut rules) { Log.text = "${Log.text}$class ? ${tailwind.nearest(class)}\n"; return }
+    let out = class.clone()
+    for r in rules { out.push(" ${r.prop}.${r.edge}=${r.value}u${r.unit}c${r.color}s${r.state}f${r.from}r${r.rank}") }
+    Log.text = "${Log.text}$out\n"
+}
+pub fn RuntimeInitializeOnLoadMethod() {}
+pub fn root() {}
+@export("run") pub fn run(list: [u8]) {
+    RuntimeInitializeOnLoadMethod()
+    for class in (std.text.from_utf8_lossy(list)).split("\n") { if class.len > 0 { line(class) } }
+}
+@export("text") pub fn text() -> u64 {
+    let t = Log.text
+    let p = std.web.cells<u8>(t.len)
+    for i: u64 in 0..t.len { std.web.store<u8>(p + i, t.byte(i)) }
+    p
+}
+@export("length") pub fn length() -> u64 { Log.text.len }

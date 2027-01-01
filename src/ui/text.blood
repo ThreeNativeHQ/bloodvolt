@@ -1,0 +1,74 @@
+// The text of the UI: the two weights of Inter, with letters that advance by fractions of a pixel, as in a browser.
+namespace UnityEngine
+
+// Sizes are parts of the font size. advance has the width of each letter that was used.
+struct UiFace { data:Vec<u8> = [],ascent:f32=0.0f32,descent:f32=0.0f32,units:f32=1.0f32,advance:Map<u64,f32> = Map.new(),digit:f32=0.0f32 }
+
+fn uiFace(text:str) -> UiFace {
+    let face=UiFace {}
+    face.data=std.enc.base64_decode_vec_with(text,.Standard,.Strict) catch { _ => Vec.new() }
+    let shape:Vec<i32> = [0,0,0,0,0]
+    if face.data.len()==0 || std.codecs.fontShape(face.data.view_of(),mut shape.slice_mut(0,5))==0 { return face }
+    face.units=shape[1].to_f32()
+    face.ascent=shape[2].to_f32()/face.units
+    face.descent=(0-shape[3]).to_f32()/face.units
+    for code:i32 in 48..58 { face.digit=std.num.max(face.digit,uiLetter(mut face,code)) }
+    face
+}
+fn uiLetter(mut face:UiFace,code:i32) -> f32 {
+    if face.advance.get_cloned(code.to_u64()) is .Some(known) { return known }
+    let metrics:Vec<i32> = [0,0,0]
+    let glyph=std.codecs.fontGlyph(face.data.view_of(),code)
+    std.codecs.fontMetrics(face.data.view_of(),glyph,-1,face.units,mut metrics.slice_mut(0,3))
+    let wide=metrics[0].to_f32()/64.0f32/face.units
+    face.advance.insert(code.to_u64(),wide)
+    wide
+}
+
+// How a text looks. The size is in points, and tracking is a part of the size.
+@derive(Copy,Eq) pub struct UiStyle { size:f32=16.0f32,bold:bool=false,tracking:f32=0.0f32,tabular:bool=false }
+
+fn uiAdvance(mut face:UiFace,code:i32,style:UiStyle) -> f32 {
+    let wide=if style.tabular && code>=48 && code<58 { face.digit } else { uiLetter(mut face,code) }
+    (wide+style.tracking)*style.size
+}
+fn uiWidth(mut s:Ui,line:str,style:UiStyle) -> f32 {
+    let face:u64=if style.bold { 1 } else { 0 }
+    let width=0.0f32
+    let at=0u64
+    while at<line.len {
+        let (code,step)=textCode(line,at)
+        at+=step
+        width+=uiAdvance(mut s.faces[face],code,style)
+    }
+    width
+}
+// The width of a line of text in points.
+pub fn uiTextWidth(line:str,style:UiStyle) -> f32 { ui().edit { s => uiWidth(mut s,line,style) } }
+
+// A line of a wrapped text: its words as one string, and its width.
+struct UiLine { text:str="",width:f32=0.0f32 }
+// The words of a text on lines of a width. tools/yoga/bridge.cpp measures with the same rule.
+fn uiLines(mut s:Ui,text:str,style:UiStyle,width:f32,wrap:bool) -> Vec<UiLine> {
+    let out:Vec<UiLine> = []
+    let space=uiWidth(mut s," ",style)
+    for part in text.split("\n") {
+        if !wrap { out.push(UiLine { text:part.clone(),width:uiWidth(mut s,part,style) }); continue }
+        let line=UiLine {}
+        let first=true
+        for word in part.split(" ") {
+            let w=uiWidth(mut s,word,style)
+            if !first && line.width+space+w>width+0.01f32 {
+                out.push(line.clone())
+                line=UiLine { text:word.clone(),width:w }
+                continue
+            }
+            if !first { line.text.push(" "); line.width+=space }
+            line.text.push(word)
+            line.width+=w
+            first=false
+        }
+        out.push(line.clone())
+    }
+    out
+}

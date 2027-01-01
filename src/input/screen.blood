@@ -35,7 +35,8 @@ fn screenSize(width:i32,height:i32,mode:i32) {
 }
 
 // The window and the monitor, from record 29. Before the first record, the canvas stands for the monitor.
-struct Monitor { name:str="",reported:bool=false,x:i32=0,y:i32=0,full:bool=false,width:i32=0,height:i32=0,refresh:u32=0u32,modes:Vec<Resolution> = [] }
+// window: the width of the window in pixels. scale: the pixels of one point of the desktop.
+struct Monitor { window:f32=0.0f32,scale:f32=0.0f32,name:str="",reported:bool=false,x:i32=0,y:i32=0,full:bool=false,width:i32=0,height:i32=0,refresh:u32=0u32,modes:Vec<Resolution> = [] }
 // The host supports every blank and every other blank. Longer intervals use its frame limiter.
 fn screenLimit(refresh:u32,count:i32) {
     let mhz=if refresh==0 { 60000u32 } else { refresh }
@@ -57,6 +58,8 @@ fn screenRecord(mut s:InputState,record:three.gpu.Record) {
     s.monitor.x=record.word(0).to_i32()
     s.monitor.y=record.word(1).to_i32()
     s.monitor.full=full
+    s.monitor.window=record.word(2).to_f32()
+    s.monitor.scale=record.word(5).to_f32()/1000.0f32
     s.monitor.width=record.word(6).to_i32()
     s.monitor.height=record.word(7).to_i32()
     if s.monitor.refresh!=record.word(8) {

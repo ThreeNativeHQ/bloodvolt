@@ -1,0 +1,16 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="hud" picking-mode="Ignore" class="absolute inset-0 flex flex-col justify-between">
+        <ui:VisualElement class="flex flex-row items-start justify-between p-5 pt-8">
+            <ui:VisualElement class="flex flex-col px-5 py-2 rounded-2xl bg-black/50 border border-white/10">
+                <ui:Label text="SCORE" class="text-xs font-semibold tracking-widest text-slate-300" />
+                <ui:Label name="score" text="0" class="text-2xl font-black text-white" />
+            </ui:VisualElement>
+            <ui:Button name="pause" text="II" class="w-14 h-14 rounded-full bg-black/50 border border-white/10 text-lg font-bold text-white hover:bg-black/70 active:bg-white/20" />
+        </ui:VisualElement>
+
+        <ui:VisualElement class="flex flex-row items-end justify-between gap-4 p-6 pb-10">
+            <ui:Button name="left" text="LEFT" class="grow h-40 rounded-3xl bg-white/15 border-2 border-white/30 text-xl font-black text-white active:bg-white/30" />
+            <ui:Button name="right" text="RIGHT" class="grow h-40 rounded-3xl bg-white/15 border-2 border-white/30 text-xl font-black text-white active:bg-white/30" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

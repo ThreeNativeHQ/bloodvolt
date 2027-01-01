@@ -24,6 +24,7 @@ cd "$work"
 "$root/tools/recast/build" "$PWD" "$@"
 "$root/tools/codecs/build" "$PWD" "$@"
 "$root/tools/meshopt/build" "$PWD" "$@"
+"$root/tools/yoga/build" "$PWD" "$@"
 "$root/tools/platform/build" "$PWD" "$@"
 # A static library of Blood holds no link flags. The link of the iOS app in ThreeBlood takes each lib*.a of the workspace.
 case "$*" in *ios-sim-arm64*|*ios-arm64*) find "$work" -name package.blood -exec sed -i.bak '/^ *common: Link {.*}$/d' {} + ;; esac

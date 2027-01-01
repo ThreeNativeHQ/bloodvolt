@@ -15,7 +15,7 @@ measures them, `tools/speed-gate --table` writes this file.
   `GPUParticles3D`, `NavigationAgent3D`. Headless for the CPU cases; boxes and agents run one physics step a frame.
 - This engine: `bench/cases/` through the Unity API, release build. CPU cases: the app without a window
   (`drive.py`). Drawn cases: the native host. Browser: Chromium with no vsync and no frame limit (`web.mjs`).
-- **Each player runs on the threads 0-5,12-17 (`taskset`), one L3 cache group.** Compare on the same set.
+- **Each player runs on the threads of one L3 cache group (`taskset`): 0-5,12-17 or 6-11,18-23.** The engines of one case use the same group.
 - Cases: `rivals/unity/Assets/Runtime/Cases.cs`. Characters are an FBX with a generic avatar and no Transform for each bone.
 - Stress scene: `Stress.cs`. Trees and rocks are `Graphics.RenderMeshInstanced` in 45 m cells (the fastest of four ways measured), the town is static batched.
   Pictures beside the ThreeBlood one: `tools/speed-gate <engine> stress --picture`.
@@ -41,6 +41,7 @@ engine (`stress`: frames per second), and it counts only when all runs are valid
 | `particles` | main | 5.184 / 6.229 † | 0.082 / 0.128 † | 0.078 / 0.101 † | 0.705 / 0.995 | 1.0× (**not valid**: unity: 14.8% apart; godot: 6.0% apart; blood: 6.0% apart) | 0.1× (**not valid**: unity: 14.8% apart; godot: 6.0% apart) |
 | `agents` | main | 0.661 / 0.740 | 0.366 / 0.567 | 0.270 / 0.342 | 0.480 / 0.590 | 1.4× | 0.8× |
 | `stress` | frame | 2.055 / 2.353 | 2.550 / 3.055 | 1.066 / 1.293 | 1.665 / 2.165 | 1.9× | 1.2× |
+| `ui` | main | 0.235 / 0.300 | – | 0.092 / 0.125 | – | 2.6× (**missed**: GPU p50 0.174 ms, the faster rival 0.152 ms) | – |
 | `game` | frame | 0.555 / 0.713 | – | 0.378 / 0.483 | – | 1.5× | – |
 
 ## Unity gate numbers
@@ -62,6 +63,7 @@ fastest quiet run, because other load only makes a run slower: read it as provis
 | `particles` | 100,000 particles, 5 modules | main | 5.184 / 6.229 | – | player: **not valid**, 14.8% apart |
 | `agents` | 300 agents on a navigation mesh with 100 obstacles | main | 0.936 / 1.033 | 0.661 / 0.740 | player: 3 runs, 2.3%, server: 3 runs, 2.8% |
 | `stress` | The stress scene, orbit camera | frame | 2.055 / 2.353 | – | player: 3 runs, 0.4% |
+| `ui` | 200 elements of UI Toolkit, one label with a new text in each frame | main | 0.235 / 0.300 | – | player: 3 runs, 0.8% |
 | `game` | The sample game at 1920×1080, no input: three wardens chase the player | frame | 0.555 / 0.713 | – | player: 3 runs, 1.3% |
 
 ## Frame detail of the Unity release player
@@ -78,4 +80,5 @@ fastest quiet run, because other load only makes a run slower: read it as provis
 | `particles` | 92 | 10.735 / 12.461 | – | 5.184 / 6.229 | 3.607 / 4.690 | 3.549 / 4.566 | 3.0–3.8 |
 | `agents` | 1042 | 0.952 / 1.052 | 0.039 / 0.055 | 0.936 / 1.033 | 0.070 / 0.099 | 0.265 / 0.280 | 4.6–9.1 |
 | `stress` | 478 | 2.055 / 2.353 | 0.130 / 0.367 | 1.149 / 1.681 | 1.061 / 1.192 | 2.038 / 2.196 | 1.9–5.2 |
+| `ui` | 3805 | 0.252 / 0.320 | 0.005 / 0.007 | 0.235 / 0.300 | 0.048 / 0.067 | 0.152 / 0.154 | 2.5–3.8 |
 | `game` | 1763 | 0.555 / 0.713 | – | 0.272 / 0.340 | 0.319 / 0.367 | 0.534 / 0.550 | 3.0–4.7 |
