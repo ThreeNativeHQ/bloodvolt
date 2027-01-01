@@ -1,0 +1,100 @@
+// Levels of a script (SetLods) in a crowd, for test/mesh.mjs levels (PRD-042). Each step starts at a fixed frame,
+// so the test reads the draws and the memory of the frames in between.
+namespace levels
+pub fn root() {}
+pub struct Driver { component: Component }
+pub struct Crowd {
+    mesh: Mesh
+    plain: GameObject
+    copies: Vec<GameObject> = []
+    points: Vec<Vector3> = []
+    frame: i32 = 0
+}
+fn crowd() -> std.web.Ref<Crowd> { std.web.Ref.from_id<Crowd>(std.web.load<u64>(UnityEngine.stateRoot(29))) }
+
+const RINGS: i32 = 64
+const SEGMENTS: i32 = 128
+
+// A unit sphere and its index lists: every vertex, every second and every fourth one.
+fn sphere(mut points: Vec<Vector3>, mut triangles: Vec<i32>, mut ranges: Vec<MeshLodRange>) {
+    for r in 0..RINGS + 1 {
+        let a = Mathf.PI * r.to_f32() / RINGS.to_f32()
+        for s in 0..SEGMENTS + 1 {
+            let b = 2.0f32 * Mathf.PI * s.to_f32() / SEGMENTS.to_f32()
+            points.push(Vector3.new(Mathf.Sin(a) * Mathf.Cos(b), Mathf.Cos(a), Mathf.Sin(a) * Mathf.Sin(b)))
+        }
+    }
+    for level in 0..3i32 {
+        let step = 1i32 << level
+        let start = triangles.len().to_u32()
+        for r in 0..RINGS / step {
+            for s in 0..SEGMENTS / step {
+                let at = r * step * (SEGMENTS + 1) + s * step
+                let below = at + step * (SEGMENTS + 1)
+                triangles.push(at); triangles.push(at + step); triangles.push(below)
+                triangles.push(at + step); triangles.push(below + step); triangles.push(below)
+            }
+        }
+        ranges.push(MeshLodRange.new(start, triangles.len().to_u32() - start))
+    }
+}
+
+fn model(name: str, mesh: Mesh, material: Material, position: Vector3) -> GameObject {
+    let item = GameObject.new(name)
+    item.AddComponent<MeshFilter>().sharedMesh = mesh
+    item.AddComponent<MeshRenderer>().sharedMaterial = material
+    item.transform.position = position
+    item
+}
+
+pub fn RuntimeInitializeOnLoadMethod() {
+    let camera = GameObject.new("Camera").AddComponent<Camera>()
+    camera.fieldOfView = 60
+    camera.farClipPlane = 1000
+    let points: Vec<Vector3> = []
+    let triangles: Vec<i32> = []
+    let ranges: Vec<MeshLodRange> = []
+    sphere(mut points, mut triangles, mut ranges)
+    let mesh = Mesh.new()
+    mesh.vertices = points.view_of()
+    mesh.triangles = triangles.view_of()
+    mesh.RecalculateNormals()
+    mesh.lodCount = 3
+    mesh.lodSelectionCurve = Mesh.LodSelectionCurve.new(1.0f32, 8.0f32)
+    mesh.SetLods(ranges.view_of(), 0)
+    let at = std.web.cells<u64>(1)
+    std.web.store<u64>(at, std.web.Ref.new(Crowd { mesh, plain: GameObject {}, points }).id())
+    UnityEngine.setStateRoot(29, at)
+    let _ = GameObject.new("Driver").AddComponent<Driver>()
+}
+
+// One mesh of the same vertices without levels, at the same distance as the middle of the crowd.
+fn one(mut c: Crowd) {
+    let triangles: Vec<i32> = []
+    for i: u64 in 0..(RINGS * SEGMENTS * 6).to_u64() { triangles.push(c.mesh.triangles[i]) }
+    let mesh = Mesh.new()
+    mesh.vertices = c.points.view_of()
+    mesh.triangles = triangles.view_of()
+    mesh.RecalculateNormals()
+    c.plain = model("plain", mesh, Material.new(Shader.Find("Unlit/Color")), Vector3.new(0, 0, 20))
+}
+
+// 500 copies from 5 to 80 m, all in the view.
+fn many(mut c: Crowd) {
+    c.plain.SetActive(false)
+    let material = Material.new(Shader.Find("Unlit/Color"))
+    for i in 0..500i32 {
+        let z = 5.0f32 + 75.0f32 * (i % 100).to_f32() / 100.0f32
+        let x = ((i * 37 % 101).to_f32() / 100.0f32 - 0.5f32) * z
+        let y = ((i * 53 % 97).to_f32() / 96.0f32 - 0.5f32) * z * 0.6f32
+        c.copies.push(model("copy", c.mesh, material, Vector3.new(x, y, z)))
+    }
+}
+
+fn Driver.Update(mut this: Driver) {
+    crowd().edit { c =>
+        c.frame += 1
+        if c.frame == 4 { one(mut c) }
+        if c.frame == 9 { many(mut c) }
+    }
+}
