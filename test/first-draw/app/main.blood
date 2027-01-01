@@ -134,8 +134,9 @@ fn MeasureStart() {
     game.known = known
     game.fresh = FreshMaterial()
     // The prefab of Resources carries the new material, so the warm-up of the engine knows it before any enemy of it
-    // exists: the game gives its materials to its prefabs at the start.
-    for skin in game.prefab.GetComponentsInChildren<SkinnedMeshRenderer>() { skin.sharedMaterial = game.fresh }
+    // exists: the game gives its materials to its prefabs at the start. A prefab is inactive, so the search takes the
+    // inactive objects too.
+    for skin in game.prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true) { skin.sharedMaterial = game.fresh }
 }
 
 // ---------- MODE 1: the pipelines after Shader.WarmupAllShaders() ----------
@@ -157,15 +158,15 @@ pub struct Counted {
 fn Counted.Keep(mut this: Counted, made: GameObject) { this.kept.push(made) }
 
 fn Counted.Build(mut this: Counted) {
-    // The two prefabs of Resources: a static model and a skinned model.
+    // A static model of Resources. Its clone shares the shadow flag of the prefab, so it casts no shadow: the caster
+    // below is the only static caster.
     this.staticPrefab = Resources.Load<GameObject>("models/hero")
-    for r in this.staticPrefab.GetComponentsInChildren<Renderer>() {
+    for r in this.staticPrefab.GetComponentsInChildren<Renderer>(true) {
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off
     }
+    // A skinned model of Resources. The clone of a rig imports again, with the default shadow flags, so the prefab
+    // keeps the ones that a clone casts with.
     this.skinnedPrefab = Resources.Load<GameObject>("models/warden")
-    for r in this.skinnedPrefab.GetComponentsInChildren<Renderer>() {
-        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off
-    }
     // A transparent material, on an object that waits hidden.
     let glass = GameObject.CreatePrimitive(PrimitiveType.Cube)
     glass.name = "Glass"

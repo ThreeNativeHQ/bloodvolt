@@ -96,6 +96,9 @@ pub fn Shader.WarmupAllShaders() {
     renderState().edit { s => s.warmUp=false }
     // A host without a window or a renderer, as a test program of the API, has nothing to warm.
     let scene=world().edit { w => w.renderScene } ?? return
+    // A script calls this after making objects in a frame: give their nodes the shadow flags and the skins that the
+    // stages of the frame would write, so the pipelines compiled now are the ones the next picture asks for.
+    warmupRenderers()
     let camera=warmupCamera()
     let nodes:Vec<three.Object3D> = []
     world().edit { w =>
@@ -110,11 +113,30 @@ pub fn Shader.WarmupAllShaders() {
     for node in nodes {
         if !node.visible() { node.setVisible(true); hidden.push(node) }
         // The compile draws no picture, so the frustum must not leave out an object that the camera does not see now.
-        if node.frustumCulled() { node.setFrustumCulled(false); culled.push(node) }
+        // A caster keeps its flag: ThreeBlood hashes it into the signature of the shadow map, so clearing it here would
+        // make the next frame take the caster for a moved one, redraw its map and make the copy of the still casters.
+        if node.frustumCulled() && !node.castShadow() { node.setFrustumCulled(false); culled.push(node) }
     }
     ThreeBlood.renderer().edit { r => r.compile(scene,camera) }
     for node in hidden { node.setVisible(false) }
     for node in culled { node.setFrustumCulled(true) }
+}
+// The shadow flags and the bodies of the renderers, as the light and animation stages of a frame write them.
+fn warmupRenderers() {
+    updateTransforms()
+    for i:u64 in 0..componentCount(72) {
+        let r=Renderer { id:componentAt(72,i).id }
+        if r.id==0 { continue }
+        let b=r.binding()
+        let node=r.node()
+        node.setCastShadow(b.shadowCastingMode!=0)
+        node.setReceiveShadow(b.receiveShadows)
+    }
+    for i:u64 in 0..componentCount(87) {
+        let r=Renderer { id:componentAt(87,i).id }
+        if r.id==0 { continue }
+        skinShadow(r,r.binding())
+    }
 }
 // The camera whose layers and lens the compile uses: the main camera, else the first enabled one, else a plain camera
 // of the default layer.

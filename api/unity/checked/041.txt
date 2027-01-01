@@ -1,0 +1,5 @@
+# PRD-041: Shader.WarmupAllShaders makes the pipelines of the scene and of the prefabs of Resources before the first
+# picture. test/render.mjs only called the empty function; test/first-draw.mjs counts the pipelines of the next 300
+# frames after the call, on Linux and in the browser, while the game spawns a static prefab, a skinned prefab, a
+# transparent material and a shadow caster.
+test/first-draw.mjs: Shader.WarmupAllShaders

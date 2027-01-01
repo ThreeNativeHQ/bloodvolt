@@ -92,7 +92,7 @@ async function webRun(dist, max) {
         // The frame of the app alone resolves in microtasks: a turn of the event loop lets the files of Resources arrive.
         await new Promise(resolve => setTimeout(resolve, 0))
       }
-      return { logs: window.logs, snapshots }
+      return { logs: window.logs, snapshots, shapes: window.shapes }
     }, max)
   }, async page => {
     await hook(page)
@@ -101,6 +101,24 @@ async function webRun(dist, max) {
       window.tickIndex = 0
       const write = console.log
       console.log = (...args) => { window.logs.push({ tick: window.tickIndex, text: args.map(String).join(' ') }); write.apply(console, args) }
+      // FIRST_DRAW_SHAPES=1 names what each new pipeline is: its vertex stride, depth, blend and topology.
+      window.shapes = []
+      const sources = new WeakMap()
+      const module = GPUDevice.prototype.createShaderModule
+      GPUDevice.prototype.createShaderModule = function (descriptor) {
+        const made = module.call(this, descriptor)
+        sources.set(made, descriptor.code ?? '')
+        return made
+      }
+      const make = GPUDevice.prototype.createRenderPipelineAsync
+      GPUDevice.prototype.createRenderPipelineAsync = function (descriptor) {
+        const target = descriptor.fragment?.targets?.[0]
+        window.shapes.push({ tick: window.tickIndex, label: descriptor.label, stride: descriptor.vertex?.buffers?.[0]?.arrayStride ?? 0,
+          depth: descriptor.depthStencil?.format ?? '', write: descriptor.depthStencil?.depthWriteEnabled ?? false,
+          blend: !!target?.blend, cull: descriptor.primitive?.cullMode ?? '', topology: descriptor.primitive?.topology ?? '',
+          vertex: sources.get(descriptor.vertex?.module) ?? '', fragment: sources.get(descriptor.fragment?.module) ?? '' })
+        return make.call(this, descriptor)
+      }
     })
   })
   return result
@@ -135,7 +153,23 @@ async function count(built) {
   const end = lines.find(line => line.text.includes('first-draw count'))
   assert.ok(warm && end, 'the warm-up and its count in the log of the game:\n' + lines.map(line => line.text).join('\n'))
   const made = result.snapshots[end.tick] - result.snapshots[warm.tick]
-  console.log(`first-draw count browser: ${made} pipelines in the ${end.tick - warm.tick} frames after Shader.WarmupAllShaders()`)
+  if (process.env.FIRST_DRAW_SHAPES) {
+    for (const line of lines) console.log(`first-draw log ${line.tick}: ${line.text}`)
+    for (const shape of result.shapes) console.log('first-draw shape ' + JSON.stringify({ ...shape, vertex: shape.vertex.length, fragment: shape.fragment.length }))
+  }
+  if (process.env.FIRST_DRAW_WGSL) {
+    mkdirSync(process.env.FIRST_DRAW_WGSL, { recursive: true })
+    result.shapes.forEach((shape, i) => {
+      writeFileSync(join(process.env.FIRST_DRAW_WGSL, `${String(i).padStart(2, '0')}-tick${shape.tick}-${shape.label.replace(/[^a-z0-9]/gi, '_')}-v.wgsl`), shape.vertex)
+      writeFileSync(join(process.env.FIRST_DRAW_WGSL, `${String(i).padStart(2, '0')}-tick${shape.tick}-${shape.label.replace(/[^a-z0-9]/gi, '_')}-f.wgsl`), shape.fragment)
+    })
+  }
+  // Where the pipelines of the count came from: the ticks whose count grew, with the lines the game logged then.
+  for (let i = warm.tick+1; i <= end.tick; i++) if (result.snapshots[i] !== result.snapshots[i-1]) {
+    const said = lines.filter(line => line.tick === i).map(line => line.text).join('; ')
+    console.log(`first-draw count browser tick ${i}: +${result.snapshots[i]-result.snapshots[i-1]} pipelines${said ? ' (' + said + ')' : ''}`)
+  }
+  console.log(`first-draw count browser: ${made} pipelines in the ${end.tick - warm.tick} frames after Shader.WarmupAllShaders() (${result.snapshots[warm.tick]} at the warm-up)`)
   if (made !== 0) failures.push(`the browser made ${made} pipelines after Shader.WarmupAllShaders()`)
   const png = join(workspace, 'count.png')
   const run = spawnSync(built.countHost, [], { encoding: 'utf8', timeout: 120000, env: { ...process.env, WAYLAND_DISPLAY: '',
