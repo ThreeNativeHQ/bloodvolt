@@ -42,7 +42,7 @@ public class Spinner : MonoBehaviour {
 }
 ```
 
-This is the same script in Blood, from the [ring example](examples/ring/main.blood):
+This is the same script in Blood, from the [ring example](examples/ring/scripts/spinner.blood):
 
 ```rust
 pub struct Spinner { component: Component, speed: f32 = 90.0, phase: f32 = 0.0 }
@@ -119,7 +119,7 @@ cd my-game
 engine run
 ```
 
-If the shell does not find `engine`, run `export PATH="$HOME/.local/bin:$PATH"` and add that line to your shell profile. [Make your own game](#make-your-own-game) has all commands. To remove the engine, delete `~/.local/share/unityengine` and `~/.local/bin/engine`.
+If the shell does not find `engine`, run `export PATH="$HOME/.local/bin:$PATH"` and add that line to your shell profile. `engine new my-game` writes the full project, with its folders and `AGENTS.md` for AI agents. [Make your own game](#make-your-own-game) has all commands. To remove the engine, delete `~/.local/share/unityengine` and `~/.local/bin/engine`.
 
 ### Build from the source
 
@@ -163,18 +163,25 @@ cd ../my-game
 engine run
 ```
 
-`engine run` opens a Linux window. Your game is in `main.blood`.
+`engine run` opens a Linux window. `engine new` writes the full project: `project.json`, `package.blood`, `main.blood`, `AGENTS.md`, `CLAUDE.md`, `.gitignore`, and the folders `scripts/` and `assets/Resources/`. Your game starts in `main.blood`. Each script is one file in `scripts/`. Models, textures, sounds and fonts for `Resources.Load` go in `assets/Resources/`.
+
+`AGENTS.md` gives the rules to an AI agent that writes the game: which API to use first, the files of the project and how to check the work. `CLAUDE.md` loads the same file. To get the instructions of a newer engine, delete `AGENTS.md` and run `engine init`. `engine init` writes each missing file of the project and keeps each file that exists. A build stops when one of the project files is missing, and it names the file.
+
+`engine new` also writes `.mcp.json` for Claude Code and `.codex/config.toml` for Codex. They start five MCP servers for the agent: `game-references` finds how real games do a mechanic, `assets` finds free models, textures and sounds, `animation` reads the bones and clips of a model, `sculpt` checks a model that you build from a picture, and `devtools` opens the page of `engine run web`. The servers need Node 20.19 or newer. The engine does not need them to build a game. Files that `assets` downloads go to `downloads/`.
 
 | Command | What it does |
 |---|---|
-| `engine new <folder>` | Makes a game from the ring example |
+| `engine new <folder>` | Makes a new game with the full project, from the ring example |
+| `engine init` | Writes each missing file of the project in this folder, and keeps each file that exists |
 | `engine run` | Builds the game and opens it in a Linux window |
 | `engine run web` | Builds the game and serves it for a WebGPU browser |
 | `engine build web` | Writes the page to `build/web` |
 | `engine build linux` | Writes the player to `build/linux` |
+| `engine shot <file.png> [seconds]` | Builds the game and saves a picture after 2 seconds, or after the number of seconds you give, without input |
 | `engine build windows`, `macos`, `android` or `ios` | Writes the player for [that system](#export-a-game) |
 | `engine setup windows` or `android` | Gets the files of Microsoft or Google for that export, one time |
 | `engine api <words>` | Searches the API, for example `engine api bloom` |
+| `engine api` | Shows the number of names, the folder of the source and the paths of the three guides |
 
 A build error shows the file, line and column in your game. The name `engine` can still change before version 1.0.
 

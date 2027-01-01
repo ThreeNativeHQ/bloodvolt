@@ -128,6 +128,35 @@ fn triple(v:Vector3) -> str { list([f(v.x),f(v.y),f(v.z)]) }
     object(out)
 }
 
+// The vertex count of each compressed model of Resources. A loader without the decoders gives no prefab.
+@export("compressed") pub fn compressed() -> u64 {
+    let player=UnityEngine.Player.new(640.0,360.0)
+    let out:Vec<str> = []
+    let names:[str;3]=["models/compressed_draco","models/compressed_meshopt","models/compressed_ktx2"]
+    let keys:[str;3]=["draco","meshopt","ktx2"]
+    for i:u64 in 0..3 {
+        let model=Resources.Load<GameObject>(names[i])
+        let loaded=model!=null
+        let count:i32=0
+        let renderers:i32=0
+        if loaded {
+            for f in model.GetComponentsInChildren<MeshFilter>(true) {
+                count+=f.sharedMesh.vertexCount
+                renderers+=1
+            }
+        }
+        put(mut out,keys[i],[b(loaded),n(count),n(renderers)])
+    }
+    object(out)
+}
+// The text of a load with a loader that has no decoders, for the step before they are registered.
+@export("loaderError") pub fn loaderError(at:u64,count:u64) -> u64 {
+    let data:Vec<u8> = []
+    for i:u64 in 0..count { data.push(std.web.load<u8>(at+i)) }
+    let made=try three.GLTFLoader.parseAsync(three.GLTFLoader.new(),data.view_of(),"")
+    let text=match move made { .Ok(_) => "loaded".clone(), .Err(error) => three.assetErrorText(error) }
+    packed(text)
+}
 // Two frames of a player with a rig clone beside a texture of Resources. Node has no card: flush only writes commands.
 @export("drawn") pub fn drawn() -> u32 {
     let player=UnityEngine.Player.new(640.0,360.0)

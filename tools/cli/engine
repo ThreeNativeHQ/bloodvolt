@@ -1,9 +1,11 @@
 #!/bin/sh
 # engine <command>   The command-line tool of the engine.
 #   engine new <folder>       Makes a new game from examples/ring.
+#   engine init               Writes the missing files of the project in this folder, and keeps each file that exists.
 #   engine build <target>     Builds build/<target>: web, linux, windows, macos, android or ios.
 #   engine setup <target>     Gets the files of Microsoft for windows, or those of Google for android. One time for each user.
 #   engine run [web]          Builds and runs the Linux player, or serves the web page.
+#   engine shot <file> [s]    Builds the Linux player and saves a picture after s seconds without input.
 #   engine api [words]        Searches the public names of the engine source.
 set -eu
 
@@ -25,7 +27,7 @@ cleanup() {
 trap 'status=$?; cleanup; exit "$status"' EXIT INT HUP TERM
 
 usage() {
-    echo "usage: $name new <folder> | build web|linux|windows|macos|android|ios | setup windows|android | run [web] | api [words]" >&2
+    echo "usage: $name new <folder> | init | build web|linux|windows|macos|android|ios | setup windows|android | run [web] | shot <file.png> [seconds] | api [words]" >&2
     exit 2
 }
 
@@ -35,7 +37,7 @@ fail() {
 }
 
 need_game() {
-    [ -f package.blood ] || fail "no package.blood in this folder; run inside a game folder"
+    "$root/tools/cli/check" "$PWD"
 }
 
 # Prints a build log with the workspace copy "game/" replaced by this game folder.
@@ -187,6 +189,69 @@ run_web() {
     exec python3 "$root/tools/cli/serve.py" "$PWD/build/web"
 }
 
+# project_name <raw>   Sets $pkg to the Blood package name of raw, or stops.
+project_name() {
+    pkg=$(printf '%s' "$1" | LC_ALL=C sed 's/[^A-Za-z0-9_]/_/g')
+    case "$pkg" in
+        [0-9]*) pkg="_$pkg" ;;
+    esac
+    case "$pkg" in
+        web|src|std|threeblood|UnityEngine|box|codeclib|meshoptlib|yogalib|platformlib|navigationlib)
+            fail "the name $pkg belongs to the engine" ;;
+        _|namespace|priv|fn|struct|enum|const|test|requires|ensures|view|mut|move|let|if|else|match|loop|for|recur|continue|while|return|break|region|self|Self|true|false|assert|fail|try|provide|scope|fork|all|race|quote|race_ok|with_timeout|dyn|buf|simd|String|Substring|is|as|in|where|from|needs|fails|catch|extern|service|layer|bundle|default|trait|impl|type|linear|defer|copy|errdefer|shareable|pub|prop)
+            fail "the name $pkg is a Blood keyword" ;;
+    esac
+}
+
+# project_read <folder>   Sets $pkg from package.blood, else the namespace of main.blood, else the folder name.
+project_read() {
+    raw=
+    if [ -f "$1/package.blood" ]; then
+        raw=$(sed -n 's/.*name:[[:space:]]*"\([^"]*\)".*/\1/p' "$1/package.blood" | head -n 1)
+    fi
+    if [ -z "$raw" ] && [ -f "$1/main.blood" ]; then
+        raw=$(sed -n 's/^[[:space:]]*namespace[[:space:]]\{1,\}\([A-Za-z0-9_.]*\).*/\1/p' "$1/main.blood" | head -n 1)
+    fi
+    [ -n "$raw" ] || raw=$(basename -- "$(cd -- "$1" && pwd -P)")
+    project_name "$raw"
+}
+
+say_kept() {
+    [ "$init" = 1 ] || return 0
+    echo "kept: $1"
+}
+
+# project_write <folder> <init>   Writes the files of a game project: all of them, or with init only the missing ones.
+project_write() {
+    dir=$1
+    init=$2
+    mkdir -p -- "$dir/scripts" "$dir/assets/Resources" "$dir/.codex"
+    if [ -e "$dir/project.json" ]; then say_kept project.json; else
+        printf '{ "scaffold": 1 }\n' > "$dir/project.json"
+    fi
+    if [ -e "$dir/package.blood" ]; then say_kept package.blood; else
+        sed -e "s/\"ring\"/\"$pkg\"/" -e "s/ring\.root/$pkg.root/" "$root/examples/ring/package.blood" > "$dir/package.blood"
+    fi
+    if [ -e "$dir/main.blood" ]; then say_kept main.blood; else
+        sed -e "s/^namespace ring\$/namespace $pkg/" "$root/examples/ring/main.blood" > "$dir/main.blood"
+        # An existing game gets no sample script: spinner.blood only comes with a new main.blood.
+        if [ -e "$dir/scripts/spinner.blood" ]; then say_kept scripts/spinner.blood; else
+            sed -e "s/^namespace ring\$/namespace $pkg/" "$root/examples/ring/scripts/spinner.blood" > "$dir/scripts/spinner.blood"
+        fi
+    fi
+    if [ -e "$dir/AGENTS.md" ]; then say_kept AGENTS.md; else
+        sed "s/@NAME@/$name/g" "$root/tools/cli/AGENTS.md" > "$dir/AGENTS.md"
+    fi
+    if [ -e "$dir/CLAUDE.md" ]; then say_kept CLAUDE.md; else echo '@AGENTS.md' > "$dir/CLAUDE.md"; fi
+    if [ -e "$dir/.gitignore" ]; then say_kept .gitignore; else
+        # The downloads of the assets server can be big: git keeps only the credits of their licenses.
+        printf '/build/\n/downloads/*\n!/downloads/CREDITS.md\n' > "$dir/.gitignore"
+    fi
+    # The MCP servers of the game. A game without AI agents only needs them in the editor, not in the engine.
+    if [ -e "$dir/.mcp.json" ]; then say_kept .mcp.json; else cp -- "$root/tools/cli/mcp.json" "$dir/.mcp.json"; fi
+    if [ -e "$dir/.codex/config.toml" ]; then say_kept .codex/config.toml; else cp -- "$root/tools/cli/codex.toml" "$dir/.codex/config.toml"; fi
+}
+
 new_game() {
     folder=$1
     if [ -e "$folder" ]; then
@@ -200,24 +265,45 @@ new_game() {
         real=$folder
         while [ "${real%/}" != "$real" ]; do real=${real%/}; done
     fi
-    pkg=$(basename -- "$real" | LC_ALL=C sed 's/[^A-Za-z0-9_]/_/g')
-    case "$pkg" in
-        [0-9]*) pkg="_$pkg" ;;
-    esac
-    case "$pkg" in
-        web|src|std|threeblood|UnityEngine|box|codeclib|meshoptlib|yogalib|platformlib|navigationlib)
-            fail "the name $pkg belongs to the engine" ;;
-        _|namespace|priv|fn|struct|enum|const|test|requires|ensures|view|mut|move|let|if|else|match|loop|for|recur|continue|while|return|break|region|self|Self|true|false|assert|fail|try|provide|scope|fork|all|race|quote|race_ok|with_timeout|dyn|buf|simd|String|Substring|is|as|in|where|from|needs|fails|catch|extern|service|layer|bundle|default|trait|impl|type|linear|defer|copy|errdefer|shareable|pub|prop)
-            fail "the name $pkg is a Blood keyword" ;;
-    esac
+    project_name "$(basename -- "$real")"
     mkdir -p -- "$folder"
-    sed -e "s/\"ring\"/\"$pkg\"/" -e "s/ring\.root/$pkg.root/" "$root/examples/ring/package.blood" > "$folder/package.blood"
-    sed -e "s/^namespace ring\$/namespace $pkg/" "$root/examples/ring/main.blood" > "$folder/main.blood"
-    sed "s/@NAME@/$name/g" "$root/tools/cli/AGENTS.md" > "$folder/AGENTS.md"
-    echo '@AGENTS.md' > "$folder/CLAUDE.md"
-    echo '/build/' > "$folder/.gitignore"
+    project_write "$folder" 0
     quoted=$(printf '%s' "$folder" | sed "s/'/'\\\\''/g")
     echo "cd -- '$quoted' && $name run"
+}
+
+init_game() {
+    project_read "$PWD"
+    project_write "$PWD" 1
+}
+
+shot() {
+    [ $# -ge 1 ] && [ $# -le 2 ] || usage
+    file=$1
+    seconds=${2-2}
+    case "$file" in
+        *.png) ;;
+        *) fail "shot writes a picture with the .png ending, not: $file" ;;
+    esac
+    awk -v s="$seconds" 'BEGIN { exit !(s ~ /^[0-9]*\.?[0-9]+$/ && s + 0 > 0) }' ||
+        fail "shot needs a positive number of seconds, not: $seconds"
+    case "$file" in
+        /*) out=$file ;;
+        *) out=$PWD/$file ;;
+    esac
+    frames=$(awk -v s="$seconds" 'BEGIN { f = int(s * 60 + 0.5); print(f < 1 ? 1 : f) }')
+    need_game
+    build_native linux linux-x64
+    cleanup
+    # The player writes a new file beside the old one, so a failure keeps the last good picture.
+    picture=$out.tmp
+    rm -f -- "$picture"
+    if ! STRESS_MODE=capture STRESS_FREEZE=0 STRESS_STEP=16.667 STRESS_FRAMES="$frames" STRESS_OUT="$picture" "build/linux/threeblood-host"; then
+        rm -f -- "$picture"
+        fail "the player did not write the picture: $out"
+    fi
+    [ -f "$picture" ] || fail "the player wrote no picture: $out"
+    mv -f "$picture" "$out"
 }
 
 api_search() {
@@ -346,6 +432,13 @@ api_search() {
             print "  names: three.Name or tsl.name from the namespace of its file"
             print "  public names: " three_count
             print "  example: " self " api bloom"
+            print "Guides"
+            print "  language: " root "/docs/language.md"
+            print "  threeblood: " root "/docs/threeblood.md"
+            print "  sculpt: " root "/docs/sculpt.md"
+            print "  ui: " root "/docs/ui.md"
+            print "Sources"
+            print "  folder: " root
             print "Own features"
             print "  None yet."
             exit 0
@@ -416,6 +509,10 @@ case "$command" in
         [ $# -eq 1 ] || usage
         new_game "$1"
         ;;
+    init)
+        [ $# -eq 0 ] || usage
+        init_game
+        ;;
     build)
         [ $# -eq 1 ] || usage
         case "$1" in
@@ -443,6 +540,9 @@ case "$command" in
             web) run_web ;;
             *) usage ;;
         esac
+        ;;
+    shot)
+        shot "$@"
         ;;
     api)
         api_search "$@"

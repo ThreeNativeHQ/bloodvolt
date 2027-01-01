@@ -12,6 +12,8 @@ try {
   // Exercise physics in both players without changing the reference image.
   const app=join(root,'hello'), main=join(app,'main.blood')
   cpSync('examples/hello',app,{recursive:true})
+  // The copy is outside the repository, so the build needs the files of the project.
+  execFileSync(resolve('tools/cli/engine'),['init'],{cwd:app,stdio:'inherit'})
   writeFileSync(main,readFileSync(main,'utf8').replace('RuntimeInitializeOnLoadMethod() {}',`RuntimeInitializeOnLoadMethod() {
     RenderSettings.skybox = Material {}
     let g=GameObject.new()

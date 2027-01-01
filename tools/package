@@ -305,7 +305,7 @@ for entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do
         *) rm -rf "$entry" ;;
     esac
 done
-find "$stage/docs" -mindepth 1 -maxdepth 1 ! -name language.md ! -name threeblood.md -exec rm -rf {} +
+find "$stage/docs" -mindepth 1 -maxdepth 1 ! -name language.md ! -name threeblood.md ! -name sculpt.md ! -name ui.md -exec rm -rf {} +
 find "$stage/examples" -mindepth 1 -maxdepth 1 ! -name ring -exec rm -rf {} +
 
 min=$pkg/work/sysroot-min

@@ -5,6 +5,7 @@
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 [ $# -ge 2 ] || { echo "usage: tools/native/build <app dir> <out dir> [target]" >&2; exit 2; }
+"$root/tools/cli/check" "$1"
 three=$(cd "$root/.tools/threeblood" && pwd -P)
 ENGINE=$root "$three/tools/native/build" "$@"
 if [ -d "$root/prebuilt/licenses" ]; then cp "$root"/prebuilt/licenses/* "$2/"; else

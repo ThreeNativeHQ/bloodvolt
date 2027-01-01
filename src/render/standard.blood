@@ -10,6 +10,8 @@ fn renderFifth(x:tsl.Node) -> tsl.Node { x.pow4().mul(x) }
 }
 fn litSurface() -> LitSurface {
     let base=tsl.materialColor().xyz()
+    // Standard ignores Mesh.colors, as in Unity. A loaded model keeps its vertex colors in this attribute (assetsColors).
+    base=tsl.when(tsl.HAS_ATTRIBUTE,base.mul(tsl.attribute("modelColor","vec3")),base,"modelColor")
     let metal=tsl.materialMetalness()
     let p=tsl.materialRoughness()
     let a=p.pow2().max(0.002f64)
