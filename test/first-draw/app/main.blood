@@ -108,9 +108,16 @@ fn Measured.Update(mut this: Measured) {
     if this.tick == 1 {
         this.round = 1
         this.Spawn(this.known, -2.4)
+    } else if this.tick == 2 {
+        // After the warm-up of the first frame: the pipelines the engine made before the first picture of a round.
+        Debug.Log("first-draw pipelines warm ${pipelines()}")
+    } else if this.tick == 60 {
+        Debug.Log("first-draw pipelines before ${pipelines()}")
     } else if this.tick == 61 {
         this.round = 2
         this.Spawn(this.fresh, 0.0)
+    } else if this.tick == 62 {
+        Debug.Log("first-draw pipelines after ${pipelines()}")
     } else if this.tick == 121 {
         this.round = 3
         this.Spawn(this.fresh, 2.4)

@@ -10,7 +10,7 @@
 //   holds the word speed, which gives it the exclusive lock of desk.sh.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { loadavg, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { browser } from './reference/browser.mjs'
@@ -61,22 +61,38 @@ function report(host, run, ms, load) {
 }
 const median = values => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
 
-// Linux: the player in measure mode. The disk cache of the driver keeps compiled shaders, so it is off.
+// Linux: the player in measure mode. A player has an empty driver cache at its first start, so each run gets its own
+// new, empty cache folders (the GL disk cache and the cache home of the driver) and no cache is shared.
 function linuxRuns(built) {
   const runs = []
   for (let i = 0; i < 3; i++) {
+    const cache = join(workspace, `linux-cache-${i}`)
+    const home = join(cache, 'home'), gl = join(cache, 'gl')
+    mkdirSync(home, { recursive: true })
+    mkdirSync(gl, { recursive: true })
     const csv = join(workspace, `linux-${i}.csv`)
-    const run = spawnSync(built.host, [], { encoding: 'utf8', timeout: 120000, env: { ...process.env,
-      __GL_SHADER_DISK_CACHE: '0', WAYLAND_DISPLAY: '', STRESS_MODE: 'measure', STRESS_SETTLE: '1', STRESS_PROFILE: '4', STRESS_UNCAPPED: '1', STRESS_OUT: csv } })
+    const run = spawnSync(built.host, [], { encoding: 'utf8', timeout: 120000, env: { ...process.env, WAYLAND_DISPLAY: '',
+      STRESS_MODE: 'measure', STRESS_SETTLE: '1', STRESS_PROFILE: '4', STRESS_UNCAPPED: '1', STRESS_OUT: csv,
+      XDG_CACHE_HOME: home, __GL_SHADER_DISK_CACHE_PATH: gl } })
     assert.equal(run.status, 0, 'the Linux player: ' + run.stderr.slice(-2000))
     assert.doesNotMatch(run.stderr, /validation error/i)
     const ms = rounds(run.stderr)
     runs.push(ms)
     report('linux', i + 1, ms, loadavg())
     const rows = readFileSync(csv, 'utf8').trim().split('\n').slice(1).map(row => Number(row.split(',')[0]))
-    console.log(`first-draw linux run ${i + 1}: measure mode ${rows.length} frames, longest FrameTime ${show(Math.max(...rows))}, p50 ${show(median(rows))}`)
+    const warm = /first-draw pipelines warm (\d+)/.exec(run.stderr), before = /first-draw pipelines before (\d+)/.exec(run.stderr), after = /first-draw pipelines after (\d+)/.exec(run.stderr)
+    console.log(`first-draw linux run ${i + 1}: measure mode ${rows.length} frames, longest FrameTime ${show(Math.max(...rows))}, p50 ${show(median(rows))}, pipelines warm ${warm?.[1]}, before ${before?.[1]}, after ${after?.[1]}, empty cache ${cacheFiles(cache)} files`)
   }
   return runs
+}
+// The files the driver wrote into a cache folder of a run.
+function cacheFiles(dir) {
+  let files = 0
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name)
+    files += statSync(path).isDirectory() ? cacheFiles(path) : 1
+  }
+  return files
 }
 
 // The browser: the hook captures tick and counts createRenderPipeline and createRenderPipelineAsync of GPUDevice.prototype.
