@@ -138,7 +138,7 @@ struct UiNode {
 // One element of a UXML file.
 struct UiTag { depth:i32=0,kind:i32=0,name:str="",text:str="",classes:str="",picking:bool=true,value:f32=0.0f32,low:f32=0.0f32,high:f32=10.0f32,enabled:bool=true,focusable:i32=-1,tab:i32=0 }
 // The numbers of a PanelSettings. mode: PanelScaleMode. fit: PanelScreenMatchMode. part: match.
-@derive(Copy) struct UiPanel { mode:i32=1,scale:f32=1.0f32,width:i32=1200,height:i32=800,fit:i32=0,part:f32=0.0f32,dpi:f32=96.0f32,order:f32=0.0f32 }
+@derive(Copy) struct UiPanel { mode:i32=1,scale:f32=1.0f32,width:i32=1200,height:i32=800,fit:i32=0,part:f32=0.0f32,dpi:f32=96.0f32,fallback:f32=96.0f32,order:f32=0.0f32 }
 struct UiTree { name:str="",tags:Vec<UiTag>=[] }
 
 struct Ui {

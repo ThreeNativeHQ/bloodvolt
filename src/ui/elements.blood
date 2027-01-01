@@ -284,6 +284,7 @@ pub fn ProgressBar.SetValueWithoutNotify(t:ProgressBar,newValue:f32) { t.setValu
 
 @derive(Copy,Eq) pub struct VisualTreeAsset { id:u64=0 }
 pub fn VisualTreeAsset.CloneTree(t:VisualTreeAsset,target:VisualElement) { UnityEngine.uiClone(t.id,target.id) }
+pub fn VisualTreeAsset.CloneTree__New(t:VisualTreeAsset) -> VisualElement { VisualTreeAsset.Instantiate(t) }
 // The elements of a tree in a container of their own.
 pub fn VisualTreeAsset.Instantiate(t:VisualTreeAsset) -> VisualElement { let e=VisualElement.new(); UnityEngine.uiClone(t.id,e.id); e }
 
@@ -302,6 +303,9 @@ pub fn PanelSettings.r#match(p:PanelSettings) -> f32 { panelRow(p).part }
 pub fn PanelSettings.setMatch(p:PanelSettings,value:f32) { setPanelRow(p,UnityEngine.UiPanel { part:value,..panelRow(p) }) }
 pub fn PanelSettings.referenceDpi(p:PanelSettings) -> f32 { panelRow(p).dpi }
 pub fn PanelSettings.setReferenceDpi(p:PanelSettings,value:f32) { setPanelRow(p,UnityEngine.UiPanel { dpi:value,..panelRow(p) }) }
+// ponytail: the scale of the display is always known here, so the value for an unknown one is kept and has no effect.
+pub fn PanelSettings.fallbackDpi(p:PanelSettings) -> f32 { panelRow(p).fallback }
+pub fn PanelSettings.setFallbackDpi(p:PanelSettings,value:f32) { setPanelRow(p,UnityEngine.UiPanel { fallback:value,..panelRow(p) }) }
 pub fn PanelSettings.sortingOrder(p:PanelSettings) -> f32 { panelRow(p).order }
 pub fn PanelSettings.setSortingOrder(p:PanelSettings,value:f32) { setPanelRow(p,UnityEngine.UiPanel { order:value,..panelRow(p) }) }
 pub fn PanelSettings.referenceResolution(p:PanelSettings) -> UnityEngine.Vector2Int { let r=panelRow(p); UnityEngine.Vector2Int { x:r.width,y:r.height } }

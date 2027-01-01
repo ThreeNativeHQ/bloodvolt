@@ -507,10 +507,6 @@ fn uiClipOf(x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4]) -> UiClip {
 // ---- text ----
 
 const uiSlant:f32=0.25f32
-// The line under a text and through it, in parts of the font size: the thickness, and the top from the baseline.
-const uiLineThick:f32=0.0732f32
-const uiLineUnder:f32=0.13f32
-const uiLineThrough:f32=-0.31f32
 // Writes a line of text. x is the left end, and y the baseline. A blur of `soft` pixels draws its shadow.
 fn uiWrite(mut p:UiPen,mut s:Ui,text:str,x:f32,y:f32,style:UiStyle,scale:f32,color:u32,alpha:f32,soft:f32=0.0f32) {
     let face:u64=if style.bold { 1 } else { 0 }
@@ -623,9 +619,11 @@ fn uiText(mut p:UiPen,mut s:Ui,row:u64,x:f32,y:f32,w:f32,h:f32,scale:f32,alpha:f
         }
         uiWrite(mut p,mut s,line.text,(from)*scale,(base)*scale,style,scale,look.color,alpha)
         if look.line>0 && line.width>0.0f32 {
-            let thick=std.num.max(Mathf.Floor(look.size*uiLineThick*scale+0.5f32),1.0f32)
-            let middle=Mathf.Floor(base*scale+0.5f32)+(if look.line==1 { uiLineUnder } else { uiLineThrough })*look.size*scale
-            let high=Mathf.Floor(middle+0.5f32)
+            // As Chromium places them: a tenth of the size thick. Under the text, half of that below the baseline. Through it,
+            // a third of the ascent of Inter above the baseline.
+            let thick=std.num.max(Mathf.Floor(look.size*0.1f32*scale),1.0f32)
+            let from_base=if look.line==1 { std.num.max(Mathf.Ceil(look.size*0.05f32),1.0f32) } else { 0.0f32-look.size*0.3729f32 }
+            let high=Mathf.Floor(Mathf.Floor(base*scale+0.5f32)+from_base*scale+0.5f32)
             uiFill(mut p,from*scale,high,(from+line.width)*scale,high+thick,[0.0f32,0.0f32,0.0f32,0.0f32],look.color,alpha)
         }
     }

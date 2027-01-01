@@ -153,6 +153,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:${pageBackg
 *{font-kerning:none;font-feature-settings:normal;font-synthesis:none;text-rendering:geometricPrecision;transition:none!important;animation:none!important}
 :where([data-path]){display:flex;flex-direction:column;position:relative}
 :where([data-path].flex,[data-path].inline-flex){flex-direction:row}
+[data-path].italic{font-synthesis:style}
 :where(button[data-path]){justify-content:center}
 :where([data-toggle]){flex-direction:row;align-items:center;gap:8px}
 :where([data-toggle])>i{width:16px;height:16px}
