@@ -1,11 +1,11 @@
 # PRD-038 — A menu that works on every system
 
-**Status:** NOT STARTED
-**Priority:** P2 — AC-1 to AC-8 are open: a button cannot be clicked, tapped or focused, and a phone hides UI under its notch.
+**Status:** IN PROGRESS
+**Priority:** P2 — AC-4 to AC-8 are open: input works in the test on Linux, but no other system has proved it, and a phone hides UI under its notch.
 **Complexity:** 7 (HIGH)
 **Owner:** João
 **Depends on:** [PRD-037](PRD-037-game-ui.md)
-**Lane:** Opus 5.6 high, branch `game-ui`. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** Opus 5.6 high, branch `game-ui-input`. Follow the [lane rules](../../ROADMAP.md#lane-rules).
 
 ## Context
 
@@ -27,9 +27,9 @@ See [PRD-037](PRD-037-game-ui.md#non-goals).
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] Hover, press, click and disabled give the event order of Unity. — proof: `node test/ui-input.mjs pointer` — Evidence: pending.
-- [ ] AC-2 [local] A tap clicks, a finger that slides off cancels, a drag scrolls a `ScrollView`, and touch leaves no stuck hover. Two buttons held by two fingers (`PointerDownEvent`, `PointerUpEvent`) each get their own events, and one release does not release the other. — proof: `node test/ui-input.mjs touch` — Evidence: pending.
-- [ ] AC-3 [local] Arrows, Tab and a gamepad move the focus in the order of Unity, and Submit clicks. — proof: `node test/ui-input.mjs focus` — Evidence: pending.
+- [x] AC-1 [local] Hover, press, click and disabled give the event order of Unity. — proof: `node test/ui-input.mjs pointer` — Evidence: 2026-12-31: `ok pointer`. 24 steps of a mouse give the events of Unity 6000.5 in the same order (`test/golden/ui/events.json`, written by `test/ui-input/unity/Events.cs`). One named difference: a button also hears its own press without `TrickleDown`.
+- [x] AC-2 [local] A tap clicks, a finger that slides off cancels, a drag scrolls a `ScrollView`, and touch leaves no stuck hover. Two buttons held by two fingers (`PointerDownEvent`, `PointerUpEvent`) each get their own events, and one release does not release the other. — proof: `node test/ui-input.mjs touch` — Evidence: 2026-12-31: `ok touch`. Tap, slide off, cancel, drag at 10 points and two held buttons equal Unity. The glide keeps 13.5% of its speed for each second, as in Unity. No hover stays after a tap.
+- [x] AC-3 [local] Arrows, Tab and a gamepad move the focus in the order of Unity, and Submit clicks. — proof: `node test/ui-input.mjs focus` — Evidence: 2026-12-31: `ok focus`. Next, Previous and the four directions from eight buttons end on the same element as in Unity, with keys, direction pad and stick. Submit clicks. Named difference: in a list that is longer than its view, each press goes one row on and the view follows.
 - [ ] AC-4 [local] `Screen.safeArea` and `p-safe` follow the cutout in the browser and on the Android emulator, also after a rotation. — proof: `node test/ui-input.mjs screen` — Evidence: pending.
 - [ ] AC-5 [local] In a real window on Linux, in the browser and on the Android emulator at its own density, each button is at the expected place and a system tap on Play starts the game. — proof: `node test/platforms.mjs ui` — Evidence: pending.
 - [ ] AC-6 [shared] The same on Windows, macOS and the iOS simulator. On iOS the host injects the touch, because the simulator tool has no tap command. — proof: `.github/workflows/platforms.yml` — Evidence: pending.
@@ -61,10 +61,10 @@ See [PRD-037](PRD-037-game-ui.md#non-goals).
 
 #### Phase 1: Pointer, touch, keyboard and gamepad
 
-**Status:** NOT STARTED
+**Status:** DONE
 **Files:** `src/ui/events.blood`, `src/input/`
 
-- [ ] A menu works with mouse, touch, keys and gamepad — covers AC-1, AC-2, AC-3.
+- [x] A menu works with mouse, touch, keys and gamepad — covers AC-1, AC-2, AC-3.
 
 #### Phase 2: The notch
 
