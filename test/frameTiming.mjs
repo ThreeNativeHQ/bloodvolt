@@ -139,6 +139,9 @@ const mode = process.argv[2]
 if ([undefined, 'browser', 'card', 'vsync', 'late'].includes(mode)) {
   try {
     execFileSync(resolve('tools/web/build'), [app], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] })
+    // The charter allows one host call for each frame.
+    const frame = /\n( *)let count\n[^]*?\n\1saved\(\)/.exec(readFileSync(join(dir, 'dist/app.js'), 'utf8'))[0]
+    assert.deepEqual(frame.match(/wasm\.\w+\(/g), ['wasm.frame('], 'the page calls the app one time in a frame')
     if (!mode || mode === 'browser' || mode === 'vsync') await vsync()
     if (!mode || mode === 'browser' || mode === 'late') await late()
     if (!mode || mode === 'card') await all()

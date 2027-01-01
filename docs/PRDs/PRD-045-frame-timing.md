@@ -54,6 +54,10 @@ ThreeBlood needs no change for this plan.
 | The limit | game script → `Holder.Instance` → the same averages | New, one owner for the averages | AC-1 |
 | The log line | `engine run --stats` → the same averages | New flag | AC-6 |
 
+## Decisions
+
+- 2026-12-31 (engineering): the page and the game share two numbers in memory for the processor time (`frameTimingBlock`, `tools/web/timing.js`), as the log and PlayerPrefs do. Two own exports were two more calls in each frame, and the charter allows one. `test/frameTiming.mjs` counts the calls.
+
 ## Execution Phases
 
 #### Phase 1: The times and the limit in a script
