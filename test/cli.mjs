@@ -693,8 +693,9 @@ async function mcp() {
       assert.deepEqual(claude[name].args, ['-y', pkg], 'the args of ' + name)
     assert.deepEqual(claude.assets.env, {ASSET_DOWNLOAD_DIR: './downloads', AUDIO_DOWNLOAD_DIR: './downloads/audio'}, 'the env of assets')
     assert.match(claude.devtools.args[1], /^chrome-devtools-mcp@\d/, 'the package of devtools: ' + claude.devtools.args[1])
-    for (const flag of ['--headless', '--isolated', '--no-usage-statistics', '--no-performance-crux',
-      '--chromeArg=--enable-unsafe-webgpu', '--chromeArg=--ignore-gpu-blocklist', '--chromeArg=--enable-features=Vulkan'])
+    for (const flag of ['--headless', '--isolated', '--no-usage-statistics', '--no-performance-crux', '--viewport=1280x720',
+      '--chromeArg=--enable-unsafe-webgpu', '--chromeArg=--use-angle=swiftshader', '--chromeArg=--enable-features=Vulkan',
+      '--chromeArg=--use-vulkan=swiftshader', '--chromeArg=--use-webgpu-adapter=swiftshader'])
       assert.ok(claude.devtools.args.includes(flag), 'the devtools args name ' + flag)
 
     // AC-9: each server starts with the written command, args and env, and lists its tools. All five at once, 90 s each.
@@ -790,7 +791,7 @@ ${model}
     // A windowless browser gets WebGPU from the software driver on this PC, which is slow: give the page time.
     let drawn = false
     const page = join(dir, 'devtools-page.png')
-    const deadline = Date.now() + 300000
+    const deadline = Date.now() + 60000
     while (Date.now() < deadline) {
       const state = JSON.parse(await evaluate('async () => JSON.stringify({p: (document.querySelector("p") || {}).textContent || "", gpu: await (async () => { const a = await navigator.gpu.requestAdapter(); return a ? "adapter:" + (a.info?.vendor ?? "?") + "/" + (a.info?.architecture ?? "?") : "adapter:none" })()})'))
       console.log('devtools page:', JSON.stringify(state))

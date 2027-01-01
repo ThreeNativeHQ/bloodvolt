@@ -97,6 +97,7 @@ João, 2026-12-31: a new game gets the MCP servers of `threenative-engine` that 
 - Downloads go to `downloads/`, not to `assets/Resources/`, because the player loads each file in `Resources` before the game starts. The agent copies what it uses.
 - The servers need Node 20.19 or newer. A build does not, so the check of the project does not ask for the two files.
 - `assets` runs with all its 60 tools (João, 2026-12-31: no nerf of this server). The raw tool list is 61,613 tokens, but the clients load a tool only when they need it. Measured cost of a session with the server against one without it: 1,105 tokens in Claude Code and 58 in Codex 0.180. A search with `limit: 5` gives 7,608 letters, and the default of 20 results gives 24,667. `AGENTS.md` says to use the limit.
+- `devtools` runs with `--headless --isolated --no-usage-statistics --no-performance-crux --viewport=1280x720` and the Chrome arguments `--chromeArg=--enable-unsafe-webgpu --chromeArg=--use-angle=swiftshader --chromeArg=--enable-features=Vulkan --chromeArg=--use-vulkan=swiftshader --chromeArg=--use-webgpu-adapter=swiftshader`. A windowless browser then draws the page in software, without the graphics card, about 9 s after it loads (coordinator, 2026-12-31). `--use-angle=vulkan` gets the real card but the picture stays one color.
 
 ### The text of `AGENTS.md`
 
