@@ -124,6 +124,8 @@ fn frameTimingAttach(mut s: FrameTimingState, slot: u64) {
             if s.waiting[i].seq==seq {
                 // A page has no clock: the host frame time is the frame's time. What the graphics card did is the
                 // part that the timestamps know, so the rest of the frame is the processor's work.
+                // ponytail: the rest includes the wait of the host for the screen; a sub-frame clock on the page
+                // would give the work time directly.
                 if !s.clock {
                     let cpu=std.num.max(s.waiting[i].timing.cpuFrameTime-gpu,0.0)
                     s.waiting[i].timing.cpuFrameTime=cpu
