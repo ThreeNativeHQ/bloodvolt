@@ -1,6 +1,6 @@
 # PRD-043 — `engine check` finds type errors without a build
 
-**Status:** IN PROGRESS
+**Status:** IN PROGRESS. AC-2 fails and needs a decision of João.
 **Priority:** P1 — an AI agent waits for a full build to learn that a name or a type is wrong (AC-1, AC-2).
 **Complexity:** 2 (LOW)
 **Owner:** João
@@ -17,6 +17,8 @@
 | The same pipeline, but with `blood check --db <store> game` in place of the code generation: 2.3 s for a good game, 2.9 s for a type error with the correct file and line | same laptop, one run each |
 | `blood check` accepts the path `game`. A build name or `host` fails | same |
 | A store that a second workspace uses again gives the result of the first workspace | same. Each check needs its own store |
+| A warm build after an edit of one line takes 7 s, because the compiler keeps a cache of objects for the user. `blood check` with a new store takes 1.75 s | quiet Debian laptop, 2027-01-01. The 24.1 s above was a loaded machine and release 0.1.0 |
+| A second check with the same store and the same workspace takes 0.06 s, after an edit of one line 0.77 s, with correct results | same. Only a second workspace gets old results |
 | `TextureMipmapLimitGroups.RemoveGroup` did not compile. A game that called it did not build | `src/render/mipLimits.blood:25` |
 
 The last fact shows a hole in our tests: the compiler checks only the functions that an app uses.
@@ -38,9 +40,9 @@ The last fact shows a hole in our tests: the compiler checks only the functions 
 ## Acceptance Criteria
 
 - [x] AC-3 [local]: Each function of the engine compiles. — proof: `node test/definitions.mjs` — Evidence: 2026-12-31, red first with one refused function, `RemoveGroup`. Green after the fix: `ok: each function of the engine compiles`.
-- [ ] AC-1 [local]: In a new game, `engine check` exits with 0. With a wrong type, a wrong name and a missing project file it exits with 1 and names the file of the game, with the line for the first two. — proof: `node test/cli.mjs check` — Evidence: pending.
-- [ ] AC-2 [local]: `engine check` takes at most a quarter of the time of `engine build linux` after an edit of one line, three runs each in turn. It changes no file in the game. — proof: `node test/cli.mjs check` — Evidence: pending.
-- [ ] AC-4 [local]: The installed download runs `engine check` in a clean Debian container. — proof: `node test/cli.mjs clean` — Evidence: pending.
+- [x] AC-1 [local]: In a new game, `engine check` exits with 0. With a wrong type, a wrong name and a missing project file it exits with 1 and names the file of the game, with the line for the first two. — proof: `node test/cli.mjs check` — Evidence: 2027-01-01, red first (`check` unknown, exit 2). Green: each of these cases passes. The part then stops at the time limit of AC-2.
+- [ ] AC-2 [local]: `engine check` takes at most a quarter of the time of `engine build linux` after an edit of one line, three runs each in turn. It changes no file in the game. — proof: `node test/cli.mjs check` — Evidence: **fails**, 2027-01-01, Debian laptop, load 6 to 7: check 2.7, 2.7, 2.7 s, build 6.8, 7.0, 6.8 s, ratio 0.40. It changes no file in the game. Blocker: a new store needs 1.75 s alone, a quarter of the build. João chooses: a limit of half, or a kept workspace (1.7 s, ratio 0.24 to 0.26, 146 MB for each game).
+- [ ] AC-4 [local]: The installed download runs `engine check` in a clean Debian container. — proof: `node test/cli.mjs clean` — Evidence: 2027-01-01, passes. The container runs `engine check` on a good game and on a wrong name.
 
 ## Integration Ledger
 
@@ -60,8 +62,8 @@ The last fact shows a hole in our tests: the compiler checks only the functions 
 
 #### Phase 2: The command
 
-**Status:** NOT STARTED
-**Files:** tools/cli/engine, tools/cli/AGENTS.md, test/cli.mjs, docs/guide.md
+**Status:** DONE, but for the time limit of AC-2
+**Files:** tools/cli/engine, tools/lower/build, tools/cli/AGENTS.md, test/cli.mjs, tools/ci, docs/guide.md
 **Implementation:** Start after PRD-036 is on `main`. The part `check` of `test/cli.mjs` is an own entry in `tools/ci`, because the whole file is over the time limit there. First write the part `check` of `test/cli.mjs` and see it fail. Reuse the functions of the builds.
 
 - [ ] Good games pass, wrong games fail with their own file and line, in a clone and in the download. — proof: `node test/cli.mjs check && node test/cli.mjs clean` — covers AC-1, AC-2, AC-4.
