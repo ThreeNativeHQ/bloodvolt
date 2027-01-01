@@ -1,5 +1,5 @@
-// node test/cli.mjs [api|scaffold|errors|check|check-time|run|stats|single|test|mcp|package|clean|export|game]   The command-line tool and the download.
-// Without a part it runs only api, scaffold, errors, check and run; stats needs a browser and the player, single makes three web builds, check-time needs a quiet PC, mcp needs the network, and package, clean, export and game need Docker and minutes.
+// node test/cli.mjs [api|scaffold|starter|errors|check|check-time|run|stats|single|test|mcp|package|clean|export|game]   The command-line tool and the download.
+// Without a part it runs only api, scaffold, errors, check and run; stats needs a browser and the player, starter a web build and the player, single makes three web builds, check-time needs a quiet PC, mcp needs the network, and package, clean, export and game need Docker and minutes.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn, spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
@@ -100,7 +100,7 @@ function ensurePackage() {
   let stale = !existsSync(pkgArchive) || !existsSync(pkgInstaller)
   if (!stale) {
     const built = statSync(pkgArchive).mtimeMs
-    const listed = spawnSync('git', ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'src', 'tools', 'examples/ring', 'docs'], {encoding: 'utf8'})
+    const listed = spawnSync('git', ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'src', 'tools', 'examples/ring', 'examples/game', 'docs'], {encoding: 'utf8'})
     assert.equal(listed.status, 0, 'git ls-files failed:\n' + listed.stderr)
     for (const file of new Set(listed.stdout.split('\0').filter(Boolean))) {
       const path = join(root, file)
@@ -719,6 +719,67 @@ ${model}
 
 // AC-9, AC-10 and AC-11: the MCP servers of a new game. This part needs the network: npx downloads each package.
 const mcpNames = ['assets', 'game-references', 'animation', 'sculpt', 'devtools']
+
+// PRD-047: engine new --game makes a complete small game with a test of its win and one of its loss.
+// GAME_SHOTS=<folder> keeps the picture.
+function starter() {
+  const dir = tempDir()
+  const read = (folder, file) => readFileSync(join(folder, file))
+  const snapshot = folder => walkFiles(folder).sort().map(file => file + ' ' + createHash('sha256').update(read(folder, file)).digest('hex'))
+  try {
+    const sample = join(root, 'examples/game')
+    const game = join(dir, 'my-game')
+    ok(['new', game, '--game'], {cwd: dir})
+    const scripts = readdirSync(sample).filter(file => file.endsWith('.blood') && !['main.blood', 'package.blood'].includes(file))
+    const blood = ['main.blood', ...scripts.map(file => 'scripts/' + file), 'tests/lose.blood', 'tests/win.blood']
+    const files = walkFiles(game).sort()
+    assert.deepEqual(files, [...blood, '.codex/config.toml', '.gitignore', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'package.blood', 'project.json',
+      'assets/LICENSE.md', 'assets/Resources/models/warden.glb'].sort(), 'new --game writes the project, and no C# twin')
+    for (const file of blood) assert.match(read(game, file).toString(), /^namespace my_game$/m, file + ' has the namespace of the project')
+    for (const file of ['assets/LICENSE.md', 'assets/Resources/models/warden.glb'])
+      assert.ok(read(game, file).equals(read(sample, file)), file + ' has the bytes of the sample')
+    for (const file of files) assert.doesNotMatch(file + '\n' + read(game, file).toString('latin1'), /gem[ _-]?run/i, file + ' has the name of the sample game')
+
+    const before = snapshot(game)
+    ok(['init'], {cwd: game})
+    assert.deepEqual(snapshot(game), before, 'engine init changes no file of a complete game')
+
+    // Without the flag, new still writes the ring example.
+    const plain = newGame(dir, 'plain')
+    assert.deepEqual(walkFiles(plain).sort(), ['.codex/config.toml', '.gitignore', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'main.blood', 'package.blood', 'project.json', 'scripts/spinner.blood'])
+    for (const file of ['main.blood', 'scripts/spinner.blood'])
+      assert.equal(read(plain, file).toString(), read(join(root, 'examples/ring'), file).toString().replace(/^namespace ring$/m, 'namespace plain'))
+
+    ok(['build', 'web'], {cwd: game})
+    assert.ok(existsSync(join(game, 'build/web/app.wasm')), 'the web build')
+    const shots = process.env.GAME_SHOTS
+    if (shots) mkdirSync(shots, {recursive: true})
+    const picture = join(shots ? resolve(shots) : dir, 'starter.png')
+    ok(['shot', picture, '3'], {cwd: game})
+    // A gem is cyan and an enemy is red: nothing else in the sample has these colors.
+    const {rgba} = decodePng(picture)
+    let cyan = 0, red = 0
+    for (let i = 0; i < rgba.length; i += 4) {
+      const [r, g, b] = rgba.subarray(i, i + 3)
+      if (b > 150 && g > 150 && r < 0.6 * g) cyan++
+      if (r > 100 && r > 1.8 * g && r > 1.8 * b) red++
+    }
+    assert.ok(cyan > 20 && red > 20, `the picture shows a gem (${cyan} cyan pixels) and an enemy (${red} red pixels)`)
+
+    const passed = ok(['test'], {cwd: game})
+    for (const name of ['WinAndRestart', 'LoseToWarden']) assert.match(passed, new RegExp(`^TEST ${name} passed frame \\d+$`, 'm'))
+    const manager = join(game, 'scripts/gameManager.blood'), source = readFileSync(manager, 'utf8')
+    assert.match(source, /^ +this\.score \+= 1\n/m)
+    writeFileSync(manager, source.replace(/^ +this\.score \+= 1\n/m, ''))
+    const broken = tool(['test', 'WinAndRestart'], {cwd: game})
+    assert.equal(broken.status, 1, 'the test of the win fails when a gem is not counted:\n' + broken.stdout + broken.stderr)
+    assert.match(broken.stdout, /^TEST WinAndRestart failed assertion frame \d+$/m)
+    assert.match(broken.stderr, /the game did not count it/)
+    console.log('starter: new --game makes a game that builds, that one test wins and starts again and one loses')
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
 
 function readMcpJson(file) {
   const servers = {}
@@ -1382,6 +1443,11 @@ pub fn Smoke(b:MonoBehaviour,step:i32) -> YieldInstruction {
 EOF
 STRESS_CPU_ADAPTER=1 engine test Smoke
 cp -R build/. /out/
+cd "$HOME"
+engine new full --game
+cd full
+engine build web
+engine build linux
 `
     const nodeScript = `
 export PATH="$HOME/.local/bin:$PATH"
@@ -1759,6 +1825,29 @@ pub fn PausedForever(b:MonoBehaviour,step:i32) -> YieldInstruction {
       run('Move', 1, /player did not move/)
       writeFileSync(main, scene)
       console.log('AC-1 Move passed, removing movement failed')
+      // A test keeps values between its steps as a game script does, with FooStatics next to any struct Foo.
+      writeFileSync(file, `namespace playtest
+pub struct PlayTest {}
+pub struct PlayTestStatics { steps: i32 = 0, seen: Vec<i32> = [] }
+pub struct Tally { steps: i32 = 9 }
+fn localSteps() -> i32 {
+    // A local with the name of the struct hides its static, as in C#.
+    let PlayTest=Tally {}
+    PlayTest.steps
+}
+
+pub fn Keeps(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    PlayTest.steps+=1
+    PlayTest.seen.Add(step)
+    if step<3 { return yieldReturn(null) }
+    Assertions.Assert.AreEqual(4,PlayTest.steps)
+    Assertions.Assert.AreEqual(4,PlayTest.seen.Count)
+    Assertions.Assert.AreEqual(9,localSteps(),"a local lost to the static")
+    finishRoutine()
+}
+`)
+      run('Keeps', 0, /^TEST Keeps passed frame 4$/m)
+      console.log('A static of a plain struct keeps its value between the steps')
     }
     if (!group || group === 'hang') {
       // Use the short wall clock only for this pair. The game-time case needs a slow driver allowance.
@@ -1881,7 +1970,7 @@ pub fn Twice(b:MonoBehaviour,step:i32) -> YieldInstruction {
   }
 }
 
-const parts = {test: testPart, api, scaffold, mcp, errors, check, 'check-time': checkTime, run, stats, single, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
+const parts = {test: testPart, api, scaffold, starter, mcp, errors, check, 'check-time': checkTime, run, stats, single, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
 const chosen = process.argv[2] ? [process.argv[2]] : ['api', 'scaffold', 'errors', 'check', 'run']
 for (const part of chosen) {
   assert.ok(parts[part], 'unknown part: ' + part)

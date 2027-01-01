@@ -14,6 +14,8 @@ struct Table {
     guardedUpdates: Map<str,u64> = Map.new()
     localUpdates: Map<str,bool> = Map.new()
     scripts: Vec<str> = Vec.new()
+    // The structs Foo of the app with a FooStatics, scripts or not. The index is the slot of the shared state.
+    statics: Vec<str> = Vec.new()
     names: Map<str, bool> = Map.new()
     funs: Map<str, Fun> = Map.new()
     shapes: Map<str, Shape> = Map.new()

@@ -7,8 +7,9 @@ namespace UnityEngine
 
 fn MeshFilter.data(f: MeshFilter) -> MeshFilterData { std.web.load<MeshFilterData>(componentData(Component { id: f.id })) }
 fn MeshFilter.store(f: MeshFilter, data: MeshFilterData) {
-    if data.mesh.id!=0 && data.mesh.lodCount()>1 { renderTrackFilter(f) }
+    if meshHasLevels(data.mesh) { renderTrackFilter(f) }
     std.web.store<MeshFilterData>(componentData(Component { id: f.id }), data)
+    renderLevelsChanged()
     meshShow(Component { id: f.id }.gameObject())
 }
 
