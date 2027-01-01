@@ -185,6 +185,13 @@ fn classes(e: VisualElement) -> str {
     only.style.height = 50.0
     let top = only.worldBound.y - list.worldBound.y
     write("shorter|${list.scrollOffset.y}|$top")
+    let score: i32 = 1234567
+    let kg: f32 = 2.45
+    let even: f32 = 3.0
+    let tie: f32 = 0.125
+    let low: f32 = -0.04
+    let debt: i32 = -1500
+    write("numbers|${score.ToString("N0")}|${score.ToString()}|${kg.ToString("F1")}|${kg.ToString("0.00")}|${kg.ToString()}|${even.ToString()}|${tie.ToString("F2")}|${low.ToString("F1")}|${debt.ToString("N0")}|${score.ToString("D9")}|${even.ToString("F0")}")
 }
 @export("text") pub fn text() -> u64 {
     let t = Log.text
