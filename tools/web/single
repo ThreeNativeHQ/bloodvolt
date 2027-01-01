@@ -47,6 +47,11 @@ const line = document.querySelector('p')
 try {
   const { text, binary } = JSON.parse(document.getElementById('single-files').textContent)
   const encoder = new TextEncoder()
+  const base64 = value => {
+    let binary = ''
+    for (const byte of encoder.encode(value)) binary += String.fromCharCode(byte)
+    return btoa(binary)
+  }
   const files = new Map()
   for (const [path, base64] of Object.entries(binary)) {
     const packed = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
@@ -93,7 +98,7 @@ try {
       const target = resolve(path, spec)
       // A script of a worklet gets a data address: a blob address of this opaque origin does not load there.
       // A data file keeps its relative address, which the fetch above answers.
-      if (target.endsWith('.js')) return JSON.stringify('data:text/javascript;base64,' + Buffer.from(text[target]).toString('base64'))
+      if (target.endsWith('.js')) return JSON.stringify('data:text/javascript;base64,' + base64(text[target]))
       return JSON.stringify('./' + target)
     })
     const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
