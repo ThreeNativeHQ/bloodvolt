@@ -108,9 +108,10 @@ fn meshStaticGeometry(mesh: Mesh) -> three.BufferGeometry {
         made
     }
 }
-// A geometry with the vertices of `source` that `indices` uses, and each attribute that `source` has.
+// A geometry with the vertices of `source` that `indices` uses, and each attribute that `source` has. It fills a
+// level geometry that went, if there is one (renderEmptyLevels).
 fn compactGeometry(source: three.BufferGeometry, indices: [u32]) -> three.BufferGeometry {
-    let out = three.BufferGeometry.new()
+    let out = renderState().edit { s => s.spareLevels.pop() ?? three.BufferGeometry.new() }
     let vertices = if source.getAttribute("position") is .Some(position) { position.count().to_u64() } else { 0u64 }
     let none = 0xffffffffu32
     let remap: Vec<u32> = Vec.filled(vertices, none)

@@ -60,6 +60,7 @@ pub fn Renderer.object3D(r: Renderer) -> three.Object3D {
     let g = part.gameObject()
     if r.binding().shared.id != 0 {
         if part.isType(69) || part.isType(101) { return ribbonNode(part.id) }
+        renderKeepWhole(g.id)
         meshShow(g)
         // The game holds the node from here on, so it stays out of every instancing group.
         if (world().edit { w => let r=poseIndex(w, g.id); w.poses[r].own=true; leaveGroup(mut w,w.slots[idx(g.id)].parts[0]); w.poses[r].mesh }) is .Some(node) { return node }

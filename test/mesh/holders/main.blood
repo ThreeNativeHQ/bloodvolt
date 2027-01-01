@@ -128,8 +128,12 @@ fn Driver.Update(mut this: Driver) {
                 for p in s.mesh.vertices { s.points.push(p) }
             }
             if s.row == 1 || s.row == 2 { s.material.enableInstancing = true }
+            // An imported mesh draws a reduced level only far away.
+            let z = if imported { 30.0f32 } else { 6.0f32 }
             s.item = model("item", s.mesh, s.material, -1.5f32)
             s.other = model("other", s.mesh, s.material, 1.5f32)
+            s.item.transform.position = Vector3.new(-1.5f32, 0, z)
+            s.other.transform.position = Vector3.new(1.5f32, 0, z)
             // An imported mesh selects its level by distance, and `forceMeshLod` knows only the full mesh there.
             if !imported {
                 s.item.GetComponent<MeshRenderer>().forceMeshLod = 1
@@ -147,7 +151,7 @@ fn Driver.Update(mut this: Driver) {
         if s.frame == 9 { Debug.Log("row edited") }
         if s.frame == 10 {
             s.clone = Object.Instantiate(s.item)
-            s.clone.transform.position = Vector3.new(0, 1.5f32, 6)
+            s.clone.transform.position = Vector3.new(0, 1.5f32, s.item.transform.position.z)
             s.clone.SetActive(true)
             Debug.Log("row cloned")
         }
