@@ -659,20 +659,20 @@ def chart():
     x = lambda times: left + (max(low, min(high, math.log2(times))) - low) / (high - low) * width
     bottom = top + band * len(TITLES)
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 {bottom + 64}" width="1200" height="{bottom + 64}" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15">',
-           '<style>.a{fill:#fbf5e9}.b{fill:#b5aea2}</style>', f'<rect width="1200" height="{bottom + 64}" rx="16"/>',
+           '<style>.a{fill:#ffffff}.b{fill:#b5aea2}</style>', f'<rect width="1200" height="{bottom + 64}" rx="16"/>',
            '<text x="28" y="40" class="a" font-size="22" font-weight="700">Speed on Linux, Unity = 1×</text>',
-           '<rect x="28" y="58" width="14" height="14" rx="3" fill="#f5121c"/><text x="50" y="70" class="b">BloodVolt</text>',
+           '<rect x="28" y="58" width="14" height="14" rx="3" fill="#ff0000"/><text x="50" y="70" class="b">BloodVolt</text>',
            '<rect x="150" y="58" width="14" height="14" rx="3" fill="#8f897f"/><text x="172" y="70" class="b">Godot</text>',
            '<rect x="241" y="59" width="12" height="12" rx="3" fill="none" stroke="#b5aea2" stroke-width="1.5"/><text x="262" y="70" class="b">provisional: the runs are more than 5% apart</text>']
     for power in range(low, high + 1, 2):
         at = x(2 ** power)
         text = "Unity" if power == 0 else f"{2 ** power}× faster" if power > 0 else f"{2 ** -power}× slower"
-        out.append(f'<path d="M{at:.0f} {top - 6}V{bottom}" stroke="{"#fbf5e9" if power == 0 else "#33302c"}" stroke-width="{2 if power == 0 else 1}"/>'
+        out.append(f'<path d="M{at:.0f} {top - 6}V{bottom}" stroke="{"#ffffff" if power == 0 else "#33302c"}" stroke-width="{2 if power == 0 else 1}"/>'
                    f'<text x="{at:.0f}" y="{bottom + 24}" class="b" font-size="13" text-anchor="middle">{text}</text>')
     for row, (name, title) in enumerate(TITLES.items()):
         y = top + row * band
         out.append(f'<text x="{left - 18}" y="{y + 26}" class="a" text-anchor="end">{title.replace("`", "")}</text>')
-        for line, (engine, color) in enumerate((("blood", "#f5121c"), ("godot", "#8f897f"))):
+        for line, (engine, color) in enumerate((("blood", "#ff0000"), ("godot", "#8f897f"))):
             found = relative(name, engine) if engine in RIVALS.get(name, ENGINES) else None
             if found is None:
                 continue

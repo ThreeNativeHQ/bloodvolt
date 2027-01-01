@@ -1,23 +1,18 @@
 <div align="center">
 
-<h1><img src="docs/images/banner.svg" width="640" alt="BloodVolt"></h1>
+<h1><img src="docs/images/banner.svg" width="600" alt="BloodVolt"></h1>
 
 **The Unity API you know, faster than Unity.**<br>
 A cross-platform 3D game engine, 1.5 to 8 times faster than Unity in [seven of ten benchmarks](#benchmarks) on Linux.<br>
 You write [Blood](https://github.com/anomalyco/blood) in place of C#, and one source runs in the browser and as a native program.
 
-![Web: WebGPU](https://img.shields.io/badge/Web-WebGPU-f5121c?labelColor=000000)
-![Linux: x64](https://img.shields.io/badge/Linux-x64-f5121c?labelColor=000000)
-![Windows: x64](https://img.shields.io/badge/Windows-x64-f5121c?labelColor=000000)
-![macOS: arm64](https://img.shields.io/badge/macOS-arm64-f5121c?labelColor=000000)
-![Android: arm64](https://img.shields.io/badge/Android-arm64-f5121c?labelColor=000000)
-![iOS: simulator](https://img.shields.io/badge/iOS-simulator-f5121c?labelColor=000000)
-
-[![CI](https://github.com/ThreeNativeHQ/bloodvolt/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThreeNativeHQ/bloodvolt/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/ThreeNativeHQ/bloodvolt?color=f5121c&labelColor=000000)](https://github.com/ThreeNativeHQ/bloodvolt/releases/latest)
-[![License: MIT](https://img.shields.io/github/license/ThreeNativeHQ/bloodvolt?color=f5121c&labelColor=000000)](LICENSE)
-[![Checked against Unity 6000.7](https://img.shields.io/badge/checked_against-Unity_6000.7-f5121c?labelColor=000000)](#status)
-[![Blood 0.0.23](https://img.shields.io/badge/Blood-0.0.23-f5121c?labelColor=000000)](https://github.com/anomalyco/blood)
+[![Join the Discord](https://img.shields.io/badge/Discord-join-ff0000?logo=discord&logoColor=white&labelColor=000000)](https://discord.gg/WbZjUc32D3)
+[![Release](https://img.shields.io/github/v/release/ThreeNativeHQ/bloodvolt?color=ff0000&labelColor=000000)](https://github.com/ThreeNativeHQ/bloodvolt/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/ThreeNativeHQ/bloodvolt/ci.yml?branch=main&label=CI&labelColor=000000)](https://github.com/ThreeNativeHQ/bloodvolt/actions/workflows/ci.yml)
+[![Checked against Unity 6000.7](https://img.shields.io/badge/checked_against-Unity_6000.7-ff0000?logo=unity&labelColor=000000)](#status)
+[![Blood 0.0.23](https://img.shields.io/badge/Blood-0.0.23-ff0000?labelColor=000000)](https://github.com/anomalyco/blood)
+[![License: MIT](https://img.shields.io/github/license/ThreeNativeHQ/bloodvolt?color=ff0000&labelColor=000000)](LICENSE)
+[![Platforms: web, Linux, Windows, macOS, Android, iOS simulator](https://img.shields.io/badge/platforms-web%20%7C%20Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS%20simulator-ff0000?labelColor=000000)](#platforms)
 
 <table>
 <tr>
@@ -30,7 +25,7 @@ You write [Blood](https://github.com/anomalyco/blood) in place of C#, and one so
 </tr>
 </table>
 
-[Guide](docs/guide.md) · [UI guide](docs/ui.md) · [Contributing](CONTRIBUTING.md)
+[Guide](docs/guide.md) · [UI guide](docs/ui.md) · [Examples](examples/) · [Releases](https://github.com/ThreeNativeHQ/bloodvolt/releases) · [Contributing](CONTRIBUTING.md) · [Discord](https://discord.gg/WbZjUc32D3)
 
 <img src="docs/images/lanterns.jpg" width="840" alt="A tall ship with lit sails on a dark sea that mirrors it, under the Milky Way and hundreds of glowing paper lanterns">
 
@@ -241,10 +236,21 @@ One box is one type, one cell is one public member, and an enum is one cell. Gre
 
 ## Contributing
 
-Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to build the engine and run the tests. You do not need Unity for that.
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to build the engine and run the tests. You do not need Unity for that. Ask questions on [Discord](https://discord.gg/WbZjUc32D3).
 
 Did a call behave differently than in Unity? [Open an issue](https://github.com/ThreeNativeHQ/bloodvolt/issues/new) with the smallest script that shows it.
 
 ## License
 
 [MIT](LICENSE). This is a clean-room project: it has no Unity code and no connection to Unity Technologies. Unity is a trademark of its owner.
+
+## ThreeNative repositories
+
+| Repository | What it does |
+|---|---|
+| [threeblood](https://github.com/ThreeNativeHQ/threeblood) | The Three.js API in Blood: the renderer under BloodVolt |
+| [threenative-engine](https://github.com/ThreeNativeHQ/threenative-engine) | Three.js-first game framework for WebGPU, with the same source on web and native |
+| [threenative-gamedev-skills](https://github.com/ThreeNativeHQ/threenative-gamedev-skills) | Agent skills for animation, texturing, level art and performance |
+| [threenative-asset-mcp](https://github.com/ThreeNativeHQ/threenative-asset-mcp) | MCP server that finds, inspects, converts and downloads game assets |
+| [threenative-sculpt-mcp](https://github.com/ThreeNativeHQ/threenative-sculpt-mcp) | MCP server that guides and checks procedural Three.js models built from a reference image |
+| [threenative-reverse-engineer-mcp](https://github.com/ThreeNativeHQ/threenative-reverse-engineer-mcp) | Mechanic cards and repository maps from classic 3D games |

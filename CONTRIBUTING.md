@@ -1,6 +1,6 @@
-# Contributing
+# Contributing to BloodVolt
 
-Bug reports and pull requests are welcome. For a large change, open an issue first, so that we can agree on the plan.
+Bug reports and pull requests are welcome. This project has a [code of conduct](CODE_OF_CONDUCT.md). Ask questions on [Discord](https://discord.gg/WbZjUc32D3). For a large change, open an issue first, so that we can agree on the plan.
 
 ## Report a bug
 

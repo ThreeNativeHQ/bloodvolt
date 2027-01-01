@@ -6,7 +6,7 @@ Read [CHARTER.md](CHARTER.md) before planning, editing or reviewing. Its princip
 
 **The engine is BloodVolt** (João, 2027-01-01). Write `BloodVolt` in text, and `bloodvolt` in an address or a folder.
 
-- Use it in `README.md`, in the docs, and in what people see about the project. The logo and the icons are in `docs/images`: cream `#fbf5e9` and red `#f5121c` on black, flat shapes, one lightning bolt or drop in each.
+- Use it in `README.md`, in the docs, and in what people see about the project. The logo and the icons are in `docs/images`: white `#ffffff` and red `#ff0000` on black, flat shapes, one red lightning bolt or drop in each icon.
 - Keep `UnityEngine` for the API and its Blood package, and `engine` for the command. Games and scripts depend on both.
 - The first working title is in no file. `node test/naming.mjs` checks this rule.
 
