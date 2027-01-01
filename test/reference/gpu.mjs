@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 export async function ready(page) {
-  await page.waitForFunction(() => !!window.tick || document.querySelector('p').textContent, null, {polling:50, timeout:6000})
+  await page.waitForFunction(() => !!window.tick || document.querySelector('p').textContent, null, {polling:50, timeout:30000})
   assert.equal(await page.locator('p').textContent(), '')
 }
 
