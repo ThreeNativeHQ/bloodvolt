@@ -63,11 +63,10 @@ fn meshLevelGeometry(mesh: Mesh, level: i32) -> three.BufferGeometry {
         let part: Vec<u32> = []
         if s.lodCount > 1 {
             let first = lodRange(s, 0, 0)
-            // Level 0 is mesh.geometry, drawn with its range: it holds the vertices of the level already.
-            if k == 0 {
-                mesh.geometry.setDrawRange(first.indexStart.to_f64(), first.indexCount.to_f64())
-                return mesh.geometry
-            }
+            // Level 0 is mesh.geometry, drawn with its range: it holds the vertices of the level already. Each path
+            // below that gives mesh.geometry needs the range of the current levels, so it is set first.
+            mesh.geometry.setDrawRange(first.indexStart.to_f64(), first.indexCount.to_f64())
+            if k == 0 { return mesh.geometry }
             let range = lodRange(s, 0, level)
             let all = index.count()
             if range.indexStart == 0u32 && range.indexCount.to_f64() == all && first.indexStart == 0u32 && first.indexCount.to_f64() == all { return mesh.geometry }

@@ -110,6 +110,9 @@ async function crowd() {
             console.log(`after the last copy: buffers of the vertices of each level: ${kept}`)
             const two = await before(56)
             assert.equal(triangles(two), FULL + QUARTER, 'two cameras with two levels')
+            assert.equal(triangles(await before(61)), FULL / 2, 'a level 0 of half the sphere')
+            // The three lists of the index buffer: level 1 is a quarter of the full one, level 2 a sixteenth.
+            assert.equal(triangles(await before(66)), FULL + FULL / 4 + QUARTER, 'a level that is the whole index list draws all of it')
             assert.equal(await page.locator('p').textContent(), '')
         }, async page => { await hook(page); await count(page) })
     } finally { rmSync(root, { recursive: true, force: true }) }

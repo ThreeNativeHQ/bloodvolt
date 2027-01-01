@@ -146,5 +146,20 @@ fn Driver.Update(mut this: Driver) {
             c.copies.truncate(0)
         }
         if c.frame == 50 { two(mut c) }
+        if c.frame == 56 {
+            // A level 0 of half the sphere, on the screen.
+            GameObject.Find("Far").SetActive(false)
+            let half = MeshLodRange.new(0u32, (RINGS * SEGMENTS * 3).to_u32())
+            let ranges: Vec<MeshLodRange> = [half, half, half]
+            c.mesh.SetLods(ranges.view_of(), 0)
+            GameObject.Find("shared").GetComponent<MeshRenderer>().forceMeshLod = 0
+        }
+        if c.frame == 61 {
+            // Only the ranges and the forced level change: each level is now the whole index list.
+            let all = MeshLodRange.new(0u32, c.triangles.len().to_u32())
+            let ranges: Vec<MeshLodRange> = [all, all, all]
+            c.mesh.SetLods(ranges.view_of(), 0)
+            GameObject.Find("shared").GetComponent<MeshRenderer>().forceMeshLod = 1
+        }
     }
 }
