@@ -13,7 +13,7 @@ const root = resolve(import.meta.dirname, '..')
 // The parts of a test that run without Unity, a graphics card or quiet time. Each part is a run of its own with its own time limit.
 const parts = {
   'app-settings': ['web', 'linux'],
-  cli: ['api', 'scaffold', 'errors', 'check', 'run', 'single', 'test move', 'test cases', 'test hang', 'test types', 'test isolation', 'test pictures', 'test discovery', 'test web', 'test linux'],
+  cli: ['api', 'scaffold', 'starter', 'errors', 'check', 'run', 'single', 'test move', 'test cases', 'test hang', 'test types', 'test isolation', 'test pictures', 'test discovery', 'test web', 'test linux'],
   frameTiming: ['browser'],
   speed: ['round']
 }

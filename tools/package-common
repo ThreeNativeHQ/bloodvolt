@@ -182,7 +182,9 @@ for entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do
     esac
 done
 find "$stage/docs" -mindepth 1 -maxdepth 1 ! -name language.md ! -name threeblood.md ! -name sculpt.md -exec rm -rf {} +
-find "$stage/examples" -mindepth 1 -maxdepth 1 ! -name ring -exec rm -rf {} +
+# "engine new" copies ring, and with --game copies game without its C# twins.
+find "$stage/examples" -mindepth 1 -maxdepth 1 ! -name ring ! -name game -exec rm -rf {} +
+rm -rf "$stage/examples/game/unity"
 }
 
 write_installer() {

@@ -1,0 +1,17 @@
+namespace game
+
+// Walks up to the enemies and does not run away.
+pub fn LoseToWarden(b: MonoBehaviour, step: i32) -> YieldInstruction {
+    let game = GameManager.instance
+    if game == null || game.player == null || !game.over {
+        InputTestFixture.Press(KeyCode.W)
+        return yieldReturn(null)
+    }
+    Assertions.Assert.IsTrue(game.score < 5, "the game ended with a win")
+    let near = false
+    for enemy in game.enemies {
+        if Vector3.Distance(enemy.transform.position, game.player.transform.position) < 1.5 { near = true }
+    }
+    Assertions.Assert.IsTrue(near, "the game is lost, and no enemy is near")
+    finishRoutine()
+}
