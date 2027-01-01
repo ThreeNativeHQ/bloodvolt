@@ -63,16 +63,15 @@ build_web() {
     log="$tmp/log"
     if (cd "$tmp" && "$root/tools/web/build" "$game" > "$log" 2>&1); then
         show_log "$log"
+        # The page comes from the output of this build: another build of the game can replace build/web at any time.
+        # A failure here keeps the last good folder and page.
+        [ "${1:-}" != --single ] || node "$root/tools/web/single" "$tmp/dist" "$tmp/page.html"
         rm -rf "$game/build/web"
         mv "$tmp/dist" "$game/build/web"
+        [ "${1:-}" != --single ] || mv -f "$tmp/page.html" "$game/build/$pkg.html"
     else
         show_log "$log"
         exit 1
-    fi
-    if [ "${1:-}" = --single ]; then
-        # A new file and then a rename: a failure keeps the last good page.
-        node "$root/tools/web/single" "$game/build/web" "$tmp/page.html"
-        mv -f "$tmp/page.html" "$game/build/$pkg.html"
     fi
 }
 

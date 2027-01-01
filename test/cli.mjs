@@ -1016,6 +1016,23 @@ async function single() {
     const good = readFileSync(page)
     assert.ok(good.includes('id="single-files"'), 'the page holds the files of the build')
 
+    // Another build of this game replaces build/web while the packer runs: the page still has the files of its own build.
+    const other = join(dir, 'bin')
+    mkdirSync(other)
+    writeFileSync(join(other, 'node'), `#!/bin/sh
+case "$1" in */tools/web/single)
+    rm -rf "${web}" && mkdir -p "${web}"
+    echo '<script src="./other.js"></script>' > "${web}/index.html"
+    echo 'other build' > "${web}/other.js" ;;
+esac
+exec "${process.execPath}" "$@"
+`)
+    chmodSync(join(other, 'node'), 0o755)
+    ok(['build', 'web', '--single'], {cwd: game, env: {...process.env, PATH: `${other}:${process.env.PATH}`}})
+    assert.ok(!readFileSync(page, 'utf8').includes('other build'), 'the page has the files of another build')
+    assert.ok(readFileSync(page).equals(good), 'the page is the one of this build')
+    assert.deepEqual(hashes(), plain, 'the folder is the one of this build')
+
     const main = join(game, 'main.blood')
     writeFileSync(main, readFileSync(main, 'utf8') + '\npub fn Bad() {\n    let x = noSuchName\n}\n')
     const broken = tool(['build', 'web', '--single'], {cwd: game})
