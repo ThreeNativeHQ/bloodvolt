@@ -6,7 +6,8 @@
 
 // number: 0 the RuntimePlatform, 1 the processors, 2 the memory in megabytes, 3 the NetworkReachability,
 // 4 a clock in microseconds that only goes up, 6 the top clock of the first processor in MHz or 0, 7 one when
-// ENGINE_STATS is set (engine run --stats). A browser build has no clock and no environment: 0.
+// ENGINE_STATS is set (engine run --stats), 8 the frame of the replay of a playtest, 9 the first failure in the log before
+// a playtest starts, or -1. A browser build has no clock and no environment: 0.
 // text: 0 operating system, 1 host name, 2 processor, 3 its maker, 4 machine id, 5 folder of the app,
 // 6 folder of the settings of the user, 7 temporary folder, 8 locale.
 #ifdef __wasm__
@@ -116,6 +117,7 @@ uint64_t platform_reserve(uint64_t bytes) { (void)bytes; return 0; }
 #else
 #include <dlfcn.h>
 #include <ifaddrs.h>
+#include <stdatomic.h>
 #include <net/if.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -142,7 +144,17 @@ extern const char *SDL_GetAndroidInternalStoragePath(void);
 extern const char *SDL_GetAndroidCachePath(void);
 #endif
 
+// One process per test. Startup log capture can stop before the runner's Start.
+static atomic_int first_test_failure = -1;
+
 int64_t platform_number(int32_t kind) {
+    if (kind == 9) return atomic_load(&first_test_failure);
+    if (kind == 8) {
+        const char *replay = getenv("ENGINE_TEST_REPLAY");
+        if (!replay) return 0;
+        const char *frames = getenv("STRESS_FRAMES");
+        return *replay == '2' && frames ? atoi(frames) : -1;
+    }
 #if defined(__ANDROID__)
     if (kind == 0) return 11;
 #elif defined(__APPLE__)
@@ -207,6 +219,15 @@ static void value(const char *path, const char *key, char *out, size_t cap) {
 
 uint64_t platform_text(int32_t kind, uint8_t *out, size_t cap) {
     char text[1024] = "";
+    if (kind == 9) {
+        const char *name = getenv("ENGINE_TEST");
+        if (!name) return 0;
+        if (!*name || strlen(name) > cap) name = "<invalid>";
+        size_t length = strlen(name);
+        if (length > cap) return 0;
+        memcpy(out, name, length);
+        return length;
+    }
 #if defined(__APPLE__)
     if (kind == 0) {
         char version[64];
@@ -314,7 +335,13 @@ uint64_t platform_reserve(uint64_t bytes) {
     return 0;
 #endif
 }
-void platform_log(int32_t kind, const uint8_t *text, size_t length) { fprintf(stderr, "%.*s\n", (int)length, (const char *)text); }
+void platform_log(int32_t kind, const uint8_t *text, size_t length) {
+    if ((kind == 0 || kind == 1 || kind == 4) && getenv("ENGINE_TEST")) {
+        int empty = -1;
+        atomic_compare_exchange_strong(&first_test_failure, &empty, kind);
+    }
+    fprintf(stderr, "%.*s\n", (int)length, (const char *)text);
+}
 
 // The host has no call that closes its window, so the process ends here. _exit skips the handlers of the GPU driver,
 // which do not expect an exit from inside a frame.
