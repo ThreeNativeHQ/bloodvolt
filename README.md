@@ -21,7 +21,7 @@ You write [Blood](https://github.com/anomalyco/blood) in place of C#, and one so
 [![Checked against Unity 6000.7](https://img.shields.io/badge/checked_against-Unity_6000.7-black)](#status)
 [![Blood 0.0.23](https://img.shields.io/badge/Blood-0.0.23-b91c1c)](https://github.com/anomalyco/blood)
 
-[Quick start](#quick-start) · [Guide](docs/guide.md) · [Benchmarks](#benchmarks) · [Platforms](#platforms) · [Status](#status) · [Contributing](CONTRIBUTING.md)
+[Quick start](#quick-start) · [CLI and MCP](#one-cli-and-five-mcp-servers) · [Guide](docs/guide.md) · [Benchmarks](#benchmarks) · [Platforms](#platforms) · [Status](#status) · [Contributing](CONTRIBUTING.md)
 
 <img src="docs/images/lanterns.jpg" width="840" alt="A tall ship with lit sails on a dark sea that mirrors it, under the Milky Way and hundreds of glowing paper lanterns">
 
@@ -49,7 +49,7 @@ You write [Blood](https://github.com/anomalyco/blood) in place of C#, and one so
 
 - **You know the API already.** `GameObject`, `Transform`, `Rigidbody`, `Animator`, `ParticleSystem`, `NavMeshAgent` and coroutines have the names, arguments and callbacks of Unity.
 - **Checked, not guessed.** A real Unity Editor writes the expected values and pictures. The tests compare this engine with them.
-- **Ready for AI agents.** A new game has an `AGENTS.md` with the rules, and `engine api <words>` searches the API.
+- **Made for AI agents.** [One CLI and five MCP servers](#one-cli-and-five-mcp-servers) let an agent find assets, build the game and look at the result.
 
 ## Quick start
 
@@ -97,6 +97,30 @@ The pictures match too. This is the town and forest of the benchmarks, in both e
 | Unity 6000.7 | This engine |
 |:---:|:---:|
 | <img src="docs/performance/stress-unity-orbit.png" alt="A town with red roofs in a pine forest, drawn by Unity"> | <img src="docs/performance/stress-blood-orbit.png" alt="The same town and forest, drawn by this engine"> |
+
+## One CLI and five MCP servers
+
+You or your agent can make a complete game from the terminal. No editor is necessary.
+
+| Command | What it does |
+|---|---|
+| `engine new <folder>` | Makes a game that runs, with an `AGENTS.md` that gives the rules to an agent |
+| `engine run` or `engine run web` | Builds the game and opens it in a window or serves it for the browser |
+| `engine shot <file.png> [seconds]` * | Plays the game without input and saves a picture, so an agent sees its own work |
+| `engine api <words>` | Searches the API, so an agent does not guess a name |
+| `engine build <target>` | Exports the game to one of [six targets](#platforms) |
+
+`engine new` also connects Claude Code and Codex to five MCP servers: *
+
+| MCP server | What your agent can do with it |
+|---|---|
+| `assets` | Find and download free models, textures and sounds |
+| `game-references` | See how real games do a mechanic |
+| `animation` | Read the bones and clips of a model |
+| `sculpt` | Check a model that it builds from a picture |
+| `devtools` | Open the browser version and look for errors |
+
+\* In the newest source, not in release 0.1.1. [Build from source](CONTRIBUTING.md#build-from-source) to use it now. The MCP servers need Node 20.19 or newer, and the engine does not. [All commands](docs/guide.md#make-your-own-game)
 
 ## Why the Unity and Three.js APIs
 
