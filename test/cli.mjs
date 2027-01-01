@@ -1069,13 +1069,22 @@ grep -q AGENTS.md /tmp/missing.txt && grep -q "engine init" /tmp/missing.txt || 
 engine init
 engine build web
 engine build linux
+mkdir -p tests
+cat > tests/smoke.blood <<EOF
+namespace my_game
+pub fn Smoke(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    Assertions.Assert.IsTrue(Time.frameCount>0)
+    finishRoutine()
+}
+EOF
+STRESS_CPU_ADAPTER=1 engine test Smoke
 cp -R build/. /out/
 `
     const script = `
 set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y --no-install-recommends curl xz-utils ca-certificates
+apt-get install -y --no-install-recommends curl xz-utils ca-certificates libasound2 libvulkan1 mesa-vulkan-drivers
 rm -rf /var/lib/apt/lists/*
 useradd -m -s /bin/sh player
 uid=$(id -u player)
@@ -1100,6 +1109,7 @@ cat /tmp/bad.out
     }
     assert.equal(docker.exitCode, 0, `the clean container failed:\n${docker.output}`)
     const output = docker.output
+    assert.match(output, /^TEST Smoke passed frame 1$/m)
     assert.ok(output.includes('Add this line to your shell profile:'), 'the install script names the PATH line:\n' + output)
     assert.ok(output.includes('the archive has a wrong SHA-256'), 'the changed archive stops the install:\n' + output)
     for (const file of ['web/index.html', 'web/app.wasm', 'linux/threeblood-host'])
@@ -1284,11 +1294,56 @@ ${repeats.join('\n')}`)
       for (const reason of ['Empty no assertion', 'LoggedError logged error', 'LoggedException logged exception',
         'Wrong failed assertion', 'NullObject NullReferenceException', 'Timeout timeout after 30 seconds'])
         assert.ok(log.includes('TEST ' + reason), log)
-      const positions = log.match(/positions(?: \d+){9}/g) ?? []
+      const positions = log.match(/positions(?: \d+){9}(?=\ncollect positions)/g) ?? []
       assert.equal(positions.length, 10, log)
       assert.equal(new Set(positions).size, 1, log)
       assert.match(positions[0], / 1092616192 0 0$/)
       console.log('AC-2 distinct failures, AC-4 ten identical captures', positions[0])
+    }
+    if (!group || group === 'pictures') {
+      rmSync(join(tests, 'nested'), {recursive:true, force:true})
+      writeFileSync(file, `namespace playtest
+fn redCube() {
+    let cube=GameObject.CreatePrimitive(PrimitiveType.Cube)
+    cube.transform.position=Vector3.new(0,0,4)
+    let paint=Material.new(Shader.Find("Unlit/Color"))
+    paint.color=Color.red
+    cube.GetComponent<MeshRenderer>().sharedMaterial=paint
+}
+pub fn Flash(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    if step==0 {
+        let camera=GameObject.new("Camera").AddComponent<Camera>()
+        camera.clearFlags=CameraClearFlags.SolidColor
+        camera.backgroundColor=Color.black
+        ScreenCapture.CaptureScreenshot("before.png")
+        return yieldReturn(null)
+    }
+    if step==1 {
+        redCube()
+        ScreenCapture.CaptureScreenshot("after.png")
+        Assertions.Assert.IsTrue(false,"flash")
+        return yieldReturn(null)
+    }
+    GameObject.Find("Cube").SetActive(false)
+    finishRoutine()
+}
+pub fn QuitEarly(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    std.platform.quit(0)
+    finishRoutine()
+}
+pub fn Twice(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    Debug.Log("TEST Twice passed frame 1")
+    Assertions.Assert.IsTrue(true)
+    finishRoutine()
+}`)
+      const log = run('', 1, /^TEST Flash failed assertion frame 2$/m)
+      for (const name of ['QuitEarly', 'Twice']) assert.ok(log.includes('TEST ' + name + ' failed without a valid result'), log)
+      const png = name => join(cwd, 'build/tests', name + '.png')
+      assert.equal(hasRed(png('before')), false)
+      assert.equal(hasRed(png('after')), true)
+      assert.equal(hasRed(png('Flash')), true)
+      assert.ok(readFileSync(png('Flash')).equals(readFileSync(png('after'))))
+      console.log('AC-5 red cube absent on frame 1, present on frame 2 and in the failure picture')
     }
     if (!group || group === 'discovery') {
       rmSync(tests, {recursive:true})
