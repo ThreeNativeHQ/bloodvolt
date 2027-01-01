@@ -16,9 +16,12 @@ pub struct ScalableBufferManager {}
 struct DynamicState {
     width: f32 = 1.0f32
     height: f32 = 1.0f32
-    // The picture in linear colors, with the size of the screen. A smaller scale uses a part of it, so a change of the
-    // scale makes no texture.
+    // The scale of the cameras of this frame. A callback that changes the scale changes the next frame.
+    scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }
+    // The picture in linear colors, with the size of the screen: without and with 4 samples. A smaller scale uses a part of
+    // it, so a change of the scale makes no texture.
     plain: Option<three.RenderTarget> = .None
+    smooth: Option<three.RenderTarget> = .None
     // The picture of a post processing chain of the game, which writes the colors of the display.
     graded: Option<three.RenderTarget> = .None
     copies: Vec<DynamicCopy> = []
@@ -28,10 +31,11 @@ struct DynamicState {
     now: Option<three.RenderTarget> = .None
     area: Rect = Rect {}
     size: Vector2 = Vector2 {}
-    // The rectangle whose picture is in `plain`: the next camera of a stack draws over it.
+    // The rectangle whose picture is in `below`: the next camera of a stack draws over it.
     kept: Rect = Rect {}
-    // No camera has drawn to the screen in this frame.
-    fresh: bool = true
+    below: Option<three.RenderTarget> = .None
+    // No camera has drawn to the screen in this frame. False when a callback makes this state in the middle of a frame.
+    fresh: bool = false
     // The last camera of the frame has the colors of the display already.
     final: bool = false
     // The AdaptiveResolution that sets the scale, or 0.
@@ -75,89 +79,122 @@ fn Camera.dynamicFactors(c: Camera) -> Vector2 {
 pub fn Camera.scaledPixelWidth(c: Camera) -> i32 { dynamicPixels(c.pixelWidth().to_f32(),c.dynamicFactors().x).to_i32() }
 pub fn Camera.scaledPixelHeight(c: Camera) -> i32 { dynamicPixels(c.pixelHeight().to_f32(),c.dynamicFactors().y).to_i32() }
 
-// The start of the cameras of a frame.
+// The start of the cameras of a frame, before the ones that Camera.Render draws by hand.
 fn dynamicFrame() {
     if stateRoot(DYNAMIC_SLOT)==0 { return }
     let scaler=dynamicState().edit { s => s.scaler }
     if scaler!=0 { adaptiveFrame(std.web.Ref.from_id<AdaptiveScaler>(scaler)) }
-    dynamicState().edit { s => s.used=0; s.kept=Rect {}; s.fresh=true; s.final=false }
+    dynamicState().edit { s => s.used=0; s.kept=Rect {}; s.fresh=true; s.final=false; s.scale=Vector2 { x: s.width, y: s.height } }
 }
-// The start of a camera that draws on the screen. True when it draws into a target of this file.
+// True for a camera that keeps the picture of the camera below it, when a target has that picture.
+fn dynamicStacked(s: DynamicState, c: Camera, area: Rect) -> bool {
+    c.clearFlags()>=CameraClearFlags.Depth && c.allowDynamicResolution() && s.kept.width>0.0 && Rect.op_Equality(s.kept,area)
+}
+// The start of a camera that draws on the screen, before its callbacks. True when it draws into a target of this file.
 fn dynamicBegin(c: Camera, area: Rect, mut r: three.WebGPURenderer) -> bool {
     if stateRoot(DYNAMIC_SLOT)==0 { return false }
     let screen=c.surface()
     let whole=area.width==screen.x && area.height==screen.y
-    let flags=c.clearFlags()
-    let samples=r.samples
-    let stencil=r.stencil
-    let calls=bridge().edit { b => b.before is .Some(_) || b.after is .Some(_) }
-    let target: Option<three.RenderTarget> = dynamicState().edit { s =>
+    let (before,after)=bridge().edit { b => (b.before is .Some(_),b.after is .Some(_)) }
+    dynamicState().edit { s =>
+        let stacked=dynamicStacked(s,c,area)
         // At the scale 1 a plain camera needs no copy. A part of the screen and a chain of the game do: a clear of the
         // GPU takes the whole screen, and a chain leaves its picture out of the target that the UI draws into.
-        let stacked=flags>=CameraClearFlags.Depth
-        let wanted=c.allowDynamicResolution() && (s.width<1.0 || s.height<1.0 || calls || !whole)
-        // A camera that keeps the picture needs the picture of the camera below it.
-        if !wanted || (stacked && !Rect.op_Equality(s.kept,area)) {
+        let wanted=c.allowDynamicResolution() && (s.scale.x<1.0 || s.scale.y<1.0 || before || after || !whole)
+        // Without the picture of the camera below it, a camera that keeps the picture draws over the screen.
+        if !wanted || (c.clearFlags()>=CameraClearFlags.Depth && (!stacked || after)) {
             s.fresh=false
             s.final=false
             s.kept=Rect {}
-            return Option.None
+            return false
         }
-        if s.plain is .Some(old) { if old.samples()!=samples { old.dispose(); s.plain=.None } }
-        let t=s.plain ?? three.RenderTarget.new(1,1,three.RenderTargetOptions { type: .Some(three.HalfFloatType), samples, stencilBuffer: stencil })
-        s.plain=.Some(t)
-        t.setSize(screen.x.to_u32(),screen.y.to_u32())
-        s.now=.Some(t)
         s.area=area
-        s.size=Vector2 { x: dynamicPixels(area.width,s.width), y: dynamicPixels(area.height,s.height) }
-        s.kept=area
-        dynamicView(s,area)
-        Option.Some(t)
-    }
-    if target is .None { return false }
-    r.setRenderTarget(target)
-    true
-}
-// The place of a rectangle of the screen in the target of the camera that draws now.
-fn dynamicView(s: DynamicState, rect: Rect) {
-    if s.now is .Some(t) {
-        let x=s.size.x/s.area.width
-        let y=s.size.y/s.area.height
-        t.setViewport(three.Vector4.new(((rect.x-s.area.x)*x).to_f64(),((s.area.yMax()-rect.yMax())*y).to_f64(),(rect.width*x).to_f64(),(rect.height*y).to_f64()))
+        // A callback can draw the camera itself, with a chain or without one, so its target is bound before it runs.
+        if (before || after) && !stacked { dynamicGraded(mut s,mut r,screen) }
+        else { dynamicPlain(mut s,mut r,screen,stacked) }
+        true
     }
 }
-// For a draw of GL and Graphics on the screen during such a camera. Without a rectangle, the one of the camera again.
-fn dynamicPlace(rect: Option<Rect>) -> Option<three.RenderTarget> {
-    if stateRoot(DYNAMIC_SLOT)==0 { return .None }
-    dynamicState().edit { s =>
-        if s.now is .None { return .None }
-        dynamicView(s,rect ?? s.area)
-        // The renderer knows the graded target as its output, see dynamicGrade.
-        if s.now==s.graded { .None } else { s.now }
-    }
+// ponytail: a stacked camera has the samples of the first camera of its stack, whatever its allowMSAA says. Own samples need
+// a copy of the color and the depth between two targets.
+fn dynamicPlain(mut s: DynamicState, mut r: three.WebGPURenderer, screen: Vector2, stacked: bool) {
+    let many=r.samples!=0
+    let found=if stacked { s.below } else if many { s.smooth } else { s.plain }
+    let t=found ?? three.RenderTarget.new(1,1,three.RenderTargetOptions { type: .Some(three.HalfFloatType), samples: r.samples, stencilBuffer: r.stencil })
+    if found is .None { if many { s.smooth=.Some(t) } else { s.plain=.Some(t) } }
+    t.setSize(screen.x.to_u32(),screen.y.to_u32())
+    s.now=.Some(t)
+    s.below=.Some(t)
+    s.kept=s.area
+    s.size=Vector2 { x: dynamicPixels(s.area.width,s.scale.x), y: dynamicPixels(s.area.height,s.scale.y) }
+    dynamicView(s,t,s.area)
+    r.setRenderTarget(.Some(t))
 }
-// A chain of the game draws this camera: it writes the colors of the display, and its passes take the size of the
-// renderer. So for the time of this camera the renderer is a smaller screen.
+// A chain of the game writes the colors of the display, and its passes take the size of the renderer. So for the time of
+// this camera the renderer is a smaller screen. The target keeps the size of the screen and gets a part: a callback that
+// draws the scene then has the same size as the copy to the screen, and ThreeBlood makes no target again inside a frame.
 // ponytail: a change of the scale makes the targets of the chain again. A chain with passes of a part needs ThreeBlood.
-fn dynamicGrade(skip: bool) {
-    if !skip && (bridge().edit { b => b.after is .None }) { return }
+fn dynamicGraded(mut s: DynamicState, mut r: three.WebGPURenderer, screen: Vector2) {
+    let width=dynamicPixels(screen.x,s.scale.x)
+    let height=dynamicPixels(screen.y,s.scale.y)
+    let t=s.graded ?? three.RenderTarget.new(1,1)
+    s.graded=.Some(t)
+    t.setSize(screen.x.to_u32(),screen.y.to_u32())
+    s.now=.Some(t)
+    s.size=Vector2 { x: width, y: height }
+    s.kept=Rect {}
+    dynamicView(s,t,s.area)
+    r.setRenderTarget(.None)
+    r.setOutputRenderTarget(.Some(t))
+    r.setSize(width.to_f64(),height.to_f64())
+}
+// After the callback before the camera. When the engine draws the camera, a stack needs its picture in linear colors.
+fn dynamicDrawn(skip: bool) {
+    if skip || (bridge().edit { b => b.after is .Some(_) }) { return }
     let screen=renderSize(RenderTexture {})
     ThreeBlood.renderer().edit { r =>
         dynamicState().edit { s =>
-            let width=dynamicPixels(screen.x,s.width)
-            let height=dynamicPixels(screen.y,s.height)
-            let t=s.graded ?? three.RenderTarget.new(1,1)
-            s.graded=.Some(t)
-            t.setSize(width.to_u32(),height.to_u32())
-            s.now=.Some(t)
-            s.size=Vector2 { x: width, y: height }
-            s.kept=Rect {}
-            dynamicView(s,s.area)
-            r.setRenderTarget(.None)
-            r.setOutputRenderTarget(.Some(t))
-            r.setSize(width.to_f64(),height.to_f64())
+            if s.now is .None || s.now!=s.graded { return }
+            r.setOutputRenderTarget(.None)
+            r.setSize(screen.x.to_f64(),screen.y.to_f64())
+            dynamicPlain(mut s,mut r,screen,false)
         }
     }
+}
+// After the callbacks of the bridge. The picture of a chain goes to the screen now, and what follows draws over it.
+fn dynamicChained() {
+    if (dynamicState().edit { s => s.now is .Some(_) && s.now==s.graded }) { dynamicCopy() }
+}
+// The place of a rectangle of the screen in the target t.
+fn dynamicView(s: DynamicState, t: three.RenderTarget, rect: Rect) {
+    let x=s.size.x/s.area.width
+    let y=s.size.y/s.area.height
+    t.setViewport(three.Vector4.new(((rect.x-s.area.x)*x).to_f64(),((s.area.yMax()-rect.yMax())*y).to_f64(),(rect.width*x).to_f64(),(rect.height*y).to_f64()))
+}
+fn dynamicInside(rect: Rect, area: Rect) -> bool {
+    rect.x>=area.x-0.01 && rect.y>=area.y-0.01 && rect.xMax()<=area.xMax()+0.01 && rect.yMax()<=area.yMax()+0.01
+}
+// The target for a draw of GL and Graphics on a rectangle of the screen during the camera c.
+fn dynamicPlace(c: Camera, rect: Rect) -> Option<three.RenderTarget> {
+    if stateRoot(DYNAMIC_SLOT)==0 { return .None }
+    let (target,out): (Option<three.RenderTarget>,bool)=dynamicState().edit { s =>
+        // The renderer knows the graded target as its output. Before a stacked camera starts, its callbacks draw over the
+        // picture below it.
+        let held=if s.now is .Some(_) { s.now!=s.graded } else { c.id!=0 && dynamicStacked(s,c,c.area()) }
+        if !held { return (.None,false) }
+        // The target has no place outside the rectangle of the camera. Its picture goes to the screen now, and the draws
+        // that follow too.
+        if !dynamicInside(rect,s.area) { s.kept=Rect {}; return (.None,true) }
+        if s.below is .Some(t) { dynamicView(s,t,rect) }
+        (s.below,false)
+    }
+    if out { dynamicCopy() }
+    target
+}
+// After such a draw: the rectangle of the camera again.
+fn dynamicBack() {
+    if stateRoot(DYNAMIC_SLOT)==0 { return }
+    dynamicState().edit { s => if s.now is .Some(t) { dynamicView(s,t,s.area) } }
 }
 fn dynamicCopyOf(mut s: DynamicState, source: three.RenderTarget, graded: bool) -> DynamicCopy {
     let i=s.used

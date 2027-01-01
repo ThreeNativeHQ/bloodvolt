@@ -50,13 +50,13 @@ pub fn Player.frame(mut player: Player, time: f64) {
             player.cameras[j]=c
         }
     }
+    dynamicFrame()
     let pending=renderState().edit { s => s.manual.len() }
     for i:u64 in 0..pending {
         let c=renderState().edit { s => s.manual[i] }
         if alive(c.id) { renderCamera(mut player,c,false) }
     }
     if pending>0 { renderState().edit { s => s.manual.clear() } }
-    dynamicFrame()
     for index:u64 in 0..player.cameras.len() {
         let c=player.cameras[index]
         c.beginRender()
@@ -101,12 +101,13 @@ fn renderCamera(mut player:Player,c:Camera,automatic:bool) {
     if sky is .Some(_) { player.scene.setBackgroundNode(.None) }
     lightShadowLayers(c)
     let skip=bridgeBefore(c)
-    if scaled { dynamicGrade(skip) }
+    if scaled { dynamicDrawn(skip) }
     // A callback can change a renderer of a group for this camera.
     instancingFrame()
     canvasBeforeCamera(c)
     if !skip { player.renderer.edit { renderer => renderer.render(player.scene,node) } }
     bridgeAfter(c)
+    if scaled { dynamicChained() }
     if sky is .Some(_) { player.scene.setBackgroundNode(sky) }
     renderStyle(style,false)
     player.renderer.edit { renderer => c.executeEvents(mut renderer,false) }

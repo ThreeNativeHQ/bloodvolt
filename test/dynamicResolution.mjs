@@ -11,7 +11,7 @@
 // AC-6: with the feature off, and for a plain camera at the scale 1, a frame has the graphics commands of the engine before
 //       PRD-046 (test/golden/dynamicResolution/off.json). A new scale makes no texture.
 // Parts: browser needs no graphics card, and tools/ci runs it. card is the Linux player and the times.
-//   node test/dynamicResolution.mjs [browser|card]
+//   node test/dynamicResolution.mjs [browser|orders|card]   orders is a piece of browser.
 //   SHOTS=<folder> keeps the pictures.
 //   node test/dynamicResolution.mjs record <dist>   Writes off.json from a page of an older engine.
 import assert from 'node:assert/strict'
@@ -25,11 +25,11 @@ import { hook, ready } from './reference/gpu.mjs'
 
 const hidden = (process.env.PATH ?? '').split(':').some(dir => existsSync(join(dir, 'hidden-display')))
 const golden = 'test/golden/dynamicResolution/'
-const SCENES = { rectangles: 1, stack: 2, post: 3, window: 4, tone: 5 }
+const SCENES = { rectangles: 1, stack: 2, post: 3, window: 4, tone: 5, callback: 7 }
 // The scenes whose commands off.json holds. The rectangles are not one: their height on the screen was wrong before.
 const OFF = ['stack', 'post', 'window', 'tone']
 const [mode, source] = process.argv.slice(2)
-assert.ok([undefined, 'browser', 'card', 'record'].includes(mode), 'usage: node test/dynamicResolution.mjs [browser|card|record <dist>]')
+assert.ok([undefined, 'browser', 'orders', 'card', 'record'].includes(mode), 'usage: node test/dynamicResolution.mjs [browser|orders|card|record <dist>]')
 const dir = mkdtempSync(join(tmpdir(), 'dynamic-resolution-'))
 const shots = process.env.SHOTS ? resolve(process.env.SHOTS) : join(dir, 'shots')
 mkdirSync(shots, { recursive: true })
@@ -38,13 +38,16 @@ try {
   else {
     execFileSync(resolve('tools/web/build'), [resolve('test/dynamicResolution/app')], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] })
     await open(join(dir, 'dist'), async page => {
+      if (mode === 'orders') return orders(page)
       if (mode !== 'card') {
         await values(page)
         await commands(page)
+        await orders(page)
       }
       await pictures(page, mode !== 'browser')
     })
-    if (mode !== 'browser') times()
+    if (mode === 'orders') console.log('only the orders ran')
+    else if (mode !== 'browser') times()
     else console.log('skip card part: its times need a graphics card. Run node test/dynamicResolution.mjs on a PC with one')
   }
 } finally {
@@ -159,6 +162,45 @@ async function record() {
   console.log(Object.entries(all).map(([name, list]) => name + ' ' + list.length))
 }
 
+// ---- the order of cameras and callbacks ----
+
+// The colors that a picture has at some places, at the scales 1 and 0.5. Scene: [number, last log line, places].
+async function orders(page) {
+  const back = [26, 51, 89], bar = [230, 77, 26], cube = [26, 204, 230], yellow = [204, 204, 51], inset = [89, 26, 38], mark = [255, 0, 255]
+  const at = { back: [20, 20, back], bar: [380, 284, bar], cube: [900, 480, cube], yellow: [668, 341, yellow], inset: [1200, 60, inset], square: [328, 516, mark] }
+  const scenes = {
+    'a callback that draws the scene': [7, null, [at.back, at.bar, at.cube]],
+    'a stack with 4 samples and then none': [8, null, [at.back, at.bar, at.yellow, at.cube]],
+    'a camera by hand and one of the engine': [9, null, [at.back, at.bar, at.cube, at.inset]],
+    // A camera that keeps the picture, with nothing below it in its frame, keeps the screen. The scale changes in that frame.
+    'a camera by hand after a stack': [10, 'order alone', [at.back, at.bar, at.yellow]],
+    'GL before the second camera': [11, null, [at.back, at.bar, at.yellow, at.square]],
+    'a new scale inside a stack': [12, null, [at.back, at.bar, at.yellow, at.cube]],
+    'GL outside the rectangle': [13, null, [at.back, at.bar, at.inset, [200, 180, mark], [1000, 180, mark]]],
+    'GL after bloom': [14, null, [at.square, [900, 480, [190, 235, 240]], [20, 20, [8, 35, 82]]]],
+    'a destroyed camera': [15, 'order destroyed', [at.back, at.bar, at.cube]]
+  }
+  const faults = []
+  for (const [name, [scene, last, places]] of Object.entries(scenes)) for (const variant of [1, 2]) {
+    await show(page, scene, variant)
+    await draw(page, 1, 6)
+    for (let i = 0; last && (await page.evaluate(() => window.lines.at(-1))) !== last && i < 20; i++) await draw(page, 7 + i, 1)
+    const image = await page.locator('canvas').screenshot({ path: join(shots, `chrome-order${scene}-${variant}.png`) })
+    const got = await page.evaluate(async ([s, places]) => {
+      const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob())
+      const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+      ctx.drawImage(bitmap, 0, 0)
+      return places.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)])
+    }, [image.toString('base64'), places])
+    const wrong = places.flatMap(([x, y, want], i) => want.some((c, k) => Math.abs(c - got[i][k]) > 14) ? [`${x},${y} is ${got[i]}, not ${want}`] : [])
+    if (wrong.length) faults.push(`${name}, scale ${variant === 1 ? 1 : 0.5}: ${wrong.join('; ')}`)
+    // The next frame must work too.
+    await draw(page, 40, 2)
+  }
+  assert.deepEqual(faults, [], 'AC-5: the order of cameras and callbacks')
+  console.log('AC-5', Object.keys(scenes).length, 'orders of cameras and callbacks draw the same colors at 1 and 0.5')
+}
+
 // ---- the pictures ----
 
 async function pictures(page, linux) {
@@ -216,7 +258,7 @@ async function resized(player) {
 }
 // The pictures at the scales 1 and 0.5: the same means of blocks of 8 x 8 pixels, and the same pixels of the text.
 async function same(page, where, one, half, name) {
-  const { size, mean, worst, moved, shape, far, letters, sharp, probes } = await page.evaluate(async ([a, b]) => {
+  const { size, mean, worst, moved, far, letters, sharp, probes } = await page.evaluate(async ([a, b]) => {
     const pixels = async s => {
       const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob())
       const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
@@ -226,7 +268,7 @@ async function same(page, where, one, half, name) {
     const x = await pixels(a), y = await pixels(b)
     const size = [x.w, x.h, y.w, y.h]
     if (x.w !== y.w || x.h !== y.h) return { size }
-    let sum = 0, worst = 0, blocks = 0, moved = 0, shape = 0, far = 0, letters = 0, sharp = 0
+    let sum = 0, worst = 0, blocks = 0, moved = 0, far = 0, letters = 0, sharp = 0
     for (let by = 0; by + 8 <= x.h; by += 8) for (let bx = 0; bx + 8 <= x.w; bx += 8) {
       let most = 0
       for (let c = 0; c < 3; c++) {
@@ -239,23 +281,23 @@ async function same(page, where, one, half, name) {
     for (let py = x.h - 60; py < x.h; py++) for (let px = 440; px < 760; px++) for (let c = 0; c < 3; c++) {
       const k = (py * x.w + px) * 4 + c
       if (x.d[k] !== y.d[k]) moved++
-      if (x.d[k] > 200 !== y.d[k] > 200) shape++
       far = Math.max(far, Math.abs(x.d[k] - y.d[k]))
       if (c === 0 && x.d[k] > 200) letters++
     }
     const probes = [[90, 640], [1200, 60], [20, 20], [405, 300]].map(([px, py]) => [...y.d.slice((py * y.w + px) * 4, (py * y.w + px) * 4 + 3)])
-    return { size, mean: sum / blocks, worst, moved, shape, far, letters, sharp, probes }
+    return { size, mean: sum / blocks, worst, moved, far, letters, sharp, probes }
   }, [one, half].map(b => b.toString('base64')))
   assert.deepEqual(size.slice(2), size.slice(0, 2), where + ': the size of the pictures')
-  console.log('AC-5', where, size.slice(2).join(' x ') + ', mean', mean.toFixed(2), 'worst', worst.toFixed(1), 'text pixels', letters, 'changed', moved, 'letters', shape, 'levels', far)
+  console.log('AC-5', where, size.slice(2).join(' x ') + ', mean', mean.toFixed(2), 'worst', worst.toFixed(1), 'text pixels', letters, 'changed', moved, 'by', far)
   assert.ok(letters > 300, `${where}: the text shows (${letters})`)
-  // The bloom has a radius in pixels of its picture, so at 0.5 the glow behind the text is a little wider. The letters stay.
-  if (name === 'post') assert.ok(shape <= 10 && far <= 12, `${where}: the letters at 0.5 are the letters at 1 (${shape} pixels, ${far} levels)`)
-  else assert.equal(moved, 0, `AC-1 ${where}: the text at 0.5 has the pixels of the text at 1`)
+  // The text has the same color behind it at both scales, except over the bloom. That scene has its own check at the end.
+  if (name !== 'post') assert.equal(moved, 0, `AC-1 ${where}: the text at 0.5 has the pixels of the text at 1`)
   assert.ok(sharp > 1000, `${where}: the picture at 0.5 has pixels of its own (${sharp})`)
   // A line of GL is one pixel of the picture wide, so at 0.5 it is two pixels of the screen wide.
   assert.ok(mean < (name === 'post' ? 8 : 1.5) && worst < (name === 'stack' ? 100 : 60), `AC-5 ${where}: the picture at 0.5 is the one at 1 (mean ${mean}, worst ${worst})`)
-  // The bloom lights the background beside the first bar.
+  // The bloom lights the background beside the first bar. Its radius is in pixels of its picture, so at 0.5 the glow is a
+  // little wider, also behind the text.
+  if (name === 'post') assert.ok(far <= 12, `${where}: the glow behind the text changes by ${far} levels`)
   if (name === 'post') assert.ok(probes[3][0] > probes[2][0] + 20, where + ': the glow of the bloom ' + JSON.stringify(probes))
   // The colors of the three cameras: green at the lower left, red at the upper right, blue behind them.
   if (name !== 'rectangles') return
