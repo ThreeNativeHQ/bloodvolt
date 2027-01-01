@@ -59,6 +59,11 @@ All 2027-01-01 (engineering).
   - A later camera with a rectangle and an overlay UI clears the whole screen, because a clear of WebGPU has no rectangle.
   - A `RenderPipeline` of ThreeBlood and an overlay UI give a white picture with the UI.
 - A camera with a rectangle drew at the wrong height, because Unity counts rows from the bottom and WebGPU from the top. This PRD fixes it for each camera.
+- The target of a camera is chosen and bound before its callbacks (review round 1). With a callback of ThreeBlood it takes the colors of the display and has the size of the screen, and it draws into a part. A change of its size inside a frame gave a black picture.
+- A camera over another camera uses the target and the samples of the first camera of its stack. Own samples need a copy of color and depth between two targets.
+- The cameras of one frame use one scale. A callback that calls `ResizeBuffers` changes the next frame.
+- A `GL` or `Graphics` draw on a rectangle outside the one of its camera sends the picture of the camera to the screen first. That draw and the ones after it have all pixels of the screen.
+- `node test/dynamicResolution.mjs` has 9 scenes for the order of cameras and callbacks. 8 of them were wrong on 926bfa1.
 - A post processing chain takes its size from the renderer, so a new scale makes its targets again. The targets of the cameras are made one time. A chain that draws a part of its targets needs work in ThreeBlood.
 - A render texture with `useDynamicScale` reports the scaled sizes of Unity, but it draws with all its pixels.
 - The automatic form goes to the level that the measured time predicts (at most 90% of the goal) in one step. One level at a time needs up to 9 changes and misses the 3 seconds. A step that does not help goes back, and the wait before the next step doubles from 2 to 64 s.
