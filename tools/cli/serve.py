@@ -5,10 +5,11 @@ import http.server
 import os
 import sys
 
-if len(sys.argv) != 2:
-    sys.stderr.write("usage: serve.py <folder>\n")
+if len(sys.argv) not in (2, 3):
+    sys.stderr.write("usage: serve.py <folder> [query]\n")
     sys.exit(2)
 root = os.path.abspath(sys.argv[1])
+query = sys.argv[2] if len(sys.argv) == 3 else ""
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -39,7 +40,7 @@ while True:
             raise
         port += 1
 
-print(f"http://127.0.0.1:{port}/", flush=True)
+print(f"http://127.0.0.1:{port}/{query}", flush=True)
 try:
     server.serve_forever()
 except KeyboardInterrupt:

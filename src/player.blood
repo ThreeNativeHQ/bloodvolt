@@ -15,6 +15,7 @@ pub fn Player.new(width: f64, height: f64) -> Player {
     world().edit { w => w.renderScene=.Some(scene) }
     let shared=std.web.Ref.new(move renderer)
     bridgeStart(shared.id())
+    frameTimingStats()
     three.setRigRunner(std.nav.rigs)
     Player { scene, camera: three.PerspectiveCamera.new(60.0, width / height, 0.3, 1000.0), renderer:shared, previous:three.time() }
 }

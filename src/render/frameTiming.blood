@@ -1,7 +1,7 @@
 // Frame times of the game: the time of the processor and of the graphics card, and the limit of the frame.
 // FrameTimingManager and FrameTiming are the public names of UnityEngine. The limit is
 // UnityEngine.AdaptivePerformance.PerformanceBottleneck, from the averages of the last frames.
-// A game that never calls CaptureFrameTimings has no timer and no clock read.
+// A game that never calls CaptureFrameTimings has no timer and no clock read, without engine run --stats.
 namespace UnityEngine
 
 // One frame, as FrameTimingManager.GetLatestTimings gives it. The times are in milliseconds, the 4 timestamps in
@@ -52,6 +52,10 @@ struct FrameTimingState {
     activeSlot: u32 = 0
     timers: Vec<three.GPUTimer> = []
     timerSeq: Vec<u64> = []
+    // engine run --stats: every frame is captured, and one line each second gives the rate and the averages.
+    stats: bool = false
+    statsSince: f64 = -1.0
+    statsFrames: u64 = 0
     // Frames that wait for the time of the graphics card, oldest first.
     waiting: Vec<FrameSample> = []
     // The latest complete frames, oldest first. The newest is at the end.
@@ -151,7 +155,39 @@ fn frameTimingSettle(mut s: FrameTimingState) {
 // CaptureFrameTimings.
 pub fn frameTimingBegin(time: f64) {
     if stateRoot(FRAME_TIMING_SLOT)==0u64 { return }
-    frameTimingState().edit { s => frameTimingFrameStart(mut s,time) }
+    let fps=frameTimingState().edit { s => frameTimingFrameStart(mut s,time); frameTimingRate(mut s,time) }
+    if fps>0.0 { frameTimingLine(fps) }
+}
+// The option of engine run --stats, read one time when the player starts: on Linux the environment (platform number 7),
+// in a page the third number of frameTimingBlock, which tools/web/timing.js writes before the start.
+pub fn frameTimingStats() {
+    if std.platform.number(7)==0 && std.web.load<f64>(frameTimingBlock()+16)==0.0 { return }
+    FrameTimingManager.CaptureFrameTimings()
+    frameTimingState().edit { s => s.stats=true }
+}
+// The frames of the last second for each second, or 0 while that second runs.
+fn frameTimingRate(mut s: FrameTimingState, time: f64) -> f64 {
+    if !s.stats { return 0.0 }
+    if s.statsSince<0.0 { s.statsSince=time; return 0.0 }
+    s.statsFrames+=1u64
+    let passed=time-s.statsSince
+    if passed<1000.0 { return 0.0 }
+    let fps=s.statsFrames.to_f64()*1000.0/passed
+    s.statsSince=time
+    s.statsFrames=0u64
+    fps
+}
+fn frameTimingMs(value: f64) -> str { if value>0.0 { "${formatNumber(value.to_f32(),"F1")} ms" } else { "n/a" } }
+// The line goes to the log of the host and not to Debug.Log: a game does not receive it.
+fn frameTimingLine(fps: f64) {
+    let sum=frameTimingSummary()
+    let limit=match frameTimingLimit() {
+        .CPU => "CPU"
+        .GPU => "GPU"
+        .TargetFrameRate => "TargetFrameRate"
+        .Unknown => "Unknown"
+    }
+    std.platform.log(3,"stats: ${formatNumber(fps.to_f32(),"F0")} fps, cpu ${frameTimingMs(sum.averageCpu)}, gpu ${frameTimingMs(sum.averageGpu)}, limit $limit")
 }
 fn frameTimingFrameStart(mut s: FrameTimingState, time: f64) {
     // A page has no clock: the processor time of the frame that ended is the one that the host measured around its
@@ -166,6 +202,7 @@ fn frameTimingFrameStart(mut s: FrameTimingState, time: f64) {
         frameTimingQueue(mut s,sample)
     }
     s.seq+=1u64
+    if s.stats { s.request=true }
     s.capturing=s.request
     s.request=false
     s.startTick=if s.clock { frameTimingClock() } else { (time*1000.0).to_u64() }
@@ -195,13 +232,14 @@ fn frameTimingTimer(mut s: FrameTimingState) {
     s.activeSlot=free.to_u32()
     s.active=true
 }
-// Two numbers that stay at one address for the web host (tools/web/timing.js): 1 while the game captures, and the
-// milliseconds of the last frame call, which the host writes.
+// Three numbers that stay at one address for the web host (tools/web/timing.js): 1 while the game captures, the
+// milliseconds of the last frame call, which the host writes, and 1 when the host asks for the stats line.
 pub fn frameTimingBlock() -> u64 {
     if stateRoot(FRAME_TIMING_BLOCK)==0u64 {
-        let block=std.web.cells<f64>(2)
+        let block=std.web.cells<f64>(3)
         std.web.store<f64>(block,0.0)
         std.web.store<f64>(block+8,0.0)
+        std.web.store<f64>(block+16,0.0)
         setStateRoot(FRAME_TIMING_BLOCK,block)
     }
     stateRoot(FRAME_TIMING_BLOCK)

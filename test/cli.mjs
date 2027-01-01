@@ -1,4 +1,4 @@
-// node test/cli.mjs [api|scaffold|errors|check|check-time|run|mcp|package|clean|export|game]   The command-line tool and the download.
+// node test/cli.mjs [api|scaffold|errors|check|check-time|run|stats|mcp|package|clean|export|game]   The command-line tool and the download.
 // Without a part it runs only api, scaffold, errors, check and run; check-time needs a quiet PC, mcp needs the network, and package, clean, export and game need Docker and minutes.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn, spawnSync} from 'node:child_process'
@@ -997,6 +997,94 @@ async function run() {
   }
 }
 
+// engine run --stats: one line each second, for the web page and the Linux player. Without the flag it writes none.
+// The limit itself is tested in test/frameTiming.mjs, so this part checks the form of the line and the time between lines.
+const statsLine = /^stats: \d+ fps, cpu (\d+\.\d ms|n\/a), gpu (\d+\.\d ms|n\/a), limit (TargetFrameRate|CPU|GPU|Unknown)$/
+
+// The first line can wait for the shaders of the first frames, so the time between lines counts from the second one.
+function checkStats(lines, where) {
+  for (const {text} of lines) assert.match(text, statsLine, where)
+  const gaps = lines.slice(2).map((line, i) => line.at - lines[i + 1].at)
+  for (const gap of gaps) assert.ok(gap > 800 && gap < 1600, `${where}: one line each second, not after ${gaps.map(Math.round)} ms`)
+  console.log(`stats: ${where}: ${lines.at(-1).text} (${gaps.map(Math.round).join(', ')} ms)`)
+}
+
+async function until(test, what, timeout = 60000) {
+  const deadline = Date.now() + timeout
+  while (!test()) {
+    assert.ok(Date.now() < deadline, what())
+    await sleep(100)
+  }
+}
+
+async function stats() {
+  const dir = tempDir(), processes = []
+  try {
+    const game = newGame(dir, 'stats app')
+    const pages = []
+    for (const flag of [['--stats'], []]) {
+      const web = await startProcess(engine, ['run', 'web', ...flag], {cwd: game})
+      processes.push(web)
+      await waitForOutput(web, text => /http:\/\/127\.0\.0\.1:\d+\/\S*\n/.test(text), 'engine run web')
+      const address = web.output.match(/http:\/\/127\.0\.0\.1:\d+\/\S*/)[0]
+      assert.equal(new URL(address).search, flag.length ? '?stats' : '', 'the address of engine run web ' + flag.join(''))
+      pages.push(readFileSync(join(game, 'build/web/app.wasm')))
+      const chrome = await chromium.launch({args: gpuArgs})
+      try {
+        const page = await chrome.newPage()
+        const lines = [], errors = []
+        page.on('pageerror', error => errors.push(error.message))
+        page.on('console', message => { if (message.text().startsWith('stats:')) lines.push({text: message.text(), at: performance.now()}) })
+        if (flag.length) {
+          await page.goto(address)
+          await until(() => lines.length >= 4, () => `web: 4 lines, not ${lines.length}: ${errors}`)
+          checkStats(lines, 'web')
+        } else {
+          // Frames of 2.5 seconds, with the time that the test gives.
+          await hook(page)
+          await page.goto(address)
+          await ready(page)
+          for (let i = 1; i <= 150; i++) await page.evaluate(t => window.tick(t), i * 1000 / 60)
+          await page.waitForTimeout(500)
+          assert.ok(await page.evaluate(() => window.stats.draws) > 0, 'web without the flag: the page draws')
+          assert.deepEqual(lines, [], 'web without the flag: no line')
+        }
+        assert.deepEqual(errors, [])
+      } finally {
+        await chrome.close()
+      }
+      await stopProcess(web)
+    }
+    assert.ok(pages[0].equals(pages[1]), 'the flag builds no other page')
+
+    const [command, ...args] = display(engine, ['run', '--stats'])
+    const player = await startProcess(command, args, {cwd: game})
+    processes.push(player)
+    const lines = []
+    let rest = ''
+    player.stderr.on('data', data => {
+      const parts = (rest + data).split('\n')
+      rest = parts.pop()
+      for (const text of parts) if (text.startsWith('stats:')) lines.push({text, at: performance.now()})
+    })
+    await until(() => lines.length >= 4, () => `Linux: 4 lines, not ${lines.length}:\n${player.output}`, 600000)
+    checkStats(lines, 'Linux')
+    await stopProcess(player)
+
+    // Frames of 2.5 seconds, with a fixed step.
+    const [plain, ...plainArgs] = display(engine, ['run'])
+    const quiet = await startProcess(plain, plainArgs, {cwd: game,
+      env: {...process.env, STRESS_MODE: 'capture', STRESS_STEP: '16.667', STRESS_FRAMES: '150', STRESS_OUT: join(dir, 'frame.png')}})
+    processes.push(quiet)
+    assert.ok(await waitForExit(quiet, 600000), 'Linux without the flag ends:\n' + quiet.output)
+    assert.equal(quiet.exitCode, 0, quiet.output)
+    assert.ok(!quiet.output.includes('stats:'), 'Linux without the flag: no line:\n' + quiet.output)
+  } finally {
+    for (const child of processes) await stopProcess(child)
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
+
 function packagePart() {
   const pkg = mac ? {archive: pkgArchive, version: pkgVersion} : ensurePackage()
   const size = statSync(pkg.archive).size
@@ -1342,7 +1430,7 @@ async function gamePart() {
   }
 }
 
-const parts = {api, scaffold, mcp, errors, check, 'check-time': checkTime, run, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
+const parts = {api, scaffold, mcp, errors, check, 'check-time': checkTime, run, stats, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
 const chosen = process.argv[2] ? [process.argv[2]] : ['api', 'scaffold', 'errors', 'check', 'run']
 for (const part of chosen) {
   assert.ok(parts[part], 'unknown part: ' + part)
