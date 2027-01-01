@@ -22,7 +22,11 @@ else
     # The optional frame worker also requires isolation.
     sed -i "s/const startApp = params/const startApp = crossOriginIsolated \&\& params/" dist/main.js
     # Composite untouched pixels outside camera viewports over black, as on the native player.
-    sed -i 's/canvas { display: block;/canvas { background: black; display: block;/' dist/index.html
+    # As Unity: the canvas has every pixel of the screen, and the page keeps its size.
+    sed -i 's/canvas { display: block;/canvas { background: black; display: block; position: fixed; inset: 0; width: 100% !important; height: 100% !important;/' dist/index.html
+    # The message for a browser without WebGPU stays above the canvas.
+    sed -i 's|</style>| p { position: relative; margin: 1em; color: white }</style>|' dist/index.html
+    sed -i 's/\binner\(Width\|Height\)\b/Math.round(inner\1 * devicePixelRatio)/g' dist/main.js
     cp "$root/tools/web/keys.js" dist/ && sed -i 's|<script type="module"|<script src="./keys.js"></script>&|' dist/index.html
     if [ -d "$work/game/assets" ]; then cp -R "$work/game/assets/." dist/assets/; fi
     cp "$host/assets/index.js" dist/assets/

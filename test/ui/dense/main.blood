@@ -1,0 +1,19 @@
+// A page on a screen with several pixels for each point: writes the size of the screen and of the panel, and each click.
+namespace dense
+
+pub struct Report { component: Component }
+pub fn Report.Update(mut this: Report) {
+    if Time.frameCount == 10 || Input.GetMouseButtonDown(0) {
+        let style = this.GetComponent<UIDocument>().rootVisualElement.resolvedStyle
+        Debug.Log("screen ${Screen.width} ${Screen.height} panel ${style.width} ${style.height} pointer ${Input.mousePosition.x} ${Input.mousePosition.y}")
+    }
+}
+pub fn RuntimeInitializeOnLoadMethod() {
+    let camera = GameObject.new("camera").AddComponent<Camera>()
+    camera.clearFlags = CameraClearFlags.SolidColor
+    camera.backgroundColor = Color.blue
+    let document = GameObject.new("ui").AddComponent<UIDocument>()
+    document.rootVisualElement.AddToClassList("flex-1")
+    document.gameObject.AddComponent<Report>()
+}
+pub fn root() {}

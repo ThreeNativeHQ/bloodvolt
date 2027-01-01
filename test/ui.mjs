@@ -106,6 +106,41 @@ const tests = {
     assert.ok(count > 300, `${count} boxes`)
     assert.deepEqual(wrong, [], `${wrong.length} of ${count} boxes`)
   },
+  // A page on a phone draws each pixel of its screen, and a click stays where the finger is.
+  async dense() {
+    const dir = mkdtempSync(join(tmpdir(), 'ua037-dense-')), lines = []
+    try {
+      execFileSync(resolve('tools/web/build'), [resolve('test/ui/dense')], { cwd: dir, stdio: 'inherit' })
+      await browser(join(dir, 'dist'), async page => {
+        await ready(page)
+        const frames = async n => { for (let i = 0; i < n; i++) { await page.evaluate(() => window.tick(window.now = (window.now ?? 0) + 16)); await page.waitForTimeout(20) } }
+        await frames(14)
+        await page.mouse.click(100, 200)
+        await frames(3)
+        const canvas = () => page.evaluate(() => { const c = document.querySelector('canvas'), r = c.getBoundingClientRect(); return [c.width, c.height, r.left, r.top, r.width, r.height] })
+        assert.deepEqual(await canvas(), [1170, 2532, 0, 0, 390, 844])
+        // The phone turns.
+        await page.sizeTo(844, 390)
+        await frames(4)
+        assert.deepEqual(await canvas(), [2532, 1170, 0, 0, 844, 390])
+      }, async page => {
+        page.on('console', m => lines.push(m.text()))
+        const cdp = await page.context().newCDPSession(page)
+        page.sizeTo = (width, height) => cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 3, mobile: false })
+        await page.sizeTo(390, 844)
+        await hook(page)
+      })
+      // Without WebGPU the message is above the canvas.
+      await browser(join(dir, 'dist'), async page => {
+        await page.waitForFunction(() => document.querySelector('p').textContent)
+        assert.equal(await page.evaluate(() => { const r = document.querySelector('p').getBoundingClientRect(); return document.elementFromPoint(r.left + 2, r.top + 2).tagName }), 'P')
+        await page.screenshot({ path: process.env.UI_ERROR ?? join(dir, 'error.png') })
+      }, page => page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined })))
+      // Unity counts the pixels from the bottom: 2532 - 1 - 200 * 3.
+      assert.deepEqual(lines.filter(line => line.startsWith('screen')).map(line => line.replace(/\.0\b/g, '')),
+        ['screen 1170 2532 panel 390 844 pointer 0 0', 'screen 1170 2532 panel 390 844 pointer 300 1931'])
+    } finally { rmSync(dir, { recursive: true }) }
+  },
   // Each text has the width that it has in Chromium.
   text() {
     const app = build('text'), sizes = { xs: 12, sm: 14, base: 16, lg: 18, xl: 20, '2xl': 24, '3xl': 30, '4xl': 36, '5xl': 48, '6xl': 60, '7xl': 72, '8xl': 96, '9xl': 128 }
