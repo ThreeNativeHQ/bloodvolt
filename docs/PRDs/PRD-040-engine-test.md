@@ -95,9 +95,11 @@ The player learns the name of the test from an environment variable, through a n
 **Files:** src/input/input.blood, src/scripting/services.blood, src/scripting/testing.blood (new), tools/platform/bridge.c, tools/platform/platform.blood, test/input.mjs, test/testing.mjs (new), test/testing/ (new)
 **Implementation:** First run the physics scene of AC-4 in the capture mode of today, because the design needs that result. Then the keys, the count of assertions in `Assert.IsTrue`, and the runner that reads the name of the test. The test app lists its tests by hand in this phase.
 
-- [x] Ten runs with physics and a key end at the same position, bit for bit. — proof: `node test/testing.mjs repeat` — covers the engine part of AC-4. Frame 60 matched in all 10 processes for both rigidbodies and the player (x = 10).
+- [x] Ten runs with physics and a key end at the same position, bit for bit. — proof: `node test/testing.mjs repeat` — covers the engine part of AC-4. On ThreeBlood 1.6.0, frame 60 matched in all 10 processes for both rigidbodies and the player (x = 10).
 - [x] Keys from a test give the values of Unity. — proof: `node test/input.mjs` — covers AC-3. All 330 frames matched for key state and axes.
 - [x] A good test ends with code 0. No assertion, a logged error, a null object and no end each end with another code and their own message. — proof: `node test/testing.mjs` — covers the engine part of AC-1 and AC-2. Move exited 0 at frame 2. Empty, Wrong, Error, Exception and Unknown exited 1 at frame 1 with distinct reasons. Timeout exited 1 at frame 1801. Null exited 101 with NullReferenceException.
+
+**Failures before Start.** The first frame stops startup log capture before it calls Start. A game can also retrieve and clear the startup list. For a named test, the Linux logging bridge records the first error, failed assertion or exception from process startup. TestRunner.start checks that record after subscribing to new messages. On ThreeBlood 1.6.0, `node test/testing.mjs` verified EarlyError, EarlyAssert and EarlyException each exited 1 at frame 1 with a distinct reason before the coroutine ran. On 1.5.3 before the fix, EarlyError passed at frame 2 despite the error.
 
 **Handoff to phase 2**
 
