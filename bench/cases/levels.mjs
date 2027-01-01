@@ -5,7 +5,7 @@
 //   node bench/cases/levels.mjs speed <first> <second> [rounds] [seconds]   alternating pairs on the native player
 //   node bench/cases/levels.mjs speed-draws <variant> [seconds]              draws and triangles in Chromium
 //   node bench/cases/levels.mjs picture <variant> <out.png> a picture from the native player
-// Variants: dense-full (10), dense-far (11), dense-quarter (12), stress-full (6), stress-quarter (13) and the
+// Variants: cubes (5), dense-full (10), dense-far (11), dense-quarter (12), stress-full (6), stress-quarter (13) and the
 // copies of step 6, copies (14) and copies-levels (15). Builds go to dist-levels/<variant>/ (ignored by git).
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -21,6 +21,7 @@ const out = join(root, 'dist-levels')
 const MANNEQUIN = join(root, '.tools/threeblood/examples/stress/assets/mannequin.glb')
 
 const VARIANTS = {
+  cubes: { case: 5 },
   'dense-full': { case: 10 },
   'dense-far': { case: 11 },
   'dense-quarter': { case: 12 },
