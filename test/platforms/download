@@ -17,6 +17,10 @@ for app in starter game system; do
     [ "$app" = starter ] || "$engine" init
     "$engine" build macos
     "$engine" build ios
+    if [ "$app" = game ]; then
+        "$engine" build iphone
+        xcrun vtool -show-build build/iphone/threeblood-host.app/threeblood-host | grep -E "platform[[:space:]]+IOS$"
+    fi
     test -x build/macos/threeblood-host
     test -x build/ios/threeblood-host.app/threeblood-host
     mkdir -p "$root/out/macos-arm64" "$root/out/ios-sim-arm64"

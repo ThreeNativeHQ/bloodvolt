@@ -63,6 +63,9 @@ jobs:
       - name: Rust for Android
         if: matrix.target == 'android-arm64'
         run: rustup target add aarch64-linux-android
+      - name: Check a signed Android release
+        if: matrix.target == 'android-arm64'
+        run: nice -n 19 node test/app-settings.mjs android
       - name: Build
         run: nice -n 19 test/platforms/build ${{ matrix.target }} out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -147,6 +150,22 @@ jobs:
         run: rustup target add aarch64-apple-ios-sim
       - name: Build
         run: nice -n 19 test/platforms/build ${{ matrix.target }} out
+      - name: Link the sample for an iPhone
+        if: matrix.target == 'ios-sim-arm64'
+        run: |
+          rustup target add aarch64-apple-ios
+          nice -n 19 tools/native/build examples/game out ios-arm64
+          check_ios() {
+            xcrun vtool -show-build "$1/threeblood-host.app/threeblood-host" | tee build.txt
+            grep -E 'platform[[:space:]]+IOS$' build.txt
+          }
+          check_ios out
+          cp -R examples/game "$RUNNER_TEMP/game"
+          engine=$PWD/tools/cli/engine
+          cd "$RUNNER_TEMP/game"
+          "$engine" init
+          nice -n 19 "$engine" build iphone
+          check_ios build/iphone
       - name: Simulator
         if: matrix.target == 'ios-sim-arm64'
         run: &simulator |
@@ -169,7 +188,7 @@ jobs:
       - *setup
       - name: Package
         run: |
-          rustup target add aarch64-apple-ios-sim
+          rustup target add aarch64-apple-ios-sim aarch64-apple-ios
           nice -n 19 tools/package-mac 0.0.1-test
       - name: Install and export with Xcode
         run: nice -n 19 test/platforms/download
