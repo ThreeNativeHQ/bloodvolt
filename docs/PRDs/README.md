@@ -41,3 +41,4 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [035](PRD-035-mac-download.md) | The download works on a Mac and exports to macOS and iOS | 033, ThreeBlood 032 | — |
 | [036](done/PRD-036-project-scaffold.md) | Done · Each game starts from `engine init`, with its folders and its agent instructions | 029 | DeepSeek V4.1 Flash max |
 | [041](PRD-041-first-draw.md) | A new material or enemy does not stop the game when it first appears | — | DeepSeek V4.1 Flash max |
+| [048](PRD-048-app-settings.md) | A game sets its name, id, version and icon, and the Application API returns them | 033, ThreeBlood 033 | Astra 6.3 medium |

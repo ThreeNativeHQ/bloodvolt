@@ -1,9 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-mkdir -p .cache
-exec 9>.cache/lock
-flock 9
+. ../native/cache-lock.sh
 rev=b4acaf060c35b1358733a6476f511097c87743f8
 src=.cache/recastnavigation-$rev
 target=linux
@@ -39,20 +37,29 @@ key=$(cat "${files[@]}" | sha256sum; echo "${profile[*]:-}")
 if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     if [[ ! -d $src ]]; then
         curl -fsSL --retry 3 "https://codeload.github.com/recastnavigation/recastnavigation/tar.gz/$rev" -o .cache/src.tar.gz
-        echo 'a748a22849a1d9769b0bd677be33447f40c69459bac355d34cd102058b2645c9  .cache/src.tar.gz' | sha256sum -c --quiet
+        echo 'a748a22849a1d9769b0bd677be33447f40c69459bac355d34cd102058b2645c9  .cache/src.tar.gz' | sha256sum -c - >/dev/null
         tar xf .cache/src.tar.gz -C .cache
     fi
     # Alter only the private build copy. Expose traversal state, priority and the sliced-search budget.
-    sed '/#include "DetourPathQueue.h"/a\#include "AreaFilter.h"
+    sed '/#include "DetourPathQueue.h"/a\
+#include "AreaFilter.h"
          s/dtQueryFilter m_filters/AreaFilter m_filters/
-         /^public:/a\    dtCrowdAgentAnimation& traversal(int i) { return m_agentAnims[i]; }\n    int iterations=100;\n    int bodies=0;\n    float obstacles[512][8];
-         /unsigned char queryFilterType;/a\    unsigned char priority;
+         /^public:/a\
+    dtCrowdAgentAnimation& traversal(int i) { return m_agentAnims[i]; }\
+    int iterations=100;\
+    int bodies=0;\
+    float obstacles[512][8];
+         /unsigned char queryFilterType;/a\
+    unsigned char priority;
         ' "$src/DetourCrowd/Include/DetourCrowd.h" > "$dir/DetourCrowd.h"
     sed 's/m_pathq.update(MAX_ITERS_PER_UPDATE)/m_pathq.update(iterations)/;
          s/updateSlicedFindPath(MAX_ITER, 0)/updateSlicedFindPath(dtMin(iterations, MAX_ITER), 0)/;
-         /const int idx1 = getAgentIndex(nei);/a\                if (!(ag->params.updateFlags \& DT_CROWD_OBSTACLE_AVOIDANCE) || !(nei->params.updateFlags \& DT_CROWD_OBSTACLE_AVOIDANCE) || ag->params.priority < nei->params.priority) continue;
-         /m_obstacleQuery->reset();/a\            for(int b=0;b<bodies;b++) { auto p=obstacles[b]; if(dtAbs(p[1]-ag->npos[1])<(ag->params.height+p[7])*.5f && dtVdist2D(ag->npos,p)<ag->params.collisionQueryRange+p[6]) m_obstacleQuery->addCircle(p,p[6],p+3,p+3); }
-         /m_obstacleQuery->addCircle/i\                if (ag->params.priority < nei->params.priority) continue;
+         /const int idx1 = getAgentIndex(nei);/a\
+                if (!(ag->params.updateFlags \& DT_CROWD_OBSTACLE_AVOIDANCE) || !(nei->params.updateFlags \& DT_CROWD_OBSTACLE_AVOIDANCE) || ag->params.priority < nei->params.priority) continue;
+         /m_obstacleQuery->reset();/a\
+            for(int b=0;b<bodies;b++) { auto p=obstacles[b]; if(dtAbs(p[1]-ag->npos[1])<(ag->params.height+p[7])*.5f && dtVdist2D(ag->npos,p)<ag->params.collisionQueryRange+p[6]) m_obstacleQuery->addCircle(p,p[6],p+3,p+3); }
+         /m_obstacleQuery->addCircle/i\
+                if (ag->params.priority < nei->params.priority) continue;
         ' "$src/DetourCrowd/Source/DetourCrowd.cpp" > "$dir/DetourCrowd.cpp"
     # The per-agent loops of the crowd run on worker threads (parallel.h).
     patch -s -d "$dir" -p1 < crowd.patch
@@ -61,12 +68,19 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
 #include "samples.h"
          s/processSample(/processSample(const CircleSamples\& packed, /' \
         "$src/DetourCrowd/Include/DetourObstacleAvoidance.h" > "$dir/DetourObstacleAvoidance.h"
-    sed '/#include "DetourObstacleAvoidance.h"/a#include "samples.h"
-         /prepare(pos, dvel);/a\    CircleSamples packed(m_circles, m_ncircles, pos, rad);
+    sed '/#include "DetourObstacleAvoidance.h"/a\
+#include "samples.h"
+         /prepare(pos, dvel);/a\
+    CircleSamples packed(m_circles, m_ncircles, pos, rad);
          s/::processSample(/::processSample(const CircleSamples\& packed, /
          s/processSample(vcand/processSample(packed, vcand/
-         /float minPen = minPenalty/i\    if (!debug \&\& vpen + vcpen >= minPenalty) return minPenalty;
-         /int nside = 0;/,/for (int i = 0; i < m_nsegments;/c\    int nside = m_ncircles;\n    packed.sample(vcand, vel, nside, side, tmin);\n    if (tmin < tThresold) return minPenalty;\n    for (int i = 0; i < m_nsegments; ++i)
+         /float minPen = minPenalty/i\
+    if (!debug \&\& vpen + vcpen >= minPenalty) return minPenalty;
+         /int nside = 0;/,/for (int i = 0; i < m_nsegments;/c\
+    int nside = m_ncircles;\
+    packed.sample(vcand, vel, nside, side, tmin);\
+    if (tmin < tThresold) return minPenalty;\
+    for (int i = 0; i < m_nsegments; ++i)
         ' "$src/DetourCrowd/Source/DetourObstacleAvoidance.cpp" > "$dir/DetourObstacleAvoidance.cpp"
     # The AVX2 copy of the avoidance unit, chosen at run time (avoid.h). It stays its own object.
     if [[ $target == linux ]]; then
@@ -84,11 +98,11 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     # Three files define file-local helpers that other files also define (prev, next, computeTileHash,
     # distancePtSeg): rename them in the private copy. RecastMesh.cpp shares ten of them with RecastContour.cpp
     # and stays its own object.
-    sed 's/\bprev\b/prevDetail/g; s/\bnext\b/nextDetail/g' \
+    perl -pe 's/\bprev\b/prevDetail/g; s/\bnext\b/nextDetail/g' \
         "$src/Recast/Source/RecastMeshDetail.cpp" > "$dir/RecastMeshDetail.cpp"
-    sed 's/\bcomputeTileHash\b/computeTileCacheHash/g' \
+    perl -pe 's/\bcomputeTileHash\b/computeTileCacheHash/g' \
         "$src/DetourTileCache/Source/DetourTileCache.cpp" > "$dir/DetourTileCache.cpp"
-    sed 's/\bdistancePtSeg\b/distancePtSegBuilder/g; s/\bprev\b/prevBuilder/g; s/\bnext\b/nextBuilder/g' \
+    perl -pe 's/\bdistancePtSeg\b/distancePtSegBuilder/g; s/\bprev\b/prevBuilder/g; s/\bnext\b/nextBuilder/g' \
         "$src/DetourTileCache/Source/DetourTileCacheBuilder.cpp" > "$dir/DetourTileCacheBuilder.cpp"
     {
         printf '#include "%s"\n' "$dir/DetourObstacleAvoidance.cpp"

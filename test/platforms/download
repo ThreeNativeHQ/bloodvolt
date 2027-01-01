@@ -1,0 +1,25 @@
+#!/bin/sh
+# Test the archive with Xcode and the system tools only.
+set -eu
+root=$(cd "$(dirname "$0")/../.." && pwd)
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export HOME=$(mktemp -d)
+trap 'rm -rf "$HOME"' EXIT
+unset XDG_DATA_HOME BLOOD THREEBLOOD
+cd "$HOME"
+ENGINE_URL="file://$root/.package" sh "$root/.package/install.sh"
+engine=$HOME/.local/bin/engine
+"$engine" new starter
+cp -R "$root/examples/game" game
+cp -R "$root/test/platforms/system" system
+for app in starter game system; do
+    cd "$HOME/$app"
+    [ "$app" = starter ] || "$engine" init
+    "$engine" build macos
+    "$engine" build ios
+    test -x build/macos/threeblood-host
+    test -x build/ios/threeblood-host.app/threeblood-host
+    mkdir -p "$root/out/macos-arm64" "$root/out/ios-sim-arm64"
+    mv build/macos "$root/out/macos-arm64/$app"
+    mv build/ios "$root/out/ios-sim-arm64/$app"
+done

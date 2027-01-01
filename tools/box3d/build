@@ -1,9 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-mkdir -p .cache
-exec 9>.cache/lock
-flock 9
+. ../native/cache-lock.sh
 rev=804557eb957ae77454c33f09b34a23bd4ffb0708
 target=linux
 flags=(-fPIC)
@@ -36,7 +34,8 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
     # velocities only bodies with gyroscopic torque need the substep update.
     solver=.cache/source/src/solver.c
     sed 's/body->sleepTime < B3_TIME_TO_SLEEP/body->sleepTime < 0.4f + timeStep/
-         /\/\/ Damping math/i\        if ( !( sim->flags & b3_enableGyroscopicTorque ) ) continue;
+         /\/\/ Damping math/i\
+        if ( !( sim->flags & b3_enableGyroscopicTorque ) ) continue;
         ' "$solver" > "$dir/solver.c"
     sources=(.cache/source/src/*.c)
     sources=("${sources[@]/$solver/$dir\/solver.c}")
@@ -46,7 +45,7 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
             curl -fsSL --retry 3 https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sysroot-35.0%2Bm.tar.gz -o .cache/download
             mv .cache/{download,sdk}
         fi
-        echo '44eae14c5093874a6f1166107a78ee07422dfd054ba9be3d13763852eab2b3e5  .cache/sdk' | sha256sum -c --quiet
+        echo '44eae14c5093874a6f1166107a78ee07422dfd054ba9be3d13763852eab2b3e5  .cache/sdk' | sha256sum -c - >/dev/null
         tar xf .cache/sdk -C .cache
         abi=wasm32-wasip1
         if [[ $target == workers ]]; then abi=wasm32-wasip1-threads; fi
