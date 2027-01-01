@@ -175,6 +175,8 @@ const tests = {
     assert.deepEqual(numbers(), [60, 30, 700, 770, 30, 0, 350, 385], 'a notch at the left')
     t.app.resize(600, 1000); window(600, 1000); t.app.push(31, [0, 60, 0, 30])
     assert.deepEqual(numbers(), [0, 30, 600, 910, 0, 30, 300, 455], 'after it turned')
+    t.app.resize(1000, 600); window(1000, 600); t.app.push(31, [0, 0, 0, 0])
+    assert.deepEqual(numbers(), [0, 0, 1000, 600, 40, 40, 420, 220], 'landscape:p-10')
   },
   // AC-7: what the menus use from memory. Values of Unity: test/ui-input/panel, test/golden/ui/panel.json.
   async panel() {
@@ -203,7 +205,9 @@ const tests = {
     t.op(22); t.frame(3)
     const later = numbers().map(Number)
     assert.deepEqual([later[4], later[5], later[6]], panel.later)
-    t.op(26); assert.equal(t.log(), 'true true onetwothree 9 \u00efve !', 'lines from memory')
+    t.op(27); t.frame(2); assert.equal(t.log(), '2>5 5>8 8 true', 'SliderInt')
+    t.mouse('down', 63, 350); t.mouse('up', 63, 350); assert.match(t.log(), /8>4/, 'a press on a SliderInt gives a whole number')
+    t.op(26); assert.equal(t.log(), 'true true onetwothreefourfivesix 9 \u00efve !', 'lines from memory')
     t.op(25); assert.equal(t.log(), '0.0 100.0 0.0 true 8.0 2.0 2 of 8', 'ProgressBar')
     // RegisterCallback with a value for the function. The function writes to lists and casts the element, as in C#.
     t.op(24); t.frame(2); t.log()

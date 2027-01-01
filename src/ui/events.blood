@@ -193,16 +193,16 @@ fn uiSend(move e:UiEvent,alone:bool=false) {
 fn uiAct(e:UiEvent,id:u64) -> bool {
     let (kind,enabled,at)=ui().edit { s => (s.nodes[id-1].kind,s.nodes[id-1].look.enabled,uiPointerAt(mut s,e.pointer)) }
     if !enabled { return false }
-    let pressable=kind==uiButton || kind==uiToggle || kind==uiSlider
+    let pressable=kind==uiButton || kind==uiToggle || uiSlides(kind)
     if e.kind==uiDown && pressable && e.button==0 { ui().edit { s => s.input.pointers[at].captured=id }; return true }
     if e.kind==uiUp && pressable && e.button==0 {
         let click=ui().edit { s => s.input.pointers[at].captured==id && uiHolds(s,id,e.x,e.y) }
         if click && kind==uiButton { UIElements.uiClick(id) }
         return click
     }
-    if e.kind==uiMoved && kind==uiSlider { return ui().edit { s => s.input.pointers[at].captured==id } }
+    if e.kind==uiMoved && uiSlides(kind) { return ui().edit { s => s.input.pointers[at].captured==id } }
     if e.kind==uiNavSubmit && (kind==uiButton || kind==uiToggle) { if kind==uiButton { UIElements.uiClick(id) }; return true }
-    if e.kind==uiNavMove && kind==uiSlider { return e.direction==uiGoLeft || e.direction==uiGoRight }
+    if e.kind==uiNavMove && uiSlides(kind) { return e.direction==uiGoLeft || e.direction==uiGoRight }
     if e.kind==uiWheel && kind==uiScroll {
         return ui().edit { s =>
             let old=s.nodes[id-1].scroll
@@ -216,16 +216,22 @@ fn uiAct(e:UiEvent,id:u64) -> bool {
 fn uiActAfter(e:UiEvent,id:u64) {
     let kind=ui().edit { s => s.nodes[id-1].kind }
     if kind==uiToggle && e.kind==uiNavSubmit { let t=UIElements.Toggle { id }; t.setValue(!t.value()) }
-    if kind!=uiSlider { return }
+    if !uiSlides(kind) { return }
     let t=UIElements.Slider { id }
+    let whole=kind==uiSliderInt
     let low=t.lowValue()
     let high=t.highValue()
-    if e.kind==uiNavMove { t.setValue(t.value()+(high-low)*(if e.direction==uiGoLeft { -0.01f32 } else { 0.01f32 })) }
+    let to=t.value()
+    if e.kind==uiNavMove {
+        let step=if whole { std.num.max((high-low)*0.01f32,1.0f32) } else { (high-low)*0.01f32 }
+        to+=if e.direction==uiGoLeft { -step } else { step }
+    }
     if e.kind==uiDown || e.kind==uiMoved {
         // The middle of the knob goes from 8 points inside one end to 8 points inside the other.
         let part=ui().edit { s => let n=id-1; (e.x-s.nodes[n].x-8.0f32*s.nodes[n].zoom)/std.num.max((s.nodes[n].w-16.0f32)*s.nodes[n].zoom,1.0f32) }
-        t.setValue(low+(high-low)*std.num.clamp(part,0.0f32,1.0f32))
+        to=low+(high-low)*std.num.clamp(part,0.0f32,1.0f32)
     }
+    if whole { (UIElements.SliderInt { id }).setValue(Mathf.RoundToInt(to)) } else { t.setValue(to) }
 }
 
 // ---- pointers ----
@@ -326,7 +332,7 @@ fn uiDrag(id:i32,x:f32,y:f32) {
     ui().edit { s =>
         let i=uiPointerAt(mut s,id)
         let p=s.input.pointers[i]
-        if p.scroll==0 || p.buttons==0 || (p.captured!=0 && s.nodes[p.captured-1].kind==uiSlider) { return }
+        if p.scroll==0 || p.buttons==0 || (p.captured!=0 && uiSlides(s.nodes[p.captured-1].kind)) { return }
         if !p.drag && Mathf.Abs(y-p.startY)>=10.0f32 && uiScrollRange(s,p.scroll)>0.0f32 { s.input.pointers[i].drag=true; s.input.pointers[i].captured=p.scroll }
         if s.input.pointers[i].drag { uiScrollTo(mut s,p.scroll,p.from+p.startY-y) }
     }
@@ -461,7 +467,7 @@ fn uiGo(direction:i32) {
     let from=ui().edit { s => s.input.focus }
     uiSend(UiEvent { kind:uiNavMove,target:if from!=0 { from } else { uiTop() },direction })
     // A slider uses left and right for its value.
-    if from!=0 && (direction==uiGoLeft || direction==uiGoRight) && ui().edit({ s => s.nodes[from-1].kind==uiSlider }) { return }
+    if from!=0 && (direction==uiGoLeft || direction==uiGoRight) && ui().edit({ s => uiSlides(s.nodes[from-1].kind) }) { return }
     let to=ui().edit { s => if s.input.focus==from { uiWay(s,from,direction) } else { s.input.focus } }
     uiFocusTo(to)
     uiReveal(to)

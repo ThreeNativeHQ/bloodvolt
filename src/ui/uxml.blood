@@ -2,7 +2,7 @@
 namespace UnityEngine
 
 fn uiKindOf(tag:str) -> i32 {
-    let names:Vec<str> = ["VisualElement","Label","Button","Toggle","Slider","ScrollView","Image","TextElement","ProgressBar"]
+    let names:Vec<str> = ["VisualElement","Label","Button","Toggle","Slider","ScrollView","Image","TextElement","ProgressBar","SliderInt"]
     for i:u64 in 0..names.len() { if names[i]==tag { return i.to_i32() } }
     0
 }

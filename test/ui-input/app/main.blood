@@ -6,6 +6,7 @@ pub struct Item { name: str = "", amount: i32 = 0 }
 pub struct Table { component: Component, items: Vec<Item> = Vec.new(), hits: Vec<i32> = Vec.new() }
 pub struct TableStatics { text: str = "", at: u64 = 0, page: VisualElement = null, panel: PanelSettings = null, counts: Vec<i32> = [], paused: IVisualElementScheduledItem = null, again: IVisualElementScheduledItem = null, away: VisualElement = null }
 fn named(name: str, amount: i32 = 1) -> Item { Item { name: name, amount: amount } }
+fn texts(a: str, b: str, c: str) -> Vec<str> { let all = [a, b]; all.push(c); all }
 fn say(word: str) { Table.text = if Table.text == "" { word.clone() } else { "${Table.text} $word" } }
 fn hear(e: VisualElement) {
     e.RegisterCallback<PointerEnterEvent>({ ev => say("${ev.currentTarget.name}.enter+") }, TrickleDown.TrickleDown)
@@ -160,7 +161,7 @@ pub fn op(step: i32, arg: i32) {
     if step == 17 { page.Q<ScrollView>("scroll").scrollOffset = Vector2.zero }
     if step == 19 {
         let frame = VisualElement.new()
-        frame.AddToClassList("absolute inset-0 p-safe")
+        frame.AddToClassList("absolute inset-0 p-safe landscape:p-10")
         let fill = VisualElement.new()
         fill.name = "fill"
         fill.AddToClassList("grow")
@@ -205,6 +206,14 @@ pub fn op(step: i32, arg: i32) {
         let e = page.Q<VisualElement>("timed")
         for p in [Vector2.new(0.0, 0.0), Vector2.new(99.5, 39.5), Vector2.new(100.0, 20.0), Vector2.new(50.0, 40.0), Vector2.new(-0.5, 20.0), Vector2.new(60.0, 70.0)] { say("${e.ContainsPoint(p)}") }
     }
+    if step == 27 {
+        let bar = SliderInt.new(2, 8)
+        put(page, "whole", 20.0, 340.0, 116.0, 20.0, bar)
+        bar.RegisterValueChangedCallback({ e => say("${e.previousValue}>${e.newValue}") })
+        bar.value = 5
+        bar.value = 99
+        say("${bar.value} ${page.Q<Slider>("whole") == null}")
+    }
     if step == 26 {
         // Lines that agents write from memory of C# and of Rust.
         let mut key: KeyCode = KeyCode.Space
@@ -217,6 +226,7 @@ pub fn op(step: i32, arg: i32) {
         rows.push(named("three"))
         let all = ""
         for i: i32 in 0..rows.len() { all = "$all${rows[i].name}" }
+        for part in texts("four", "five", "six") { all = "$all$part" }
         let word = "naïve 😀!"
         say("${keys[0] == key} ${keys[1] == KeyCode.E} $all ${word.Length} ${word.Substring(2, 3)} ${word.Substring(8)}")
     }
@@ -233,7 +243,9 @@ pub fn op(step: i32, arg: i32) {
     if step == 24 {
         page.Clear()
         table.items = [Item { name: "axe", amount: 10 }, Item { name: "bow", amount: 20 }, Item { name: "rope", amount: 30 }]
-        table.hits = [0, 10, 20]
+        table.hits = [7, 0, 10, 20]
+        let first: i32 = 0
+        table.hits.remove(first)
         for i: i32 in 0..3 {
             let row = Button.new()
             put(page, "r$i", 20.0, 20.0 + 50.0 * i.to_f32(), 100.0, 40.0, row)

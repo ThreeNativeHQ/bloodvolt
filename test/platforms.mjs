@@ -166,7 +166,11 @@ const menus = {
     return {
       log: () => readFileSync(log, 'utf8'),
       // simctl has no tap. axe sends one through the simulator, in points of the screen held upright.
-      tap: (x, y, density) => call(process.env.AXE ?? 'axe', 'tap', '-x', String(Math.round(x / density)), '-y', String(Math.round(y / density)), '--udid', udid),
+      // It can stop before the touch arrives. False: look at the screen, then tap again.
+      tap(x, y, density) {
+        try { call(process.env.AXE ?? 'axe', 'tap', '-x', String(Math.round(x / density)), '-y', String(Math.round(y / density)), '--udid', udid) }
+        catch (stopped) { console.log(String(stopped.stderr)); return false }
+      },
       picture: file => simctl('io', 'booted', 'screenshot', file),
       end: () => simctl('terminate', 'booted', APP),
     }
@@ -231,7 +235,10 @@ async function ui(target, programs, pictures) {
     assert.ok(got.every((v, i) => Math.abs(v - expected[i]) <= 1), name + ' is at another place')
     assert.ok(title > 100, 'the screen has no text')
     app.picture(resolve(pictures, `ui-${name}.png`))
-    await app.tap(x + w / 2, y + h / 2, density, height)
+    for (let go = 0; go < 3 && await app.tap(x + w / 2, y + h / 2, density, height) === false; go++) {
+      await pause(3)
+      if (!app.log().match(/UI \w+/g).at(-1).endsWith(name)) break
+    }
     await shown('hud')
     await app.picture(resolve(pictures, 'ui-hud.png'))
   }

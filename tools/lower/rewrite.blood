@@ -608,6 +608,7 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             for item in items {
                 let v = w.value(t, item, each)
                 if each == "" { each = v.ty.clone() }
+                if each == "str" && t.exprs[item.index()].kind is .Path { .. } { v.pieces.push(text(".clone()")) }
                 parts.push(Splice { lo: lo(t, item), hi: hi(t, item), pieces: v.pieces.clone() })
             }
             Out { pieces: build(from, to, parts), ty: if want != "" && want != "*" { want.clone() } else { "Vec<$each>" } }
@@ -1422,6 +1423,17 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
             if stmt { return Out { pieces: copied, ty: "()" } }
             return Out { pieces: joined(joined([text("{ ")], copied), joined([text("; ")], joined(r.pieces, [text(".clone() }")]))), ty: r.ty.clone() }
         }
+    }
+    if member == "push" && args.len() == 1 && r.ty == "Vec<str>" && t.exprs[args[0].value.index()].kind is .Path { .. } {
+        return Out { pieces: joined(joined(r.pieces, [text(".push(")]), joined(w.value(t, args[0].value, "str").pieces, [text(".clone())")])), ty: "()" }
+    }
+    // items.remove(i) of a Vec, for a list of a script.
+    if member == "remove" && args.len() == 1 && r.ty.ends_with("List") && w.table.has(r.ty,"at") {
+        let v = w.value(t, args[0].value, "")
+        let out = joined(r.pieces, [text(".RemoveAt((")])
+        append(mut out, v.pieces)
+        out.push(text(if v.ty == "i32" { "))" } else { ").to_i32())" }))
+        return Out { pieces: out, ty: "()" }
     }
     // (int)key, where the enum is already its number.
     if r.ty == "i32" && member == "to_i32" { return r }

@@ -7,6 +7,7 @@ namespace UnityEngine.UIElements
 @derive(Copy,Eq) pub struct Button { id:u64=0 }
 @derive(Copy,Eq) pub struct Toggle { id:u64=0 }
 @derive(Copy,Eq) pub struct Slider { id:u64=0 }
+@derive(Copy,Eq) pub struct SliderInt { id:u64=0 }
 @derive(Copy,Eq) pub struct ProgressBar { id:u64=0 }
 @derive(Copy,Eq) pub struct ScrollView { id:u64=0 }
 @derive(Copy,Eq) pub struct Image { id:u64=0 }
@@ -24,6 +25,7 @@ impl uiElement for Button { fn uiHandle(id:u64) -> Button { Button { id } } fn u
 impl uiElement for Toggle { fn uiHandle(id:u64) -> Toggle { Toggle { id } } fn uiFits(x:Toggle,kind:i32) -> bool { kind==UnityEngine.uiToggle } }
 impl uiElement for ProgressBar { fn uiHandle(id:u64) -> ProgressBar { ProgressBar { id } } fn uiFits(x:ProgressBar,kind:i32) -> bool { kind==UnityEngine.uiProgress } }
 impl uiElement for Slider { fn uiHandle(id:u64) -> Slider { Slider { id } } fn uiFits(x:Slider,kind:i32) -> bool { kind==UnityEngine.uiSlider } }
+impl uiElement for SliderInt { fn uiHandle(id:u64) -> SliderInt { SliderInt { id } } fn uiFits(x:SliderInt,kind:i32) -> bool { kind==UnityEngine.uiSliderInt } }
 impl uiElement for ScrollView { fn uiHandle(id:u64) -> ScrollView { ScrollView { id } } fn uiFits(x:ScrollView,kind:i32) -> bool { kind==UnityEngine.uiScroll } }
 impl uiElement for Image { fn uiHandle(id:u64) -> Image { Image { id } } fn uiFits(x:Image,kind:i32) -> bool { kind==UnityEngine.uiImage } }
 
@@ -238,6 +240,29 @@ pub fn ScrollView.setScrollOffset(v:ScrollView,value:UnityEngine.Vector2) { Unit
 pub fn Image.new() -> Image { Image { id:UnityEngine.uiMake(UnityEngine.uiImage) } }
 pub fn Image.image(x:Image) -> UnityEngine.Texture { rows().edit({ s => let i=UnityEngine.uiRow(s,x.id); UnityEngine.Texture { id:s.nodes[i].texture } }) }
 pub fn Image.setImage(x:Image,value:UnityEngine.Texture) { rows().edit({ s => let i=UnityEngine.uiRow(s,x.id); s.nodes[i].texture=value.id; UnityEngine.uiMeasure(mut s,i); s.dirty=true }) }
+
+// A slider of whole numbers. It has the row of a Slider.
+pub fn SliderInt.new(start:i32=0,end:i32=10) -> SliderInt {
+    let t=SliderInt { id:UnityEngine.uiMake(UnityEngine.uiSliderInt) }
+    rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].low=start.to_f32(); s.nodes[i].high=end.to_f32(); s.nodes[i].value=start.to_f32() })
+    t
+}
+pub fn SliderInt.lowValue(t:SliderInt) -> i32 { (Slider { id:t.id }).lowValue().to_i32() }
+pub fn SliderInt.setLowValue(t:SliderInt,value:i32) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].low=value.to_f32() }); t.setValue(t.value()) }
+pub fn SliderInt.highValue(t:SliderInt) -> i32 { (Slider { id:t.id }).highValue().to_i32() }
+pub fn SliderInt.setHighValue(t:SliderInt,value:i32) { rows().edit({ s => let i=UnityEngine.uiRow(s,t.id); s.nodes[i].high=value.to_f32() }); t.setValue(t.value()) }
+pub fn SliderInt.value(t:SliderInt) -> i32 { (Slider { id:t.id }).value().to_i32() }
+pub fn SliderInt.SetValueWithoutNotify(t:SliderInt,newValue:i32) { (Slider { id:t.id }).SetValueWithoutNotify(newValue.to_f32()) }
+pub fn SliderInt.setValue(t:SliderInt,value:i32) {
+    let old=t.value()
+    t.SetValueWithoutNotify(value)
+    if t.value()!=old { changed<i32>(t.id,old,t.value()) }
+}
+pub fn SliderInt.RegisterValueChangedCallback(t:SliderInt,callback:fn(ChangeEvent<i32>) -> ()) -> bool { changes<i32>(t.id).edit { r => r.calls.push(ChangeCall { free:.Some(callback) }) }; true }
+pub fn SliderInt.hearRegisterValueChangedCallback(t:SliderInt,owner:UnityEngine.Component,callback:fn(UnityEngine.Component,ChangeEvent<i32>) -> ()) -> bool {
+    changes<i32>(t.id).edit { r => r.calls.push(ChangeCall { owner,method:.Some(callback) }) }
+    true
+}
 
 // A bar that shows a value, with its title in the middle. It takes no input.
 pub fn ProgressBar.new() -> ProgressBar {

@@ -713,7 +713,7 @@ fn uiContent(mut p:UiPen,mut s:Ui,row:u64,scale:f32,alpha:f32) {
         } else { let b=std.num.max(scale,1.0f32); let c=0x94a3b8ffu32; uiRing(mut p,bx,by,bx+box,by+box,[r,r,r,r],[b,b,b,b],[c,c,c,c],alpha) }
         uiFlush(mut p,atlas)
     }
-    if kind==uiSlider {
+    if uiSlides(kind) {
         let part=uiPart(s,row)
         let mid=(y+h*0.5f32)*scale
         let half=2.0f32*scale

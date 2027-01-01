@@ -108,9 +108,13 @@ priv fn wrongClasses(path: str, src: str, before: str) -> bool needs { std.sys.S
 }
 // The elements of a .uxml file that do not exist here. The game would show an empty box for them.
 priv fn wrongElements(path: str, src: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let known = "VisualElement Label Button Toggle Slider ScrollView Image ProgressBar TextElement"
+    let known = "VisualElement Label Button Toggle Slider SliderInt ScrollView Image ProgressBar TextElement"
     let wrong = false
     let comment = false
+    if src.contains("mode=\"Horizontal\"") {
+        std.sys.Stdio.write_out("[lower] rejected: a ScrollView scrolls only down. mode=\"Horizontal\" is not there yet, in $path\n")?
+        wrong = true
+    }
     for i: u64 in 0..src.len {
         if std.text.matches_at(src, i, "<!--") { comment = true }
         if std.text.matches_at(src, i, "-->") { comment = false }

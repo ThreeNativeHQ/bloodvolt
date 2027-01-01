@@ -68,6 +68,9 @@ pub const HOVER: i32 = 1
 pub const FOCUS: i32 = 2
 pub const ACTIVE: i32 = 4
 pub const DISABLED: i32 = 8
+// The shape of the screen.
+pub const LANDSCAPE: i32 = 16
+pub const PORTRAIT: i32 = 32
 
 // edge: 0 left, 1 top, 2 right, 3 bottom. For a radius 0 top left, 1 top right, 2 bottom right, 3 bottom left.
 // For a gap 0 between columns, 1 between rows. from: the rule needs a screen of this width.
@@ -88,6 +91,8 @@ pub fn parse(class: str, mut out: Vec<Rule>) -> bool {
         else if variant == "focus" || variant == "focus-visible" { state += FOCUS; rank += 200 }
         else if variant == "active" { state += ACTIVE; rank += 300 }
         else if variant == "disabled" { state += DISABLED; rank += 400 }
+        else if variant == "landscape" { state += LANDSCAPE; rank += 100000 }
+        else if variant == "portrait" { state += PORTRAIT; rank += 100000 }
         else if variant == "sm" { from = 640.0f32; rank += 10000 }
         else if variant == "md" { from = 768.0f32; rank += 20000 }
         else if variant == "lg" { from = 1024.0f32; rank += 30000 }
@@ -145,8 +150,8 @@ fn word(name: str, mut out: Vec<Rule>) -> bool {
     if name == "invisible" { set(mut out, VISIBLE, 0.0f32); return true }
     if name == "uppercase" { set(mut out, UPPERCASE, 1.0f32); return true }
     if name == "normal-case" { set(mut out, UPPERCASE, 0.0f32); return true }
-    if name == "whitespace-nowrap" { set(mut out, NOWRAP, 1.0f32); return true }
-    if name == "whitespace-normal" { set(mut out, NOWRAP, 0.0f32); return true }
+    if name == "whitespace-nowrap" || name == "whitespace-pre" { set(mut out, NOWRAP, 1.0f32); return true }
+    if name == "whitespace-normal" || name == "whitespace-pre-line" || name == "whitespace-pre-wrap" { set(mut out, NOWRAP, 0.0f32); return true }
     if name == "truncate" { set(mut out, NOWRAP, 1.0f32); set(mut out, OVERFLOW, 1.0f32); set(mut out, TRUNCATE, 1.0f32); return true }
     if name == "border-dashed" { set(mut out, DASHED, 1.0f32); return true }
     if name == "border-solid" { set(mut out, DASHED, 0.0f32); return true }
@@ -522,7 +527,7 @@ pub fn nearest(class: str) -> str {
     while true {
         let colon = variantEnd(name)
         if colon == 0 { break }
-        prefix.push(nearestOf(name[0..colon].clone(), "hover focus active disabled sm md lg xl 2xl"))
+        prefix.push(nearestOf(name[0..colon].clone(), "hover focus active disabled sm md lg xl 2xl landscape portrait"))
         prefix.push(":")
         name = name[colon+1..name.len].clone()
     }
@@ -530,7 +535,7 @@ pub fn nearest(class: str) -> str {
     let parts = name.split("/")
     // The opacity of a color stays as it is.
     if parts.len() == 2 && !name.starts_with("w-") && !name.starts_with("h-") { tail = "/${parts[1]}"; name = parts[0].clone() }
-    let all = "flex hidden flex-row flex-col flex-wrap flex-1 flex-none grow shrink relative absolute overflow-hidden uppercase truncate whitespace-nowrap whitespace-normal border border-dashed tabular-nums font-mono rounded shadow ring transition select-none aspect-square invisible visible"
+    let all = "flex hidden flex-row flex-col flex-wrap flex-1 flex-none grow shrink relative absolute overflow-hidden uppercase truncate whitespace-nowrap whitespace-normal whitespace-pre whitespace-pre-line whitespace-pre-wrap border border-dashed tabular-nums font-mono rounded shadow ring transition select-none aspect-square invisible visible"
     for key in "p px py pt pr pb pl m mx my mt mr mb ml gap gap-x gap-y space-x space-y w h size min-w min-h max-w max-h inset inset-x inset-y top right bottom left".split(" ") {
         for value in "0 1 2 3 4 5 6 8 10 12 16 20 24 32 40 48 64 80 96 px full auto 1/2 1/3 2/3".split(" ") { all.push(" $key-$value") }
     }

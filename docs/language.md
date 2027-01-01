@@ -65,7 +65,7 @@ Each row names a check in [the game](../test/language/game/main.blood), the [tut
 | `walking ? "Run" : "Idle"` | `if walking { "Run" } else { "Idle" }` | playerController |
 | `$"gem {score}"` | `"gem ${this.score}"` | gameManager |
 | A field default `new Vector3(0f, 8f, -7f)` | `Vector3 { x: 0.0, y: 8.0, z: -7.0 }` | followCamera |
-| A local named `move` | `move` is a keyword. Use another name, or `r#move`. | playerController |
+| A local or a field named `move` | `move` is a keyword. Use another name, or `r#move`. The same for `match`, `requires`, `ensures`, `test`, `region`, `race`, `all`, `quote`, `fork`, `scope`, `provide`, `try`, `recur` and `priv`. | playerController |
 | `return box;` | The last expression of the function is its value. | gameManager |
 
 ## Runtime contract
