@@ -318,6 +318,7 @@ fn classes(e: VisualElement) -> str {
     let iStyle = visualElement.style
     let owner = Component {}
     let picture = Image.new()
+    picture.image = Texture2D.new(4, 4)
     UnityEngine.uiFrame()
     document.visualTreeAsset = visualTreeAsset
     UnityEngine.uiFrame()
@@ -507,7 +508,8 @@ fn classes(e: VisualElement) -> str {
 }
 
 // Each public function that changes an element, on an element of the screen, with the value that it has already.
-@export("same") pub fn same(file: [u8], frames: i32) {
+// state 1: each element has a child. state 2: each element is hidden. A function can return early in these two.
+@export("same") pub fn same(file: [u8], frames: i32, state: i32) {
     Log.text = ""
     let document = GameObject.new("same").AddComponent<UIDocument>()
     let visualTreeAsset = VisualTreeAsset { id: UnityEngine.assetsTree(file, "one") }
@@ -537,9 +539,34 @@ fn classes(e: VisualElement) -> str {
     let iStyle = visualElement.style
     let owner = Component {}
     let picture = Image.new()
+    picture.image = Texture2D.new(4, 4)
     UnityEngine.uiFrame()
     let live = Label.new("now")
     first.Add(live)
+    if state == 1 {
+        visualElement.Add(Label.new("child"))
+        textElement.Add(Label.new("child"))
+        label.Add(Label.new("child"))
+        button.Add(Label.new("child"))
+        toggle.Add(Label.new("child"))
+        slider.Add(Label.new("child"))
+        scrollView.Add(Label.new("child"))
+        image.Add(Label.new("child"))
+        sliderInt.Add(Label.new("child"))
+        progressBar.Add(Label.new("child"))
+    }
+    if state == 2 {
+        visualElement.style.display = DisplayStyle.None
+        textElement.style.display = DisplayStyle.None
+        label.style.display = DisplayStyle.None
+        button.style.display = DisplayStyle.None
+        toggle.style.display = DisplayStyle.None
+        slider.style.display = DisplayStyle.None
+        scrollView.style.display = DisplayStyle.None
+        image.style.display = DisplayStyle.None
+        sliderInt.style.display = DisplayStyle.None
+        progressBar.style.display = DisplayStyle.None
+    }
     if frames > 0 {
     visualElement.setName("x")
     UnityEngine.uiFrame()
@@ -2039,6 +2066,30 @@ fn classes(e: VisualElement) -> str {
     if UnityEngine.uiBuildCount() != b163 { write("scrollView.ScrollTo(visualElement)") }
     }
     write("end")
+}
+
+// Texture2D.LoadImage changes the size of a texture in place, so the same texture again can have another shape.
+@export("resized") pub fn resized(file: [u8], frames: i32) {
+    Log.text = ""
+    let document = GameObject.new("resized").AddComponent<UIDocument>()
+    document.visualTreeAsset = VisualTreeAsset { id: UnityEngine.assetsTree(file, "one") }
+    let image = Image.new()
+    image.style.alignSelf = Align.FlexStart
+    document.rootVisualElement.Add(image)
+    let picture = Texture2D.new(40, 20)
+    image.image = picture
+    UnityEngine.uiFrame()
+    write("${image.worldBound.width}x${image.worldBound.height}")
+    picture.LoadImage(Texture2D.new(20, 60).EncodeToPNG())
+    image.image = picture
+    UnityEngine.uiFrame()
+    write("${image.worldBound.width}x${image.worldBound.height}")
+    let before = UnityEngine.uiBuildCount()
+    for i: i32 in 0..frames {
+        image.image = picture
+        UnityEngine.uiFrame()
+    }
+    write("${UnityEngine.uiBuildCount() - before}")
 }
 
 @export("text") pub fn text() -> u64 {

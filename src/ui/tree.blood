@@ -125,6 +125,8 @@ struct UiNode {
     high:f32=10.0f32
     scroll:f32=0.0f32
     texture:u64=0
+    // Its size at the last measure: LoadImage changes it in place.
+    pictured:[u64;2]=[0;2]
     clicked:u64=0
     changed:u64=0
     data:u64=0
