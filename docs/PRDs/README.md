@@ -43,3 +43,4 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [037](PRD-037-game-ui.md) | A HUD from a UXML file with Tailwind classes | 016, 012, 032, 036 | Opus 5.6 high |
 | [038](PRD-038-ui-input.md) | A menu that works on every system | 037 | Opus 5.6 high |
 | [039](PRD-039-touch-controls.md) | Gestures, text field, joystick and vibration | 038 | Opus 5.6 high |
+| [048](PRD-048-app-settings.md) | A game sets its name, id, version and icon, and the Application API returns them | 033, ThreeBlood 033 | Astra 6.3 medium |

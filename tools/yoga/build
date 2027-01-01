@@ -3,9 +3,7 @@
 # Adds Yoga (MIT) to std of a build. The same pattern as tools/meshopt, with tools/link-c.
 set -euo pipefail
 cd "$(dirname "$0")"
-mkdir -p .cache
-exec 9>.cache/lock
-flock 9
+. ../native/cache-lock.sh
 rev=v3.2.1
 src=.cache/yoga-3.2.1
 target=linux
@@ -29,7 +27,7 @@ if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
         if [[ ! -f .cache/src.tar.gz ]]; then
             curl -fsSL --retry 3 "https://codeload.github.com/facebook/yoga/tar.gz/refs/tags/$rev" -o .cache/src.tar.gz
         fi
-        echo '86b399ac31fd820d8ffa823c3fae31bb690b6fc45301b2a8a966c09b5a088b55  .cache/src.tar.gz' | sha256sum -c --quiet
+        echo '86b399ac31fd820d8ffa823c3fae31bb690b6fc45301b2a8a966c09b5a088b55  .cache/src.tar.gz' | sha256sum -c - >/dev/null
         tar xf .cache/src.tar.gz -C .cache
     fi
     rm -f "$dir"/*.o
