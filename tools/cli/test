@@ -1,0 +1,73 @@
+#!/bin/sh
+# engine test [name] — build once and isolate tests in fresh Linux players.
+set -eu
+root=$(cd "$(dirname "$0")/../.." && pwd)
+"$root/tools/cli/check" "$PWD"
+fail() { echo "engine test: $*" >&2; exit 1; }
+[ -d tests ] || fail "no tests in tests/"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT HUP TERM
+# Blood reserves tests/ and *_test.blood for its own unit tests. Give each
+# play test a plain name in the temporary build, including nested files.
+mkdir "$work/probes"
+find tests -type f -name '*.blood' > "$work/files"
+LC_ALL=C sort -o "$work/files" "$work/files"
+i=0
+while IFS= read -r file; do
+    case "$file" in tests/*.blood) ;; *) fail "invalid test path: $file" ;; esac
+    i=$((i+1))
+    cp "$file" "$work/probes/$i.blood"
+    awk -f "$root/tools/cli/tests.awk" "$file" || exit 1
+done < "$work/files" > "$work/list"
+[ -s "$work/list" ] || fail "no tests in tests/"
+awk 'seen[$1]++ { print "engine test: duplicate test " $1; exit 1 }' "$work/list" >&2 || exit 1
+cut -d' ' -f1 "$work/list" > "$work/names"
+if [ "$#" -eq 1 ]; then
+    case "$1" in ''|*[!A-Za-z0-9_]*) fail "invalid test name" ;; esac
+    grep -Fxq -- "$1" "$work/names" || fail "unknown test $1"
+    printf '%s\n' "$1" > "$work/names"
+fi
+
+# The component must be in the game package so the script rewriter registers it.
+cat > "$work/runner.blood" <<'BLOOD'
+pub struct EngineTestHost { component:Component }
+pub fn engineInstallTests() { GameObject.new("Test runner").AddComponent<EngineTestHost>() }
+fn EngineTestHost.Start(this:EngineTestHost) {
+    TestRunner.start(MonoBehaviour { id:this.component.id },engineFindTest)
+}
+fn engineFindTest(name:str) -> Option<fn(MonoBehaviour,i32) -> YieldInstruction> {
+    match name {
+BLOOD
+awk '{print "        \"" $1 "\" => .Some(" $2 ")"}' "$work/list" >> "$work/runner.blood"
+printf '        _ => .None\n    }\n}\n' >> "$work/runner.blood"
+if ! ENGINE_TEST_RUNNER="$work" "$root/tools/native/build" "$PWD" "$work/player" > "$work/build" 2>&1; then
+    cat "$work/build" >&2
+    exit 1
+fi
+
+export STRESS_MODE=capture STRESS_FREEZE=0 STRESS_STEP=16.667 STRESS_SEED=40 STRESS_HOLD=0
+player=$work/player/threeblood-host
+failed=0
+while IFS= read -r name; do
+    # Leave loading frames before the runner starts its own 30 second clock.
+    status=0
+    ENGINE_TEST="$name" STRESS_FRAMES=3600 STRESS_OUT="$work/end.png" "$player" > "$work/log" 2>&1 || status=$?
+    result=$(grep '^TEST ' "$work/log" || :)
+    if [ "$status" = 0 ] && [ "$(grep -c '^TEST ' "$work/log")" = 1 ] &&
+        printf '%s\n' "$result" | grep -Eq "^TEST $name passed frame [0-9]+$"; then
+        echo "$result"
+        continue
+    fi
+    failed=1
+    grep -v '^TEST ' "$work/log" >&2 || :
+    if [ "$status" = 101 ] && grep -q 'NullReferenceException:' "$work/log"; then
+        echo "TEST $name NullReferenceException"
+    elif [ "$status" = 1 ] && [ "$(grep -c '^TEST ' "$work/log")" = 1 ] &&
+        printf '%s\n' "$result" | grep -Eq "^TEST $name .+ frame [0-9]+$" && ! echo "$result" | grep -q ' passed '; then
+        echo "$result"
+    else
+        echo "TEST $name failed without a valid result (exit $status)"
+    fi
+done < "$work/names"
+exit "$failed"
