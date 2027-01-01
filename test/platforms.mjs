@@ -128,6 +128,17 @@ const menus = {
   'android-arm64'(program) {
     adb('install', '-r', '-g', join(program, 'threeblood.apk'))
     adb('shell', 'am', 'force-stop', APP)
+    // A cutout that the emulator imitates, and a phone that the test turns.
+    adb('shell', 'cmd', 'overlay', 'enable', 'com.android.internal.display.cutout.emulation.tall')
+    adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0')
+    const turn = (rotation, side) => () => {
+      adb('shell', 'settings', 'put', 'system', 'user_rotation', rotation)
+      return sides => {
+        const cut = adb('shell', 'dumpsys', 'display').toString().match(/DisplayCutout\{insets=Rect\((\d+), (\d+) - (\d+), (\d+)\)/)?.slice(1).map(Number)
+        return cut?.[side] > 0 && sides[side] >= cut[side]
+      }
+    }
+    turn('0', 1)()
     spawnSync('adb', ['shell', 'run-as', APP, 'rm', '-f', 'files/host.log'])
     // The emulator of CI has only a software card.
     adb('shell', 'am', 'start', '-W', '-n', APP + '/.GameActivity', '-e', 'STRESS_CPU_ADAPTER', '1')
@@ -136,7 +147,13 @@ const menus = {
       log: () => spawnSync('adb', ['exec-out', 'run-as', APP, 'cat', 'files/host.log'], {encoding: 'utf8', maxBuffer: 1 << 28}).stdout,
       tap: (x, y) => adb('shell', 'input', 'tap', String(Math.round(x)), String(Math.round(y))),
       picture: file => writeFileSync(file, adb('exec-out', 'screencap', '-p')),
-      end: () => adb('shell', 'am', 'force-stop', APP),
+      // The cutout is at the top, and at the left after a turn.
+      notch: {portrait: turn('0', 1), landscape: turn('1', 0)},
+      end() {
+        adb('shell', 'am', 'force-stop', APP)
+        adb('shell', 'settings', 'put', 'system', 'user_rotation', '0')
+        adb('shell', 'cmd', 'overlay', 'disable', 'com.android.internal.display.cutout.emulation.tall')
+      },
     }
   },
   'ios-sim-arm64'(program) {
@@ -164,7 +181,17 @@ const menus = {
         await it.route('**/assets/**', async route => { await pause(2); await route.continue() })
       }).catch(fail))
     await open
-    return {density: 3, log: () => text, tap: (x, y, density) => page.touchscreen.tap(x / density, y / density), picture: file => page.screenshot({path: file}), end: close}
+    const phone = (insets, width, height) => async () => {
+      await page.setViewportSize({width, height})
+      await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', {insets})
+      return sides => sides.every((v, i) => v === Object.values(insets)[i] * 3)
+    }
+    return {density: 3, log: () => text, tap: (x, y, density) => page.touchscreen.tap(x / density, y / density), picture: file => page.screenshot({path: file}), end: close,
+      // The insets of an iPhone.
+      notch: {
+        landscape: phone({left: 47, top: 0, right: 47, bottom: 21}, 844, 390),
+        portrait: phone({left: 0, top: 47, right: 0, bottom: 34}, 390, 844),
+      }}
   },
 }
 function desktop(program, env) {
@@ -206,9 +233,27 @@ async function ui(target, programs, pictures) {
     await shown('hud')
     await app.picture(resolve(pictures, 'ui-hud.png'))
   }
+  // The HUD stays off the notch, also after the phone turned.
+  const notch = async way => {
+    const inset = await app.notch[way]()
+    for (let i = 0; ; i++) {
+      const numbers = (app.log().match(/SAFE [-\d. ]+/g) ?? []).at(-1)?.split(' ').slice(1).map(Number) ?? []
+      const [left, top, right, bottom, x, y, w, h, width, height] = numbers
+      if (width && (width > height) === (way === 'landscape') && inset([left, top, right, bottom])) {
+        console.log(target, 'notch', way, {safe: [left, top, right, bottom], hud: [x, y, w, h], screen: [width, height]})
+        const box = [left, top, width - left - right, height - top - bottom]
+        assert.ok([x, y, w, h].every((v, k) => Math.abs(v - box[k]) <= 1.5), 'the HUD is not inside the safe area')
+        await app.picture(resolve(pictures, `ui-notch-${way}.png`))
+        return
+      }
+      assert.ok(i < 80, `no safe area for ${way}: ${numbers}\n` + app.log().slice(-800))
+      await pause(0.1)
+    }
+  }
   try {
     await press('play')
     await press('again')
+    for (const way of Object.keys(app.notch ?? {})) await notch(way)
     console.log(target + ': a tap on PLAY starts the game, and a tap on PLAY AGAIN starts it again')
   } finally {
     writeFileSync(join(pictures, 'ui.log'), app.log())
