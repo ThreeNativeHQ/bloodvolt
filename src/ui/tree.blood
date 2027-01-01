@@ -501,7 +501,6 @@ fn uiMeasure(mut s:Ui,row:u64) {
     if kind==uiImage {
         if s.nodes[row].texture==0 { uiNoText(yoga); return }
         let texture=Texture { id:s.nodes[row].texture }
-        s.nodes[row].pictured=textureSize(texture)
         let size:Vec<f32> = [texture.width().to_f32()]
         s.nodes[row].word=size[0]
         std.yoga.text(yoga,size.view_of(),0.0f32,texture.height().to_f32())
