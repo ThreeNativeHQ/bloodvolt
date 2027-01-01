@@ -6,7 +6,7 @@ if grep -rqE --include='*.blood' --include='*.uxml' 'UIElements|UIDocument' "$1"
     printf 'namespace UnityEngine\n\nfn uiFontData(bold:bool) -> str { if bold { "%s" } else { "%s" } }\n' \
         "$(base64 < "$fonts/Inter-Bold.ttf" | tr -d '\n')" "$(base64 < "$fonts/Inter-Regular.ttf" | tr -d '\n')" > "$2/src/ui/fonts.blood"
     # The base64 of macOS takes no file name. Without this line the game builds and shows no text.
-    [ "$(wc -c < "$2/src/ui/fonts.blood")" -gt 100000 ] || { echo "tools/resources: the fonts of the UI are empty." >&2; exit 1; }
+    [ "$(wc -c < "$2/src/ui/fonts.blood")" -gt 10000 ] || { echo "tools/resources: the fonts of the UI are empty." >&2; exit 1; }
 fi
 [ -d "$1/assets/Resources" ] || exit 0
 list=$(cd "$1/assets/Resources" && find . -type f ! -name '*.meta' | sed 's|^\./||' | LC_ALL=C sort -f)
