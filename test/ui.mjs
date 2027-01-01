@@ -351,7 +351,7 @@ const tests = {
     const app = build('tree'), at = Number(app.blood_alloc(1, 1))
     app.run(at, 1)
     // Blood writes 3.0 for the number that C# writes as 3.
-    for (const line of text(app).trimEnd().split('\n')) { const [name, ...values] = line.split('|'); ours[name] = values.map(v => v.replace(/(\d)\.0(?!\d)/g, '$1')) }
+    for (const line of text(app).trimEnd().split('\n')) { const [name, ...values] = line.split('|'); ours[name] = name === 'numbers' ? values : values.map(v => v.replace(/(\d)\.0(?!\d)/g, '$1')) }
     assert.deepEqual(Object.keys(ours).sort(), Object.keys(golden).sort())
     for (const [name, value] of Object.entries(golden)) {
       const values = Array.isArray(value) ? value : [value]
@@ -364,7 +364,7 @@ const tests = {
     const place = Number(app.blood_alloc(file.length, 1))
     new Uint8Array(app.memory.buffer).set(file, place)
     app.more(place, file.length)
-    assert.deepEqual(text(app).trimEnd().split('\n'), ['texts|points,last|Style Points|2|72.0', 'end|400.0', 'kept|400.0|0.0|true', 'shorter|0.0|0.0', 'numbers|1,234,567|1234567|2.5|2.45|2.45|3|0.13|0.0|-1,500|001234567|3'])
+    assert.deepEqual(text(app).trimEnd().split('\n'), ['texts|points,last|Style Points|2|72.0', 'end|400.0', 'kept|400.0|0.0|true', 'shorter|0.0|0.0'])
   },
   // A wrong element or a wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).
   check() {
