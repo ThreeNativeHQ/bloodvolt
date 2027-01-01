@@ -43,3 +43,4 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [040](PRD-040-engine-test.md) | `engine test` plays a game with keys and proves that it works | 036 | Sonnet 5.6 high |
 | [041](PRD-041-first-draw.md) | A new material or enemy does not stop the game when it first appears | — | DeepSeek V4.1 Flash max |
 | [042](PRD-042-mesh-levels.md) | Imported models draw fewer triangles when they are small on the screen | 034 | Opus 5.6 high |
+| [048](PRD-048-app-settings.md) | A game sets its name, id, version and icon, and the Application API returns them | 033, ThreeBlood 033 | Astra 6.3 medium |
