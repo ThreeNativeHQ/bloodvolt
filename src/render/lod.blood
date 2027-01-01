@@ -162,6 +162,12 @@ struct RenderMeshLevel {
     // The GameObject, and the mesh that counts this filter as a user.
     object:u64=0
     mesh:Option<Mesh> = .None
+    // What the pass found and did last: the Renderer, the level (-1 for the whole mesh), the stamp of the mesh
+    // and the geometry of the node. While all are equal, the pass changes nothing.
+    renderer:u64=0
+    level:i32=-1
+    stamp:u32=0
+    geometry:u32=0
 }
 fn renderTrackFilter(f:MeshFilter) {
     let object=Component { id:f.id }.gameObject().id
@@ -257,7 +263,8 @@ fn renderMeshLevels(c:Camera) {
             if entry.mesh is .Some(old) { meshLevelUsers(old,-1) }
             if now is .Some(mesh) { meshLevelUsers(mesh,1) }
         }
-        if !(now is .Some(mesh) && meshHasLevels(mesh)) {
+        let plan=if now is .Some(mesh) { meshLevelPlan(mesh) } else { MeshLevelPlan {} }
+        if !plan.hasLevels() {
             // The node can show a level that goes now.
             if alive(entry.object) {
                 if now is .Some(mesh) { renderLevelGeometry(entry.object,mesh.geometry) }
@@ -268,19 +275,22 @@ fn renderMeshLevels(c:Camera) {
             continue
         }
         let mesh=now ?? continue
-        if before!=after { renderState().edit { s => s.meshLevels[i].mesh=.Some(mesh) } }
-        let plan=meshLevelPlan(mesh)
-        let g=GameObject { id:entry.object }
-        let r=Renderer { id:g.GetComponent(72).id }
-        let next=mesh.geometry
-        let shown=world().edit { w => if w.poses[poseIndex(w,g.id)].mesh is .Some(node) { node.visible() } else { false } }
-        // A hidden object keeps the whole mesh, so a prefab makes no level.
-        if shown && plan.subs==1 && r.id!=0 && r.sharedMaterial().id!=0 {
-            let level=if plan.lodCount>1 { renderScriptLevel(c,r,plan) }
-                else if r.forceMeshLod()<0 { renderInnerLevel(view,g.transform(),plan) } else { 0i32 }
-            next=meshLevelGeometry(mesh,level)
+        let renderer=entry.renderer
+        if renderer==0 || !alive(renderer) { renderer=GameObject { id:entry.object }.GetComponent(72).id }
+        // Whether the node is on the screen, and the geometry that it draws.
+        let node=world().edit { w => if w.poses[poseIndex(w,entry.object)].mesh is .Some(node) { (node.visible(),node.geometry().id) } else { (false,0u32) } }
+        // -1 is the whole mesh. A hidden object keeps it, so a prefab makes no level.
+        let level=-1i32
+        if node.0 && plan.subs==1 && renderer!=0 {
+            let r=Renderer { id:renderer }
+            level=if plan.lodCount>1 { renderScriptLevel(c,r,plan) }
+                else if r.forceMeshLod()<0 { renderInnerLevel(view,GameObject { id:entry.object }.transform(),plan) } else { 0i32 }
         }
-        renderLevelGeometry(g.id,next)
+        if before==after && level==entry.level && plan.stamp==entry.stamp && node.1==entry.geometry { continue }
+        let next=if level<0 { mesh.geometry } else { meshLevelGeometry(mesh,level) }
+        renderLevelGeometry(entry.object,next)
+        let id=next.id
+        renderState().edit { s => s.meshLevels[i]=RenderMeshLevel { filter:f,object:entry.object,mesh:.Some(mesh),renderer,level,stamp:plan.stamp,geometry:id } }
     }
     let retired=renderState().edit { s => std.mem.take(mut s.retiredLevels) }
     for g in retired { g.dispose() }

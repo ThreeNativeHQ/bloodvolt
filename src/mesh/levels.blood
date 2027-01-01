@@ -13,16 +13,19 @@ struct MeshLevels {
     drawn: Vec<Option<three.BufferGeometry>> = []
     // The tracked MeshFilters that have this mesh. The geometries go when the last one goes.
     users: i32 = 0
+    // Changes when the geometries go, so that the pass gives each node a new one.
+    stamp: u32 = 0
 }
 // What a selection reads of a mesh. `made` counts the levels of the engine, and `errors` starts at level 1.
-@derive(Copy) struct MeshLevelPlan { subs: u64, lodCount: i32, curve: Mesh_LodSelectionCurve, bounds: Bounds, made: u64, errors: [f32; 12] }
+@derive(Copy) struct MeshLevelPlan { subs: u64 = 0, lodCount: i32 = 1, curve: Mesh_LodSelectionCurve = Mesh_LodSelectionCurve {}, bounds: Bounds = Bounds {}, made: u64 = 0, errors: [f32; 12] = [0.0f32; 12], stamp: u32 = 0 }
 
 fn meshHasLevels(mesh: Mesh) -> bool { mesh.id != 0 && (meshState(mesh.id).edit { s => s.lodCount > 1 || s.levels.made.len() > 0 }) }
+fn MeshLevelPlan.hasLevels(plan: MeshLevelPlan) -> bool { plan.lodCount > 1 || plan.made > 0 }
 fn meshLevelPlan(mesh: Mesh) -> MeshLevelPlan {
     meshState(mesh.id).edit { s =>
         let errors = [0.0f32; 12]
         for i: u64 in 0..s.levels.errors.len() { errors[i] = s.levels.errors[i] }
-        MeshLevelPlan { subs: s.subs.len(), lodCount: s.lodCount, curve: s.lodCurve, bounds: s.bounds, made: s.levels.made.len(), errors }
+        MeshLevelPlan { subs: s.subs.len(), lodCount: s.lodCount, curve: s.lodCurve, bounds: s.bounds, made: s.levels.made.len(), errors, stamp: s.levels.stamp }
     }
 }
 // For tests: the error of each level that the engine made, from level 1.
@@ -45,6 +48,7 @@ fn levelsRetire(mut s: MeshState) {
         if s.levels.drawn[i] is .Some(old) { renderState().edit { r => r.retiredLevels.push(old) } }
     }
     s.levels.drawn.clear()
+    s.levels.stamp += 1
 }
 fn meshLevelGeometry(mesh: Mesh, level: i32) -> three.BufferGeometry {
     meshState(mesh.id).edit { s =>
