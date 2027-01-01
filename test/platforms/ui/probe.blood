@@ -1,0 +1,21 @@
+// test/platforms/build adds this script to a copy of examples/ui. It writes where the button of the screen is, in pixels
+// from the top left, so that the test can tap it: UI <button> x y width height, then the size of the screen and its density.
+namespace interface
+
+pub struct Probe { component: Component, last: str = "" }
+
+fn Probe.LateUpdate(mut this: Probe) {
+    let root = GetComponent<UIDocument>().rootVisualElement
+    let width = root.resolvedStyle.width
+    if width < 1.0 { return }
+    let density = Screen.width.to_f32() / width
+    let line = "UI hud 0 0 0 0 ${Screen.width} ${Screen.height} $density"
+    for name in ["play", "again"] {
+        let button = root.Q<Button>(name)
+        if button == null { continue }
+        let r = button.worldBound
+        line = "UI $name ${r.x * density} ${r.y * density} ${r.width * density} ${r.height * density} ${Screen.width} ${Screen.height} $density"
+    }
+    if line != this.last { Debug.Log(line) }
+    this.last = line
+}
