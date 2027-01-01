@@ -2,6 +2,7 @@
 # engine <command>   The command-line tool of the engine.
 #   engine new <folder>       Makes a new game from examples/ring.
 #   engine init               Writes the missing files of the project in this folder, and keeps each file that exists.
+#   engine check              Finds type errors without a build.
 #   engine build <target>     Builds build/<target>: web, linux, windows, macos, android or ios.
 #   engine setup <target>     Gets the files of Microsoft for windows, or those of Google for android. One time for each user.
 #   engine run [web]          Builds and runs the Linux player, or serves the web page.
@@ -27,7 +28,7 @@ cleanup() {
 trap 'status=$?; cleanup; exit "$status"' EXIT INT HUP TERM
 
 usage() {
-    echo "usage: $name new <folder> | init | build web|linux|windows|macos|android|ios | setup windows|android | run [web] | shot <file.png> [seconds] | api [words]" >&2
+    echo "usage: $name new <folder> | init | check | build web|linux|windows|macos|android|ios | setup windows|android | run [web] | shot <file.png> [seconds] | api [words]" >&2
     exit 2
 }
 
@@ -90,7 +91,7 @@ need_system() {
             need_android_tools
             [ -z "$(android_packages)" ] || fail "run this one time first: $name setup android" ;;
         macos|ios)
-            [ "$(uname -s)" = Darwin ] || fail "a build for $1 needs a Mac with a clone of the engine: see the README" ;;
+            [ "$(uname -s)" = Darwin ] || fail "a build for $1 needs a Mac with Xcode" ;;
     esac
 }
 
@@ -154,6 +155,24 @@ setup_android() {
     fi
     rust_target aarch64-linux-android
     echo "ready: $name build android"
+}
+
+# The steps of a build for this system up to the compiler, in a temporary folder that holds no program afterwards.
+check_game() {
+    need_game
+    game=$PWD
+    tmp=$(mktemp -d)
+    log="$tmp/log"
+    # The Mac download has the C libraries of its own targets only.
+    target=
+    [ "$(uname -s)" != Darwin ] || target=macos-arm64
+    # shellcheck disable=SC2086
+    if "$root/tools/workspace" "$tmp" "$game" > "$log" 2>&1 && "$root/tools/lower/build" "$tmp" game check $target >> "$log" 2>&1; then
+        show_log "$log"
+    else
+        show_log "$log"
+        exit 1
+    fi
 }
 
 # build_native <name> <target>   Writes build/<name>.
@@ -269,7 +288,8 @@ new_game() {
     mkdir -p -- "$folder"
     project_write "$folder" 0
     quoted=$(printf '%s' "$folder" | sed "s/'/'\\\\''/g")
-    echo "cd -- '$quoted' && $name run"
+    if [ "$(uname -s)" = Darwin ]; then echo "cd -- '$quoted' && $name build macos"
+    else echo "cd -- '$quoted' && $name run"; fi
 }
 
 init_game() {
@@ -511,6 +531,10 @@ case "$command" in
     init)
         [ $# -eq 0 ] || usage
         init_game
+        ;;
+    check)
+        [ $# -eq 0 ] || usage
+        check_game
         ;;
     build)
         [ $# -eq 1 ] || usage

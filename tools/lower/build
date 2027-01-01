@@ -1,12 +1,13 @@
 #!/bin/sh
 # tools/lower/build <workspace> <app dir> <blood build arguments>
 # Rewrites the C#-like syntax of the app files, then builds. Errors show the lines and columns of the source.
+# With "check" as the first Blood build argument, it finds the errors and builds nothing. A target after it picks the libraries.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 three=$(cd "$root/.tools/threeblood" && pwd -P)
 source=$three/.tools/blood-037eb2aa20363c98c916fedfe5dfd4d4d20b1e56
 blood=${BLOOD:-"$three/.tools/blood"}
-key=$(cat "$root"/tools/lower/*.blood | sha256sum | cut -c1-12)
+key=$(cat "$root"/tools/lower/*.blood | $(command -v sha256sum || echo shasum -a 256) | cut -c1-12)
 mkdir -p "$root/.blood"
 lower=$root/.blood/lower-$key
 if [ ! -x "$lower" ]; then
@@ -21,13 +22,14 @@ if [ ! -x "$lower" ]; then
     cp "$temp/lower.bin" "$lower.$$"
     mv "$lower.$$" "$lower"
 fi
+[ "$1" != --prepare ] || exit 0
 cd "$1"
 "$root/tools/libraries" "$PWD" "$@"
 # Packs the animation clips of the app and reads its threeblood.json. This comes after the other C services.
 if [ -d tools/entry ]; then
     target=linux
     case "$*" in *wasm32*) target=wasm ;; esac
-    for name in windows-x64 macos-arm64 android-arm64 ios-sim-arm64; do case "$*" in *$name*) target=$name ;; esac; done
+    for name in windows-x64 macos-arm64 android-arm64 ios-sim-arm64 ios-arm64; do case "$*" in *$name*) target=$name ;; esac; done
     "$three/tools/acl/link" "$PWD" "$PWD/tools/entry" "$target"
 fi
 app=$2
@@ -37,13 +39,15 @@ files=$(find "$app" -name '*.blood' ! -name package.blood | sort)
 "$lower" rewrite $engine -- $files >&2
 # The workspace is temporary, so its compiler store is too. In ~/.cache/blood each build leaves 80 MB that no prune counts.
 # One compiler or Unity run at a time on this PC, with a low priority: several at once slow every lane and spoil speed numbers.
-set -- build --db "$PWD/.store" "$@"
+if [ "$1" = check ]; then set -- check --db "$PWD/.store" --all-errors "$app"; else set -- build --db "$PWD/.store" "$@"; fi
 if [ -n "${WEB_SOLVER:-}" ]; then
     export BLOOD_TOOLS="$three/.tools" THREEBLOOD_CACHE="$root/.blood"
     blood=${THREEBLOOD:-$three}/tools/compiler/build
     set -- --threads "$@"
 fi
-if flock -o /tmp/threeblood-build.lock nice -n 15 "$blood" "$@" > build.log 2>&1; then cat build.log; else
+set -- nice -n 19 "$blood" "$@"
+if command -v flock >/dev/null; then set -- flock -o /tmp/threeblood-build.lock "$@"; fi
+if "$@" > build.log 2>&1; then cat build.log; else
     "$lower" report $files < build.log >&2
     exit 1
 fi

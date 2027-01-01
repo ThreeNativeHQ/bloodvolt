@@ -4,9 +4,7 @@
 # as the Box3D link, with tools/link-c.
 set -euo pipefail
 cd "$(dirname "$0")"
-mkdir -p .cache
-exec 9>.cache/lock
-flock 9
+. ../native/cache-lock.sh
 target=linux
 flags=(-fPIC)
 libs='"codecs"'
@@ -29,7 +27,7 @@ fetch() { # <url> <sha256> <file>
         curl -fsSL --retry 3 "$1" -o .cache/download
         mv .cache/download ".cache/$3"
     fi
-    echo "$2  .cache/$3" | sha256sum -c --quiet
+    echo "$2  .cache/$3" | sha256sum -c - >/dev/null
 }
 key=$(cat build bridge.c audio.c font.c ../prefs.c ../native/target.sh | sha256sum)
 if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
