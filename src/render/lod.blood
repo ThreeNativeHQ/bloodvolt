@@ -157,8 +157,11 @@ pub fn Renderer.lodGroupMask(r:Renderer) -> u32 {
 pub fn Renderer.isLOD0(r:Renderer) -> bool { let mask=r.lodGroupMask(); mask==0 || (mask & 1u32)!=0 }
 
 // Only meshes with levels need a level for each camera. The geometry of a level is shared (src/mesh/levels.blood).
+struct RigLevels { geometry:u32, mesh:Mesh }
 struct RenderMeshLevel {
+    // The MeshFilter, or the SkinnedMeshRenderer of a loaded character when `skin` is set.
     filter:MeshFilter
+    skin:bool=false
     // The GameObject, and the mesh that counts this filter as a user.
     object:u64=0
     mesh:Option<Mesh> = .None
@@ -176,6 +179,12 @@ fn renderTrackFilter(f:MeshFilter) {
     renderState().edit { s =>
         for level in s.meshLevels { if level.filter.id==f.id { return } }
         s.meshLevels.push(RenderMeshLevel { filter:f,object })
+        s.levelsChanged=true
+    }
+}
+fn renderTrackSkin(renderer:u64,object:u64) {
+    renderState().edit { s =>
+        s.meshLevels.push(RenderMeshLevel { filter:MeshFilter { id:renderer },skin:true,object })
         s.levelsChanged=true
     }
 }
@@ -284,9 +293,18 @@ fn renderMeshLevels(c:Camera) {
         let f=entry.filter
         // The mesh of the filter now. .None without the filter, and for a filter without a mesh.
         let now:Option<Mesh> = .None
+        // The node of a loaded character, which is no node of its object.
+        let body:Option<three.Object3D> = .None
         if alive(f.id) {
-            let mesh=f.data().mesh
-            if mesh.id!=0 { now=.Some(mesh) }
+            if entry.skin {
+                // A script that sets sharedMesh leaves the loaded body.
+                SkinnedMeshRenderer { id:f.id }.record().edit { d =>
+                    if d.imported && d.body is .Some(loaded) { now=.Some(d.levels); body=.Some(loaded) }
+                }
+            } else {
+                let mesh=f.data().mesh
+                if mesh.id!=0 { now=.Some(mesh) }
+            }
         }
         // A prefab is no user of the levels: they go with the last object of the scene. An entry is looked at
         // here one time, when it is new, and its clones have entries of their own.
@@ -319,9 +337,10 @@ fn renderMeshLevels(c:Camera) {
         }
         let mesh=now ?? continue
         let renderer=entry.renderer
-        if renderer==0 || !alive(renderer) { renderer=GameObject { id:entry.object }.GetComponent(72).id }
+        if renderer==0 || !alive(renderer) { renderer=if entry.skin { f.id } else { GameObject { id:entry.object }.GetComponent(72).id } }
         // Whether the node is on the screen, and the geometry that it draws.
-        let node=world().edit { w => if w.poses[poseIndex(w,entry.object)].mesh is .Some(node) { (node.visible(),node.geometry().id) } else { (false,0u32) } }
+        let node=if body is .Some(loaded) { (loaded.visible() && GameObject { id:entry.object }.activeInHierarchy(),loaded.geometry().id) }
+            else { world().edit { w => if w.poses[poseIndex(w,entry.object)].mesh is .Some(node) { (node.visible(),node.geometry().id) } else { (false,0u32) } } }
         // -1 is the whole mesh. A hidden object keeps it, so a prefab makes no level.
         let level=-1i32
         if node.0 && plan.subs==1 && renderer!=0 {
@@ -333,9 +352,10 @@ fn renderMeshLevels(c:Camera) {
         // A hidden object of one submesh takes level 0, which sets the draw range of the mesh: when it appears, it can
         // wait up to 3 frames for its level.
         let next=if level<0 && plan.subs!=1 { mesh.geometry } else { meshLevelGeometry(mesh,std.num.max(level,0i32)) }
-        renderLevelGeometry(entry.object,next)
+        if body is .Some(loaded) { if loaded.geometry().id!=next.id { loaded.setGeometry(next) } }
+        else { renderLevelGeometry(entry.object,next) }
         let id=next.id
-        renderState().edit { s => s.meshLevels[i]=RenderMeshLevel { filter:f,object:entry.object,mesh:.Some(mesh),renderer,level,stamp:plan.stamp,geometry:id } }
+        renderState().edit { s => s.meshLevels[i]=RenderMeshLevel { filter:f,skin:entry.skin,object:entry.object,mesh:.Some(mesh),renderer,level,stamp:plan.stamp,geometry:id } }
     }
     let retired=renderState().edit { s => std.mem.take(mut s.retiredLevels) }
     for g in retired { g.dispose() }
