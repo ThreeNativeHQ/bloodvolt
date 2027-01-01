@@ -21,7 +21,7 @@ const app = resolve('test/frameTiming/app')
 const dir = mkdtempSync(join(tmpdir(), 'frame-timing-'))
 const check = (logs, where) => {
   const by = (word) => logs.filter(l => l.startsWith(word))
-  for (const line of logs) if (/^(start|phase|ring|idle) /.test(line) || line === 'done') console.log(where + ':', line)
+  for (const line of logs) if (/^(start|phase|ring|idle|tune|gpu layers) /.test(line) || line === 'done') console.log(where + ':', line)
   a2(logs, where)
   const start = by('start ')
   assert.equal(start.length, 1, where + ': one start line')
@@ -187,7 +187,7 @@ function statsDelta(b, a) {
 }
 
 // The page side: the query sets and the passes of the page, and the drive of the app's frames.
-const setup = async (page, { timestamps }) => { await hook(page); return prepare(page, { timestamps }) }
+function setup(page, { timestamps }) { return hook(page).then(() => prepare(page, { timestamps })) }
 function prepare(page, { timestamps }) {
   return page.addInitScript(({ timestamps }) => {
     const logs = []
