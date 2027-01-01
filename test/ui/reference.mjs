@@ -63,7 +63,10 @@ function toHtml(node, path, top) {
   if (cls) attrs.push(`class="${escapeHtml(cls)}"`)
   if (node.attrs.name != null) attrs.push(`data-name="${escapeHtml(node.attrs.name)}"`)
   if (local === 'UXML') attrs.push('style="display:flex;flex-direction:column;position:relative;width:100%;height:100%"')
-  const text = local === 'Label' || local === 'Button' ? escapeHtml(node.attrs.text ?? '') : ''
+  // A toggle is its label and a box of 16 pixels. A slider is 20 pixels high. Tailwind has neither: these are our sizes.
+  if (local === 'Toggle' || local === 'Slider') attrs.push(`data-${local.toLowerCase()}`)
+  const text = local === 'Label' || local === 'Button' ? escapeHtml(node.attrs.text ?? '')
+    : local === 'Toggle' ? `<span>${escapeHtml(node.attrs.label ?? '')}</span><i></i>` : ''
   const children = node.children.map((child, i) => toHtml(child, path ? `${path}.${i}` : String(i), local === 'UXML')).join('')
   return `<${tag} ${attrs.join(' ')}>${text}${children}</${tag}>`
 }
@@ -122,6 +125,10 @@ try {
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:${pageBackground};font-family:Inter}
 *{font-kerning:none;font-feature-settings:normal;font-synthesis:none;text-rendering:geometricPrecision;transition:none!important;animation:none!important}
 :where([data-path]){display:flex;flex-direction:column;position:relative}
+:where(button[data-path]){justify-content:center}
+:where([data-toggle]){flex-direction:row;align-items:center;gap:8px}
+:where([data-toggle])>i{width:16px;height:16px}
+:where([data-slider]){height:20px}
 `
   const page = body => `<!doctype html><html><head><meta charset="utf-8"><style>${tailwind}</style><style>${rules}</style></head><body>${body}</body></html>`
   const loadFonts = p => p.evaluate(async () => {

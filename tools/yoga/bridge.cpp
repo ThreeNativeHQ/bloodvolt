@@ -97,7 +97,7 @@ static YGSize measureText(
             lineWidth = 0;
             word = false;
             lines++;
-        } else if (word && wrap && lineWidth + text->space + w > width) {
+        } else if (word && wrap && lineWidth + text->space + w > width + 0.01f) {
             if (lineWidth > widest) widest = lineWidth;
             lineWidth = w;
             lines++;
@@ -230,8 +230,8 @@ extern "C" void yoga_set(
 
 extern "C" void yoga_text(
     uint64_t handle,
-    uint64_t widths,
-    uint32_t words,
+    const float* widths,
+    size_t words,
     float space,
     float line) {
     YGNodeRef ref = node(handle);
@@ -244,8 +244,8 @@ extern "C" void yoga_text(
     freeText(ref);
     Text* text = static_cast<Text*>(malloc(sizeof(Text)));
     text->widths = static_cast<float*>(malloc(sizeof(float) * words));
-    memcpy(text->widths, reinterpret_cast<const void*>(static_cast<uintptr_t>(widths)), sizeof(float) * words);
-    text->words = words;
+    memcpy(text->widths, widths, sizeof(float) * words);
+    text->words = static_cast<uint32_t>(words);
     text->space = space;
     text->line = line;
     YGNodeSetContext(ref, text);
@@ -257,9 +257,9 @@ extern "C" void yoga_layout(uint64_t root, float width, float height) {
     YGNodeCalculateLayout(node(root), width, height, YGDirectionLTR);
 }
 
-extern "C" void yoga_read(uint64_t handle, uint64_t out) {
+extern "C" void yoga_read(uint64_t handle, float* p, size_t n) {
     YGNodeRef ref = node(handle);
-    float* p = reinterpret_cast<float*>(static_cast<uintptr_t>(out));
+    if (n < 4) return;
     p[0] = YGNodeLayoutGetLeft(ref);
     p[1] = YGNodeLayoutGetTop(ref);
     p[2] = YGNodeLayoutGetWidth(ref);

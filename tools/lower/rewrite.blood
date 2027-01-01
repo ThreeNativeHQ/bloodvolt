@@ -907,6 +907,9 @@ fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: bl
         compound = true
         right = rhs
     }
+    // parseable() gave the parser a plain = for a += after a call.
+    let written = std.text.trim(sub(w.src, hi(t, place), lo(t, right)))
+    if !compound && written.len > 1 && written.byte(1) == '=' && written.byte(0) != '=' { compound = true }
     let sign = if compound { std.text.trim(std.text.replace(sub(w.src, hi(t, place), lo(t, right)), "=", "")) } else { "" }
     if sign.contains("(") { sign = std.text.trim(std.text.replace(sign, "(", "")) }
     if t.exprs[place.index()].kind is .Field { base,name } {
@@ -1251,7 +1254,10 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
             for i:u64 in 0..out.pieces.len() {
                 let head=out.pieces[i].text.clone()
                 if !head.starts_with("UnityEngine.") || !head.ends_with("(") { continue }
-                out.pieces[i]=text("${sub(head,0,head.len-1)}<${w.table.typeOf(t,types[0],w.ns)}>(")
+                let ty=w.table.typeOf(t,types[0],w.ns)
+                // root.Q<Button>("play") is a Button. Without a type it is a VisualElement.
+                if head=="UnityEngine.UIElements.VisualElement.Q__String_String(" { head="UnityEngine.UIElements.VisualElement.Q("; out.ty=ty.clone() }
+                out.pieces[i]=text("${sub(head,0,head.len-1)}<$ty>(")
                 break
             }
         }

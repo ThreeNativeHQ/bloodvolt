@@ -22,7 +22,7 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
         }
         let src = std.sys.Fs.read_text(args[i])?
         // A syntax error is a compiler error of the build. It has its own message there.
-        let tree = blood.parse(src) catch { _ => return }
+        let tree = blood.parse(if app { parseable(src) } else { src.clone() }) catch { _ => return }
         trees.push(move tree)
         if app { files.push((args[i].clone(), move src)) }
     }
@@ -67,6 +67,27 @@ priv fn rewrite(args: Vec<str>) needs { std.sys.Stdio, std.sys.Fs } fails { std.
         std.sys.Fs.write_atomic(path, bytesOf(out))?
     }
     if failed { fail std.Malformed { at: 0 } }
+}
+// The parser refuses `root.Q<Button>("play").clicked += this.Play`, a += after a call. It gets a plain = here, and
+// Work.assign reads the sign in the source. Each position stays the same.
+priv fn isWord(b: u8) -> bool { b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') }
+priv fn parseable(src: str) -> str {
+    let out = ""
+    let from: u64 = 0
+    for i: u64 in 1..src.len {
+        let sign = src.byte(i-1)
+        if src.byte(i) != '=' || (sign != '+' && sign != '-' && sign != '*' && sign != '/') { continue }
+        let at = i-1
+        while at > 0 && src.byte(at-1) == ' ' { at -= 1 }
+        let end = at
+        while at > 0 && (isWord(src.byte(at-1)) || src.byte(at-1) == '.') { at -= 1 }
+        if at == end || at == 0 || src.byte(at-1) != ')' || src.byte(at) != '.' { continue }
+        out.push(src[from..i-1])
+        out.push(" ")
+        from = i
+    }
+    out.push(src[from..src.len])
+    out
 }
 priv fn bytesOf(s: str) -> Vec<u8> {
     let out: Vec<u8> = Vec.with_capacity<u8>(s.len)

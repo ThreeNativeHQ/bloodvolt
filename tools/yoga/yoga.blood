@@ -5,9 +5,9 @@ pub shareable extern service Layout {
     fn insert(node:u64,child:u64,index:u32) = "yoga_insert";
     fn remove(node:u64,child:u64) = "yoga_remove";
     fn set(node:u64,property:u32,edge:u32,value:f32,unit:u32) = "yoga_set";
-    fn text(node:u64,widths:u64,words:u32,space:f32,line:f32) = "yoga_text";
+    fn text(node:u64,widths:[f32],space:f32,line:f32) = "yoga_text";
     fn layout(root:u64,width:f32,height:f32) = "yoga_layout";
-    fn read(node:u64,out:u64) = "yoga_read";
+    fn read(node:u64,mut out:[f32]) = "yoga_read";
     fn dirty(node:u64) -> u32 = "yoga_dirty";
 }
 pub fn new() -> u64 {
@@ -25,14 +25,16 @@ pub fn remove(node:u64,child:u64) {
 pub fn set(node:u64,property:u32,edge:u32,value:f32,unit:u32) {
     provide { std.Unsafe } { provide { Layout } { Layout.set(node,property,edge,value,unit) } }
 }
-pub fn text(node:u64,widths:u64,words:u32,space:f32,line:f32) {
-    provide { std.Unsafe } { provide { Layout } { Layout.text(node,widths,words,space,line) } }
+// The widths of the words of a text. -1 starts a new line, and an empty list removes the text.
+pub fn text(node:u64,widths:[f32],space:f32,line:f32) {
+    provide { std.Unsafe } { provide { Layout } { Layout.text(node,widths,space,line) } }
 }
 pub fn layout(root:u64,width:f32,height:f32) {
     provide { std.Unsafe } { provide { Layout } { Layout.layout(root,width,height) } }
 }
-pub fn read(node:u64,out:u64) {
-    provide { std.Unsafe } { provide { Layout } { Layout.read(node,out) } }
+// left, top, width and height in the parent.
+pub fn read(node:u64,mut out:[f32]) {
+    provide { std.Unsafe } { provide { Layout } { Layout.read(node,mut out) } }
 }
 pub fn dirty(node:u64) -> u32 {
     provide { std.Unsafe } { provide { Layout } { Layout.dirty(node) } }

@@ -61,11 +61,11 @@ Checked on 2026-12-31:
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local] `+= this.StartGame`, `AddListener(this.StartGame)` and a method with an event parameter reach the right script, and do nothing after it is destroyed. — proof: `node test/ui.mjs listeners` — Evidence: pending.
+- [x] AC-1 [local] `+= this.StartGame`, `AddListener(this.StartGame)` and a method with an event parameter reach the right script, and do nothing after it is destroyed. — proof: `node test/ui.mjs listeners` — Evidence: ok. `clicked +=`, `-=`, `AddListener` and `RegisterValueChangedCallback` take a method or a lambda, each script gets its own call, and a destroyed script gets none.
 - [ ] AC-2 [local] Yoga links for the browser, Linux, Windows and Android, from the clone and from the download, with its license. — proof: `node test/cli.mjs package`, `clean` and `export` — Evidence: pending.
 - [ ] AC-3 [local] Labels at all Tailwind sizes, at scale 1 and 3, are sharp and within 1 pixel of the width in Chromium. — proof: `node test/ui.mjs text` — Evidence: pending.
 - [ ] AC-4 [local] Tree, `Q`, class list and styles set in code equal Unity. — proof: `node test/ui.mjs unity` against `tools/oracle/run` — Evidence: pending.
-- [ ] AC-5 [local] The 10 collected screens at 3 sizes have the boxes of real Tailwind in Chromium within 1 pixel. — proof: `node test/ui.mjs tailwind` — Evidence: pending.
+- [x] AC-5 [local] The 10 collected screens at 3 sizes have the boxes of real Tailwind in Chromium within 1 pixel. — proof: `node test/ui.mjs tailwind` — Evidence: ok. 405 of 405 boxes of 10 screens at 1280x720, 1920x1080 and 390x844.
 - [ ] AC-6 [local] A misspelled class in UXML and one in Blood code each stop the build with file, line and a suggestion. — proof: `node test/ui.mjs check` — Evidence: pending.
 - [ ] AC-7 [local] In the browser and on Linux, 99% of the pixels inside each UI box are within 8 levels and no pixel is wrong (a color that no neighbor has in the other picture), text excluded. The ink of each text has the same bounds within 1 pixel and the same amount within 10%. Opaque screens are compared with Chromium, translucent ones with Unity. The test also writes one sheet for each screen: reference, ours, difference (text included), for a person to look at. — proof: `node test/ui.mjs pictures` — Evidence: pending.
 - [ ] AC-8 [local] A still UI uploads 0 bytes and builds nothing. — proof: `node test/ui.mjs still` — Evidence: pending.

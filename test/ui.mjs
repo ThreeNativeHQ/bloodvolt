@@ -10,14 +10,15 @@ import { compare, golden, goldenBoxes } from './ui/compare.mjs'
 
 process.chdir(new URL('..', import.meta.url).pathname)
 
-// Builds a test program and gives its exports.
-function build(app) {
+// Builds a test program.
+function compile(app) {
   const dir = mkdtempSync(join(tmpdir(), 'ua037-')), file = join(dir, 'app.wasm')
   try {
     execFileSync('tools/runtime/build', [`test/ui/${app}`, `${app}.root`, file], { stdio: 'inherit' })
-    return new WebAssembly.Instance(new WebAssembly.Module(readFileSync(file))).exports
+    return new WebAssembly.Module(readFileSync(file))
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
+const build = app => new WebAssembly.Instance(compile(app)).exports
 // The build errors of a test program after a change of its source.
 function refused(app, from, to) {
   const dir = mkdtempSync(join(tmpdir(), 'ua037-')), main = join(dir, app, 'main.blood')
@@ -46,6 +47,7 @@ const tests = {
     app.run()
     assert.deepEqual(text(app).split('|'), [
       'start A;free;sound;start B;', 'start B;', 'sound;start B;', 'sound;', 'options C;CC C;', '',
+      'start D;lambda D;', '0.0 to 0.5 D;half 0.25 D;on D;', 'lambda D;', '',
     ])
     // A listener runs later: a local of its method is gone by then.
     assert.match(refused('listeners', 'this.onPlay.AddListener({ => this.Show("options") })',
@@ -79,6 +81,26 @@ const tests = {
     const lines = answers(app, bytes)
     assert.deepEqual(lines.slice(0, names.size).filter(line => line.includes(' ?')), [])
     assert.deepEqual(lines.slice(names.size), expected)
+  },
+  // Each element of the collected screens has the box that real Tailwind gives it in Chromium.
+  tailwind() {
+    const module = compile('boxes'), all = JSON.parse(readFileSync('test/golden/ui/tailwind.json', 'utf8')), wrong = []
+    let count = 0
+    for (const [screen, sizes] of Object.entries(all)) for (const [size, boxes] of Object.entries(sizes)) {
+      const app = new WebAssembly.Instance(module).exports
+      const lines = answers(app, Buffer.from(`${size.replace('x', '|')}|${readFileSync(`test/ui/screens/${screen}.uxml`, 'utf8')}`))
+      const ours = new Map(lines.map(line => [line.split(' ')[0], line.split(' ').slice(1).map(Number)]))
+      delete boxes[''] // the page
+      assert.deepEqual([...ours.keys()].sort(), Object.keys(boxes).sort(), screen)
+      for (const [path, box] of Object.entries(boxes)) {
+        count += 1
+        // An element that is not shown has no box in the browser.
+        if (box[2] === 0 && box[3] === 0) continue
+        if (box.some((v, i) => !(Math.abs(v - ours.get(path)[i]) <= 1))) wrong.push(`${screen} ${size} ${path} ours ${ours.get(path)} Tailwind ${box}`)
+      }
+    }
+    assert.ok(count > 300, `${count} boxes`)
+    assert.deepEqual(wrong, [], `${wrong.length} of ${count} boxes`)
   },
   // Each text has the width that it has in Chromium.
   text() {

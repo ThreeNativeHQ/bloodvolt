@@ -1,0 +1,269 @@
+// element.style: values that win over each class. element.resolvedStyle: the values that the element has now.
+// A number, a Length and a Color convert as in C#. The setters are all alike, one for each property.
+namespace UnityEngine.UIElements
+
+@derive(Copy) pub struct IStyle { id:u64=0 }
+@derive(Copy) pub struct IResolvedStyle { id:u64=0 }
+@derive(Copy) pub struct Length { value:f32=0.0f32,unit:i32=0 }
+@derive(Copy) pub struct StyleLength { value:Length=Length {},keyword:i32=0 }
+@derive(Copy) pub struct StyleColor { value:UnityEngine.Color=UnityEngine.Color {},keyword:i32=0 }
+@derive(Copy) pub struct StyleFloat { value:f32=0.0f32,keyword:i32=0 }
+pub fn Length.new(value:f32) -> Length { Length { value } }
+pub fn Length.new__Single_LengthUnit(value:f32,unit:i32) -> Length { Length { value,unit } }
+pub fn Length.Percent(value:f32) -> Length { Length { value,unit:LengthUnit.Percent } }
+pub fn Length.Pixels(value:f32) -> Length { Length { value } }
+pub fn Length.Auto() -> Length { Length { unit:2 } }
+pub fn Length.None() -> Length { Length { unit:3 } }
+pub fn Length.IsAuto(x:Length) -> bool { x.unit==2 }
+pub fn Length.IsNone(x:Length) -> bool { x.unit==3 }
+pub fn StyleLength.new(v:f32) -> StyleLength { StyleLength { value:Length { value:v } } }
+pub fn StyleLength.new__Length(v:Length) -> StyleLength { StyleLength { value:v } }
+pub fn StyleLength.new__StyleKeyword(keyword:i32) -> StyleLength { StyleLength { keyword } }
+pub fn StyleColor.new(v:UnityEngine.Color) -> StyleColor { StyleColor { value:v } }
+pub fn StyleFloat.new(v:f32) -> StyleFloat { StyleFloat { value:v } }
+
+// The unit numbers of Yoga: none, points, percent, auto.
+fn lengthSet(s:IStyle,prop:i32,edge:i32,v:Length) {
+    UnityEngine.uiInline(s.id,prop,edge,v.value,if v.unit==0 { 1 } else if v.unit==1 { 2 } else if v.unit==2 { 3 } else { 0 })
+}
+fn keywordSet(s:IStyle,prop:i32,edge:i32,v:StyleLength) {
+    if v.keyword==StyleKeyword.Null { UnityEngine.uiInlineClear(s.id,prop,edge); return }
+    lengthSet(s,prop,edge,if v.keyword==StyleKeyword.Auto { Length.Auto() } else if v.keyword==StyleKeyword.None { Length.None() } else { v.value })
+}
+fn lengthGet(s:IStyle,prop:i32,edge:i32) -> StyleLength {
+    let rule=UnityEngine.uiInlineOf(s.id,prop,edge) ?? return StyleLength { keyword:StyleKeyword.Null }
+    if rule.unit==3 { return StyleLength { keyword:StyleKeyword.Auto } }
+    if rule.unit==0 { return StyleLength { keyword:StyleKeyword.None } }
+    StyleLength { value:Length { value:rule.value,unit:if rule.unit==2 { LengthUnit.Percent } else { LengthUnit.Pixel } } }
+}
+fn numberSet(s:IStyle,prop:i32,edge:i32,v:f32) { UnityEngine.uiInline(s.id,prop,edge,v,1) }
+fn numberGet(s:IStyle,prop:i32,edge:i32) -> StyleFloat {
+    let rule=UnityEngine.uiInlineOf(s.id,prop,edge) ?? return StyleFloat { keyword:StyleKeyword.Null }
+    StyleFloat { value:rule.value }
+}
+fn colorSet(s:IStyle,prop:i32,edge:i32,v:UnityEngine.Color) { UnityEngine.uiInline(s.id,prop,edge,0.0f32,1,UnityEngine.uiPack(v)) }
+fn colorGet(s:IStyle,prop:i32,edge:i32) -> StyleColor {
+    let rule=UnityEngine.uiInlineOf(s.id,prop,edge) ?? return StyleColor { keyword:StyleKeyword.Null }
+    StyleColor { value:UnityEngine.uiUnpack(rule.color) }
+}
+
+pub fn IStyle.width(s:IStyle) -> StyleLength { lengthGet(s,tailwind.WIDTH,0) }
+pub fn IStyle.setWidth(s:IStyle,value:f32) { lengthSet(s,tailwind.WIDTH,0,Length { value }) }
+pub fn IStyle.setWidth__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.WIDTH,0,value) }
+pub fn IStyle.setWidth__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.WIDTH,0,value) }
+pub fn IStyle.height(s:IStyle) -> StyleLength { lengthGet(s,tailwind.HEIGHT,1) }
+pub fn IStyle.setHeight(s:IStyle,value:f32) { lengthSet(s,tailwind.HEIGHT,1,Length { value }) }
+pub fn IStyle.setHeight__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.HEIGHT,1,value) }
+pub fn IStyle.setHeight__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.HEIGHT,1,value) }
+pub fn IStyle.minWidth(s:IStyle) -> StyleLength { lengthGet(s,tailwind.MIN_WIDTH,0) }
+pub fn IStyle.setMinWidth(s:IStyle,value:f32) { lengthSet(s,tailwind.MIN_WIDTH,0,Length { value }) }
+pub fn IStyle.setMinWidth__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.MIN_WIDTH,0,value) }
+pub fn IStyle.setMinWidth__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.MIN_WIDTH,0,value) }
+pub fn IStyle.minHeight(s:IStyle) -> StyleLength { lengthGet(s,tailwind.MIN_HEIGHT,1) }
+pub fn IStyle.setMinHeight(s:IStyle,value:f32) { lengthSet(s,tailwind.MIN_HEIGHT,1,Length { value }) }
+pub fn IStyle.setMinHeight__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.MIN_HEIGHT,1,value) }
+pub fn IStyle.setMinHeight__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.MIN_HEIGHT,1,value) }
+pub fn IStyle.maxWidth(s:IStyle) -> StyleLength { lengthGet(s,tailwind.MAX_WIDTH,0) }
+pub fn IStyle.setMaxWidth(s:IStyle,value:f32) { lengthSet(s,tailwind.MAX_WIDTH,0,Length { value }) }
+pub fn IStyle.setMaxWidth__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.MAX_WIDTH,0,value) }
+pub fn IStyle.setMaxWidth__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.MAX_WIDTH,0,value) }
+pub fn IStyle.maxHeight(s:IStyle) -> StyleLength { lengthGet(s,tailwind.MAX_HEIGHT,1) }
+pub fn IStyle.setMaxHeight(s:IStyle,value:f32) { lengthSet(s,tailwind.MAX_HEIGHT,1,Length { value }) }
+pub fn IStyle.setMaxHeight__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.MAX_HEIGHT,1,value) }
+pub fn IStyle.setMaxHeight__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.MAX_HEIGHT,1,value) }
+pub fn IStyle.left(s:IStyle) -> StyleLength { lengthGet(s,tailwind.INSET,0) }
+pub fn IStyle.setLeft(s:IStyle,value:f32) { lengthSet(s,tailwind.INSET,0,Length { value }) }
+pub fn IStyle.setLeft__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.INSET,0,value) }
+pub fn IStyle.setLeft__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.INSET,0,value) }
+pub fn IStyle.top(s:IStyle) -> StyleLength { lengthGet(s,tailwind.INSET,1) }
+pub fn IStyle.setTop(s:IStyle,value:f32) { lengthSet(s,tailwind.INSET,1,Length { value }) }
+pub fn IStyle.setTop__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.INSET,1,value) }
+pub fn IStyle.setTop__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.INSET,1,value) }
+pub fn IStyle.right(s:IStyle) -> StyleLength { lengthGet(s,tailwind.INSET,2) }
+pub fn IStyle.setRight(s:IStyle,value:f32) { lengthSet(s,tailwind.INSET,2,Length { value }) }
+pub fn IStyle.setRight__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.INSET,2,value) }
+pub fn IStyle.setRight__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.INSET,2,value) }
+pub fn IStyle.bottom(s:IStyle) -> StyleLength { lengthGet(s,tailwind.INSET,3) }
+pub fn IStyle.setBottom(s:IStyle,value:f32) { lengthSet(s,tailwind.INSET,3,Length { value }) }
+pub fn IStyle.setBottom__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.INSET,3,value) }
+pub fn IStyle.setBottom__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.INSET,3,value) }
+pub fn IStyle.flexBasis(s:IStyle) -> StyleLength { lengthGet(s,tailwind.BASIS,0) }
+pub fn IStyle.setFlexBasis(s:IStyle,value:f32) { lengthSet(s,tailwind.BASIS,0,Length { value }) }
+pub fn IStyle.setFlexBasis__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.BASIS,0,value) }
+pub fn IStyle.setFlexBasis__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.BASIS,0,value) }
+pub fn IStyle.columnGap(s:IStyle) -> StyleLength { lengthGet(s,tailwind.GAP,0) }
+pub fn IStyle.setColumnGap(s:IStyle,value:f32) { lengthSet(s,tailwind.GAP,0,Length { value }) }
+pub fn IStyle.setColumnGap__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.GAP,0,value) }
+pub fn IStyle.setColumnGap__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.GAP,0,value) }
+pub fn IStyle.rowGap(s:IStyle) -> StyleLength { lengthGet(s,tailwind.GAP,1) }
+pub fn IStyle.setRowGap(s:IStyle,value:f32) { lengthSet(s,tailwind.GAP,1,Length { value }) }
+pub fn IStyle.setRowGap__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.GAP,1,value) }
+pub fn IStyle.setRowGap__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.GAP,1,value) }
+pub fn IStyle.fontSize(s:IStyle) -> StyleLength { lengthGet(s,tailwind.FONT_SIZE,0) }
+pub fn IStyle.setFontSize(s:IStyle,value:f32) { lengthSet(s,tailwind.FONT_SIZE,0,Length { value }) }
+pub fn IStyle.setFontSize__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.FONT_SIZE,0,value) }
+pub fn IStyle.setFontSize__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.FONT_SIZE,0,value) }
+pub fn IStyle.marginLeft(s:IStyle) -> StyleLength { lengthGet(s,tailwind.MARGIN,0) }
+pub fn IStyle.setMarginLeft(s:IStyle,value:f32) { lengthSet(s,tailwind.MARGIN,0,Length { value }) }
+pub fn IStyle.setMarginLeft__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.MARGIN,0,value) }
+pub fn IStyle.setMarginLeft__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.MARGIN,0,value) }
+pub fn IStyle.marginTop(s:IStyle) -> StyleLength { lengthGet(s,tailwind.MARGIN,1) }
+pub fn IStyle.setMarginTop(s:IStyle,value:f32) { lengthSet(s,tailwind.MARGIN,1,Length { value }) }
+pub fn IStyle.setMarginTop__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.MARGIN,1,value) }
+pub fn IStyle.setMarginTop__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.MARGIN,1,value) }
+pub fn IStyle.marginRight(s:IStyle) -> StyleLength { lengthGet(s,tailwind.MARGIN,2) }
+pub fn IStyle.setMarginRight(s:IStyle,value:f32) { lengthSet(s,tailwind.MARGIN,2,Length { value }) }
+pub fn IStyle.setMarginRight__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.MARGIN,2,value) }
+pub fn IStyle.setMarginRight__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.MARGIN,2,value) }
+pub fn IStyle.marginBottom(s:IStyle) -> StyleLength { lengthGet(s,tailwind.MARGIN,3) }
+pub fn IStyle.setMarginBottom(s:IStyle,value:f32) { lengthSet(s,tailwind.MARGIN,3,Length { value }) }
+pub fn IStyle.setMarginBottom__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.MARGIN,3,value) }
+pub fn IStyle.setMarginBottom__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.MARGIN,3,value) }
+pub fn IStyle.paddingLeft(s:IStyle) -> StyleLength { lengthGet(s,tailwind.PADDING,0) }
+pub fn IStyle.setPaddingLeft(s:IStyle,value:f32) { lengthSet(s,tailwind.PADDING,0,Length { value }) }
+pub fn IStyle.setPaddingLeft__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.PADDING,0,value) }
+pub fn IStyle.setPaddingLeft__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.PADDING,0,value) }
+pub fn IStyle.paddingTop(s:IStyle) -> StyleLength { lengthGet(s,tailwind.PADDING,1) }
+pub fn IStyle.setPaddingTop(s:IStyle,value:f32) { lengthSet(s,tailwind.PADDING,1,Length { value }) }
+pub fn IStyle.setPaddingTop__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.PADDING,1,value) }
+pub fn IStyle.setPaddingTop__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.PADDING,1,value) }
+pub fn IStyle.paddingRight(s:IStyle) -> StyleLength { lengthGet(s,tailwind.PADDING,2) }
+pub fn IStyle.setPaddingRight(s:IStyle,value:f32) { lengthSet(s,tailwind.PADDING,2,Length { value }) }
+pub fn IStyle.setPaddingRight__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.PADDING,2,value) }
+pub fn IStyle.setPaddingRight__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.PADDING,2,value) }
+pub fn IStyle.paddingBottom(s:IStyle) -> StyleLength { lengthGet(s,tailwind.PADDING,3) }
+pub fn IStyle.setPaddingBottom(s:IStyle,value:f32) { lengthSet(s,tailwind.PADDING,3,Length { value }) }
+pub fn IStyle.setPaddingBottom__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.PADDING,3,value) }
+pub fn IStyle.setPaddingBottom__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.PADDING,3,value) }
+pub fn IStyle.borderTopLeftRadius(s:IStyle) -> StyleLength { lengthGet(s,tailwind.RADIUS,0) }
+pub fn IStyle.setBorderTopLeftRadius(s:IStyle,value:f32) { lengthSet(s,tailwind.RADIUS,0,Length { value }) }
+pub fn IStyle.setBorderTopLeftRadius__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.RADIUS,0,value) }
+pub fn IStyle.setBorderTopLeftRadius__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.RADIUS,0,value) }
+pub fn IStyle.borderTopRightRadius(s:IStyle) -> StyleLength { lengthGet(s,tailwind.RADIUS,1) }
+pub fn IStyle.setBorderTopRightRadius(s:IStyle,value:f32) { lengthSet(s,tailwind.RADIUS,1,Length { value }) }
+pub fn IStyle.setBorderTopRightRadius__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.RADIUS,1,value) }
+pub fn IStyle.setBorderTopRightRadius__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.RADIUS,1,value) }
+pub fn IStyle.borderBottomRightRadius(s:IStyle) -> StyleLength { lengthGet(s,tailwind.RADIUS,2) }
+pub fn IStyle.setBorderBottomRightRadius(s:IStyle,value:f32) { lengthSet(s,tailwind.RADIUS,2,Length { value }) }
+pub fn IStyle.setBorderBottomRightRadius__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.RADIUS,2,value) }
+pub fn IStyle.setBorderBottomRightRadius__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.RADIUS,2,value) }
+pub fn IStyle.borderBottomLeftRadius(s:IStyle) -> StyleLength { lengthGet(s,tailwind.RADIUS,3) }
+pub fn IStyle.setBorderBottomLeftRadius(s:IStyle,value:f32) { lengthSet(s,tailwind.RADIUS,3,Length { value }) }
+pub fn IStyle.setBorderBottomLeftRadius__Length(s:IStyle,value:Length) { lengthSet(s,tailwind.RADIUS,3,value) }
+pub fn IStyle.setBorderBottomLeftRadius__StyleLength(s:IStyle,value:StyleLength) { keywordSet(s,tailwind.RADIUS,3,value) }
+pub fn IStyle.flexGrow(s:IStyle) -> StyleFloat { numberGet(s,tailwind.GROW,0) }
+pub fn IStyle.setFlexGrow(s:IStyle,value:f32) { numberSet(s,tailwind.GROW,0,value) }
+pub fn IStyle.flexShrink(s:IStyle) -> StyleFloat { numberGet(s,tailwind.SHRINK,0) }
+pub fn IStyle.setFlexShrink(s:IStyle,value:f32) { numberSet(s,tailwind.SHRINK,0,value) }
+pub fn IStyle.opacity(s:IStyle) -> StyleFloat { numberGet(s,tailwind.OPACITY,0) }
+pub fn IStyle.setOpacity(s:IStyle,value:f32) { numberSet(s,tailwind.OPACITY,0,value) }
+pub fn IStyle.borderLeftWidth(s:IStyle) -> StyleFloat { numberGet(s,tailwind.BORDER,0) }
+pub fn IStyle.setBorderLeftWidth(s:IStyle,value:f32) { numberSet(s,tailwind.BORDER,0,value) }
+pub fn IStyle.borderTopWidth(s:IStyle) -> StyleFloat { numberGet(s,tailwind.BORDER,1) }
+pub fn IStyle.setBorderTopWidth(s:IStyle,value:f32) { numberSet(s,tailwind.BORDER,1,value) }
+pub fn IStyle.borderRightWidth(s:IStyle) -> StyleFloat { numberGet(s,tailwind.BORDER,2) }
+pub fn IStyle.setBorderRightWidth(s:IStyle,value:f32) { numberSet(s,tailwind.BORDER,2,value) }
+pub fn IStyle.borderBottomWidth(s:IStyle) -> StyleFloat { numberGet(s,tailwind.BORDER,3) }
+pub fn IStyle.setBorderBottomWidth(s:IStyle,value:f32) { numberSet(s,tailwind.BORDER,3,value) }
+pub fn IStyle.color(s:IStyle) -> StyleColor { colorGet(s,tailwind.COLOR,0) }
+pub fn IStyle.setColor(s:IStyle,value:UnityEngine.Color) { colorSet(s,tailwind.COLOR,0,value) }
+pub fn IStyle.backgroundColor(s:IStyle) -> StyleColor { colorGet(s,tailwind.BACKGROUND,0) }
+pub fn IStyle.setBackgroundColor(s:IStyle,value:UnityEngine.Color) { colorSet(s,tailwind.BACKGROUND,0,value) }
+pub fn IStyle.borderLeftColor(s:IStyle) -> StyleColor { colorGet(s,tailwind.BORDER_COLOR,0) }
+pub fn IStyle.setBorderLeftColor(s:IStyle,value:UnityEngine.Color) { colorSet(s,tailwind.BORDER_COLOR,0,value) }
+pub fn IStyle.borderTopColor(s:IStyle) -> StyleColor { colorGet(s,tailwind.BORDER_COLOR,1) }
+pub fn IStyle.setBorderTopColor(s:IStyle,value:UnityEngine.Color) { colorSet(s,tailwind.BORDER_COLOR,1,value) }
+pub fn IStyle.borderRightColor(s:IStyle) -> StyleColor { colorGet(s,tailwind.BORDER_COLOR,2) }
+pub fn IStyle.setBorderRightColor(s:IStyle,value:UnityEngine.Color) { colorSet(s,tailwind.BORDER_COLOR,2,value) }
+pub fn IStyle.borderBottomColor(s:IStyle) -> StyleColor { colorGet(s,tailwind.BORDER_COLOR,3) }
+pub fn IStyle.setBorderBottomColor(s:IStyle,value:UnityEngine.Color) { colorSet(s,tailwind.BORDER_COLOR,3,value) }
+pub fn IStyle.setFlexDirection(s:IStyle,value:i32) { numberSet(s,tailwind.DIRECTION,0,value.to_f32()) }
+pub fn IStyle.setJustifyContent(s:IStyle,value:i32) { numberSet(s,tailwind.JUSTIFY,0,value.to_f32()) }
+pub fn IStyle.setAlignItems(s:IStyle,value:i32) { numberSet(s,tailwind.ITEMS,0,value.to_f32()) }
+pub fn IStyle.setAlignSelf(s:IStyle,value:i32) { numberSet(s,tailwind.SELF,0,value.to_f32()) }
+pub fn IStyle.setAlignContent(s:IStyle,value:i32) { numberSet(s,tailwind.CONTENT,0,value.to_f32()) }
+pub fn IStyle.setFlexWrap(s:IStyle,value:i32) { numberSet(s,tailwind.WRAP,0,value.to_f32()) }
+pub fn IStyle.setDisplay(s:IStyle,value:i32) { numberSet(s,tailwind.DISPLAY,0,value.to_f32()) }
+pub fn IStyle.setOverflow(s:IStyle,value:i32) { numberSet(s,tailwind.OVERFLOW,0,value.to_f32()) }
+pub fn IStyle.setWhiteSpace(s:IStyle,value:i32) { numberSet(s,tailwind.NOWRAP,0,value.to_f32()) }
+// Yoga counts from static, Unity from relative.
+pub fn IStyle.setPosition(s:IStyle,value:i32) { numberSet(s,tailwind.POSITION,0,value.to_f32()+1.0f32) }
+pub fn IStyle.setVisibility(s:IStyle,value:i32) { numberSet(s,tailwind.VISIBLE,0,if value==Visibility.Hidden { 0.0f32 } else { 1.0f32 }) }
+pub fn IStyle.setUnityFontStyleAndWeight(s:IStyle,value:i32) { numberSet(s,tailwind.FONT_WEIGHT,0,if value==UnityEngine.FontStyle.Bold || value==UnityEngine.FontStyle.BoldAndItalic { 700.0f32 } else { 400.0f32 }) }
+// A TextAnchor counts three columns in three rows.
+pub fn IStyle.setUnityTextAlign(s:IStyle,value:i32) { UnityEngine.uiInline(s.id,tailwind.TEXT_ALIGN,1,(value%3).to_f32(),10+value/3) }
+
+fn slotOf(r:IResolvedStyle,prop:i32,edge:i32) -> f32 { UnityEngine.uiSlotNow(r.id,prop,edge) }
+fn lookOf(r:IResolvedStyle) -> UnityEngine.UiLook { UnityEngine.uiLookNow(r.id) }
+pub fn IResolvedStyle.width(r:IResolvedStyle) -> f32 { UnityEngine.uiBox(r.id).width }
+pub fn IResolvedStyle.height(r:IResolvedStyle) -> f32 { UnityEngine.uiBox(r.id).height }
+pub fn IResolvedStyle.left(r:IResolvedStyle) -> f32 { UnityEngine.uiBox(r.id).x }
+pub fn IResolvedStyle.top(r:IResolvedStyle) -> f32 { UnityEngine.uiBox(r.id).y }
+pub fn IResolvedStyle.opacity(r:IResolvedStyle) -> f32 { lookOf(r).opacity }
+pub fn IResolvedStyle.fontSize(r:IResolvedStyle) -> f32 { lookOf(r).size }
+pub fn IResolvedStyle.color(r:IResolvedStyle) -> UnityEngine.Color { UnityEngine.uiUnpack(lookOf(r).color) }
+pub fn IResolvedStyle.backgroundColor(r:IResolvedStyle) -> UnityEngine.Color { UnityEngine.uiUnpack(lookOf(r).background) }
+pub fn IResolvedStyle.display(r:IResolvedStyle) -> i32 { if lookOf(r).hidden { DisplayStyle.None } else { DisplayStyle.Flex } }
+pub fn IResolvedStyle.visibility(r:IResolvedStyle) -> i32 { if lookOf(r).visible { Visibility.Visible } else { Visibility.Hidden } }
+pub fn IResolvedStyle.flexDirection(r:IResolvedStyle) -> i32 { slotOf(r,tailwind.DIRECTION,0).to_i32() }
+pub fn IResolvedStyle.justifyContent(r:IResolvedStyle) -> i32 { slotOf(r,tailwind.JUSTIFY,0).to_i32() }
+pub fn IResolvedStyle.alignItems(r:IResolvedStyle) -> i32 { slotOf(r,tailwind.ITEMS,0).to_i32() }
+pub fn IResolvedStyle.flexGrow(r:IResolvedStyle) -> f32 { slotOf(r,tailwind.GROW,0) }
+pub fn IResolvedStyle.flexShrink(r:IResolvedStyle) -> f32 { slotOf(r,tailwind.SHRINK,0) }
+
+pub struct DisplayStyle {}
+pub const DisplayStyle.Flex:i32=0
+pub const DisplayStyle.Grid:i32=2
+pub const DisplayStyle.None:i32=1
+pub struct Visibility {}
+pub const Visibility.Hidden:i32=1
+pub const Visibility.Visible:i32=0
+pub struct FlexDirection {}
+pub const FlexDirection.Column:i32=0
+pub const FlexDirection.ColumnReverse:i32=1
+pub const FlexDirection.Row:i32=2
+pub const FlexDirection.RowReverse:i32=3
+pub struct Justify {}
+pub const Justify.Center:i32=1
+pub const Justify.FlexEnd:i32=2
+pub const Justify.FlexStart:i32=0
+pub const Justify.SpaceAround:i32=4
+pub const Justify.SpaceBetween:i32=3
+pub const Justify.SpaceEvenly:i32=5
+pub struct Align {}
+pub const Align.Auto:i32=0
+pub const Align.Center:i32=2
+pub const Align.FlexEnd:i32=3
+pub const Align.FlexStart:i32=1
+pub const Align.Stretch:i32=4
+pub struct Wrap {}
+pub const Wrap.NoWrap:i32=0
+pub const Wrap.Wrap:i32=1
+pub const Wrap.WrapReverse:i32=2
+pub struct Position {}
+pub const Position.Absolute:i32=1
+pub const Position.Relative:i32=0
+pub struct Overflow {}
+pub const Overflow.Hidden:i32=1
+pub const Overflow.Visible:i32=0
+pub struct WhiteSpace {}
+pub const WhiteSpace.NoWrap:i32=1
+pub const WhiteSpace.Normal:i32=0
+pub const WhiteSpace.Pre:i32=2
+pub const WhiteSpace.PreWrap:i32=3
+pub struct LengthUnit {}
+pub const LengthUnit.Percent:i32=1
+pub const LengthUnit.Pixel:i32=0
+pub struct StyleKeyword {}
+pub const StyleKeyword.Auto:i32=2
+pub const StyleKeyword.Initial:i32=4
+pub const StyleKeyword.None:i32=3
+pub const StyleKeyword.Null:i32=1
+pub const StyleKeyword.Undefined:i32=0
+pub struct PickingMode {}
+pub const PickingMode.Ignore:i32=1
+pub const PickingMode.Position:i32=0
+pub struct ScrollViewMode {}
+pub const ScrollViewMode.Horizontal:i32=1
+pub const ScrollViewMode.Vertical:i32=0
+pub const ScrollViewMode.VerticalAndHorizontal:i32=2
