@@ -129,7 +129,8 @@ const menus = {
     adb('install', '-r', '-g', join(program, 'threeblood.apk'))
     adb('shell', 'am', 'force-stop', APP)
     spawnSync('adb', ['shell', 'run-as', APP, 'rm', '-f', 'files/host.log'])
-    adb('shell', 'am', 'start', '-W', '-n', APP + '/.GameActivity')
+    // The emulator of CI has only a software card.
+    adb('shell', 'am', 'start', '-W', '-n', APP + '/.GameActivity', '-e', 'STRESS_CPU_ADAPTER', '1')
     return {
       density: Number(adb('shell', 'wm', 'density').toString().match(/\d+/g).at(-1)) / 160,
       log: () => spawnSync('adb', ['exec-out', 'run-as', APP, 'cat', 'files/host.log'], {encoding: 'utf8', maxBuffer: 1 << 28}).stdout,

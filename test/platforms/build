@@ -15,7 +15,7 @@ for app; do case $app in
         cp test/platforms/ui/probe.blood "$copy/scripts/"
         printf '{ "scaffold": 1 }\n' > "$copy/project.json"
         touch "$copy/AGENTS.md" "$copy/CLAUDE.md"
-        sed -i 's/^    ui.AddComponent<UIDocument>()$/&\n    ui.AddComponent<Probe>()/' "$copy/main.blood"
+        perl -pi -e 's/^    ui.AddComponent<UIDocument>\(\)$/$&\n    ui.AddComponent<Probe>()/' "$copy/main.blood"
         grep -q Probe "$copy/main.blood"
         if [ "$target" = web ]; then mkdir -p "$out/ui"; here=$(pwd); (cd "$out/ui" && "$here/tools/web/build" "$copy"); else tools/native/build "$copy" "$out/ui" "$target"; fi ;;
 esac; done
