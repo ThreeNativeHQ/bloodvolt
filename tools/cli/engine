@@ -205,7 +205,7 @@ new_game() {
         [0-9]*) pkg="_$pkg" ;;
     esac
     case "$pkg" in
-        web|src|std|threeblood|UnityEngine|box|codeclib|meshoptlib|platformlib|navigationlib)
+        web|src|std|threeblood|UnityEngine|box|codeclib|meshoptlib|yogalib|platformlib|navigationlib)
             fail "the name $pkg belongs to the engine" ;;
         _|namespace|priv|fn|struct|enum|const|test|requires|ensures|view|mut|move|let|if|else|match|loop|for|recur|continue|while|return|break|region|self|Self|true|false|assert|fail|try|provide|scope|fork|all|race|quote|race_ok|with_timeout|dyn|buf|simd|String|Substring|is|as|in|where|from|needs|fails|catch|extern|service|layer|bundle|default|trait|impl|type|linear|defer|copy|errdefer|shareable|pub|prop)
             fail "the name $pkg is a Blood keyword" ;;

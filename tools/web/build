@@ -29,5 +29,5 @@ else
     cp "$root/.tools/threeblood/src/core/LICENSE-three" dist/
     cp "$root/tools/recast/LICENSE-Recast" "$root/.tools/threeblood/tools/acl/LICENSE-ACL" dist/
     cp "$root/tools/box3d/LICENSE-Box3D" dist/
-    cp "$root"/tools/codecs/LICENSE-* "$root"/tools/meshopt/LICENSE-* dist/
+    cp "$root"/tools/codecs/LICENSE-* "$root"/tools/meshopt/LICENSE-* "$root/tools/yoga/LICENSE-Yoga" dist/
 fi

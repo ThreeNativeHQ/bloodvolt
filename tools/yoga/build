@@ -1,0 +1,51 @@
+#!/bin/bash
+# tools/yoga/build <workspace> [<blood build arguments>]
+# Adds Yoga (MIT) to std of a build. The same pattern as tools/meshopt, with tools/link-c.
+set -euo pipefail
+cd "$(dirname "$0")"
+mkdir -p .cache
+exec 9>.cache/lock
+flock 9
+rev=v3.2.1
+src=.cache/yoga-3.2.1
+target=linux
+flags=(-fPIC)
+libs='"yoga"'
+if [[ "$*" == *wasm32* ]]; then
+    target=wasm
+    flags=(--target=wasm32-wasip1 --sysroot=../box3d/.cache/wasi-sysroot-35.0+m)
+    libs='"yoga", "wasic"'
+fi
+if [[ -n ${WEB_SOLVER:-} ]]; then
+    target=workers
+    flags+=(--target=wasm32-wasip1-threads -matomics -mbulk-memory -pthread)
+fi
+. ../native/target.sh
+dir=.cache/$target
+mkdir -p "$dir"
+key=$(cat build ../native/target.sh bridge.cpp yoga.blood | sha256sum)
+if [[ $(cat "$dir/key" 2>/dev/null || :) != "$key" ]]; then
+    if [[ ! -d $src ]]; then
+        if [[ ! -f .cache/src.tar.gz ]]; then
+            curl -fsSL --retry 3 "https://codeload.github.com/facebook/yoga/tar.gz/refs/tags/$rev" -o .cache/src.tar.gz
+        fi
+        echo '86b399ac31fd820d8ffa823c3fae31bb690b6fc45301b2a8a966c09b5a088b55  .cache/src.tar.gz' | sha256sum -c --quiet
+        tar xf .cache/src.tar.gz -C .cache
+    fi
+    rm -f "$dir"/*.o
+    # Patch only the private build copy: the old headers have no std::bit_cast.
+    mkdir -p "$dir/yoga/style"
+    sed 's/std::bit_cast<\([^>]*\)>(/__builtin_bit_cast(\1, /g' \
+        "$src/yoga/style/StyleValuePool.h" > "$dir/yoga/style/StyleValuePool.h"
+    flags+=(-std=c++20 -O3 -DNDEBUG -fno-exceptions -fno-rtti -fno-threadsafe-statics -I"$dir" -I"$src")
+    for source in "$src"/yoga/*.cpp $(find "$src/yoga" -mindepth 2 -name '*.cpp' | sort); do
+        clang++ "${flags[@]}" -c "$source" -o "$dir/${source##*/}.o"
+    done
+    clang++ "${flags[@]}" -c bridge.cpp -o "$dir/bridge.o"
+    echo "$key" > "$dir/key"
+fi
+mkdir -p "$1/yogalib/lib"
+llvm-ar rcs "$1/yogalib/lib/libyoga.a" "$dir"/*.o
+cp main.blood "$1/yogalib/"
+sed "s/LIBS/$libs/" package.blood > "$1/yogalib/package.blood"
+../link-c "$1" yoga.blood

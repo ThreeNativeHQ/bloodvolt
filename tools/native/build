@@ -8,5 +8,5 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 three=$(cd "$root/.tools/threeblood" && pwd -P)
 ENGINE=$root "$three/tools/native/build" "$@"
 if [ -d "$root/prebuilt/licenses" ]; then cp "$root"/prebuilt/licenses/* "$2/"; else
-    cp "$root/tools/recast/LICENSE-Recast" "$root/tools/box3d/LICENSE-Box3D" "$root"/tools/codecs/LICENSE-* "$root"/tools/meshopt/LICENSE-* "$2/"
+    cp "$root/tools/recast/LICENSE-Recast" "$root/tools/box3d/LICENSE-Box3D" "$root"/tools/codecs/LICENSE-* "$root"/tools/meshopt/LICENSE-* "$root/tools/yoga/LICENSE-Yoga" "$2/"
 fi
