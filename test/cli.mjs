@@ -447,7 +447,7 @@ async function checkTime() {
     }
     const median = list => [...list].sort((a, b) => a - b)[1]
     const times = `check ${checks.map(s => s.toFixed(1)).join(', ')} s, build linux ${builds.map(s => s.toFixed(1)).join(', ')} s, load ${loadavg()[0].toFixed(1)}`
-    assert.ok(median(checks) * 4 <= median(builds), 'engine check takes at most a quarter of the time of a build: ' + times)
+    assert.ok(median(checks) * 2 <= median(builds), 'engine check takes at most half of the time of a build: ' + times)
     console.log('check-time: ' + times)
   } finally {
     rmSync(dir, {recursive: true, force: true})
