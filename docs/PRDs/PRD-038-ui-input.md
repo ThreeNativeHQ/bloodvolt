@@ -62,6 +62,7 @@ See [PRD-037](PRD-037-game-ui.md#non-goals).
 - 2027-01-01 (agent): on a phone, a game starts on the full screen, under the system bars, as a Unity game does. Before, Android drew the window below the status bar, and a tap landed 128 pixels beside the button. `p-safe` keeps the content off the notch.
 - 2027-01-01 (agent): `ProgressBar`, `SliderInt`, `landscape:`, `portrait:`, and a `grid` with equal columns are here, because the agents of AC-7 wrote them from memory. PRD-037 had the grid as a non-goal. The boxes of `test/ui/grid/grid.uxml` equal real Tailwind in Chromium (`node test/ui.mjs tailwind`, 561 boxes in all).
 - 2027-01-01 (agent): an unknown element, the attribute `style`, a horizontal `ScrollView` and an `EventSystem` stop the build with the reason. Before, the first two did nothing and gave no message.
+- 2027-01-01 (agent): the menus of AC-7 stopped on common Tailwind classes, one or two in each round. All common classes that this renderer can draw are in, and `test/ui/effects` compares them with Tailwind in Chromium. Rotation, skew and blur are not there.
 
 ## The rounds of AC-7
 

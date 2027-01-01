@@ -662,13 +662,14 @@ fn uiGrid(mut s:Ui,id:u64) -> bool {
             let box:Vec<f32> = [0.0f32,0.0f32,0.0f32,0.0f32]
             std.yoga.read(s.nodes[c].yoga,mut box.slice_mut(0,4))
             let fresh=s.nodes[c].cell!=cell
-            let free=if fresh { 0.0f32 } else { std.num.max(cell-box[2],0.0f32) }
+            // One that cannot be narrower than its content goes over the edges of its cell, as in a browser.
+            let free=if fresh { 0.0f32 } else { cell-box[2] }
             if fresh || Mathf.Abs(free-s.nodes[c].free)>0.01f32 {
                 s.nodes[c].cell=cell
                 s.nodes[c].free=free
                 let before=if way==2 { free*0.5f32 } else if way==3 { free } else { 0.0f32 }
                 uiPut(s.nodes[c].yoga,12,UiSlot { unit:3 })
-                uiPut(s.nodes[c].yoga,16,UiSlot { value:cell,unit:1 })
+                uiPut(s.nodes[c].yoga,16,UiSlot { value:std.num.max(cell,s.nodes[c].need-sides),unit:1 })
                 uiPut(s.nodes[c].yoga,18,UiSlot { value:uiPoints(s.nodes[c].slots[18])+before,unit:1 })
                 uiPut(s.nodes[c].yoga,20,UiSlot { value:uiPoints(s.nodes[c].slots[20])+free-before,unit:1 })
                 again=true
@@ -679,10 +680,16 @@ fn uiGrid(mut s:Ui,id:u64) -> bool {
             let width=s.nodes[c].slots[12]
             let margin=s.nodes[c].slots[20]
             uiPut(s.nodes[c].yoga,16,s.nodes[c].slots[16])
-            uiPut(s.nodes[c].yoga,18,s.nodes[c].slots[18])
-            // One with a width of its own keeps it, and its right margin fills the cell.
-            if cell>=0.0f32 && width.unit==1 { margin=UiSlot { value:uiPoints(margin)+std.num.max(cell-width.value,0.0f32),unit:1 } }
+            let left=s.nodes[c].slots[18]
+            // One with a width of its own keeps it, and its margins take the rest of the cell, also when it is less than zero.
+            if cell>=0.0f32 && width.unit==1 {
+                let free=cell-width.value
+                let before=if way==2 { free*0.5f32 } else if way==3 { free } else { 0.0f32 }
+                left=UiSlot { value:uiPoints(left)+before,unit:1 }
+                margin=UiSlot { value:uiPoints(margin)+free-before,unit:1 }
+            }
             else if cell>=0.0f32 { width=UiSlot { value:cell,unit:1 } }
+            uiPut(s.nodes[c].yoga,18,left)
             uiPut(s.nodes[c].yoga,12,width)
             uiPut(s.nodes[c].yoga,20,margin)
             again=true

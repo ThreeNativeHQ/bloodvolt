@@ -70,8 +70,8 @@ const tests = {
   // Each class of the collected screens has rules, and a wrong class gets the nearest correct one.
   classes() {
     const app = build('classes'), names = new Set()
-    for (const file of readdirSync('test/ui/screens')) {
-      const source = readFileSync(`test/ui/screens/${file}`, 'utf8')
+    for (const file of [...readdirSync('test/ui/screens').map(name => `screens/${name}`), 'effects/effects.uxml']) {
+      const source = readFileSync(`test/ui/${file}`, 'utf8')
       const pattern = file.endsWith('.uxml') ? /class="([^"]*)"/g : /(?:ClassList|AddClasses)\([^"\n]*"([^"]*)"/g
       for (const [, list] of source.matchAll(pattern)) for (const name of list.split(/\s+/)) if (name) names.add(name)
     }
@@ -91,11 +91,11 @@ const tests = {
   },
   // Each element of the collected screens has the box that real Tailwind gives it in Chromium.
   tailwind() {
-    const module = compile('boxes'), all = Object.assign({}, ...['tailwind', 'grid'].map(name => JSON.parse(readFileSync(`test/golden/ui/${name}.json`, 'utf8')))), wrong = []
+    const module = compile('boxes'), all = Object.assign({}, ...['tailwind', 'grid', 'effects'].map(name => JSON.parse(readFileSync(`test/golden/ui/${name}.json`, 'utf8')))), wrong = []
     let count = 0
     for (const [screen, sizes] of Object.entries(all)) for (const [size, boxes] of Object.entries(sizes)) {
       const app = new WebAssembly.Instance(module).exports
-      const lines = answers(app, Buffer.from(`${size.replace('x', '|')}|${readFileSync(`test/ui/${screen === 'grid' ? 'grid' : 'screens'}/${screen}.uxml`, 'utf8')}`))
+      const lines = answers(app, Buffer.from(`${size.replace('x', '|')}|${readFileSync(`test/ui/${screen === 'grid' || screen === 'effects' ? screen : 'screens'}/${screen}.uxml`, 'utf8')}`))
       const ours = new Map(lines.map(line => [line.split(' ')[0], line.split(' ').slice(1).map(Number)]))
       delete boxes[''] // the page
       assert.deepEqual([...ours.keys()].sort(), Object.keys(boxes).sort(), screen)
@@ -258,7 +258,7 @@ const tests = {
   async pictures() {
     const dir = mkdtempSync(join(tmpdir(), 'ua037-pictures-')), app = join(dir, 'pictures'), sheets = resolve(process.env.UI_SHEETS ?? join(dir, 'sheets'))
     const names = readdirSync('test/ui/screens').filter(f => f.endsWith('.uxml')).map(f => f.slice(0, -5)).sort(), failed = [], looks = [0, 1, 2, 3]
-    const numbers = [...names.flatMap((_, i) => looks.map(look => look * 100 + i)), 111, 211], taken = { browser: {}, linux: {} }
+    const numbers = [...names.flatMap((_, i) => looks.map(look => look * 100 + i)), 111, 211, 12], taken = { browser: {}, linux: {} }
     try {
       mkdirSync(sheets, { recursive: true })
       cpSync('test/ui/pictures', app, { recursive: true })
@@ -266,6 +266,7 @@ const tests = {
       for (const [file, value] of [['project.json', '{ "scaffold": 1 }\n'], ['AGENTS.md', ''], ['CLAUDE.md', '']]) writeFileSync(join(app, file), value)
       cpSync('test/ui/screens3x', join(app, 'assets/Resources'), { recursive: true })
       for (const name of names) cpSync(`test/ui/screens/${name}.uxml`, join(app, `assets/Resources/${name}.uxml`))
+      cpSync('test/ui/effects/effects.uxml', join(app, 'assets/Resources/effects.uxml'))
       execFileSync(resolve('tools/web/build'), [app], { cwd: dir, stdio: 'inherit' })
       execFileSync('tools/native/build', [app, join(dir, 'linux')], { stdio: 'inherit' })
       const lock = spawn('tools/gpu-lock', ['-s', 'sh', '-c', 'echo ready; cat >/dev/null'])
@@ -300,6 +301,13 @@ const tests = {
           // Each size of text on a screen with 3 pixels for each point (AC-3). A soft text has the same ink with fewer full pixels.
           const big = JSON.parse(readFileSync('test/golden/ui/letters.json', 'utf8'))
           for (const [where, ours] of Object.entries(taken)) await letters(where, 'letters', golden('letters'), file('letters-ink'), ours[111], ours[211], big.boxes, big.ink)
+          // The classes of shadows, filters and texts (PRD-038), against Chromium.
+          const parts = JSON.parse(readFileSync('test/golden/ui/effects.json', 'utf8')).effects['1280x720']
+          for (const [where, ours] of Object.entries(taken)) {
+            const result = await compare(page, golden('effects'), ours[12], parts, true)
+            writeFileSync(join(sheets, `effects-${where}.png`), result.sheet)
+            for (const [path, box] of Object.entries(result.boxes)) if (box.near < 0.95) failed.push(`${where} effects box ${path || 'root'}: ${(box.near * 100).toFixed(2)}%, ${box.wrong} wrong`)
+          }
           async function letters(where, name, plain, text, ourPlain, ourText, boxes, colors) {
             const a = await ink(page, plain, text, boxes, colors, false), b = await ink(page, ourPlain, ourText, boxes, colors, true)
             for (const path of Object.keys(a)) {

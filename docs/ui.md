@@ -39,7 +39,9 @@ fn Hud.Show(mut this: Hud) {
 ## Rules
 
 - **Elements:** `VisualElement`, `Label`, `Button`, `Toggle`, `Slider`, `SliderInt`, `ScrollView`, `Image`, `ProgressBar`. Each one is a flex column, as in UI Toolkit. Write `flex-row` for a row.
-- **Classes:** the names, sizes and colors of Tailwind CSS 3.4, with values in brackets (`w-[340px]`) and opacity (`bg-black/50`). A `grid` has equal columns: `grid-cols-3`, `col-span-2`. There is no `dark:`.
+- **Classes:** the names, sizes and colors of Tailwind CSS 3.4, with values in brackets (`w-[340px]`) and opacity (`bg-black/50`). A `grid` has equal columns: `grid-cols-3`, `col-span-2`, `place-items-center`.
+- **Looks:** gradients, shadows (also colored, inner and `shadow-[0_6px_0_#92400e]`), `ring-offset-4`, `italic`, `underline`, `line-through`, gradient text (`bg-clip-text text-transparent`), `line-clamp-2`, `brightness-75`, `contrast-125`, `grayscale`, `saturate-50`, `transition` and `animate-pulse`, `animate-bounce`, `animate-ping`.
+- **Not there:** an unknown class stops the build and names a class that is near. There is no rotation, skew, blur, `dark:`, `peer-*`, `order-*` or `grid-rows-*`. There is one font. On a picture, only a `brightness` below 100 has an effect.
 - **Change a screen from a script:** `label.text`, `AddToClassList`, `RemoveFromClassList`, `EnableInClassList("hidden", true)`, or one value with `element.style`.
 - **A list that changes each second:** change the text of its labels, and hide the ones that are free. An element that you remove keeps its memory.
 - **Colors with opacity** mix as in Unity. Over a bright game they are a little lighter than on a web page.
@@ -60,7 +62,7 @@ fn Menu.OnFireEnd(mut this: Menu, e: PointerUpEvent) { this.firing = false }
 ```
 
 - **The events and their order** are those of Unity: `PointerDownEvent`, `PointerUpEvent`, `PointerMoveEvent`, `PointerEnterEvent`, `PointerLeaveEvent`, `ClickEvent`, `WheelEvent`, `FocusInEvent`, `KeyDownEvent`, `NavigationSubmitEvent` and the others, with `StopPropagation` and `TrickleDown`.
-- **States:** `hover:`, `active:`, `focus:` and `disabled:`. A finger does not hover. For the screen: `sm:` to `2xl:`, `landscape:` and `portrait:`.
+- **States:** `hover:`, `active:`, `focus:`, `disabled:`, `enabled:`, `checked:`, `first:`, `last:`, `odd:`, `even:`, and `group-hover:` with its relatives. A finger does not hover. For the screen: `sm:` to `2xl:`, `max-sm:`, `landscape:` and `portrait:`.
 - **A menu for keys and a gamepad:** call `Focus()` on the first button, and give each button a `focus:` class. The arrows, W, A, S, D, the stick, the direction pad and Tab move the focus. Enter, Space and the south button press it.
 - **A HUD button** of a game that uses the keys: write `focusable="false"`, so that Space does not press it after a click.
 - **A `ScrollView`** scrolls down with a finger and with the wheel. A horizontal one is not there yet, and `mode="Horizontal"` stops the build.
