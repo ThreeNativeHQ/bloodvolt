@@ -1,6 +1,6 @@
 # PRD-037 — A HUD from a UXML file with Tailwind classes
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Priority:** P2 — AC-1 to AC-9 are open: a game has no labels, buttons or layout today.
 **Complexity:** 7 (HIGH)
 **Owner:** João
@@ -52,7 +52,7 @@ Checked on 2026-12-31:
 ## Non-Goals
 
 - `PanelSettings` and `ProgressBar`.
-- Text input with the phone keyboard.
+- Text input with the phone keyboard ([PRD-039](PRD-039-touch-controls.md)).
 - USS files, CSS grid, transitions, drag and drop.
 - UI in the 3D world.
 - uGUI and IMGUI.
@@ -95,7 +95,7 @@ Checked on 2026-12-31:
 
 #### Phase 1: The four risks
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Files:** `tools/lower/`, `tools/yoga/`, `tools/libraries`, `tools/workspace`, `tools/package`, `src/state.blood` (64 slots), `src/input/screen.blood`. First, collect 10 menus and HUDs from agents that get no documentation. They choose the classes and become the test screens.
 
 - [ ] Listeners, Yoga, text and density work in small programs — covers AC-1, AC-2, AC-3.

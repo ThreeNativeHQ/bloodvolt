@@ -28,7 +28,7 @@ See [PRD-037](PRD-037-game-ui.md#non-goals).
 ## Acceptance Criteria
 
 - [ ] AC-1 [local] Hover, press, click and disabled give the event order of Unity. — proof: `node test/ui-input.mjs pointer` — Evidence: pending.
-- [ ] AC-2 [local] A tap clicks, a finger that slides off cancels, a drag scrolls a `ScrollView`, and touch leaves no stuck hover. — proof: `node test/ui-input.mjs touch` — Evidence: pending.
+- [ ] AC-2 [local] A tap clicks, a finger that slides off cancels, a drag scrolls a `ScrollView`, and touch leaves no stuck hover. Two buttons held by two fingers (`PointerDownEvent`, `PointerUpEvent`) each get their own events, and one release does not release the other. — proof: `node test/ui-input.mjs touch` — Evidence: pending.
 - [ ] AC-3 [local] Arrows, Tab and a gamepad move the focus in the order of Unity, and Submit clicks. — proof: `node test/ui-input.mjs focus` — Evidence: pending.
 - [ ] AC-4 [local] `Screen.safeArea` and `p-safe` follow the cutout in the browser and on the Android emulator, also after a rotation. — proof: `node test/ui-input.mjs screen` — Evidence: pending.
 - [ ] AC-5 [local] In a real window on Linux, in the browser and on the Android emulator at its own density, each button is at the expected place and a system tap on Play starts the game. — proof: `node test/platforms.mjs ui` — Evidence: pending.
@@ -54,7 +54,7 @@ See [PRD-037](PRD-037-game-ui.md#non-goals).
 - 2026-12-31 (João): a `UIDocument` works without `PanelSettings`. In Unity it shows nothing. There is no editor here to make that asset.
 - 2026-12-31 (João): it must work on Linux, Windows, macOS, iPhone and Android. The `platforms` workflow is the proof for macOS and iOS.
 - 2026-12-31 (judge, Opus 5.6 high): approved with changes. This text has the changes.
-
+- 2026-12-31 (João): hold-to-move buttons with two fingers are in AC-2. Gestures, the text field, the joystick and vibration are in [PRD-039](PRD-039-touch-controls.md).
 - 2026-12-31 (João): the `AGENTS.md` of a new game gets one line that points to `docs/ui.md`. PRD-036 merges first. The session of PRD-036 named the places: the guide list in `tools/cli/engine`, `! -name ui.md` in `tools/package`, the `TextMesh` line of `tools/cli/AGENTS.md` (under 60 lines), and the two guide checks in `test/cli.mjs`.
 
 ## Execution Phases
