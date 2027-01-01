@@ -146,6 +146,14 @@ fn bindingDrop(at:u64) {
     }
     renderSlots(b.slots).free()
 }
+fn rendererKind(k:u64) -> bool { k==72 || k==76 || k==87 || k==94 || k==69 || k==101 }
+// A node can still wear the tinted materials: they go to no other renderer.
+fn bindingKeep(at:u64) {
+    let b=std.web.load<RenderBinding>(at)
+    b.tinted=Material {}
+    std.web.store<RenderBinding>(at,b)
+    if b.slots!=0 { renderSlots(b.slots).edit { s => s.tints.clear() } }
+}
 fn bindingClone(from:u64,to:u64) { std.web.store<RenderBinding>(to,std.web.load<RenderBinding>(from)) }
 fn renderWithBlock(m:Material,block:MaterialPropertyBlock,mut tinted:Material) -> Material {
     if !block.isEmpty() && m.shader().id!=0 {

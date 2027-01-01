@@ -48,7 +48,13 @@ fn meshShow(g: GameObject) {
     world().edit { w =>
         let row = poseIndex(w, g.id)
         let old = w.poses[row].mesh
-        if old is .Some(shown) { if shown.geometry().id == geometry.id { return } }
+        if old is .Some(shown) {
+            if shown.geometry().id == geometry.id {
+                // The node of a renderer that was destroyed comes back.
+                if shown.parent() is .None && w.poses[row].instance is .None { attachMesh(mut w, g.id, shown) }
+                return
+            }
+        }
         let drawn = three.Mesh.new(geometry, .Some(node))
         if old is .Some(shown) {
             // What the game added to the old node goes to the new one.
@@ -60,6 +66,13 @@ fn meshShow(g: GameObject) {
         drawn.setMatrixWorldAutoUpdate(false)
         attachMesh(mut w, g.id, drawn)
     }
+}
+fn meshHide(mut w: World, id: u64) {
+    let tid = w.slots[idx(id)].parts[0]
+    leaveGroup(mut w, tid)
+    let row = poseIndex(w, id)
+    if w.poses[row].instance is .Some(entry) { entry.batch.deleteInstance(entry.index); w.poses[row].instance = .None }
+    if w.poses[row].mesh is .Some(mesh) { let _ = mesh.removeFromParent() }
 }
 fn emptyGeometry() -> three.BufferGeometry {
     let g = three.BufferGeometry.new()

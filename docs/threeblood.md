@@ -53,6 +53,7 @@ The same rule holds inside `object3D()`: a child at Unity local `(1, 2, 3)` is a
 - The engine writes the place and the visibility of those objects. Move the Unity object, not the ThreeBlood one.
 - You own what you make. `Destroy(gameObject)` takes its `object3D()` and your children of it off the screen. It does not dispose your children: in `OnDestroy`, call `removeFromParent()` and then `dispose()` on a child that you do not use again.
 - A handle from a destroyed object draws nothing.
+- A node that you find by a search of the scene belongs to the engine. `Destroy` ends it, so do not keep its handle. Your own children of it stay yours.
 - `Instantiate` does not copy your children of `object3D()`.
 
 ## Limits

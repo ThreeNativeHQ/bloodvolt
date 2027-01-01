@@ -300,6 +300,29 @@ test('a destroyed copy keeps no memory, and the other copies still draw',()=>{
     }
     assert.deepEqual(wrong,[])
 })
+const heldBy=kind=>{
+    const run=files(game()), at=Number(run.e.held(kind)), length=new DataView(run.e.memory.buffer).getUint32(at,true)
+    return JSON.parse(new TextDecoder().decode(new Uint8Array(run.e.memory.buffer,at+4,length)))
+}
+test('a game keeps its own meshes and the handles that it got, after Destroy',()=>{
+    for(const [kind,where] of ['Renderer.object3D()','a bone'].entries()) {
+        const got=heldBy(kind)
+        assert.deepEqual([got.gone,got.moved],[0,12],`a box under ${where}: gone with its owner, and drawn under another`)
+    }
+    assert.deepEqual(heldBy(2).kept,[true,true,true,true,true],'Renderer.object3D() and Camera.object3D() after Destroy')
+})
+test('a game keeps its own camera after CopyFrom, when the source is destroyed',()=>{
+    const [left]=copies().copyFrom
+    assert.deepEqual(heldBy(3).copied,[left,left+1,true])
+})
+test('a game keeps its own frame when a callback destroys the camera that draws',()=>{
+    assert.deepEqual(heldBy(4).drawn,[12,1])
+})
+test('a game keeps its own picture when only the MeshRenderer is destroyed',()=>{
+    const [before,after]=copies().rendererDestroyed, got=heldBy(5)
+    assert.deepEqual([before,after],['255,255,255','0,0,0'],'Unity')
+    assert.deepEqual([got.with,got.without,got.again],[12,0,[12,true]])
+})
 const run=game()
 const json=run.values('json'), prefs=run.values('prefs'), texts=run.values('text')
 // Unity imports each file again (Vorbis, quality 100), so its samples are close to the file, not equal.

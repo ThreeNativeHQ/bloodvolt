@@ -414,3 +414,104 @@ fn bare(kind:PrimitiveType) -> GameObject {
     put(mut out,"memory",[n(memory.geometries.to_i32()),n(memory.programs.to_i32())])
     object(out)
 }
+
+// What a game holds of an object stays usable after Destroy, as docs/threeblood.md says: its own meshes under a node of
+// the engine, and a node that the bridge gave.
+@export("held") pub fn held(case:i32) -> u64 {
+    let out:Vec<str> = []
+    let player=UnityEngine.Player.new(640.0,360.0)
+    let camera=GameObject.new("Camera")
+    let _=camera.AddComponent<Camera>()
+    camera.transform.position=Vector3.new(0.0,1.0,-12.0)
+    let commands:Vec<u32> = Vec.filled(262144,0u32)
+    let time:Vec<f64> = [0.0]
+    let empty=step(player,mut time,mut commands)
+    let mine=three.Mesh.new(three.BoxGeometry.new(1.0,1.0,1.0), .Some(three.MeshBasicMaterial.new()))
+    // Case 0: a child under Renderer.object3D(). Case 1: a child under a bone that a search of the scene found.
+    if case<2 {
+        let owner=if case==0 { bare(PrimitiveType.Quad) } else { Object.Instantiate(Resources.Load<GameObject>("models/mannequin")) }
+        let _=step(player,mut time,mut commands)
+        if case==0 { let _=first(owner).object3D().add(mine) } else {
+            let bone:Option<three.Object3D> = .None
+            ThreeBlood.scene().traverse { node => if bone is .None && node.isBone() { bone=.Some(node) } }
+            if bone is .Some(node) { let _=node.add(mine) }
+        }
+        let _=step(player,mut time,mut commands)
+        Object.DestroyImmediate(owner)
+        let _=step(player,mut time,mut commands)
+        put(mut out,"gone",[n(step(player,mut time,mut commands)-empty)])
+        let _=mine.removeFromParent()
+        let _=GameObject.new("other").object3D().add(mine)
+        let _=step(player,mut time,mut commands)
+        put(mut out,"moved",[n(step(player,mut time,mut commands)-empty)])
+    }
+    // Case 2: handles that the bridge gave, read after Destroy.
+    if case==2 {
+        let owner=bare(PrimitiveType.Quad)
+        let eye=GameObject.new("eye")
+        let lens=eye.AddComponent<Camera>()
+        lens.depth=-1.0f32
+        let node=first(owner).object3D()
+        let view=lens.object3D()
+        let _=step(player,mut time,mut commands)
+        Object.DestroyImmediate(owner)
+        Object.DestroyImmediate(eye)
+        let _=step(player,mut time,mut commands)
+        let _=step(player,mut time,mut commands)
+        put(mut out,"kept",[b(node.visible()),b(node.position().get().x==0.0),b(view.visible()),b(view.isPerspectiveCamera()),b(node.parent() is .None)])
+    }
+    // Case 3: CopyFrom, then the source is destroyed: the other camera keeps tables and a rig of its own.
+    if case==3 {
+        let source=GameObject.new("source").AddComponent<Camera>()
+        let into=GameObject.new("into").AddComponent<Camera>()
+        source.depth=-1.0f32
+        let buffer=Rendering.CommandBuffer.new()
+        source.AddCommandBuffer(Rendering.CameraEvent.AfterEverything,buffer)
+        let cube=RenderTexture.new(16,16,16)
+        cube.setDimension(4)
+        let first=source.RenderToCubemap(cube)
+        // As the camera that Unity copied into: two buffers of its own.
+        let own=Rendering.CommandBuffer.new()
+        into.AddCommandBuffer(Rendering.CameraEvent.AfterEverything,own)
+        into.AddCommandBuffer(Rendering.CameraEvent.AfterEverything,own)
+        into.CopyFrom(source)
+        let _=step(player,mut time,mut commands)
+        let taken=into.GetCommandBuffers(Rendering.CameraEvent.AfterEverything).len()
+        Object.DestroyImmediate(source.gameObject)
+        let _=step(player,mut time,mut commands)
+        into.AddCommandBuffer(Rendering.CameraEvent.AfterEverything,buffer)
+        let second=into.RenderToCubemap(cube)
+        let _=step(player,mut time,mut commands)
+        put(mut out,"copied",[n(taken.to_i32()),n(into.GetCommandBuffers(Rendering.CameraEvent.AfterEverything).len().to_i32()),b(first && second)])
+    }
+    // Case 4: the bridge callbacks destroy the camera that draws.
+    if case==4 {
+        let _=bare(PrimitiveType.Cube)
+        for name in ["before","after"] {
+            let victim=GameObject.new(name)
+            victim.transform.position=Vector3.new(0.0,1.0,-12.0)
+            victim.AddComponent<Camera>().depth=-1.0f32
+        }
+        ThreeBlood.onBeforeRender(dropBefore)
+        ThreeBlood.onAfterRender(dropAfter)
+        let _=step(player,mut time,mut commands)
+        put(mut out,"drawn",[n(step(player,mut time,mut commands)-empty),n(Camera.allCameras().len().to_i32())])
+    }
+    // Case 5: only the MeshRenderer is destroyed. Then the object gets a new one.
+    if case==5 {
+        let box=bare(PrimitiveType.Cube)
+        let paint=first(box).sharedMaterial
+        tone(first(box),Color.red,Color.blue)
+        let _=step(player,mut time,mut commands)
+        put(mut out,"with",[n(step(player,mut time,mut commands)-empty)])
+        Object.DestroyImmediate(box.GetComponent<MeshRenderer>())
+        let _=step(player,mut time,mut commands)
+        put(mut out,"without",[n(step(player,mut time,mut commands)-empty)])
+        box.AddComponent<MeshRenderer>().sharedMaterial=paint
+        let _=step(player,mut time,mut commands)
+        put(mut out,"again",[n(step(player,mut time,mut commands)-empty),b(tint(first(box),-1).r==0.0f32)])
+    }
+    object(out)
+}
+fn dropBefore(camera:Camera) { if camera.gameObject.name=="before" { Object.DestroyImmediate(camera.gameObject) } }
+fn dropAfter(camera:Camera) { if camera.gameObject.name=="after" { Object.DestroyImmediate(camera.gameObject) } }

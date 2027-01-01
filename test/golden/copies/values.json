@@ -9,5 +9,7 @@
 "camera":[0,0],
 "cameraAfter":[7,1],
 "text":"original",
-"textAfter":["original","copy"]
+"textAfter":["original","copy"],
+"copyFrom":[2,1],
+"rendererDestroyed":["255,255,255","0,0,0"]
 }

@@ -4,6 +4,8 @@ namespace UnityEngine
 @derive(Copy) struct RenderCamera {
     capture:Option<three.Object3D> = .None
     captureTarget:RenderTexture=RenderTexture {}
+    // Camera.object3D() gave the node out.
+    held:bool=false
     events:u64=0
     projection:Option<Matrix4x4> = .None
     viewMatrix:Option<Matrix4x4> = .None
@@ -397,7 +399,7 @@ fn endRig(rig:three.Object3D) {
 // The node, the command list and the capture target are this camera's own.
 fn cameraDrop(at:u64) {
     let s=std.web.load<RenderCamera>(at)
-    if s.node is .Some(node) { endRig(node) }
+    if !s.held { if s.node is .Some(node) { endRig(node) } }
     if s.capture is .Some(rig) { endRig(rig) }
     if s.events!=0 { renderEvents(s.events).free() }
     if s.captureTarget.id!=0 { s.captureTarget.Release() }
@@ -407,20 +409,26 @@ fn cameraRowClone(from:u64,to:u64) { std.web.store<RenderCamera>(to,std.web.load
 fn cameraCloned(id:u64) {
     let c=Camera { id }
     let s=c.settings()
-    s.events=0
+    cameraOwn(mut s,RenderCamera {})
     s.distances=0
-    s.stereo=0
-    s.node=.None
-    s.capture=.None
-    s.captureTarget=RenderTexture {}
-    s.previousPosition=.None
-    s.velocity=Vector3 {}
     std.web.store<RenderCamera>(c.data(),s)
+}
+// What `s` took from another camera goes back to what `mine` holds.
+fn cameraOwn(mut s:RenderCamera,mine:RenderCamera) {
+    s.events=mine.events
+    s.stereo=mine.stereo
+    s.node=mine.node
+    s.held=mine.held
+    s.capture=mine.capture
+    s.captureTarget=mine.captureTarget
+    s.previousPosition=mine.previousPosition
+    s.velocity=mine.velocity
 }
 pub fn Camera.nonJitteredProjectionMatrix(c:Camera) -> Matrix4x4 { c.settings().nonJittered ?? c.projectionMatrix() }
 pub fn Camera.CopyFrom(c:Camera,other:Camera) {
     let s=other.settings()
-    s.node=.None
+    // As in Unity, this camera keeps its command buffers.
+    cameraOwn(mut s,c.settings())
     let custom=s.distances!=0
     s.distances=0
     std.web.store<RenderCamera>(c.data(),s)
