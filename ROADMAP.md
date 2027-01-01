@@ -89,7 +89,7 @@ graph LR
 | 6 | [044 A web game in one HTML file](docs/PRDs/done/PRD-044-one-html-file.md) | 036 | DeepSeek max | `tools/web/single` |
 | 6 | [045 Frame times and the limit](docs/PRDs/done/PRD-045-frame-timing.md) | 036 | DeepSeek max | `src/render/frameTiming.blood`, `src/player.blood` |
 | 6 | [046 Automatic resolution](docs/PRDs/PRD-046-automatic-resolution.md) | 045 | Opus high | `src/render/dynamicResolution.blood`, `src/player.blood` |
-| 6 | [047 A complete starter game](docs/PRDs/PRD-047-starter-game.md) | 036, 040 | DeepSeek max | `tools/cli/engine`, `tools/cli/tests/` |
+| 6 | [047 A complete starter game](docs/PRDs/done/PRD-047-starter-game.md) | 036, 040 | DeepSeek max | `tools/cli/engine`, `tools/cli/tests/` |
 
 ## Libraries
 
