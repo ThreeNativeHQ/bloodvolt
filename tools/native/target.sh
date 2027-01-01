@@ -16,9 +16,13 @@ case "$*" in
     # The compiler of Google. The code of Clang 23 stops the ARM translator of the Android emulator.
     PATH=$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH
     flags=(--target=aarch64-linux-android28 -fPIC) ;;
+*ios-arm64*)
+    target=ios-arm64
+    flags=(-target arm64-apple-ios17.4 -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)") ;;
 *ios-sim-arm64*)
     target=ios-sim-arm64
     flags=(-target arm64-apple-ios17.4-simulator -isysroot "$(xcrun --sdk iphonesimulator --show-sdk-path)") ;;
 esac
+command -v sha256sum >/dev/null || sha256sum() { shasum -a 256 "$@"; }
 # The archiver of Xcode has another name.
 command -v llvm-ar > /dev/null || llvm-ar() { ar "$@"; }

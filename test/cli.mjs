@@ -1,10 +1,10 @@
-// node test/cli.mjs [api|scaffold|errors|run|mcp|package|clean|export|game]   The command-line tool and the download.
-// Without a part it runs only api, scaffold, errors and run; mcp needs the network, and package, clean, export and game need Docker and minutes.
+// node test/cli.mjs [api|scaffold|errors|check|check-time|run|mcp|package|clean|export|game]   The command-line tool and the download.
+// Without a part it runs only api, scaffold, errors, check and run; check-time needs a quiet PC, mcp needs the network, and package, clean, export and game need Docker and minutes.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn, spawnSync} from 'node:child_process'
 import {createServer} from 'node:http'
 import {chmodSync, closeSync, copyFileSync, cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync} from 'node:fs'
-import {homedir, tmpdir} from 'node:os'
+import {homedir, loadavg, tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {chromium} from 'playwright'
 import {decodePng} from '../.tools/threeblood/test/png.mjs'
@@ -75,7 +75,8 @@ async function waitForOutput(child, test, what, timeout = 400000) {
 
 // PACKAGE_VERSION=0.1.0 tests the archive of that release in .package.
 const pkgVersion = process.env.PACKAGE_VERSION ?? '0.0.1-test'
-const pkgArchive = join(root, '.package', `unityengine-${pkgVersion}-linux-x64.tar.xz`)
+const mac = process.platform === 'darwin'
+const pkgArchive = join(root, '.package', `unityengine-${pkgVersion}-${mac ? 'macos-arm64' : 'linux-x64'}.tar.xz`)
 const pkgInstaller = join(root, '.package/install.sh')
 
 function scratchDir(prefix) {
@@ -365,6 +366,89 @@ async function errors() {
       await stopProcess(interrupted)
     }
     console.log(`errors: the bad build names main.blood:${line}:${column} and keeps the last good build`)
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
+
+// engine check finds the errors of a build without a program: in the files of the game and without a change there.
+async function check() {
+  const dir = tempDir()
+  try {
+    const game = newGame(dir, 'check app')
+    const path = realpathSync(game)
+    const temp = join(dir, 'temp')
+    mkdirSync(temp)
+    const run = () => tool(['check'], {cwd: game, env: {...process.env, TMPDIR: temp}})
+    // The folders of mktemp. The compiler keeps its own empty lock files there, as in each build.
+    const left = () => readdirSync(temp).filter(name => name.startsWith('tmp.'))
+    const snapshot = () => readdirSync(game, {recursive: true}).sort()
+      .map(name => [name, statSync(join(game, name)).isFile() ? readFileSync(join(game, name), 'base64') : null])
+    const passes = () => {
+      const before = snapshot()
+      const result = run()
+      assert.equal(result.status, 0, `engine check of a good game failed:\n${result.stdout}${result.stderr}`)
+      assert.deepEqual(snapshot(), before, 'engine check changes no file in the game')
+      assert.deepEqual(left(), [], 'engine check removes its temporary folder')
+    }
+    const fails = (file, what) => {
+      const before = snapshot()
+      const result = run()
+      const text = result.stdout + result.stderr
+      assert.equal(result.status, 1, `${what} exits 1:\n${text}`)
+      assert.ok(text.includes(file), `${what} names ${file}:\n${text}`)
+      assert.deepEqual(snapshot(), before, 'engine check changes no file in the game')
+      assert.deepEqual(left(), [], 'engine check removes its temporary folder')
+      return text
+    }
+    passes()
+
+    for (const [what, name, statement, word] of [
+      ['a wrong type', 'scripts/spinner.blood', 'let x: i32 = "text"', '"text"'],
+      ['a wrong name', 'main.blood', 'let x = noSuchName', 'noSuchName'],
+    ]) {
+      const file = join(game, name)
+      const good = readFileSync(file, 'utf8')
+      writeFileSync(file, `${good.trimEnd()}\npub fn Bad() {\n    ${statement}\n}\n`)
+      const line = readFileSync(file, 'utf8').split('\n').findIndex(text => text.includes(word)) + 1
+      const text = fails(`${path}/${name}:${line}:`, what)
+      assert.ok(!text.includes(`(game/`) && !text.includes(` game/`), `${what} shows only paths of the game:\n${text}`)
+      writeFileSync(file, good)
+    }
+    rmSync(join(game, 'CLAUDE.md'))
+    assert.ok(fails('CLAUDE.md', 'a missing project file').includes(path), 'the message names the game folder')
+    console.log('check: good and wrong games, no change in the game')
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
+}
+
+// The time of engine check against a build. It measures time, so tools/ci does not run it.
+async function checkTime() {
+  const dir = tempDir()
+  try {
+    const game = newGame(dir, 'time app')
+    // Three runs of each command in turn, each after an edit of one line. The first build fills the caches and does not count.
+    const script = join(game, 'scripts/spinner.blood')
+    const edit = speed => writeFileSync(script, readFileSync(script, 'utf8').replace(/speed: f32 = [\d.]+/, `speed: f32 = ${speed}.0`))
+    const seconds = args => {
+      const began = performance.now()
+      ok(args, {cwd: game})
+      return (performance.now() - began) / 1000
+    }
+    ok(['build', 'linux'], {cwd: game})
+    const checks = [], builds = []
+    for (let i = 1; i <= 3; i++) {
+      edit(90 + i)
+      const source = readFileSync(script, 'utf8')
+      assert.match(source, new RegExp(`speed: f32 = ${90 + i}\\.0`), 'the edit changes one line')
+      checks.push(seconds(['check']))
+      builds.push(seconds(['build', 'linux']))
+    }
+    const median = list => [...list].sort((a, b) => a - b)[1]
+    const times = `check ${checks.map(s => s.toFixed(1)).join(', ')} s, build linux ${builds.map(s => s.toFixed(1)).join(', ')} s, load ${loadavg()[0].toFixed(1)}`
+    assert.ok(median(checks) * 4 <= median(builds), 'engine check takes at most a quarter of the time of a build: ' + times)
+    console.log('check-time: ' + times)
   } finally {
     rmSync(dir, {recursive: true, force: true})
   }
@@ -914,16 +998,16 @@ async function run() {
 }
 
 function packagePart() {
-  const pkg = ensurePackage()
+  const pkg = mac ? {archive: pkgArchive, version: pkgVersion} : ensurePackage()
   const size = statSync(pkg.archive).size
   assert.ok(size <= 250000000, `the archive is ${size} bytes, over 250 MB`)
   const names = spawnSync('tar', ['-tJf', pkg.archive], {encoding: 'utf8', maxBuffer: 100 * 1024 * 1024})
   assert.equal(names.status, 0, 'tar -tJf failed:\n' + names.stderr)
   const listing = names.stdout.split('\n').filter(Boolean)
-  const verbose = spawnSync('tar', ['-tvJf', pkg.archive], {encoding: 'utf8', maxBuffer: 100 * 1024 * 1024})
+  const verbose = spawnSync('tar', ['--numeric-owner', '-tvJf', pkg.archive], {encoding: 'utf8', maxBuffer: 100 * 1024 * 1024})
   assert.equal(verbose.status, 0, 'tar -tvJf failed:\n' + verbose.stderr)
   for (const line of verbose.stdout.split('\n').filter(Boolean)) {
-    const owner = /^\S+\s+(\d+)\/(\d+)\s/.exec(line)
+    const owner = mac ? /^\S+\s+\d+\s+(\d+)\s+(\d+)\s/.exec(line) : /^\S+\s+(\d+)\/(\d+)\s/.exec(line)
     assert.ok(owner, 'unexpected tar line: ' + line)
     assert.equal(owner[1], '0', 'owner is not 0: ' + line)
     assert.equal(owner[2], '0', 'group is not 0: ' + line)
@@ -938,14 +1022,32 @@ function packagePart() {
   const {dir, folder} = unpackArchive(pkg)
   try {
     for (const [label, file] of Object.entries({
-      LLVM: 'LLVM.txt', Blood: 'Blood.txt', ThreeBlood: 'ThreeBlood.txt', 'three.js': 'three.js.txt',
+      Unicode: 'Blood-Unicode.txt', notices: 'Blood-third-party-notices.txt', Blood: 'Blood.txt', ThreeBlood: 'ThreeBlood.txt', 'three.js': 'three.js.txt',
       Box3D: 'Box3D.txt', Recast: 'Recast.txt', ACL: 'ACL.txt', 'blood-3d-formats': 'blood-3d-formats.txt', Draco: 'Draco.txt', stb: 'stb.txt', Wuffs: 'Wuffs.txt',
-      dr_libs: 'dr_libs.txt', meshoptimizer: 'meshoptimizer.txt', 'wasi-libc': 'wasi-libc.txt',
-      glibc: 'glibc.txt', libgcc: 'libgcc.txt', SDL: 'SDL.txt', 'wgpu-native': 'wgpu-native.txt', DirectXShaderCompiler: 'DirectXShaderCompiler.txt', 'Rust crates': 'crates.txt',
+      dr_libs: 'dr_libs.txt', meshoptimizer: 'meshoptimizer.txt',
+      ...(mac ? {} : {LLVM: 'LLVM.txt', 'wasi-libc': 'wasi-libc.txt',
+      glibc: 'glibc.txt', libgcc: 'libgcc.txt', DirectXShaderCompiler: 'DirectXShaderCompiler.txt'}),
+      SDL: 'SDL.txt', 'wgpu-native': 'wgpu-native.txt', 'Rust crates': 'crates.txt',
     })) {
       const path = join(folder, 'licenses', file)
       assert.ok(existsSync(path), 'missing license: ' + label)
       assert.ok(readFileSync(path, 'utf8').trim().length > 0, 'empty license: ' + label)
+    }
+    if (mac) {
+      for (const part of ['toolchain', 'sysroot', 'prebuilt/linux', '.tools/threeblood/host/native/sound'])
+        assert.ok(!existsSync(join(folder, part)), 'unexpected ' + part)
+      const paths = [root, homedir(), tmpdir()].map(path => Buffer.from(path))
+      const leaks = walkFiles(folder).filter(file => {
+        const data = readFileSync(join(folder, file))
+        return paths.some(path => data.includes(path))
+      })
+      assert.deepEqual(leaks, [], 'files with build paths')
+      const licenses = readFileSync(join(folder, 'licenses/crates.txt'), 'utf8')
+      assert.match(licenses, /^web-audio-api /m)
+      assert.match(licenses, /^wgpu-core /m)
+      assert.match(licenses, /Mozilla Public License Version 2.0/)
+      console.log('package: Mac archive has licenses and no build paths')
+      return
     }
     const three = realpathSync(join(root, '.tools/threeblood'))
     const cargo = join(root, '.package/host-home/.cargo/bin/cargo')
@@ -1067,6 +1169,12 @@ rm AGENTS.md
 if engine build web > /tmp/missing.txt 2>&1; then echo "a build without AGENTS.md passed" >&2; exit 1; fi
 grep -q AGENTS.md /tmp/missing.txt && grep -q "engine init" /tmp/missing.txt || { cat /tmp/missing.txt >&2; exit 1; }
 engine init
+engine check
+cp main.blood /tmp/main.blood
+printf "pub fn Bad() {\\n    let x = noSuchName\\n}\\n" >> main.blood
+if engine check > /tmp/check.txt 2>&1; then echo "a check with a wrong name passed" >&2; exit 1; fi
+grep -q "$PWD/main.blood:" /tmp/check.txt || { cat /tmp/check.txt >&2; exit 1; }
+cp /tmp/main.blood main.blood
 engine build web
 engine build linux
 cp -R build/. /out/
@@ -1234,8 +1342,8 @@ async function gamePart() {
   }
 }
 
-const parts = {api, scaffold, mcp, errors, run, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
-const chosen = process.argv[2] ? [process.argv[2]] : ['api', 'scaffold', 'errors', 'run']
+const parts = {api, scaffold, mcp, errors, check, 'check-time': checkTime, run, package: packagePart, clean: cleanPart, export: exportPart, game: gamePart}
+const chosen = process.argv[2] ? [process.argv[2]] : ['api', 'scaffold', 'errors', 'check', 'run']
 for (const part of chosen) {
   assert.ok(parts[part], 'unknown part: ' + part)
   await parts[part]()

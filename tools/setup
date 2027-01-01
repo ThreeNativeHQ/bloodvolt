@@ -25,7 +25,8 @@ else
         *) system=linux-x86_64 sum=22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a ;;
         esac
         curl -fL "https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-$system.tar.gz" -o .tools/blood.tar.gz
-        echo "$sum  .tools/blood.tar.gz" | sha256sum -c - && tar xf .tools/blood.tar.gz -C .tools
+        echo "$sum  .tools/blood.tar.gz" | $(command -v sha256sum || echo shasum -a 256) -c -
+        tar xf .tools/blood.tar.gz -C .tools
     fi
     tools/web/setup
 fi

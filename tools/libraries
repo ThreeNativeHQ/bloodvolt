@@ -9,12 +9,14 @@ case "$*" in
 *wasm32*) target=wasm ;;
 *windows-x64*) target=windows-x64 ;;
 *android-arm64*) target=android-arm64 ;;
-*macos-arm64* | *ios-sim-arm64*) target=other ;;
+*macos-arm64*) target=macos-arm64 ;;
+*ios-sim-arm64*) target=ios-sim-arm64 ;;
+*ios-arm64*) target=ios-arm64 ;;
 esac
 if [ -d "$root/prebuilt/$target" ]; then
     cp -R "$root/prebuilt/$target/." "$work/"
     # This is the edit at the end of tools/link-c.
-    find "$work" -name package.blood -not -path "$work/std/*" -exec sed -i '/name: "UnityEngine", allow_ffi:/!s/Dep { name: "UnityEngine",/Dep { name: "UnityEngine", allow_ffi: true,/g' {} +
+    find "$work" -name package.blood -not -path "$work/std/*" -exec sed -i.bak '/name: "UnityEngine", allow_ffi:/!s/Dep { name: "UnityEngine",/Dep { name: "UnityEngine", allow_ffi: true,/g' {} +
     exit 0
 fi
 cd "$work"
@@ -24,6 +26,6 @@ cd "$work"
 "$root/tools/meshopt/build" "$PWD" "$@"
 "$root/tools/platform/build" "$PWD" "$@"
 # A static library of Blood holds no link flags. The link of the iOS app in ThreeBlood takes each lib*.a of the workspace.
-case "$*" in *ios-sim-arm64*) find "$work" -name package.blood -exec sed -i '/^ *common: Link {.*}$/d' {} + ;; esac
+case "$*" in *ios-sim-arm64*|*ios-arm64*) find "$work" -name package.blood -exec sed -i.bak '/^ *common: Link {.*}$/d' {} + ;; esac
 case "$*" in *windows-x64*) for file in */lib/lib*.a; do name=${file##*/lib}; mv "$file" "${file%/*}/${name%.a}.lib"; done ;; esac
 node "$root/tools/lower/hierarchy.mjs" > hierarchy.txt

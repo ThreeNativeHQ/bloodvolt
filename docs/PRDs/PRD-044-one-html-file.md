@@ -64,7 +64,7 @@ The tool uses only Node, without a package. ThreeBlood needs no change. If one a
 #### Phase 2: The command
 
 **Status:** NOT STARTED
-**Files:** tools/cli/engine, test/cli.mjs, README.md
+**Files:** tools/cli/engine, test/cli.mjs, docs/guide.md
 **Implementation:** Start after PRD-036 and PRD-043 are on `main`.
 
 - [ ] The flag works in a clone and in the download. — proof: `node test/cli.mjs single && node test/cli.mjs clean` — covers AC-5.
