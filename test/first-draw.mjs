@@ -31,6 +31,8 @@ function build(mode) {
   const dir = join(workspace, `mode-${mode}`), app = join(dir, 'app')
   if (!existsSync(join(app, 'main.blood'))) {
     cpSync(join(root, 'test/first-draw/app'), app, { recursive: true })
+    // The copy is outside the repository, so the builds need the files of the project.
+    execFileSync(join(root, 'tools/cli/engine'), ['init'], { cwd: app, stdio: 'inherit' })
     mkdirSync(join(app, 'assets/Resources/models'), { recursive: true })
     cpSync(join(root, 'examples/game/assets/Resources/models/warden.glb'), join(app, 'assets/Resources/models/warden.glb'))
     cpSync(join(root, 'test/assets/unity/Resources/models/hero.glb'), join(app, 'assets/Resources/models/hero.glb'))
