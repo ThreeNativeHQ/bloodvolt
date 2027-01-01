@@ -38,7 +38,8 @@ Read in the scripts on 2026-12-31, not yet run: `engine` uses `sha256sum`, `tool
 
 ## Blocked on
 
-- AC-3 needs a ThreeBlood release that builds the ACL decoder for `ios-arm64`. A device run is out of scope.
+- AC-3 needs the iPhone link check in the branch workflow with ThreeBlood 1.7.0. A device run is out of scope.
+- ThreeBlood commit `1bb146c` fixes the last review finding. Concurrent builds on macOS shared a decoder cache without a lock. The fix comes with the release after 1.7.0.
 
 ## Integration Ledger
 

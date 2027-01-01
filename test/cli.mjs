@@ -211,6 +211,7 @@ function api() {
     assert.equal(readFileSync(join(game, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n')
     assert.equal(readFileSync(join(game, '.gitignore'), 'utf8'), '/build/\n/downloads/*\n!/downloads/CREDITS.md\n')
     const agents = readFileSync(join(game, 'AGENTS.md'), 'utf8')
+    assert.ok(agents.includes('engine build iphone'))
     assert.ok(agents.includes('engine api <words>'), 'AGENTS.md names the api search')
     assert.ok(agents.split('\n').filter(Boolean).length < 60, 'AGENTS.md has fewer than 60 lines')
 

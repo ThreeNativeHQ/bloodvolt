@@ -46,12 +46,14 @@ pub fn Application.IsPlaying(obj:Object) -> bool {
     true
 }
 pub fn Application.unityVersion() -> str { "6000.7.0f1" }
-pub fn Application.version() -> str { "1.0" }
-pub fn Application.companyName() -> str { "DefaultCompany" }
-// The entry of the build gives the name of the game package.
-pub fn Application.productName() -> str { inputState().edit { s => s.app.product.clone() } }
+const applicationConfigured:bool=false
+pub fn Application.version() -> str { three.AppSettings.version() }
+pub fn Application.companyName() -> str { if applicationConfigured { three.AppSettings.company() } else { "DefaultCompany" } }
+pub fn Application.productName() -> str {
+    if applicationConfigured { three.AppSettings.name() } else { inputState().edit { s => s.app.product.clone() } }
+}
 pub fn setApplicationName(name:str) { inputState().edit { s => s.app.product=name.clone() } }
-pub fn Application.identifier() -> str { "" }
+pub fn Application.identifier() -> str { if applicationConfigured { three.AppSettings.id() } else { "" } }
 pub fn Application.cloudProjectId() -> str { "" }
 pub fn Application.absoluteURL() -> str { "" }
 pub fn Application.installerName() -> str { "" }
@@ -74,7 +76,13 @@ pub fn Application.streamingAssetsPath() -> str { let data=Application.dataPath(
 // As the Linux player: ~/.config/unity3d/<company>/<product>. The engine does not make the folder.
 pub fn Application.persistentDataPath() -> str { applicationFolder(systemText(6)) }
 pub fn Application.temporaryCachePath() -> str { applicationFolder(systemText(7)) }
-fn applicationFolder(root:str) -> str { if root=="" { "" } else { "$root/${Application.companyName()}/${Application.productName()}" } }
+// Each display name occupies one folder, even when it contains a path separator.
+fn applicationPart(name:str) -> str {
+    if name=="" || name=="." || name==".." { return "_" }
+    std.text.replace(std.text.replace(name,"/","_"),"\\","_")
+}
+fn applicationSaveFolder() -> str { "${applicationPart(Application.companyName())}/${applicationPart(Application.productName())}" }
+fn applicationFolder(root:str) -> str { if root=="" { "" } else { "$root/${applicationSaveFolder()}" } }
 // The language of the locale, such as pt of pt_BR.UTF-8. The C locale has none: Unknown, as the Linux player.
 pub fn Application.systemLanguage() -> i32 {
     let locale=systemText(8)
