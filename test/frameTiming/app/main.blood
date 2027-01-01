@@ -1,20 +1,27 @@
 // PRD-045: the frame timing app of test/frameTiming.mjs. It logs the numbers that test/frameTiming.mjs checks.
 // test/frameTiming/unity/FrameTiming.cs is the Unity twin of the ac2 phase: capacity, order and limits of
 // FrameTimingManager.GetLatestTimings, before and after the first CaptureFrameTimings.
-// A page has no clock inside a frame, so the test gives the time step of every frame and the app fits the spin count
-// of the cpu phase to the host frame time (21 ms) over the first frames of the empty phase. The Linux player has a
-// clock: the cpu phase waits 20 ms of real time per frame.
+// A page has no clock inside a frame: the app fits the spin count of the cpu phase to a measured processor time of
+// 21 ms over the first frames of the empty phase. The Linux player has a clock: the cpu phase waits 20 ms of real
+// time per frame.
+// The once phase calls CaptureFrameTimings exactly one time: the frame after the call has both times.
 // The scene of the gpu phases is a stack of transparent lit layers over the whole view. The app tunes the number of
 // layers to a frame of the graphics card of about 28 ms (tune lines), then doubles it: a fast card gets more layers.
+// A card raises its clock some time after a load starts, so the tune ends after 2 rounds in a row in the range.
 namespace frameTiming
 pub fn root() {}
 
 const AC2_CAPTURE:i32=60
 const AC2_WAIT:i32=10
 const PHASE:i32=52
-const CAL_FRAMES:i32=8
+const CAL_FRAMES:i32=32
+// A sample arrives some frames after its frame: a new spin count waits this long for its own sample.
+const CAL_STEP:i32=8
+const ONCE_CALL:i32=6
+const ONCE_LOG:i32=12
 const ROUND_FRAMES:i32=8
-const ROUNDS:i32=6
+const ROUNDS:i32=14
+const HITS:i32=2
 const NEED_MIN:i32=4
 const NEED_MAX:i32=4096
 const SPIN_DEFAULT:i64=25000000
@@ -42,16 +49,17 @@ pub struct Probe {
     clock: bool = false,
     idle: bool = false,
     spin: i64 = SPIN_DEFAULT,
-    calT: f64 = 0.0,
+    mark: u64 = 0u64,
     sink: f64 = 0.0,
     glass: Material = null,
     lights: Vec<GameObject> = [],
     layers: Vec<GameObject> = [],
-    // The stage of the run: 0 ac2 capture, 1 ac2 wait, 2 empty, 3 cpu, 4 tune, 5 gpu, 6 gpu2, 7 end.
+    // The stage of the run: 0 ac2 capture, 1 ac2 wait, 2 empty, 3 cpu, 4 tune, 5 once, 6 gpu, 7 gpu2, 8 end.
     stage: i32 = 0,
     step: i32 = 0,
     round: i32 = 0,
     need: i32 = 8,
+    hits: i32 = 0,
 }
 
 pub fn RuntimeInitializeOnLoadMethod() { GameObject.new("Probe").AddComponent<Probe>() }
@@ -229,6 +237,12 @@ fn Probe.Report(this: Probe, name: str) {
     Debug.Log("phase $name ${bottleneckName(limit)} ${fixed(ft.AverageFrameTime.to_f64())} ${fixed(ft.AverageCpuFrameTime.to_f64())} ${fixed(ft.AverageGpuFrameTime.to_f64())} ${fixed(ft.CurrentFrameTime.to_f64())} ${fixed(ft.CurrentCpuFrameTime.to_f64())} ${fixed(ft.CurrentGpuFrameTime.to_f64())} ${fixed(t.cpuFrameTime)} ${fixed(t.cpuMainThreadFrameTime)} ${fixed(t.gpuFrameTime)}")
 }
 
+fn newest() -> FrameTiming {
+    let latest:Vec<FrameTiming>=Vec.filled(1,FrameTiming {})
+    let _=FrameTimingManager.GetLatestTimings(1,mut latest)
+    latest[0]
+}
+
 fn Probe.Next(mut this: Probe) { this.stage+=1; this.step=0 }
 // The tune: rounds of ROUND_FRAMES with NEED layers; the newest graphics card time picks the next count.
 fn Probe.TuneFrame(mut this: Probe, k: i32) {
@@ -240,8 +254,10 @@ fn Probe.TuneFrame(mut this: Probe, k: i32) {
     let gpu=latest[0].gpuFrameTime
     Debug.Log("tune ${this.round} ${this.need} ${fixed(gpu)}")
     let timed=FrameTimingManager.GetGpuTimerFrequency()>0u64
-    let done=!timed || (gpu>=GPU_LOW && gpu<=GPU_HIGH)
-    if !done && gpu>0.0001 {
+    let inside=gpu>=GPU_LOW && gpu<=GPU_HIGH
+    this.hits=if inside { this.hits+1 } else { 0 }
+    let done=!timed || this.hits>=HITS
+    if !done && !inside && gpu>0.0001 {
         let next=(this.need.to_f64()*GPU_TARGET/gpu+0.5).to_i32()
         if next<=this.need { next=if gpu<GPU_LOW { this.need+this.need/2+1 } else { this.need-this.need/4 } }
         if next<NEED_MIN { next=NEED_MIN }
@@ -276,19 +292,21 @@ fn Probe.Update(mut this: Probe) {
         return
     }
     if stage==2 {
-        // A page has no clock inside a frame: the spin count of the cpu phase is fitted to the host frame time of
-        // 21 ms over the first frames of this phase, where the time step of the host is real.
+        // A page has no refresh rate. The vsync run of the test gives it one: the game then shows every 2nd refresh.
+        if step==0 && !this.clock && FrameTimingManager.GetVSyncsPerSecond()>0.0f32 { QualitySettings.vSyncCount=2 }
         if !this.clock && step<CAL_FRAMES {
-            if step%2==0 {
-                this.calT=Time.realtimeSinceStartupAsDouble()
-                this.Churn(this.spin)
-            } else {
-                let elapsed=(Time.realtimeSinceStartupAsDouble()-this.calT)*1000.0
-                if elapsed>0.5 { this.spin=std.num.max((this.spin.to_f64()*21.3/elapsed).to_i64(),1000i64) }
+            if step==0 { this.mark=newest().frameStartTimestamp }
+            if step%CAL_STEP==CAL_STEP-1 {
+                let t=newest()
+                if t.frameStartTimestamp>this.mark && t.cpuFrameTime>0.5 {
+                    this.mark=t.frameStartTimestamp
+                    this.spin=std.num.max((this.spin.to_f64()*21.0/t.cpuFrameTime).to_i64(),1000i64)
+                }
             }
+            this.Churn(this.spin)
         }
         FrameTimingManager.CaptureFrameTimings()
-        if step==PHASE-1 { this.Report("empty"); this.Next() }
+        if step==CAL_FRAMES+PHASE-1 { this.Report("empty"); this.Next() }
         return
     }
     if stage==3 {
@@ -302,18 +320,31 @@ fn Probe.Update(mut this: Probe) {
         return
     }
     if stage==5 {
+        // No capture before the one call, so that the frames of the tune leave the queue first.
         if step==0 { this.Active(this.need) }
+        if step==ONCE_CALL {
+            this.mark=newest().frameStartTimestamp
+            FrameTimingManager.CaptureFrameTimings()
+        }
+        if step==ONCE_LOG {
+            let t=newest()
+            Debug.Log("once ${fixed(t.cpuFrameTime)} ${fixed(t.gpuFrameTime)} ${word(t.frameStartTimestamp>this.mark)}")
+            this.Next()
+        }
+        return
+    }
+    if stage==6 {
         FrameTimingManager.CaptureFrameTimings()
         if step==PHASE-1 { this.Report("gpu"); this.Next() }
         return
     }
-    if stage==6 {
+    if stage==7 {
         if step==0 { this.Active(this.need*2) }
         FrameTimingManager.CaptureFrameTimings()
         if step==PHASE-1 { this.Report("gpu2"); this.Next() }
         return
     }
-    if stage==7 {
+    if stage==8 {
         Debug.Log("done")
         Application.Quit()
     }
