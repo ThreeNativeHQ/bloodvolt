@@ -1534,6 +1534,32 @@ pub fn Paused(b:MonoBehaviour,step:i32) -> YieldInstruction {
     Assertions.Assert.IsTrue(Time.timeScale==0.0)
     finishRoutine()
 }
+pub struct GameCheck { component:Component }
+fn GameCheck.Update(this:GameCheck) { Assertions.Assert.IsTrue(Time.frameCount>0) }
+pub fn OnlyUpdate(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    if step==0 { let _=GameObject.new().AddComponent<GameCheck>() }
+    if step<2 { return yieldReturn(null) }
+    finishRoutine()
+}
+fn checkFrame() { Assertions.Assert.IsTrue(Time.frameCount>0) }
+pub fn Helper(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    checkFrame()
+    finishRoutine()
+}
+pub fn Listener(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    let e=Events.UnityEvent.new()
+    e.AddListener(checkFrame)
+    e.Invoke()
+    finishRoutine()
+}
+fn childCheck(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    checkFrame()
+    finishRoutine()
+}
+pub fn OnlyChild(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    let _=b.StartCoroutine(childCheck)
+    finishRoutine()
+}
 pub fn PausedForever(b:MonoBehaviour,step:i32) -> YieldInstruction {
     if step==0 { Time.timeScale=0.0 }
     yieldReturn(null)
@@ -1551,6 +1577,10 @@ pub fn PausedForever(b:MonoBehaviour,step:i32) -> YieldInstruction {
       assert.match(log, /^TEST EndError logged error frame 1$/m)
       assert.match(log, /^TEST ChangeScene passed frame 2$/m)
       assert.match(log, /^TEST Paused passed frame 4$/m)
+      assert.match(log, /^TEST OnlyUpdate no assertion frame 3$/m)
+      assert.match(log, /^TEST Helper passed frame 1$/m)
+      assert.match(log, /^TEST Listener passed frame 1$/m)
+      assert.match(log, /^TEST OnlyChild no assertion frame 1$/m)
       assert.match(log, /^TEST PausedForever timeout after 3600 capture frames$/m)
     }
     if (!group || group === 'move') {
