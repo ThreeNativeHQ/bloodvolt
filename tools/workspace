@@ -2,7 +2,7 @@
 # tools/workspace <work dir> [<app dir>] [<target>]   Makes the Blood workspace of a build: std, ThreeBlood, this engine, and the
 # app with its entry. tools/native/build of ThreeBlood gives the target, and tools/lower/build finds it in its own arguments.
 set -eu
-root=$(cd "$(dirname "$0")/.." && pwd)
+root=$(cd "$(dirname "$0")/.." && pwd -P)
 three=$(cd "$root/.tools/threeblood" && pwd -P)
 blood=${BLOOD:-"$three/.tools/blood"}
 # The text after the version is another one on macOS.
@@ -15,7 +15,7 @@ cp -R "$three/vendor" "$work/vendor"
 cp -R "$three/.tools/blood-037eb2aa20363c98c916fedfe5dfd4d4d20b1e56/std" "$work/"
 cp "$three/tools/runtime/state.blood" "$work/std/threeblood.blood"
 cp -R "$root/src" "$work/src"
-members='"std", "threeblood", "src", "box", "codeclib", "meshoptlib", "platformlib", "navigationlib", "vendor/**"'
+members='"std", "threeblood", "src", "box", "codeclib", "meshoptlib", "yogalib", "platformlib", "navigationlib", "vendor/**"'
 if [ $# -gt 1 ]; then
     "$root/tools/cli/check" "$2"
     # A copy of the app that leaves out what a build writes, and the downloads of the assets server, which can be big.

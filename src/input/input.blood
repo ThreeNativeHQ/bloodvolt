@@ -53,6 +53,10 @@ struct InputState {
     focusEvents:Vec<bool> = []
     pads:Vec<Pad> = []
     monitor:Monitor=Monitor {}
+    safeLeft:f32=0.0f32
+    safeTop:f32=0.0f32
+    safeRight:f32=0.0f32
+    safeBottom:f32=0.0f32
     adapter:Adapter=Adapter {}
     app:AppState=AppState {}
 }
@@ -88,6 +92,8 @@ fn inputDefaults() -> InputState {
     s.axes.push(InputAxis { name:"Cancel",positive:KeyCode.JoystickButton1 })
     // The answer is record 29 with the window and the monitor, again after each change.
     three.gpu.windowReport()
+    // A game on a phone starts without the bars of the system, as in Unity. It has the safe area for the notch.
+    if Application.isMobilePlatform() { s.app.fullMode=FullScreenMode.FullScreenWindow; three.gpu.fullScreen(true) }
     s
 }
 
@@ -320,6 +326,7 @@ pub fn inputFrame(dt:f32) {
             } else if record.kind==28 { inputPadRecord(mut s,record) }
             else if record.kind==29 { screenRecord(mut s,record) }
             else if record.kind==30 { adapterInputRecord(mut s,record) }
+            else if record.kind==31 { safeRecord(mut s,record) }
             record=three.gpu.next(record)
         }
         inputTouches(mut s)

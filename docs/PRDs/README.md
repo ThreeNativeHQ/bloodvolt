@@ -40,6 +40,9 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [034](done/PRD-034-compressed-models.md) | Done · Resources loads Draco, KTX2 and meshopt models | 015 | DeepSeek V4.1 Flash max |
 | [035](done/PRD-035-mac-download.md) | Done · The download works on a Mac and exports to macOS and iOS | 033, ThreeBlood 032 | — |
 | [036](done/PRD-036-project-scaffold.md) | Done · Each game starts from `engine init`, with its folders and its agent instructions | 029 | DeepSeek V4.1 Flash max |
+| [037](done/PRD-037-game-ui.md) | Done · A HUD from a UXML file with Tailwind classes | 016, 012, 032, 036 | Opus 5.6 high |
+| [038](done/PRD-038-ui-input.md) | Done · A menu that works on every system | 037 | Opus 5.6 high |
+| [039](PRD-039-touch-controls.md) | Gestures, text field, joystick and vibration | 038 | Opus 5.6 high |
 | [040](done/PRD-040-engine-test.md) | Done · `engine test` plays a game with keys and proves that it works | 036, 043 for integration | Astra 6.3 medium |
 | [041](done/PRD-041-first-draw.md) | Done · A new material or enemy does not stop the game when it first appears | — | DeepSeek V4.1 Flash max |
 | [043](done/PRD-043-engine-check.md) | Done · `engine check` finds type errors without a build | 036 | DeepSeek V4.1 Flash max |
@@ -48,3 +51,10 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [046](PRD-046-automatic-resolution.md) | A game keeps its frame rate by drawing fewer pixels | 045 | Opus 5.6 high |
 | [047](done/PRD-047-starter-game.md) | Done · A new project can start as a complete game | 036, 040 | DeepSeek V4.1 Flash max |
 | [048](done/PRD-048-app-settings.md) | Done · A game sets its name, id, version and icon, and the Application API returns them | 033, ThreeBlood 033 | Astra 6.3 medium |
+| [049](PRD-049-addressables.md) | A game loads an asset when it needs it, and frees it after that | 015, ThreeBlood 040 | Sonnet 5.6 high |
+| [050](PRD-050-streamed-audio.md) | A music clip set to Streaming plays without a full decode | 013, 015, ThreeBlood 041 | Sonnet 5.6 high |
+| [051](PRD-051-world-streaming.md) | A large world loads around the player | 049 | Opus 5.6 high |
+| [052](PRD-052-stricter-game-tests.md) | Game tests that catch more, and a stats line with draw calls | 040, 045 | Sonnet 5.6 high |
+| [053](PRD-053-record-and-replay.md) | Record a game session and play it again | 052 | Opus 5.6 high |
+| [054](PRD-054-inspect-a-running-game.md) | Agents read and change a running game | 015, 040 | Opus 5.6 high |
+| [055](PRD-055-network-transport.md) | A game plays online with the Unity Transport API, over UDP with a WebSocket fallback | ThreeBlood 042 | Opus 5.6 high |

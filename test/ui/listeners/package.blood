@@ -1,0 +1,8 @@
+Package {
+    name: "listeners"
+    src: "."
+    entry: "listeners.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["run","text","length"] }
+}

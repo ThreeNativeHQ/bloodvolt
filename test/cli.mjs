@@ -180,6 +180,39 @@ function hasRed(file) {
   return false
 }
 
+// Adds a red box over the left half of the screen to the game in this folder. Yoga gives it its size.
+const ADD_PANEL = `
+mkdir -p assets/Resources
+cat > assets/Resources/panel.uxml <<END
+<ui:UXML xmlns:ui="UnityEngine.UIElements"><ui:VisualElement class="w-1/2 h-full bg-red-500" /></ui:UXML>
+END
+cat > panel.txt <<END
+    let panel = GameObject.new("Panel").AddComponent<UIDocument>()
+    panel.visualTreeAsset = Resources.Load<VisualTreeAsset>("panel")
+END
+sed -i "/^pub fn RuntimeInitializeOnLoadMethod/r panel.txt" main.blood
+rm panel.txt
+grep -q visualTreeAsset main.blood
+`
+const YOGA = 'Child already has a owner'
+
+async function hasPanel(file) {
+  const chrome = await chromium.launch()
+  try {
+    const page = await chrome.newPage()
+    const [left, right] = await page.evaluate(async data => {
+      const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob())
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+      canvas.drawImage(bitmap, 0, 0)
+      return [0.49, 0.51].map(x => [...canvas.getImageData(Math.floor(bitmap.width * x), Math.floor(bitmap.height / 2), 1, 1).data])
+    }, readFileSync(file).toString('base64'))
+    const red = pixel => [239, 68, 68].every((value, i) => Math.abs(pixel[i] - value) <= 2)
+    return red(left) && !red(right)
+  } finally {
+    await chrome.close()
+  }
+}
+
 async function moreThanOneColor(file) {
   const chrome = await chromium.launch()
   try {
@@ -263,8 +296,8 @@ function api() {
     assert.ok(ownAt >= 0, 'api lists Own features:\n' + groups)
     assert.deepEqual(groupLines.slice(ownAt), ['Own features', '  None yet.'], 'Own features has only the empty note')
     assert.ok(groups.includes('api raycast') && groups.includes('api bloom'), 'api shows example searches')
-    const guides = [...groups.matchAll(/^\s+(?:language|threeblood|sculpt): (.+)$/gm)].map(match => match[1].trim())
-    assert.equal(guides.length, 3, 'api prints the paths of the three guides:\n' + groups)
+    const guides = [...groups.matchAll(/^\s+(?:language|threeblood|sculpt|ui): (.+)$/gm)].map(match => match[1].trim())
+    assert.equal(guides.length, 4, 'api prints the paths of the four guides:\n' + groups)
     for (const path of guides) assert.ok(existsSync(path), 'the guide that api prints exists: ' + path)
     const sourceFolder = /^\s+folder: (.+)$/m.exec(groups)
     assert.ok(sourceFolder && existsSync(sourceFolder[1]), 'api prints the folder of the source paths:\n' + groups)
@@ -1379,8 +1412,8 @@ sh /tmp/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 cd "$HOME"
 engine api > /tmp/api.txt
-sed -n "s/^  language: //p;s/^  threeblood: //p;s/^  sculpt: //p" /tmp/api.txt > /tmp/guides.txt
-[ "$(wc -l < /tmp/guides.txt)" -eq 3 ] || { echo "engine api prints not three guide paths" >&2; exit 1; }
+sed -n "s/^  language: //p;s/^  ui: //p;s/^  threeblood: //p;s/^  sculpt: //p" /tmp/api.txt > /tmp/guides.txt
+[ "$(wc -l < /tmp/guides.txt)" -eq 4 ] || { echo "engine api prints not four guide paths" >&2; exit 1; }
 while IFS= read -r guide; do [ -f "$guide" ] || { echo "missing guide: $guide" >&2; exit 1; }; done < /tmp/guides.txt
 engine new "my game"
 cd "my game"
@@ -1388,6 +1421,7 @@ rm AGENTS.md
 if engine build web > /tmp/missing.txt 2>&1; then echo "a build without AGENTS.md passed" >&2; exit 1; fi
 grep -q AGENTS.md /tmp/missing.txt && grep -q "engine init" /tmp/missing.txt || { cat /tmp/missing.txt >&2; exit 1; }
 engine init
+${ADD_PANEL}
 engine check
 cp main.blood /tmp/main.blood
 printf "pub fn Bad() {\\n    let x = noSuchName\\n}\\n" >> main.blood
@@ -1478,6 +1512,8 @@ cat /tmp/bad.out
       assert.equal(await page.locator('p').textContent(), '', 'the cleaned page has no error')
       assert.deepEqual(errors, [])
       assert.ok(await page.evaluate(() => window.stats.draws) > 0, 'the cleaned page draws')
+      await page.locator('canvas').screenshot({path: join(dir, 'page.png')})
+      assert.ok(await hasPanel(join(dir, 'page.png')), 'the cleaned page shows the panel')
       const type = await page.evaluate(async () => (await fetch('./app.wasm')).headers.get('content-type'))
       assert.equal(type, 'application/wasm')
     }, hook)
@@ -1509,7 +1545,8 @@ cat /tmp/bad.out
     })
     assert.equal(linux.status, 0, `the cleaned Linux player failed:\n${linux.stdout}${linux.stderr}`)
     assert.ok(existsSync(png), 'the cleaned Linux player wrote a picture')
-    assert.ok(await moreThanOneColor(png), 'the cleaned Linux picture has more than one color')
+    assert.ok(await hasPanel(png), 'the cleaned Linux picture shows the panel')
+    for (const folder of ['web', 'linux']) for (const file of ['LICENSE-Yoga', 'LICENSE-Inter']) assert.ok(existsSync(join(out, folder, file)), folder + '/' + file)
     console.log('clean: the clean container installs and builds, both pictures draw, and failures leave nothing')
   } finally {
     if (docker && docker.exitCode === null) await stopProcess(docker)
@@ -1553,6 +1590,7 @@ for target in windows android macos ios; do
 done
 if echo n | $engine setup windows; then echo "a refused license installs" >&2; exit 1; fi
 [ ! -e "$HOME/.cache/cargo-xwin/xwin" ] || exit 1
+${ADD_PANEL}
 ${real ? '$engine setup windows --accept-license; $engine setup android --accept-license' : 'export XWIN_CACHE_DIR=/kit ANDROID_HOME=/android'}
 $engine build windows
 $engine build android
@@ -1566,13 +1604,15 @@ cp -R build/. /out/
       'a build for macos needs a Mac', 'a build for ios needs a Mac']) assert.ok(run.stdout.includes('refused: engine: ' + line), `no message "${line}":\n` + run.stdout)
     const exe = readFileSync(join(out, 'windows/threeblood-host.exe'))
     assert.equal(exe.readUInt16LE(exe.readUInt32LE(60) + 4), 0x8664, 'the Windows program is for x64')
-    for (const file of ['SDL3.dll', 'wgpu_native.dll', 'threeblood_sound.dll', 'dxcompiler.dll', 'dxil.dll', 'LICENSE-DirectXShaderCompiler'])
+    for (const file of ['SDL3.dll', 'wgpu_native.dll', 'threeblood_sound.dll', 'dxcompiler.dll', 'dxil.dll', 'LICENSE-DirectXShaderCompiler', 'LICENSE-Yoga', 'LICENSE-Inter'])
       assert.ok(existsSync(join(out, 'windows', file)), 'windows/' + file)
+    assert.ok(exe.includes(YOGA), 'the Windows program has Yoga')
     const apk = execFileSync('unzip', ['-l', join(out, 'android/threeblood.apk')], {encoding: 'utf8'})
     for (const file of ['classes.dex', 'libmain.so', 'libSDL3.so', 'libwgpu_native.so', 'libthreeblood_sound.so']) assert.ok(apk.includes(file), 'the apk has ' + file)
     // Code of another Clang than the one of the NDK stops the ARM translator of the Android emulator.
     const main = execFileSync('unzip', ['-p', join(out, 'android/threeblood.apk'), 'lib/arm64-v8a/libmain.so'], {maxBuffer: 1 << 28})
     assert.ok(main.includes('Android (') && !main.includes('github.com/llvm/llvm-project'), 'only the compiler of the NDK made libmain.so')
+    assert.ok(main.includes(YOGA), 'libmain.so has Yoga')
     if (process.env.EXPORT_OUT) cpSync(out, process.env.EXPORT_OUT, {recursive: true})
     console.log('export: a clean Debian 12 builds the Windows and the Android game, and each missing part has a message')
   } finally {

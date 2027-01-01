@@ -9,7 +9,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const gate = join(root, 'tools/speed-gate')
 
 execFileSync('python3', ['-B', '-c', `
-import importlib.machinery, importlib.util, sys
+import contextlib, importlib.machinery, importlib.util, io, sys
 loader = importlib.machinery.SourceFileLoader('gate', sys.argv[1])
 gate = importlib.util.module_from_spec(importlib.util.spec_from_loader('gate', loader))
 loader.exec_module(gate)
@@ -29,6 +29,9 @@ assert not passes and 'GPU' in why, 'a drawn case passed without GPU measurement
 gate.rows = lambda name, player, engine: [
     dict(r, gpu={'p50': 4.0} if engine == 'blood' else r['main']) for r in rows(name, player, engine)]
 assert not gate.factor('cubes')[1], 'a GPU regression passed'
+out = io.StringIO()
+with contextlib.redirect_stdout(out): gate.show('cubes')
+assert 'MISSED (GPU p50 4.000 ms, the faster rival 3.000 ms)' in out.getvalue(), out.getvalue()
 gate.rows = lambda *args: [dict(r, gpu=r['main']) for r in rows(*args)]
 assert gate.factor('cubes') == (3.0, True, '')
 assert gate.factor('characters', web=True) == (1.5, True, '')

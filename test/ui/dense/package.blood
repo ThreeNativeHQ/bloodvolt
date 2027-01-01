@@ -1,0 +1,7 @@
+Package {
+    name: "dense"
+    src: "."
+    entry: "dense.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+}

@@ -1,0 +1,44 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="root" picking-mode="Ignore" class="flex-1 justify-between p-6">
+
+        <ui:VisualElement class="flex-row justify-between items-start">
+            <ui:VisualElement class="bg-black/50 rounded-lg border border-white/10 px-4 py-2">
+                <ui:Label text="SCORE" class="text-xs font-bold tracking-widest text-slate-400" />
+                <ui:Label name="score" text="000000" class="text-3xl font-bold text-white" />
+            </ui:VisualElement>
+
+            <ui:VisualElement class="items-center bg-black/50 rounded-lg border border-white/10 px-6 py-2">
+                <ui:Label text="TIME" class="text-xs font-bold tracking-widest text-slate-400" />
+                <ui:Label name="timer" text="02:00" class="text-3xl font-bold text-white" />
+            </ui:VisualElement>
+
+            <ui:VisualElement class="w-32" />
+        </ui:VisualElement>
+
+        <ui:VisualElement class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full border-2 border-white/70 items-center justify-center">
+            <ui:VisualElement class="w-1 h-1 rounded-full bg-white" />
+        </ui:VisualElement>
+
+        <ui:VisualElement class="flex-row justify-between items-end">
+            <ui:VisualElement class="w-72 bg-black/60 rounded-xl border border-white/10 p-4">
+                <ui:VisualElement class="flex-row justify-between items-end mb-2">
+                    <ui:Label text="HEALTH" class="text-xs font-bold tracking-widest text-slate-400" />
+                    <ui:Label name="health" text="100" class="text-3xl font-bold text-white" />
+                </ui:VisualElement>
+                <ui:VisualElement class="h-3 w-full bg-slate-700 rounded-full overflow-hidden">
+                    <ui:VisualElement name="health-fill" class="h-full w-full bg-emerald-500 rounded-full transition-all duration-200" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement class="items-end bg-black/60 rounded-xl border border-white/10 px-5 py-3">
+                <ui:Label text="PULSE RIFLE" class="text-xs font-bold tracking-widest text-amber-400" />
+                <ui:VisualElement class="flex-row items-end">
+                    <ui:Label name="ammo" text="30" class="text-5xl font-bold text-white" />
+                    <ui:Label name="reserve" text="/ 90" class="text-xl text-slate-400 ml-2 mb-1" />
+                </ui:VisualElement>
+                <ui:Label name="reloading" text="RELOADING..." class="hidden text-sm font-bold text-red-400" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+    </ui:VisualElement>
+</ui:UXML>

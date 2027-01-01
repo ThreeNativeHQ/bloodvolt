@@ -1,0 +1,14 @@
+name: Feature request
+description: A missing part of the Unity API, or a new idea
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to build?
+    validations: { required: true }
+  - type: textarea
+    id: api
+    attributes:
+      label: Which Unity API does it need?
+      description: Add a link to the Unity documentation, if there is one. Do not paste Unity source code.

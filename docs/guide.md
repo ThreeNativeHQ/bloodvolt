@@ -1,6 +1,6 @@
 # Guide: make, run and export a game
 
-[Install the engine](../README.md#quick-start) first. [Writing Unity scripts in Blood](language.md) explains the language, and `engine api <words>` searches the API.
+[Install BloodVolt](../README.md#quick-start) first. [Writing Unity scripts in Blood](language.md) explains the language, and `engine api <words>` searches the API.
 
 > [!NOTE]
 > This guide describes the newest source. Release 0.1.1 does not have `engine init`, `engine check`, `engine shot`, `engine test`, `engine new --game` and the MCP servers yet, and its new game has no `project.json`, `scripts/` and `assets/Resources/`. To use them now, [build from source](../CONTRIBUTING.md#build-from-source).
@@ -39,13 +39,17 @@ engine run
 | `engine build windows`, `macos`, `android`, `ios` or `iphone` | Writes the player for [that system](#export-a-game) |
 | `engine setup windows` or `android` | Gets the files of Microsoft or Google for that export, one time |
 | `engine api <words>` | Searches the API, for example `engine api bloom` |
-| `engine api` | Shows the number of names, the folder of the source and the paths of the three guides |
+| `engine api` | Shows the number of names, the folder of the source and the paths of the four guides |
 
 An error of `engine check` or of a build shows the file, line and column in your game. The name `engine` can still change before version 1.0.
 
 Serve `build/web` over HTTPS with the headers `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Physics and navigation use several cores only with them.
 
 To remove the engine, delete `~/.local/share/unityengine` and `~/.local/bin/engine`.
+
+## Menus and a HUD
+
+A screen is a `.uxml` file in `assets/Resources` with the elements of UI Toolkit and Tailwind classes. A class that does not exist stops the build and names the file and line. [The UI](ui.md) shows a complete HUD, and [examples/ui](../examples/ui/) has a menu, a HUD and an end screen.
 
 ## Play a test
 

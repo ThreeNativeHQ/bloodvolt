@@ -84,14 +84,14 @@ int32_t font_metrics(const uint8_t *data, size_t n, int32_t glyph, int32_t previ
     return 1;
 }
 
-// Rasterizes the glyph at a pixel height into a coverage bitmap. out: width, height, x offset, y offset from the
+// Rasterizes the glyph at a pixel height, moved right by a part of a pixel, into a coverage bitmap. out: width, height, x offset, y offset from the
 // baseline (up), the advance in 26.6, and the size in bytes that the bitmap takes. 1 when it was drawn.
-int32_t font_render(const uint8_t *data, size_t n, int32_t glyph, float height, uint8_t *pixels, size_t bytes, int32_t *out, size_t m) {
+int32_t font_render(const uint8_t *data, size_t n, int32_t glyph, float height, float shift, uint8_t *pixels, size_t bytes, int32_t *out, size_t m) {
     stbtt_fontinfo *font = &held_font;
     if (!use_font(data, n) || m < 6) return 0;
     float scale = stbtt_ScaleForMappingEmToPixels(font, height);
     int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-    stbtt_GetGlyphBitmapBox(font, glyph, scale, scale, &x0, &y0, &x1, &y1);
+    stbtt_GetGlyphBitmapBoxSubpixel(font, glyph, scale, scale, shift, 0, &x0, &y0, &x1, &y1);
     int width = x1 - x0, rows = y1 - y0;
     int advance = 0, bearing = 0;
     stbtt_GetGlyphHMetrics(font, glyph, &advance, &bearing);
@@ -103,6 +103,6 @@ int32_t font_render(const uint8_t *data, size_t n, int32_t glyph, float height, 
     out[5] = width * rows;
     if (width <= 0 || rows <= 0) return 1;
     if ((size_t)width * rows > bytes) return 0;
-    stbtt_MakeGlyphBitmap(font, pixels, width, rows, width, scale, scale, glyph);
+    stbtt_MakeGlyphBitmapSubpixel(font, pixels, width, rows, width, scale, scale, shift, 0, glyph);
     return 1;
 }

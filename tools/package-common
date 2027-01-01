@@ -50,7 +50,7 @@ stage_licenses() {
 mkdir -p "$stage/prebuilt/licenses"
 cp -a "$stage/tools/recast/LICENSE-Recast" "$stage/tools/box3d/LICENSE-Box3D" \
     "$stage/tools/codecs/LICENSE-stb" "$stage/tools/codecs/LICENSE-Wuffs" \
-    "$stage/tools/meshopt/LICENSE-meshoptimizer" "$stage/prebuilt/licenses/"
+    "$stage/tools/meshopt/LICENSE-meshoptimizer" "$stage/tools/yoga/LICENSE-Yoga" "$stage/src/ui/fonts/LICENSE-Inter" "$stage/prebuilt/licenses/"
 
 mkdir -p "$stage/licenses"
 if [ ! -f "$pkg/cache/dr_libs-LICENSE" ]; then
@@ -71,6 +71,8 @@ cp "$stage/tools/codecs/LICENSE-stb" "$stage/licenses/stb.txt"
 cp "$stage/tools/codecs/LICENSE-Wuffs" "$stage/licenses/Wuffs.txt"
 cp "$pkg/cache/dr_libs-LICENSE" "$stage/licenses/dr_libs.txt"
 cp "$stage/tools/meshopt/LICENSE-meshoptimizer" "$stage/licenses/meshoptimizer.txt"
+cp "$stage/tools/yoga/LICENSE-Yoga" "$stage/licenses/Yoga.txt"
+cp "$stage/src/ui/fonts/LICENSE-Inter" "$stage/licenses/Inter.txt"
 }
 
 crate_licenses() {
@@ -181,7 +183,7 @@ for entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do
         *) rm -rf "$entry" ;;
     esac
 done
-find "$stage/docs" -mindepth 1 -maxdepth 1 ! -name language.md ! -name threeblood.md ! -name sculpt.md -exec rm -rf {} +
+find "$stage/docs" -mindepth 1 -maxdepth 1 ! -name language.md ! -name threeblood.md ! -name sculpt.md ! -name ui.md -exec rm -rf {} +
 # "engine new" copies ring, and with --game copies game without its C# twins.
 find "$stage/examples" -mindepth 1 -maxdepth 1 ! -name ring ! -name game -exec rm -rf {} +
 rm -rf "$stage/examples/game/unity"

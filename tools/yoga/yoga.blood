@@ -1,0 +1,41 @@
+namespace std.yoga
+pub shareable extern service Layout {
+    fn create() -> u64 = "yoga_new";
+    fn free(node:u64) = "yoga_free";
+    fn insert(node:u64,child:u64,index:u32) = "yoga_insert";
+    fn remove(node:u64,child:u64) = "yoga_remove";
+    fn set(node:u64,property:u32,edge:u32,value:f32,unit:u32) = "yoga_set";
+    fn text(node:u64,widths:[f32],space:f32,line:f32) = "yoga_text";
+    fn layout(root:u64,width:f32,height:f32) = "yoga_layout";
+    fn read(node:u64,mut out:[f32]) = "yoga_read";
+    fn dirty(node:u64) -> u32 = "yoga_dirty";
+}
+pub fn new() -> u64 {
+    provide { std.Unsafe } { provide { Layout } { Layout.create() } }
+}
+pub fn free(node:u64) {
+    provide { std.Unsafe } { provide { Layout } { Layout.free(node) } }
+}
+pub fn insert(node:u64,child:u64,index:u32) {
+    provide { std.Unsafe } { provide { Layout } { Layout.insert(node,child,index) } }
+}
+pub fn remove(node:u64,child:u64) {
+    provide { std.Unsafe } { provide { Layout } { Layout.remove(node,child) } }
+}
+pub fn set(node:u64,property:u32,edge:u32,value:f32,unit:u32) {
+    provide { std.Unsafe } { provide { Layout } { Layout.set(node,property,edge,value,unit) } }
+}
+// The widths of the words of a text. -1 starts a new line, and an empty list removes the text.
+pub fn text(node:u64,widths:[f32],space:f32,line:f32) {
+    provide { std.Unsafe } { provide { Layout } { Layout.text(node,widths,space,line) } }
+}
+pub fn layout(root:u64,width:f32,height:f32) {
+    provide { std.Unsafe } { provide { Layout } { Layout.layout(root,width,height) } }
+}
+// left, top, width and height in the parent.
+pub fn read(node:u64,mut out:[f32]) {
+    provide { std.Unsafe } { provide { Layout } { Layout.read(node,mut out) } }
+}
+pub fn dirty(node:u64) -> u32 {
+    provide { std.Unsafe } { provide { Layout } { Layout.dirty(node) } }
+}

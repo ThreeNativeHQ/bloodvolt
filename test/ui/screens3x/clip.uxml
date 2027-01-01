@@ -1,0 +1,8 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="screen" class="w-full h-full p-4">
+        <ui:VisualElement name="row" class="flex-row bg-slate-800 p-2">
+            <ui:Label name="player" text="Bartholomew the Magnificent of the North" class="w-24 overflow-hidden whitespace-nowrap rounded border-2 border-sky-400 bg-white px-1 text-slate-900" />
+            <ui:VisualElement name="space" class="w-64" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
