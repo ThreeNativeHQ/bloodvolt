@@ -1,12 +1,16 @@
 // The game UI: UI Toolkit elements with Tailwind classes (PRD-037).
-//   node test/ui.mjs [listeners|classes|compare]
+//   node test/ui.mjs [name of a test]
+//   UI_SHEETS=<folder> node test/ui.mjs pictures   keeps one sheet for each picture: reference, ours, difference
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { chromium } from 'playwright'
-import { compare, golden, goldenBoxes } from './ui/compare.mjs'
+import { browser } from './reference/browser.mjs'
+import { hook, ready } from './reference/gpu.mjs'
+import { compare, golden, goldenBoxes, ink } from './ui/compare.mjs'
 
 process.chdir(new URL('..', import.meta.url).pathname)
 
@@ -115,6 +119,70 @@ const tests = {
     console.log(`130 texts, at most ${most.toFixed(3)} pixels from Chromium (${cases[off.indexOf(most)].list})`)
     assert.ok(most <= 1)
   },
+  // Each collected screen in the browser and on Linux has the pixels of the real API (PRD-037, AC-7). Chromium with Tailwind
+  // decides shapes, shadows, gradients and text over opaque colors. UI Toolkit in the Unity Editor decides translucent ones.
+  async pictures() {
+    const dir = mkdtempSync(join(tmpdir(), 'ua037-pictures-')), app = join(dir, 'pictures'), sheets = resolve(process.env.UI_SHEETS ?? join(dir, 'sheets'))
+    const names = readdirSync('test/ui/screens').filter(f => f.endsWith('.uxml')).map(f => f.slice(0, -5)).sort(), failed = [], looks = [0, 1, 2, 3]
+    const numbers = names.flatMap((_, i) => looks.map(look => look * 100 + i)), taken = { browser: {}, linux: {} }
+    try {
+      mkdirSync(sheets, { recursive: true })
+      cpSync('test/ui/pictures', app, { recursive: true })
+      for (const name of names) cpSync(`test/ui/screens/${name}.uxml`, join(app, `assets/Resources/${name}.uxml`))
+      execFileSync(resolve('tools/web/build'), [app], { cwd: dir, stdio: 'inherit' })
+      execFileSync('tools/native/build', [app, join(dir, 'linux')], { stdio: 'inherit' })
+      const lock = spawn('tools/gpu-lock', ['-s', 'sh', '-c', 'echo ready; cat >/dev/null'])
+      try {
+        await once(lock.stdout, 'data')
+        for (const n of numbers) {
+          const png = join(dir, `${n}.png`)
+          const run = spawnSync(join(dir, 'linux/threeblood-host'), [], { encoding: 'utf8', timeout: 60000,
+            env: { ...process.env, STRESS_MODE: 'capture', STRESS_FREEZE: String(n), STRESS_FRAMES: '12', STRESS_OUT: png } })
+          assert.equal(run.status, 0, run.stderr)
+          taken.linux[n] = readFileSync(png)
+        }
+        await browser(join(dir, 'dist'), async page => {
+          for (const n of numbers) {
+            await page.evaluate(n => sessionStorage.scene = n, n)
+            await page.reload()
+            await ready(page)
+            for (let k = 0; k < 12; k++) { await page.evaluate(time => window.tick(time), n * 1000 + k * 16); await page.waitForTimeout(20) }
+            taken.browser[n] = await page.locator('canvas').screenshot()
+          }
+          const inks = JSON.parse(readFileSync('test/golden/ui/ink.json', 'utf8')), file = name => readFileSync(`test/golden/ui/${name}.png`)
+          for (const [where, ours] of Object.entries(taken)) for (const [i, name] of names.entries()) {
+            const boxes = goldenBoxes(name, '1280x720')
+            for (const [look, reference] of [[1, golden(name)], [3, file(name + '-unity')], [0, file(name + '-text')]]) {
+              const result = await compare(page, reference, ours[look * 100 + i], boxes, look === 1), kind = ['screen', 'opaque', '', 'translucent'][look]
+              writeFileSync(join(sheets, `${name}-${kind}-${where}.png`), result.sheet)
+              // The real screen is for a person: its references mix colors in another way.
+              if (look) for (const path of result.failed) failed.push(`${where} ${name} ${kind} box ${path || 'root'}: ${(result.boxes[path].near * 100).toFixed(2)}%, ${result.boxes[path].wrong} wrong`)
+            }
+            const a = await ink(page, golden(name), file(name + '-ink'), boxes, inks[name], false), b = await ink(page, ours[100 + i], ours[200 + i], boxes, inks[name], true)
+            for (const path of Object.keys(a)) {
+              if (a[path].amount < 0.5 && b[path].amount < 0.5) continue // hidden or empty
+              const part = b[path].amount / a[path].amount, far = Math.max(...a[path].bounds.map((v, k) => Math.abs(v - b[path].bounds[k])))
+              if (!(part > 0.9 && part < 1.1 && far <= 1)) failed.push(`${where} ${name} text ${path}: ${(part * 100).toFixed(0)}% of the ink, bounds ${a[path].bounds} and ours ${b[path].bounds}`)
+            }
+          }
+        }, async page => {
+          await page.setViewportSize({ width: 1280, height: 720 })
+          await hook(page)
+          await page.addInitScript(() => {
+            const n = Number(sessionStorage.scene || 0), instantiate = WebAssembly.instantiate
+            WebAssembly.instantiate = async (...args) => {
+              const result = await instantiate(...args), start = result.exports.start
+              result.exports.start = (w, h, t, s) => start(w, h, n * 1000, s)
+              return result
+            }
+          })
+        })
+      } finally { lock.stdin.end() }
+      console.log(`${names.length} screens, ${numbers.length * 2} pictures, ${failed.length} faults${process.env.UI_SHEETS ? `, sheets in ${sheets}` : ''}`)
+      for (const line of failed) console.log('  ' + line)
+      assert.equal(failed.length, 0)
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  },
   // The comparison itself: it accepts the reference and rejects each damaged copy of it, in the right box.
   async compare() {
     const chrome = await chromium.launch()
@@ -129,7 +197,11 @@ const tests = {
         const bytes = new Uint8Array(await (await c.canvas.convertToBlob()).arrayBuffer())
         return btoa(bytes.reduce((text, b) => text + String.fromCharCode(b), ''))
       }, [reference.toString('base64'), code]).then(s => Buffer.from(s, 'base64'))
-      const check = async code => (await compare(page, reference, await damaged(code), boxes)).failed
+      const check = async code => {
+        const picture = await damaged(code), plain = await compare(page, reference, picture, boxes)
+        assert.deepEqual((await compare(page, reference, picture, boxes, true)).failed, plain.failed)
+        return plain.failed
+      }
       assert.deepEqual(await check(''), [], 'the same picture')
       const cases = {
         'moved by 2 pixels': [resume, 'c.drawImage(image, 2, 0)'],

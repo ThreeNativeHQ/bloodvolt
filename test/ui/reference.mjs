@@ -1,12 +1,16 @@
 // The Tailwind reference for the UI tests (PRD-037, AC-5): real Tailwind CSS 3.4 in Chromium.
 //   node test/ui/reference.mjs
-// Writes test/ui/classes.txt, test/golden/ui/tailwind.json, test/golden/ui/text.json and two pictures of each screen:
-// <screen>.png without its text, for the pixel test, and <screen>-text.png with it.
+// Writes test/ui/classes.txt, test/golden/ui/tailwind.json, test/golden/ui/text.json and these pictures of each screen:
+//   <screen>-text.png    the real screen, for a person.
+//   <screen>.png         no text, and each translucent color made opaque (bg-black/50 is bg-black): Unity and this engine blend
+//                        linear colors, a browser does not.
+//   <screen>-ink.png     the same with text.
+//   <screen>-unity.png   the real translucent colors, drawn by UI Toolkit in the Unity Editor: no text, shadow or gradient.
 // geometricPrecision gives the true width of a text. Without it, Chromium on Linux rounds each letter to a whole pixel,
 // which macOS, phones and sharp screens do not do.
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
-import {mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs'
+import {cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {chromium} from 'playwright'
@@ -75,15 +79,32 @@ function toHtml(node, path, top) {
 
 const screens = readdirSync(screensDir).filter(f => f.endsWith('.uxml')).sort().map(file => {
   const source = readFileSync(join(screensDir, file), 'utf8')
-  return {name: file.slice(0, -5), source, html: toHtml(parseUxml(source), '', false)}
+  const html = toHtml(parseUxml(source), '', false)
+  return {name: file.slice(0, -5), source, html, opaque: html.replace(/(class=")([^"]*)/g, (_, a, b) => a + b.replace(/\/\d+(?=\s|$)/g, ''))}
 })
-assert.equal(screens.length, 10, 'ten screens')
+assert.equal(screens.length, 11, 'ten screens of games and the shapes')
 
 const classes = new Set()
 for (const screen of screens)
   for (const m of screen.source.matchAll(/class="([^"]*)"/g))
     for (const c of m[1].split(/\s+/)) if (c) classes.add(c)
 writeFileSync(join(root, 'test/ui/classes.txt'), [...classes].sort().join('\n') + '\n')
+
+// One line for each element, for test/ui/unity/Screens.cs: the parent, the box in the padding box of the parent, the borders,
+// the corners, the clip and five colors. Runs in the page.
+function unityLines() {
+  const all = [...document.querySelectorAll('[data-path]')], round = v => Math.round(v * 1000) / 1000
+  const hex = c => { const v = c.match(/[\d.]+/g).map(Number); return [v[0], v[1], v[2], Math.round((v[3] ?? 1) * 255)].map(n => Math.round(n).toString(16).padStart(2, '0')).join('') }
+  return all.map(el => {
+    const s = getComputedStyle(el), up = el.parentElement.closest('[data-path]'), b = el.getBoundingClientRect()
+    const p = up?.getBoundingClientRect() ?? {left: 0, top: 0}, sides = ['Left', 'Top', 'Right', 'Bottom']
+    // Unity draws the border of an element without a size.
+    const own = side => b.width ? parseFloat(s['border' + side + 'Width']) : 0, most = Math.min(b.width, b.height) / 2
+    return [all.indexOf(up), round(b.left - p.left - (up ? up.clientLeft : 0)), round(b.top - p.top - (up ? up.clientTop : 0)), round(b.width), round(b.height),
+      ...sides.map(own), ...['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map(c => round(Math.min(parseFloat(s['border' + c + 'Radius']), most))),
+      s.overflowX === 'visible' ? 0 : 1, hex(s.backgroundColor), ...sides.map(side => hex(s['border' + side + 'Color']))].join(' ')
+  })
+}
 
 // ---- Tailwind CSS 3.4 in a temp folder ----
 
@@ -94,7 +115,7 @@ try {
     {cwd: temp, stdio: 'pipe'})
 
   mkdirSync(join(temp, 'screens'))
-  for (const screen of screens) writeFileSync(join(temp, 'screens', screen.name + '.html'), screen.html)
+  for (const screen of screens) writeFileSync(join(temp, 'screens', screen.name + '.html'), screen.html + screen.opaque)
   writeFileSync(join(temp, 'text.html'),
     textSizes.map(s => `<span class="text-${s} font-normal"></span><span class="text-${s} font-bold"></span>`).join('\n') +
     '\n<div class="p-safe pt-safe pb-safe pl-safe pr-safe"></div>\n')
@@ -138,12 +159,14 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:${pageBackg
 
   mkdirSync(goldenDir, {recursive: true})
   const chrome = await chromium.launch()
-  let boxes, text
+  let boxes, text, inks
+  const unity = {}
   try {
     const context = await chrome.newContext({viewport: {width: 1280, height: 720}, deviceScaleFactor: 1})
     const tab = await context.newPage()
 
     boxes = {}
+    inks = {}
     for (const screen of screens) {
       boxes[screen.name] = {}
       for (const [width, height] of sizes) {
@@ -152,9 +175,17 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:${pageBackg
         await loadFonts(tab)
         if (width === 1280 && height === 720) {
           await tab.screenshot({path: join(goldenDir, screen.name + '-text.png')})
-          const hidden = await tab.addStyleTag({content: '*{color:transparent!important}'})
+          unity[screen.name] = await tab.evaluate(unityLines)
+          await tab.setContent(page(screen.opaque), {waitUntil: 'load'})
+          await loadFonts(tab)
+          await tab.screenshot({path: join(goldenDir, screen.name + '-ink.png')})
+          inks[screen.name] = await tab.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-path]')]
+            .filter(el => el.textContent && !el.children.length)
+            .map(el => [el.dataset.path, getComputedStyle(el).color.match(/\d+/g).slice(0, 3).map(Number)])))
+          await tab.addStyleTag({content: '*{color:transparent!important}'})
           await tab.screenshot({path: join(goldenDir, screen.name + '.png')})
-          await hidden.evaluate(tag => tag.remove())
+          await tab.setContent(page(screen.html), {waitUntil: 'load'})
+          await loadFonts(tab)
         }
         const found = await tab.evaluate(() => [...document.querySelectorAll('[data-path]')].map(el => {
           const r = el.getBoundingClientRect(), round = v => Math.round(v * 1000) / 1000
@@ -196,6 +227,15 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:${pageBackg
   const lines = value => '{\n' + Object.entries(value).map(([k, v]) => `  ${JSON.stringify(k)}:${JSON.stringify(v)}`).join(',\n') + '\n}\n'
   writeFileSync(join(goldenDir, 'tailwind.json'), lines(boxes))
   writeFileSync(join(goldenDir, 'text.json'), lines(text))
+  writeFileSync(join(goldenDir, 'ink.json'), lines(inks))
+
+  // ---- The translucent colors in the Unity Editor ----
+  mkdirSync(join(temp, 'unity'))
+  cpSync(join(root, 'test/ui/unity/Screens.cs'), join(temp, 'unity/Screens.cs'))
+  writeFileSync(join(temp, 'unity/Data.cs'), 'public static class Data { public static System.Collections.Generic.Dictionary<string, string> Screens = new() {\n'
+    + Object.entries(unity).map(([name, rows]) => `{"${name}", @"${rows.join('\n')}"},`).join('\n') + '\n}; }\n')
+  execFileSync(join(root, 'tools/oracle/run'), [join(temp, 'unity'), join(temp, 'out')], {stdio: 'inherit'})
+  for (const name of Object.keys(unity)) cpSync(join(temp, 'out', name + '-unity.png'), join(goldenDir, name + '-unity.png'))
 
   // ---- Proof: pause at 1280x720 ----
   console.log('pause 1280x720')

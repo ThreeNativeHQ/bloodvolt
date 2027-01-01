@@ -11,7 +11,7 @@ struct UiAtlas { texture:u64=0,size:i32=0,x:i32=0,y:i32=0,row:i32=0,glyphs:Map<u
 // A rounded box that cuts its children. An element inside `safe` needs no cut.
 struct UiClip { x0:f32=0.0f32,y0:f32=0.0f32,x1:f32=0.0f32,y1:f32=0.0f32,safe:f32=0.0f32,cells:Vec<ClipCell>=[] }
 struct UiPen { batches:Vec<CanvasPending>=[],clips:Vec<UiClip>=[],verts:Vec<ClipVert>=[],index:Vec<u32>=[],texture:u64=0,white:f32=0.0f32,height:f32=0.0f32,linear:Vec<f32> = [] }
-@derive(Copy) struct UiPoint { x:f32=0.0f32,y:f32=0.0f32,nx:f32=0.0f32,ny:f32=0.0f32,edge:u64=0 }
+@derive(Copy) struct UiPoint { x:f32=0.0f32,y:f32=0.0f32,nx:f32=0.0f32,ny:f32=0.0f32,edge:u64=0,corner:u64=0 }
 
 // ---- the atlas ----
 
@@ -29,9 +29,29 @@ fn uiAtlasStart(mut a:UiAtlas,size:i32) {
     a.row=5
     a.changed=true
 }
-// A letter at a size in quarter pixels, moved right by `shift` quarter pixels.
-fn uiGlyph(mut s:Ui,face:u64,code:i32,size:i32,shift:i32) -> UiGlyph {
-    let key=code.to_u64()|(size.to_u64()<<21)|(shift.to_u64()<<40)|(face<<42)
+// The pixels of a letter with a blur of `soft` pixels, and `room` pixels more on each side.
+fn uiSoften(pixels:Vec<u8>,w:i32,h:i32,room:i32,soft:f32) -> Vec<u8> {
+    let weights:Vec<f32> = []
+    let sum=0.0f32
+    for d:i32 in 0..room*2+1 { let x=(d-room).to_f32()/soft; let v=Mathf.Exp(x*x*-0.5f32); weights.push(v); sum+=v }
+    let wide=w+room*2
+    let high=h+room*2
+    let rows:Vec<f32> = Vec.filled((wide*high).to_u64(),0.0f32)
+    for y:i32 in 0..h { for x:i32 in 0..w {
+        let v=pixels[(y*w+x).to_u64()].to_f32()/sum
+        if v>0.0f32 { for d:i32 in 0..room*2+1 { rows[((y+room)*wide+x+d).to_u64()]+=v*weights[d.to_u64()] } }
+    } }
+    let out:Vec<u8> = Vec.filled((wide*high).to_u64(),0u8)
+    for y:i32 in 0..high { for x:i32 in 0..wide {
+        let v=0.5f32
+        for d:i32 in 0..room*2+1 { let at=y+d-room; if at>=0 && at<high { v+=rows[(at*wide+x).to_u64()]*weights[d.to_u64()]/sum } }
+        out[(y*wide+x).to_u64()]=v.to_u8()
+    } }
+    out
+}
+// A letter at a size in quarter pixels, moved right by `shift` quarter pixels, with a blur of `soft` quarter pixels.
+fn uiGlyph(mut s:Ui,face:u64,code:i32,size:i32,shift:i32,soft:i32=0) -> UiGlyph {
+    let key=code.to_u64()|(size.to_u64()<<21)|(shift.to_u64()<<40)|(face<<42)|(soft.to_u64()<<43)
     if s.atlas.glyphs.get_cloned(key) is .Some(known) { return known }
     let index=std.codecs.fontGlyph(s.faces[face].data.view_of(),code)
     let high=size.to_f32()*0.25f32
@@ -42,6 +62,13 @@ fn uiGlyph(mut s:Ui,face:u64,code:i32,size:i32,shift:i32) -> UiGlyph {
     let w=out[0]
     let h=out[1]
     let glyph=UiGlyph { w,h,left:out[2],top:out[3]+h }
+    if soft>0 && w>0 && h>0 {
+        let room=(soft*3+3)/4
+        pixels=uiSoften(pixels,w,h,room,soft.to_f32()*0.25f32)
+        w+=room*2
+        h+=room*2
+        glyph=UiGlyph { w,h,left:out[2]-room,top:out[3]+h-room }
+    }
     if w>0 && h>0 {
         if s.atlas.x+w+1>s.atlas.size { s.atlas.x=0; s.atlas.y+=s.atlas.row; s.atlas.row=0 }
         if s.atlas.y+h+1>s.atlas.size { s.atlas.full=true; return UiGlyph {} }
@@ -157,13 +184,13 @@ fn uiOutline(x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4]) -> Vec<UiPoint> {
         let py=if sy<0.0f32 { y0 } else { y1 }
         let edge=k
         let next=(k+1)%4
-        if r[k]<0.5f32 { out.push(UiPoint { x:px,y:py,nx:sx,ny:sy,edge }); out.push(UiPoint { x:px,y:py,nx:sx,ny:sy,edge:next }); continue }
+        if r[k]<0.5f32 { out.push(UiPoint { x:px,y:py,nx:sx,ny:sy,edge,corner:k }); out.push(UiPoint { x:px,y:py,nx:sx,ny:sy,edge:next,corner:k }); continue }
         let n=std.num.min((1.756f32*Mathf.Sqrt(r[k])).to_i32()+1,64)
         for i:i32 in 0..n+1 {
             let turn=(k.to_f32()+i.to_f32()/n.to_f32())*1.5707964f32
             let nx=0.0f32-Mathf.Cos(turn)
             let ny=0.0f32-Mathf.Sin(turn)
-            out.push(UiPoint { x:px-sx*r[k]+nx*r[k],y:py-sy*r[k]+ny*r[k],nx,ny,edge:if i*2<=n { edge } else { next } })
+            out.push(UiPoint { x:px-sx*r[k]+nx*r[k],y:py-sy*r[k]+ny*r[k],nx,ny,edge:if i*2<=n { edge } else { next },corner:k })
         }
     }
     out
@@ -199,11 +226,12 @@ fn uiRing(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4],b:[f32;4],color:[u32
     let n=line.len().to_u32()
     let base=p.verts.len().to_u32()
     let inner:Vec<UiPoint> = []
-    for q in line {
-        // The corner that the point belongs to, from its direction.
-        let right=q.nx>0.0f32
-        let low=q.ny>0.0f32
-        let k:u64=if low { if right { 2 } else { 3 } } else if right { 1 } else { 0 }
+    let wides:Vec<f32> = []
+    for at:u64 in 0..line.len() {
+        let q=line[at]
+        let k=q.corner
+        let right=k==1 || k==2
+        let low=k>=2
         let bx=if right { b[2] } else { b[0] }
         let by=if low { b[3] } else { b[1] }
         let sharp=r[k]<0.5f32
@@ -211,14 +239,22 @@ fn uiRing(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4],b:[f32;4],color:[u32
         let ry=std.num.max(r[k]-by,0.0f32)
         let cx=if right { x1-std.num.max(r[k],bx) } else { x0+std.num.max(r[k],bx) }
         let cy=if low { y1-std.num.max(r[k],by) } else { y0+std.num.max(r[k],by) }
-        inner.push(if sharp { UiPoint { x:if right { x1-bx } else { x0+bx },y:if low { y1-by } else { y0+by } } } else { UiPoint { x:cx+q.nx*rx,y:cy+q.ny*ry } })
+        let t=if sharp { UiPoint { x:if right { x1-bx } else { x0+bx },y:if low { y1-by } else { y0+by } } } else { UiPoint { x:cx+q.nx*rx,y:cy+q.ny*ry } }
+        inner.push(t)
+        if sharp { wides.push(b[q.edge]); continue }
+        wides.push((q.x-t.x)*q.nx+(q.y-t.y)*q.ny)
+        // The line from the outer corner to the inner corner divides the two sides.
+        let dx=if right { x1-q.x } else { q.x-x0 }
+        let dy=if low { y1-q.y } else { q.y-y0 }
+        q.edge=if dx*by>dy*bx { if low { 3 } else { 1 } } else if right { 2 } else { 0 }
+        line[at]=q
     }
     let white=p.white
     for lane:i32 in 0..4 {
         for i:u64 in 0..line.len() {
             let q=line[i]
             let t=inner[i]
-            let wide=b[q.edge]
+            let wide=wides[i]
             let full=alpha*std.num.min(wide,1.0f32)
             let c=color[q.edge]
             let half=std.num.min(wide*0.5f32,0.5f32)
@@ -314,78 +350,82 @@ fn uiGradient(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,look:UiLook,alpha:f32) {
         }
     }
 }
-// A black shadow with a soft edge: outlines at some distances, with the alpha of a blurred edge.
+// The part of a bell curve below x.
+fn uiBell(x:f32) -> f32 {
+    let a=Mathf.Abs(x)*0.7071068f32
+    let t=1.0f32+(0.278393f32+(0.230389f32+(0.000972f32+0.078108f32*a)*a)*a)*a
+    let half=0.5f32/(t*t*t*t)
+    if x<0.0f32 { half } else { 1.0f32-half }
+}
+// How dark the blurred box is at a point: the sum of rows, each with the exact blur from left to right.
+fn uiBlur(x:f32,y:f32,x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4],sigma:f32) -> f32 {
+    let from=std.num.max(y0-y,sigma*-3.0f32)
+    let to=std.num.min(y1-y,sigma*3.0f32)
+    if to<=from { return 0.0f32 }
+    let step=(to-from)/12.0f32
+    let sum=0.0f32
+    for i:i32 in 0..12 {
+        let d=from+(i.to_f32()+0.5f32)*step
+        let at=y+d
+        let left=x0+uiCorner(at-y0,r[0])+uiCorner(y1-at,r[3])
+        let right=x1-uiCorner(at-y0,r[1])-uiCorner(y1-at,r[2])
+        if right>left { sum+=Mathf.Exp(d*d/(sigma*sigma)*-0.5f32)*(uiBell((right-x)/sigma)-uiBell((left-x)/sigma)) }
+    }
+    sum*step/(sigma*2.5066283f32)
+}
+// How far a round corner moves the side in, at a distance from the end of the side.
+fn uiCorner(d:f32,r:f32) -> f32 { if d>=r { 0.0f32 } else { r-Mathf.Sqrt(std.num.max(r*r-(r-d)*(r-d),0.0f32)) } }
+// A black shadow outside a box, as CSS shows it: a strip around the box, from its outline to where the blur ends.
 fn uiShade(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4],down:f32,blur:f32,spread:f32,strength:f32,alpha:f32) {
-    let soft=std.num.min(blur,std.num.min(x1-x0,y1-y0)*0.5f32+spread)
-    if soft<=0.0f32 { return }
-    let rings:i32=12
+    let sigma=blur*0.5f32
+    let sx0=x0-spread
+    let sx1=x1+spread
+    let sy0=y0-spread+down
+    let sy1=y1+spread+down
+    if sx1<=sx0 || sy1<=sy0 { return }
     let big:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
+    for k:u64 in 0..4 { if r[k]>0.0f32 { big[k]=std.num.max(r[k]+spread,0.0f32) } }
+    let reach=std.num.max(sigma*3.0f32+spread+down,1.0f32)
+    let rings:i32=16
+    // Points around the box: each corner, and more near the ends of each side, where the shadow changes.
+    let line:Vec<UiPoint> = []
+    let sides:[f32;2]=[y1-y0,x1-x0]
+    for k:u64 in 0..4 {
+        let left=k==0 || k==3
+        let cx=if left { x0+r[k] } else { x1-r[k] }
+        let cy=if k<2 { y0+r[k] } else { y1-r[k] }
+        for i:i32 in 0..9 {
+            let turn=(k.to_f32()+i.to_f32()/8.0f32)*1.5707964f32
+            let nx=0.0f32-Mathf.Cos(turn)
+            let ny=0.0f32-Mathf.Sin(turn)
+            line.push(UiPoint { x:cx+nx*r[k],y:cy+ny*r[k],nx,ny,corner:k })
+        }
+        // Over the top to the right, down, to the left, up.
+        let way:[f32;2]=if k==0 { [1.0f32,0.0f32] } else if k==1 { [0.0f32,1.0f32] } else if k==2 { [-1.0f32,0.0f32] } else { [0.0f32,-1.0f32] }
+        let long=sides[(k+1)%2]-r[k]-r[(k+1)%4]
+        let last=line[line.len()-1]
+        let near=std.num.min(sigma*3.0f32,long*0.5f32)
+        for i:i32 in 1..12 {
+            let d=if i<=6 { near*i.to_f32()/6.0f32 } else { long-near*(12-i).to_f32()/6.0f32 }
+            line.push(UiPoint { x:last.x+way[0]*d,y:last.y+way[1]*d,nx:last.nx,ny:last.ny,corner:k })
+        }
+    }
+    let n=line.len().to_u32()
     let base=p.verts.len().to_u32()
     let white=p.white
     for k:i32 in 0..rings+1 {
-        let d=(k.to_f32()/rings.to_f32()*2.0f32-1.0f32)*soft
-        for i:u64 in 0..4 { big[i]=std.num.max(r[i]+spread,0.0f32)+blur+d }
-        let grow=spread+d
-        // The number of points must not change with the radius.
-        let line=uiOutlineN(x0-grow,y0-grow+down,x1+grow,y1+grow+down,big,8)
-        let n=line.len().to_u32()
-        let t=d/blur*2.0f32
-        // The integral of a bell curve, from 1 inside to 0 outside.
-        let level=1.0f32/(1.0f32+Mathf.Exp(1.702f32*t))
-        if k==rings { level=0.0f32 }
-        // CSS mixes sRGB values. This is the alpha that gives the same black with linear colors.
-        let a=1.0f32-Mathf.Pow(1.0f32-strength*level,2.2f32)
-        for q in line { p.verts.push(uiVert(q.x,q.y,255u32,a*alpha,white)) }
+        let out=reach*Mathf.Pow(k.to_f32()/rings.to_f32(),1.5f32)
+        for q in line {
+            // The first ring is half a pixel inside, under the soft edge of a round corner.
+            let d=if k==0 { 0.0f32-std.num.min(r[q.corner],0.5f32) } else { out }
+            let x=q.x+q.nx*d
+            let y=q.y+q.ny*d
+            let level=if k==rings { 0.0f32 } else { uiBlur(x,y,sx0,sy0,sx1,sy1,big,sigma) }
+            // CSS mixes sRGB values. This is the alpha that gives the same black with linear colors.
+            p.verts.push(uiVert(x,y,255u32,(1.0f32-Mathf.Pow(1.0f32-strength*level,2.2f32))*alpha,white))
+        }
         if k>0 { uiStrip(mut p,base+(k.to_u32()-1u32)*n,base+k.to_u32()*n,n) }
     }
-    uiOutside(mut p,x0,y0,x1,y1,r)
-}
-// Cuts a rounded box out of the triangles in verts: CSS shows a shadow only outside its box.
-fn uiOutside(mut p:UiPen,x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4]) {
-    let line=uiOutline(x0,y0,x1,y1,r)
-    let verts=p.verts.clone()
-    let index=p.index.clone()
-    p.index.clear()
-    // The middle of the box, where no corner is.
-    let room=std.num.max(std.num.max(r[0],r[1]),std.num.max(r[2],r[3]))*0.3f32
-    for i:u64 in 0..index.len()/3 {
-        let a=verts[index[i*3].to_u64()]
-        let b=verts[index[i*3+1].to_u64()]
-        let c=verts[index[i*3+2].to_u64()]
-        let left=std.num.min(a.x,std.num.min(b.x,c.x))
-        let right=std.num.max(a.x,std.num.max(b.x,c.x))
-        let top=std.num.min(a.y,std.num.min(b.y,c.y))
-        let low=std.num.max(a.y,std.num.max(b.y,c.y))
-        if left>=x0+room && right<=x1-room && top>=y0+room && low<=y1-room { continue }
-        if right<=x0 || left>=x1 || low<=y0 || top>=y1 { for k:u64 in 0..3 { p.index.push(index[i*3+k]) }; continue }
-        // What is outside one side of the box stays, and the rest goes to the next side.
-        let rest:Vec<ClipVert> = [a,b,c]
-        for k:u64 in 0..line.len() {
-            let q=line[k]
-            let t=line[(k+1)%line.len()]
-            if (q.x==t.x && q.y==t.y) || rest.len()<3 { continue }
-            let piece=clipPoly(rest,t.x,t.y,q.x,q.y)
-            if piece.len()>=3 {
-                let base=p.verts.len().to_u32()
-                for v in piece { p.verts.push(v) }
-                for j:u64 in 1..piece.len()-1 { p.index.push(base); p.index.push(base+j.to_u32()); p.index.push(base+j.to_u32()+1u32) }
-            }
-            rest=clipPoly(rest,q.x,q.y,t.x,t.y)
-        }
-    }
-}
-fn uiOutlineN(x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4],n:i32) -> Vec<UiPoint> {
-    let out:Vec<UiPoint> = []
-    let fit=std.num.min(x1-x0,y1-y0)*0.5f32
-    for k:u64 in 0..4 {
-        let left=k==0 || k==3
-        let c=std.num.min(r[k],fit)
-        for i:i32 in 0..n+1 {
-            let turn=(k.to_f32()+i.to_f32()/n.to_f32())*1.5707964f32
-            out.push(UiPoint { x:(if left { x0+c } else { x1-c })-Mathf.Cos(turn)*c,y:(if k<2 { y0+c } else { y1-c })-Mathf.Sin(turn)*c })
-        }
-    }
-    out
 }
 // The cells of a rounded clip: the inside, and a soft edge of one pixel along each piece of the outline.
 fn uiClipOf(x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4]) -> UiClip {
@@ -421,12 +461,15 @@ fn uiClipOf(x0:f32,y0:f32,x1:f32,y1:f32,r:[f32;4]) -> UiClip {
 
 // ---- text ----
 
-// Writes a line of text. x is the left end, and y the baseline.
-fn uiWrite(mut p:UiPen,mut s:Ui,text:str,x:f32,y:f32,style:UiStyle,scale:f32,color:u32,alpha:f32) {
+// Writes a line of text. x is the left end, and y the baseline. A blur of `soft` pixels draws its shadow.
+fn uiWrite(mut p:UiPen,mut s:Ui,text:str,x:f32,y:f32,style:UiStyle,scale:f32,color:u32,alpha:f32,soft:f32=0.0f32) {
     let face:u64=if style.bold { 1 } else { 0 }
-    let size=std.num.min((style.size*scale*4.0f32+0.5f32).to_i32(),2000)
+    // A soft shadow has no detail: it is made small, and drawn large.
+    let zoom=std.num.max(Mathf.Floor(soft*0.5f32),1.0f32)
+    let size=std.num.min((style.size*scale*4.0f32/zoom+0.5f32).to_i32(),2000)
+    let blur=(soft*4.0f32/zoom+0.5f32).to_i32()
     let pen=x
-    let base=Mathf.Round(y)
+    let base=Mathf.Floor(y+0.5f32)
     let at=0u64
     let paint=uiVert(0.0f32,0.0f32,color,alpha,0.0f32)
     while at<text.len {
@@ -434,15 +477,15 @@ fn uiWrite(mut p:UiPen,mut s:Ui,text:str,x:f32,y:f32,style:UiStyle,scale:f32,col
         at+=step
         let quarter=Mathf.Floor(pen*4.0f32+0.5f32)
         let whole=Mathf.Floor(quarter*0.25f32)
-        let g=uiGlyph(mut s,face,code,size,(quarter-whole*4.0f32).to_i32())
+        let g=uiGlyph(mut s,face,code,size,if blur>0 { 0 } else { (quarter-whole*4.0f32).to_i32() },blur)
         pen+=uiAdvance(mut s.faces[face],code,style)*scale
         if g.w==0 { continue }
         let n=p.verts.len().to_u32()
         let side=s.atlas.size.to_f32()
-        let left=whole+g.left.to_f32()
-        let top=base-g.top.to_f32()
-        let right=left+g.w.to_f32()
-        let low=top+g.h.to_f32()
+        let left=whole+g.left.to_f32()*zoom
+        let top=base-g.top.to_f32()*zoom
+        let right=left+g.w.to_f32()*zoom
+        let low=top+g.h.to_f32()*zoom
         let u0=g.x.to_f32()/side
         let u1=(g.x+g.w).to_f32()/side
         let v0=g.y.to_f32()/side
@@ -496,6 +539,17 @@ fn uiText(mut p:UiPen,mut s:Ui,row:u64,x:f32,y:f32,w:f32,h:f32,scale:f32,alpha:f
         let line=lines[i]
         let from=left+(block-line.width)*(if look.align==1 { 0.5f32 } else if look.align==2 { 1.0f32 } else { 0.0f32 })
         let base=top+high*i.to_f32()+Mathf.Floor((high-ascent-descent)*0.5f32)+ascent
+        if look.shadow>8 && look.background&255u32==0u32 {
+            // The filter drop-shadow of Tailwind: down, blur, strength. 2xl has one.
+            let v=look.shadow-8
+            let (a,c)=if v==1 { ((1.0f32,1.0f32,0.05f32),(0.0f32,0.0f32,0.0f32)) } else if v==2 { ((1.0f32,2.0f32,0.1f32),(1.0f32,1.0f32,0.06f32)) }
+                else if v==3 { ((4.0f32,3.0f32,0.07f32),(2.0f32,2.0f32,0.06f32)) } else if v==4 { ((10.0f32,8.0f32,0.04f32),(4.0f32,3.0f32,0.1f32)) }
+                else if v==5 { ((20.0f32,13.0f32,0.03f32),(8.0f32,5.0f32,0.08f32)) } else { ((25.0f32,25.0f32,0.15f32),(0.0f32,0.0f32,0.0f32)) }
+            for (down,soft,strength) in [a,c] {
+                let dark=(1.0f32-Mathf.Pow(1.0f32-strength,2.2f32))*alpha*(look.color&255u32).to_f32()/255.0f32
+                if strength>0.0f32 { uiWrite(mut p,mut s,line.text,(from)*scale,(base+down)*scale,style,scale,255u32,dark,soft*scale) }
+            }
+        }
         uiWrite(mut p,mut s,line.text,(from)*scale,(base)*scale,style,scale,look.color,alpha)
     }
 }
@@ -520,8 +574,9 @@ fn uiDrawNode(mut p:UiPen,mut s:Ui,id:u64,alpha:f32) {
     for k:u64 in 0..4 { let v=uiPoints(s.nodes[row].slots[26+k])*scale; b[k]=if v>0.0f32 && whole { std.num.max(Mathf.Floor(v+0.01f32),1.0f32) } else { v } }
     let atlas=s.atlas.texture
     if look.visible && x1>x0 && y1>y0 {
-        if look.shadow>1 || look.shadow==1 {
-            let v=look.shadow
+        // A filter on a text without a background follows its letters (uiText).
+        if look.shadow>0 && (look.shadow<8 || look.background&255u32!=0u32) {
+            let v=look.shadow%8
             // The two shadows of each size in Tailwind: down, blur, spread. 2xl has one.
             let (a,c)=if v==1 { ((1.0f32,2.0f32,0.0f32),(0.0f32,0.0f32,0.0f32)) } else if v==2 { ((1.0f32,3.0f32,0.0f32),(1.0f32,2.0f32,-1.0f32)) }
                 else if v==3 { ((4.0f32,6.0f32,-1.0f32),(2.0f32,4.0f32,-2.0f32)) } else if v==4 { ((10.0f32,15.0f32,-3.0f32),(4.0f32,6.0f32,-4.0f32)) }

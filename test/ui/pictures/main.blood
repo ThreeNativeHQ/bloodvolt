@@ -1,25 +1,32 @@
 // One collected screen over a plain background, for test/ui.mjs. The start time in seconds is the number of the screen in
-// the order of the names. 100 more: without text, toggles and sliders, as in the pictures of Tailwind that have no text.
+// the order of the names, and 100 times the look:
+// 0: the real screen. 1: opaque colors without text. 2: opaque colors with text. 3: no text, shadow, ring or gradient.
 namespace pictures
 
 pub struct Screens { component: Component }
-fn bare(e: VisualElement) {
-    e.style.color = Color.clear
-    for child in e.Children() { bare(child) }
+fn plain(e: VisualElement, look: i32) {
+    if look != 2 { e.style.color = Color.clear }
+    for c in e.GetClasses() {
+        let at = c.find("/") ?? c.len()
+        if look < 3 && at < c.len() { e.RemoveFromClassList(c); e.AddToClassList(c[0..at].clone()) }
+        if look == 3 && (c.starts_with("shadow") || c.starts_with("bg-gradient") || c.starts_with("ring")) { e.RemoveFromClassList(c) }
+    }
+    for child in e.Children() { plain(child, look) }
 }
 pub fn RuntimeInitializeOnLoadMethod() {
     let n = (three.time() / 1000.0).to_i32()
     let camera = GameObject.new("camera").AddComponent<Camera>()
     camera.clearFlags = CameraClearFlags.SolidColor
     camera.backgroundColor = Color.new(0.2509804, 0.3764706, 0.5019608)
-    let names = ["dialog", "gameover", "hud", "inventory", "leaderboard", "mainmenu", "mobile", "pause", "settings", "shop"]
+    let names = ["dialog", "gameover", "hud", "inventory", "leaderboard", "mainmenu", "mobile", "pause", "settings", "shapes", "shop"]
     let document = GameObject.new("ui").AddComponent<UIDocument>()
     document.visualTreeAsset = Resources.Load<VisualTreeAsset>(names[(n % 100).to_u64()])
     let root = document.rootVisualElement
     root.at(0).RemoveFromClassList("hidden")
     if n >= 100 {
-        bare(root)
-        for name in ["music-volume", "effects-volume", "voice-volume", "volume", "fullscreen"] {
+        plain(root, n / 100)
+        // Tailwind has no slider and no toggle.
+        for name in ["music-volume", "effects-volume", "voice-volume", "fullscreen"] {
             let e = root.Q<VisualElement>(name)
             if e != null { e.visible = false }
         }

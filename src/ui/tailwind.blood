@@ -333,7 +333,8 @@ fn pair(key: str, value: str, negative: bool, mut out: Vec<Rule>) -> bool {
     }
     if key == "shadow" || key == "drop-shadow" {
         let v = index("none sm default md lg xl 2xl", value)
-        if v >= 0 { set(mut out, SHADOW, v.to_f32()) }
+        // 8 more for the shadow of a filter, which follows the letters of a text.
+        if v >= 0 { set(mut out, SHADOW, if v > 0 && key == "drop-shadow" { v.to_f32()+8.0f32 } else { v.to_f32() }) }
         return v >= 0
     }
     if key == "ring" {
