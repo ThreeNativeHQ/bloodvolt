@@ -2,6 +2,7 @@ namespace UnityEngine
 
 @derive(Copy) pub struct MonoBehaviour { id:u64=0 }
 struct Group {
+    name:str
     kind:u64
     flags:u64
     phase:fn(u64,u64) -> ()
@@ -25,6 +26,9 @@ struct Scripts {
     visible:bool=false
     delayed:Vec<DelayedDestroy> = []
     groups:Vec<Group> = []
+    // The script class that runs now, plus one, and its event. An error message names them.
+    running:u64=0
+    event:u64=0
     // Bit n: a script of the game has the physics message n.
     heard:u64=0
     destroy:Vec<Component> = []
@@ -40,8 +44,8 @@ fn scripts() -> std.web.Ref<Scripts> {
     if id==0 { id=std.web.Ref.new(Scripts {}).id(); setStateRoot(4,id) }
     std.web.Ref.from_id<Scripts>(id)
 }
-pub fn registerScript(kind:u64,flags:u64,phase:fn(u64,u64) -> (),notify:fn(Component,u64) -> (),dispatch:fn(Component,str) -> ()) {
-    scripts().edit { s => s.groups.push(Group { kind,flags,phase,notify,dispatch }) }
+pub fn registerScript(name:str,kind:u64,flags:u64,phase:fn(u64,u64) -> (),notify:fn(Component,u64) -> (),dispatch:fn(Component,str) -> ()) {
+    scripts().edit { s => s.groups.push(Group { name:name.clone(),kind,flags,phase,notify,dispatch }) }
 }
 // The physics messages of one script, from tools/lower: 1-3 collision enter, stay and exit, 4-6 the same for a
 // trigger, 7 OnControllerColliderHit. `heard` has bit n for message n.
@@ -77,8 +81,20 @@ fn groupOf(c:Component) -> u64 {
 }
 fn notify(c:Component,event:u64) {
     let i=groupOf(c)
-    let call=scripts().edit { s => s.groups[i].notify }
+    let before=(0u64,0u64)
+    let call=scripts().edit { s => before=(s.running,s.event); s.running=i+1; s.event=event; s.groups[i].notify }
     call(c,event)
+    scripts().edit { s => s.running=before.0; s.event=before.1 }
+}
+// " (in Player.Update)", or nothing outside of a script.
+fn scriptRunning() -> str {
+    if stateRoot(4)==0 { return "" }
+    scripts().edit { s =>
+        if s.running==0 { "" } else {
+            let event=["Awake","OnEnable","OnDisable","OnDestroy","Start","FixedUpdate","Update","LateUpdate","OnApplicationQuit"][s.event]
+            " (in ${s.groups[s.running-1].name}.$event)"
+        }
+    }
 }
 fn activate(c:Component,i:u64) {
     let p=flags(c)
@@ -238,9 +254,10 @@ fn flagsOf(s:Scripts,i:u64,c:Component) -> u64 { componentData(c)+s.groups[i].fl
 fn phase(event:u64) {
     let count=scripts().edit { s => s.groups.len() }
     for i:u64 in 0..count {
-        let run=scripts().edit { s => s.groups[i].phase }
+        let run=scripts().edit { s => s.running=i+1; s.event=event+5; s.groups[i].phase }
         run(i,event)
     }
+    scripts().edit { s => s.running=0 }
 }
 // A Start can add scripts of a class that this pass has left. As in Unity, those start before their first Update,
 // so the passes go on until none waits.

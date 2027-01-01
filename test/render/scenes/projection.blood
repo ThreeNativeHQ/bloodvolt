@@ -1,0 +1,42 @@
+namespace scenes
+
+fn particleBlend(source:i32,target:i32) -> UnityEngine.Material {
+    let m=UnityEngine.Material.new(UnityEngine.Shader.Find("Particles/Standard Unlit"))
+    m.SetInt("_SrcBlend",source)
+    m.SetInt("_DstBlend",target)
+    m.SetInt("_ZWrite",if target==0 { 1 } else { 0 })
+    m.SetInt("_Cull",0)
+    m.renderQueue=if target==0 { 2000 } else { 3000 }
+    m
+}
+fn coloredTriangle(layer:i32,at:Vector3,m:UnityEngine.Material) {
+    let g=UnityEngine.GameObject.new()
+    g.layer=layer
+    g.transform.position=at
+    let mesh=UnityEngine.Mesh.new()
+    mesh.vertices=[Vector3.new(-1.0,-1.0,0.0),Vector3.new(0.0,1.0,0.0),Vector3.new(1.0,-1.0,0.0)]
+    mesh.colors=[Color.red,Color.new(0.2,0.8,0.4),Color.new(0.1,0.3,0.9)]
+    mesh.triangles=[0,1,2]
+    g.AddComponent<UnityEngine.MeshFilter>().sharedMesh=mesh
+    g.AddComponent<UnityEngine.MeshRenderer>().sharedMaterial=m
+}
+// The matrices of the game, the blend factors of a particle material, and a layer that is older than the mesh.
+fn projection(c:Camera) {
+    c.clearFlags=CameraClearFlags.SolidColor
+    c.backgroundColor=Color.new(0.1,0.1,0.2)
+    c.cullingMask=1
+    c.worldToCameraMatrix=Matrix4x4.Scale(Vector3.new(1.0,1.0,-1.0))*Matrix4x4.Translate(Vector3.new(-1.0,-0.5,0.0))
+    let seen=c.worldToCameraMatrix
+    let normal=seen.MultiplyVector(Vector3.up)
+    let point=seen.MultiplyPoint(Vector3.zero)
+    c.projectionMatrix=c.CalculateObliqueMatrix(Vector4.new(normal.x,normal.y,normal.z,-Vector3.Dot(point,normal)))
+    let cube=UnityEngine.GameObject.CreatePrimitive(UnityEngine.PrimitiveType.Cube)
+    cube.transform.position=Vector3.new(-2.0,0.0,6.0)
+    cube.transform.localScale=Vector3.one*2.0
+    let m=UnityEngine.Material.new(UnityEngine.Shader.Find("Unlit/Color"))
+    m.color=Color.new(1.0,0.6,0.2)
+    cube.GetComponent<UnityEngine.MeshRenderer>().sharedMaterial=m
+    coloredTriangle(0,Vector3.new(1.0,1.2,6.0),particleBlend(1,0))
+    coloredTriangle(0,Vector3.new(2.0,1.2,5.5),particleBlend(1,1))
+    coloredTriangle(4,Vector3.new(4.0,1.2,6.0),particleBlend(1,0))
+}

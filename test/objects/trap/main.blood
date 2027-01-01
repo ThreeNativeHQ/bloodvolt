@@ -33,6 +33,13 @@ pub fn trapMadeMax() -> u64 {
     let t = UnityEngine.Transform { id: 0x0fffffffu64 }
     t.position().x.to_f64().to_u64()
 }
+// A script that uses a camera that does not exist. The message names the script and its event.
+pub struct Reader { component: UnityEngine.Component }
+fn Reader.Awake(this: Reader) { let _ = UnityEngine.Camera.main.transform.position }
+pub fn trapScript() -> u64 {
+    UnityEngine.GameObject.new().AddComponent<Reader>()
+    1
+}
 // Ten objects, for the resident memory check of the reserved page.
 pub fn ten() -> u64 {
     for i: u64 in 0..10 { let _ = UnityEngine.GameObject.new() }

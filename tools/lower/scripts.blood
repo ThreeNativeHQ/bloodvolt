@@ -73,7 +73,7 @@ fn Table.registration(d: Table, ty: str) -> str {
     if d.localUpdates.get_cloned("$ty.Update") ?? false {
         refs.push("UnityEngine.registerReference($code, $offset); ")
     }
-    if d.names.contains("UnityEngine.MonoBehaviour") { refs.push("UnityEngine.registerScript($code, ${ty}__stride()-8, ${ty}__phase, ${ty}__notify, ${ty}__dispatch); ") }
+    if d.names.contains("UnityEngine.MonoBehaviour") { refs.push("UnityEngine.registerScript(\"$ty\", $code, ${ty}__stride()-8, ${ty}__phase, ${ty}__notify, ${ty}__dispatch); ") }
     let heard = d.physicsMessages(ty)
     if heard != 0u64 && d.names.contains("UnityEngine.MonoBehaviour") { refs.push("UnityEngine.registerPhysics($code, ${heard}u64, ${ty}__physics); ") }
     "UnityEngine.registerComponent($code, ${ty}__stride()$hooks); $refs"
