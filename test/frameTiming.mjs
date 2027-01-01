@@ -13,15 +13,19 @@
 // is then 60 frames a second and the same script is the limit.
 // The late run: the reads of the timer results stay open for 40 frames. A timer measures no new frame until its own
 // result is there, so at most its 8 timers write timestamps.
-//   node test/frameTiming.mjs [vsync|late]
+// Parts: browser is the vsync and the late run. They need no graphics card, and tools/ci runs them. card is the rest
+// (AC-1 to AC-5 in Chrome and the Linux player): it times heavy shaders, so it runs on a PC with a card.
+//   node test/frameTiming.mjs [browser|card|vsync|late]
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { browser } from './reference/browser.mjs'
 import { hook, ready } from './reference/gpu.mjs'
 
+// The invisible display of this PC, or Xvfb where it is missing.
+const hidden = (process.env.PATH ?? '').split(':').some(dir => existsSync(join(dir, 'hidden-display')))
 const golden = JSON.parse(readFileSync('test/golden/frameTiming/values.json'))
 const app = resolve('test/frameTiming/app')
 const dir = mkdtempSync(join(tmpdir(), 'frame-timing-'))
@@ -132,24 +136,26 @@ async function late() {
 }
 
 const mode = process.argv[2]
-if (!mode || mode === 'vsync' || mode === 'late') {
+if ([undefined, 'browser', 'card', 'vsync', 'late'].includes(mode)) {
   try {
     execFileSync(resolve('tools/web/build'), [app], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] })
-    if (!mode || mode === 'vsync') await vsync()
-    if (!mode || mode === 'late') await late()
-    if (!mode) await all()
+    if (!mode || mode === 'browser' || mode === 'vsync') await vsync()
+    if (!mode || mode === 'browser' || mode === 'late') await late()
+    if (!mode || mode === 'card') await all()
+    if (mode === 'browser') console.log('skip card part: its times of heavy shaders need a graphics card. Run node test/frameTiming.mjs on a PC with one')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 } else {
-  assert.fail('usage: node test/frameTiming.mjs [vsync|late]')
+  assert.fail('usage: node test/frameTiming.mjs [browser|card|vsync|late]')
 }
 
 async function all() {
   execFileSync('tools/native/build', [app, join(dir, 'linux')], { stdio: ['ignore', 'pipe', 'pipe'] })
 
   // The Linux player with the real card: its clock, its own presentation.
-  const linux = spawnSync(join(dir, 'linux/threeblood-host'), [], { encoding: 'utf8', timeout: 180000 })
+  const player = join(dir, 'linux/threeblood-host')
+  const linux = spawnSync(hidden ? 'hidden-display' : 'xvfb-run', hidden ? [player] : ['-a', player], { encoding: 'utf8', timeout: 180000 })
   assert.equal(linux.status, 0, linux.stderr)
   const linuxLogs = linux.stderr.split('\n').map(l => l.trim()).filter(Boolean)
   const linuxResult = ac1Linux(linuxLogs, 'Linux', linuxLogs.find(l => l.startsWith('start ')) ?? '')
