@@ -1,7 +1,7 @@
 // Phase 1 of PRD-042: the largest gain that levels of detail can give, on scene A (2,000 imported trees and
 // rocks, case DENSE) and on the stress scene with quarter characters.
 //   node bench/cases/levels.mjs build <variant...>          the native player of each variant (this PC, desk.sh)
-//   node bench/cases/levels.mjs build-web                   the page of every variant (laptop)
+//   node bench/cases/levels.mjs build-web [variant]         the page of every variant, or one that starts its scene (laptop)
 //   node bench/cases/levels.mjs speed <first> <second> [rounds] [seconds]   alternating pairs on the native player.
 //        STRESS_UNCAPPED=0 paces both at the display rate, so that the main thread times compare when one card time is much shorter
 //   node bench/cases/levels.mjs speed-draws <variant> [seconds]              draws and triangles in Chromium
