@@ -17,6 +17,8 @@ import { hook, ready } from './reference/gpu.mjs'
 const root = resolve(import.meta.dirname, '..')
 process.chdir(root)
 const work = mkdtempSync(join(tmpdir(), 'single-'))
+const pictures = process.env.SINGLE_PICTURES
+if (pictures) mkdirSync(pictures, { recursive: true })
 const walk = dir => readdirSync(dir, { withFileTypes: true })
   .flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)])
 
@@ -117,6 +119,7 @@ try {
     await page.setViewportSize({ width: 1280, height: 720 })
     await ready(page)
     folderShot = await draw(page)
+    if (pictures) writeFileSync(join(pictures, 'folder.png'), folderShot)
   }, async page => { await hook(page); await fixed(page) })
 
   let singleShot, firstFrame
@@ -140,6 +143,7 @@ try {
       }
       await carry(page)
       singleShot = await page.locator('canvas').screenshot()
+      if (pictures) writeFileSync(join(pictures, 'single.png'), singleShot)
       assert.ok(firstFrame > 0, 'the page drew no frame')
       assert.equal(await page.locator('p').textContent(), '', 'the page reported an error')
       assert.deepEqual(errors, [], 'the page wrote an error')
@@ -150,6 +154,7 @@ try {
   assert.ok(singleShot.equals(folderShot), 'the one file and the folder draw the same picture at the same frame')
   console.log(`AC-1 the one page makes no request, writes no error and draws the picture of the folder at the same frame`)
   console.log(`AC-4 the file is ${size} bytes, the folder gzip is ${gzipped} bytes, ratio ${(size / gzipped).toFixed(3)}, first frame after ${firstFrame} ms`)
+  if (pictures) console.log('pictures in', pictures)
 
   // AC-2 and AC-3: the probed game in one file, opened from the disk.
   const app = join(work, 'app'), probedWork = join(work, 'probed'), probedAlone = join(work, 'alone2')
