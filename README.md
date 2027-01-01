@@ -1,27 +1,36 @@
 <div align="center">
 
-<img src="docs/images/logo.svg" width="160" alt="Logo: a uterus with the buttons of a game controller">
-
-# Menstrual Blood Engine
+<h1><img src="docs/images/banner.svg" width="640" alt="BloodVolt"></h1>
 
 **The Unity API you know, faster than Unity.**<br>
 A cross-platform 3D game engine, 1.5 to 8 times faster than Unity in [seven of ten benchmarks](#benchmarks) on Linux.<br>
 You write [Blood](https://github.com/anomalyco/blood) in place of C#, and one source runs in the browser and as a native program.
 
-![Web: WebGPU](https://img.shields.io/badge/Web-WebGPU-005a9c)
-![Linux: x64](https://img.shields.io/badge/Linux-x64-e5a50a)
-![Windows: x64](https://img.shields.io/badge/Windows-x64-0078d4)
-![macOS: arm64](https://img.shields.io/badge/macOS-arm64-555555)
-![Android: arm64](https://img.shields.io/badge/Android-arm64-34a853)
-![iOS: simulator](https://img.shields.io/badge/iOS-simulator-8e8e93)
+![Web: WebGPU](https://img.shields.io/badge/Web-WebGPU-f5121c?labelColor=000000)
+![Linux: x64](https://img.shields.io/badge/Linux-x64-f5121c?labelColor=000000)
+![Windows: x64](https://img.shields.io/badge/Windows-x64-f5121c?labelColor=000000)
+![macOS: arm64](https://img.shields.io/badge/macOS-arm64-f5121c?labelColor=000000)
+![Android: arm64](https://img.shields.io/badge/Android-arm64-f5121c?labelColor=000000)
+![iOS: simulator](https://img.shields.io/badge/iOS-simulator-f5121c?labelColor=000000)
 
-[![CI](https://github.com/ThreeNativeHQ/menstrual-blood/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThreeNativeHQ/menstrual-blood/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/ThreeNativeHQ/menstrual-blood)](https://github.com/ThreeNativeHQ/menstrual-blood/releases/latest)
-[![License: MIT](https://img.shields.io/github/license/ThreeNativeHQ/menstrual-blood)](LICENSE)
-[![Checked against Unity 6000.7](https://img.shields.io/badge/checked_against-Unity_6000.7-black)](#status)
-[![Blood 0.0.23](https://img.shields.io/badge/Blood-0.0.23-b91c1c)](https://github.com/anomalyco/blood)
+[![CI](https://github.com/ThreeNativeHQ/bloodvolt/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThreeNativeHQ/bloodvolt/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ThreeNativeHQ/bloodvolt?color=f5121c&labelColor=000000)](https://github.com/ThreeNativeHQ/bloodvolt/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/ThreeNativeHQ/bloodvolt?color=f5121c&labelColor=000000)](LICENSE)
+[![Checked against Unity 6000.7](https://img.shields.io/badge/checked_against-Unity_6000.7-f5121c?labelColor=000000)](#status)
+[![Blood 0.0.23](https://img.shields.io/badge/Blood-0.0.23-f5121c?labelColor=000000)](https://github.com/anomalyco/blood)
 
-[Quick start](#quick-start) · [CLI and MCP](#one-cli-and-five-mcp-servers) · [Guide](docs/guide.md) · [Benchmarks](#benchmarks) · [Platforms](#platforms) · [Status](#status) · [Contributing](CONTRIBUTING.md)
+<table>
+<tr>
+<td align="center" width="16%"><a href="#quick-start"><img src="docs/images/icons/start.svg" width="72" alt=""><br>Quick start</a></td>
+<td align="center" width="16%"><a href="#what-you-write"><img src="docs/images/icons/scripts.svg" width="72" alt=""><br>What you write</a></td>
+<td align="center" width="16%"><a href="#one-cli-and-five-mcp-servers"><img src="docs/images/icons/agents.svg" width="72" alt=""><br>CLI and MCP</a></td>
+<td align="center" width="16%"><a href="#benchmarks"><img src="docs/images/icons/speed.svg" width="72" alt=""><br>Benchmarks</a></td>
+<td align="center" width="16%"><a href="#platforms"><img src="docs/images/icons/run.svg" width="72" alt=""><br>Platforms</a></td>
+<td align="center" width="16%"><a href="#status"><img src="docs/images/icons/tested.svg" width="72" alt=""><br>Status</a></td>
+</tr>
+</table>
+
+[Guide](docs/guide.md) · [UI guide](docs/ui.md) · [Contributing](CONTRIBUTING.md)
 
 <img src="docs/images/lanterns.jpg" width="840" alt="A tall ship with lit sails on a dark sea that mirrors it, under the Milky Way and hundreds of glowing paper lanterns">
 
@@ -38,17 +47,17 @@ You write [Blood](https://github.com/anomalyco/blood) in place of C#, and one so
 </tr>
 </table>
 
-*Release builds on Linux, one machine, median of three runs. This engine keeps the shadows of still objects between frames. [All numbers and limits](#benchmarks)*
+*Release builds on Linux, one machine, median of three runs. BloodVolt keeps the shadows of still objects between frames. [All numbers and limits](#benchmarks)*
 
 </div>
 
 > [!WARNING]
-> **This is an early version and not ready for real games.** It has no visual editor, and it does not open Unity projects or run C#. The project name is a joke, and it is temporary.
+> **This is an early version and not ready for real games.** It has no visual editor, and it does not open Unity projects or run C#.
 
 ## Why
 
 - **You know the API already.** `GameObject`, `Transform`, `Rigidbody`, `Animator`, `ParticleSystem`, `NavMeshAgent` and coroutines have the names, arguments and callbacks of Unity.
-- **Checked, not guessed.** A real Unity Editor writes the expected values and pictures. The tests compare this engine with them.
+- **Checked, not guessed.** A real Unity Editor writes the expected values and pictures. The tests compare BloodVolt with them.
 - **Made for AI agents.** In the newest source, [one CLI and five MCP servers](#one-cli-and-five-mcp-servers) let an agent find assets, build the game and look at the result.
 
 ## Quick start
@@ -56,7 +65,7 @@ You write [Blood](https://github.com/anomalyco/blood) in place of C#, and one so
 You need Linux x86-64 with glibc 2.34 or newer (Debian 12, Ubuntu 22.04) and a graphics card with Vulkan. The download is about 200 MB.
 
 ```sh
-curl -fsSL https://github.com/ThreeNativeHQ/menstrual-blood/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/ThreeNativeHQ/bloodvolt/releases/latest/download/install.sh | sh
 engine new my-game
 cd my-game
 engine run
@@ -82,7 +91,7 @@ public class Spinner : MonoBehaviour {
 }
 ```
 
-The same script in this engine:
+The same script in BloodVolt:
 
 ```rust
 pub struct Spinner { component: Component, speed: f32 = 90.0 }
@@ -94,9 +103,9 @@ fn Spinner.Update(mut this: Spinner) {
 
 The pictures match too. This is the town and forest of the benchmarks, in both engines:
 
-| Unity 6000.7 | This engine |
+| Unity 6000.7 | BloodVolt |
 |:---:|:---:|
-| <img src="docs/performance/stress-unity-orbit.png" alt="A town with red roofs in a pine forest, drawn by Unity"> | <img src="docs/performance/stress-blood-orbit.png" alt="The same town and forest, drawn by this engine"> |
+| <img src="docs/performance/stress-unity-orbit.png" alt="A town with red roofs in a pine forest, drawn by Unity"> | <img src="docs/performance/stress-blood-orbit.png" alt="The same town and forest, drawn by BloodVolt"> |
 
 ## One CLI and five MCP servers
 
@@ -141,32 +150,32 @@ One scene with 4,000 trees, 6,000 rocks, 120 houses and 120 animated characters,
 
 | Engine | FPS |
 |---|---:|
-| **This engine, native Linux** | **923** |
-| **This engine, in Chromium** | **571** |
+| **BloodVolt, native Linux** | **923** |
+| **BloodVolt, in Chromium** | **571** |
 | Unity 6000.7 release player, native Linux | 478 |
 | Godot 4.7.1, native Linux | 381 |
 
 **In this scene, the browser version is faster than the native Unity player.**
 
 Two conditions of this comparison:
-- **Shadows:** this engine keeps the shadows of objects that do not move. Godot draws all of them again in each frame. We did not measure how Unity does this, or how much of the gap comes from it.
+- **Shadows:** BloodVolt keeps the shadows of objects that do not move. Godot draws all of them again in each frame. We did not measure how Unity does this, or how much of the gap comes from it.
 - **Mono:** the Unity player uses Mono, because our Unity Editor has no IL2CPP module for the Linux desktop. The graphics card limits its frame here (2.03 of 2.05 ms), not the scripts.
 
 The chart has all ten cases:
 
-![Speed of this engine and of Godot against Unity in ten cases, on a log scale](docs/performance/benchmarks.svg)
+![Speed of BloodVolt and of Godot against Unity in ten cases, on a log scale](docs/performance/benchmarks.svg)
 
 Release builds on Linux, Ryzen 9 5900X and GeForce RTX 2080, median of three runs, 2026-12-30. Unity DOTS and Burst are not in the comparison.
 
 - **Hollow bars are not valid results yet.** Their runs are too far apart. Three of the ten cases have no valid result against Unity.
-- **Particles:** this engine and Godot run them on the graphics card, and Unity runs them on the processor. That is the reason for the large bar.
+- **Particles:** BloodVolt and Godot run them on the graphics card, and Unity runs them on the processor. That is the reason for the large bar.
 - **In the browser it is not faster everywhere.** The 300 agents, the particles, the falling boxes and the drawn cubes are slower there than in native Unity or Godot.
 
 <details>
 <summary><b>All numbers</b></summary>
 
 <!-- speed:start (generated by `tools/speed-gate --table`, do not edit) -->
-| Milliseconds, less is better | Unity | Godot | This engine | Factor | In the browser |
+| Milliseconds, less is better | Unity | Godot | BloodVolt | Factor | In the browser |
 |---|---:|---:|---:|---:|---:|
 | 10,000 scripts with `Update` | 0.37 | 0.64 | 0.05 | **8.1×** | 0.13&nbsp;(2.7×) |
 | 10,000 moving objects, 8 levels deep | 0.32 | 1.78 | 0.13 | **2.5×** | 0.21&nbsp;(1.5×) |
@@ -177,11 +186,11 @@ Release builds on Linux, Ryzen 9 5900X and GeForce RTX 2080, median of three run
 | 10,000 moving cubes, drawn | 2.50&nbsp;† | 0.66&nbsp;† | 0.34&nbsp;† | **1.9×**&nbsp;† | 0.78&nbsp;(0.9×)&nbsp;† |
 | 300 agents on a navigation mesh | 0.66 | 0.37 | 0.27 | **1.4×** | 0.48&nbsp;(0.8×) |
 | Town and forest, whole frame | 2.06 | 2.55 | 1.07 | **1.9×** | 1.67&nbsp;(1.2×) |
-| 200 interface elements, one new text a frame | 0.23 | – | 0.09 | **2.6×** | – |
+| 200 UI elements, one new text a frame | 0.23 | – | 0.09 | **2.6×** | – |
 | Sample game, whole frame | 0.56 | – | 0.38 | **1.5×** | – |
 <!-- speed:end -->
 
-- **Factor:** this engine against the faster of Unity and Godot. More than 1× is faster.
+- **Factor:** BloodVolt against the faster of Unity and Godot. More than 1× is faster.
 - **†** Not valid yet: the runs are more than 5% apart, or fewer than three are valid.
 - **Engines:** Unity 6000.7.0f1 (IL2CPP for the cases without a picture, Mono for the others) and Godot 4.7.1 with GDScript, each on the same 12 threads.
 - **Browser:** Chromium with worker threads, compared with the native Linux builds of Unity and Godot.
@@ -234,7 +243,7 @@ One box is one type, one cell is one public member, and an enum is one cell. Gre
 
 Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to build the engine and run the tests. You do not need Unity for that.
 
-Did a call behave differently than in Unity? [Open an issue](https://github.com/ThreeNativeHQ/menstrual-blood/issues/new) with the smallest script that shows it.
+Did a call behave differently than in Unity? [Open an issue](https://github.com/ThreeNativeHQ/bloodvolt/issues/new) with the smallest script that shows it.
 
 ## License
 

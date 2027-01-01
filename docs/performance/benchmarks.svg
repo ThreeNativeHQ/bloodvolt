@@ -2,7 +2,7 @@
 <style>.a{fill:#fbf5e9}.b{fill:#b5aea2}</style>
 <rect width="1200" height="666" rx="16"/>
 <text x="28" y="40" class="a" font-size="22" font-weight="700">Speed on Linux, Unity = 1×</text>
-<rect x="28" y="58" width="14" height="14" rx="3" fill="#f5121c"/><text x="50" y="70" class="b">this engine</text>
+<rect x="28" y="58" width="14" height="14" rx="3" fill="#f5121c"/><text x="50" y="70" class="b">BloodVolt</text>
 <rect x="150" y="58" width="14" height="14" rx="3" fill="#8f897f"/><text x="172" y="70" class="b">Godot</text>
 <rect x="241" y="59" width="12" height="12" rx="3" fill="none" stroke="#b5aea2" stroke-width="1.5"/><text x="262" y="70" class="b">provisional: the runs are more than 5% apart</text>
 <path d="M330 90V602" stroke="#33302c" stroke-width="1"/><text x="330" y="626" class="b" font-size="13" text-anchor="middle">16× slower</text>
@@ -38,7 +38,7 @@
 <text x="312" y="490" class="a" text-anchor="end">Town and forest, whole frame</text>
 <rect x="634.0" y="469" width="72.1" height="14" rx="3" fill="#f5121c"/><text x="714.1" y="481" class="a" font-size="13" text-anchor="start">1.9×</text>
 <rect x="609.0" y="486" width="25.0" height="14" rx="3" fill="#8f897f"/><text x="601.0" y="498" class="b" font-size="13" text-anchor="end">0.8×</text>
-<text x="312" y="536" class="a" text-anchor="end">200 interface elements, one new text a frame</text>
+<text x="312" y="536" class="a" text-anchor="end">200 UI elements, one new text a frame</text>
 <rect x="634.0" y="515" width="103.1" height="14" rx="3" fill="#f5121c"/><text x="745.1" y="527" class="a" font-size="13" text-anchor="start">2.6×</text>
 <text x="312" y="582" class="a" text-anchor="end">Sample game, whole frame</text>
 <rect x="634.0" y="561" width="41.8" height="14" rx="3" fill="#f5121c"/><text x="683.8" y="573" class="a" font-size="13" text-anchor="start">1.5×</text>

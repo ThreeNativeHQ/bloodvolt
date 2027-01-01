@@ -1,6 +1,6 @@
 # Guide: make, run and export a game
 
-[Install the engine](../README.md#quick-start) first. [Writing Unity scripts in Blood](language.md) explains the language, and `engine api <words>` searches the API.
+[Install BloodVolt](../README.md#quick-start) first. [Writing Unity scripts in Blood](language.md) explains the language, and `engine api <words>` searches the API.
 
 > [!NOTE]
 > This guide describes the newest source. Release 0.1.1 does not have `engine init`, `engine check`, `engine shot`, `engine test`, `engine new --game` and the MCP servers yet, and its new game has no `project.json`, `scripts/` and `assets/Resources/`. To use them now, [build from source](../CONTRIBUTING.md#build-from-source).

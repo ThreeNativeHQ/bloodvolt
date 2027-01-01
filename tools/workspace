@@ -2,7 +2,7 @@
 # tools/workspace <work dir> [<app dir>] [<target>]   Makes the Blood workspace of a build: std, ThreeBlood, this engine, and the
 # app with its entry. tools/native/build of ThreeBlood gives the target, and tools/lower/build finds it in its own arguments.
 set -eu
-root=$(cd "$(dirname "$0")/.." && pwd)
+root=$(cd "$(dirname "$0")/.." && pwd -P)
 three=$(cd "$root/.tools/threeblood" && pwd -P)
 blood=${BLOOD:-"$three/.tools/blood"}
 # The text after the version is another one on macOS.

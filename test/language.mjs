@@ -1,13 +1,18 @@
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { readdirSync, writeFileSync, cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { readdirSync, writeFileSync, cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const golden = JSON.parse(readFileSync('test/golden/language/values.json'))
 const work = mkdtempSync(join(tmpdir(), 'ua002-'))
 try {
+  // A picture app keeps its sky when the path to the repository has a link in it, as after a rename of the folder.
+  symlinkSync(process.cwd(), join(work, 'link'))
+  execFileSync('./tools/workspace', [join(work, 'sky'), 'test/objects/cubes'], { cwd: join(work, 'link'), env: { ...process.env, PWD: join(work, 'link') } })
+  assert.match(readFileSync(join(work, 'sky/tools/entry/entry.blood'), 'utf8'), /setSkybox/)
+  rmSync(join(work, 'link')); rmSync(join(work, 'sky'), { recursive: true })
   execFileSync('tools/workspace', [work, 'test/language/game'])
   // Keep the stand-ins isolated when parallel engine lanes merge.
   for (const file of readdirSync(join(work,'src'))) {
