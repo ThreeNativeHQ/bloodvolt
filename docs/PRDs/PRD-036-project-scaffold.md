@@ -96,7 +96,7 @@ João, 2026-12-31: a new game gets the MCP servers of `threenative-engine` that 
 
 - Downloads go to `downloads/`, not to `assets/Resources/`, because the player loads each file in `Resources` before the game starts. The agent copies what it uses.
 - The servers need Node 20.19 or newer. A build does not, so the check of the project does not ask for the two files.
-- `assets` runs with `ASSET_MCP_PROFILE=studio`, a smaller profile that the package has. Its tool list goes from 61,613 to 6,211 tokens (60 to 24 tools), and a search answer from 24,667 to 8,218 letters. Search, download and credits still work, measured on 2026-12-31. It leaves out Sketchfab, Fab, itch.io and the import of Unity and Unreal packages. Delete the line in `.mcp.json` to get them.
+- `assets` runs with all its 60 tools (João, 2026-12-31: no nerf of this server). The raw tool list is 61,613 tokens, but the clients load a tool only when they need it. Measured cost of a session with the server against one without it: 1,105 tokens in Claude Code and 58 in Codex 0.180. A search with `limit: 5` gives 7,608 letters, and the default of 20 results gives 24,667. `AGENTS.md` says to use the limit.
 
 ### The text of `AGENTS.md`
 
