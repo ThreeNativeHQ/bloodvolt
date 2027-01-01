@@ -33,10 +33,25 @@ async function handle() {
         await page.waitForTimeout(i < 8 ? 80 : 20)
       }
       for (let i = 0; i < 3; i++) drawn.push(Math.round((await frame()).triangles))
+      // The steps with the levels of a script: the triangles over those of the empty view of step 1.
+      const steps = []
+      for (let step = 1; step <= 11; step++) {
+        await page.keyboard.down('n')
+        await frame()
+        await page.keyboard.up('n')
+        let last
+        for (let i = 0; i < 4; i++) { last = Math.round((await frame()).triangles); await page.waitForTimeout(20) }
+        steps.push(last)
+      }
+      const scripted = steps.map(t => t - steps[0])
+      console.log(`handle SetLods: ${scripted.join(' ')} triangles, ${logs.slice(3).join(', ')}`)
       const text = await page.locator('p').textContent()
       console.log(`handle: ${drawn[2]} triangles at the start, ${drawn.at(-1)} at the end, ${logs.join(', ')}, error text '${text}'`)
       assert.equal(text, '')
-      assert.deepEqual(logs, ['handle walked 1', 'handle same true whole true', 'handle done'])
+      assert.deepEqual(logs, ['handle walked 1', 'handle same true whole true', 'handle done',
+        ...['forced after', 'edited', 'forced before', 'group after', 'group before'].map(name => `handle ${name} true`)])
+      // A taken object draws the level that the script forces: 1,024 triangles, and 4,096 for each of the others.
+      assert.deepEqual(scripted, [0, 4096, 1024, 1024, 1024, 1024, 1024, 40960, 37888, 34816, 34816])
       // Two copies of 40,640 triangles at a reduced level at the start. At the end the object that the game holds, the
       // other one and the mesh of the game with the geometry of the handle draw all of them, and the box of the game 12.
       assert.ok(drawn[2] < 40640, `the copies draw a reduced level: ${drawn[2]}`)
