@@ -82,7 +82,8 @@ mkdir -p build/tests
 
 play() {
     home=$(mktemp -d "$work/home.XXXXXXXX") || return 1
-    HOME="$home" XDG_CONFIG_HOME="$home/.config" record "$1" timeout --kill-after=2 "$seconds" "$player" </dev/null
+    mkdir "$home/tmp" || return 1
+    HOME="$home" XDG_CONFIG_HOME="$home/.config" record "$1" timeout --kill-after=2 "$seconds" env TMPDIR="$home/tmp" "$player" </dev/null
 }
 
 # The last capture frame is the only one the host writes. Count host frames,
