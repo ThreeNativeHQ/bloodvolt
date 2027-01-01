@@ -1,6 +1,6 @@
 # PRD-055 — A game plays online with the Unity Transport API
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Priority:** P1 — a game cannot talk to a server at all (AC-1, AC-2), so no online game is possible.
 **Complexity:** 7 (HIGH)
 **Owner:** João
@@ -79,6 +79,14 @@ Read in the public manual of Unity Transport 2.6.0 on 2027-01-01:
 - 2027-01-01 (João): UDP with a WebSocket fallback. Use the Unity API, or a new capability that the command line finds.
 - 2027-01-01 (agent): The protocol, the fallback and the API are here, and only the raw connection is in ThreeBlood. Each rule then exists once, in Blood, for both hosts.
 - 2027-01-01 (agent): Wire v1 of ThreeNative and not the protocol of Unity. João's servers already speak it, and the protocol of Unity is not in its public manual.
+
+- 2027-01-01 (agent): `ScheduleUpdate` reads the data of the host, makes the events and sends the queues. Between two updates, `networkFrame` of the player only keeps the records of the frame. So events come at the same call as in Unity, and the events that a game leaves are gone at the next update.
+- 2027-01-01 (agent): the whole connect has 10 seconds. No answer gives `MaxConnectionAttempts`, an open connection without the end of the handshake gives `Timeout`, a server that closes in the handshake gives `AuthenticationFailure`, and a frame that is wrong gives `ProtocolError`. Later, the end by the server gives `ClosedByRemote`. The log has the text of the host or the server.
+- 2027-01-01 (agent): a WebSocket takes no certificate hash in either host. So with `WithServerCertificateHash`, an `https` address of `localhost` or `127.0.0.1` falls back to `ws` and not to `wss`. Each other address falls back to `wss` only.
+- 2027-01-01 (agent): a broken datagram is a lost datagram. A broken frame on a stream or on a WebSocket ends the connection, because those lose no bytes.
+- 2027-01-01 (agent): a game that does not call `ScheduleUpdate` keeps the newest 256 datagrams. More than 2 MiB of other data ends the connection with `ProtocolError`.
+- 2027-01-01 (agent): differences to Unity. A `DataStreamWriter` has one owner in Blood, so a copy is a move. `CreatePipeline` takes at most three stages, because Blood has no variable argument lists. A default `NetworkEndpoint` gives port 0, and the Editor throws. `Connect` needs `WithApplicationProtocol`, because wire v1 has no connection without a protocol name.
+- 2027-01-01 (agent): `typeof(ReliableSequencedPipelineStage)` needs one line in `tools/lower`: a constant of the engine works with its bare name.
 
 ## Execution Phases
 
