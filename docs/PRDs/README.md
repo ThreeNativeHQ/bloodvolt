@@ -39,3 +39,5 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [033](done/PRD-033-export-from-the-download.md) | Done · The download exports to Windows and Android too | 032 | Opus 5.6 high |
 | [034](PRD-034-compressed-models.md) | Resources loads Draco, KTX2 and meshopt models | 015 | Sonnet 5.6 high |
 | [035](PRD-035-mac-download.md) | The download works on a Mac and exports to macOS and iOS | 033, ThreeBlood 032 | — |
+| [037](PRD-037-game-ui.md) | A HUD from a UXML file with Tailwind classes | 016, 012, 032, 036 | Opus 5.6 high |
+| [038](PRD-038-ui-input.md) | A menu that works on every system | 037 | Opus 5.6 high |

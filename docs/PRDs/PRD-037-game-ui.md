@@ -1,0 +1,112 @@
+# PRD-037 — A HUD from a UXML file with Tailwind classes
+
+**Status:** NOT STARTED
+**Priority:** P2 — AC-1 to AC-9 are open: a game has no labels, buttons or layout today.
+**Complexity:** 7 (HIGH)
+**Owner:** João
+**Depends on:** PRD-016, PRD-012, PRD-032. PRD-036 merges first, because it edits `tools/workspace` too. PRD-035 follows Phase 1, because its Mac download must include Yoga
+**Lane:** Opus 5.6 high, branch `game-ui`. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+
+## Context
+
+The engine has a Canvas, fonts and `RectTransform`, but no widgets. An AI must be able to write a screen from memory, as short text and without an editor.
+
+```xml
+<!-- assets/Resources/menu.uxml -->
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+  <ui:VisualElement class="absolute inset-0 flex flex-col items-center justify-center gap-4 p-safe">
+    <ui:Label name="score" text="Gems: 0" class="text-3xl font-bold text-white" />
+    <ui:Button name="play" text="Play" class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700" />
+  </ui:VisualElement>
+</ui:UXML>
+```
+```rust
+let doc = gameObject.AddComponent<UIDocument>()
+doc.visualTreeAsset = Resources.Load<VisualTreeAsset>("menu")
+doc.rootVisualElement.Q<Button>("play").clicked += this.StartGame
+```
+
+Checked on 2026-12-31:
+
+- **Yoga 3.2.1 works with our Wasm SDK.** It adds 64 KB (`-Oz`) or 97 KB (`-O3`), 26 or 31 KB gzipped. Natively, 200 elements with one change take 20 µs (machine load 15).
+- **Yoga builds and runs on each system that this PC can build for.** One test program gave the right layout on Linux, with the old toolchain of the Linux download (glibc 2.14 is enough) and on Windows in Wine. For Android it builds and links. For macOS and iOS it is untested.
+- **It needs two small changes for the download.** The Debian 10.2 headers in `tools/package` have no `std::bit_cast`, so four lines use `__builtin_bit_cast`. The download has no C++ library, so a file of about 25 lines gives `operator new`, `operator delete` and seven `std` functions.
+- **Callbacks look possible.** Blood cannot store a closure that captures `this`. The build already makes a `__dispatch(component, method)` for each script (`tools/lower/scripts.blood:209`), but only for methods without other parameters. Read, not run.
+- **Density is ignored today.** Both hosts send the display scale (record 29, word 5), and `screenRecord` does not read it. The browser opens at CSS size (`host/web/gpu/main.js:33`), so a phone page is not sharp.
+- **The notch is unknown today.** `Screen.safeArea` is always the full screen (`src/input/screen.blood:10`).
+- **The current platform test cannot prove phone UI.** It draws 1280×720 at scale 1 without a window and sends no input.
+- **Engine text is 2 to 3 pixels narrower than Chromium at 18 px** in 3 of 5 strings (judge, with Noto Sans).
+
+## Solution
+
+- **API:** Unity names for elements and code. Tailwind 3.4 names and values for classes, because AIs know that version best.
+- **Two references:** Unity decides the tree, `Q`, events and styles set in code. Tailwind decides classes and the default look, so a `Button` without classes is plain, as after the Tailwind reset.
+- **Elements:** `VisualElement`, `Label`, `Button`, `Image`, `Toggle`, `Slider`, `ScrollView`, plus `UIDocument`, `VisualTreeAsset` and `Q`. All are Copy handles to packed rows.
+- **Classes:** flex, gap, spacing, size, position, color, text, border, rounded, opacity, overflow, `hover:` `active:` `focus:` `disabled:`, `sm:` to `xl:`, `p-safe`, and values such as `w-[120px]`. `flex` means a row, as on the web. Each class is parsed once, when it is set.
+- **Check at build time:** an unknown class is an error in a `.uxml` file and in a literal `AddToClassList("…")`. The error has the file, the line and the nearest name. To find an element, use `name`. The parser is one Blood file in `tools/lower/` that the build copies into the engine, so the cached build tool is never stale.
+- **Drawing:** rounded boxes and borders are triangles with a soft 1-pixel edge, in the overlay pass of `src/canvas/draw.blood`. No new renderer and no new shader.
+- **Transparency:** colors blend in linear space, as in Unity and our Canvas. `bg-black/50` over white is therefore lighter than on a web page.
+- **Size:** one Tailwind pixel is one density-independent pixel, from the scale that the hosts send. The browser draws at device pixels.
+- **Font:** a small Latin font (Inter, OFL license) in two weights. A game can set its own.
+
+## Non-Goals
+
+- `PanelSettings` and `ProgressBar`.
+- Text input with the phone keyboard.
+- USS files, CSS grid, transitions, drag and drop.
+- UI in the 3D world.
+- uGUI and IMGUI.
+- Lambdas that capture a local. For a list, one method reads `evt.currentTarget`.
+- Input, the notch and the proof on each system. They are [PRD-038](PRD-038-ui-input.md).
+
+## Acceptance Criteria
+
+- [ ] AC-1 [local] `+= this.StartGame`, `AddListener(this.StartGame)` and a method with an event parameter reach the right script, and do nothing after it is destroyed. — proof: `node test/ui.mjs listeners` — Evidence: pending.
+- [ ] AC-2 [local] Yoga links for the browser, Linux, Windows and Android, from the clone and from the download, with its license. — proof: `node test/cli.mjs package`, `clean` and `export` — Evidence: pending.
+- [ ] AC-3 [local] Labels at all Tailwind sizes, at scale 1 and 3, are sharp and within 1 pixel of the width in Chromium. — proof: `node test/ui.mjs text` — Evidence: pending.
+- [ ] AC-4 [local] Tree, `Q`, class list and styles set in code equal Unity. — proof: `node test/ui.mjs unity` against `tools/oracle/run` — Evidence: pending.
+- [ ] AC-5 [local] The 10 collected screens at 3 sizes have the boxes of real Tailwind in Chromium within 1 pixel. — proof: `node test/ui.mjs tailwind` — Evidence: pending.
+- [ ] AC-6 [local] A misspelled class in UXML and one in Blood code each stop the build with file, line and a suggestion. — proof: `node test/ui.mjs check` — Evidence: pending.
+- [ ] AC-7 [local] In the browser and on Linux, 99% of the pixels inside each UI box are within 8 levels, text excluded. Opaque screens are compared with Chromium, translucent ones with Unity. — proof: `node test/ui.mjs pictures` — Evidence: pending.
+- [ ] AC-8 [local] A still UI uploads 0 bytes and builds nothing. — proof: `node test/ui.mjs still` — Evidence: pending.
+- [ ] AC-9 [local] 200 elements with one changed label in each frame take at most half the CPU time of the Unity release player. — proof: `tools/speed-gate`, new case — Evidence: pending.
+
+## Integration Ledger
+
+| Capability | Consumer path | Disposition | Evidence |
+|---|---|---|---|
+| UI screen | `UIDocument.visualTreeAsset` → `src/ui/` → overlay pass in `Player.frame` | New. Reuses the fonts and the overlay scene of `src/canvas/` | AC-4, AC-5, AC-7 |
+| `.uxml` file | `Resources.Load<VisualTreeAsset>` → `src/assets/resources.blood` | New file kind | AC-5 |
+| Script method as a listener | `tools/lower` → `__dispatch` of the script | Extends `UnityEvent.bind` | AC-1 |
+| Class check | `tools/lower/build` | New build error | AC-6 |
+| Yoga | `tools/libraries`, `tools/package` | New library | AC-2 |
+
+## Decisions
+
+- 2026-12-31 (João): UI Toolkit elements with Tailwind classes. The [charter](../../CHARTER.md) has the exception for class names.
+- 2026-12-31 (João): a `UIDocument` works without `PanelSettings`. In Unity it shows nothing. There is no editor here to make that asset.
+- 2026-12-31 (João): it must work on Linux, Windows, macOS, iPhone and Android. The `platforms` workflow is the proof for macOS and iOS.
+- 2026-12-31 (judge, Opus 5.6 high): approved with changes. This text has the changes.
+
+## Execution Phases
+
+#### Phase 1: The four risks
+
+**Status:** NOT STARTED
+**Files:** `tools/lower/`, `tools/yoga/`, `tools/libraries`, `tools/workspace`, `tools/package`, `src/state.blood` (64 slots), `src/input/screen.blood`. First, collect 10 menus and HUDs from agents that get no documentation. They choose the classes and become the test screens.
+
+- [ ] Listeners, Yoga, text and density work in small programs — covers AC-1, AC-2, AC-3.
+
+#### Phase 2: Tree, classes and layout
+
+**Status:** NOT STARTED
+**Files:** `src/ui/`, `src/assets/resources.blood`, `tools/lower/` (bare `UIElements` names)
+
+- [ ] The collected screens have the boxes of Tailwind — covers AC-4, AC-5, AC-6.
+
+#### Phase 3: Drawing and speed
+
+**Status:** NOT STARTED
+**Files:** `src/ui/draw.blood`, `src/canvas/draw.blood`, `src/player.blood`, `examples/ui/`
+
+- [ ] `examples/ui` draws its screens in the browser and on Linux — covers AC-7, AC-8, AC-9.
