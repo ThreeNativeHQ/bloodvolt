@@ -2384,7 +2384,7 @@ uses four procedural models from `bench/cases/models.mjs` (one submesh, smooth n
 `bench/cases/simplify.mjs` (`meshoptimizer` npm in a temp folder outside the repo, `simplifyWithAttributes` with
 normals: 4,986, 1,960, 1,756 and 1,280 triangles, error 0.0004 to 0.0045). `bench/cases/assets/mannequin-q.glb` is the
 stress mannequin with a quarter of its triangles (5,732 → 1,433 and 8,012 → 2,003), joints, weights and clips kept.
-The committed assets are 8 files under `bench/cases/assets/Resources/models` (720 KiB) and `mannequin-q.glb` (507 KiB).
+The committed assets are 8 files under `bench/cases/assets/Resources/models` (897 KiB) and `mannequin-q.glb` (507 KiB), 1.37 MiB together.
 
 Scene A: 2,000 instances (`Resources.Load<GameObject>` then `Object.Instantiate`), half trees and half rocks, z from
 -20 to 210 at random x across the view, camera at (0, 14, -40) looking at (0, 3, 30) (60°, 16:9), soft directional
