@@ -1253,8 +1253,8 @@ function testPart() {
     const tests = join(cwd, 'tests')
     const file = join(tests, 'play.blood')
     const group = process.argv[3]
-    const run = (name, status, pattern) => {
-      const result = tool(name ? ['test', name] : ['test'], {cwd})
+    const run = (name, status, pattern, env = process.env) => {
+      const result = tool(name ? ['test', name] : ['test'], {cwd, env})
       const log = result.stdout + result.stderr
       assert.equal(result.status, status, log)
       assert.match(log, pattern)
@@ -1276,6 +1276,18 @@ function testPart() {
       console.log('AC-1 Move passed, removing movement failed')
     }
     if (!group || group === 'cases') {
+      // Use the short wall clock only for this pair. The game-time case needs a slow driver allowance.
+      writeFileSync(file, `namespace playtest
+pub fn Hang(b:MonoBehaviour,step:i32) -> YieldInstruction {
+    Debug.Log("entering endless loop")
+    while std.platform.number(4)>0 {}
+    finishRoutine()
+}
+` + move.slice(move.indexOf('pub fn Move')))
+      const hung = run('', 1, /^TEST Hang did not respond for 3 seconds$/m, {...process.env, ENGINE_TEST_TIMEOUT: '3'})
+      assert.match(hung, /entering endless loop/)
+      assert.match(hung, /^TEST Move passed frame 2$/m)
+      console.log('Hang stopped after 3 seconds and Move passed')
       writeFileSync(file, move + source.slice(source.indexOf('fn Empty(')).replace(/^fn /gm, 'pub fn '))
       const signature = '(b:MonoBehaviour,step:i32) -> YieldInstruction'
       const repeats = Array.from({length:10}, (_, i) => `pub fn Repeat${i}${signature} { repeatStep(b,step) }`)
