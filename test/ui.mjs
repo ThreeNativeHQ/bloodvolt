@@ -141,6 +141,41 @@ const tests = {
         ['screen 1170 2532 panel 390 844 pointer 0 0', 'screen 1170 2532 panel 390 844 pointer 300 1931'])
     } finally { rmSync(dir, { recursive: true }) }
   },
+  // A screen that does not change builds nothing and uploads nothing. One that changes does both.
+  async still() {
+    const dir = mkdtempSync(join(tmpdir(), 'ua037-still-')), lines = []
+    try {
+      execFileSync(resolve('tools/web/build'), [resolve('test/ui/dense')], { cwd: dir, stdio: 'inherit' })
+      await browser(join(dir, 'dist'), async page => {
+        await ready(page)
+        const frames = async n => { for (let i = 0; i < n; i++) { await page.evaluate(() => window.tick(window.now = (window.now ?? 0) + 16)); await page.waitForTimeout(20) } }
+        const key = async k => { await page.keyboard.press(k); await frames(2) }
+        const bytes = () => page.evaluate(() => window.stats.uploadBytes)
+        await frames(20)
+        await key('b')
+        const before = await bytes()
+        await frames(60)
+        const after = await bytes()
+        await key('b')
+        await key('t')
+        const changed = await bytes()
+        await key('b')
+        const builds = lines.filter(l => l.startsWith('builds')).map(l => Number(l.slice(7)))
+        console.log(`60 still frames: ${after - before} bytes, ${builds[1] - builds[0]} builds. One changed text: ${changed - after} bytes, ${builds[2] - builds[1]} builds`)
+        assert.equal(after - before, 0)
+        assert.equal(builds[1] - builds[0], 0)
+        // Only the new letters go to the graphics card. The whole atlas is 4 MB.
+        assert.ok(changed > after && changed - after < 20000 && builds[2] - builds[1] === 1)
+        // A page that has the new text from its first frame sends the whole atlas. Its picture is the same.
+        const part = await page.locator('canvas').screenshot()
+        await page.reload()
+        await ready(page)
+        await page.keyboard.press('t')
+        await frames(4)
+        assert.ok(await bytes() > 4e6 && part.equals(await page.locator('canvas').screenshot()))
+      }, async page => { page.on('console', m => lines.push(m.text())); await hook(page) })
+    } finally { rmSync(dir, { recursive: true }) }
+  },
   // Each text has the width that it has in Chromium.
   text() {
     const app = build('text'), sizes = { xs: 12, sm: 14, base: 16, lg: 18, xl: 20, '2xl': 24, '3xl': 30, '4xl': 36, '5xl': 48, '6xl': 60, '7xl': 72, '8xl': 96, '9xl': 128 }

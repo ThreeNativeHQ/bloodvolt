@@ -5,7 +5,9 @@ namespace UnityEngine
 // The place of a letter in the atlas in pixels, and where it goes from the pen.
 @derive(Copy) struct UiGlyph { x:i32=0,y:i32=0,w:i32=0,h:i32=0,left:i32=0,top:i32=0 }
 // The letters of both fonts in one texture. The first pixels are white, for the shapes.
-struct UiAtlas { texture:u64=0,size:i32=0,x:i32=0,y:i32=0,row:i32=0,glyphs:Map<u64,UiGlyph> = Map.new(),changed:bool=false,full:bool=false }
+// The pixels of a new letter, and its place in the atlas.
+struct UiLetter { pixels:Vec<Color32> = [],x:i32=0,y:i32=0,w:i32=0,h:i32=0 }
+struct UiAtlas { letters:Vec<UiLetter> = [],texture:u64=0,size:i32=0,x:i32=0,y:i32=0,row:i32=0,glyphs:Map<u64,UiGlyph> = Map.new(),changed:bool=false,full:bool=false }
 @derive(Copy) struct UiPart { mesh:three.Object3D,material:three.Material,texture:u64=0 }
 
 // A rounded box that cuts its children. An element inside `safe` needs no cut.
@@ -78,9 +80,9 @@ fn uiGlyph(mut s:Ui,face:u64,code:i32,size:i32,shift:i32,soft:i32=0) -> UiGlyph 
         // A texture has its first row at the bottom.
         for row:i32 in 0..h { for col:i32 in 0..w { colors.push(Color32 { r:255u8,g:255u8,b:255u8,a:pixels[((h-1-row)*w+col).to_u64()] }) } }
         (Texture2D { id:s.atlas.texture }).SetPixels32(glyph.x,glyph.y,w,h,colors.view_of())
+        if !s.atlas.changed { s.atlas.letters.push(UiLetter { pixels:move colors,x:glyph.x,y:glyph.y,w,h }) }
         s.atlas.x+=w+1
         s.atlas.row=std.num.max(s.atlas.row,h+1)
-        s.atlas.changed=true
     }
     s.atlas.glyphs.insert(key,glyph)
     glyph
@@ -736,9 +738,20 @@ pub fn uiFrame() {
     let dirty=ui().edit { s => s.dirty }
     if !dirty { return }
     canvasRegister()
-    let batches=ui().edit { s => s.dirty=false; s.builds+=1; uiBuild(mut s) }
+    // The host reads the pixels of a letter until the frame ends, so those of the last build stay until here.
+    let batches=ui().edit { s => s.dirty=false; s.builds+=1; s.atlas.letters.clear(); uiBuild(mut s) }
     let upload=ui().edit { s => let c=s.atlas.changed; s.atlas.changed=false; if c { s.atlas.texture } else { 0 } }
     if upload!=0 { (Texture2D { id:upload }).Apply(false) }
+    // The graphics card has the atlas already: only the new letters go to it.
+    else { ui().edit { s =>
+        if s.atlas.letters.len()>0 {
+            let texture=(Texture { id:s.atlas.texture }).texture().upload()
+            for l in s.atlas.letters {
+                three.gpu.writeTexture(three.gpu.TexelCopyTextureInfo { texture,x:l.x.to_u32(),y:l.y.to_u32() },l.pixels.view_of(),
+                    three.gpu.TexelCopyBufferLayout { bytesPerRow:l.w.to_u32()*4u32,rowsPerImage:l.h.to_u32() },three.gpu.Extent3D { width:l.w.to_u32(),height:l.h.to_u32() })
+            }
+        }
+    } }
     let scene=canvasState().edit { s => canvasOverlayScene(mut s) }
     ui().edit { s =>
         while s.parts.len()>batches.len() {
