@@ -98,6 +98,14 @@ fn netWelcome(payload: Vec<u8>, protocol: str, channels: Vec<bool>) -> Option<Ne
     })
 }
 
+// The computer of the game: localhost or 127.0.0.1, at the start of an address without its https://.
+fn netLocal(rest: str) -> bool {
+    for name in ["localhost", "127.0.0.1"] {
+        if rest == name { return true }
+        for end in [":", "/", "?"] { if rest.starts_with("$name$end") { return true } }
+    }
+    false
+}
 // The address of a server, checked as the hosts do. Empty for a good one, or else the reason.
 fn netAddressFault(url: str) -> str {
     let local = url.starts_with("http://")
@@ -112,6 +120,6 @@ fn netAddressFault(url: str) -> str {
     if host.contains("@") { return "the address cannot have a user name or a password" }
     let name = if host.starts_with("[") { host.clone() } else { host.split(":")[0].clone() }
     if name == "" { return "the address has no server name" }
-    if local && name != "localhost" && name != "127.0.0.1" { return "http:// is only for localhost and 127.0.0.1. Use https://" }
+    if local && !netLocal(name) { return "http:// is only for localhost and 127.0.0.1. Use https://" }
     ""
 }

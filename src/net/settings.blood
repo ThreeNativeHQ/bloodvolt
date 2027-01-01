@@ -8,7 +8,7 @@ pub fn NetworkSettings.new() -> NetworkSettings { NetworkSettings { made: true }
 pub fn NetworkSettings.IsCreated(settings: NetworkSettings) -> bool { settings.made }
 pub fn NetworkSettings.Dispose(mut settings: NetworkSettings) { settings = NetworkSettings {} }
 /// Own feature, not in Unity: the name and version of your game protocol, for example "my-game/1". An online multiplayer
-/// server refuses a client with another name. 1 to 64 ASCII characters.
+/// server refuses a client with another name, over UDP (WebTransport) and WebSocket. 1 to 64 ASCII characters.
 pub fn NetworkSettings.WithApplicationProtocol(mut settings: NetworkSettings, name: str) -> NetworkSettings {
     let good = name.len >= 1 && name.len <= 64
     for i: u64 in 0..name.len { if name.byte(i) < 32 || name.byte(i) > 126 { good = false } }
@@ -16,8 +16,8 @@ pub fn NetworkSettings.WithApplicationProtocol(mut settings: NetworkSettings, na
     else { Debug.LogError("NetworkSettings.WithApplicationProtocol: the name needs 1 to 64 printable ASCII characters.") }
     settings.clone()
 }
-/// Own feature, not in Unity: trusts a local test server with its own certificate, over WebTransport (UDP). The hash is the
-/// SHA-256 of the certificate as 64 hex digits, as `openssl x509 -fingerprint -sha256` prints it. Colons are allowed.
+/// Own feature, not in Unity: trusts a local multiplayer test server with its own certificate, over WebTransport (UDP). A
+/// WebSocket takes no hash, so the fallback to localhost has no encryption then. The hash is the SHA-256 of the certificate as 64 hex digits, as `openssl x509 -fingerprint -sha256` prints it. Colons are allowed.
 pub fn NetworkSettings.WithServerCertificateHash(mut settings: NetworkSettings, hash: str) -> NetworkSettings {
     let bytes: Vec<u8> = []
     let half: u64 = 0

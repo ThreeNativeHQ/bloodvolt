@@ -117,8 +117,12 @@ fn numbers(mut out: str) {
     write(mut out, "disposed", "${client.IsCreated}")
 }
 
+pub struct Give {}
+pub struct GiveStatics { at: u64 = 0 }
+// The address of a length and the text, in one buffer for all calls, so that the test itself takes no memory.
 fn give(text: str) -> u64 {
-    let at = std.web.cells<u64>(1 + (text.len + 11) / 8)
+    if Give.at == 0 { Give.at = std.web.cells<u64>(65536) }
+    let at = Give.at
     std.web.store<u32>(at, text.len.to_u32())
     for i: u64 in 0..text.len { std.web.store<u8>(at + 4 + i, text.byte(i)) }
     at

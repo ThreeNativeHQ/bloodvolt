@@ -75,3 +75,5 @@ fn name(s: NetworkConnection.State) -> str { match s { .Disconnected => "Disconn
     Client.log = ""
     give(text)
 }
+// The work of a frame without a network.
+@export("idle") pub fn idle() { UnityEngine.networkFrame() }

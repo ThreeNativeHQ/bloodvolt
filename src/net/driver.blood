@@ -65,6 +65,8 @@ struct NetLink {
     host: u32
     transport: NetworkTransport
     url: str
+    // A certificate hash works for WebTransport only. So on this computer the fallback has no encryption.
+    plain: bool
     hello: Vec<u8>
     since: f64
     phase: NetPhase = .Opening
@@ -196,7 +198,7 @@ pub fn NetworkDriver.Connect(d: NetworkDriver, endpoint: NetworkEndpoint, payloa
     if text == "\u{fffd}" { Debug.LogError("NetworkDriver.Connect: the payload must be UTF-8 text."); return NetworkConnection {} }
     d.Connect__String("${if plain { "http" } else { "https" }}://${endpoint.ToString()}/", text)
 }
-/// Own feature, not in Unity: connects to an online server by its web address, for example
+/// Own feature, not in Unity: connects to an online multiplayer server by its web address, for example
 /// driver.Connect("https://play.example.com/match", token). It tries UDP (WebTransport) for 3 seconds and then a WebSocket.
 /// http://localhost uses a WebSocket at once. The payload is the credential of the player, such as a login token.
 pub fn NetworkDriver.Connect__String(d: NetworkDriver, url: str, payload: str = "") -> NetworkConnection {
@@ -209,8 +211,10 @@ pub fn NetworkDriver.Connect__String(d: NetworkDriver, url: str, payload: str = 
         if fault != "" { return NetworkConnection {} }
         s.ids += 1
         let id = s.ids
+        let host = url[(url.find("://") ?? 0) + 3..url.len].clone()
+        let plain = s.drivers[d.id - 1].settings.hash.len() > 0 && netLocal(host)
         let transport = if url.starts_with("http://") { NetworkTransport.WebSocket } else { NetworkTransport.WebTransport }
-        s.drivers[d.id - 1].links.push(NetLink { id, host: id, transport, url: url.clone(), hello: move hello, since: three.time() })
+        s.drivers[d.id - 1].links.push(NetLink { id, host: id, transport, url: url.clone(), plain, hello: move hello, since: three.time() })
         s.drivers[d.id - 1].connected = true
         if transport == NetworkTransport.WebSocket { three.gpu.netOpen(id, three.gpu.WEBSOCKET, "ws${url[4..url.len]}") }
         else { three.gpu.netOpen(id, three.gpu.WEBTRANSPORT, url, s.drivers[d.id - 1].settings.hash) }
@@ -240,7 +244,7 @@ pub fn NetworkDriver.GetConnectionState(d: NetworkDriver, connection: NetworkCon
     }
 }
 /// Own feature, not in Unity: NetworkTransport.WebTransport (UDP) or NetworkTransport.WebSocket, the path that an open
-/// connection uses. NetworkTransport.None after its end.
+/// connection to a multiplayer server uses. NetworkTransport.None after its end.
 pub fn NetworkDriver.GetTransport(d: NetworkDriver, connection: NetworkConnection) -> NetworkTransport {
     if !d.IsCreated() { return .None }
     netState().edit { s =>
@@ -402,7 +406,7 @@ fn netFallback(mut link: NetLink, host: u32) {
     link.host = host
     link.transport = .WebSocket
     link.streams.clear()
-    three.gpu.netOpen(host, three.gpu.WEBSOCKET, "wss${link.url[5..link.url.len]}")
+    three.gpu.netOpen(host, three.gpu.WEBSOCKET, "${if link.plain { "ws" } else { "wss" }}${link.url[5..link.url.len]}")
 }
 // Ends a connection with one Disconnect event. `close` tells the host, which has already closed it otherwise.
 fn netEnd(mut link: NetLink, reason: u8, fault: str, close: bool) {

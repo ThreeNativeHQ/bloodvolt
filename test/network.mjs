@@ -1,20 +1,31 @@
 // PRD-055: a game plays online with the names of Unity Transport.
 //   node test/network.mjs unity   the streams, NetworkEndpoint, the states and the event order against test/golden/network
 //   node test/network.mjs wire    the handshake, the fallback, each broken frame and a slow line, on bytes. This file is the host
+//   node test/network.mjs speed   the time of a frame without a network, and the memory with 60 messages each second
+//   node test/network.mjs browser, or linux   a game in Chromium or in the Linux player, with the server of test/network/server
+//   MATCH_SERVER=<fps-server of Omaha Beach> node test/network.mjs match   the same game joins a real match server, in both
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { execFileSync, spawn } from 'node:child_process'
+import { X509Certificate, createHash } from 'node:crypto'
+import { once } from 'node:events'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { loadavg, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const parts = process.argv.slice(2), runs = name => parts.length === 0 || parts.includes(name)
+process.chdir(new URL('..', import.meta.url).pathname)
+const parts = process.argv.slice(2), runs = name => parts.length === 0 ? name !== 'match' || !!process.env.MATCH_SERVER : parts.includes(name)
 const golden = JSON.parse(readFileSync('test/golden/network/values.json'))
 const dir = mkdtempSync(join(tmpdir(), 'network-'))
-process.on('exit', () => rmSync(dir, { recursive: true, force: true }))
+const children = []
+process.on('exit', () => { for (const child of children) child.kill(); rmSync(dir, { recursive: true, force: true }) })
 
-const program = join(dir, 'network.wasm')
-execFileSync('tools/runtime/build', ['test/network/app', 'game.root', program], { stdio: 'inherit' })
-const module = new WebAssembly.Module(readFileSync(program))
+let module
+if (['unity', 'wire', 'speed'].some(runs)) {
+  const program = join(dir, 'network.wasm')
+  execFileSync('tools/runtime/build', ['test/network/app', 'game.root', program], { stdio: 'inherit' })
+  module = new WebAssembly.Module(readFileSync(program))
+}
 const textAt = (game, at) => new TextDecoder().decode(new Uint8Array(game.memory.buffer, Number(at) + 4, new DataView(game.memory.buffer).getUint32(Number(at), true)))
 
 // A game and its host in this file: `records` go into a frame, and the network calls of the game come out.
@@ -240,6 +251,12 @@ if (runs('wire')) {
     assert.deepEqual(play.frame({ ms: 10 }).map(c => c.call), ['close'])
     assert.deepEqual(play.log(), ['Disconnect 1 Disconnected'])
   }
+  // A WebSocket takes no certificate hash, so on this computer it has no encryption then.
+  for (const [url, mine, want] of [['https://127.0.0.1:5/a', hash, 'ws://127.0.0.1:5/a'], ['https://localhost/', hash, 'ws://localhost/'], ['https://127.0.0.1:5/a', '', 'wss://127.0.0.1:5/a'], ['https://127.0.0.1.example.com/', hash, 'wss://127.0.0.1.example.com/'], ['https://localhosts/', hash, 'wss://localhosts/']]) {
+    play.connect(url, { hash: mine })
+    play.closed(play.frame().find(c => c.call === 'open').id, 0, 'no UDP')
+    assert.equal(play.frame()[0].url, want)
+  }
   play.connect('https://play.example.com/match')
   play.frame(); play.frame({ ms: 3000 }); play.frame({ ms: 7000 })
   assert.deepEqual(play.log(), ['Disconnect 2 Disconnected'], 'no server at all')
@@ -343,4 +360,161 @@ if (runs('wire')) {
   assert.equal(play.connect('https://example.com', { token: 'x'.repeat(5000) }), 0, 'a credential that is too long')
   for (const url of ['https://example.com', 'https://[::1]:5/', 'https://example.com:5?a=b@c', 'http://127.0.0.1:5', 'http://localhost']) assert.equal(play.connect(url), 1, url)
   console.log('wire v1 on bytes: handshake, fallback, broken frames, slow line and limits')
+}
+
+if (runs('speed')) {
+  const play = new Play(), count = 1e7
+  // A game without a network: the player calls networkFrame in each frame.
+  for (let i = 0; i < 1e6; i++) play.game.idle()
+  const start = performance.now()
+  for (let i = 0; i < count; i++) play.game.idle()
+  const idle = (performance.now() - start) / count
+  console.log(`load ${loadavg()[0].toFixed(1)}. Without a network, a frame takes ${(idle * 1e6).toFixed(1)} ns more`)
+  assert.ok(idle < 0.001, 'less than 1 microsecond of the 16.7 ms of a frame')
+  for (const url of ['http://localhost:5/', 'https://play.example.com/']) {
+    const id = joined(play, { url }), udp = url.startsWith('https')
+    // One reliable and one unreliable message in and out, in each frame.
+    const run = frames => {
+      for (let i = 0; i < frames; i++) {
+        play.give(id, udp ? 3 : 0, frame(MESSAGE, 2, number(i, 100)))
+        play.give(id, 0, frame(MESSAGE, 1, number(i, 100)))
+        assert.ok(play.game.say(1, i, 100) > 0 && play.game.say(2, i, 100) > 0)
+        assert.equal(play.frame().length, 2)
+        assert.equal(play.log().length, 2)
+      }
+      return play.game.memory.buffer.byteLength
+    }
+    const before = run(200), steady = run(1000), from = performance.now(), long = run(20000)
+    console.log(`${udp ? 'WebTransport' : 'WebSocket'}: memory ${before} bytes, after 1,000 frames ${steady}, after 20,000 more ${long}. ${((performance.now() - from) / 20).toFixed(1)} microseconds for a frame, with this test`)
+    assert.deepEqual([steady, long], [before, before], 'the memory grows')
+  }
+}
+
+// ---------- Real connections ----------
+
+// Starts a program and waits for a line of it. Gives the groups of the line.
+function start(program, args, sign, env = {}) {
+  const child = spawn(program, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } })
+  children.push(child)
+  child.log = ''
+  return new Promise((done, fail) => {
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { child.log += data; const found = sign.exec(child.log); if (found) done({ child, found }) })
+    child.once('error', fail)
+    child.once('exit', code => fail(Error(`${program} ended with ${code}: ${child.log.slice(-500)}`)))
+  })
+}
+// Plays the cases in a game of this system. Gives the result of each one.
+const text = value => JSON.stringify(value)
+function build(system, cases) {
+  const app = join(dir, 'online')
+  cpSync('test/network/online', app, { recursive: true })
+  execFileSync(join(process.cwd(), 'tools/cli/engine'), ['init'], { cwd: app, stdio: 'inherit' })
+  writeFileSync(join(app, 'cases.blood'), `namespace game\npub fn cases() -> Vec<Case> { [\n${cases.map(c => `    Case { ${Object.entries(c).map(([k, v]) => `${k}: ${text(v)}`).join(', ')} }`).join(',\n')}\n] }\n`)
+  if (system === 'browser') execFileSync(join(process.cwd(), 'tools/web/build'), [app], { cwd: dir, stdio: ['ignore', 'ignore', 'inherit'] })
+  else execFileSync('tools/native/build', [app, join(dir, 'linux')], { stdio: ['ignore', 'ignore', 'inherit'] })
+}
+async function play(system, cases) {
+  build(system, cases)
+  console.log(system, 'load', loadavg().map(n => n.toFixed(1)).join(' '))
+  const lines = []
+  let over
+  const done = new Promise(finish => { over = finish })
+  const line = l => { lines.push(l); if (l.includes('CASES DONE')) over() }
+  const limit = new Promise((_, fail) => setTimeout(fail, 240000, Error('the cases take too long')).unref())
+  const told = () => lines.slice(-20).join('\n')
+  try {
+    if (system === 'browser') {
+      const { browser, gpuArgs } = await import('./reference/browser.mjs')
+      // For the case without a certificate hash. The other cases check the hash of their certificate.
+      gpuArgs.push('--ignore-certificate-errors')
+      await browser(join(dir, 'dist'), () => Promise.race([done, limit]), page => page.on('console', m => m.text().split('\n').forEach(line)))
+    } else {
+      const host = spawn('xvfb-run', ['-a', join(dir, 'linux/threeblood-host')], { stdio: ['ignore', 'pipe', 'pipe'] })
+      children.push(host)
+      let rest = ''
+      for (const stream of [host.stdout, host.stderr]) stream.on('data', data => { const all = (rest + data).split('\n'); rest = all.pop(); all.forEach(line) })
+      await Promise.race([done, limit, once(host, 'exit').then(([code]) => assert.ok(lines.some(l => l.includes('CASES DONE')), 'the player ended with ' + code))])
+      host.kill()
+    }
+  } catch (error) { throw Error(`${error.message}\n${told()}`, { cause: error }) }
+  const results = lines.filter(l => l.includes('CASE {')).map(l => JSON.parse(l.slice(l.indexOf('{'), l.lastIndexOf('}') + 1)))
+  assert.deepEqual(results.map(r => r.name), cases.map(c => c.name), told())
+  assert.ok(!lines.some(l => /panic|trap|unreachable/i.test(l)), told())
+  return results
+}
+
+for (const system of ['browser', 'linux'].filter(runs)) {
+  execFileSync('cargo', ['build', '--release', '--quiet', '--manifest-path', 'test/network/server/Cargo.toml'], { stdio: 'inherit' })
+  const serve = async (...args) => {
+    const { child, found: [, port, hash] } = await start('test/network/server/target/release/network-test-server', args, /ready (\d+) (\w+)/)
+    return { child, hash, udp: `https://127.0.0.1:${port}`, tcp: `http://127.0.0.1:${port}` }
+  }
+  const server = await serve(), blocked = await serve('no-udp'), [first, second] = [await serve(), await serve()]
+  // A port where nobody listens.
+  const empty = createServer().listen(0, '127.0.0.1')
+  await once(empty, 'listening')
+  const nobody = `127.0.0.1:${empty.address().port}`
+  empty.close()
+  const { hash } = server, ends = {}
+  const both = (name, reason, path, more = {}) => {
+    for (const [way, url, secret] of [['WebTransport', server.udp, hash], ['WebSocket', server.tcp, '']]) { ends[`${name} ${way}`] = reason; list.push({ name: `${name} ${way}`, job: 'talk', url: url + path, hash: secret, ...more }) }
+  }
+  const list = [
+    { name: 'udp', job: 'echo', url: server.udp + '/echo', hash },
+    { name: 'socket', job: 'echo', url: server.tcp + '/echo' },
+    { name: 'blocked', job: 'echo', url: blocked.udp + '/echo', hash: blocked.hash },
+    ...system === 'browser' ? [{ name: 'blocked tls', job: 'echo', url: blocked.udp + '/echo' }] : [],
+    { name: 'slow', job: 'slow', url: server.tcp + '/stall' },
+    { name: 'slow udp', job: 'slow', url: server.udp + '/stall', hash }
+  ]
+  both('credential', 6, '/echo', { token: 'you' })
+  both('protocol', 6, '/echo', { protocol: 'other/1' })
+  both('broken', 7, '/broken')
+  both('closed', 3, '/bye')
+  list.push({ name: 'killed WebSocket', job: 'talk', url: first.tcp + '/exit' }, { name: 'killed WebTransport', job: 'talk', url: second.udp + '/exit', hash: second.hash }, { name: 'nobody', job: 'talk', url: `https://${nobody}/`, hash }, { name: 'nobody WebSocket', job: 'talk', url: `http://${nobody}/` })
+  Object.assign(ends, { 'killed WebSocket': 3, 'killed WebTransport': 3, nobody: 2, 'nobody WebSocket': 2 })
+  const results = await play(system, list), one = Object.fromEntries(results.map(r => [r.name, r]))
+  for (const r of results) console.log(system, JSON.stringify(r))
+  for (const [name, way] of [['udp', 'WebTransport'], ['socket', 'WebSocket'], ['blocked', 'WebSocket'], ['blocked tls', 'WebSocket']]) {
+    if (!one[name]) continue
+    const { ends, sent, got, wrong, looseGot } = one[name]
+    assert.deepEqual([one[name].way, sent, got, wrong, ends], [way, 600, 600, 0, 0], name)
+    assert.ok(looseGot > 20, name)
+  }
+  assert.ok(one.blocked.ready < 5000, 'the fallback took ' + one.blocked.ready + ' ms')
+  // The server got the newest unreliable message and not all old ones, and each reliable one.
+  for (const [name, way] of [['slow', 'WebSocket'], ['slow udp', 'WebTransport']]) {
+    const { sent, got, wrong, ends, loose, looseLast } = one[name]
+    assert.deepEqual([one[name].way, got, wrong, ends, looseLast], [way, sent, 0, 0, loose - 1], name)
+    assert.ok(sent > 30, name)
+  }
+  assert.ok(one.slow.looseGot < one.slow.loose, 'the slow line sent each old message')
+  for (const [name, reason] of Object.entries(ends)) assert.deepEqual([one[name].ends, one[name].reason], [1, reason], name)
+  const faults = server.child.log.split('\n').filter(l => l.startsWith('fault') && !/a bad credential|another protocol/.test(l))
+  assert.deepEqual(faults, [], 'the server found a wrong frame')
+  console.log(`${system}: both transports, the fallback, the slow line and ${Object.keys(ends).length} ends`)
+}
+
+if (runs('match')) {
+  assert.ok(process.env.MATCH_SERVER, 'MATCH_SERVER is the path of the match server')
+  // A browser takes a certificate by its hash when it is an ECDSA one of at most 14 days.
+  const [cert, key] = [join(dir, 'cert.pem'), join(dir, 'key.pem')]
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', key, '-out', cert], { stdio: 'ignore' })
+  // The server takes a page only from an address that it knows.
+  process.env.WEB_PORT = String(20000 + Math.floor(Math.random() * 20000))
+  const hash = createHash('sha256').update(new X509Certificate(readFileSync(cert)).raw).digest('hex')
+  for (const system of ['browser', 'linux']) {
+    const list = []
+    for (const [name, secure] of [['WebTransport', true], ['WebSocket', false]]) {
+      const port = 40000 + Math.floor(Math.random() * 20000)
+      await start(process.env.MATCH_SERVER, ['--dev-seats', '2'], /listening/, { MATCH_PORT: String(port), MATCH_ALLOWED_ORIGINS: 'http://127.0.0.1:' + process.env.WEB_PORT, ...secure && { MATCH_TLS_CERT: cert, MATCH_TLS_KEY: key } })
+      list.push({ name, job: 'join', url: `${secure ? 'https' : 'http'}://127.0.0.1:${port}`, hash: secure ? hash : '', protocol: 'threenative-backend/1', token: 'dev-0' })
+    }
+    for (const r of await play(system, list)) {
+      console.log(system, JSON.stringify(r))
+      assert.deepEqual([r.way, r.ends], [r.name, 0])
+      assert.ok(r.got > 0 && r.bytes > 0, 'no message of the match')
+    }
+    console.log(system + ': the game joins the match server over both transports')
+  }
 }
