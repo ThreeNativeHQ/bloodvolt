@@ -23,7 +23,7 @@ struct DynamicState {
     graded: Option<three.RenderTarget> = .None
     copies: Vec<DynamicCopy> = []
     used: u64 = 0
-    lens: three.Object3D = three.OrthographicCamera.new(-1.0, 1.0, 1.0, -1.0, -1.0, 1.0)
+    lens: Option<three.Object3D> = .None
     // The target of the camera that draws now, its rectangle on the screen, and the size of its picture.
     now: Option<three.RenderTarget> = .None
     area: Rect = Rect {}
@@ -209,7 +209,9 @@ fn dynamicCopy() {
             }
             s.fresh=false
             s.final=graded
-            dynamicToned(mut r,graded,copy.scene,s.lens)
+            let lens=s.lens ?? three.OrthographicCamera.new(-1.0,1.0,1.0,-1.0,-1.0,1.0)
+            s.lens=.Some(lens)
+            dynamicToned(mut r,graded,copy.scene,lens)
             r.autoClear=clear
         }
     }
