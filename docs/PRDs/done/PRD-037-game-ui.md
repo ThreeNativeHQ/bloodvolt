@@ -115,6 +115,7 @@ Checked on 2026-12-31:
   - The atlas texture: one for the game, used again. Fonts and the `Ui` state: one for the game.
   - A parsed `.uxml` tree: one per loaded file, held by the asset. Handles do not make them.
 - 2027-01-01 (review 5 of PR 6): a script reads a row through `uiRow` and changes it through `uiChange` (or asks `gone` first), which does nothing for an old element. `node test/ui.mjs unity` calls each public changing function on old elements for 60 idle frames: no build, no upload (a build counts both), no new row, Yoga node or listener, and the same memory. Before the fix it built 60 times. It also fails when a public setter has no line in it. The current screen gets no work, so its picture stays.
+- 2027-01-01 (review 6 of PR 6): a setter compares before it writes, so that a HUD that sets its values in Update builds nothing. `node test/ui.mjs unity` calls each changing function on an element of the screen with the value that it has already, in 60 frames: no build. Red before the fix for nine calls (toggle, slider, image, and `Add` or `Insert` of a child that is in that place). Left out, because each call is a new change: `MarkDirtyRepaint`, `ToggleInClassList`, `CloneTree`, `RemoveAt`.
 - 2027-01-01 (agent): The fixes run in a steady frame (each handle now has a generation, and the patch of a label checks `overflow-hidden`), so the CPU result of AC-9 is measured again.
 
 ## Execution Phases

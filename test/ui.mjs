@@ -393,6 +393,8 @@ const tests = {
     app.idle(place, file.length, 60)
     app.idle(place, file.length, 600)
     assert.equal(app.memory.buffer.byteLength, size, 'an old handle allocates nothing in idle frames')
+    app.same(place, file.length, 60)
+    assert.deepEqual(text(app).trimEnd().split('\n'), ['end'], 'a function that gets the value that the element has already makes no build')
     assert.deepEqual(more, ['texts|points,last|Style Points|2', 'end|400.0', 'kept|400.0|0.0|true', 'shorter|0.0|0.0'])
   },
   // A wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).
