@@ -7,6 +7,7 @@ struct TestRun {
     replay:i64=0
     routine:Option<fn(MonoBehaviour,i32) -> YieldInstruction> = .None
     deadline:f64=0.0
+    inStep:bool=false
     assertions:u64=0
     finished:bool=false
 }
@@ -29,8 +30,13 @@ pub fn TestRunner.start(owner:MonoBehaviour,find:fn(str) -> Option<fn(MonoBehavi
 
 pub fn countTestAssertion() {
     if stateRoot(12)!=0 {
-        inputState().edit { s => if s.testRun.routine is .Some(_) { s.testRun.assertions+=1 } }
+        inputState().edit { s => if s.testRun.inStep { s.testRun.assertions+=1 } }
     }
+}
+
+fn setTestStep(active:bool) -> bool {
+    if stateRoot(12)==0 { return false }
+    inputState().edit { s => std.mem.replace(mut s.testRun.inStep,active) }
 }
 
 fn testStep(b:MonoBehaviour,step:i32) -> YieldInstruction {
@@ -39,7 +45,9 @@ fn testStep(b:MonoBehaviour,step:i32) -> YieldInstruction {
     if skip { return finishRoutine() }
     let routine=inputState().edit { s => s.testRun.routine }
     if routine is .Some(call) {
+        let _=setTestStep(true)
         let wait=call(b,step)
+        let _=setTestStep(false)
         if wait.stage==3 { inputState().edit { s => s.testRun.finished=true } }
         return wait
     }
