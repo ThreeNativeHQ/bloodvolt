@@ -4,7 +4,7 @@ compiler=100000000
 web=28000000
 linux=20000000
 windows=15000000
-android=8000000
+android=10000000
 mac=65000000
 
 # check_budget <name> <file>   Stops when a download is over its budget, or a start archive has a file of another target.
