@@ -58,3 +58,4 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [054](PRD-054-inspect-a-running-game.md) | Agents read and change a running game | 015, 040 | Opus 5.6 high |
 | [055](PRD-055-network-transport.md) | A game plays online with the Unity Transport API, over UDP with a WebSocket fallback | ThreeBlood 042 | Opus 5.6 high |
 | [056](PRD-056-blood-physics.md) | Rejected · Physics in native builds runs in Blood | 023 | Sonnet 5.6 high |
+| [058](PRD-058-fast-ci.md) | In progress · GitHub checks are fast, and `main` takes only green code | 030 | Opus 5.6 high |

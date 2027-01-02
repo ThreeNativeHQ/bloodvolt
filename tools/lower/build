@@ -43,6 +43,7 @@ files=$(find "$app" -name '*.blood' ! -name package.blood | sort)
 "$lower" rewrite $engine -- $files $(find "$app" -name '*.uxml' | sort) >&2
 # The workspace is temporary, so its compiler store is too. In ~/.cache/blood each build leaves 80 MB that no prune counts.
 # One compiler or Unity run at a time on this PC, with a low priority: several at once slow every lane and spoil speed numbers.
+# tools/ci gives each test that runs at the same time a BUILD_LOCK of its own.
 if [ "$1" = check ]; then set -- check --db "$PWD/.store" --all-errors "$app"; else set -- build --db "$PWD/.store" "$@"; fi
 if [ -n "${WEB_SOLVER:-}" ]; then
     export BLOOD_TOOLS="$three/.tools" THREEBLOOD_CACHE="$root/.blood"
@@ -50,7 +51,7 @@ if [ -n "${WEB_SOLVER:-}" ]; then
     set -- --threads "$@"
 fi
 set -- nice -n 19 "$blood" "$@"
-if command -v flock >/dev/null; then set -- flock -o /tmp/threeblood-build.lock "$@"; fi
+if command -v flock >/dev/null; then set -- flock -o "${BUILD_LOCK:-/tmp/threeblood-build.lock}" "$@"; fi
 if "$@" > build.log 2>&1; then cat build.log; else
     "$lower" report $files < build.log >&2
     exit 1
