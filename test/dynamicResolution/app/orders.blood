@@ -4,7 +4,7 @@
 // of a stack, 12 a new scale between the cameras of a stack, 13 GL outside the rectangle of its camera, 14 GL after bloom,
 // 15 a callback that destroys its camera and the next one. 16 allowMSAA changes in each frame, 17 a chain is on in each
 // second frame. 18 to 21 a second camera that needs or clears the depth of the first: without the flag, with a smaller
-// rectangle, a third camera, and one that clears the depth in a smaller rectangle.
+// rectangle, a third camera, and one that clears the depth in a smaller rectangle. 22 a camera switches its flag off.
 namespace dynamicResolution
 
 pub struct Order { component: Component, frame: i32 = 0 }
@@ -35,7 +35,7 @@ fn order(scene: i32, scale: f32, base: Camera, on: bool) {
     if scene == 15 { Camera.onPostRender = destroy }
     if scene == 16 { Screen.SetMSAASamples(4) }
     if scene == 17 { ThreeBlood.onBeforeRender(flip) }
-    if scene >= 18 {
+    if scene >= 18 && scene < 22 {
         base.cullingMask = 1
         block(Vector3.new(0.4, 0.2, 9), Vector3.new(2.2, 1.4, 1), -12, Color.new(0.8, 0.8, 0.2), 8)
         let part = Rect.new(0.3, 0.3, 0.4, 0.4)
@@ -69,6 +69,7 @@ fn Order.Update(mut this: Order) {
     if Order.scene == 15 { Debug.Log("order frame") }
     if Order.scene == 16 { let first = Order.first; first.allowMSAA = this.frame % 2 == 0 }
     if Order.scene == 17 { Order.chained = this.frame % 2 == 0 }
+    if Order.scene == 22 && this.frame == 3 { let first = Order.first; first.allowDynamicResolution = false }
     if Order.scene == 16 || Order.scene == 17 {
         let (geometries, programs) = ThreeBlood.renderer().edit { r => (r.info.memory.geometries, r.info.memory.programs) }
         Debug.Log("memory $geometries $programs")

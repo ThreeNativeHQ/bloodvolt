@@ -1,7 +1,8 @@
 // The Linux player in a window. The resize of the window comes first, for a picture of it. Then a stack of transparent lit
 // layers over the whole view gives the graphics card a load that follows the number of pixels:
 // AC-1 measures it at the scales 1 and 0.5, AC-3 lets the automatic form reach 60 frames a second, and AC-4 has a script that
-// waits 20 ms. The app tunes the layers to a frame that needs 70% of the pixels for the goal.
+// waits 20 ms. Before AC-4 the automatic form is switched off under the load. The app tunes the layers to a frame that needs
+// 70% of the pixels for the goal.
 namespace dynamicResolution
 
 const GOAL: f64 = 16.667
@@ -119,6 +120,30 @@ fn Run.Update(mut this: Run) {
         let t = seconds() - this.start
         if this.auto.CurrentLevel == 0 { Debug.Log("idle returned $t"); this.low = 1; this.changes = 0; this.Next() }
         else if t > 20.0 { Debug.Log("idle never"); this.Next() }
+        return
+    }
+    if this.stage == 5 {
+        // The off switch: the automatic form lowers the scale, then Enabled = false gives the scale 1 under the same load.
+        if step == 0 { this.Load(this.need) }
+        let t = seconds() - this.start
+        let scale = ScalableBufferManager.widthScaleFactor
+        if this.auto.Enabled {
+            if scale < 1 || t > 10.0 {
+                Debug.Log("off at $t scale $scale")
+                this.auto.Enabled = false
+                this.low = 1
+                this.start = seconds()
+            }
+            return
+        }
+        if scale < this.low { this.low = scale }
+        if t < 3.0 { return }
+        Debug.Log("off end ${averages().AverageGpuFrameTime} scale $scale low ${this.low}")
+        this.low = 1
+        this.changes = 0
+        this.auto.Enabled = true
+        this.Load(0)
+        this.Next()
         return
     }
     this.Watch("script")

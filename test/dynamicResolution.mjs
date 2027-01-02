@@ -183,7 +183,9 @@ async function orders(page) {
     'a camera without the flag that keeps the depth': [18, null, [at.back, at.bar], true],
     'a smaller camera that keeps the depth': [19, null, [at.back, at.bar], true],
     'a third camera that keeps the depth': [20, null, [at.back, at.bar, at.yellow], true],
-    'a smaller camera that clears the depth': [21, null, [at.back, at.bar]]
+    'a smaller camera that clears the depth': [21, null, [at.back, at.bar]],
+    // allowDynamicResolution = false at the scale 0.5: the camera draws the picture of the scale 1 again.
+    'a camera switched off again': [22, null, [at.back, at.bar], true]
   }
   const faults = []
   const pictures = {}
@@ -329,7 +331,7 @@ async function same(page, where, one, half, name) {
 function times() {
   const player = join(dir, 'linux/threeblood-host')
   const run = spawnSync(hidden ? 'hidden-display' : 'xvfb-run', hidden ? [player] : ['-a', player], { encoding: 'utf8', timeout: 240000 })
-  const lines = run.stderr.split('\n').filter(l => /^(tune|load|auto|idle|script|done)/.test(l))
+  const lines = run.stderr.split('\n').filter(l => /^(tune|load|auto|idle|off|script|done)/.test(l))
   for (const line of lines) console.log('Linux:', line)
   assert.equal(run.status, 0, run.stderr)
   const number = pattern => Number(lines.map(l => pattern.exec(l)).find(Boolean)?.[1] ?? NaN)
@@ -341,6 +343,10 @@ function times() {
   assert.ok(late.length <= 1, 'AC-3: at most one change after 3 s: ' + late)
   assert.ok(number(/^auto end (\S+)/) <= 1000 / 60 * 1.05, 'AC-3: the goal holds at the end')
   assert.ok(number(/^idle returned (\S+)/) >= 0, 'AC-3: the scale returns to 1 without the load')
+  const lowered = number(/^off at \S+ scale (\S+)/), held = lines.find(l => l.startsWith('off end ')) ?? ''
+  assert.ok(lowered < 1, `off switch: the automatic form lowers the scale under the load: ${lowered}`)
+  assert.match(held, /^off end \S+ scale 1\.0 low 1\.0$/, 'off switch: Enabled = false gives the scale 1 and keeps it')
+  assert.ok(number(/^off end (\S+)/) > 1000 / 60, `off switch: the load is still there: ${held}`)
   assert.match(lines.find(l => l.startsWith('script ')) ?? '', /^script low 1\.0 changes 0 cpu 2\d\.\d+ limited true$/, 'AC-4: a slow script keeps the scale 1')
   console.log(`AC-1 ${full} -> ${half} ms, ${(100 - half / full * 100).toFixed(0)}% less. AC-3 goal after ${reached.toFixed(2)} s, ${late.length} changes after 3 s. AC-4 scale 1`)
 }
