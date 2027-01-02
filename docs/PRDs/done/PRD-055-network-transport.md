@@ -1,6 +1,6 @@
 # PRD-055 — A game plays online with the Unity Transport API
 
-**Status:** IN PROGRESS
+**Status:** DONE
 **Priority:** P1 — a game cannot talk to a server at all (AC-1, AC-2), so no online game is possible.
 **Release:** [v0.2.0](../../releases/v0.2.0.md)
 **Complexity:** 7 (HIGH)
@@ -71,7 +71,7 @@ Read in the public manual of Unity Transport 2.6.0 on 2027-01-01:
   At full speed (about 60 frames per second) exit 0 too: browser slow 99 of 181, Linux slow 95 of 179, and 210 of 210 reliable everywhere. `slow` is WebSocket and `slow udp` is WebTransport.
 - [x] AC-6 [local]: A Blood client joins the existing Omaha Beach match server with the token `dev-0` and receives the match state, over each transport. — proof: `MATCH_SERVER=<fps-server> node test/network.mjs match` — Evidence: Debian laptop, commit af1ba59, 2027-01-01, exit 0. Two Blood clients (`dev-0` and `dev-1`) fill the match of two seats. In 3 seconds, the client `dev-0` got 18 or 19 reliable messages, the first one with the match state, and 90 or 91 unreliable ones, over WebTransport and over WebSocket, in Chromium and in the Linux player. This server build has two channels. It takes a page only from an address in `MATCH_ALLOWED_ORIGINS`, and it takes a native client without an `Origin`.
 - [x] AC-7 [local]: `engine api` finds the new names with each of the searches `websocket`, `webtransport`, `udp`, `multiplayer` and `server`, and lists them under `Own features`. — proof: `node test/cli.mjs` — Evidence: Debian laptop, commit 05fabd1, exit 0. Each of the five searches finds the four new names.
-- [ ] AC-8 [local]: A game without a network has the same frame time as before, and a steady connection with 60 messages each second does not grow the memory in 1,000 frames. — proof: `node test/network.mjs speed` — Evidence: pending.
+- [x] AC-8 [local]: A game without a network has the same frame time as before, and a steady connection with 60 messages each second does not grow the memory in 1,000 frames. — proof: `node test/network.mjs speed` — Evidence: desktop, quiet, 2027-01-02, commit d0faad2, three runs of `node test/network.mjs speed` through desk.sh, all exit 0 (load 4.2, 4.7 and 6.3): `Without a network, a frame takes 8.8 ns more`, `9.1 ns more` and `8.8 ns more`. With a steady connection of 60 messages each second the memory is 2,752,512 bytes after 1,000 frames and after 20,000 more (21,000 frames) over WebSocket and over WebTransport, at 19.9 and 19.2, 18.4 and 17.4, 28.3 and 18.4 microseconds for a frame. `tools/speed-compare --rounds 3` runs in the `speed` job of the GitHub checks.
 
 ## Integration Ledger
 
@@ -101,16 +101,16 @@ Read in the public manual of Unity Transport 2.6.0 on 2027-01-01:
 
 #### Phase 1: A game exchanges messages
 
-**Status:** NOT STARTED
+**Status:** DONE
 **Files:** src/net/driver.blood, src/net/wire.blood, src/net/stream.blood, src/net/settings.blood, test/network.mjs, test/network/
 **Implementation:** Write the Unity cases for the two stream types and the events. Write the test server and the failing test. Then the WebSocket path, the WebTransport path and the fallback.
 
-- [ ] A game talks to a server over both transports. — proof: `node test/network.mjs` — covers AC-1 to AC-5, AC-8.
+- [x] A game talks to a server over both transports. — proof: `node test/network.mjs` — covers AC-1 to AC-5, AC-8.
 
 #### Phase 2: A real server, and agents find it
 
-**Status:** NOT STARTED
+**Status:** DONE
 **Files:** tools/cli/engine, tools/cli/AGENTS.md, docs/guide.md, test/cli.mjs, test/network.mjs
 **Implementation:** Join the Omaha Beach server. Add the `///` lines, the `Own features` list, and a short example for agents in the two guides.
 
-- [ ] A Blood client joins the match server, and `engine api` finds the network. — proof: `node test/network.mjs match` and `node test/cli.mjs` — covers AC-6, AC-7.
+- [x] A Blood client joins the match server, and `engine api` finds the network. — proof: `node test/network.mjs match` and `node test/cli.mjs` — covers AC-6, AC-7.
