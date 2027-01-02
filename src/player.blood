@@ -65,7 +65,7 @@ pub fn Player.frame(mut player: Player, time: f64) {
         c.beginRender()
         renderCamera(mut player,c,true)
     }
-    canvasOverlay()
+    dynamicOverlay()
     graphicsEndFrame()
     player.renderer.edit { r => textureReadFrame(mut r) }
     scriptEndOfFrame()
@@ -114,7 +114,7 @@ fn renderCamera(mut player:Player,c:Camera,automatic:bool) {
     // A destroyed camera draws nothing and has nothing to end. The state of the frame goes back all the same.
     if alive(c.id) {
         canvasBeforeCamera(c)
-        if !skip { player.renderer.edit { renderer => renderer.render(player.scene,node) } }
+        if !skip { player.renderer.edit { renderer => renderer.render(player.scene,node) }; dynamicSceneDrawn() }
         bridgeAfter(c)
     }
     if scaled { dynamicChained() }

@@ -43,6 +43,10 @@ struct DynamicState {
     below: Option<three.RenderTarget> = .None
     // No camera has drawn to the screen in this frame. False when a callback makes this state in the middle of a frame.
     fresh: bool = false
+    // The last camera of the frame has the colors of the display already.
+    final: bool = false
+    // A camera has drawn its scene itself: the overlay then keeps the tone mapping of the renderer.
+    drawn: bool = false
     // The AdaptiveResolution that sets the scale, or 0.
     scaler: u64 = 0
 }
@@ -95,7 +99,7 @@ fn dynamicFrame(manual: Vec<Camera>, automatic: Vec<Camera>) {
     }
     let scaler=dynamicState().edit { s => s.scaler }
     if scaler!=0 { adaptiveFrame(std.web.Ref.from_id<AdaptiveScaler>(scaler)) }
-    dynamicState().edit { s => s.used=0; s.kept=Rect {}; s.fresh=true; s.scale=Vector2 { x: s.width, y: s.height } }
+    dynamicState().edit { s => s.used=0; s.kept=Rect {}; s.fresh=true; s.final=false; s.scale=Vector2 { x: s.width, y: s.height } }
 }
 // True for a camera that keeps the picture of the camera below it, when a target has that picture.
 fn dynamicStacked(s: DynamicState, c: Camera, area: Rect) -> bool {
@@ -135,6 +139,7 @@ fn dynamicBegin(c: Camera, area: Rect, mut r: three.WebGPURenderer) -> bool {
         // Without the picture of the camera below it, a camera that keeps the picture draws over the screen.
         if !wanted || (c.clearFlags()>=CameraClearFlags.Depth && (!stacked || after)) {
             s.fresh=false
+            s.final=false
             s.kept=Rect {}
             return false
         }
@@ -272,6 +277,7 @@ fn dynamicCopy() {
                 r.setClearColor(0u32,1.0)
             }
             s.fresh=false
+            s.final=graded
             let lens=s.lens ?? three.OrthographicCamera.new(-1.0,1.0,1.0,-1.0,-1.0,1.0)
             s.lens=.Some(lens)
             dynamicToned(mut r,graded,copy.scene,lens)
@@ -290,6 +296,24 @@ fn dynamicToned(mut r: three.WebGPURenderer, final: bool, scene: three.Object3D,
     r.outputColorSpace=space
     r.toneMapping=tone
     r.dithering=dither
+}
+// A camera that draws its scene itself sets the tone mapping of the frame.
+fn dynamicSceneDrawn() {
+    if stateRoot(DYNAMIC_SLOT)!=0 { dynamicState().edit { s => s.drawn=true } }
+}
+// The UI of the screen, after the copies. After a graded picture the UI keeps the colors of the display; after a camera
+// that drew its scene itself, it keeps the state of that camera.
+fn dynamicOverlay() {
+    let graded=stateRoot(DYNAMIC_SLOT)!=0 && (dynamicState().edit { s => s.final && !s.drawn })
+    if !graded { canvasOverlay(); return }
+    let (tone,dither)=ThreeBlood.renderer().edit { r =>
+        let before=(r.toneMapping,r.dithering)
+        r.toneMapping=three.NoToneMapping
+        r.dithering=false
+        before
+    }
+    canvasOverlay()
+    ThreeBlood.renderer().edit { r => r.toneMapping=tone; r.dithering=dither }
 }
 
 // ---- the automatic form ----
