@@ -5,7 +5,7 @@
 **Complexity:** 5 (MEDIUM)
 **Owner:** João
 **Depends on:** PRD-049
-**Lane:** Opus 5.6 high: it decides what the player sees while it moves. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** Opus 5.6 high: it decides what the player sees while it moves. Follow the [lane rules](../releases/v1.0.0.md#lane-rules).
 
 ## Context
 

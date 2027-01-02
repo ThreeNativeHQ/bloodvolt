@@ -5,7 +5,7 @@
 **Complexity:** 7 (HIGH)
 **Owner:** João
 **Depends on:** [PRD-037](PRD-037-game-ui.md)
-**Lane:** Opus 5.6 high, branch `game-ui-input`. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
+**Lane:** Opus 5.6 high, branch `game-ui-input`. Follow the [lane rules](../../releases/v1.0.0.md#lane-rules).
 
 ## Context
 

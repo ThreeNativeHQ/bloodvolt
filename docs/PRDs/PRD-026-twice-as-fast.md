@@ -6,7 +6,7 @@
 **Complexity:** 8 (HIGH)
 **Owner:** João
 **Depends on:** PRD-018. The last round also needs PRD-006, PRD-011, PRD-014 and PRD-017
-**Lane:** Sonnet 5.6 high for phases 1 and 2, Astra 6.3 medium for phase 3. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** Sonnet 5.6 high for phases 1 and 2, Astra 6.3 medium for phase 3. Follow the [lane rules](../releases/v1.0.0.md#lane-rules).
 
 ## Context
 

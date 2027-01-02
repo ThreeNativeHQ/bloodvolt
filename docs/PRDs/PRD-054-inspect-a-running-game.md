@@ -5,7 +5,7 @@
 **Complexity:** 7 (HIGH)
 **Owner:** João
 **Depends on:** PRD-015 and PRD-040, both done. It is independent of PRD-052 and PRD-053.
-**Lane:** Opus 5.6 high. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** Opus 5.6 high. Follow the [lane rules](../releases/v1.0.0.md#lane-rules).
 
 ## Context
 

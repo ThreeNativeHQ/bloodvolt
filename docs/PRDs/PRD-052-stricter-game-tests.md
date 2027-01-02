@@ -5,7 +5,7 @@
 **Complexity:** 3 (LOW)
 **Owner:** João
 **Depends on:** [PRD-040](done/PRD-040-engine-test.md) and [PRD-045](done/PRD-045-frame-timing.md), both done. Start after the seven open pull requests of 2027-01-01 are merged.
-**Lane:** Sonnet 5.6 high. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** Sonnet 5.6 high. Follow the [lane rules](../releases/v1.0.0.md#lane-rules).
 
 ## Context
 

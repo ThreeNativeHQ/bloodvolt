@@ -1,6 +1,6 @@
 # PRD index
 
-The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the lane rules. The [charter](../../CHARTER.md) governs all PRDs.
+The [roadmap](../releases/v1.0.0.md) has the order, the gates, the API rules and the lane rules. The next version is [v0.2.0](../releases/v0.2.0.md). The [charter](../../CHARTER.md) governs all PRDs.
 
 | PRD | Deliverable | Depends on | Lane |
 |---|---|---|---|
@@ -58,3 +58,4 @@ The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the 
 | [053](PRD-053-record-and-replay.md) | Record a game session and play it again | 052 | Opus 5.6 high |
 | [054](PRD-054-inspect-a-running-game.md) | Agents read and change a running game | 015, 040 | Opus 5.6 high |
 | [055](PRD-055-network-transport.md) | A game plays online with the Unity Transport API, over UDP with a WebSocket fallback | ThreeBlood 042 | Opus 5.6 high |
+| [056](PRD-056-blood-physics.md) | Rejected · Physics in native builds runs in Blood | 023 | Sonnet 5.6 high |
