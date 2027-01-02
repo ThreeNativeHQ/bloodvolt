@@ -112,7 +112,7 @@ function tests(arg) {
 }
 
 // Text that no test and no build reads. README.md, docs/api, docs/language.md and docs/sculpt.md are not here: tests read them.
-const text = /^(docs\/(PRDs|releases|images|performance)\/.*|(ROADMAP|CHARTER|CLAUDE|AGENTS|CONTRIBUTING)\.md|\.github\/(ISSUE_TEMPLATE\/.*|pull_request_template\.md))$/
+const text = /^(docs\/(PRDs|releases|images|performance)\/.*|(CHARTER|CLAUDE|AGENTS|CONTRIBUTING)\.md|\.github\/(ISSUE_TEMPLATE\/.*|pull_request_template\.md))$/
 
 function scope() {
   let files = []
