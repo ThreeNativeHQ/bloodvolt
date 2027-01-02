@@ -27,12 +27,7 @@ fi
 
 tmp=
 pack_tmp=
-pack_lock=
 cleanup() {
-    if [ -n "$pack_lock" ]; then
-        rm -rf "$pack_lock"
-        pack_lock=
-    fi
     if [ -n "$pack_tmp" ]; then
         rm -rf "$pack_tmp"
         pack_tmp=
@@ -135,21 +130,19 @@ ensure_pack() {
         base=$(cat "$root/tools/cli/url")
     fi
     mkdir -p "$root/.packs"
-    lock=$root/.packs/$pack_name.lock
-    while :; do
-        if [ -f "$marker" ]; then return 0; fi
-        if mkdir "$lock" 2>/dev/null; then break; fi
-        sleep 1
-    done
-    pack_lock=$lock
+    exec 9> "$root/.packs/$pack_name.lock"
+    if ! flock -n 9; then
+        echo "$name: waiting for another download of the $pack_name pack"
+        flock 9
+    fi
     if [ -f "$marker" ]; then
-        rm -rf "$pack_lock"
-        pack_lock=
+        exec 9>&-
         return 0
     fi
     echo "$name: getting $pack_name pack ($(awk -v bytes="$pack_size" 'BEGIN { printf "%.1f", bytes / 1000000 }') MB)"
     pack_tmp=$(mktemp -d "$root/.packs/.tmp.XXXXXX")
-    curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 1 --speed-time 60 "$base/$pack_file" -o "$pack_tmp/$pack_file"
+    curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 1 --speed-time 60 "$base/$pack_file" -o "$pack_tmp/$pack_file" ||
+        fail "cannot get the $pack_name pack, check the internet connection: $base/$pack_file"
     echo "$pack_sha  $pack_tmp/$pack_file" | sha256sum -c --quiet || fail "the $pack_name pack has a wrong SHA-256: $base/$pack_file"
     mkdir "$pack_tmp/unpacked"
     tar -xJf "$pack_tmp/$pack_file" -C "$pack_tmp/unpacked" --strip-components=1
@@ -163,8 +156,7 @@ ensure_pack() {
     rm -rf "$pack_tmp"
     pack_tmp=
     : > "$marker"
-    rm -rf "$pack_lock"
-    pack_lock=
+    exec 9>&-
 }
 
 # need_system <name>   Stops before the build when this computer cannot make it.

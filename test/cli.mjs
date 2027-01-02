@@ -1485,7 +1485,22 @@ function packageBudgetPart() {
     assert.equal(cleanTar.status, 0, cleanTar.stderr)
     result = check('start', cleanStart)
     assert.equal(result.status, 0, `a clean start archive fails:\n${result.stderr}`)
-    console.log('package-budget: a file 1 byte over stops, and a start archive with a .dll stops')
+    // A stale flock file from a process that died does not block the next download.
+    const fakeRoot = join(dir, 'engine-root')
+    mkdirSync(join(fakeRoot, 'tools/cli'), {recursive: true})
+    mkdirSync(join(fakeRoot, '.packs'), {recursive: true})
+    copyFileSync(join(root, 'tools/cli/engine'), join(fakeRoot, 'tools/cli/engine'))
+    chmodSync(join(fakeRoot, 'tools/cli/engine'), 0o755)
+    writeFileSync(join(fakeRoot, 'tools/cli/packs'), `compiler 4 ${'0'.repeat(64)} compiler.tar.xz\n`)
+    writeFileSync(join(fakeRoot, '.packs/compiler.lock'), '')
+    const tried = spawnSync(join(fakeRoot, 'tools/cli/engine'), ['setup', 'web'], {
+      cwd: fakeRoot,
+      env: {...process.env, ENGINE_URL: 'http://127.0.0.1:1', HOME: join(fakeRoot, 'home')},
+      encoding: 'utf8', timeout: 2000,
+    })
+    assert.equal(tried.status, 1, `a left lock file stopped engine setup web:\n${tried.stdout}${tried.stderr}${tried.error ?? ''}`)
+    assert.match(tried.stderr, /cannot get the compiler pack, check the internet connection/)
+    console.log('package-budget: a file 1 byte over stops, a start archive with a .dll stops, and a left lock does not block setup')
   } finally {
     rmSync(dir, {recursive: true, force: true})
   }
