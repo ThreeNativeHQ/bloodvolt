@@ -89,3 +89,5 @@ Measured on a GitHub runner with 4 cores (runs 53242962316 and 53246165324), a w
 
 - [x] The measurement decides if tests run at once and if builds are stored. proof: runs 53244982029 and 53248402168. Result: both rejected, see the decisions.
 - [ ] A change of `tools/lower/build` alone keeps the setup of a job under 2 minutes. Before, it took 8 to 13 minutes. proof: the next run of this pull request.
+
+<!-- A temporary line for the proof of AC-3. -->
