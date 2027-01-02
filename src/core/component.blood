@@ -434,7 +434,7 @@ fn rowAt(w:World,id:u64) -> u64 {
     let k=w.slots[idx(id)].kind
     std.web.address<u64>(w.columns[k].words.view_of())+8*w.slots[idx(id)].row*w.columns[k].stride
 }
-fn destroy(mut w:World,id:u64,withOwner:bool=false) {
+fn destroy(mut w:World,id:u64,withOwner:bool=false,rigGoes:bool=false) {
     if !valid(w,id) { return }
     let i=idx(id)
     let k=w.slots[i].kind
@@ -442,6 +442,9 @@ fn destroy(mut w:World,id:u64,withOwner:bool=false) {
     if k==100 { textRemoved(id) }
     let at=location(translations(),id)
     if k==0 {
+        // The nodes of a rig end with the object that holds its root: no skin under it needs work of its own.
+        let root=poseIndex(w,id)
+        let goes=rigGoes || (w.poses[root].made!=0 && !w.poses[root].own)
         // A node that object3D() gave out outlives its object, and wears its tinted materials.
         if w.poses[poseIndex(w,id)].own {
             for j:u64 in 0..w.slots[i].parts.len() {
@@ -449,8 +452,8 @@ fn destroy(mut w:World,id:u64,withOwner:bool=false) {
                 if rendererKind(w.slots[idx(c)].kind) { bindingKeep(rowAt(w,c)) }
             }
         }
-        for j:u64 in 0..w.slots[i].children.len() { let child=w.slots[i].children[j]; destroy(mut w,child,true) }
-        for j:u64 in 0..w.slots[i].parts.len() { let c=w.slots[i].parts[j]; destroy(mut w,c,true) }
+        for j:u64 in 0..w.slots[i].children.len() { let child=w.slots[i].children[j]; destroy(mut w,child,true,goes) }
+        for j:u64 in 0..w.slots[i].parts.len() { let c=w.slots[i].parts[j]; destroy(mut w,c,true,goes) }
         if !withOwner { let p=idx(w.slots[i].parent); unlink(mut w,p,id) }
         let table=std.web.load<u64>(at+8)
         if table!=0 {
@@ -471,7 +474,8 @@ fn destroy(mut w:World,id:u64,withOwner:bool=false) {
     if !withOwner && rendererKind(k) && w.poses[poseIndex(w,w.slots[i].owner)].own { bindingKeep(rowAt(w,id)) }
     // As in Unity, an object without its MeshRenderer is not drawn. Its node waits for a new renderer.
     if k==72 && !withOwner { meshHide(mut w,w.slots[i].owner) }
-    if k==87 && !withOwner { skinHide(mut w,w.slots[i].owner,rowAt(w,id)) }
+    // A skin has its body in the tree of its rig, which can outlive the object of the skin.
+    if k==87 && !rigGoes { skinHide(mut w,w.slots[i].owner,rowAt(w,id),withOwner) }
     let row=w.slots[i].row
     if k==1 {
         leaveGroup(mut w,id)

@@ -589,6 +589,38 @@ fn bare(kind:PrimitiveType) -> GameObject {
         let plain=if body is .Some(node) { node.material()==shared.row().node } else { false }
         put(mut out,"skin",[b(plain),b(mine>0),b(left==all-mine),n(step(player,mut time,mut commands)-empty-left)])
     }
+    // Cases 21 and 22: a tinted skin goes with its GameObject (21) or alone (22). Another renderer takes a tint, then
+    // the rig is copied. The skin is in neither, also after a new skin renderer on the copy.
+    if case==21 || case==22 {
+        let character=Object.Instantiate(Resources.Load<GameObject>("models/mannequin"))
+        let skin=character.GetComponentsInChildren<SkinnedMeshRenderer>(true)[0]
+        let shared=skin.sharedMaterial
+        let name=skin.gameObject.name
+        tone(first(skin.gameObject),Color.red,Color.red)
+        let _=step(player,mut time,mut commands)
+        let all=step(player,mut time,mut commands)-empty
+        let body=SkinnedMeshRenderer { id:skin.id }.record().edit { d => d.body }
+        let mine=(skin.sharedMesh.triangles.len()/3).to_i32()
+        if case==21 { Object.DestroyImmediate(skin.gameObject) } else { Object.DestroyImmediate(skin) }
+        let _=step(player,mut time,mut commands)
+        let left=step(player,mut time,mut commands)-empty
+        let other=at(bare(PrimitiveType.Cube),3.0)
+        first(other).sharedMaterial=shared
+        tone(first(other),Color.green,Color.green)
+        let _=step(player,mut time,mut commands)
+        let plain=if body is .Some(node) { node.material()==shared.row().node } else { false }
+        let added=step(player,mut time,mut commands)-empty-left
+        Object.DestroyImmediate(other)
+        let copy=at(Object.Instantiate(character),3.0)
+        let _=step(player,mut time,mut commands)
+        let both=step(player,mut time,mut commands)-empty
+        let holder=copy.transform.Find(name)
+        if (holder!=Transform {}) {
+            holder.gameObject.AddComponent<SkinnedMeshRenderer>().sharedMaterial=shared
+            let _=step(player,mut time,mut commands)
+        }
+        put(mut out,"skin",[b(plain),b(mine>0 && left==all-mine),n(added),b(both==left*2),b(step(player,mut time,mut commands)-empty==both)])
+    }
     // Case 19: a copy of a mesh and of a text whose MeshRenderer was destroyed draws nothing. Then each takes a new one.
     if case==19 {
         let cube=bare(PrimitiveType.Cube)

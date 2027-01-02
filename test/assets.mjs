@@ -340,6 +340,12 @@ test('a destroyed tinted skin renderer is not drawn, and leaves the shared mater
     // The material is the shared one, the skin's triangles are gone, and the new cube adds its 12.
     assert.deepEqual(heldBy(18).skin,[true,true,true,12])
 })
+test('a tinted skin whose GameObject is destroyed is not drawn, also not in a copy of its rig',()=>{
+    assert.deepEqual(heldBy(21).skin,[true,true,12,true,true])
+})
+test('a copy of a character with a destroyed skin renderer does not draw that skin',()=>{
+    assert.deepEqual(heldBy(22).skin,[true,true,12,true,true])
+})
 test('a copy of an object without its MeshRenderer draws nothing, and both take a new one',()=>{
     assert.deepEqual(heldBy(19).mesh,[0,24])
 })
