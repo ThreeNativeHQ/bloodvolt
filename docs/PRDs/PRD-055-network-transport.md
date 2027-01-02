@@ -5,7 +5,7 @@
 **Complexity:** 7 (HIGH)
 **Owner:** João
 **Depends on:** a ThreeBlood release with its PRD-042
-**Lane:** Opus 5.6 high: connection states, limits and two transports. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** Opus 5.6 high: connection states, limits and two transports. Follow the [lane rules](../releases/v1.0.0.md#lane-rules).
 
 ## Context
 

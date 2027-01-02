@@ -5,7 +5,7 @@
 **Complexity:** 3 (LOW)
 **Owner:** João
 **Depends on:** PRD-013, PRD-015, and a ThreeBlood release with its PRD-041
-**Lane:** Sonnet 5.6 high. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** Sonnet 5.6 high. Follow the [lane rules](../releases/v1.0.0.md#lane-rules).
 
 ## Context
 

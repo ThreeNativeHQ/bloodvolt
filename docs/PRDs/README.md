@@ -1,6 +1,6 @@
 # PRD index
 
-The [roadmap](../../ROADMAP.md) has the order, the gates, the API rules and the lane rules. The [charter](../../CHARTER.md) governs all PRDs.
+The [roadmap](../releases/v1.0.0.md) has the order, the gates, the API rules and the lane rules. The next version is [v0.2.0](../releases/v0.2.0.md). The [charter](../../CHARTER.md) governs all PRDs.
 
 | PRD | Deliverable | Depends on | Lane |
 |---|---|---|---|
