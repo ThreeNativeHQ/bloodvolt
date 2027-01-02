@@ -84,7 +84,7 @@ A fork can thus help Linux builds first. The web still needs clang, so a user wh
    | Android | 6.8 | 10 |
    | Mac, one archive | 61.6 (CI artifact) | 65 |
 
-   These sizes are from 0.1.1. Phase 2 measures the sizes of today. Set each budget to at most 20% over the real size, and keep the start archive at 30 MB or less. On the branch, version 0.0.1-test with ThreeBlood v1.9.0: start 25,893,968 bytes; compiler 94,913,392; web 25,064,496; linux 19,598,088; windows 14,245,220; android 8,338,212. The Android budget rose from 8 MB to 10 MB because the v1.9.0 sound library is larger; each budget above is at most 20% over these.
+   These sizes are from 0.1.1. Phase 2 measures the sizes of today. Set each budget to at most 20% over the real size, and keep the start archive at 30 MB or less. On the branch, version 0.0.1-test with ThreeBlood v1.9.0: start 25,939,292 bytes; compiler 94,910,252; web 25,060,660; linux 19,597,368; windows 14,264,556; android 8,356,764. The Android budget rose from 8 MB to 10 MB because the v1.9.0 sound library is larger; each budget above is at most 20% over these.
 7. A new job, `linux-download` in `platforms.yml`, runs `tools/package` and the package test, as `mac-download` does for the Mac. It writes the size and the budget of each file to the job summary.
 8. Measure a smaller LLVM before a decision about it: three processor families, clang and lld in one program (`LLVM_TOOL_LLVM_DRIVER_BUILD`), and, if possible, no C and C++ front end, because a game build gives clang only LLVM IR. João decides, because the project must then build and host its own compiler.
 
@@ -96,7 +96,7 @@ A fork can thus help Linux builds first. The web still needs clang, so a user wh
 
 ## Acceptance Criteria
 
-- [x] AC-1 [local]: The start archive is at most 30 MB. In it, `engine new` and `engine check` work without internet. The test fails before the change. — proof: `node test/cli.mjs package` — Evidence: 2027-01-02, start archive 25,893,968 bytes; `node test/cli.mjs package` exit 0 on the Debian laptop, including `engine new` and `engine check` from the start archive with `ENGINE_URL=http://127.0.0.1:1`.
+- [x] AC-1 [local]: The start archive is at most 30 MB. In it, `engine new` and `engine check` work without internet. The test fails before the change. — proof: `node test/cli.mjs package` — Evidence: 2027-01-02, start archive 25,939,292 bytes; `node test/cli.mjs package` exit 0 on the Debian laptop, including `engine new` and `engine check` from the start archive with `ENGINE_URL=http://127.0.0.1:1`.
 - [x] AC-2 [local]: On a clean Debian 12, the first Linux build and the first web build of a new game get only their own packs. The second builds work without internet. — proof: `node test/cli.mjs clean` — Evidence: 2027-01-02, `node test/cli.mjs clean` exit 0 on the Debian laptop; a clean Debian 12 container builds web with only compiler and web packs and Linux with only compiler and linux packs, then both build offline, with no Windows or Android pack requested.
 - [x] AC-3 [local]: After `engine setup windows` and `engine setup android`, the sample game builds for both. Without the pack, each build stops and names the setup command. — proof: `node test/cli.mjs export` — Evidence: 2027-01-02, `node test/cli.mjs export` exit 0 on the Debian laptop; a clean Debian 12 container refuses Windows and Android without packs and names `engine setup`, then both setup commands get their packs and build offline.
 - [x] AC-4 [local]: A pack with a wrong SHA-256 and an interrupted download install nothing, and the next setup works. — proof: `node test/cli.mjs export` — Evidence: 2027-01-02, the same export run: a wrong compiler SHA-256 fails with `wrong SHA-256` and leaves no toolchain, web files or pack state except the empty lock files; an interrupted compiler download leaves no toolchain or pack state except the empty lock files; two concurrent setups succeed and each pack is requested once.
@@ -120,7 +120,7 @@ A fork can thus help Linux builds first. The web still needs clang, so a user wh
 **Files:** tools/package, test/cli.mjs
 **Implementation:** Strip the threads compiler and keep only `classes.jar` of `SDL3.aar`. Record the new archive size.
 
-- [x] The archive is smaller, and the web and Android builds pass. — proof: `node test/cli.mjs package`, `clean` and `export` — covers a part of AC-1 and AC-2. Evidence: start archive 25,893,968 bytes (from 204,219,192); package, clean and export exit 0 on the Debian laptop.
+- [x] The archive is smaller, and the web and Android builds pass. — proof: `node test/cli.mjs package`, `clean` and `export` — covers a part of AC-1 and AC-2. Evidence: start archive 25,939,292 bytes (from 204,219,192); package, clean and export exit 0 on the Debian laptop.
 
 #### Phase 2: Each target on demand
 
