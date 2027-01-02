@@ -60,6 +60,7 @@ Risk: two tests at once can slow a test that has a time limit. The proof is thre
 
 - 2027-01-01 (João): admins can bypass the checks, and the merge is a squash. Agents use João's account, so GitHub does not stop them. `CLAUDE.md` says that only João decides to bypass.
 - 2027-01-01: the names of the jobs stay, because open pull requests need them to merge.
+- 2027-01-01: a run by hand (`workflow_dispatch`) does not open the merge. Commit 763fe17 of PR 33 had 15 green checks from such a run, and GitHub showed 0 checks and `BLOCKED`. Only the `pull_request` run of the last commit counts, and `[skip ci]` stops that run. So the last push of a pull request has no `[skip ci]`, and nobody starts `ci` by hand for a merge. The ruleset stays as it is.
 
 ## Execution Phases
 
