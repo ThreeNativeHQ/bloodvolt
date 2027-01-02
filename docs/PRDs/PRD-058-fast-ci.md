@@ -42,9 +42,9 @@ The repository is public, so GitHub runs its jobs without payment.
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [shared]: With a warm cache, the longest job of `ci` takes at most half of the old median of 1248 s. proof: three green `ci` runs. Evidence: open. Run 53248402168 had 11 warm test jobs of 493 to 741 s, so the limit of 624 s is not met yet.
+- [ ] AC-1 [shared]: With a warm cache, the longest job of `ci` takes at most half of the old median of 1248 s. proof: three green `ci` runs. Evidence: open. Run 53248402168 had 11 warm test jobs of 493 to 741 s, so the limit of 624 s is not met yet. Run 53253875962 was cancelled after two warm test jobs, 601 and 619 s.
 - [x] AC-2 [shared]: The same tests run as before, each one time. proof: the `pass` lines of run 53244982029 and run 53248402168 against run 53238948565. Result: 73 tests in all three, each one time, and run 53248402168 is green.
-- [ ] AC-3 [shared]: A pull request that changes only a plan gets all required checks green, and each job takes less than 60 s. proof: a pull request with one changed plan. Evidence: pending.
+- [ ] AC-3 [shared]: A pull request that changes only a plan gets all required checks green, and each job takes less than 60 s. proof: a pull request with one changed plan. Evidence: open. In run 53253907337 (pull request 36) six jobs were green in 4 to 11 s. Then the run was cancelled, so nine jobs are not proven.
 - [x] AC-4 [shared]: `main` takes only a squash of a pull request with green checks, and João can bypass the rule. proof: `gh api repos/ThreeNativeHQ/bloodvolt/rulesets/31073424`. Result 2027-01-01: active, 15 checks, squash only, `current_user_can_bypass: always`. The eight open pull requests show `BLOCKED` until their checks are green.
 
 ## Integration Ledger
@@ -73,7 +73,7 @@ The repository is public, so GitHub runs its jobs without payment.
 - [ ] A change of plans only skips the tests. proof: a pull request with one changed plan. Covers AC-3.
 
 #### Phase 2: Less setup, and the cost of a build
-**Status:** IN PROGRESS
+**Status:** DONE
 **Files:** `.github/actions/install/action.yml`
 
 Measured on a GitHub runner with 4 cores (runs 53242962316 and 53246165324), a web build of `examples/game`:
@@ -88,4 +88,4 @@ Measured on a GitHub runner with 4 cores (runs 53242962316 and 53246165324), a w
 | `--dev` | 62 s, and no `app.wasm`. Rejected. |
 
 - [x] The measurement decides if tests run at once and if builds are stored. proof: runs 53244982029 and 53248402168. Result: both rejected, see the decisions.
-- [ ] A change of `tools/lower/build` alone keeps the setup of a job under 2 minutes. Before, it took 8 to 13 minutes. proof: the next run of this pull request.
+- [x] A change of `tools/lower/build` alone keeps the setup of a job under 2 minutes. Before, it took 8 to 13 minutes. proof: run 53253875962. Result: four jobs, all with a new second hash, took the older cache, and their setup was 57 to 67 s. The run was cancelled after that, to free the line for a release.
