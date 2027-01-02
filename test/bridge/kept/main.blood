@@ -356,18 +356,21 @@ fn Driver.Update(mut this: Driver) {
             if s.frame == 10 { Debug.Log("kept shot full") }
             if s.frame == 12 { half(s.mesh) }
             if s.frame == 20 { Debug.Log("kept shot shrunk") }
-            // New objects with the new mesh. A change of sharedMesh on an object loses its shadow, also without levels.
+            // New objects with the new mesh, two frames after the old ones go: a change of sharedMesh on an object
+            // loses its shadow, also without levels.
             if s.frame == 22 {
-                let fresh = ball(true)
-                half(fresh)
                 Object.Destroy(s.item)
                 if s.row == 15 { Object.Destroy(s.other) }
+            }
+            if s.frame == 24 {
+                let fresh = ball(true)
+                half(fresh)
                 s.mesh = fresh
                 s.item = show(fresh, 1i16)
                 copies(mut s)
             }
-            if s.frame == 30 { Debug.Log("kept shot fresh") }
-            if s.frame == 32 { Debug.Log("kept done") }
+            if s.frame == 34 { Debug.Log("kept shot fresh") }
+            if s.frame == 36 { Debug.Log("kept done") }
             return
         }
         if s.frame == 5 { walk(mut s, ThreeBlood.scene()) }

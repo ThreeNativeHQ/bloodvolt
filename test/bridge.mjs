@@ -153,7 +153,6 @@ async function kept() {
           note = `, the kept attribute reads ${value('kept')} each time, the geometry has ${value('fresh')} after more triangles, the kept index reads ${value('index after')}, bytes ${b.join(' then ')}`
         }
         if (row >= 14) {
-          for (const n in shots) writeFileSync(`shot-${row}-${n}.png`, Buffer.from(shots[n], 'base64')) // TEMP
           // The pixels that differ by more than 8 levels between two shots.
           const differ = async (a, b) => page.evaluate(async ([a, b]) => {
             const read = async s => {
