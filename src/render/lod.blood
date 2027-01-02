@@ -357,6 +357,8 @@ fn renderMeshLevels(c:Camera) {
             let r=Renderer { id:renderer }
             level=if plan.lodCount>1 { renderScriptLevel(c,r,plan) }
                 else if r.forceMeshLod()<0 { renderInnerLevel(view,GameObject { id:entry.object }.transform(),plan) } else { 0i32 }
+            // A game limits the model: a level that the engine made would draw the triangles that it hides.
+            if plan.lodCount<=1 && level>0 && meshLimited(mesh) { level=0i32 }
         }
         if before==after && level==entry.level && plan.stamp==entry.stamp && node.1==entry.geometry { continue }
         // A hidden object of one submesh takes level 0, which sets the draw range of the mesh: when it appears, it can
