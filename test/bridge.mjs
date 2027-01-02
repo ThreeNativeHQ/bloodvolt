@@ -72,7 +72,8 @@ async function kept() {
     '200 edits with other vertex counts', 'a level kept over 40 edits of its vertices',
     'a level kept over 300 times Clear() and a refill', '200 times the last object of a mesh',
     'a level kept over changes of the SetLods ranges', '200 writes of the same vertices',
-    'a level reached through renderAttach', '200 meshes, each used one time']
+    'a level reached through renderAttach', '200 meshes, each used one time',
+    'a level with fewer triangles than its room', 'the same, two instanced copies', 'the same, its shadow']
   const STEADY = [6, 8, 9, 10, 11, 13]
   const only = process.env.KEPT_ROWS?.split(',').map(Number)
   const root = mkdtempSync(join(tmpdir(), 'ua042-kept-'))
@@ -107,9 +108,13 @@ async function kept() {
         for (let i = 0; i < 4; i++) { await frame(); await page.waitForTimeout(40) }
         await page.keyboard.down(String.fromCharCode(97 + row))
         let first = 0
+        const shots = {}
         for (let i = 0; i < 900 && !logs.includes('kept done'); i++) {
           await frame()
           await page.waitForTimeout(STEADY.includes(row) ? 1 : 20)
+          for (const name of ['full', 'shrunk', 'fresh']) {
+            if (!shots[name] && logs.includes(`kept shot ${name}`)) shots[name] = (await page.locator('canvas').screenshot()).toString('base64')
+          }
           if ((row === 7 || row === 12) && !first && logs.some(l => l.startsWith('kept kept'))) first = await white()
         }
         await page.keyboard.up(String.fromCharCode(97 + row))
@@ -144,7 +149,30 @@ async function kept() {
         }
         if (row === 10) {
           good &&= ['fewer', 'more', 'changes'].every(k => value(k) === value('kept')) && b.length === 2 && b[0] === b[1]
-          note = `, the kept attribute reads ${value('kept')} each time, the geometry has ${value('fresh')} after more triangles, bytes ${b.join(' then ')}`
+            && value('index') !== undefined && value('index after') === value('index')
+          note = `, the kept attribute reads ${value('kept')} each time, the geometry has ${value('fresh')} after more triangles, the kept index reads ${value('index after')}, bytes ${b.join(' then ')}`
+        }
+        if (row >= 14) {
+          for (const n in shots) writeFileSync(`shot-${row}-${n}.png`, Buffer.from(shots[n], 'base64')) // TEMP
+          // The pixels that differ by more than 8 levels between two shots.
+          const differ = async (a, b) => page.evaluate(async ([a, b]) => {
+            const read = async s => {
+              const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob())
+              const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+              ctx.drawImage(bitmap, 0, 0)
+              return ctx.getImageData(0, 0, bitmap.width, bitmap.height).data
+            }
+            const [p, q] = [await read(a), await read(b)]
+            let n = 0
+            for (let i = 0; i < p.length; i += 4) if (Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])) > 8) n++
+            return n
+          }, [a, b])
+          good &&= ['full', 'shrunk', 'fresh'].every(n => shots[n])
+          if (good) {
+            const [stale, changed] = [await differ(shots.shrunk, shots.fresh), await differ(shots.full, shots.shrunk)]
+            good &&= stale === 0 && changed > 500
+            note = `, ${changed} pixels change with half the triangles, ${stale} differ from a new mesh with the same ranges`
+          }
         }
         if (row === 13) {
           // 80 meshes each. The levels of a mesh that has no object must stay below the mesh itself.

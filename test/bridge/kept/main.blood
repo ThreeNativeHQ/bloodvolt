@@ -7,8 +7,10 @@ pub struct Driver { component: Component }
 pub struct State {
     mesh: Mesh
     item: GameObject = GameObject {}
+    other: GameObject = GameObject {}
     geometry: Option<three.BufferGeometry> = .None
     position: Option<three.BufferAttribute> = .None
+    indices: Option<three.BufferAttribute> = .None
     row: i32
     frame: i32 = 0
     edits: i32 = 0
@@ -120,6 +122,10 @@ fn walk(mut s: State, scene: three.Object3D) {
     }
 }
 
+fn readIndex(name: str, a: three.BufferAttribute) {
+    Debug.Log("kept ${name}: ${a.count()} indices, x ${a.getX(3.0)}")
+}
+
 // The position attribute that the kept geometry has now.
 fn fresh(s: State) {
     if s.geometry is .Some(g) {
@@ -159,6 +165,41 @@ fn level(mesh: Mesh, count: i32) {
     mesh.SetLods(ranges.view_of(), 0)
 }
 
+// Level 1 of the ball takes the first half of its triangles: the upper half of the sphere.
+fn half(mesh: Mesh) {
+    let ranges: Vec<MeshLodRange> = []
+    ranges.push(MeshLodRange.new(0u32, 6144u32))
+    ranges.push(MeshLodRange.new(6144u32, 1536u32))
+    mesh.SetLods(ranges.view_of(), 0)
+}
+
+// Where the objects of rows 14 to 16 stand. Row 15 has two copies that Unity instancing draws in one call.
+fn copies(mut s: State) {
+    if s.row == 16 { s.item.transform.position = Vector3.new(-1.0f32, 0.8f32, 6) }
+    if s.row == 15 {
+        let material = s.item.GetComponent<MeshRenderer>().sharedMaterial
+        material.enableInstancing = true
+        s.other = show(s.mesh, 1i16)
+        s.other.GetComponent<MeshRenderer>().sharedMaterial = material
+        s.item.transform.position = Vector3.new(-1.5f32, 0, 6)
+        s.other.transform.position = Vector3.new(1.5f32, 0, 6)
+    }
+}
+
+// Row 16 has a wall that takes the shadow of the ball.
+fn stage(mut s: State) {
+    copies(mut s)
+    if s.row == 16 {
+        let sun = GameObject.new("sun").AddComponent<Light>()
+        sun.type = LightType.Directional
+        sun.shadows = LightShadows.Hard
+        sun.transform.rotation = Quaternion.Euler(45, 35, 0)
+        let wall = GameObject.CreatePrimitive(PrimitiveType.Cube)
+        wall.transform.position = Vector3.new(0, 0, 9)
+        wall.transform.localScale = Vector3.new(20, 20, 0.5f32)
+    }
+}
+
 // A new mesh with levels, on one object, which goes two frames later. Nothing destroys the mesh: Unity keeps it too.
 fn once(mut s: State, levels: bool) {
     if s.frame % 4 == 2 {
@@ -173,7 +214,7 @@ fn once(mut s: State, levels: bool) {
 fn Driver.Update(mut this: Driver) {
     state().edit { s =>
         if s.row < 0 {
-            for k in 0..14i32 { if Input.GetKeyDown(KeyCode.A + k) { s.row = k } }
+            for k in 0..17i32 { if Input.GetKeyDown(KeyCode.A + k) { s.row = k } }
             if s.row < 0 { return }
             if s.row == 6 || s.row == 8 || s.row == 10 {
                 strip(s.mesh, if s.row == 10 { 30 } else { 10 })
@@ -183,6 +224,7 @@ fn Driver.Update(mut this: Driver) {
                 let levels = s.row < 3 || s.row > 6
                 s.mesh = ball(levels)
                 s.item = show(s.mesh, if levels { 1i16 } else { 0i16 })
+                if s.row >= 14 { stage(mut s) }
             }
         }
         s.frame += 1
@@ -253,7 +295,15 @@ fn Driver.Update(mut this: Driver) {
         }
         // Only the ranges of SetLods change: fewer triangles, more triangles, and 200 changes.
         if s.row == 10 {
-            if s.frame == 5 { walk(mut s, ThreeBlood.scene()) }
+            if s.frame == 5 {
+                walk(mut s, ThreeBlood.scene())
+                if s.geometry is .Some(g) {
+                    if g.getIndex() is .Some(i) {
+                        s.indices = .Some(i)
+                        readIndex("index", i)
+                    }
+                }
+            }
             if s.frame == 8 { level(s.mesh, 5) }
             if s.frame == 12 {
                 if s.position is .Some(a) { read("fewer", a) }
@@ -272,6 +322,7 @@ fn Driver.Update(mut this: Driver) {
             } else if s.edits == 200 && s.frame % 2 == 1 {
                 s.edits = 201
                 if s.position is .Some(a) { read("changes", a) }
+                if s.indices is .Some(i) { readIndex("index after", i) }
                 Debug.Log("kept done")
             }
             return
@@ -297,6 +348,26 @@ fn Driver.Update(mut this: Driver) {
                 s.edits = 201
                 Debug.Log("kept done")
             }
+            return
+        }
+        // A level that is written with fewer triangles than it has room for draws its real count: the picture is the
+        // same as that of a new mesh with the same ranges. Row 15 draws two instanced copies, row 16 a shadow.
+        if s.row >= 14 {
+            if s.frame == 10 { Debug.Log("kept shot full") }
+            if s.frame == 12 { half(s.mesh) }
+            if s.frame == 20 { Debug.Log("kept shot shrunk") }
+            // New objects with the new mesh. A change of sharedMesh on an object loses its shadow, also without levels.
+            if s.frame == 22 {
+                let fresh = ball(true)
+                half(fresh)
+                Object.Destroy(s.item)
+                if s.row == 15 { Object.Destroy(s.other) }
+                s.mesh = fresh
+                s.item = show(fresh, 1i16)
+                copies(mut s)
+            }
+            if s.frame == 30 { Debug.Log("kept shot fresh") }
+            if s.frame == 32 { Debug.Log("kept done") }
             return
         }
         if s.frame == 5 { walk(mut s, ThreeBlood.scene()) }
