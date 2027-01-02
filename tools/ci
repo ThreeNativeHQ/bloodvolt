@@ -27,6 +27,7 @@ const parts = {
 // The tests that a machine without Unity, a graphics card and quiet time cannot run.
 const skip = {
   'animation-speed': 'measures time, needs a quiet PC',
+  'first-draw': 'measures time and pipelines, needs the graphics card, the browser and a quiet PC',
   'game-start': 'needs the player that tools/speed-gate builds and the graphics card',
   'math-speed': 'measures time, needs a quiet PC',
   'object-speed': 'measures time, needs a quiet PC',

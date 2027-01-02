@@ -86,8 +86,211 @@ pub fn Shader.GetPropertyRangeLimits(s:Shader,propertyIndex:i32) -> Vector2 { s.
 pub fn Shader.GetPropertyTextureDefaultName(s:Shader,propertyIndex:i32) -> str { s.property(propertyIndex).texture }
 pub fn Shader.GetPropertyDefaultFloatValue(s:Shader,propertyIndex:i32) -> f32 { s.property(propertyIndex).scalar }
 pub fn Shader.GetPropertyDefaultIntValue(s:Shader,propertyIndex:i32) -> i32 { s.property(propertyIndex).scalar.to_i32() }
-// WebGPU builds a pipeline at the first draw. There is no list of variants to build ahead.
-pub fn Shader.WarmupAllShaders() {}
+// The pipelines of the objects of the scene, of its inactive objects and of the prefabs of Resources, with the lights and
+// the shadows of the scene, before the first picture of them. ThreeBlood makes them without a draw.
+// The compile takes copies of the drawn nodes in a copy of the scene, with the lights of the scene. A copy has no
+// callbacks, so no callback of a game runs, also not one that a game set with ThreeBlood on a node, and no hidden node
+// of the game shows.
+// A material that a script makes later can still compile in a frame. Make it at the start, on an object of the scene or
+// on a prefab of Resources, and call this.
+// The kind of a drawn node: the pipelines of a copy depend on its material, its custom depth material, its geometry,
+// what it is (a mesh, a skinned or instanced mesh, a batch, a line, points, a sprite), its layers and its shadow
+// flags, and if a negative scale turns its triangles around, not on where it is.
+@derive(Copy) struct WarmKind {
+    geometry:u32
+    material:three.Material
+    depth:three.Material
+    depthSet:bool
+    kind:i32
+    layers:u32
+    cast:bool
+    receive:bool
+    mirrored:bool
+}
+fn warmKindOf(node:three.Object3D) -> WarmKind {
+    let material=node.material()
+    let depth=material
+    let depthSet=false
+    if node.customDepthMaterial() is .Some(custom) { depth=custom; depthSet=true }
+    let kind:i32=if node.isBatchedMesh() { 4 }
+        else if node.isSkinnedMesh() { 2 }
+        else if node.isInstancedMesh() { 3 }
+        else if node.isMesh() { 1 }
+        else if node.isLine() { 5 }
+        else if node.isPoints() { 6 }
+        else { 7 }
+    let geometry=if node.isSprite() { 0u32 } else { node.geometry().id }
+    WarmKind { geometry, material, depth, depthSet, kind, layers:node.layers().mask(),
+        cast:node.castShadow(), receive:node.receiveShadow(), mirrored:node.matrixWorld().get().determinant()<0.0 }
+}
+fn sameKind(a:WarmKind,b:WarmKind) -> bool {
+    a.geometry==b.geometry && a.material==b.material && a.kind==b.kind && a.layers==b.layers &&
+    a.cast==b.cast && a.receive==b.receive && a.mirrored==b.mirrored && a.depthSet==b.depthSet && (!a.depthSet || a.depth==b.depth)
+}
+// A hash of the fields of sameKind, so that a scene of thousands of nodes finds the kind of each in one lookup and
+// does not compare every node with every kind.
+fn warmHash(k:WarmKind) -> u64 {
+    let h:u64=1469598103934665603u64
+    h=(h^k.geometry.to_u64()).wrapping_mul(1099511628211u64)
+    h=(h^k.material.id().to_u64()).wrapping_mul(1099511628211u64)
+    h=(h^k.depth.id().to_u64()).wrapping_mul(1099511628211u64)
+    h=(h^k.kind.to_u64()).wrapping_mul(1099511628211u64)
+    h=(h^k.layers.to_u64()).wrapping_mul(1099511628211u64)
+    h=(h^(if k.cast { 1u64 } else { 0u64 })).wrapping_mul(1099511628211u64)
+    h=(h^(if k.receive { 2u64 } else { 0u64 })).wrapping_mul(1099511628211u64)
+    h=(h^(if k.depthSet { 4u64 } else { 0u64 })).wrapping_mul(1099511628211u64)
+    h=(h^(if k.mirrored { 8u64 } else { 0u64 })).wrapping_mul(1099511628211u64)
+    h
+}
+// The copies of the warm-up are disposed at the start of the next frame, not right after the compile: ThreeBlood's
+// compile leaves the state of the compiled scene for the next picture of the frame, and a node of it disposed before
+// that picture makes the renderer crash. They leave the stage at once, so the picture of this frame does not see them.
+fn warmupTrash() -> std.web.Ref<Vec<three.Object3D>> {
+    if stateRoot(48)==0 { setStateRoot(48, std.web.Ref.new(Vec.new<three.Object3D>()).id()) }
+    std.web.Ref.from_id<Vec<three.Object3D>>(stateRoot(48))
+}
+fn warmupDispose() {
+    if stateRoot(48)==0 { return }
+    let trash=warmupTrash()
+    trash.edit { t => for n in t { n.dispose() }; t.clear() }
+}
+pub fn Shader.WarmupAllShaders() {
+    // A host without a window or a renderer, as a test program of the API, has nothing to warm.
+    let scene=world().edit { w => w.renderScene } ?? return
+    // A script calls this after making objects in a frame: give their nodes the shadow flags and the skins that the
+    // stages of the frame would write, so the pipelines compiled now are the ones the next picture asks for.
+    warmupRenderers()
+    let camera=warmupCamera()
+    let stage=scene.duplicate(false)
+    let copies:Vec<three.Object3D> = warmupBatches()
+    let kinds:Vec<WarmKind> = []
+    let kindAt:Map<u64,u64> = Map.new()
+    let nodes:Vec<three.Object3D> = [scene]
+    let next:u64=0
+    while next<nodes.len() {
+        let node=nodes[next]
+        next+=1
+        let children=node.children()
+        for i:u64 in 0..children.length() { nodes.push(children.at(i)) }
+        if !(node.isMesh() || node.isLine() || node.isPoints() || node.isSprite()) { continue }
+        // One copy of each kind is enough: a scene of 10,000 copies of one prefab, or of thousands of rocks of one
+        // mesh, copies one node and not every node of it.
+        let kind=warmKindOf(node)
+        let at=kindAt.get_cloned(warmHash(kind))
+        if at is .Some(index) {
+            if sameKind(kinds[index],kind) { continue }
+            // Two kinds with one hash: the full key decides.
+            let found=false
+            for other in kinds { found=found || sameKind(other,kind) }
+            if found { continue }
+        } else { kindAt.insert(warmHash(kind),kinds.len()) }
+        let copy=if node.isBatchedMesh() { warmupBatched(node) ?? continue } else { node.duplicate(false) }
+        kinds.push(kind)
+        copy.setVisible(true)
+        copy.setMatrixAutoUpdate(false)
+        copy.setMatrixWorldAutoUpdate(true)
+        copy.setMatrix(node.matrixWorld().get())
+        if node.customDepthMaterial() is .Some(depth) { copy.setCustomDepthMaterial(.Some(depth)) }
+        copies.push(copy)
+    }
+    // The compile draws no picture, so the frustum must not leave out an object behind the camera.
+    for copy in copies { copy.setFrustumCulled(false); let _=stage.add(copy) }
+    ThreeBlood.renderer().edit { r => r.compile(stage,camera,.Some(scene)) }
+    let trash=warmupTrash()
+    trash.edit { t => for copy in copies { copy.removeFromParent(); t.push(copy) }; t.push(stage) }
+}
+// ThreeBlood cannot duplicate a BatchedMesh, as a static batch is. A batch of one with its geometry stands for it.
+fn warmupBatched(node:three.Object3D) -> Option<three.Object3D> {
+    let geometry=node.geometry()
+    let position=geometry.getAttribute("position") ?? return .None
+    let index=geometry.getIndex() ?? return .None
+    let batch=three.BatchedMesh.new(1.0,position.count(),index.count(),.Some(node.material()))
+    let _=batch.addInstance(batch.addGeometry(geometry))
+    batch.layers().setMask(node.layers().mask())
+    batch.setCastShadow(node.castShadow())
+    batch.setReceiveShadow(node.receiveShadow())
+    .Some(batch)
+}
+// A renderer with an instancing material that waits outside of a batch, as an inactive enemy of a pool, draws in a
+// batch when it shows. A batch has a pipeline of its own, so one batch of one stands for each kind of them.
+fn warmupBatches() -> Vec<three.Object3D> {
+    let keys:Vec<InstanceKey> = []
+    let batches:Vec<three.Object3D> = []
+    for i:u64 in 0..componentCount(72) {
+        let r=Renderer { id:componentAt(72,i).id }
+        if r.id==0 { continue }
+        let binding=r.binding()
+        if binding.shared.id==0 || !binding.block.isEmpty() || binding.slots!=0 { continue }
+        let material=binding.shared.row()
+        if !material.instancing { continue }
+        let g=Component { id:r.id }.gameObject()
+        world().edit { w =>
+            let row=poseIndex(w,g.id)
+            if w.poses[row].instance is .None && !w.poses[row].own {
+                if w.poses[row].mesh is .Some(mesh) {
+                    if instanceKey(mesh,material,binding.renderingLayerMask) is .Some(key) {
+                        let known=false
+                        for other in keys { known=known || sameBatch(other,key) }
+                        if !known {
+                            keys.push(key)
+                            let batch=batchOfGroup(key,mesh.geometry(),16)
+                            let _=batch.setMatrixAt(0u32,mesh.matrixWorld().get())
+                            batch.setCount(1u32)
+                            batches.push(batch)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    batches
+}
+// The shadow flags and the bodies of the renderers, as the light and animation stages of a frame write them.
+fn warmupRenderers() {
+    updateTransforms()
+    world().edit { w =>
+        for i:u64 in 0..componentCount(72) {
+            let r=Renderer { id:componentAt(72,i).id }
+            if r.id==0 { continue }
+            let g=Component { id:r.id }.gameObject()
+            let row=poseIndex(w,g.id)
+            // A member of an instancing batch keeps its batch: the batch carries the flags of the renderer, and
+            // Renderer.node() would take the member out of its batch.
+            if w.poses[row].instance is .Some(_) { continue }
+            if w.poses[row].mesh is .Some(node) {
+                let b=r.binding()
+                node.setCastShadow(b.shadowCastingMode!=0)
+                node.setReceiveShadow(b.receiveShadows)
+            }
+        }
+    }
+    for i:u64 in 0..componentCount(87) {
+        let r=Renderer { id:componentAt(87,i).id }
+        if r.id==0 { continue }
+        skinShadow(r,r.binding())
+    }
+}
+// The camera whose layers and lens the compile uses: the main camera, else the first enabled one, else a plain camera
+// of the default layer.
+fn warmupCamera() -> three.Object3D {
+    let main=Camera.main()
+    if main.id!=0 { return main.drawNode() }
+    for i:u64 in 0..componentCount(36) {
+        let c=Camera { id:componentAt(36,i).id }
+        if c.id!=0 && (Behaviour { id:c.id }).isActiveAndEnabled() { return c.drawNode() }
+    }
+    three.PerspectiveCamera.new(60.0,1.0,0.3,1000.0)
+}
+// The one call of the engine, after the first scene is made and before its first picture, with the lights and the
+// batches of the frame ready. The mark stays on when a script calls the function earlier, in Start or Awake: the
+// scene is warmed again here, after those objects have their shadows, skins and batches.
+fn warmupShaders() {
+    let pending=renderState().edit { s => s.warmUp }
+    if pending {
+        Shader.WarmupAllShaders()
+        renderState().edit { s => s.warmUp=false }
+    }
+}
 // A hash of the shader and of its properties. Unity hashes its own serialized form, so the numbers differ.
 pub fn Material.ComputeCRC(m:Material) -> i32 {
     let hash=0x811c9dc5u32.wrapping_add(m.shader().id.to_u32())

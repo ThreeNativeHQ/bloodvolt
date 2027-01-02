@@ -23,6 +23,16 @@ fn recheckRenderers() {
         world().edit { w => recheckObject(mut w,id) }
     }
 }
+// The key of the batch of a mesh with this material, .None when the mesh keeps its own draw.
+fn instanceKey(mesh:three.Object3D,material:RenderMaterial,rendering:u32) -> Option<InstanceKey> {
+    if !mesh.isMesh() || mesh.isSkinnedMesh() || mesh.isInstancedMesh() || mesh.children().length()!=0 ||
+        mesh.material()!=material.node || material.node.transparent() { return .None }
+    .Some(InstanceKey { geometry:mesh.geometry().id,material:material.node,order:mesh.renderOrder(),
+        layers:mesh.layers().mask(),rendering,cast:mesh.castShadow(),receive:mesh.receiveShadow() })
+}
+fn sameBatch(a:InstanceKey,b:InstanceKey) -> bool {
+    a.geometry==b.geometry && a.material==b.material && a.order==b.order && a.layers==b.layers && a.rendering==b.rendering && a.cast==b.cast && a.receive==b.receive
+}
 fn batchOfGroup(key:InstanceKey,geometry:three.BufferGeometry,capacity:u64) -> three.Object3D {
     let batch=three.InstancedMesh.new(geometry,key.material,capacity.to_u32())
     batch.setCount(0u32)
@@ -71,8 +81,7 @@ fn joinGroup(mut w:World,tid:u64,key:InstanceKey,mesh:three.Object3D) {
     while g<w.groups.len() {
         // An empty group of another key can give its place away.
         if w.groups[g].members.len()==0 { free=g }
-        if w.groups[g].key.geometry==key.geometry && w.groups[g].key.material==key.material && w.groups[g].key.order==key.order &&
-            w.groups[g].key.layers==key.layers && w.groups[g].key.rendering==key.rendering && w.groups[g].key.cast==key.cast && w.groups[g].key.receive==key.receive { break }
+        if sameBatch(w.groups[g].key,key) { break }
         g+=1
     }
     if g==w.groups.len() {
@@ -140,14 +149,11 @@ fn instancingFrame() {
             if w.poses[r].instance is .None && !w.poses[r].own && !blocked {
                 if row is .Some(material) && material.instancing {
                     if w.poses[r].mesh is .Some(mesh) {
-                        if mesh.isMesh() && !mesh.isSkinnedMesh() && !mesh.isInstancedMesh() && mesh.children().length()==0 &&
-                            mesh.material()==material.node && !material.node.transparent() {
+                        if instanceKey(mesh,material,rendering) is .Some(key) {
                             // Hidden or mirrored for now: the transform pass asks again.
                             if !active(w,id) || !w.poses[r].rendererEnabled || !mesh.visible() || mesh.matrixWorld().get().determinant()<0.0 {
                                 w.poses[r].waiting=true
                             } else {
-                                let key=InstanceKey { geometry:mesh.geometry().id,material:material.node,order:mesh.renderOrder(),
-                                    layers:mesh.layers().mask(),rendering,cast:mesh.castShadow(),receive:mesh.receiveShadow() }
                                 joinGroup(mut w,tid,key,mesh)
                             }
                         }

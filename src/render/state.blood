@@ -34,6 +34,8 @@ struct RenderState {
     names:Map<u64,str> = Map.new()
     keywords:Vec<Vec<str>> = []
     queueDirty:bool=false
+    // The engine warms the pipelines of the scene one time, before its first picture (src/render/shader.blood).
+    warmUp:bool=true
     shadowFade:Option<tsl.FnNode> = .None
     lambert:Option<three.LightingModel> = .None
     model:Option<three.LightingModel> = .None
