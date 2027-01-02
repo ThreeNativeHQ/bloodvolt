@@ -1759,9 +1759,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
       }).join('\n'))
       const packsServer = await startServer(Object.fromEntries(packNames.map(pack => ['/' + packName(pack), {file: packFile(pack)}])))
       servers.push(packsServer)
-      const refused = spawnSync(checkEngine, ['setup', 'web'], {cwd: checkDir, env: {...process.env, ENGINE_URL: packsServer.url, HOME: join(checkDir, 'home')}, encoding: 'utf8', maxBuffer: 100 * 1024 * 1024, timeout: 120000})
-      assert.notEqual(refused.status, 0, 'a pack with a wrong SHA-256 installs')
-      assert.match(refused.stderr, /wrong SHA-256/, 'the wrong pack does not name the SHA-256 check:\n' + refused.stderr)
+      const refused = await startProcess(checkEngine, ['setup', 'web'], {cwd: checkDir, env: {...process.env, ENGINE_URL: packsServer.url, HOME: join(checkDir, 'home')}})
+      let refusedDone
+      try {
+        refusedDone = await waitForExit(refused, 120000)
+      } finally {
+        await stopProcess(refused)
+      }
+      assert.ok(refusedDone, 'the wrong SHA-256 setup did not end:\n' + refused.output)
+      assert.notEqual(refused.exitCode, 0, 'a pack with a wrong SHA-256 installs')
+      assert.match(refused.output, /wrong SHA-256/, 'the wrong pack does not name the SHA-256 check:\n' + refused.output)
       assert.ok(!existsSync(join(checkFolder, 'toolchain')), 'a wrong pack left the compiler')
       assert.ok(!existsSync(join(checkFolder, 'prebuilt/wasm')), 'a wrong pack left the web files')
       const packState = join(checkFolder, '.packs')
