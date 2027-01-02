@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 // tools/ci tests [part/parts]   Runs each test/*.mjs that does not need Unity, a graphics card or a quiet PC.
-//   CI_AT_ONCE=<n>   Runs n tests at the same time, each with a compiler lock of its own. The default is 1, for a PC that others use too.
 // tools/ci picture   Runs the picture of the smoke scene and the check that each missing feature fails it.
 // tools/ci speed   Runs the counts of the smoke scene and the comparison of the merge base with this commit.
 // tools/ci scope   Prints code=false when a pull request changes only text that no test reads, and code=true in every other case.
 // Prints one line for each test with its result and seconds, the end of the log of a failed test, and exits 1 when one failed.
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { closeSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -69,28 +68,13 @@ function usage() {
   process.exit(2)
 }
 
-// Runs one test with its output in a file. A test that hangs ends after 10 minutes.
-function start([test, ...args], log, env) {
-  return new Promise(done => {
-    const fd = openSync(log, 'w')
-    const child = spawn(process.execPath, [join('test', test + '.mjs'), ...args], { cwd: root, env, stdio: ['ignore', fd, fd] })
-    closeSync(fd)
-    let late = false
-    const limit = setTimeout(() => { late = true; child.kill() }, 600000)
-    child.on('error', () => done({ status: null, late }))
-    child.on('exit', status => { clearTimeout(limit); done({ status, late }) })
-  })
-}
-
-async function tests(arg) {
+function tests(arg) {
   let part = null
   if (arg !== undefined) {
     const match = /^(\d+)\/(\d+)$/.exec(arg)
     if (!match || Number(match[1]) < 1 || Number(match[1]) > Number(match[2])) usage()
     part = [Number(match[1]), Number(match[2])]
   }
-  const atOnce = Number(process.env.CI_AT_ONCE ?? 1)
-  if (!Number.isInteger(atOnce) || atOnce < 1) usage()
   process.chdir(root)
   const names = readdirSync('test').filter(file => file.endsWith('.mjs')).map(file => file.slice(0, -4)).sort()
   for (const name of names) if (skip[name]) console.log(`skip ${name}: ${skip[name]}`)
@@ -98,33 +82,32 @@ async function tests(arg) {
   const runs = runnable.flatMap(name => parts[name]?.map(part => [name, ...part.split(' ')]) ?? [[name]])
   const chosen = part ? share(runs, part[1])[part[0] - 1] : runs
   const dir = mkdtempSync(join(tmpdir(), 'ci-'))
-  const begin = performance.now()
+  const start = performance.now()
   let failed = 0
-  const waiting = [...chosen]
-  async function worker(slot) {
-    const env = atOnce === 1 ? process.env : { ...process.env, BUILD_LOCK: join(dir, `build-${slot}.lock`) }
-    for (let run; run = waiting.shift();) {
-      const name = run.join(' ')
+  try {
+    for (const [test, ...args] of chosen) {
+      const name = [test, ...args].join(' ')
       const log = join(dir, name + '.log')
+      const fd = openSync(log, 'w')
       const began = performance.now()
-      const result = await start(run, log, env)
+      const result = spawnSync(process.execPath, [join('test', test + '.mjs'), ...args], { cwd: root, stdio: ['ignore', fd, fd], timeout: 600000 })
+      closeSync(fd)
       const seconds = ((performance.now() - began) / 1000).toFixed(1)
-      const lines = readFileSync(log, 'utf8').trimEnd().split('\n')
       if (result.status === 0) {
-        console.log([`pass ${name} ${seconds} s`, ...lines.filter(line => line.startsWith('skip ')).map(line => '  ' + line)].join('\n'))
+        console.log(`pass ${name} ${seconds} s`)
+        for (const line of readFileSync(log, 'utf8').split('\n')) if (line.startsWith('skip ')) console.log('  ' + line)
       } else {
         failed++
-        console.log([result.late ? `fail ${name}: timeout` : `fail ${name} ${seconds} s`,
-          `--- ${name}: the last ${Math.min(120, lines.length)} lines of its log ---`, ...lines.slice(-120)].join('\n'))
+        console.log(result.error?.code === 'ETIMEDOUT' ? `fail ${name}: timeout` : `fail ${name} ${seconds} s`)
+        const lines = readFileSync(log, 'utf8').trimEnd().split('\n')
+        console.log(`--- ${name}: the last ${Math.min(120, lines.length)} lines of its log ---`)
+        console.log(lines.slice(-120).join('\n'))
       }
     }
-  }
-  try {
-    await Promise.all(Array.from({ length: atOnce }, (_, slot) => worker(slot)))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
-  console.log(`tests: ${chosen.length - failed} passed, ${failed} failed, ${names.length - runnable.length} skipped, ${((performance.now() - begin) / 1000).toFixed(1)} s`)
+  console.log(`tests: ${chosen.length - failed} passed, ${failed} failed, ${names.length - runnable.length} skipped, ${((performance.now() - start) / 1000).toFixed(1)} s`)
   process.exitCode = failed ? 1 : 0
 }
 
@@ -181,7 +164,7 @@ function speed() {
 }
 
 const [command, arg, ...rest] = process.argv.slice(2)
-if (command === 'tests' && rest.length === 0) await tests(arg)
+if (command === 'tests' && rest.length === 0) tests(arg)
 else if (command === 'scope' && arg === undefined) scope()
 else if (command === 'picture' && arg === undefined) picture()
 else if (command === 'speed' && arg === undefined) speed()

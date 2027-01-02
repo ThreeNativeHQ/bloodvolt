@@ -15,8 +15,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # A runner has 4 cores. Each test that runs at the same time has a compiler lock of its own.
-  CI_AT_ONCE: '2'
   # The runner has no graphics card: the Linux host draws with lavapipe and the browser with SwiftShader.
   STRESS_CPU_ADAPTER: '1'
   VK_DRIVER_FILES: /usr/share/vulkan/icd.d/lvp_icd.json
