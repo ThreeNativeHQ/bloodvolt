@@ -392,13 +392,14 @@ if (runs('wire')) {
   const dumped = sent(play.frame()).map(([, b]) => new DataView(b.buffer, b.byteOffset + 8, 4).getInt32(0, true))
   assert.deepEqual([dumped.length, dumped[0], dumped.at(-1)], [256, 44, 299], 'the newest 256 datagrams go out')
 
-  // One 64 KiB reliable message in each frame takes the whole budget, and one message of each kind still goes out:
-  // the reliable ones stay in order, and both unreliable channels advance.
+  // One 64 KiB reliable message in each frame takes the whole budget, and the newest unreliable message of each channel
+  // still goes out: the reliable ones stay in order, and both unreliable channels advance in each frame.
   id = joined(play)
   const big = [], loose = []
   for (let i = 0; i < 8; i++) {
     assert.ok(play.game.say(2, i, 65532) > 0, 'the 64 KiB reliable message queues')
-    assert.ok(play.game.say(i % 2 ? 3 : 1, i, 0) > 0, 'the unreliable message queues')
+    assert.ok(play.game.say(1, i, 0) > 0, 'the channel 1 message queues')
+    assert.ok(play.game.say(3, i, 0) > 0, 'the channel 3 message queues')
     play.waiting(id, 0)
     for (const [, b] of sent(play.frame())) {
       const value = new DataView(b.buffer, b.byteOffset + 8, 4).getInt32(0, true)
@@ -407,15 +408,15 @@ if (runs('wire')) {
     }
   }
   assert.deepEqual(big, [0, 1, 2, 3, 4, 5, 6, 7], 'the reliable messages stay in order')
-  assert.deepEqual(loose, [[1, 0], [3, 1], [1, 2], [3, 3], [1, 4], [3, 5], [1, 6], [3, 7]], 'both unreliable channels advance')
+  assert.deepEqual(loose, Array.from({ length: 8 }, (_, i) => [[1, i], [3, i]]).flat(), 'both unreliable channels advance in each frame')
 
-  // One message above the 64 KiB budget takes one unreliable message with it, and the second waits for the next frame.
+  // One message above the 64 KiB budget takes the newest unreliable message of each channel with it; nothing waits.
   id = joined(play)
   assert.ok(play.game.say(2, 42, 65532) > 0)
   assert.ok(play.game.say(1, 7, 0) > 0)
   assert.ok(play.game.say(3, 8, 0) > 0)
-  assert.deepEqual(sent(play.frame()).map(([, b]) => [b[3], b[8]]), [[2, 42], [1, 7]], 'one message above the budget takes one unreliable message')
-  assert.deepEqual(sent(play.frame()).map(([, b]) => [b[3], b[8]]), [[3, 8]], 'the rest goes in the next frame')
+  assert.deepEqual(sent(play.frame()).map(([, b]) => [b[3], b[8]]), [[2, 42], [1, 7], [3, 8]], 'the newest unreliable message of each channel goes out')
+  assert.deepEqual(sent(play.frame()), [], 'nothing is left for the next frame')
 
   // A game that does not read: the newest 256 datagrams stay, and too much other data ends the connection.
   id = joined(play, { url: 'https://play.example.com/' })
