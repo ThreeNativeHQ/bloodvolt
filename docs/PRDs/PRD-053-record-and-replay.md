@@ -5,7 +5,7 @@
 **Complexity:** 7 (HIGH)
 **Owner:** João
 **Depends on:** [PRD-052](PRD-052-stricter-game-tests.md) for the state hash and the long repeat test. Pull request 17 changes `src/input/input.blood` and must be merged first.
-**Lane:** Opus 5.6 high. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** Opus 5.6 high. Follow the [lane rules](../releases/v1.0.0.md#lane-rules).
 
 ## Context
 

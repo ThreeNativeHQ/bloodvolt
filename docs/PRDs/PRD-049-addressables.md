@@ -5,7 +5,7 @@
 **Complexity:** 6 (MEDIUM)
 **Owner:** João
 **Depends on:** PRD-015, and ThreeBlood PRD-040 for smooth frames on native targets
-**Lane:** Sonnet 5.6 high. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** Sonnet 5.6 high. Follow the [lane rules](../releases/v1.0.0.md#lane-rules).
 
 ## Context
 
