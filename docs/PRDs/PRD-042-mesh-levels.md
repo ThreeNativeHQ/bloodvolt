@@ -159,7 +159,7 @@ The parts are in the code. The plan list is not: it gives 0.004 ms alone and not
 
 #### Phase 3: Skinned models have levels
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS — 2027-01-01. The code is done and AC-3 is met (99.974% lowest, browser and Linux). AC-6 waits for the speed pairs (stress, characters, cubes).
 **Files:** src/animation/import.blood, src/mesh/levels.blood, src/render/lod.blood, test/animation.mjs
 **Implementation:** Simplify each skinned geometry one time from the rest pose, shared by all characters of the model. Compare the picture of AC-3 with and without four poses of the clips as attributes: 99.067% against 99.071% lowest, not better, so the poses are not used.
 
