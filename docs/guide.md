@@ -75,6 +75,59 @@ The command builds once and runs each test in its own process with fixed time st
 
 Open `build/tests/jump.png` to see the requested frame. Use a distinct PNG filename for each picture. On failure the command replays the test to save `build/tests/<name>.png`. A replay runs game code again, so keep tests deterministic.
 
+## Play online
+
+A game is a client of your game server. The names are those of the Unity Transport package: `NetworkDriver`, `NetworkConnection`, `NetworkPipeline`, `DataStreamWriter` and `DataStreamReader`. The game tries WebTransport (UDP) for 3 seconds and then a WebSocket, in the browser and in the players.
+
+```blood
+namespace my_game
+
+pub struct Online {
+    component: Component,
+    driver: NetworkDriver = NetworkDriver {},
+    link: NetworkConnection = NetworkConnection {},
+    reliable: NetworkPipeline = NetworkPipeline {}
+}
+
+fn Online.Start(mut this: Online) {
+    let settings = NetworkSettings.new()
+    settings.WithApplicationProtocol("my-game/1")
+    this.driver = NetworkDriver.Create(settings)
+    this.reliable = this.driver.CreatePipeline(typeof(ReliableSequencedPipelineStage))
+    this.link = this.driver.Connect("https://play.example.com/match", "player token")
+}
+
+fn Online.Update(mut this: Online) {
+    this.driver.ScheduleUpdate().Complete()
+    let from = NetworkConnection {}
+    let reader = DataStreamReader {}
+    let type = this.driver.PopEvent(mut from, mut reader)
+    while type != NetworkEvent.Type.Empty {
+        if type == NetworkEvent.Type.Connect {
+            let writer = DataStreamWriter {}
+            if this.driver.BeginSend(this.reliable, this.link, mut writer) == StatusCode.Success {
+                writer.WriteInt(7)
+                this.driver.EndSend(writer)
+            }
+        }
+        if type == NetworkEvent.Type.Data { Debug.Log("the server sent ${reader.ReadInt()}") }
+        if type == NetworkEvent.Type.Disconnect && reader.ReadByte() == DisconnectReason.AuthenticationFailure { Debug.Log("the server refused the token") }
+        type = this.driver.PopEvent(mut from, mut reader)
+    }
+}
+
+fn Online.OnDestroy(this: Online) { this.driver.Dispose() }
+```
+
+- `NetworkPipeline.Null` is channel 1. A message of it can get lost, so use it for positions. `CreatePipeline` adds channel 2, 3 and so on, before `Connect`. Messages of `ReliableSequencedPipelineStage` arrive complete and in order.
+- On a slow WebSocket, a channel that is not reliable sends only its newest message. `EndSend` returns `StatusCode.NetworkSendQueueFull` when 1 MiB of reliable messages wait.
+- `GetTransport` says which path the connection uses. `Connect` also takes a `NetworkEndpoint` with an IP address.
+- For a server on your own computer, use `http://localhost:<port>`, which is a WebSocket. To test UDP there, use `https://localhost:<port>` and give the SHA-256 of the certificate to `settings.WithServerCertificateHash`. A browser takes such a certificate only for 14 days or less.
+- The server speaks the protocol "wire v1": an 8-byte header (version 1, kind, channel, length, in big-endian order), then HELLO and WELCOME as JSON, and BIND and BOUND for each reliable channel. [The test server](../test/network/server/src/main.rs) is a small example in Rust.
+- `Disconnect` closes the connection at once, and it does not wait for your last messages. Over WebTransport, the server can miss even a small message of the same frame. Over a WebSocket, a small one arrives, but of 200 KiB only the first 100 KiB arrived in our test. When the last message matters, wait for an answer of the server and then call `Disconnect`. `Dispose` does the same.
+- A hidden browser tab gets no frames, so your game does not read its messages. On a WebSocket, the connection ends when 1 MiB of unread data waits, and the game gets `Disconnect` when the player comes back. Call `Connect` again then. On WebTransport, only the newest 256 datagrams stay, and the reliable messages wait at the server.
+- A game does not listen for players, because a browser cannot. `Bind`, `Listen` and `Accept` do not exist.
+
 ## App settings
 
 Add an `app` section to `threeblood.json` beside `package.blood`. Keep any `animation` section in the same file.
