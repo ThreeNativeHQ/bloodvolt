@@ -1,4 +1,6 @@
 // PRD-024: a game without threeblood in its package.blood uses three.*, tsl.* and the bridge, in the browser and on Linux.
+//   node test/bridge.mjs                  all three parts
+//   node test/bridge.mjs handle|kept|scenes   one part
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync, spawn } from 'node:child_process'
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -10,7 +12,7 @@ import { hook, ready } from './reference/gpu.mjs'
 import { bumpy, count, frames } from './mesh/levels.mjs'
 
 if (!process.env.DISPLAY) {
-  execFileSync('xvfb-run', ['-a', process.execPath, process.argv[1]], { stdio: 'inherit' })
+  execFileSync('xvfb-run', ['-a', process.execPath, process.argv[1], ...process.argv.slice(2)], { stdio: 'inherit' })
   process.exit(0)
 }
 // What a game holds from the bridge stays alive while the engine changes the levels of detail (test/bridge/handle).
@@ -73,7 +75,9 @@ async function kept() {
     'a level kept over 300 times Clear() and a refill', '200 times the last object of a mesh',
     'a level kept over changes of the SetLods ranges', '200 writes of the same vertices',
     'a level reached through renderAttach', '200 meshes, each used one time',
-    'a level with fewer triangles than its room', 'the same, two instanced copies', 'the same, its shadow']
+    'a level with fewer triangles than its room', 'the same, two instanced copies', 'the same, its shadow',
+    'a draw range of the game stays after GetIndexBuffer', 'a draw range of the game comes back after SetLods',
+    'a draw range of the game on a model with levels']
   const STEADY = [6, 8, 9, 10, 11, 13]
   const only = process.env.KEPT_ROWS?.split(',').map(Number)
   const root = mkdtempSync(join(tmpdir(), 'ua042-kept-'))
@@ -105,12 +109,18 @@ async function kept() {
         logs = []
         await ready(page)
         const frame = frames(page)
-        for (let i = 0; i < 4; i++) { await frame(); await page.waitForTimeout(40) }
+        let base = 0
+        for (let i = 0; i < 4; i++) {
+          const f = await frame()
+          if (i === 3) base = Math.round(f.triangles)
+          await page.waitForTimeout(40)
+        }
         await page.keyboard.down(String.fromCharCode(97 + row))
         let first = 0
         const shots = {}
+        let last = null
         for (let i = 0; i < 900 && !logs.includes('kept done'); i++) {
-          await frame()
+          last = await frame()
           await page.waitForTimeout(STEADY.includes(row) ? 1 : 20)
           for (const name of ['full', 'shrunk', 'fresh']) {
             if (!shots[name] && logs.includes(`kept shot ${name}`)) shots[name] = (await page.locator('canvas').screenshot()).toString('base64')
@@ -152,7 +162,7 @@ async function kept() {
             && value('index') !== undefined && value('index after') === value('index')
           note = `, the kept attribute reads ${value('kept')} each time, the geometry has ${value('fresh')} after more triangles, the kept index reads ${value('index after')}, bytes ${b.join(' then ')}`
         }
-        if (row >= 14) {
+        if (row >= 14 && row <= 16) {
           // The pixels that differ by more than 8 levels between two shots.
           const differ = async (a, b) => page.evaluate(async ([a, b]) => {
             const read = async s => {
@@ -179,6 +189,13 @@ async function kept() {
           good &&= b.length === 4 && levels - plain < plain
           note = `, each mesh keeps ${Math.round(plain)} bytes without levels and ${Math.round(levels)} with them`
         }
+        if (row >= 17) {
+          // The limit of the game is (0, 3): one triangle.
+          const triangles = Math.round((last?.triangles ?? 0) - base)
+          good &&= triangles === 1
+          if (row === 18) good &&= value('range') === 'true'
+          note = `, ${triangles} triangles drawn${row === 18 ? `, range ${value('range')}` : ''}`
+        }
         console.log(`kept ${row} ${name}: ${good ? 'ok' : 'FAILED'}${note}${text ? `, error text '${text}'` : ''}`)
         if (!good) failed.push(name)
       }
@@ -190,14 +207,11 @@ async function kept() {
     assert.deepEqual(failed, [], 'what a game keeps from the scene breaks, or the levels grow')
   } finally { rmSync(root, { recursive: true, force: true }) }
 }
-if (process.argv[2] === 'kept') { await kept(); process.exit(0) }
-await handle()
-if (process.argv[2] === 'handle') process.exit(0)
-await kept()
-assert.ok(!readFileSync('test/bridge/app/package.blood', 'utf8').includes('threeblood'))
-const root = mkdtempSync(join(tmpdir(), 'ua024-')), png = join(root, 'linux.png')
-let lock
-try {
+async function scenes() {
+  assert.ok(!readFileSync('test/bridge/app/package.blood', 'utf8').includes('threeblood'))
+  const root = mkdtempSync(join(tmpdir(), 'ua024-')), png = join(root, 'linux.png')
+  let lock
+  try {
   execFileSync(resolve('tools/web/build'), [resolve('test/bridge/app')], { cwd: root, stdio: 'inherit' })
   execFileSync('tools/native/build', ['test/bridge/app', join(root, 'linux')], { stdio: 'inherit' })
   lock = spawn('tools/gpu-lock', ['-s', 'sh', '-c', 'echo ready; cat >/dev/null'])
@@ -319,7 +333,16 @@ try {
     assert.ok(match >= .99)
   }, hook)
   assert.deepEqual(errors, [])
-} finally {
-  lock?.stdin.end()
-  rmSync(root, { recursive: true, force: true })
+  } finally {
+    lock?.stdin.end()
+    rmSync(root, { recursive: true, force: true })
+  }
+}
+
+const part = process.argv[2]
+const parts = { handle, kept, scenes }
+if (part === undefined) { await handle(); await kept(); await scenes() }
+else {
+  assert.ok(parts[part], 'unknown part: ' + part)
+  await parts[part]()
 }
