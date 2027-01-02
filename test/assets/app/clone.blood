@@ -621,6 +621,30 @@ fn bare(kind:PrimitiveType) -> GameObject {
         }
         put(mut out,"skin",[b(plain),b(mine>0 && left==all-mine),n(added),b(both==left*2),b(step(player,mut time,mut commands)-empty==both)])
     }
+    // Case 23: a tinted skin of character A is moved under character B, then B is destroyed. The body stays in the
+    // rig of A, which lives: it is hidden, and another renderer that takes the tint does not change it.
+    if case==23 {
+        let a=Object.Instantiate(Resources.Load<GameObject>("models/mannequin"))
+        let _=step(player,mut time,mut commands)
+        let one=step(player,mut time,mut commands)-empty
+        let host=at(Object.Instantiate(Resources.Load<GameObject>("models/mannequin")),3.0)
+        let skin=a.GetComponentsInChildren<SkinnedMeshRenderer>(true)[0]
+        let shared=skin.sharedMaterial
+        tone(first(skin.gameObject),Color.red,Color.red)
+        skin.transform.SetParent(host.transform,false)
+        let _=step(player,mut time,mut commands)
+        let body=SkinnedMeshRenderer { id:skin.id }.record().edit { d => d.body }
+        let mine=(skin.sharedMesh.triangles.len()/3).to_i32()
+        Object.DestroyImmediate(host)
+        let _=step(player,mut time,mut commands)
+        let left=step(player,mut time,mut commands)-empty
+        let other=at(bare(PrimitiveType.Cube),3.0)
+        first(other).sharedMaterial=shared
+        tone(first(other),Color.green,Color.green)
+        let _=step(player,mut time,mut commands)
+        let plain=if body is .Some(node) { node.material()==shared.row().node } else { false }
+        put(mut out,"skin",[b(plain),b(mine>0 && left==one-mine),n(step(player,mut time,mut commands)-empty-left)])
+    }
     // Case 19: a copy of a mesh and of a text whose MeshRenderer was destroyed draws nothing. Then each takes a new one.
     if case==19 {
         let cube=bare(PrimitiveType.Cube)
