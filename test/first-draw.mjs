@@ -4,8 +4,8 @@
 //     linux  the same on Linux only (AC-1)
 //     web    the same in the browser (AC-2), with a new profile of the browser for each run
 //     count  the pipelines made after Shader.WarmupAllShaders() while the game spawns (AC-3), the groups of
-//            instancingFrame, the calls from Awake and Start, and modes 4 to 9 of the app (a late caster, pools of
-//            instancing enemies, callbacks, a static batch). FIRST_DRAW_COUNT_MODES picks modes, FIRST_DRAW_WEB_ONLY=1 leaves
+//            instancingFrame, the calls from Awake and Start, and modes 4 to 10 of the app (a late caster, pools of
+//            instancing enemies, callbacks, a static batch, a mirrored copy). FIRST_DRAW_COUNT_MODES picks modes, FIRST_DRAW_WEB_ONLY=1 leaves
 //            out the Linux player.
 //     build  builds the apps and runs nothing: with FIRST_DRAW_WORKSPACE the next parts reuse them
 //   No argument runs linux, web and count. The time measurements need the graphics card alone, so the command
@@ -267,9 +267,10 @@ async function count(built, modes) {
       if (Number(linuxMade[1]) !== 0) failures.push(`Linux made ${linuxMade[1]} pipelines after the automatic warm-up of the first frame was skipped by a call from Awake and Start`)
     }
   }
-  // Modes 4 to 9: one late appearance each. They count pipelines, mode 8 counts calls of callbacks.
+  // Modes 4 to 10: one late appearance each. They count pipelines, mode 8 counts calls of callbacks.
   const cases = { 4: 'a caster behind the camera', 5: '8 of 20 pooled instancing enemies', 6: 'one pooled instancing enemy',
-    7: 'a pool from a prefab of Resources', 8: 'engine callbacks during the warm-up', 9: 'an inactive static batch' }
+    7: 'a pool from a prefab of Resources', 8: 'engine callbacks during the warm-up', 9: 'an inactive static batch',
+    10: 'a hidden mirrored copy of a visible mesh' }
   for (const mode of modes.filter(mode => mode >= 4)) {
     const result = await webRun(built[mode].web, 200)
     const warm = result.logs.find(line => line.text.includes('first-draw warmup'))
@@ -311,7 +312,7 @@ async function main() {
   try {
     const built = {}
     if (wantLinux || wantWeb || !wantCount) Object.assign(built, build(0))
-    const countModes = process.env.FIRST_DRAW_COUNT_MODES ? process.env.FIRST_DRAW_COUNT_MODES.split(',').map(Number) : [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    const countModes = process.env.FIRST_DRAW_COUNT_MODES ? process.env.FIRST_DRAW_COUNT_MODES.split(',').map(Number) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     if (wantCount) for (const mode of countModes) built[mode] = build(mode)
     if (buildOnly) return
     if (wantLinux) { const failed = check('linux', linuxRuns(built)); if (failed) failures.push(failed) }

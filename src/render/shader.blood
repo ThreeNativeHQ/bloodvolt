@@ -95,7 +95,7 @@ pub fn Shader.GetPropertyDefaultIntValue(s:Shader,propertyIndex:i32) -> i32 { s.
 // on a prefab of Resources, and call this.
 // The kind of a drawn node: the pipelines of a copy depend on its material, its custom depth material, its geometry,
 // what it is (a mesh, a skinned or instanced mesh, a batch, a line, points, a sprite), its layers and its shadow
-// flags, not on where it is.
+// flags, and if a negative scale turns its triangles around, not on where it is.
 @derive(Copy) struct WarmKind {
     geometry:u32
     material:three.Material
@@ -105,6 +105,7 @@ pub fn Shader.GetPropertyDefaultIntValue(s:Shader,propertyIndex:i32) -> i32 { s.
     layers:u32
     cast:bool
     receive:bool
+    mirrored:bool
 }
 fn warmKindOf(node:three.Object3D) -> WarmKind {
     let material=node.material()
@@ -120,11 +121,11 @@ fn warmKindOf(node:three.Object3D) -> WarmKind {
         else { 7 }
     let geometry=if node.isSprite() { 0u32 } else { node.geometry().id }
     WarmKind { geometry, material, depth, depthSet, kind, layers:node.layers().mask(),
-        cast:node.castShadow(), receive:node.receiveShadow() }
+        cast:node.castShadow(), receive:node.receiveShadow(), mirrored:node.matrixWorld().get().determinant()<0.0 }
 }
 fn sameKind(a:WarmKind,b:WarmKind) -> bool {
     a.geometry==b.geometry && a.material==b.material && a.kind==b.kind && a.layers==b.layers &&
-    a.cast==b.cast && a.receive==b.receive && a.depthSet==b.depthSet && (!a.depthSet || a.depth==b.depth)
+    a.cast==b.cast && a.receive==b.receive && a.mirrored==b.mirrored && a.depthSet==b.depthSet && (!a.depthSet || a.depth==b.depth)
 }
 // A hash of the fields of sameKind, so that a scene of thousands of nodes finds the kind of each in one lookup and
 // does not compare every node with every kind.
@@ -138,6 +139,7 @@ fn warmHash(k:WarmKind) -> u64 {
     h=(h^(if k.cast { 1u64 } else { 0u64 })).wrapping_mul(1099511628211u64)
     h=(h^(if k.receive { 2u64 } else { 0u64 })).wrapping_mul(1099511628211u64)
     h=(h^(if k.depthSet { 4u64 } else { 0u64 })).wrapping_mul(1099511628211u64)
+    h=(h^(if k.mirrored { 8u64 } else { 0u64 })).wrapping_mul(1099511628211u64)
     h
 }
 // The copies of the warm-up are disposed at the start of the next frame, not right after the compile: ThreeBlood's

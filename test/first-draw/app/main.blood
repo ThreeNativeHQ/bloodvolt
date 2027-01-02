@@ -315,12 +315,12 @@ fn Starter.Update(mut this: Starter) {
     }
 }
 
-// ---------- MODES 4 to 8: one late appearance each, after Shader.WarmupAllShaders() ----------
+// ---------- MODES 4 to 10: one late appearance each, after Shader.WarmupAllShaders() ----------
 
 // 4: a shadow caster behind the camera, which turns to it. 5: 20 inactive enemies of one instancing material, of which
 // 8 show in one frame. 6: one such enemy. 7: a pool from Instantiate of a prefab of Resources. 8: the callbacks of the
-// engine that run during the call. 9: a batch of StaticBatchingUtility that waits inactive. Each mode logs the pipelines
-// made after the call (8: the calls counted).
+// engine that run during the call. 9: a batch of StaticBatchingUtility that waits inactive. 10: a hidden mirrored copy
+// of a visible mesh. Each mode logs the pipelines made after the call (8: the calls counted).
 pub struct Late {
     component: Component,
     tick: i32 = 0,
@@ -409,6 +409,14 @@ fn Late.Build(mut this: Late) {
         StaticBatchingUtility.Combine(root)
         root.SetActive(false)
         this.pool.push(root)
+    } else if MODE == 10 {
+        // A negative scale turns the triangles around, so the copy has a pipeline of its own.
+        let mat = FreshMaterial()
+        let _ = Enemy(2, mat)
+        let mirrored = Enemy(7, mat)
+        mirrored.transform().setLocalScale(Vector3.new(-0.5, 0.5, 0.5))
+        mirrored.SetActive(false)
+        this.pool.push(mirrored)
     } else {
         Camera.setOnPreCull(.Some(HearCamera))
         Camera.setOnPreRender(.Some(PictureStarts))
