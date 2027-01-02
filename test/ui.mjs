@@ -70,8 +70,8 @@ const tests = {
   // Each class of the collected screens has rules, and a wrong class gets the nearest correct one.
   classes() {
     const app = build('classes'), names = new Set()
-    for (const file of readdirSync('test/ui/screens')) {
-      const source = readFileSync(`test/ui/screens/${file}`, 'utf8')
+    for (const file of [...readdirSync('test/ui/screens').map(name => `screens/${name}`), 'effects/effects.uxml']) {
+      const source = readFileSync(`test/ui/${file}`, 'utf8')
       const pattern = file.endsWith('.uxml') ? /class="([^"]*)"/g : /(?:ClassList|AddClasses)\([^"\n]*"([^"]*)"/g
       for (const [, list] of source.matchAll(pattern)) for (const name of list.split(/\s+/)) if (name) names.add(name)
     }
@@ -82,7 +82,7 @@ const tests = {
       `md:hover:bg-red-500 30.0=0.0u1c${0xef4444ff}s1f768.0r20100`, `bg-[#ff8800]/25 30.0=0.0u1c${0xff880040}s0f0.0r0`,
       'border-t-4 20.1=4.0u1c0s0f0.0r2',
       'bg-slat-500 ? bg-slate-500', 'flex-colum ? flex-col', 'hover:bg-blu-500/50 ? hover:bg-blue-500/50', 'text-whit ? text-white',
-      '-p-4 ? p-4', 'columns-3 ?', 'grid ?',
+      '-p-4 ? p-4', 'columns-3 ?', 'grid-cols-3 58.0=3.0u1c0s0f0.0r0 0.0=2.0u1c0s0f0.0r0 5.0=1.0u1c0s0f0.0r0', 'grid-rows-2 ? grid-cols-2',
     ]
     const bytes = Buffer.from([...names, ...expected.map(line => line.split(' ')[0])].join('\n'))
     const lines = answers(app, bytes)
@@ -91,11 +91,11 @@ const tests = {
   },
   // Each element of the collected screens has the box that real Tailwind gives it in Chromium.
   tailwind() {
-    const module = compile('boxes'), all = JSON.parse(readFileSync('test/golden/ui/tailwind.json', 'utf8')), wrong = []
+    const module = compile('boxes'), all = Object.assign({}, ...['tailwind', 'grid', 'effects'].map(name => JSON.parse(readFileSync(`test/golden/ui/${name}.json`, 'utf8')))), wrong = []
     let count = 0
     for (const [screen, sizes] of Object.entries(all)) for (const [size, boxes] of Object.entries(sizes)) {
       const app = new WebAssembly.Instance(module).exports
-      const lines = answers(app, Buffer.from(`${size.replace('x', '|')}|${readFileSync(`test/ui/screens/${screen}.uxml`, 'utf8')}`))
+      const lines = answers(app, Buffer.from(`${size.replace('x', '|')}|${readFileSync(`test/ui/${screen === 'grid' || screen === 'effects' ? screen : 'screens'}/${screen}.uxml`, 'utf8')}`))
       const ours = new Map(lines.map(line => [line.split(' ')[0], line.split(' ').slice(1).map(Number)]))
       delete boxes[''] // the page
       assert.deepEqual([...ours.keys()].sort(), Object.keys(boxes).sort(), screen)
@@ -272,7 +272,7 @@ const tests = {
   async pictures() {
     const dir = mkdtempSync(join(tmpdir(), 'ua037-pictures-')), app = join(dir, 'pictures'), sheets = resolve(process.env.UI_SHEETS ?? join(dir, 'sheets'))
     const names = readdirSync('test/ui/screens').filter(f => f.endsWith('.uxml')).map(f => f.slice(0, -5)).sort(), failed = [], looks = [0, 1, 2, 3]
-    const numbers = [...names.flatMap((_, i) => looks.map(look => look * 100 + i)), 111, 211, 311, 411, 12], taken = { browser: {}, linux: {} }
+    const numbers = [...names.flatMap((_, i) => looks.map(look => look * 100 + i)), 111, 211, 311, 411, 12, 13], taken = { browser: {}, linux: {} }
     try {
       mkdirSync(sheets, { recursive: true })
       cpSync('test/ui/pictures', app, { recursive: true })
@@ -280,6 +280,7 @@ const tests = {
       for (const [file, value] of [['project.json', '{ "scaffold": 1 }\n'], ['AGENTS.md', ''], ['CLAUDE.md', '']]) writeFileSync(join(app, file), value)
       cpSync('test/ui/screens3x', join(app, 'assets/Resources'), { recursive: true })
       for (const name of names) cpSync(`test/ui/screens/${name}.uxml`, join(app, `assets/Resources/${name}.uxml`))
+      cpSync('test/ui/effects/effects.uxml', join(app, 'assets/Resources/effects.uxml'))
       execFileSync(resolve('tools/web/build'), [app], { cwd: dir, stdio: 'inherit' })
       execFileSync('tools/native/build', [app, join(dir, 'linux')], { stdio: 'inherit' })
       const lock = spawn('tools/gpu-lock', ['-s', 'sh', '-c', 'echo ready; cat >/dev/null'])
@@ -317,10 +318,17 @@ const tests = {
             const sizes = JSON.parse(readFileSync(`test/golden/ui/${name}.json`, 'utf8'))
             for (const [where, ours] of Object.entries(taken)) await letters(where, name, golden(name), file(name + '-ink'), ours[first], ours[first + 100], sizes.boxes, sizes.ink)
           }
+          // The classes of shadows, filters and texts (PRD-038), against Chromium.
+          const parts = JSON.parse(readFileSync('test/golden/ui/effects.json', 'utf8')).effects['1280x720']
+          for (const [where, ours] of Object.entries(taken)) {
+            const result = await compare(page, golden('effects'), ours[12], parts, true)
+            writeFileSync(join(sheets, `effects-${where}.png`), result.sheet)
+            for (const [path, box] of Object.entries(result.boxes)) if (box.near < 0.95) failed.push(`${where} effects box ${path || 'root'}: ${(box.near * 100).toFixed(2)}%, ${box.wrong} wrong`)
+          }
           // A text that is longer than its box with overflow-hidden stays inside it, as in Chromium: nothing is right of the box.
           const { boxes: clip } = JSON.parse(readFileSync('test/golden/ui/clip.json', 'utf8'))
           for (const [where, ours] of Object.entries(taken)) {
-            const result = await compare(page, file('clip-ink'), ours[12], { '0.0.1': clip['0.0.1'] })
+            const result = await compare(page, file('clip-ink'), ours[13], { '0.0.1': clip['0.0.1'] })
             writeFileSync(join(sheets, `clip-${where}.png`), result.sheet)
             if (result.failed.length) failed.push(`${where} clip: ${result.boxes['0.0.1'].wrong} wrong pixels right of the label`)
           }
@@ -350,7 +358,7 @@ const tests = {
     const app = build('tree'), at = Number(app.blood_alloc(1, 1))
     app.run(at, 1)
     // Blood writes 3.0 for the number that C# writes as 3.
-    for (const line of text(app).trimEnd().split('\n')) { const [name, ...values] = line.split('|'); ours[name] = values.map(v => v.replace(/(\d)\.0(?!\d)/g, '$1')) }
+    for (const line of text(app).trimEnd().split('\n')) { const [name, ...values] = line.split('|'); ours[name] = name === 'numbers' ? values : values.map(v => v.replace(/(\d)\.0(?!\d)/g, '$1')) }
     assert.deepEqual(Object.keys(ours).sort(), Object.keys(golden).sort())
     for (const [name, value] of Object.entries(golden)) {
       const values = Array.isArray(value) ? value : [value]
@@ -382,8 +390,9 @@ const tests = {
     assert.equal(app.memory.buffer.byteLength, warm, 'an old handle allocates nothing')
     // Each public function that changes an element has a line in the idle test, so that a new one cannot be forgotten.
     const family = readFileSync('test/ui/tree/main.blood', 'utf8').split('@export("idle")')[1]
-    const changers = ['elements', 'style'].flatMap(file => [...readFileSync(`src/ui/${file}.blood`, 'utf8').matchAll(/^pub fn (VisualElement|TextElement|Label|Button|Toggle|Slider|ScrollView|Image|VisualTreeAsset|IStyle)\.((?:set|add|remove|hear|Add|Insert|Remove|Clear|Set|Enable|Toggle|Bring|Send|Mark|Register|CloneTree)\w*)\(/gm)])
-    const missing = changers.map(([, type, name]) => `${type === 'IStyle' ? 'iStyle' : type[0].toLowerCase() + type.slice(1)}.${name}(`).filter(call => !family.includes(call))
+    const changers = ['elements', 'style', 'listeners'].flatMap(file => [...readFileSync(`src/ui/${file}.blood`, 'utf8').matchAll(/^pub fn (VisualElement|TextElement|Label|Button|Toggle|Slider|SliderInt|ProgressBar|ScrollView|Image|VisualTreeAsset|IStyle|IVisualElementScheduler)\.((?:set|add|remove|hear|Add|Insert|Remove|Clear|Set|Enable|Toggle|Bring|Send|Mark|Register|CloneTree|Focus\b|Blur|Capture|Release|ScrollTo)\w*)\(/gm)])
+    const missing = changers.filter(([, , name]) => name !== 'CloneTree__New').map(([, type, name]) => `${type === 'IStyle' ? 'iStyle' : type[0].toLowerCase() + type.slice(1)}.${name}(`).filter(call => !family.includes(call))
+    // CloneTree__New changes no element: it makes one.
     assert.ok(changers.length > 100, 'the public setters are found')
     assert.deepEqual(missing, [], 'a public setter has no line in the idle test')
     app.idle(place, file.length, 60)
@@ -399,17 +408,17 @@ const tests = {
     }
     app.resized(place, file.length, 60)
     assert.deepEqual(text(app).trimEnd().split('\n'), ['40.0x20.0', '20.0x60.0', '0'], 'a texture that changed its size is measured again, and then costs nothing')
-    assert.deepEqual(more, ['texts|points,last|Style Points|2', 'end|400.0', 'kept|400.0|0.0|true', 'shorter|0.0|0.0'])
+    assert.deepEqual(more, ['texts|points,last|Style Points|2|72.0', 'end|400.0', 'kept|400.0|0.0|true', 'shorter|0.0|0.0'])
   },
-  // A wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).
+  // A wrong element or a wrong class in a .uxml file and in Blood code stops the build, with the place and the correct class (PRD-037, AC-6).
   check() {
     const dir = mkdtempSync(join(tmpdir(), 'ua037-check-')), app = join(dir, 'pictures'), file = join(app, 'assets/Resources/hud.uxml')
     const made = () => spawnSync(resolve('tools/runtime/build'), [app, 'pictures.root', join(dir, 'app.wasm')], { encoding: 'utf8' })
     try {
       cpSync('test/ui/pictures', app, { recursive: true })
       mkdirSync(join(app, 'assets/Resources'), { recursive: true })
-      const uxml = '<ui:UXML xmlns:ui="UnityEngine.UIElements">\n  <ui:Label class="text-lg CLASS hover:bg-black/50" />\n</ui:UXML>\n'
-      writeFileSync(file, uxml.replace('CLASS', 'text-slate-20'))
+      const uxml = '<ui:UXML xmlns:ui="UnityEngine.UIElements">\n  <ui:Label class="text-lg CLASS hover:bg-black/50" />\n  <!-- <ui:Nothing /> -->\n  <ui:ELEMENT name="list" />\n</ui:UXML>\n'
+      writeFileSync(file, uxml.replace('CLASS', 'text-slate-20').replace('ELEMENT', 'ListView style="width: 50%"'))
       const code = readFileSync(join(app, 'main.blood'), 'utf8')
       writeFileSync(join(app, 'main.blood'), code.replace('RemoveFromClassList("hidden")', 'EnableInClassList(enable: "inventory" == "x", className: "hiden")'))
       const bad = made(), line = code.split('\n').findIndex(l => l.includes('("hidden")')) + 1
@@ -418,11 +427,15 @@ const tests = {
       assert.match(said, /unknown class `text-slate-20`, did you mean `text-slate-\d+`\? at app\/assets\/Resources\/hud\.uxml:2:28/)
       assert.doesNotMatch(said, /unknown class `inventory`/)
       assert.match(said, new RegExp('unknown class `hiden`, did you mean `hidden`\\? at app/main\\.blood:' + line + ':\\d+'))
-      writeFileSync(file, uxml.replace('CLASS', "text-slate-200").replace('</ui:UXML>', "  <ui:Label class = 'shadw' />\n</ui:UXML>"))
+      assert.match(said, /unknown element `ListView`\. The elements are: VisualElement .* at app\/assets\/Resources\/hud\.uxml:4:4/)
+      assert.match(said, /the attribute `style` has no effect\. .* at app\/assets\/Resources\/hud\.uxml:4:16/)
+      assert.doesNotMatch(said, /Nothing/)
+      writeFileSync(file, uxml.replace('CLASS', 'text-slate-200').replace('ELEMENT', 'ScrollView'))
+      writeFileSync(file, uxml.replace('CLASS', "text-slate-200").replace('ELEMENT', 'ScrollView').replace('</ui:UXML>', "  <ui:Label class = 'shadw' />\n</ui:UXML>"))
       const quoted = made()
-      assert.match(quoted.stdout + quoted.stderr, /unknown class `shadw`, did you mean `shadow`\? at app\/assets\/Resources\/hud\.uxml:3:/, 'single quotes and spaces')
+      assert.match(quoted.stdout + quoted.stderr, /unknown class `shadw`, did you mean `shadow`\? at app\/assets\/Resources\/hud\.uxml:5:/, 'single quotes and spaces')
       // A class in a comment is not read.
-      writeFileSync(file, uxml.replace('CLASS', 'text-slate-200').replace('</ui:UXML>', '  <!-- don\'t é: <ui:Label class="nope-1" /> -->\n  <ui:Label text="Olá ção ✓" class="text-lg" />\n</ui:UXML>'))
+      writeFileSync(file, uxml.replace('CLASS', 'text-slate-200').replace('ELEMENT', 'ScrollView').replace('</ui:UXML>', '  <!-- don\'t é: <ui:Label class="nope-1" /> -->\n  <ui:Label text="Olá ção ✓" class="text-lg" />\n</ui:UXML>'))
       // Not a class of an element: a comment, and a function of the game with a similar name.
       writeFileSync(join(app, 'main.blood'), code + '\nstruct Door { open: i32 = 0 }\nfn Door.ToggleInClassList(d: Door, name: str) {}\nfn knock() { Door {}.ToggleInClassList("ajar") }\n// root.AddToClassList("old")\n// é ção ✓\npub fn ola(v: VisualElement) { let said = "é"; v.AddToClassList("hidden") }\npub fn mode(v: VisualElement, m: str) { v.EnableInClassList("hidden", "inventory" == m) }\npub fn said() -> str { "x.AddToClassList(\\"nope\\")" }\nfn SetClassList(name: str) -> str { name }\npub fn hero() -> str { SetClassList("warrior") }\n')
       const good = made()

@@ -83,7 +83,7 @@ Other measured facts of the same day, on the desktop:
 
 These are not part of the criteria. João decides them.
 
-- The final name of the command. The working title is not allowed in a command — unblocked by João.
+- The final name of the command. The engine is BloodVolt since 2027-01-01, and the command stays `engine` — unblocked by João.
 - The public release of the archive, and then the new Quick start in `README.md` — unblocked by João's approval to publish.
 
 ## Integration Ledger

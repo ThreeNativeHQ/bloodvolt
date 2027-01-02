@@ -9,7 +9,9 @@ fn Table.isScript(d: Table, ty: str) -> bool {
 
 // A method that a listener can be: nothing but its script, or one value of the engine. Field accessors name their script "instance".
 fn isListener(f: Fun, ty: str) -> bool {
-    if f.ret != "()" || f.params.len() == 0 || f.params.len() > 2 || f.params[0].ty != ty || f.params[0].name == "instance" { return false }
+    if f.ret != "()" || f.params.len() == 0 || f.params.len() > 3 || f.params[0].ty != ty || f.params[0].name == "instance" { return false }
+    // Three: RegisterCallback<ClickEvent, i32>(this.OnRow, 3).
+    if f.params.len() == 3 { return !f.params[1].edits && !f.params[2].edits && f.params[1].ty.starts_with("UnityEngine.UIElements.") && f.params[1].ty.ends_with("Event") }
     f.params.len() == 1 || (!f.params[1].edits && f.params[1].ty.starts_with("UnityEngine."))
 }
 
@@ -225,9 +227,10 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
             let f=d.funs.get_cloned(key) ?? continue
             if !isListener(f,ty) { continue }
             let method=sub(key,ty.len+1,key.len)
-            let more=if f.params.len()==2 { ",event:${f.params[1].ty}" } else { "" }
-            let kind=if f.params.len()==2 { ",${f.params[1].ty}" } else { "" }
-            let pass=if f.params.len()==2 { "event" } else { "" }
+            let more=if f.params.len()>=2 { ",event:${f.params[1].ty}" } else { "" }
+            let kind=if f.params.len()>=2 { ",${f.params[1].ty}" } else { "" }
+            let pass=if f.params.len()>=2 { "event" } else { "" }
+            if f.params.len()==3 { more="$more,value:${f.params[2].ty}"; kind="$kind,${f.params[2].ty}"; pass="event,value" }
             src.push("fn ${name}__hear_$method(c:UnityEngine.Component$more) { let x=$ty { component:c }; x.$method($pass) }\n")
             src.push("pub fn ${name}__hears_$method() -> fn(UnityEngine.Component$kind) -> () { ${name}__hear_$method }\n")
         }
