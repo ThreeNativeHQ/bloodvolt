@@ -1,5 +1,5 @@
 // Mesh levels (PRD-042) in the browser: the draws, the triangles and the vertex memory of each frame.
-// test/mesh.mjs runs this as its part "levels".
+// test/mesh.mjs runs clones, holders, crowd and loaded as parts, and levels as all four.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -73,7 +73,7 @@ const FULL = 64 * 128 * 2, QUARTER = FULL / 16
 // The vertex buffer of each level: position and normal, 24 bytes for each vertex.
 const LEVELS = [65 * 129, 33 * 65, 17 * 33].map(v => v * 24)
 
-async function crowd() {
+export async function crowd() {
     const root = mkdtempSync(join(tmpdir(), 'ua042-crowd-'))
     try {
         execFileSync(resolve('tools/web/build'), [resolve('test/mesh/levels')], { cwd: root, stdio: 'inherit' })
@@ -307,7 +307,7 @@ export function compare(level, full) {
 
 const TRIANGLES = 2 * SEGMENTS * (RINGS - 1)
 
-async function loaded() {
+export async function loaded() {
     const root = mkdtempSync(join(tmpdir(), 'ua042-loaded-'))
     try {
         const app = join(root, 'loaded')

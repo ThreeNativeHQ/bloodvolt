@@ -120,7 +120,8 @@ fn meshStaticGeometry(mesh: Mesh) -> three.BufferGeometry {
 // geometry `old` or into a new one. An attribute has room, and the room only grows: vertices that fit are written in
 // place, also after a change of the vertex count, and the unused end keeps old values that no index uses. If they do
 // not fit, the room becomes all vertices of the mesh, or two times the old room. Replaced attributes are parked and
-// stay, so a script that holds one can still read it. Together they are smaller than the current one.
+// stay, so a script that holds one can still read it. Together they are smaller than the current one. The index follows
+// the same rule.
 fn levelWrite(mut s: MeshState, source: three.BufferGeometry, indices: [u32], old: Option<LevelGeometry>, slot: u64) -> LevelGeometry {
     let out = if old is .Some(made) { made.geometry } else { three.BufferGeometry.new() }
     let vertices = if source.getAttribute("position") is .Some(position) { position.count().to_u64() } else { 0u64 }
@@ -137,6 +138,7 @@ fn levelWrite(mut s: MeshState, source: three.BufferGeometry, indices: [u32], ol
         list.push(remap[v])
     }
     let room = if out.getAttribute("position") is .Some(position) { position.count().to_u64() } else { 0u64 }
+    let was = room
     if room == 0 { room = used.len() }
     else if used.len() > room { room = std.num.max(vertices, room * 2) }
     let names = source.attributes().keys()
@@ -175,12 +177,35 @@ fn levelWrite(mut s: MeshState, source: three.BufferGeometry, indices: [u32], ol
             let _ = out.deleteAttribute(had[n])
         }
     }
-    if used.len() > 65535 { let _ = out.setIndex(three.BufferAttribute.new(move list, 1.0)) }
-    else {
-        let short: Vec<u16> = Vec.with_capacity(list.len())
-        for v in list { short.push(v.to_u16()) }
-        let _ = out.setIndex(three.BufferAttribute.new(move short, 1.0))
+    // The index has room too, and its draw range is the real count. A static batch copies the whole list, so the list
+    // of the batch level is exact: no script reaches that geometry.
+    let still = slot == MESH_LEVELS + 1
+    let wide = room > 65535
+    let held = out.getIndex()
+    let fits = false
+    if held is .Some(i) { fits = !still && wide == (was > 65535) && i.count().to_u64() >= list.len() }
+    let count = list.len()
+    if fits {
+        if held is .Some(i) {
+            let _ = i.copyArray(list)
+            // A change notice: the next draw uploads the geometry again.
+            let _ = out.setIndex(i)
+        }
+    } else {
+        let size = count
+        if !still { if held is .Some(i) {
+            size = std.num.max(count, i.count().to_u64() * 2)
+            levelPark(mut s, "${slot}.index.${i.count()}", i)
+        } }
+        while list.len() < size { list.push(0u32) }
+        if wide { let _ = out.setIndex(three.BufferAttribute.new(move list, 1.0)) }
+        else {
+            let short: Vec<u16> = Vec.with_capacity(list.len())
+            for v in list { short.push(v.to_u16()) }
+            let _ = out.setIndex(three.BufferAttribute.new(move short, 1.0))
+        }
     }
+    if !still { let _ = out.setDrawRange(0.0, count.to_f64()) }
     // The culling of a level is that of the whole mesh.
     if source.boundingSphere() is .Some(sphere) { let _ = out.setBoundingSphere(.Some(sphere)) }
     LevelGeometry { geometry: out, stamp: s.levels.stamp }
