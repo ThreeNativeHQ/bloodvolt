@@ -1,6 +1,7 @@
 # PRD-046 — A game keeps its frame rate by drawing fewer pixels
 
 **Status:** NOT STARTED
+**Release:** [v0.2.0](../releases/v0.2.0.md)
 **Priority:** P2 — on a weak graphics card a game can only be slow, because `Camera.allowDynamicResolution` is stored and does nothing (AC-1, AC-3).
 **Complexity:** 7 (HIGH)
 **Owner:** João

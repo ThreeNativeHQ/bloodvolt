@@ -1,11 +1,12 @@
 # PRD-056 — Physics in Linux, Windows, macOS and phone builds runs in Blood
 
 **Status:** REJECTED at Phase 1 (2027-01-01). Box3D stays.
+**Release:** none, the plan is rejected
 **Priority:** P2 — a Blood port of Box3D used 20% less CPU time than Box3D in a first test on one thread (AC-3).
 **Complexity:** 6 (MEDIUM)
 **Owner:** João
 **Depends on:** PRD-023, done
-**Lane:** Sonnet 5.6 high. Follow the [lane rules](../releases/v1.0.0.md#lane-rules).
+**Lane:** Sonnet 5.6 high. Follow the [lane rules](../../releases/v1.0.0.md#lane-rules).
 
 ## Context
 
