@@ -43,7 +43,7 @@ The repository is public, so GitHub runs its jobs without payment.
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [shared]: With a warm cache, the longest job of `ci` takes at most half of the old median of 1248 s. proof: three green `ci` runs. Evidence: open. Run 53248402168 had 11 warm test jobs of 493 to 741 s, so the limit of 624 s is not met yet. Run 53253875962 was cancelled after two warm test jobs, 601 and 619 s.
+- [ ] AC-1 [shared]: With a warm cache, the longest job of `ci` takes at most half of the old median of 1248 s. proof: three green `ci` runs. Evidence: Deferred (coordinator, D36, 2027-01-02): the pull request merges without it. The longest warm job was 493 to 961 s over the warm runs: run 53248402168 took 493 to 741 s, run 53253875962 was cancelled after 601 and 619 s, and run 53270128193 took 492 to 961 s, with the test step 440 to 790 s and the setup 47 to 76 s in 12 jobs and 271 s in `tests (12)`. The limit of 624 s is not met. The speed of the GitHub machines changes up to 1.7 times between runs, for example `cli starter` took 327 s and 559 s with the same version. Next step: more parts, and that needs a change of the ruleset; only João can do it.
 - [x] AC-2 [shared]: The same tests run as before, each one time. proof: the `pass` lines of run 53244982029 and run 53248402168 against run 53238948565. Result: 73 tests in all three, each one time, and run 53248402168 is green.
 - [x] AC-3 [shared]: A pull request that changes only a plan gets all required checks green, and each job takes less than 60 s. proof: a pull request with one changed plan. Evidence: run 53253907337 (pull request 36), 15 jobs green in 4 to 12 s.
 - [x] AC-4 [shared]: `main` takes only a squash of a pull request with green checks, and João can bypass the rule. proof: `gh api repos/ThreeNativeHQ/bloodvolt/rulesets/31073424`. Result 2027-01-01: active, 15 checks, squash only, `current_user_can_bypass: always`. The eight open pull requests show `BLOCKED` until their checks are green.
@@ -64,7 +64,8 @@ The repository is public, so GitHub runs its jobs without payment.
 - 2027-01-01: a store for finished builds is rejected. In run 53248402168 the builds take 6016 of the 6975 s of the tests, but only 319 s are repeats in one job.
 - 2027-01-01: the names of the jobs stay, because open pull requests need them to merge.
 - 2027-01-01: a run by hand (`workflow_dispatch`) does not open the merge. Commit 763fe17 of PR 33 had 15 green checks from such a run, and GitHub showed 0 checks and `BLOCKED`. Only the `pull_request` run of the last commit counts, and `[skip ci]` stops that run. So the last push of a pull request has no `[skip ci]`, and nobody starts `ci` by hand for a merge. The ruleset stays as it is.
-- 2027-01-02: `cli starter` is slow, not failed. It took 558.7 s with ThreeBlood v1.8.0 and the limit of 600 s stopped it with v1.9.0 (run 53258637305). It has its own limit of 1200 s in `tools/ci`; every other part keeps 600 s.
+- 2027-01-02: `cli starter` is slow, not failed. It took 558.7 s with ThreeBlood v1.8.0 and the limit of 600 s stopped it with v1.9.0 (run 53258637305). It has its own limit of 1200 s in `tools/ci`, and every other part keeps the general limit of 900 s.
+- 2027-01-02 (review 1): the cached lower helper was named by a hash of the compiler sources only, so a change of `tools/lower/build` alone would reuse an old helper from the restored cache. `tools/lower/build` is part of that hash now, and `test/language.mjs` follows it. The other builders keep their build file in the first part of the cache key, so a change there starts a new cache: checked for `box3d`, `recast`, `codecs`, `meshopt` and `yoga`.
 
 ## Execution Phases
 

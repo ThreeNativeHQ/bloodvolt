@@ -35,7 +35,10 @@ jobs:
       - &scope
         name: Scope
         id: scope
-        run: tools/ci scope >> "$GITHUB_OUTPUT" && node test/naming.mjs
+        run: |
+          tools/ci scope >> "$GITHUB_OUTPUT"
+          # With code=true the tests matrix runs node test/naming.mjs; with code=false only this step does.
+          if grep -q '^code=false$' "$GITHUB_OUTPUT"; then node test/naming.mjs; fi
       - &install
         if: steps.scope.outputs.code != 'false'
         uses: ./.github/actions/install
