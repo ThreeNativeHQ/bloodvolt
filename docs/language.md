@@ -24,13 +24,21 @@ Each row names a check in [the game](../test/language/game/main.blood), the [tut
 | `transform.position += Vector3.up * speed * Time.deltaTime;` | `transform.position += Vector3.up * this.speed * Time.deltaTime` | step |
 | `Inc(ref x, out y)` | Initialize both locals and pass `Inc(mut x, mut y)`. Declare both parameters with `mut`. | lambda |
 | `rb == null` | Same. Object equality checks the lifetime of a handle. | destroyed |
-| `c as Rigidbody`, `c is Rigidbody` | `asType<Rigidbody>(c)`, `isType<Rigidbody>(c)` | cast |
+| `c as Rigidbody`, `c is Rigidbody` | `asType<Rigidbody>(c)`, `isType<Rigidbody>(c)`. Also for an element: `asType<Button>(e.currentTarget)`. | cast |
 | `yield return null;` | `yieldReturn(null)` | steps |
 | `Apply(y, a => a + x)` | `Apply(y, { a => a + x })` | lambda |
+| `play.clicked += () => Show(true);` | `play.clicked += { => this.Show(true) }`. A listener can use its script and its event, and no local of the method. | listeners |
+| `play.clicked += StartGame;` | `play.clicked += this.StartGame` | listeners |
+| `slider.RegisterValueChangedCallback(e => volume = e.newValue);` | `slider.RegisterValueChangedCallback({ e => this.volume = e.newValue })` | listeners |
+| `root.Q(className: "card"); card.style.width = Length.Percent(50);` | The same text without `;`. Arguments by name come last, and not inside a `"${...}"`. | unity |
 | `string title = "Score";` | `title: str = "Score"`, then `this.title = "Coins"` | text |
 | `Label label;` with a string field | `label: Label = Label { text: "" }` | text |
+| `int lives = 3;` in a method | `let lives: i32 = 3`. A bare number has no type by itself, and `count += 1` then stops the build. Each local can change, so there is no `let mut`. | memory |
+| `KeyCode jump = KeyCode.Space;`, `(KeyCode)n`, `(int)jump` | `jump: KeyCode = KeyCode.Space`. An enum of Unity is an `i32`, so a cast is not necessary. | memory |
+| `text.Substring(0, 3)`, `text.Length` | Same | memory |
+| `score.ToString("N0")`, `seconds.ToString("F1")`, `lives.ToString()` | Same, with the formats `F`, `N`, `D` and `0.00` | unity |
 | `int? last;` | `last: Option<i32> = .None`, then `this.last = .Some(points)` | last |
-| `List<GameObject> items = new List<GameObject>();` | `items: Vec<GameObject> = Vec.new()`, then `this.items.push(item)`, `this.items.len()`, `this.items[i]` | first, count |
+| `List<GameObject> items = new List<GameObject>();` | `items: Vec<GameObject> = Vec.new()`, then `this.items.push(item)`, `this.items.len()` or `this.items.Count`, `this.items[i]`, `this.items[i].amount -= 1` | first, count |
 | `foreach (var item in items)` | `for item in this.items` | total |
 | `List<Vector3> path = new List<Vector3>();` | `path: Vec<Vector3> = Vec.new()` | path |
 | `Transform target;`, `Health health;` | `target: Transform = null`, `health: Health = null` | defaults |
@@ -58,7 +66,7 @@ Each row names a check in [the game](../test/language/game/main.blood), the [tut
 | `walking ? "Run" : "Idle"` | `if walking { "Run" } else { "Idle" }` | playerController |
 | `$"gem {score}"` | `"gem ${this.score}"` | gameManager |
 | A field default `new Vector3(0f, 8f, -7f)` | `Vector3 { x: 0.0, y: 8.0, z: -7.0 }` | followCamera |
-| A local named `move` | `move` is a keyword. Use another name, or `r#move`. | playerController |
+| A local or a field named `move` | `move` is a keyword. Use another name, or `r#move`. The same for `match`, `requires`, `ensures`, `test`, `region`, `race`, `all`, `quote`, `fork`, `scope`, `provide`, `try`, `recur` and `priv`. | playerController |
 | `return box;` | The last expression of the function is its value. | gameManager |
 
 ## Runtime contract
@@ -69,7 +77,7 @@ The generated script handle is Copy. AddComponent initializes the column from fi
 
 The column owns strings, lists, options and records with owned fields. A list view keeps the component handle. Indexing, indexed assignment, push, length and iteration resolve the current row each time. Iteration reads the initial length once. Keep the length unchanged inside the loop. Cloning a row duplicates its owned values. Destroying it drops those values once. Direct handle fields register their offsets for remapping.
 
-To share state, declare `FooStatics` next to script `Foo`. Its fields are available as `Foo.field` to scripts in the same namespace. They initialize once per player in `stateRoot(2)`. Use a namespace constant for a value that cannot change.
+To share state, declare `FooStatics` next to `Foo`, a script or a plain struct such as `pub struct Foo {}`. Its fields are available as `Foo.field` in the same namespace. They initialize once per player in `stateRoot(2)`. Use a namespace constant for a value that cannot change.
 
 For each callback present, the build emits a direct entry such as `Mover__Update(mut instance: game.Mover)`. The test drives these entries itself. PRD-004 owns scheduling, coroutine resumption and callback order. The tests use stand-ins for engine types being built in parallel, including the component type predicate, the yield operation and the clock. The Editor supplies the first update's actual delta time.
 

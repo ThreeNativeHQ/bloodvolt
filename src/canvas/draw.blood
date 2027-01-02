@@ -448,6 +448,8 @@ fn canvasMaterialFor(texture:u64,material:u64,overlay:bool) -> three.Material {
     node.setTransparent(true)
     node.setDepthWrite(false)
     node.setSide(three.DoubleSide)
+    // Back faces first would change the order inside a batch.
+    node.setForceSinglePass(true)
     node.setVertexColors(true)
     if overlay { node.setDepthTest(false) }
     if material!=0 {
@@ -717,7 +719,7 @@ pub fn canvasOverlay() {
         let isOverlay=state.edit { s => s.batches[i].overlay }
         if isOverlay { overlay+=1 }
     }
-    if overlay==0 { return }
+    if overlay==0 && !uiShown() { return }
     canvasOverlayCamera()
     let scene=state.edit { s => s.scene } ?? return
     let camera=state.edit { s => s.camera } ?? return

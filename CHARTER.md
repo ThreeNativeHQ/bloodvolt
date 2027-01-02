@@ -8,6 +8,8 @@ A developer who knows Unity writes the same game in Blood. Preserve public names
 
 For example, after `transform.position += Vector3.up`, a child follows in the same frame, `Rigidbody` and `Collider` see the new place where Unity shows it to them, and the next picture shows it.
 
+One exception: UI elements take Tailwind class names, which are not Unity names. The elements, their code and their events stay Unity (João, 2026-12-31).
+
 Use Blood syntax only where the language forces it. Prove such a limit with a minimal compiler example and document the closest spelling. Claim compatibility only for behavior that a test compared with Unity.
 
 ## 2. Choose the fastest implementation that keeps the behavior

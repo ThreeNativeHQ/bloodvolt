@@ -1,0 +1,9 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="absolute inset-0 items-center justify-center bg-black/60">
+        <ui:VisualElement class="w-80 items-center rounded-2xl bg-slate-900 p-8 shadow-2xl ring-2 ring-rose-500">
+            <ui:Label text="GAME OVER" class="text-3xl font-bold text-rose-400" />
+            <ui:Label name="result" text="" class="mt-2 text-slate-300" />
+            <ui:Button name="again" text="PLAY AGAIN" class="mt-6 h-12 w-full rounded-lg bg-rose-600 font-bold text-white hover:bg-rose-500 active:bg-rose-700 focus:ring-2 focus:ring-white" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

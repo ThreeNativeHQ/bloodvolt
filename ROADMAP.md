@@ -89,7 +89,15 @@ graph LR
 | 6 | [044 A web game in one HTML file](docs/PRDs/done/PRD-044-one-html-file.md) | 036 | DeepSeek max | `tools/web/single` |
 | 6 | [045 Frame times and the limit](docs/PRDs/done/PRD-045-frame-timing.md) | 036 | DeepSeek max | `src/render/frameTiming.blood`, `src/player.blood` |
 | 6 | [046 Automatic resolution](docs/PRDs/done/PRD-046-automatic-resolution.md) | 045 | Opus high | `src/render/dynamicResolution.blood`, `src/player.blood` |
-| 6 | [047 A complete starter game](docs/PRDs/PRD-047-starter-game.md) | 036, 040 | DeepSeek max | `tools/cli/engine`, `tools/cli/tests/` |
+| 6 | [047 A complete starter game](docs/PRDs/done/PRD-047-starter-game.md) | 036, 040 | DeepSeek max | `tools/cli/engine`, `tools/cli/tests/` |
+| 7 | [049 Assets on demand](docs/PRDs/PRD-049-addressables.md) | 015, ThreeBlood 040 | Sonnet high | `src/assets/addressables.blood`, `tools/resources` |
+| 7 | [050 Streamed music](docs/PRDs/PRD-050-streamed-audio.md) | 013, 015, ThreeBlood 041 | Sonnet high | `src/audio/` |
+| 7 | [051 World streaming](docs/PRDs/PRD-051-world-streaming.md) | 049 | Opus high | `examples/world/`, `tools/world-cells` |
+| 8 | [052 Stricter game tests](docs/PRDs/PRD-052-stricter-game-tests.md) | 040, 045 | Sonnet high | `tools/cli/test`, `src/render/frameTiming.blood` |
+| 8 | [053 Record and replay](docs/PRDs/PRD-053-record-and-replay.md) | 052 | Opus high | `src/scripting/replay.blood`, `tools/cli/` |
+| 8 | [054 Inspect a running game](docs/PRDs/PRD-054-inspect-a-running-game.md) | 015, 040 | Opus high | `src/scripting/inspect.blood`, `tools/lower/` |
+| 8 | [055 Network transport](docs/PRDs/PRD-055-network-transport.md) | ThreeBlood 042 | Opus high | `src/net/`, `tools/cli/engine` |
+| 9 | [056 Physics in native builds runs in Blood (rejected)](docs/PRDs/PRD-056-blood-physics.md) | 023 | Sonnet high | `tools/box3d/`, `tools/bbox3d/` |
 
 ## Libraries
 

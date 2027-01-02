@@ -7,7 +7,17 @@ pub fn Screen.width() -> i32 { renderState().edit { r => r.width.to_i32() } }
 pub fn Screen.height() -> i32 { renderState().edit { r => r.height.to_i32() } }
 // 0 is the answer of Unity for an unknown density.
 pub fn Screen.dpi() -> f32 { 0.0 }
-pub fn Screen.safeArea() -> Rect { Rect { x:0.0,y:0.0,width:Screen.width().to_f32(),height:Screen.height().to_f32() } }
+// The part without a notch, rounded corners or a home bar. The host sends the four sides in record 31.
+pub fn Screen.safeArea() -> Rect {
+    let (left,top,right,bottom)=inputState().edit { s => (s.safeLeft,s.safeTop,s.safeRight,s.safeBottom) }
+    Rect { x:left,y:bottom,width:Screen.width().to_f32()-left-right,height:Screen.height().to_f32()-top-bottom }
+}
+fn safeRecord(mut s:InputState,record:three.gpu.Record) {
+    s.safeLeft=record.word(0).to_f32()
+    s.safeTop=record.word(1).to_f32()
+    s.safeRight=record.word(2).to_f32()
+    s.safeBottom=record.word(3).to_f32()
+}
 pub fn Screen.cutouts() -> Vec<Rect> { Vec.new() }
 pub fn Screen.msaaSamples() -> i32 { renderState().edit { s => s.screenSamples } }
 pub fn Screen.SetMSAASamples(numSamples:i32) { renderState().edit { s => s.screenSamples=numSamples } }
@@ -35,7 +45,8 @@ fn screenSize(width:i32,height:i32,mode:i32) {
 }
 
 // The window and the monitor, from record 29. Before the first record, the canvas stands for the monitor.
-struct Monitor { name:str="",reported:bool=false,x:i32=0,y:i32=0,full:bool=false,width:i32=0,height:i32=0,refresh:u32=0u32,modes:Vec<Resolution> = [] }
+// window: the width of the window in pixels. scale: the pixels of one point of the desktop.
+struct Monitor { window:f32=0.0f32,scale:f32=0.0f32,name:str="",reported:bool=false,x:i32=0,y:i32=0,full:bool=false,width:i32=0,height:i32=0,refresh:u32=0u32,modes:Vec<Resolution> = [] }
 // The host supports every blank and every other blank. Longer intervals use its frame limiter.
 fn screenLimit(refresh:u32,count:i32) {
     let mhz=if refresh==0 { 60000u32 } else { refresh }
@@ -57,6 +68,8 @@ fn screenRecord(mut s:InputState,record:three.gpu.Record) {
     s.monitor.x=record.word(0).to_i32()
     s.monitor.y=record.word(1).to_i32()
     s.monitor.full=full
+    s.monitor.window=record.word(2).to_f32()
+    s.monitor.scale=record.word(5).to_f32()/1000.0f32
     s.monitor.width=record.word(6).to_i32()
     s.monitor.height=record.word(7).to_i32()
     if s.monitor.refresh!=record.word(8) {

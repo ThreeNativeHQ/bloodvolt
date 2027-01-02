@@ -1,0 +1,10 @@
+{
+"scroll view":["(x:20.00, y:50.00, width:150.00, height:60.00)","(x:20.00, y:50.00, width:150.00, height:60.00)","(x:20.00, y:50.00, width:150.00, height:60.00)","(x:30.00, y:90.00, width:100.00, height:40.00)"],
+"hidden box":["(x:220.00, y:50.00, width:150.00, height:60.00)","(x:230.00, y:90.00, width:100.00, height:40.00)"],
+"scroll release at 108":"clicked ClickEvent",
+"scroll release at 120":"",
+"scroll press on the cut part":"",
+"hidden release at 108":"clicked ClickEvent",
+"hidden release at 120":"",
+"hidden press on the cut part":""
+}

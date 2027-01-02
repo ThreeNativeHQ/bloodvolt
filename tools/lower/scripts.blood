@@ -7,6 +7,14 @@ fn Table.isScript(d: Table, ty: str) -> bool {
     false
 }
 
+// A method that a listener can be: nothing but its script, or one value of the engine. Field accessors name their script "instance".
+fn isListener(f: Fun, ty: str) -> bool {
+    if f.ret != "()" || f.params.len() == 0 || f.params.len() > 3 || f.params[0].ty != ty || f.params[0].name == "instance" { return false }
+    // Three: RegisterCallback<ClickEvent, i32>(this.OnRow, 3).
+    if f.params.len() == 3 { return !f.params[1].edits && !f.params[2].edits && f.params[1].ty.starts_with("UnityEngine.UIElements.") && f.params[1].ty.ends_with("Event") }
+    f.params.len() == 1 || (!f.params[1].edits && f.params[1].ty.starts_with("UnityEngine."))
+}
+
 fn Table.owns(d: Table, ty: str) -> bool {
     if ty == "str" || ty.starts_with("Vec<") || ty.starts_with("Option<") { return true }
     if d.isScript(ty) { return false }
@@ -40,6 +48,10 @@ fn Table.scriptAccessors(mut d: Table) {
             d.funs.insert("$ty.set${capital(field.name)}", Fun { params: [receiver.clone(),field.clone()], ret: "()", generics: Vec.new() })
         }
         if d.method(ty,"OnTriggerEnter") is .Some(f) { d.funs.insert("${ty}__OnTriggerEnter",move f) }
+        d.shapes.insert("${ty}__Row",move row)
+        d.shapes.insert(ty.clone(),move shape)
+    }
+    for ty in d.statics {
         if d.shapes.get_cloned("${ty}Statics") is .Some(statics) {
             for field in statics.fields {
                 let elem = element(field.ty)
@@ -51,11 +63,10 @@ fn Table.scriptAccessors(mut d: Table) {
                 d.funs.insert("$view.setAt", Fun { params:[Param { name: "instance", ty: view.clone() },Param { name: "index", ty: "u64" },Param { name: "value", ty: elem }],ret:"()",generics:Vec.new() })
             }
         }
-        d.shapes.insert("${ty}__Row",move row)
-        d.shapes.insert(ty.clone(),move shape)
     }
 }
 
+const anEvent: str = "UnityEngine.Events.UnityEvent"
 fn Table.registration(d: Table, ty: str) -> str {
     let code = d.componentIds.get_cloned(ty) ?? "0"
     let row = d.shapes.get_cloned("${ty}__Row") ?? return ""
@@ -64,7 +75,7 @@ fn Table.registration(d: Table, ty: str) -> str {
     let offset = "0u64"
     for field in row.fields {
         if field.name == "component" { continue }
-        if d.owns(field.ty) { hooks = ", .Some(${ty}__drop), .Some(${ty}__clone)" }
+        if d.owns(field.ty) || field.ty==anEvent { hooks = ", .Some(${ty}__drop), .Some(${ty}__clone)" }
         if d.isScript(field.ty) || d.derives(field.ty,"UnityEngine.Object") {
             refs.push("UnityEngine.registerReference($code, $offset); ")
         }
@@ -146,6 +157,7 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
     let cached=""
     let init = "pub fn ${name}__AddComponent(c: UnityEngine.Component) -> $ty { let defaults = $row { component: c }; "
     let release = ""
+    let events = false
     let duplicate = ""
     src.push("pub fn ${name}__GetComponent(c: UnityEngine.Component) -> $ty { $ty { component: c } }\n")
     let offset = "0u64"
@@ -176,6 +188,9 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
             set = "let old = std.web.load<$ft>($addr); std.web.store<$ft>($addr, value.clone())"
             release.push("let old_$key = std.web.load<$ft>(ptr + $offset); ")
             duplicate.push("let copy_$key = std.web.Ref.from_id<$ft>(a + $offset).edit { v => v.clone() }; std.web.store<$ft>(b + $offset, move copy_$key); ")
+        } else if ft==anEvent {
+            events = true
+            duplicate.push("$anEvent.duplicate(a + $offset,b + $offset); ")
         } else {
             duplicate.push("std.web.store<$ft>(b + $offset, std.web.load<$ft>(a + $offset)); ")
         }
@@ -194,7 +209,7 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
         duplicate.push("std.web.store<u64>(b+$offset,std.web.load<u64>(a+$offset)); ")
         offset="$offset + 8u64"
     }
-    if release != "" {
+    if release != "" || events {
         src.push("pub fn ${name}__drop(ptr: u64) { $release }\n")
         src.push("pub fn ${name}__clone(a: u64,b: u64) { $duplicate }\n")
     }
@@ -206,6 +221,19 @@ fn Table.scriptSource(d: Table, ty: str, ns: str, name: str) -> str {
         src.push("pub fn ${name}__type() -> u64 { $code }\n")
         src.push("pub fn $name.enabled(x:$ty) -> bool { (UnityEngine.Behaviour { id:x.component.id }).enabled() }\n")
         src.push("pub fn $name.setEnabled(x:$ty,value:bool) { UnityEngine.setScriptEnabled(x.component,value) }\n")
+        // A method as a listener: button.clicked += this.StartGame. One function gives the value, so that two uses compare equal.
+        for key in d.funs.keys_view() {
+            if !key.starts_with("$ty.") { continue }
+            let f=d.funs.get_cloned(key) ?? continue
+            if !isListener(f,ty) { continue }
+            let method=sub(key,ty.len+1,key.len)
+            let more=if f.params.len()>=2 { ",event:${f.params[1].ty}" } else { "" }
+            let kind=if f.params.len()>=2 { ",${f.params[1].ty}" } else { "" }
+            let pass=if f.params.len()>=2 { "event" } else { "" }
+            if f.params.len()==3 { more="$more,value:${f.params[2].ty}"; kind="$kind,${f.params[2].ty}"; pass="event,value" }
+            src.push("fn ${name}__hear_$method(c:UnityEngine.Component$more) { let x=$ty { component:c }; x.$method($pass) }\n")
+            src.push("pub fn ${name}__hears_$method() -> fn(UnityEngine.Component$kind) -> () { ${name}__hear_$method }\n")
+        }
         src.push("pub fn ${name}__dispatch(c:UnityEngine.Component,method:str) { let x=$ty { component:c }; ")
         for key in d.funs.keys_view() {
             if !key.starts_with("$ty.") { continue }
@@ -296,8 +324,9 @@ fn Table.staticSource(d: Table, ty: str, name: str, index: u64) -> str {
 fn Work.staticOwner(w: Work, t: blood.Surface, id: blood.SurfaceExprId) -> str {
     if t.exprs[id.index()].kind is .Field { base, name } {
         if t.exprs[base.index()].kind is .Path { name: owner } {
+            if w.find(owner) is .Some(_) { return "" }
             let ty = "${w.ns}.$owner"
-            if w.table.isScript(ty) && w.table.field("${ty}Statics",name) is .Some(_) { return ty }
+            if w.table.shapes.contains(ty) && w.table.field("${ty}Statics",name) is .Some(_) { return ty }
         }
     }
     ""

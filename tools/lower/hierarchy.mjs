@@ -28,3 +28,15 @@ for (const type of ['NavMeshAgent', 'NavMeshObstacle'])
 console.log(`UnityEngine.Rendering.SortingGroup UnityEngine.Behaviour ${next++}`)
 // PRD-046: the members of a scaler are on its base class.
 console.log('UnityEngine.AdaptivePerformance.AdaptiveResolution UnityEngine.AdaptivePerformance.AdaptivePerformanceScaler 0')
+// PRD-037: UI Toolkit. An element is not a component. Unity has more classes between these.
+console.log(`UnityEngine.UIElements.UIDocument UnityEngine.MonoBehaviour ${next++}`)
+console.log('UnityEngine.UIElements.VisualTreeAsset UnityEngine.ScriptableObject 0')
+console.log('UnityEngine.UIElements.PanelSettings UnityEngine.ScriptableObject 0')
+for (const [type, base] of Object.entries({ TextElement: 'VisualElement', Label: 'TextElement', Button: 'TextElement', Toggle: 'VisualElement',
+  Slider: 'VisualElement', ScrollView: 'VisualElement', Image: 'VisualElement', ProgressBar: 'VisualElement', SliderInt: 'VisualElement' }))
+  console.log(`UnityEngine.UIElements.${type} UnityEngine.UIElements.${base} 0`)
+// PRD-038: the events.
+for (const [base, types] of Object.entries({ EventBase: 'PointerEventBase FocusEventBase KeyboardEventBase PointerCaptureEvent PointerCaptureOutEvent MouseEnterEvent MouseLeaveEvent WheelEvent NavigationMoveEvent NavigationSubmitEvent NavigationCancelEvent',
+  PointerEventBase: 'PointerDownEvent PointerUpEvent PointerMoveEvent PointerCancelEvent ClickEvent PointerEnterEvent PointerLeaveEvent',
+  FocusEventBase: 'FocusInEvent FocusOutEvent FocusEvent BlurEvent', KeyboardEventBase: 'KeyDownEvent KeyUpEvent' }))
+  for (const type of types.split(' ')) console.log(`UnityEngine.UIElements.${type} UnityEngine.UIElements.${base} 0`)

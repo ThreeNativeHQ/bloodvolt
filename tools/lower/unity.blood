@@ -12,8 +12,8 @@ fn Table.unity(d: Table, name: str) -> str {
     if name == "" { return "" }
     if name.starts_with("UnityEngine.") && d.names.contains(name) { return name.clone() }
     if d.names.contains("UnityEngine.$name") { return "UnityEngine.$name" }
-    // As with `using UnityEngine.AI;`: the AI names are bare too.
-    if d.names.contains("UnityEngine.AI.$name") { return "UnityEngine.AI.$name" }
+    // As with `using UnityEngine.AI;`: the names of AI and UIElements are bare too.
+    for space in ["AI","UIElements"] { if d.names.contains("UnityEngine.$space.$name") { return "UnityEngine.$space.$name" } }
     if name.contains(".") {
         let nested = std.text.replace(name, ".", "_")
         if d.names.contains("UnityEngine.$nested") { return "UnityEngine.$nested" }
@@ -36,7 +36,7 @@ fn Work.qualify(w: Work, t: blood.Surface, raw: Vec<Piece>) -> Vec<Piece> {
             let full = w.table.unity(name)
             if full == "" || full == name || w.table.names.contains("${t.ns}.$name") { continue }
             let start = ty.span.lo.to_u64()
-            types.push(Splice { lo: start, hi: start+name.len, pieces: [text(full)] })
+            types.push(Splice { lo: start, hi: start+name.len, pieces: [text(if w.table.numbers.contains(full) { "i32" } else { full })] })
         }
     }
     if types.len() == 0 { return raw.clone() }
@@ -79,6 +79,8 @@ fn Table.owner(d: Table, ty: str, member: str) -> str {
     }
     ""
 }
+// A class of C# that can be null. An element of the UI is not an Object.
+fn Table.nullable(d: Table, ty: str) -> bool { d.derives(ty,"UnityEngine.Object") || d.derives(ty,"UnityEngine.UIElements.VisualElement") || ty == "UnityEngine.UIElements.IVisualElementScheduledItem" }
 fn handle(move value: Out, ty: str) -> Out {
     let v = move value
     if v.ty == ty { return v }
@@ -109,9 +111,9 @@ fn Table.choose(d: Table, path: str, args: Vec<Out>, first: u64) -> Option<Choic
         for i: u64 in 0..args.len() {
             let ty = args[i].ty.clone()
             let want = f.params[first+i].ty.clone()
-            if f.generics.len()>0 && (want==f.generics[0] || (want=="Vec<${f.generics[0]}>" && ty.starts_with("Vec<")) || want.ends_with("->${f.generics[0]}")) { continue }
+            if f.generics.len()>0 && (f.generics.contains(want) || (want=="Vec<${f.generics[0]}>" && ty.starts_with("Vec<")) || want.ends_with("->${f.generics[0]}")) { continue }
             if ty == want || (ty == "int" && want == "i32") || (ty == "Vec<int>" && want == "Vec<i32>") { continue }
-            if ty == "" || ((ty == "Vec<T>" || ty == "Vec<>" || ty == "null") && want.starts_with("Vec<")) || d.derives(ty,want) || (d.isScript(ty) && d.derives("UnityEngine.Component",want)) || (ty == "null" && d.derives(want,"UnityEngine.Object")) { score += 1 }
+            if ty == "" || ((ty == "Vec<T>" || ty == "Vec<>" || ty == "null") && want.starts_with("Vec<")) || d.derives(ty,want) || (d.isScript(ty) && d.derives("UnityEngine.Component",want)) || (ty == "null" && (want == "str" || d.nullable(want))) { score += 1 }
             else if d.isList(ty,want) { score += 1 }
             else if (ty == "int" && isNumber(want)) || (isNumber(ty) && (want == "f32" || want == "f64")) { score += if ty == "int" && want == "f32" { 3 } else { 2 } }
             else { score = 1000000 }
@@ -155,6 +157,11 @@ fn Work.invoke(w: Work, choice: Choice, args: Vec<Out>) -> Out {
                 after.push(text(".fill(listArgument$i); "))
             }
             pieces.push(text("listArgument$i"))
+            continue
+        }
+        // A string that is null is empty, as for most methods of Unity: Q(null, "hidden").
+        if v.ty == "null" && p.ty == "str" {
+            append(mut pieces, [text("\"\"")])
             continue
         }
         if v.ty == "null" && p.ty.starts_with("Vec<") {
@@ -209,16 +216,129 @@ fn Work.operator(mut w: Work, name: str, args: Vec<Out>, at: u64) -> Option<Out>
     .None
 }
 
+// this.StartGame as a listener: the component and the function of the method. Empty for every other expression.
+// The type of the function that `hear<Member>` takes, "" when a listener cannot be given to this member.
+fn Table.listenerType(d: Table, owner: str, member: str) -> str {
+    let f = d.funs.get_cloned("$owner.hear${capital(member)}") ?? return ""
+    if f.params.len() == 0 { "" } else { f.params[f.params.len()-1].ty.clone() }
+}
+// { => this.Show(true) } inside a script method: a function of its own, which gets the script at each call.
+fn Work.lift(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str) -> Vec<Out> {
+    let none: Vec<Out> = Vec.new()
+    let .Closure { params, body, .. } = t.exprs[id.index()].kind else { return none }
+    if want == "" || w.vars.len() == 0 || w.vars[0].name != "this" || !w.table.isScript(w.vars[0].ty) { return none }
+    let ty = w.vars[0].ty.clone()
+    let script = ty.split(".")[ty.split(".").len()-1].clone()
+    let types = callParams(want)
+    let vars = w.vars.clone()
+    let outside = w.outside.clone()
+    let ret = w.ret.clone()
+    for i: u64 in 1..vars.len() { w.outside.push(vars[i].clone()) }
+    w.vars.truncate(1)
+    w.ret = "()"
+    w.lambdas += 1
+    let name = "${script}__lambda_${w.lambdas}"
+    let more = ""
+    let event = ""
+    for i: u64 in 0..params.len() {
+        let kind = if params[i].ty is .Some(at) { w.table.typeOf(t,at,w.ns) } else if i+1 < types.len() { types[i+1].clone() } else { "" }
+        w.bind(params[i].name,kind)
+        more.push(",${params[i].name}:$kind")
+        event.push(",$kind")
+    }
+    let b = w.emit(t,body,"()",true)
+    w.vars = vars
+    w.outside = outside
+    w.ret = ret
+    w.lifted.push(text("\nnamespace ${w.ns}\nfn $name(c:UnityEngine.Component$more) { let this=$ty { component:c }; "))
+    // The body has the span of the lambda: its `{ x =>` becomes `{`.
+    let from = lo(t,id)
+    let arrow = from
+    while arrow+1 < hi(t,id) && !(w.src.byte(arrow) == '=' && w.src.byte(arrow+1) == '>') { arrow += 1 }
+    for p in b.pieces {
+        if p.text == "" && p.lo == from && p.hi >= arrow+2 { w.lifted.push(text("{")); w.lifted.push(piece(arrow+2,p.hi)) }
+        else { w.lifted.push(p.clone()) }
+    }
+    w.lifted.push(text(" }\nfn ${name}__value() -> fn(UnityEngine.Component$event) -> () { $name }\n"))
+    [Out { pieces: [text("this.component")], ty: "UnityEngine.Component" }, Out { pieces: [text("${name}__value()")], ty: "fn(UnityEngine.Component$event)->()" }]
+}
+fn Work.heard(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str) -> Vec<Out> {
+    let none: Vec<Out> = Vec.new()
+    if t.exprs[id.index()].kind is .Closure { .. } { return w.lift(t,id,want) }
+    let .Field { base, name } = t.exprs[id.index()].kind else { return none }
+    if w.path(t,id) != "" { return none }
+    let b = w.emit(t,base,"",false)
+    if !w.table.isScript(b.ty) { return none }
+    let f = w.table.funs.get_cloned("${b.ty}.$name") ?? return none
+    if !isListener(f,b.ty) { return none }
+    let event = if f.params.len() == 2 { ",${f.params[1].ty}" } else if f.params.len() == 3 { ",${f.params[1].ty},${f.params[2].ty}" } else { "" }
+    b.pieces.push(text(".component"))
+    [Out { pieces: b.pieces, ty: "UnityEngine.Component" }, Out { pieces: [text("${b.ty}__hears_$name()")], ty: "fn(UnityEngine.Component$event)->()" }]
+}
+
+// The values for `Q(className: "x")`: a parameter that the call leaves out gets its default. Blood reads the names as the
+// fields of a struct without a type.
+fn Work.byName(mut w: Work, t: blood.Surface, path: str, values: Vec<Out>, fields: Vec<blood.SurfaceExprField>, first: u64) -> Option<(Choice, Vec<Out>)> {
+    for name in w.table.overloads.get_cloned(path) ?? [path.clone()] {
+        let f = w.table.funs.get_cloned(name) ?? continue
+        let all = values.clone()
+        let used: u64 = 0
+        for i: u64 in values.len()+first..f.params.len() {
+            if used == fields.len() { break }
+            let p = f.params[i].clone()
+            let found = false
+            for field in fields { if field.name == p.name { all.push(w.emit(t,field.value,"",false)); used += 1; found = true } }
+            // ponytail: a default that names a type, such as Space.Self, is one of UnityEngine.
+            let space = if p.default.len > 0 && p.default.byte(0) >= 'A' && p.default.byte(0) <= 'Z' { "UnityEngine." } else { "" }
+            if !found { all.push(Out { pieces: [text("$space${p.default}")], ty: if p.optional { p.ty.clone() } else { "missing" } }) }
+        }
+        if used == fields.len() && w.table.choose(name,all,first) is .Some(choice) { return .Some((choice,all)) }
+    }
+    .None
+}
 fn Work.unityCall(mut w: Work, t: blood.Surface, receiver: Out, member: str, args: Vec<blood.SurfaceArg>, at: u64) -> Out {
-    let owner = w.table.owner(receiver.ty, member)
-    let path = "$owner.$member"
     let values: Vec<Out> = Vec.new()
-    for arg in args { values.push(w.emit(t,arg.value,"",false)) }
+    let name = member.clone()
+    let fields: Vec<blood.SurfaceExprField> = Vec.new()
+    for arg in args {
+        if t.exprs[arg.value.index()].kind is .Construct { fields: named, .. } && named.len() > 0 && sub(w.src,lo(t,arg.value),lo(t,arg.value)+named[0].name.len) == named[0].name {
+            fields = named.clone()
+            continue
+        }
+        let event = w.event.clone()
+        let want = w.table.listenerType(w.table.owner(receiver.ty,member),member)
+        if event != "" { want = "fn(UnityEngine.Component,$event)->()" }
+        w.event = ""
+        let heard = w.heard(t,arg.value,want)
+        if heard.len() == 0 && event != "" {
+            if member == "UnregisterCallback" && values.len() == 0 { w.fail(lo(t,arg.value),"UnregisterCallback takes the method of a script, for example `this.OnPress`, as RegisterCallback got it") }
+            let call = w.emit(t,arg.value,if t.exprs[arg.value.index()].kind is .Closure { .. } { "fn($event)->()" } else { "" },false)
+            // The T of the parameter has no name here.
+            if call.ty.starts_with("fn(") { call.ty = "" }
+            values.push(call)
+            w.event = event.clone()
+            continue
+        }
+        w.event = event.clone()
+        if heard.len() == 0 { values.push(w.emit(t,arg.value,"",false)); continue }
+        if event != "" { heard[1].ty = "" }
+        // AddListener(this.StartGame) is hearAddListener(owner, function).
+        name = "hear${capital(member)}"
+        for v in heard { values.push(v.clone()) }
+    }
+    let owner = w.table.owner(receiver.ty, name)
+    let path = "$owner.$name"
     let first: u64 = if receiver.pieces.len() == 0 { 0 } else { 1 }
     if owner=="UnityEngine.Microphone" && values.len()>0 && values[0].ty=="null" {
         values[0]=Out { pieces:[text("\"\"")],ty:"str" }
     }
-    if w.table.choose(path,values,first) is .Some(choice) {
+    if fields.len() > 0 && w.byName(t,path,values,fields,first) is .Some((choice, rest)) {
+        let all: Vec<Out> = Vec.new()
+        if first == 1 { all.push(receiver.clone()) }
+        for v in rest { all.push(v.clone()) }
+        return w.invoke(choice,all)
+    }
+    if fields.len() == 0 && w.table.choose(path,values,first) is .Some(choice) {
         let all: Vec<Out> = Vec.new()
         if first == 1 { all.push(receiver.clone()) }
         for v in move values { all.push(move v) }
@@ -226,6 +346,7 @@ fn Work.unityCall(mut w: Work, t: blood.Surface, receiver: Out, member: str, arg
     }
     let kinds = ""
     for v in values { kinds.push("[${v.ty}]") }
+    for field in fields { kinds.push("[${field.name}]") }
     w.fail(at, "${receiver.ty}.$member has no matching overload $kinds")
     Out { pieces: Vec.new() }
 }
@@ -267,11 +388,12 @@ fn Work.typed(mut w: Work, t: blood.Surface, receiver: Out, member: str, types: 
     else if member != "TryGetComponent" || args.len() != 1 { return .None }
     for arg in args { values.push(w.emit(t,arg.value,"",false)) }
     if ty == "" { ty = values[0].ty.clone() }
+    if create && ty == "UnityEngine.UIElements.PanelSettings" { return .Some(Out { pieces: [text("UnityEngine.UIElements.PanelSettings.make()")], ty }) }
     if create {
         return .Some(Out { pieces: [text("UnityEngine.ScriptableObject.CreateInstance(\"${ty[ty.len-short(ty).len..ty.len]}\")")], ty: "UnityEngine.ScriptableObject" })
     }
     let code = if ty == "UnityEngine.Component" { "0" } else { w.table.componentIds.get_cloned(ty) ?? "" }
-    if code == "" { w.fail(at, "$member<$ty> needs a component"); return .Some(receiver.clone()) }
+    if code == "" { w.fail(at, if ty == "EventSystem" || ty.ends_with("InputModule") { "UI Toolkit needs no $ty: remove this line" } else { "$member<$ty> needs a component" }); return .Some(receiver.clone()) }
     let includes = ""
     let results: Option<Out> = .None
     let place: Option<Out> = .None

@@ -1,0 +1,2 @@
+// The linker takes Yoga from the manifest of this package.
+namespace yogalib

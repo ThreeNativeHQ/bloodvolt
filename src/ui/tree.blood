@@ -1,0 +1,983 @@
+// The elements of the UI, their styles and their layout. An element is a row. Its handle is the number of the row plus
+// one, and in the high half the number of screens that had the row before. tailwind.blood reads the classes, and Yoga
+// makes the layout.
+// ponytail: a row stays when its element leaves the tree, because a script can add the element again. A screen that is
+// replaced or destroyed frees its rows (uiReap). Count the handles if a game makes elements in each frame.
+namespace UnityEngine
+
+const uiPlain: i32 = 0
+const uiLabel: i32 = 1
+const uiButton: i32 = 2
+const uiToggle: i32 = 3
+const uiSlider: i32 = 4
+const uiScroll: i32 = 5
+const uiImage: i32 = 6
+const uiTextPlain: i32 = 7
+const uiProgress: i32 = 8
+const uiSliderInt: i32 = 9
+fn uiSlides(kind:i32) -> bool { kind==uiSlider || kind==uiSliderInt }
+
+@derive(Copy,Eq) struct UiSlot { value:f32=0.0f32,unit:i32=0 }
+// The values that an element draws with. Children take the first group from their parent.
+@derive(Copy,Eq) struct UiLook {
+    color:u32=0x000000ffu32
+    size:f32=16.0f32
+    weight:f32=400.0f32
+    align:i32=0
+    tracking:f32=0.0f32
+    leading:UiSlot=UiSlot { value:150.0f32,unit:tailwind.PERCENT }
+    // Tracking in points, for a class as tracking-[2px].
+    points:f32=0.0f32
+    // 1 upper, 2 lower, 3 capitalize. line: 1 under the text, 2 through it.
+    letters:i32=0
+    italic:bool=false
+    line:i32=0
+    // The states of the nearest parent with the class `group`.
+    group:i32=0
+    nowrap:bool=false
+    tabular:bool=false
+    visible:bool=true
+    enabled:bool=true
+
+    background:u32=0u32
+    border:[u32;4]=[0xe5e7ebffu32,0xe5e7ebffu32,0xe5e7ebffu32,0xe5e7ebffu32]
+    radius:[f32;4]=[0.0f32,0.0f32,0.0f32,0.0f32]
+    opacity:f32=1.0f32
+    shadow:i32=0
+    gradient:i32=0
+    stops:[u32;3]=[0u32,0u32,0u32]
+    hasStop:[bool;3]=[false,false,false]
+    translate:[UiSlot;2]=[UiSlot {},UiSlot {}]
+    scale:f32=1.0f32
+    ring:f32=0.0f32
+    ringColor:u32=0x3b82f680u32
+    divide:[f32;2]=[0.0f32,0.0f32]
+    divideColor:u32=0xe5e7ebffu32
+    z:f32=0.0f32
+    clip:bool=false
+    hidden:bool=false
+    truncate:bool=false
+    dashed:bool=false
+    columns:f32=0.0f32
+    span:f32=1.0f32
+    vertical:i32=-1
+    cast:[f32;5]=[0.0f32,0.0f32,0.0f32,0.0f32,0.0f32]
+    castColor:u32=255u32
+    tinted:bool=false
+    tint:u32=0u32
+    filter:[f32;4]=[1.0f32,1.0f32,0.0f32,1.0f32]
+    alpha:[f32;3]=[-1.0f32,-1.0f32,-1.0f32]
+    clamp:f32=0.0f32
+    ringInset:bool=false
+    ringOffset:f32=0.0f32
+    ringOffsetColor:u32=0xffffffffu32
+    clipText:bool=false
+    grid:bool=false
+    justifyItems:i32=0
+    justifySelf:i32=0
+    anim:i32=0
+}
+struct UiNode {
+    kind:i32=0
+    gen:u64=0
+    name:str=""
+    text:str=""
+    classes:Vec<str>=[]
+    rules:Vec<tailwind.Rule>=[]
+    inline:Vec<tailwind.Rule>=[]
+    parent:u64=0
+    children:Vec<u64>=[]
+    yoga:u64=0
+    slots:Vec<UiSlot>=[]
+    // The width of the longest word, and the smallest width that Yoga has for this element (-1: none).
+    word:f32=0.0f32
+    least:f32=-1.0f32
+    // fit: at most as wide as its column. need: the smallest width of its content. wide: it was wider than the column.
+    fit:bool=false
+    need:f32=0.0f32
+    wide:bool=false
+    // The width of its columns in a grid (-1: none).
+    cell:f32=-1.0f32
+    // It keeps the width of its content in a cell. free: the rest of the cell.
+    loose:bool=false
+    free:f32=0.0f32
+    // It has the class `group`. beat, lift and swell: the opacity, the way up in percent and the scale of its animation.
+    group:bool=false
+    beat:f32=1.0f32
+    lift:f32=0.0f32
+    swell:f32=1.0f32
+    look:UiLook=UiLook {}
+    // The place on the screen in points, with each scale and scroll, and the layout in the parent.
+    x:f32=0.0f32
+    y:f32=0.0f32
+    w:f32=0.0f32
+    h:f32=0.0f32
+    zoom:f32=1.0f32
+    left:f32=0.0f32
+    top:f32=0.0f32
+    state:i32=0
+    enabled:bool=true
+    picking:bool=true
+    focusable:bool=false
+    tab:i32=0
+    value:f32=0.0f32
+    low:f32=0.0f32
+    high:f32=10.0f32
+    scroll:f32=0.0f32
+    texture:u64=0
+    // Its size at the last measure: LoadImage changes it in place.
+    pictured:[u64;2]=[0;2]
+    clicked:u64=0
+    changed:u64=0
+    data:u64=0
+    // What it drew, with the opacity of its parents. touched: it must draw again. live: its text changes, so it keeps room.
+    span:UiSpan=UiSpan {}
+    alpha:f32=1.0f32
+    touched:bool=false
+    live:bool=false
+}
+// The vertices and indices of one element in a part of the UI. Part -2: not on the screen. -1: in more than one part.
+@derive(Copy) struct UiSpan { part:i32=-2,vert:u64=0,verts:u64=0,index:u64=0,indices:u64=0 }
+@derive(Copy,Eq) struct UiDocument { root:u64=0,order:f32=0.0f32 }
+// One element of a UXML file.
+struct UiTag { depth:i32=0,kind:i32=0,name:str="",text:str="",classes:str="",picking:bool=true,value:f32=0.0f32,low:f32=0.0f32,high:f32=10.0f32,enabled:bool=true,focusable:i32=-1,tab:i32=0 }
+// The numbers of a PanelSettings. mode: PanelScaleMode. fit: PanelScreenMatchMode. part: match.
+@derive(Copy) struct UiPanel { mode:i32=1,scale:f32=1.0f32,width:i32=1200,height:i32=800,fit:i32=0,part:f32=0.0f32,dpi:f32=96.0f32,fallback:f32=96.0f32,order:f32=0.0f32 }
+struct UiTree { name:str="",tags:Vec<UiTag>=[] }
+
+struct Ui {
+    faces:Vec<UiFace>=[]
+    nodes:Vec<UiNode>=[]
+    documents:Vec<UiDocument>=[]
+    panels:Vec<UiPanel>=[]
+    trees:Vec<UiTree>=[]
+    // The panel in points, and the pixels of one point.
+    width:f32=0.0f32
+    height:f32=0.0f32
+    density:f32=1.0f32
+    safe:Rect=Rect {}
+    restyle:bool=false
+    layout:bool=false
+    // dirty: draw everything again. Otherwise only the rows in touched. stale: the elements with other classes or styles.
+    dirty:bool=false
+    touched:Vec<u64>=[]
+    stale:Vec<u64>=[]
+    // The elements with an animation.
+    moving:Vec<u64>=[]
+    // The rows that are free, and the screens that are gone and not freed yet.
+    free:Vec<u64>=[]
+    dead:Vec<u64>=[]
+    atlas:UiAtlas=UiAtlas {}
+    parts:Vec<UiPart>=[]
+    fixed:f32=0.0f32
+    builds:u64=0
+    // It goes up when boxes move.
+    layouts:u64=0
+    input:UiInput=UiInput {}
+}
+fn ui() -> std.web.Ref<Ui> {
+    if stateRoot(37)==0 {
+        let state=std.web.Ref.new(Ui {})
+        setStateRoot(37,state.id())
+        for bold in [false,true] { let face=uiFace(uiFontData(bold)); state.edit { s => s.faces.push(face.clone()) } }
+        // Row 0 is the element that a handle of a screen that is gone reads. It is on no screen.
+        let blank=uiMake(uiPlain)
+        state.edit { s => s.nodes[uiAt(blank)].slots=uiStart() }
+    }
+    std.web.Ref.from_id<Ui>(stateRoot(37))
+}
+// The row of a handle that the tree itself holds: its element is there.
+fn uiAt(id:u64) -> u64 { (id&0xffffffffu64)-1 }
+fn uiId(s:Ui,row:u64) -> u64 { (s.nodes[row].gen<<32)|(row+1) }
+// The row of the handle of a script. A null element stops the program with the message of Unity. An element of a screen
+// that is gone is row 0, which nothing changes: a script reads through uiRow and changes through uiChange.
+fn uiRow(s:Ui,id:u64) -> u64 {
+    let at=id&0xffffffffu64
+    if at==0 || at>s.nodes.len() { missing(id) }
+    if s.nodes[uiAt(at)].gen==(id>>32) { at-1 } else { 0 }
+}
+// The one way to change an element. For a screen that is gone the body does not run: no write, no flag, no memory.
+fn uiChange(id:u64,body:(mut Ui,u64) -> ()) {
+    ui().edit { s =>
+        let row=uiRow(s,id)
+        if row!=0 { body(mut s,row) }
+    }
+}
+fn uiBlank(kind:i32,yoga:u64) -> UiNode {
+    let node=UiNode { kind,yoga }
+    // Yoga starts with other values than the web: each slot goes to it once.
+    node.slots=Vec.filled(uiEdges,UiSlot { value:-98765.0f32,unit:-1 })
+    node
+}
+
+// ---- the tree ----
+
+const uiEdges: u64 = 37
+// The slot of a layout property: 0 to 17 have no edge.
+fn uiSlotOf(prop:i32,edge:i32) -> u64 {
+    if prop<18 { return prop.to_u64() }
+    if prop==tailwind.GAP { return 34+edge.to_u64() }
+    if prop==tailwind.ASPECT { return 36 }
+    18+(prop-18).to_u64()*4+edge.to_u64()
+}
+fn uiStart() -> Vec<UiSlot> {
+    let out:Vec<UiSlot> = Vec.filled(uiEdges,UiSlot { value:0.0f32,unit:1 })
+    out[2]=UiSlot { value:4.0f32,unit:1 }
+    out[4]=UiSlot { value:4.0f32,unit:1 }
+    out[6]=UiSlot { value:1.0f32,unit:1 }
+    out[10]=UiSlot { value:1.0f32,unit:1 }
+    for i:u64 in 11..14 { out[i]=UiSlot { unit:3 } }
+    for i:u64 in 14..18 { out[i]=UiSlot {} }
+    for i:u64 in 30..34 { out[i]=UiSlot {} }
+    out[36]=UiSlot { value:0.0f32/0.0f32,unit:0 }
+    out
+}
+fn uiTouch(mut s:Ui,row:u64) { if !s.dirty && !s.nodes[row].touched { s.nodes[row].touched=true; s.touched.push(row) } }
+fn uiMake(kind:i32) -> u64 {
+    ui().edit { s =>
+        let yoga=std.yoga.new()
+        let node=uiBlank(kind,yoga)
+        node.focusable=kind==uiButton || kind==uiToggle || uiSlides(kind)
+        s.restyle=true
+        if s.free.len()==0 {
+            s.nodes.push(node)
+            s.nodes.len()
+        } else {
+            let row=s.free[s.free.len()-1]
+            let left=s.free.len()-1
+            s.free.truncate(left)
+            node.gen=s.nodes[row].gen
+            s.nodes[row]=node
+            uiId(s,row)
+        }
+    }
+}
+// A screen that another one replaced, or whose document is off or destroyed.
+pub fn uiDrop(root:u64) { if root!=0 { ui().edit { s => s.dead.push(root) } } }
+// After the scripts and the listeners of the frame: a listener can replace the screen that it is on. A script that moved
+// the element into another one keeps it.
+fn uiReap(mut s:Ui) {
+    for i:u64 in 0..s.dead.len() {
+        let root=s.dead[i]
+        let row=uiAt(root)
+        if s.nodes[row].gen==(root>>32) && s.nodes[row].parent==0 { uiFree(mut s,row) }
+    }
+    if s.dead.len()>0 { uiForget(mut s) }
+    s.dead.clear()
+}
+fn uiFree(mut s:Ui,row:u64) {
+    for child in s.nodes[row].children.clone() { uiFree(mut s,uiAt(child)) }
+    std.yoga.free(s.nodes[row].yoga)
+    if s.nodes[row].clicked!=0 { UnityEngine.Events.UnityEvent { id:s.nodes[row].clicked }.release() }
+    let changed=s.nodes[row].changed
+    if changed!=0 {
+        if s.nodes[row].kind==uiToggle { std.web.Ref.from_id<UIElements.ChangeList<bool>>(changed).free() }
+        else { std.web.Ref.from_id<UIElements.ChangeList<f32>>(changed).free() }
+    }
+    s.nodes[row]=UiNode { gen:s.nodes[row].gen+1 }
+    s.free.push(row)
+}
+fn uiDetach(mut s:Ui,id:u64) {
+    let row=uiRow(s,id)
+    if row==0 { return }
+    let parent=s.nodes[row].parent
+    if parent==0 { return }
+    let kept:Vec<u64> = []
+    for child in s.nodes[uiAt(parent)].children { if child!=id { kept.push(child) } }
+    std.yoga.remove(s.nodes[uiAt(parent)].yoga,s.nodes[row].yoga)
+    let empty=kept.len()==0
+    s.nodes[uiAt(parent)].children=kept
+    if empty { uiMeasure(mut s,uiAt(parent)) }
+    s.nodes[row].parent=0
+    s.restyle=true
+    s.layout=true
+}
+fn uiInsert(mut s:Ui,parent:u64,index:u64,child:u64) {
+    let row=uiRow(s,parent)
+    if row==0 || uiRow(s,child)==0 { return }
+    // The child is in that place already.
+    let count=s.nodes[row].children.len()
+    if count>0 && s.nodes[row].children[std.num.min(index,count-1)]==child { return }
+    uiDetach(mut s,child)
+    // An element with children does not measure its text.
+    if s.nodes[row].children.len()==0 { uiNoText(s.nodes[row].yoga) }
+    let at=std.num.min(index,s.nodes[row].children.len())
+    let list:Vec<u64> = []
+    for i:u64 in 0..s.nodes[row].children.len() {
+        if i==at { list.push(child) }
+        list.push(s.nodes[row].children[i])
+    }
+    if at==s.nodes[row].children.len() { list.push(child) }
+    s.nodes[row].children=list
+    s.nodes[uiAt(child)].parent=parent
+    std.yoga.insert(s.nodes[row].yoga,s.nodes[uiAt(child)].yoga,at.to_u32())
+    s.restyle=true
+    s.layout=true
+}
+
+// ---- classes ----
+
+// A rule goes after each rule of the same or a lower rank, so that the last one wins.
+fn uiRule(mut list:Vec<tailwind.Rule>,rule:tailwind.Rule) {
+    list.push(rule)
+    let i=list.len()-1
+    while i>0 && list[i-1].rank>rule.rank {
+        list[i]=list[i-1]
+        i-=1
+    }
+    list[i]=rule
+}
+fn uiReadClasses(mut s:Ui,row:u64) {
+    let rules:Vec<tailwind.Rule> = []
+    for name in s.nodes[row].classes {
+        let found:Vec<tailwind.Rule> = []
+        // A name that is not a class of Tailwind marks an element for Q, as in Unity.
+        if !tailwind.parse(name,mut found) { continue }
+        for rule in found {
+            if rule.prop==tailwind.SCROLLS && s.nodes[row].kind==uiPlain { s.nodes[row].kind=uiScroll }
+            uiRule(mut rules,rule)
+        }
+    }
+    s.nodes[row].rules=rules
+    s.nodes[row].group=uiHasClass(s,row,"group")
+    s.stale.push(uiId(s,row))
+}
+fn uiHasClass(s:Ui,row:u64,name:str) -> bool {
+    for known in s.nodes[row].classes { if known==name { return true } }
+    false
+}
+// The classes of a list: a space, a tab or a line end is between two, as in the check of the build.
+fn uiWords(list:str) -> Vec<str> {
+    let out:Vec<str> = []
+    let from:u64=0
+    for i:u64 in 0..list.len+1 {
+        if i<list.len && list.byte(i)>32 { continue }
+        if i>from { out.push(list[from..i].clone()) }
+        from=i+1
+    }
+    out
+}
+// Unity takes one class in a call. Scripts also give a list with spaces.
+fn uiAddClass(mut s:Ui,row:u64,names:str) {
+    let changed=false
+    for name in uiWords(names) {
+        if uiHasClass(s,row,name) { continue }
+        s.nodes[row].classes.push(name.clone())
+        changed=true
+    }
+    if changed { uiReadClasses(mut s,row) }
+}
+fn uiRemoveClass(mut s:Ui,row:u64,names:str) {
+    let kept:Vec<str> = []
+    for known in s.nodes[row].classes {
+        let gone=false
+        for name in uiWords(names) { if name==known { gone=true } }
+        if !gone { kept.push(known.clone()) }
+    }
+    if kept.len()==s.nodes[row].classes.len() { return }
+    s.nodes[row].classes=kept
+    uiReadClasses(mut s,row)
+}
+// A value of element.style: it wins over each class.
+fn uiInline(id:u64,prop:i32,edge:i32,value:f32,unit:i32,color:u32=0u32) {
+    uiChange(id,{ s,row =>
+        let rule=tailwind.Rule { prop,edge,value,unit,color }
+        for i:u64 in 0..s.nodes[row].inline.len() {
+            let old=s.nodes[row].inline[i]
+            if old.prop!=prop || old.edge!=edge { continue }
+            if old.value==value && old.unit==unit && old.color==color { return }
+            s.nodes[row].inline[i]=rule
+            s.stale.push(uiId(s,row))
+            return
+        }
+        s.nodes[row].inline.push(rule)
+        s.stale.push(uiId(s,row))
+    })
+}
+fn uiInlineClear(id:u64,prop:i32,edge:i32) {
+    uiChange(id,{ s,row =>
+        s.nodes[row].inline.retain { rule => rule.prop!=prop || rule.edge!=edge }
+        s.stale.push(uiId(s,row))
+    })
+}
+fn uiInlineOf(id:u64,prop:i32,edge:i32) -> Option<tailwind.Rule> {
+    ui().edit { s =>
+        let row=uiRow(s,id)
+        let found:Option<tailwind.Rule> = .None
+        for rule in s.nodes[row].inline { if rule.prop==prop && rule.edge==edge { found=.Some(rule) } }
+        found
+    }
+}
+
+// ---- styles ----
+
+fn uiTextStyle(look:UiLook) -> UiStyle { UiStyle { size:look.size,bold:look.weight>=600.0f32,tracking:look.tracking+look.points/look.size,tabular:look.tabular,italic:look.italic } }
+fn uiLineHeight(look:UiLook) -> f32 { if look.leading.unit==tailwind.PERCENT { look.size*look.leading.value/100.0f32 } else { look.leading.value } }
+fn uiShownText(text:str,look:UiLook) -> str {
+    if look.letters==0 { return text.clone() }
+    let out=""
+    let start=true
+    for i:u64 in 0..text.len {
+        let b=text.byte(i)
+        let small=b>=97 && b<=122
+        let big=b>=65 && b<=90
+        if small && (look.letters==1 || (look.letters==3 && start)) { out.push_byte(b-32) }
+        else if big && look.letters==2 { out.push_byte(b+32) }
+        else { out.push_byte(b) }
+        start=b==32 || b==10 || b==45
+    }
+    out
+}
+
+// The safe area in points: left, top, right, bottom.
+fn uiSafe(s:Ui,edge:i32) -> f32 {
+    let area=s.safe
+    let v=if edge==0 { area.x } else if edge==1 { Screen.height().to_f32()-area.y-area.height }
+        else if edge==2 { Screen.width().to_f32()-area.x-area.width } else { area.y }
+    v/s.density
+}
+fn uiApply(mut look:UiLook,mut slots:Vec<UiSlot>,rule:tailwind.Rule,s:Ui) {
+    let edge=rule.edge.to_u64()
+    let p=rule.prop
+    if p<=tailwind.ASPECT {
+        let slot=UiSlot { value:rule.value,unit:rule.unit }
+        if rule.unit==tailwind.SCREEN_HEIGHT { slot=UiSlot { value:rule.value/100.0f32*s.height,unit:1 } }
+        if rule.unit==tailwind.SCREEN { slot=UiSlot { value:rule.value/100.0f32*(if rule.edge==1 { s.height } else { s.width }),unit:1 } }
+        slots[uiSlotOf(p,rule.edge)]=slot
+        if p==tailwind.OVERFLOW { look.clip=rule.value>0.0f32 }
+        if p==tailwind.DISPLAY { look.hidden=rule.value==1.0f32 }
+    }
+    else if p==tailwind.SAFE { slots[uiSlotOf(tailwind.PADDING,rule.edge)]=UiSlot { value:uiSafe(s,rule.edge),unit:1 } }
+    else if p==tailwind.BACKGROUND { look.background=rule.color }
+    else if p==tailwind.COLOR { look.color=rule.color }
+    else if p==tailwind.BORDER_COLOR { look.border[edge]=rule.color }
+    else if p==tailwind.FONT_SIZE { look.size=rule.value }
+    else if p==tailwind.FONT_WEIGHT { look.weight=rule.value }
+    else if p==tailwind.TEXT_ALIGN { look.align=rule.value.to_i32(); if rule.edge==1 { look.vertical=rule.unit-10 } }
+    else if p==tailwind.TRACKING { if rule.unit==tailwind.NONE { look.points=rule.value; look.tracking=0.0f32 } else { look.tracking=rule.value; look.points=0.0f32 } }
+    else if p==tailwind.LEADING { look.leading=UiSlot { value:rule.value,unit:rule.unit } }
+    else if p==tailwind.RADIUS { look.radius[edge]=rule.value }
+    else if p==tailwind.OPACITY { look.opacity=rule.value }
+    else if p==tailwind.SHADOW { look.shadow=rule.value.to_i32(); look.castColor=rule.color }
+    else if p==tailwind.NOWRAP { look.nowrap=rule.value>0.0f32 }
+    else if p==tailwind.UPPERCASE { look.letters=rule.value.to_i32() }
+    else if p==tailwind.GRADIENT { look.gradient=rule.value.to_i32() }
+    else if p==tailwind.GRADIENT_STOP { look.stops[edge]=rule.color; look.hasStop[edge]=true }
+    else if p==tailwind.TRANSLATE { look.translate[edge]=UiSlot { value:rule.value,unit:rule.unit } }
+    else if p==tailwind.SCALE { look.scale=rule.value }
+    else if p==tailwind.RING { look.ring=rule.value }
+    else if p==tailwind.RING_COLOR { look.ringColor=rule.color }
+    else if p==tailwind.DIVIDE { look.divide[edge]=rule.value }
+    else if p==tailwind.DIVIDE_COLOR { look.divideColor=rule.color }
+    else if p==tailwind.VISIBLE { look.visible=rule.value>0.0f32 }
+    else if p==tailwind.Z { look.z=rule.value }
+    else if p==tailwind.TRUNCATE { look.truncate=rule.value>0.0f32 }
+    else if p==tailwind.DASHED { look.dashed=rule.value>0.0f32 }
+    else if p==tailwind.COLUMNS { look.columns=rule.value }
+    else if p==tailwind.SPAN { look.span=rule.value }
+    else if p==tailwind.JUSTIFY_ITEMS { look.justifyItems=rule.value.to_i32() }
+    else if p==tailwind.JUSTIFY_SELF { look.justifySelf=rule.value.to_i32() }
+    else if p==tailwind.GRID { look.grid=true }
+    else if p==tailwind.SHADOW_PART { look.cast[edge]=rule.value }
+    else if p==tailwind.SHADOW_COLOR { look.tinted=true; look.tint=rule.color }
+    else if p==tailwind.FILTER { look.filter[edge]=rule.value }
+    else if p==tailwind.ALPHA { look.alpha[edge]=rule.value }
+    else if p==tailwind.ITALIC { look.italic=rule.value>0.0f32 }
+    else if p==tailwind.LINE { look.line=rule.value.to_i32() }
+    else if p==tailwind.CLAMP { look.clamp=rule.value }
+    else if p==tailwind.RING_INSET { look.ringInset=true }
+    else if p==tailwind.RING_OFFSET { look.ringOffset=rule.value }
+    else if p==tailwind.RING_OFFSET_COLOR { look.ringOffsetColor=rule.color }
+    else if p==tailwind.CLIP_TEXT { look.clipText=true }
+    else if p==tailwind.ANIMATE { look.anim=rule.value.to_i32() }
+    else if p==tailwind.TABULAR { look.tabular=rule.value>0.0f32 }
+}
+fn uiPut(yoga:u64,slot:u64,v:UiSlot) {
+    let prop=slot.to_u32()
+    let edge=0u32
+    if slot>=18 && slot<34 { prop=18u32+((slot-18)/4).to_u32(); edge=((slot-18)%4).to_u32() }
+    else if slot==34 || slot==35 { prop=22u32; edge=(slot-34).to_u32() }
+    else if slot==36 { prop=23u32 }
+    std.yoga.set(yoga,prop,edge,v.value,v.unit.to_u32())
+}
+fn uiRestyle(mut s:Ui,id:u64,up:UiLook,first:bool) {
+    let row=uiAt(id)
+    let look=UiLook { color:up.color,size:up.size,weight:up.weight,align:up.align,tracking:up.tracking,leading:up.leading,points:up.points,letters:up.letters,italic:up.italic,line:up.line,group:up.group,
+        nowrap:up.nowrap,tabular:up.tabular,visible:up.visible,enabled:up.enabled && s.nodes[row].enabled,vertical:-1 }
+    let slots=uiStart()
+    let kind=s.nodes[row].kind
+    if kind==uiButton || kind==uiProgress { slots[1].value=1.0f32; look.align=1 }
+    if kind==uiScroll { slots[8].value=1.0f32; look.clip=true }
+    if uiSlides(kind) || kind==uiProgress { slots[13]=UiSlot { value:20.0f32,unit:1 } }
+    let parent=s.nodes[row].parent
+    if parent!=0 {
+        // The content of a scroll view keeps its size.
+        if s.nodes[uiAt(parent)].kind==uiScroll { slots[10].value=0.0f32 }
+        if !first {
+            for axis:u64 in 0..2 {
+                if up.divide[axis]<=0.0f32 { continue }
+                slots[uiSlotOf(tailwind.BORDER,axis.to_i32())].value=up.divide[axis]
+                look.border[axis]=up.divideColor
+            }
+        }
+    }
+    let state=s.nodes[row].state
+    state=if look.enabled { state|tailwind.ENABLED } else { tailwind.DISABLED }
+    if kind==uiToggle && s.nodes[row].value!=0.0f32 { state|=tailwind.CHECKED }
+    if s.nodes[row].group { look.group=state }
+    let asks=false
+    for rule in s.nodes[row].rules { if rule.state&(tailwind.FIRST|tailwind.LAST|tailwind.ODD|tailwind.EVEN)!=0 { asks=true } }
+    if asks && parent!=0 {
+        let n=s.nodes[uiAt(parent)].children.len()
+        for i:u64 in 0..n {
+            if s.nodes[uiAt(parent)].children[i]!=id { continue }
+            state|=if i%2==0 { tailwind.ODD } else { tailwind.EVEN }
+            if i==0 { state|=tailwind.FIRST }
+            if i+1==n { state|=tailwind.LAST }
+        }
+    }
+    state|=if s.width>s.height { tailwind.LANDSCAPE } else { tailwind.PORTRAIT }
+    for i:u64 in 0..s.nodes[row].rules.len() {
+        let rule=s.nodes[row].rules[i]
+        if (rule.state&state)!=rule.state || (rule.group&look.group)!=rule.group || rule.from>s.width || (rule.to>0.0f32 && s.width>=rule.to) { continue }
+        uiApply(mut look,mut slots,rule,s)
+    }
+    // Rows that wrap start at the top in UI Toolkit. Those of the class flex-wrap share the height, as in a browser.
+    if slots[5].value==0.0f32 && slots[4].value==4.0f32 { slots[4].value=1.0f32 }
+    // An element in a grid has the width of its columns.
+    if up.columns>0.0f32 { slots[9].value=0.0f32; slots[10].value=0.0f32; slots[11]=UiSlot { unit:3 } }
+    for k:u64 in 0..3 {
+        if look.alpha[k]<0.0f32 { continue }
+        let a=uiByte(look.alpha[k])
+        if k==0 && look.background&255u32!=0u32 { look.background=(look.background&0xffffff00u32)|a }
+        if k==1 { look.color=(look.color&0xffffff00u32)|a }
+        if k==2 { for e:u64 in 0..4 { look.border[e]=(look.border[e]&0xffffff00u32)|a } }
+    }
+    let wide=slots[12].unit
+    for i:u64 in 0..s.nodes[row].inline.len() { let rule=s.nodes[row].inline[i]; uiApply(mut look,mut slots,rule,s) }
+    uiArrange(mut look,mut slots,up,if parent==0 { .None } else { .Some((s.nodes[uiAt(parent)].slots[0].value<2.0f32,s.nodes[uiAt(parent)].slots[2].value)) })
+    // As in a browser, an element in a column does not become lower than its content. uiLeast does this for a row.
+    // ponytail: one with a height of its own, or with flex-1, still can.
+    if parent!=0 && s.nodes[uiAt(parent)].slots[0].value<2.0f32 && !look.clip && slots[13].unit!=1 && slots[13].unit!=2 && slots[11].unit==3 { slots[10].value=0.0f32 }
+    // One that is not stretched in a column is as wide as its content, and at most as wide as the column.
+    s.nodes[row].fit=false
+    if parent!=0 && s.nodes[uiAt(parent)].slots[0].value<2.0f32 && slots[12].unit==3 && slots[16].unit==0 && slots[6].value!=2.0f32 && wide!=tailwind.MAX {
+        if (if slots[3].value==0.0f32 { s.nodes[uiAt(parent)].slots[2].value } else { slots[3].value })!=4.0f32 { slots[16]=UiSlot { value:100.0f32,unit:2 }; s.nodes[row].fit=true }
+    }
+    let yoga=s.nodes[row].yoga
+    for i:u64 in 0..uiEdges {
+        let old=s.nodes[row].slots[i]
+        let now=slots[i]
+        if old.unit==now.unit && (old.value==now.value || now.unit==0) { continue }
+        uiPut(yoga,i,now)
+        if i==14 { s.nodes[row].least=-1.0f32 }
+        if i==12 || i==18 || i==20 { s.nodes[row].cell=-1.0f32 }
+        s.nodes[row].slots[i]=now
+        s.layout=true
+        uiTouch(mut s,row)
+    }
+    let before=s.nodes[row].look
+    if look!=before {
+        uiTouch(mut s,row)
+        if look.justifyItems!=before.justifyItems { for child in s.nodes[row].children { s.nodes[uiAt(child)].cell=-1.0f32 } }
+        if look.justifySelf!=before.justifySelf { s.nodes[row].cell=-1.0f32 }
+        if look.anim>0 && !s.moving.contains(id) { s.moving.push(id) }
+        if look.translate!=before.translate || look.scale!=before.scale { s.layout=true }
+        // These change what other elements draw.
+        if look.hidden!=before.hidden || look.opacity!=before.opacity || look.z!=before.z || look.clip!=before.clip || look.divide!=before.divide || look.filter!=before.filter { s.restyle=true }
+        // The bar of a scroll view is not in the place of the view.
+        if look.visible!=before.visible && s.nodes[row].kind==uiScroll { s.restyle=true }
+    }
+    let text=uiTextStyle(look)!=uiTextStyle(before) || look.leading!=before.leading || look.letters!=before.letters || look.nowrap!=before.nowrap
+    s.nodes[row].loose=wide==tailwind.FIT || wide==tailwind.MAX
+    s.nodes[row].look=look
+    if text { uiMeasure(mut s,row) }
+    let start=true
+    for i:u64 in 0..s.nodes[row].children.len() {
+        let child=s.nodes[row].children[i]
+        uiRestyle(mut s,child,look,start)
+        if !s.nodes[uiAt(child)].look.hidden { start=false }
+    }
+}
+// The classes that Yoga does not have: w-fit, a grid without columns, line-clamp. above: if the parent is a column, and how
+// it places its children across.
+fn uiArrange(mut look:UiLook,mut slots:Vec<UiSlot>,up:UiLook,above:Option<(bool,f32)>) {
+    let wide=slots[12].unit>=tailwind.FIT
+    let tall=slots[13].unit>=tailwind.FIT
+    if slots[12].unit==tailwind.MAX { look.nowrap=true }
+    if wide { slots[12]=UiSlot { unit:3 } }
+    if tall { slots[13]=UiSlot { unit:3 } }
+    if up.grid && up.columns<=0.0f32 { slots[3].value=look.justifySelf.to_f32() }
+    if above is .Some((column,across)) {
+        // It does not stretch to the size of its parent.
+        if (if slots[3].value==0.0f32 { across } else { slots[3].value })==4.0f32 && (if column { wide } else { tall }) { slots[3].value=1.0f32 }
+    }
+    if look.grid && look.columns<=0.0f32 {
+        // One column: justify places across and align places down. ponytail: several rows do not share the free height.
+        let across=if slots[1].value==1.0f32 || slots[1].value==2.0f32 { slots[1].value+1.0f32 } else if look.justifyItems>0 { look.justifyItems.to_f32() } else { 4.0f32 }
+        let down=if slots[4].value==2.0f32 || slots[4].value==3.0f32 { slots[4].value } else { slots[2].value }
+        slots[1].value=if down==2.0f32 || down==3.0f32 { down-1.0f32 } else { 0.0f32 }
+        slots[2].value=across
+        slots[4].value=1.0f32
+    }
+    if look.clamp>0.0f32 && slots[17].unit==0 {
+        let high=look.clamp*uiLineHeight(look)
+        for k:u64 in [23u64,25u64,27u64,29u64] { high+=uiPoints(slots[k]) }
+        slots[17]=UiSlot { value:high,unit:1 }
+    }
+}
+fn uiNoText(yoga:u64) { let none:Vec<f32> = []; std.yoga.text(yoga,none.view_of(),0.0f32,0.0f32) }
+// Gives the words of a text to Yoga, which wraps them when it knows the width.
+fn uiMeasure(mut s:Ui,row:u64) {
+    s.layout=true
+    s.nodes[row].word=0.0f32
+    if s.nodes[row].children.len()>0 { return }
+    let yoga=s.nodes[row].yoga
+    let look=s.nodes[row].look
+    let style=uiTextStyle(look)
+    let kind=s.nodes[row].kind
+    if kind==uiImage {
+        if s.nodes[row].texture==0 { uiNoText(yoga); return }
+        let texture=Texture { id:s.nodes[row].texture }
+        let size:Vec<f32> = [texture.width().to_f32()]
+        s.nodes[row].word=size[0]
+        std.yoga.text(yoga,size.view_of(),0.0f32,texture.height().to_f32())
+        return
+    }
+    if s.nodes[row].text.len==0 && kind!=uiToggle { uiNoText(yoga); return }
+    let shown=uiShownText(s.nodes[row].text,look)
+    let widths:Vec<f32> = []
+    for part in shown.split("\n") {
+        if widths.len()>0 { widths.push(-1.0f32) }
+        if look.nowrap || kind==uiToggle { widths.push(uiWidth(mut s,part,style)) }
+        else { for word in part.split(" ") { widths.push(uiWidth(mut s,word,style)) } }
+    }
+    // A toggle is its label, a gap of 8 points and a box of 16.
+    if kind==uiToggle { widths[0]+=if shown.len==0 { 16.0f32 } else { 24.0f32 } }
+    for w in widths { s.nodes[row].word=std.num.max(s.nodes[row].word,w) }
+    std.yoga.text(yoga,widths.view_of(),uiWidth(mut s," ",style),uiLineHeight(look))
+}
+
+// ---- layout ----
+
+fn uiPoints(v:UiSlot) -> f32 { if v.unit==1 { v.value } else { 0.0f32 } }
+// The smallest width of the content of an element: its longest word, or its children side by side. A browser does not
+// shrink an element in a row below it, and Yoga has no such rule. This gives each child of a row a minimum.
+// ponytail: not a child with flex-1. Yoga shares the free space wrongly when such a child has a minimum.
+fn uiLeast(mut s:Ui,id:u64) -> f32 {
+    let row=uiAt(id)
+    let inside=s.nodes[row].word
+    let across=s.nodes[row].slots[0].value>=2.0f32
+    let side=across && s.nodes[row].slots[5].value==0.0f32
+    let sum=0.0f32
+    let count:u64=0
+    for i:u64 in 0..s.nodes[row].children.len() {
+        let child=s.nodes[row].children[i]
+        let c=uiAt(child)
+        let least=uiLeast(mut s,child)
+        if s.nodes[c].look.hidden || s.nodes[c].slots[6].value==2.0f32 { continue }
+        let width=s.nodes[c].slots[12]
+        if across {
+            let floor=if s.nodes[c].look.clip { 0.0f32 } else if width.unit==1 { std.num.min(width.value,least) } else { least }
+            if s.nodes[c].slots[16].unit==1 { floor=std.num.min(floor,s.nodes[c].slots[16].value) }
+            if s.nodes[c].slots[11].unit!=3 || s.nodes[row].look.columns>0.0f32 { floor=0.0f32 }
+            if s.nodes[c].slots[14].unit==0 && s.nodes[c].least!=floor {
+                s.nodes[c].least=floor
+                uiPut(s.nodes[c].yoga,14,UiSlot { value:floor,unit:1 })
+            }
+        } else if s.nodes[c].least>=0.0f32 { s.nodes[c].least=-1.0f32; uiPut(s.nodes[c].yoga,14,s.nodes[c].slots[14]) }
+        let wide=(if width.unit==1 { width.value } else { least })+uiPoints(s.nodes[c].slots[18])+uiPoints(s.nodes[c].slots[20])
+        inside=std.num.max(inside,wide)
+        sum+=wide
+        count+=1
+    }
+    if side && count>0 { inside=std.num.max(inside,sum+uiPoints(s.nodes[row].slots[34])*(count-1).to_f32()) }
+    let need=inside+uiPoints(s.nodes[row].slots[22])+uiPoints(s.nodes[row].slots[24])+uiPoints(s.nodes[row].slots[26])+uiPoints(s.nodes[row].slots[28])
+    if s.nodes[row].wide { s.nodes[row].wide=false; uiPut(s.nodes[row].yoga,16,s.nodes[row].slots[16]) }
+    s.nodes[row].need=need
+    need
+}
+// Content that is wider than its column goes over the edges, as in a browser. True when the layout must run again.
+fn uiOver(mut s:Ui,id:u64) -> bool {
+    let row=uiAt(id)
+    if s.nodes[row].look.hidden { return false }
+    let again=false
+    if s.nodes[row].fit && !s.nodes[row].look.clip {
+        let box:Vec<f32> = [0.0f32,0.0f32,0.0f32,0.0f32]
+        std.yoga.read(s.nodes[row].yoga,mut box.slice_mut(0,4))
+        if box[2]+0.01f32<s.nodes[row].need { s.nodes[row].wide=true; uiPut(s.nodes[row].yoga,16,UiSlot { value:s.nodes[row].need,unit:1 }); again=true }
+    }
+    for i:u64 in 0..s.nodes[row].children.len() { let child=s.nodes[row].children[i]; if uiOver(mut s,child) { again=true } }
+    again
+}
+
+// Gives the elements of each grid the width of their columns. True when the layout must run again.
+fn uiGrid(mut s:Ui,id:u64) -> bool {
+    let row=uiAt(id)
+    if s.nodes[row].look.hidden { return false }
+    let again=false
+    let columns=s.nodes[row].look.columns
+    let gap=uiPoints(s.nodes[row].slots[34])
+    let one=0.0f32
+    if columns>0.0f32 {
+        let box:Vec<f32> = [0.0f32,0.0f32,0.0f32,0.0f32]
+        std.yoga.read(s.nodes[row].yoga,mut box.slice_mut(0,4))
+        for i:u64 in [22u64,24u64,26u64,28u64] { box[2]-=uiPoints(s.nodes[row].slots[i]) }
+        one=std.num.max((box[2]-gap*(columns-1.0f32))/columns,0.0f32)
+    }
+    for i:u64 in 0..s.nodes[row].children.len() {
+        let child=s.nodes[row].children[i]
+        let c=uiAt(child)
+        let span=std.num.min(s.nodes[c].look.span,columns)
+        let sides=uiPoints(s.nodes[c].slots[18])+uiPoints(s.nodes[c].slots[20])
+        // A little less, so that the sum of a row is not wider than the row. An absolute element is not in the grid.
+        let cell=if columns<=0.0f32 || s.nodes[c].slots[6].value==2.0f32 { -1.0f32 } else { std.num.max(one*span+gap*(span-1.0f32)-sides-0.001f32,0.0f32) }
+        let way=if s.nodes[c].look.justifySelf>0 { s.nodes[c].look.justifySelf } else if s.nodes[row].look.justifyItems>0 { s.nodes[row].look.justifyItems } else { 4 }
+        if cell>=0.0f32 && s.nodes[c].slots[12].unit!=1 && (way!=4 || s.nodes[c].loose) {
+            // As wide as its content, and the free part of the cell is in its margins.
+            let box:Vec<f32> = [0.0f32,0.0f32,0.0f32,0.0f32]
+            std.yoga.read(s.nodes[c].yoga,mut box.slice_mut(0,4))
+            let fresh=s.nodes[c].cell!=cell
+            // One that cannot be narrower than its content goes over the edges of its cell, as in a browser.
+            let free=if fresh { 0.0f32 } else { cell-box[2] }
+            if fresh || Mathf.Abs(free-s.nodes[c].free)>0.01f32 {
+                s.nodes[c].cell=cell
+                s.nodes[c].free=free
+                let before=if way==2 { free*0.5f32 } else if way==3 { free } else { 0.0f32 }
+                uiPut(s.nodes[c].yoga,12,UiSlot { unit:3 })
+                uiPut(s.nodes[c].yoga,16,UiSlot { value:std.num.max(cell,s.nodes[c].need-sides),unit:1 })
+                uiPut(s.nodes[c].yoga,18,UiSlot { value:uiPoints(s.nodes[c].slots[18])+before,unit:1 })
+                uiPut(s.nodes[c].yoga,20,UiSlot { value:uiPoints(s.nodes[c].slots[20])+free-before,unit:1 })
+                again=true
+            }
+        }
+        else if s.nodes[c].cell!=cell {
+            s.nodes[c].cell=cell
+            let width=s.nodes[c].slots[12]
+            let margin=s.nodes[c].slots[20]
+            uiPut(s.nodes[c].yoga,16,s.nodes[c].slots[16])
+            let left=s.nodes[c].slots[18]
+            // One with a width of its own keeps it, and its margins take the rest of the cell, also when it is less than zero.
+            if cell>=0.0f32 && width.unit==1 {
+                let free=cell-width.value
+                let before=if way==2 { free*0.5f32 } else if way==3 { free } else { 0.0f32 }
+                left=UiSlot { value:uiPoints(left)+before,unit:1 }
+                margin=UiSlot { value:uiPoints(margin)+free-before,unit:1 }
+            }
+            else if cell>=0.0f32 { width=UiSlot { value:cell,unit:1 } }
+            uiPut(s.nodes[c].yoga,18,left)
+            uiPut(s.nodes[c].yoga,12,width)
+            uiPut(s.nodes[c].yoga,20,margin)
+            again=true
+        }
+        if uiGrid(mut s,child) { again=true }
+    }
+    again
+}
+
+fn uiPlace(mut s:Ui,id:u64,ox:f32,oy:f32,zoom:f32) {
+    let row=uiAt(id)
+    let box:Vec<f32> = [0.0f32,0.0f32,0.0f32,0.0f32]
+    std.yoga.read(s.nodes[row].yoga,mut box.slice_mut(0,4))
+    let look=s.nodes[row].look
+    let w=box[2]
+    let h=box[3]
+    let move_x=if look.translate[0].unit==tailwind.PERCENT { look.translate[0].value*w/100.0f32 } else { look.translate[0].value }
+    let move_y=if look.translate[1].unit==tailwind.PERCENT { look.translate[1].value*h/100.0f32 } else { look.translate[1].value }
+    // A scale is around the center of the element.
+    move_y+=s.nodes[row].lift*h/100.0f32
+    let inner=zoom*look.scale*s.nodes[row].swell
+    let x=ox+(box[0]+move_x+w*0.5f32)*zoom-w*0.5f32*inner
+    let y=oy+(box[1]+move_y+h*0.5f32)*zoom-h*0.5f32*inner
+    let old=s.nodes[row].span
+    if s.nodes[row].x!=x || s.nodes[row].y!=y || s.nodes[row].w!=w || s.nodes[row].h!=h || s.nodes[row].zoom!=inner {
+        uiTouch(mut s,row)
+        // A box that cuts its children, and the bar of a scroll view.
+        let parent=s.nodes[row].parent
+        if old.part!=-2 && (look.clip || (parent!=0 && s.nodes[uiAt(parent)].kind==uiScroll)) { s.dirty=true }
+    }
+    s.nodes[row].left=box[0]
+    s.nodes[row].top=box[1]
+    s.nodes[row].x=x
+    s.nodes[row].y=y
+    s.nodes[row].w=w
+    s.nodes[row].h=h
+    s.nodes[row].zoom=inner
+    let scroll=s.nodes[row].scroll*inner
+    for i:u64 in 0..s.nodes[row].children.len() { let child=s.nodes[row].children[i]; uiPlace(mut s,child,x,y-scroll,inner) }
+    // The content is shorter than before, or the view is taller: the end of the list is the last place.
+    // A hidden view has no height, and it keeps its place.
+    if h>0.0f32 && s.nodes[row].scroll>0.0f32 && s.nodes[row].scroll>uiScrollRange(s,row) {
+        s.nodes[row].scroll=uiScrollRange(s,row)
+        s.dirty=true
+        uiPlace(mut s,id,ox,oy,zoom)
+    }
+}
+// The curve cubic-bezier(x1,y1,x2,y2) of CSS at a part of the time.
+fn uiEase(x1:f32,y1:f32,x2:f32,y2:f32,at:f32) -> f32 {
+    let low=0.0f32
+    let high=1.0f32
+    for _ in 0..16 {
+        let t=(low+high)*0.5f32
+        let x=3.0f32*(1.0f32-t)*(1.0f32-t)*t*x1+3.0f32*(1.0f32-t)*t*t*x2+t*t*t
+        if x<at { low=t } else { high=t }
+    }
+    let t=(low+high)*0.5f32
+    3.0f32*(1.0f32-t)*(1.0f32-t)*t*y1+3.0f32*(1.0f32-t)*t*t*y2+t*t*t
+}
+// animate-pulse, animate-bounce and animate-ping, with the times and curves of Tailwind. They also run when timeScale is 0.
+fn uiAnimate(mut s:Ui) {
+    if s.moving.len()==0 { return }
+    let now=Time.unscaledTimeAsDouble()
+    let second=(now-std.f64.floor(now)).to_f32()
+    let two=(now*0.5-std.f64.floor(now*0.5)).to_f32()
+    let kept:Vec<u64> = []
+    for id in s.moving.clone() {
+        let row=uiAt(id)
+        let kind=s.nodes[row].look.anim
+        if kind>0 { kept.push(id) }
+        let beat=1.0f32
+        let lift=0.0f32
+        let swell=1.0f32
+        if kind==1 { beat=1.0f32-0.5f32*uiEase(0.4f32,0.0f32,0.6f32,1.0f32,if two<0.5f32 { two*2.0f32 } else { 2.0f32-two*2.0f32 }) }
+        if kind==2 { lift=if second<0.5f32 { uiEase(0.8f32,0.0f32,1.0f32,1.0f32,second*2.0f32)*25.0f32-25.0f32 } else { uiEase(0.0f32,0.0f32,0.2f32,1.0f32,second*2.0f32-1.0f32)*-25.0f32 } }
+        if kind==3 { let e=uiEase(0.0f32,0.0f32,0.2f32,1.0f32,std.num.min(second/0.75f32,1.0f32)); beat=1.0f32-e; swell=1.0f32+e }
+        if s.nodes[row].lift!=lift || s.nodes[row].swell!=swell { s.nodes[row].lift=lift; s.nodes[row].swell=swell; s.layout=true }
+        if s.nodes[row].beat!=beat {
+            s.nodes[row].beat=beat
+            let parent=s.nodes[row].parent
+            let above=if parent==0 { 1.0f32 } else { s.nodes[uiAt(parent)].alpha }
+            uiFade(mut s,id,above)
+        }
+    }
+    s.moving=kept
+}
+// A new opacity for an element and its children. It draws them again in their places.
+fn uiFade(mut s:Ui,id:u64,above:f32) {
+    let row=uiAt(id)
+    if s.nodes[row].look.hidden { return }
+    let alpha=above*s.nodes[row].look.opacity*s.nodes[row].beat
+    if alpha<=0.0f32 || s.nodes[row].span.part==-2 { s.dirty=true; return }
+    s.nodes[row].alpha=alpha
+    uiTouch(mut s,row)
+    for i:u64 in 0..s.nodes[row].children.len() { let child=s.nodes[row].children[i]; uiFade(mut s,child,alpha) }
+}
+// Brings the styles and the layout up to date. Nothing changed: nothing is done.
+fn uiUpdate() {
+    if stateRoot(37)==0 && componentCount(109)==0 { return }
+    let documents=UIElements.uiDocuments()
+    ui().edit { s =>
+        if s.documents!=documents { s.documents=documents.clone(); s.restyle=true; s.layout=true }
+        let pixels=Screen.width().to_f32()
+        let rows=Screen.height().to_f32()
+        let density=uiDensity()
+        let safe=Screen.safeArea()
+        if s.density!=density || s.width!=pixels/density || s.height!=rows/density || Rect.op_Inequality(s.safe,safe) {
+            s.density=density
+            s.safe=safe
+            s.width=pixels/density
+            s.height=rows/density
+            s.restyle=true
+            s.layout=true
+        }
+        if !s.restyle {
+            for i:u64 in 0..s.stale.len() {
+                let id=s.stale[i]
+                if s.nodes[uiAt(id)].gen!=(id>>32) { continue }
+                let parent=s.nodes[uiAt(id)].parent
+                let first=true
+                if parent!=0 { for child in s.nodes[uiAt(parent)].children { if child==id { break }; if !s.nodes[uiAt(child)].look.hidden { first=false } } }
+                let up=if parent==0 { UiLook {} } else { s.nodes[uiAt(parent)].look }
+                uiRestyle(mut s,id,up,first)
+            }
+        }
+        s.stale.clear()
+        if s.restyle {
+            s.dirty=true
+            for i:u64 in 0..s.documents.len() { let root=s.documents[i].root; if root!=0 { uiRestyle(mut s,root,UiLook {},true) } }
+            s.restyle=false
+        }
+        uiAnimate(mut s)
+        if s.layout {
+            s.layout=false
+            s.layouts+=1
+            for i:u64 in 0..s.documents.len() {
+                let root=s.documents[i].root
+                if root==0 { continue }
+                let _=uiLeast(mut s,root)
+                std.yoga.layout(s.nodes[uiAt(root)].yoga,s.width,s.height)
+                // Each turn settles one more level of grids in grids.
+                for turn:u64 in 0..4 { if !uiGrid(mut s,root) { break }; std.yoga.layout(s.nodes[uiAt(root)].yoga,s.width,s.height) }
+                if uiOver(mut s,root) { std.yoga.layout(s.nodes[uiAt(root)].yoga,s.width,s.height) }
+                uiPlace(mut s,root,0.0f32,0.0f32,1.0f32)
+            }
+        }
+    }
+}
+// The pixels of one point. The host sends the scale of the display and the size of the window in its own pixels. The
+// canvas of a browser can have fewer pixels than that.
+fn uiDensity() -> f32 {
+    let d=uiDisplay()
+    let id=UIElements.uiPanelOf()
+    if id==0 { return d }
+    let p=ui().edit { s => s.panels[id-1] }
+    let out=if p.mode==0 { p.scale } else if p.mode==1 { d*96.0f32/std.num.max(p.dpi,1.0f32)*p.scale } else {
+        let x=Screen.width().to_f32()/std.num.max(p.width,1).to_f32()
+        let y=Screen.height().to_f32()/std.num.max(p.height,1).to_f32()
+        (if p.fit==1 { Mathf.Max(x,y) } else if p.fit==2 { Mathf.Min(x,y) } else { Mathf.Lerp(x,y,p.part) })*p.scale
+    }
+    if out>0.0f32 { out } else { 1.0f32 }
+}
+fn uiDisplay() -> f32 {
+    let fixed=ui().edit { s => s.fixed }
+    if fixed>0.0f32 { return fixed }
+    let (scale,window)=inputState().edit { s => (s.monitor.scale,s.monitor.window) }
+    if scale<=0.0f32 || window<=0.0f32 { return 1.0f32 }
+    let density=Mathf.Round(Screen.width().to_f32()*scale/window*100.0f32)/100.0f32
+    if density>0.0f32 { density } else { 1.0f32 }
+}
+
+// For the tests: the rows, the nodes of Yoga and the lists of listeners that are alive.
+pub fn uiCounts() -> str {
+    ui().edit { s =>
+        let yoga: i32 = 0
+        let events: i32 = 0
+        for i:u64 in 0..s.nodes.len() {
+            if s.nodes[i].yoga!=0 { yoga+=1 }
+            if s.nodes[i].clicked!=0 { events+=1 }
+            if s.nodes[i].changed!=0 { events+=1 }
+        }
+        "rows ${s.nodes.len()}, yoga $yoga, listeners $events"
+    }
+}
+// For the tests: a screen with this many pixels for each point.
+pub fn uiScreen(density:f32) { ui().edit { s => s.fixed=density } }
+
+// ---- answers for the API ----
+
+fn uiBox(id:u64) -> Rect {
+    uiUpdate()
+    ui().edit { s => let i=uiRow(s,id); Rect { x:s.nodes[i].left,y:s.nodes[i].top,width:s.nodes[i].w,height:s.nodes[i].h } }
+}
+fn uiLookNow(id:u64) -> UiLook { uiUpdate(); ui().edit { s => s.nodes[uiRow(s,id)].look } }
+fn uiSlotNow(id:u64,prop:i32,edge:i32) -> f32 { uiUpdate(); ui().edit { s => s.nodes[uiRow(s,id)].slots[uiSlotOf(prop,edge)].value } }
+fn uiByte(v:f32) -> u32 { (std.num.min(std.num.max(v,0.0f32),1.0f32)*255.0f32+0.5f32).to_u32() }
+fn uiPack(c:Color) -> u32 { (uiByte(c.r)<<24)|(uiByte(c.g)<<16)|(uiByte(c.b)<<8)|uiByte(c.a) }
+fn uiUnpack(c:u32) -> Color {
+    Color { r:(c>>24).to_f32()/255.0f32,g:((c>>16)&255u32).to_f32()/255.0f32,b:((c>>8)&255u32).to_f32()/255.0f32,a:(c&255u32).to_f32()/255.0f32 }
+}
+// How far the content of a scroll view goes below its box.
+fn uiScrollRange(s:Ui,row:u64) -> f32 {
+    let end=0.0f32
+    for child in s.nodes[row].children { end=std.num.max(end,s.nodes[uiAt(child)].top+s.nodes[uiAt(child)].h) }
+    std.num.max(end-s.nodes[row].h,0.0f32)
+}
+fn uiScrollTo(mut s:Ui,id:u64,to:f32) {
+    let row=uiRow(s,id)
+    if row==0 { return }
+    let now=std.num.min(std.num.max(to,0.0f32),uiScrollRange(s,row))
+    if now==s.nodes[row].scroll { return }
+    s.nodes[row].scroll=now
+    s.layout=true
+    s.dirty=true
+}

@@ -1,0 +1,64 @@
+// Small Yoga layouts through std.yoga.
+namespace yoga
+pub fn root() {}
+pub fn RuntimeInitializeOnLoadMethod() {}
+
+fn put(node: u64, at: u64) -> u64 {
+    let box: Vec<f32> = [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+    std.yoga.read(node, mut box.slice_mut(0, 4))
+    for i: u64 in 0..4 { std.web.store<f32>(at + i * 4, box[i]) }
+    at + 16
+}
+@export("run") pub fn run() -> u64 {
+    let out = std.web.cells<f32>(20)
+    let at = out
+
+    // A row of three grow-1 children with gap 16 and padding 24 in 800x600.
+    let row = std.yoga.new()
+    std.yoga.set(row, 0, 0, 2.0, 1)   // flex direction: row
+    std.yoga.set(row, 19, 8, 24.0, 1) // padding: all, 24
+    std.yoga.set(row, 22, 2, 16.0, 1) // gap: all, 16
+    let a = std.yoga.new()
+    let b = std.yoga.new()
+    let c = std.yoga.new()
+    for child in [a, b, c] {
+        std.yoga.set(child, 9, 0, 1.0, 1) // grow: 1
+    }
+    std.yoga.insert(row, a, 0)
+    std.yoga.insert(row, b, 1)
+    std.yoga.insert(row, c, 2)
+    std.yoga.layout(row, 800.0, 600.0)
+    at = put(row, at)
+    at = put(c, at)
+
+    // Centered text that wraps on two lines in 100 points.
+    let box = std.yoga.new()
+    std.yoga.set(box, 12, 0, 100.0, 1)
+    std.yoga.set(box, 13, 0, 50.0, 1)
+    std.yoga.set(box, 1, 0, 1.0, 1) // justify: center
+    std.yoga.set(box, 2, 0, 2.0, 1) // align items: center
+    let label = std.yoga.new()
+    let words: Vec<f32> = [40.0f32, 40.0f32, 40.0f32]
+    std.yoga.text(label, words.view_of(), 5.0, 10.0)
+    std.yoga.insert(box, label, 0)
+    std.yoga.layout(box, 100.0, 50.0)
+    at = put(label, at)
+
+    // A percent width.
+    let parent = std.yoga.new()
+    std.yoga.set(parent, 12, 0, 200.0, 1)
+    std.yoga.set(parent, 13, 0, 100.0, 1)
+    let pct = std.yoga.new()
+    std.yoga.set(pct, 12, 0, 50.0, 2)
+    std.yoga.set(pct, 13, 0, 20.0, 1)
+    std.yoga.insert(parent, pct, 0)
+    std.yoga.layout(parent, 200.0, 100.0)
+    at = put(parent, at)
+    at = put(pct, at)
+
+    for child in [a, b, c] { std.yoga.remove(row, child); std.yoga.free(child) }
+    std.yoga.free(row)
+    std.yoga.remove(box, label); std.yoga.free(label); std.yoga.free(box)
+    std.yoga.remove(parent, pct); std.yoga.free(pct); std.yoga.free(parent)
+    out
+}

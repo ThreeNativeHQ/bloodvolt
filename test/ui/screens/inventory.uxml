@@ -1,0 +1,18 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="flex-1 items-center justify-center bg-black/60">
+        <ui:VisualElement class="rounded-2xl bg-stone-900 border-2 border-amber-700/60 p-6 shadow-2xl">
+
+            <ui:VisualElement class="flex-row justify-between items-center mb-4">
+                <ui:Label text="INVENTORY" class="text-2xl font-bold tracking-widest text-amber-200" />
+                <ui:Label name="capacity" text="0 / 12" class="text-sm text-stone-400" />
+            </ui:VisualElement>
+
+            <ui:VisualElement name="grid" class="flex-row flex-wrap gap-3 w-[420px]" />
+
+            <ui:VisualElement class="mt-4 h-12 justify-center items-center rounded-lg bg-black/40">
+                <ui:Label name="details" text="Select an item" class="text-sm text-stone-300" />
+            </ui:VisualElement>
+
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

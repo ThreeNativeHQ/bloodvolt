@@ -1,7 +1,21 @@
 #!/bin/sh
-# test/platforms/build <target> <out>: the two apps of the platform test.
+# test/platforms/build <target> <out>: the three apps of the platform test. Any more words name the ones to build.
 set -eu
 cd "$(dirname "$0")/../.."
-for app in game:examples/game system:test/platforms/system; do
-    tools/native/build "${app#*:}" "$2/${app%%:*}" "$1"
-done
+target=$1 out=$2
+shift 2
+[ $# -gt 0 ] || set -- game system ui
+for app; do case $app in
+    game) tools/native/build examples/game "$out/game" "$target" ;;
+    system) tools/native/build test/platforms/system "$out/system" "$target" ;;
+    ui) # The menu of the example, with the script that writes where its buttons are.
+        copy=$(mktemp -d)
+        trap 'rm -rf "$copy"' EXIT
+        cp -R examples/ui/. "$copy"
+        cp test/platforms/ui/probe.blood "$copy/scripts/"
+        printf '{ "scaffold": 1 }\n' > "$copy/project.json"
+        touch "$copy/AGENTS.md" "$copy/CLAUDE.md"
+        perl -pi -e 's/^    ui.AddComponent<UIDocument>\(\)$/$&\n    ui.AddComponent<Probe>()/' "$copy/main.blood"
+        grep -q Probe "$copy/main.blood"
+        if [ "$target" = web ]; then mkdir -p "$out/ui"; here=$(pwd); (cd "$out/ui" && "$here/tools/web/build" "$copy"); else tools/native/build "$copy" "$out/ui" "$target"; fi ;;
+esac; done

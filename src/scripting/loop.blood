@@ -47,6 +47,7 @@ fn runStage(code:u64) {
 pub fn scriptFrame(dt:f32) {
     advance(dt)
     inputFrame(Time.deltaTime())
+    uiEvents()
     let custom=scripts().edit { s => s.r#loop is .Some(_) }
     if !custom {
         for i:u64 in 1..5 { runStage(i) }

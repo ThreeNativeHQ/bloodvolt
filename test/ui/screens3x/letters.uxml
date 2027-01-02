@@ -1,0 +1,25 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- Each text size and both weights on a phone screen with 3 pixels for each point. -->
+    <ui:VisualElement class="w-full h-full bg-slate-900 text-white">
+        <ui:VisualElement class="flex-row items-end">
+            <ui:Label text="Rg" class="text-xs leading-none" />
+            <ui:Label text="Rg" class="text-sm leading-none" />
+            <ui:Label text="Rg" class="text-base leading-none" />
+            <ui:Label text="Rg" class="text-lg leading-none" />
+            <ui:Label text="Rg" class="text-xl leading-none" />
+            <ui:Label text="Rg" class="text-2xl leading-none" />
+            <ui:Label text="Rg" class="text-3xl leading-none" />
+            <ui:Label text="Rg" class="text-4xl leading-none" />
+            <ui:Label text="Rg" class="text-5xl leading-none" />
+        </ui:VisualElement>
+        <ui:VisualElement class="flex-row items-end">
+            <ui:Label text="e" class="text-6xl leading-none" />
+            <ui:Label text="e" class="text-7xl leading-none" />
+            <ui:Label text="e" class="text-8xl leading-none" />
+            <ui:Label text="e" class="text-9xl leading-none" />
+            <ui:Label text="Play again" class="text-sm font-bold leading-none" />
+        </ui:VisualElement>
+        <ui:Label text="Gems: 12 and a quick brown fox" class="text-xs font-bold leading-none" />
+        <ui:Label text="Gems: 12 and a quick brown fox" class="text-base leading-none" />
+    </ui:VisualElement>
+</ui:UXML>
