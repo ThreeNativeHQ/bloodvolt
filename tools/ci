@@ -15,6 +15,7 @@ const root = resolve(import.meta.dirname, '..')
 // A part can be one test of a file. `ui pictures` is not one: it compares with pictures of a real graphics card.
 const parts = {
   'app-settings': ['web', 'linux'],
+  assets: ['game', 'web', 'ktx2'],
   cli: ['api', 'scaffold', 'starter', 'errors', 'check', 'run', 'single', 'test move', 'test cases', 'test hang', 'test types', 'test isolation', 'test pictures', 'test discovery', 'test web', 'test linux'],
   frameTiming: ['browser'],
   speed: ['round'],
