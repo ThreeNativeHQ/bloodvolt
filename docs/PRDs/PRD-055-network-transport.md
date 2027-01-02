@@ -87,6 +87,8 @@ Read in the public manual of Unity Transport 2.6.0 on 2027-01-01:
 - 2027-01-01 (agent): a game that does not call `ScheduleUpdate` keeps the newest 256 datagrams. More than 2 MiB of other data ends the connection with `ProtocolError`.
 - 2027-01-01 (agent): differences to Unity. A `DataStreamWriter` has one owner in Blood, so a copy is a move. `CreatePipeline` takes at most three stages, because Blood has no variable argument lists. A default `NetworkEndpoint` gives port 0, and the Editor throws. `Connect` needs `WithApplicationProtocol`, because wire v1 has no connection without a protocol name.
 - 2027-01-01 (agent): `typeof(ReliableSequencedPipelineStage)` needs one line in `tools/lower`: a constant of the engine works with its bare name.
+- 2027-01-01 (agent): `Disconnect` is no slow close. Measured in Chromium and on Linux (Debian laptop, commit c866a51, `node test/network.mjs browser linux`, exit 0), with the messages and `Disconnect` in one frame. WebTransport: the server got 0 of 1 small message, and 0 of 4 messages of 51,200 bytes. WebSocket: 1 of 1, and 2 of 4. The comment and the guide say so.
+- 2027-01-01 (agent): `PopEventForConnection` goes on where it stopped. 40,000 small messages took 464 ms and take 1.4 ms now (Debian laptop). `node test/network.mjs wire` has the test, also with two connections that mix.
 
 ## Execution Phases
 

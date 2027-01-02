@@ -223,7 +223,8 @@ pub fn NetworkDriver.Connect__String(d: NetworkDriver, url: str, payload: str = 
     if fault != "" { Debug.LogError("NetworkDriver.Connect: $fault.") }
     link
 }
-/// Closes a connection. It gives no event. What EndSend queued goes out first.
+/// Closes a connection at once. It gives no event. Messages that still wait can be lost: over WebTransport also a small one
+/// of this frame, and over a WebSocket those after the first 64 KiB. For a last message, let the server answer it first.
 pub fn NetworkDriver.Disconnect(d: NetworkDriver, connection: NetworkConnection) -> i32 {
     if !d.IsCreated() { return StatusCode.NetworkIdMismatch }
     netState().edit { s =>
@@ -423,7 +424,7 @@ fn netEnd(mut link: NetLink, reason: u8, fault: str, close: bool) {
     link.fault = fault.clone()
 }
 fn netStop(mut link: NetLink, fault: str) { netEnd(mut link, DisconnectReason.ProtocolError, fault, true) }
-// The game leaves: its queued messages go out first.
+// The game leaves. The queue goes to the host, up to the limit of a slow line, and then the host closes at once.
 fn netLeave(mut link: NetLink) {
     if link.phase == NetPhase.Ended { return }
     netFlush(mut link)

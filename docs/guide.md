@@ -120,6 +120,8 @@ fn Online.OnDestroy(this: Online) { this.driver.Dispose() }
 - `GetTransport` says which path the connection uses. `Connect` also takes a `NetworkEndpoint` with an IP address.
 - For a server on your own computer, use `http://localhost:<port>`, which is a WebSocket. To test UDP there, use `https://localhost:<port>` and give the SHA-256 of the certificate to `settings.WithServerCertificateHash`. A browser takes such a certificate only for 14 days or less.
 - The server speaks the protocol "wire v1": an 8-byte header (version 1, kind, channel, length, in big-endian order), then HELLO and WELCOME as JSON, and BIND and BOUND for each reliable channel. [The test server](../test/network/server/src/main.rs) is a small example in Rust.
+- `Disconnect` closes the connection at once, and it does not wait for your last messages. Over WebTransport, the server can miss even a small message of the same frame. Over a WebSocket, a small one arrives, but of 200 KiB only the first 100 KiB arrived in our test. When the last message matters, wait for an answer of the server and then call `Disconnect`. `Dispose` does the same.
+- A hidden browser tab gets no frames, so your game does not read its messages. On a WebSocket, the connection ends when 1 MiB of unread data waits, and the game gets `Disconnect` when the player comes back. Call `Connect` again then. On WebTransport, only the newest 256 datagrams stay, and the reliable messages wait at the server.
 - A game does not listen for players, because a browser cannot. `Bind`, `Listen` and `Accept` do not exist.
 
 ## App settings
