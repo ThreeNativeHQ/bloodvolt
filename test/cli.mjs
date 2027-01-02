@@ -1742,7 +1742,7 @@ async function exportPart() {
     const out = join(dir, 'out')
     mkdirSync(out)
     execFileSync('docker', ['build', '-q', '-t', 'engine-cli-export', '-'], {input: `FROM debian:12-slim
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates default-jdk-headless unzip && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates default-jdk-headless unzip xz-utils && rm -rf /var/lib/apt/lists/*
 `})
     const real = process.env.EXPORT_SETUP === '1'
     const kit = process.env.XWIN_CACHE_DIR ?? join(homedir(), '.cache/cargo-xwin'), sdk = process.env.ANDROID_HOME ?? join(homedir(), 'Android/Sdk')
