@@ -20,6 +20,7 @@ pub fn Player.new(width: f64, height: f64) -> Player {
     Player { scene, camera: three.PerspectiveCamera.new(60.0, width / height, 0.3, 1000.0), renderer:shared, previous:three.time() }
 }
 pub fn Player.frame(mut player: Player, time: f64) {
+    networkFrame()
     // The game starts when the files of assets/Resources are in memory.
     // The host sends the size and the density of the window only once, so the input goes on during that time.
     if assetsPending() { inputFrame(0.0f32); player.previous=time; return }
