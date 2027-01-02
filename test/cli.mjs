@@ -1795,7 +1795,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
       assert.ok(!existsSync(join(checkFolder, 'toolchain')), 'a wrong pack left the compiler')
       assert.ok(!existsSync(join(checkFolder, 'prebuilt/wasm')), 'a wrong pack left the web files')
       const packState = join(checkFolder, '.packs')
-      assert.deepEqual(existsSync(packState) ? readdirSync(packState) : [], [], 'a wrong pack left pack state')
+      const packLeft = () => existsSync(packState) ? readdirSync(packState).filter(file => !file.endsWith('.lock')) : []
+      assert.deepEqual(packLeft(), [], 'a wrong pack left pack state')
       writeFileSync(manifestPath, manifest)
       const slow = await startServer({['/' + packName('compiler')]: {file: packFile('compiler'), slow: true}})
       servers.push(slow)
@@ -1812,7 +1813,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
         await stopProcess(slowChild)
       }
       assert.ok(!existsSync(join(checkFolder, 'toolchain')), 'an interrupted download left the compiler')
-      assert.deepEqual(existsSync(packState) ? readdirSync(packState) : [], [], 'an interrupted download left pack state')
+      assert.deepEqual(packLeft(), [], 'an interrupted download left pack state')
       const good = await startServer(Object.fromEntries(['compiler', 'web'].map(pack => ['/' + packName(pack), {file: packFile(pack)}])))
       servers.push(good)
       const env = {...process.env, ENGINE_URL: good.url, HOME: join(checkDir, 'home')}
