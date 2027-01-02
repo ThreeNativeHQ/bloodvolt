@@ -1,6 +1,9 @@
 // UnityEngine meshes compared with Unity 6000.7. test/mesh/unity*/ make the calls in Unity and test/mesh/app/
 // makes the same calls in Wasm. Floats may differ by 1e-5 relative plus 1e-6.
-//   node test/mesh.mjs
+//   node test/mesh.mjs            all parts
+//   node test/mesh.mjs clones|holders|crowd|loaded   one mesh level part (PRD-042)
+//   node test/mesh.mjs levels     the four mesh level parts (PRD-042)
+//   node test/mesh.mjs data       the mesh data parts (not levels)
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -9,6 +12,7 @@ import { join, resolve } from 'node:path'
 import { browser } from './reference/browser.mjs'
 import { hook, ready } from './reference/gpu.mjs'
 import { countAllocations } from './math/allocations.mjs'
+import { clones, holders, crowd, loaded, levels } from './mesh/levels.mjs'
 
 process.chdir(new URL('..', import.meta.url).pathname)
 const MARK = -1234567.5
@@ -93,7 +97,7 @@ export function compare(module, name, golden) {
   console.log(`${name}: ${Object.keys(golden).length} of ${Object.keys(golden).length} results, ${values} values equal to Unity`)
 }
 
-if (import.meta.url === new URL(process.argv[1], 'file:').href) {
+async function data() {
   const bytes = build(), module = new WebAssembly.Module(bytes)
   allocates(bytes)
   compare(module, 'meshBuffers', JSON.parse(readFileSync('test/golden/mesh/buffers/values.json', 'utf8')))
@@ -101,4 +105,14 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
   await uploads('Standard', 24)
   compare(module, 'meshes', JSON.parse(readFileSync('test/golden/mesh/values.json', 'utf8')))
   compare(module, 'lines', JSON.parse(readFileSync('test/golden/mesh/lines/values.json', 'utf8')))
+}
+
+if (import.meta.url === new URL(process.argv[1], 'file:').href) {
+  const part = process.argv[2]
+  const parts = { clones, holders, crowd, loaded, data, levels }
+  if (part === undefined) { await levels(); await data() }
+  else {
+    assert.ok(parts[part], 'unknown part: ' + part)
+    await parts[part]()
+  }
 }

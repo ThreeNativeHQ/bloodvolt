@@ -12,6 +12,7 @@ An open plan is in the folder of its subject. A finished or rejected one moves t
 | [026](performance/PRD-026-twice-as-fast.md) | `performance/` | At least twice as fast as Unity and Godot | [v1.0.0](../releases/v1.0.0.md) | 018 | Sonnet 5.6 high, then Astra 6.3 medium |
 | [027](performance/PRD-027-browser-workers.md) | `performance/` | Physics and crowds on several cores in the browser | [v1.0.0](../releases/v1.0.0.md) | 017, 023, 026 | Astra 6.3 medium |
 | [028](performance/PRD-028-compiler-threads.md) | `performance/` | Threads for Blood code in the browser | [v1.0.0](../releases/v1.0.0.md) | 027 | Astra 6.3 medium |
+| [042](performance/PRD-042-mesh-levels.md) | `performance/` | Imported models draw fewer triangles when they are small on the screen | [v0.2.0](../releases/v0.2.0.md) | 034 | Opus 5.6 high |
 | [005](unity-api/PRD-005-math.md) | `unity-api/` | Math: vectors, quaternions, matrices, curves, random | [v1.0.0](../releases/v1.0.0.md) | 001 | Sonnet 5.6 high |
 | [031](unity-api/PRD-031-lighting-differences.md) | `unity-api/` | In progress · Seven differences in light and materials that a game shows | [v1.0.0](../releases/v1.0.0.md) | — | DeepSeek V4.1 Flash max |
 | [039](unity-api/PRD-039-touch-controls.md) | `unity-api/` | Gestures, text field, joystick and vibration | [v0.4.0](../releases/v0.4.0.md) | 038 | Opus 5.6 high |
