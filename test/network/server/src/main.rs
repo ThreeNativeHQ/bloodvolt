@@ -8,10 +8,12 @@
 //!   /bye     closes at the first message
 //!   /exit    ends the program at the first message, without a goodbye
 //!   /stall   reads nothing for 2 seconds after the first message. It sends back the first 4 bytes of each message
+//! At the end of a connection it prints: gone <transport> <path> <messages> <bytes of their payloads>
 //! It closes a connection with a frame that is wrong, and prints why: "fault <text>".
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
@@ -150,6 +152,7 @@ async fn websocket<S: AsyncRead + AsyncWrite + Unpin>(stream: S) {
     let mut bound: Option<Vec<u16>> = None;
     let mut waiting = vec![];
     let mut fresh = true;
+    let (mut messages, mut size) = (0, 0);
     while let Some(Ok(message)) = socket.next().await {
         let bytes = match message {
             Message::Binary(bytes) => bytes,
@@ -173,6 +176,8 @@ async fn websocket<S: AsyncRead + AsyncWrite + Unpin>(stream: S) {
                 }
             }
             (Some(_), Ok(got)) if got.kind == DATA && waiting.is_empty() => {
+                messages += 1;
+                size += got.payload.len();
                 if fresh {
                     match path.as_str() {
                         "/exit" => std::process::exit(0),
@@ -204,7 +209,7 @@ async fn websocket<S: AsyncRead + AsyncWrite + Unpin>(stream: S) {
     }
     // The closing handshake.
     while let Some(Ok(_)) = socket.next().await {}
-    println!("gone WebSocket {path}");
+    println!("gone WebSocket {path} {messages} {size}");
 }
 
 // ---------- WebTransport ----------
@@ -263,8 +268,9 @@ async fn webtransport(session: IncomingSession) {
         streams.push((channel, send, receive));
     }
     let fresh = Arc::new(Mutex::new(true));
+    let count = Arc::new([AtomicUsize::new(0), AtomicUsize::new(0)]);
     for (channel, send, receive) in streams {
-        tokio::spawn(stream(path.clone(), connection.clone(), fresh.clone(), channel, send, receive));
+        tokio::spawn(stream(path.clone(), connection.clone(), fresh.clone(), count.clone(), channel, send, receive));
     }
     while let Ok(datagram) = connection.receive_datagram().await {
         match whole(&datagram) {
@@ -275,15 +281,19 @@ async fn webtransport(session: IncomingSession) {
         }
     }
     drop((control, from));
-    println!("gone WebTransport {path}");
+    // The streams read what came before the end.
+    sleep(Duration::from_millis(100)).await;
+    println!("gone WebTransport {path} {} {}", count[0].load(Ordering::Relaxed), count[1].load(Ordering::Relaxed));
 }
-async fn stream(path: String, connection: wtransport::Connection, fresh: Arc<Mutex<bool>>, channel: u16, mut send: SendStream, mut receive: RecvStream) {
+async fn stream(path: String, connection: wtransport::Connection, fresh: Arc<Mutex<bool>>, count: Arc<[AtomicUsize; 2]>, channel: u16, mut send: SendStream, mut receive: RecvStream) {
     while let Ok(got) = read_frame(&mut receive).await {
         if got.kind != DATA || got.channel != channel {
             println!("fault kind {} on channel {}", got.kind, got.channel);
             connection.close(4001u32.into(), b"a bad frame");
             return;
         }
+        count[0].fetch_add(1, Ordering::Relaxed);
+        count[1].fetch_add(got.payload.len(), Ordering::Relaxed);
         if std::mem::take(&mut *fresh.lock().await) {
             match path.as_str() {
                 "/exit" => std::process::exit(0),

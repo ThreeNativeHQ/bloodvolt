@@ -350,6 +350,36 @@ if (runs('wire')) {
   play.frame()
   assert.ok(play.log().at(-1) === 'Disconnect 7 Disconnected')
 
+  // Many small messages for one connection, read with PopEventForConnection. Four times the messages take about four times
+  // the time, also when the first event is of the other connection and waits.
+  id = joined(play)
+  const url = utf8('http://localhost:6/'), at = Number(play.game.blood_alloc(url.length, 16)) >>> 0
+  new Uint8Array(play.game.memory.buffer).set(url, at)
+  play.game.mate(BigInt(at), BigInt(url.length))
+  const other = play.frame()[0].id
+  play.open(other); play.frame()
+  play.give(other, 0, frame(WELCOME, 0, welcome('ru'))); play.frame()
+  play.give(other, 0, frame(BOUND, 2)); play.frame()
+  assert.deepEqual(play.log(), ['Connect Connected'])
+  for (const first of [false, true]) {
+    const time = count => {
+      // The events of the two connections mix, and the second connection gets most of them.
+      let mine = 0
+      if (first) play.give(id, 0, frame(MESSAGE, 2, number(mine++)))
+      for (let i = 0; i < count; i++) { play.give(other, 0, frame(MESSAGE, 2, number(i))); if (i % 1000 === 999) play.give(id, 0, frame(MESSAGE, 2, number(mine++))) }
+      play.frame({ update: 2 })
+      const start = performance.now()
+      assert.equal(play.game.drain(1), count)
+      const end = performance.now()
+      assert.deepEqual([play.game.drain(0), play.game.drain(1), play.game.drain(0)], [mine, 0, 0])
+      return end - start
+    }
+    time(1000)
+    const small = Math.min(...[0, 0, 0].map(() => time(10000))), large = Math.min(...[0, 0, 0].map(() => time(40000)))
+    console.log(`PopEventForConnection: 10,000 messages ${small.toFixed(1)} ms, 40,000 messages ${large.toFixed(1)} ms`)
+    assert.ok(large < small * 8, 'the time grows with the square of the messages')
+  }
+
   // The game leaves: its last message goes out, and then the close.
   id = joined(play)
   play.game.say(2, 77, 0)
@@ -479,6 +509,8 @@ for (const system of ['browser', 'linux'].filter(runs)) {
     { name: 'slow', job: 'slow', url: server.tcp + '/stall' },
     { name: 'slow udp', job: 'slow', url: server.udp + '/stall', hash }
   ]
+  const leaves = []
+  for (const [way, url, secret] of [['WebTransport', server.udp, hash], ['WebSocket', server.tcp, '']]) for (const job of ['leave', 'leave large']) { leaves.push([way, job]); list.push({ name: `${job} ${way}`, job, url: `${url}/${job.replace(' ', '-')}`, hash: secret }) }
   both('credential', 6, '/echo', { token: 'you' })
   both('protocol', 6, '/echo', { protocol: 'other/1' })
   both('broken', 7, '/broken')
@@ -502,6 +534,7 @@ for (const system of ['browser', 'linux'].filter(runs)) {
   }
   assert.ok(one.slow.looseGot < one.slow.loose, 'the slow line sent each old message')
   for (const [name, reason] of Object.entries(ends)) assert.deepEqual([one[name].ends, one[name].reason], [1, reason], name)
+  for (const [way, job] of leaves) console.log(system, 'Disconnect after', job === 'leave' ? 'one small message' : '4 messages of 51,200 bytes', 'on', way + ': the server got (messages, bytes)', new RegExp(`gone ${way} /${job.replace(' ', '-')} (.*)`).exec(server.child.log)?.[1])
   const faults = server.child.log.split('\n').filter(l => l.startsWith('fault') && !/a bad credential|another protocol/.test(l))
   assert.deepEqual(faults, [], 'the server found a wrong frame')
   for (const { child } of [server, blocked, first, second]) child.kill()

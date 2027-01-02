@@ -5,6 +5,7 @@ pub struct Client {}
 pub struct ClientStatics {
     driver: NetworkDriver = NetworkDriver {}
     link: NetworkConnection = NetworkConnection {}
+    mate: NetworkConnection = NetworkConnection {}
     pipes: Vec<NetworkPipeline> = []
     log: str = ""
     quiet: bool = false
@@ -79,3 +80,16 @@ fn name(s: NetworkConnection.State) -> str { match s { .Disconnected => "Disconn
 // The work of a frame without a network.
 @export("idle") pub fn idle() { UnityEngine.networkFrame() }
 @export("queued") pub fn queued() -> i32 { Client.driver.GetEventQueueSizeForConnection(Client.link) }
+// A second connection of the same driver.
+@export("mate") pub fn mate(urlAt: u64, url: u64) { Client.mate = Client.driver.Connect(text(urlAt, url), "me") }
+// Reads all events of one connection with PopEventForConnection. Gives their count, or -1 when a number is not the next one.
+@export("drain") pub fn drain(second: u32) -> i32 {
+    let link = if second != 0 { Client.mate } else { Client.link }
+    let count = 0i32
+    let reader = DataStreamReader {}
+    while Client.driver.PopEventForConnection(link, mut reader) != NetworkEvent.Type.Empty {
+        if reader.ReadInt() != count { return -1 }
+        count += 1
+    }
+    count
+}
