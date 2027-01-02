@@ -47,7 +47,7 @@ João, 2027-01-01, after the spike: postpone each part that can be postponed. Th
 | Windows pack | `engine setup windows` | 12.9 |
 | Android pack, without the junk | `engine setup android` | 6.8 |
 
-A user who builds only for the web gets about 145 MB in total, not 204 MB. With a split of only Windows and Android, the first download is about 162 MB.
+A user who builds only for the web gets about 146 MB in total, not 204 MB. With a split of only Windows and Android, the first download is about 162 MB.
 
 `clang-23` and `lld` are the largest part, about 95 MB. The official LLVM build supports about 20 processor families, and the engine needs three: x86-64, ARM64 and WebAssembly. The saving of an own LLVM build is not measured.
 
@@ -81,10 +81,10 @@ A fork can thus help Linux builds first. The web still needs clang, so a user wh
    | Web | 24.9 | 28 |
    | Linux | 17.2 | 20 |
    | Windows | 12.9 | 15 |
-   | Android | 6.8 | 8 |
+   | Android | 6.8 | 10 |
    | Mac, one archive | 61.6 (CI artifact) | 65 |
 
-   These sizes are from 0.1.1. Phase 2 measures the sizes of today. Set each budget to at most 20% over the real size, and keep the start archive at 30 MB or less. On the branch, version 0.0.1-test: start 25,745,396 bytes; compiler 94,939,076; web 25,023,200; linux 17,288,192; windows 13,018,284; android 6,941,588. Each budget above is at most 17% over these.
+   These sizes are from 0.1.1. Phase 2 measures the sizes of today. Set each budget to at most 20% over the real size, and keep the start archive at 30 MB or less. On the branch, version 0.0.1-test with ThreeBlood v1.9.0: start 25,893,968 bytes; compiler 94,913,392; web 25,064,496; linux 19,598,088; windows 14,245,220; android 8,338,212. The Android budget rose from 8 MB to 10 MB because the v1.9.0 sound library is larger; each budget above is at most 20% over these.
 7. A new job, `linux-download` in `platforms.yml`, runs `tools/package` and the package test, as `mac-download` does for the Mac. It writes the size and the budget of each file to the job summary.
 8. Measure a smaller LLVM before a decision about it: three processor families, clang and lld in one program (`LLVM_TOOL_LLVM_DRIVER_BUILD`), and, if possible, no C and C++ front end, because a game build gives clang only LLVM IR. João decides, because the project must then build and host its own compiler.
 
@@ -96,10 +96,10 @@ A fork can thus help Linux builds first. The web still needs clang, so a user wh
 
 ## Acceptance Criteria
 
-- [x] AC-1 [local]: The start archive is at most 30 MB. In it, `engine new` and `engine check` work without internet. The test fails before the change. — proof: `node test/cli.mjs package` — Evidence: 2027-01-02, start archive 25,745,396 bytes; `node test/cli.mjs package` exit 0 on the Debian laptop, including `engine new` and `engine check` from the start archive with `ENGINE_URL=http://127.0.0.1:1`.
+- [x] AC-1 [local]: The start archive is at most 30 MB. In it, `engine new` and `engine check` work without internet. The test fails before the change. — proof: `node test/cli.mjs package` — Evidence: 2027-01-02, start archive 25,893,968 bytes; `node test/cli.mjs package` exit 0 on the Debian laptop, including `engine new` and `engine check` from the start archive with `ENGINE_URL=http://127.0.0.1:1`.
 - [x] AC-2 [local]: On a clean Debian 12, the first Linux build and the first web build of a new game get only their own packs. The second builds work without internet. — proof: `node test/cli.mjs clean` — Evidence: 2027-01-02, `node test/cli.mjs clean` exit 0 on the Debian laptop; a clean Debian 12 container builds web with only compiler and web packs and Linux with only compiler and linux packs, then both build offline, with no Windows or Android pack requested.
 - [x] AC-3 [local]: After `engine setup windows` and `engine setup android`, the sample game builds for both. Without the pack, each build stops and names the setup command. — proof: `node test/cli.mjs export` — Evidence: 2027-01-02, `node test/cli.mjs export` exit 0 on the Debian laptop; a clean Debian 12 container refuses Windows and Android without packs and names `engine setup`, then both setup commands get their packs and build offline.
-- [x] AC-4 [local]: A pack with a wrong SHA-256 and an interrupted download install nothing, and the next setup works. — proof: `node test/cli.mjs export` — Evidence: 2027-01-02, the same export run: a wrong compiler SHA-256 fails with `wrong SHA-256` and leaves no toolchain, web files or pack state; an interrupted compiler download leaves no toolchain or pack state; two concurrent setups succeed and each pack is requested once.
+- [x] AC-4 [local]: A pack with a wrong SHA-256 and an interrupted download install nothing, and the next setup works. — proof: `node test/cli.mjs export` — Evidence: 2027-01-02, the same export run: a wrong compiler SHA-256 fails with `wrong SHA-256` and leaves no toolchain, web files or pack state except the empty lock files; an interrupted compiler download leaves no toolchain or pack state except the empty lock files; two concurrent setups succeed and each pack is requested once.
 - [x] AC-5 [local]: The start archive and each pack have the license of each part that they ship. — proof: `node test/cli.mjs package` — Evidence: 2027-01-02, `node test/cli.mjs package` exit 0 on the Debian laptop; every license file named by the test is present and non-empty in the start archive and in each of the five packs, and `mac-download` passed the Mac license check in platforms run 53243690113.
 - [ ] AC-6 [local]: The size of `clang-23` and `lld` with three processor families is measured, and a web, Linux, Windows and Android build passes with them. João's decision is recorded here. — proof: the sizes and the build results in this file — Evidence: pending; Phase 4 is out of scope for this lane.
 - [ ] AC-7 [shared]: CI fails when a download is over its budget or when the start archive has a file of another target. — proof: the job `linux-download` passes, and `node test/cli.mjs package-budget` fails a file that is 1 byte over and a start archive with a `.dll` — Evidence: 2027-01-02, `node test/cli.mjs package-budget` exit 0 on the desktop. `linux-download` is not green yet: run 53243690113 failed on missing X11/Wayland headers (fixed in c5129ea), run 53252150352 failed on the `/home/runner` folder check for the official `clang-23` and `lld` binaries (test fixed in the last commit). CI stays open.
@@ -120,7 +120,7 @@ A fork can thus help Linux builds first. The web still needs clang, so a user wh
 **Files:** tools/package, test/cli.mjs
 **Implementation:** Strip the threads compiler and keep only `classes.jar` of `SDL3.aar`. Record the new archive size.
 
-- [x] The archive is smaller, and the web and Android builds pass. — proof: `node test/cli.mjs package`, `clean` and `export` — covers a part of AC-1 and AC-2. Evidence: start archive 25,745,396 bytes (from 204,219,192); package, clean and export exit 0 on the Debian laptop.
+- [x] The archive is smaller, and the web and Android builds pass. — proof: `node test/cli.mjs package`, `clean` and `export` — covers a part of AC-1 and AC-2. Evidence: start archive 25,893,968 bytes (from 204,219,192); package, clean and export exit 0 on the Debian laptop.
 
 #### Phase 2: Each target on demand
 
