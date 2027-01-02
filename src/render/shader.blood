@@ -140,6 +140,18 @@ fn warmHash(k:WarmKind) -> u64 {
     h=(h^(if k.depthSet { 4u64 } else { 0u64 })).wrapping_mul(1099511628211u64)
     h
 }
+// The copies of the warm-up are disposed at the start of the next frame, not right after the compile: ThreeBlood's
+// compile leaves the state of the compiled scene for the next picture of the frame, and a node of it disposed before
+// that picture makes the renderer crash. They leave the stage at once, so the picture of this frame does not see them.
+fn warmupTrash() -> std.web.Ref<Vec<three.Object3D>> {
+    if stateRoot(48)==0 { setStateRoot(48, std.web.Ref.new(Vec.new<three.Object3D>()).id()) }
+    std.web.Ref.from_id<Vec<three.Object3D>>(stateRoot(48))
+}
+fn warmupDispose() {
+    if stateRoot(48)==0 { return }
+    let trash=warmupTrash()
+    trash.edit { t => for n in t { n.dispose() }; t.clear() }
+}
 pub fn Shader.WarmupAllShaders() {
     // A host without a window or a renderer, as a test program of the API, has nothing to warm.
     let scene=world().edit { w => w.renderScene } ?? return
@@ -182,8 +194,8 @@ pub fn Shader.WarmupAllShaders() {
     // The compile draws no picture, so the frustum must not leave out an object behind the camera.
     for copy in copies { copy.setFrustumCulled(false); let _=stage.add(copy) }
     ThreeBlood.renderer().edit { r => r.compile(stage,camera,.Some(scene)) }
-    for copy in copies { copy.removeFromParent(); copy.dispose() }
-    stage.dispose()
+    let trash=warmupTrash()
+    trash.edit { t => for copy in copies { copy.removeFromParent(); t.push(copy) }; t.push(stage) }
 }
 // ThreeBlood cannot duplicate a BatchedMesh, as a static batch is. A batch of one with its geometry stands for it.
 fn warmupBatched(node:three.Object3D) -> Option<three.Object3D> {

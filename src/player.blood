@@ -27,6 +27,7 @@ pub fn Player.frame(mut player: Player, time: f64) {
     player.previous=time
     if applicationStopped() { return }
     frameTimingBegin(time)
+    warmupDispose()
     scriptFrame(dt.to_f32())
     applicationBeforeRender()
     updateTransforms()
