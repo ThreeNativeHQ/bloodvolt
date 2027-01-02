@@ -51,15 +51,7 @@ if [ -n "${WEB_SOLVER:-}" ]; then
 fi
 set -- nice -n 19 "$blood" "$@"
 if command -v flock >/dev/null; then set -- flock -o /tmp/threeblood-build.lock "$@"; fi
-# TEMPORARY, PRD-058: counts the builds with equal input.
-if [ -n "${BUILD_CENSUS:-}" ]; then
-    census=$(find . -type f ! -path './.store/*' ! -name build.log ! -name '*.bak' | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum | cut -c1-12)
-    began=$(date +%s)
-    "$@" > build.log 2>&1 && result=0 || result=$?
-    echo "CENSUS $census $(($(date +%s) - began)) s, result $result, $app $(echo "$*" | sed 's/.*--db [^ ]* //')" >> "$BUILD_CENSUS"
-    set -- test "$result" = 0
-fi
-if { [ -n "${BUILD_CENSUS:-}" ] && "$@"; } || { [ -z "${BUILD_CENSUS:-}" ] && "$@" > build.log 2>&1; }; then cat build.log; else
+if "$@" > build.log 2>&1; then cat build.log; else
     "$lower" report $files < build.log >&2
     exit 1
 fi

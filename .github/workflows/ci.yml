@@ -42,11 +42,6 @@ jobs:
       - name: Tests
         if: steps.scope.outputs.code != 'false'
         run: tools/ci tests ${{ matrix.part }}/13
-        env:
-          BUILD_CENSUS: ${{ runner.temp }}/census
-      - name: Census
-        if: always() && steps.scope.outputs.code != 'false'
-        run: cat "$RUNNER_TEMP/census"
 
   picture:
     runs-on: ubuntu-24.04
