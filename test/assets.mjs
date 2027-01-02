@@ -1,5 +1,5 @@
 // Resources, JSON and saved data against values that Unity wrote (PRD-015).
-import {test} from 'node:test'
+import {test as declare} from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync,readdirSync,statSync,cpSync} from 'node:fs'
@@ -9,6 +9,17 @@ import {inflateSync} from 'node:zlib'
 import {resolve} from 'node:path'
 import {browser} from './reference/browser.mjs'
 import {hook,ready} from './reference/gpu.mjs'
+
+// Three parts, so that each stays below the time limit of one run. Without an argument all run.
+//   node test/assets.mjs                 all three parts
+//   node test/assets.mjs game|web|ktx2   one part: the tests in Node and the restart on Linux, the restart in the
+//                                        browser, or the KTX2 and vertex color pictures
+const part=process.argv[2]
+assert.ok(part===undefined || ['game','web','ktx2'].includes(part),'unknown part: '+part)
+const runs=name=>part===undefined || part===name
+// The part of the tests that follow. A test of another part is not declared.
+let group='game'
+const test=(...args)=>{ if(runs(group)) declare(...args) }
 
 const golden=JSON.parse(readFileSync('test/golden/assets/values.json'))
 // The files of Resources are next to the Unity case. A build takes a copy of an app with them: Blood takes no links.
@@ -115,13 +126,16 @@ function app(name,into) {
     for(const [name,bytes] of Object.entries(compressed)) writeFileSync(join(dir,`assets/Resources/models/compressed_${name}.glb`),bytes)
     return dir
 }
-const dir=mkdtempSync(join(tmpdir(),'ua015-'))
-let wasm
-try {
-    const file=join(dir,'assets.wasm')
-    execFileSync('tools/runtime/build',[app('app',dir),'assetcase.root',file],{stdio:'inherit'})
-    wasm=new WebAssembly.Module(readFileSync(file))
-} finally { rmSync(dir,{recursive:true,force:true}) }
+// Only the tests in Node use this build.
+function headless() {
+    const dir=mkdtempSync(join(tmpdir(),'ua015-'))
+    try {
+        const file=join(dir,'assets.wasm')
+        execFileSync('tools/runtime/build',[app('app',dir),'assetcase.root',file],{stdio:'inherit'})
+        return new WebAssembly.Module(readFileSync(file))
+    } finally { rmSync(dir,{recursive:true,force:true}) }
+}
+const wasm=runs('game') ? headless() : undefined
 // One instance is one run of the game.
 function game() {
     const e=new WebAssembly.Instance(wasm).exports
@@ -382,8 +396,8 @@ test('life and death: random steps stop nothing, and a second run of the same st
     // A second run measured 8 KiB. The rest of a used heap, not a leak of one object: a character is over 50 KiB.
     assert.ok(two-one<32*1024,`${two-one} bytes more after a second run`)
 })
-const run=game()
-const json=run.values('json'), prefs=run.values('prefs'), texts=run.values('text')
+const run=runs('game') ? game() : undefined
+const json=run?.values('json'), prefs=run?.values('prefs'), texts=run?.values('text')
 // Unity imports each file again (Vorbis, quality 100), so its samples are close to the file, not equal.
 test('Resources gives the AudioClips of Unity',()=>{
     const want=section('#audio')
@@ -460,6 +474,7 @@ function restart(name,build,check) {
         try { build(app('restart',root),root); await check(root) } finally { rmSync(root,{recursive:true,force:true}) }
     })
 }
+group='web'
 restart('PlayerPrefs survives a restart in the browser',
     (source,root)=>execFileSync(resolve('tools/web/build'),[source],{cwd:root,stdio:'inherit'}),
     root=>browser(join(root,'dist'),async page=>{
@@ -474,6 +489,7 @@ restart('PlayerPrefs survives a restart in the browser',
         await runs(2)
         assert.deepEqual(await read(),{...loaded,saved:2,quit:1},'the page close of run 1 saved its last value')
     },async()=>{}))
+group='game'
 restart('PlayerPrefs survives a restart on Linux',
     (source,root)=>execFileSync('tools/native/build',[source,join(root,'linux')],{stdio:'inherit'}),
     root=>{
@@ -499,6 +515,7 @@ restart('PlayerPrefs survives a restart on Linux',
         const middle=at(0.256,0.5)
         assert.ok(Math.abs(middle[0]-112)<40 && Math.abs(middle[1]-96)<50 && Math.abs(middle[2]-200)<20,'the quad does not show the texture: '+middle)
     })
+group='ktx2'
 // The KTX2 model draws its red picture in the browser and on Linux, not only the shape of its quad.
 test('the KTX2 model shows its texture, and two models their vertex colors, in the browser and on Linux',{timeout:900000},async()=>{
     const root=mkdtempSync(join(tmpdir(),'ua015-compressed-'))
