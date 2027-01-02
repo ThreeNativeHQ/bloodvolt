@@ -16,7 +16,6 @@ An open plan is in the folder of its subject. A finished or rejected one moves t
 | [005](unity-api/PRD-005-math.md) | `unity-api/` | Math: vectors, quaternions, matrices, curves, random | [v1.0.0](../releases/v1.0.0.md) | 001 | Sonnet 5.6 high |
 | [031](unity-api/PRD-031-lighting-differences.md) | `unity-api/` | In progress · Seven differences in light and materials that a game shows | [v1.0.0](../releases/v1.0.0.md) | — | DeepSeek V4.1 Flash max |
 | [039](unity-api/PRD-039-touch-controls.md) | `unity-api/` | Gestures, text field, joystick and vibration | [v0.4.0](../releases/v0.4.0.md) | 038 | Opus 5.6 high |
-| [055](unity-api/PRD-055-network-transport.md) | `unity-api/` | A game plays online with the Unity Transport API, over UDP with a WebSocket fallback | [v0.2.0](../releases/v0.2.0.md) | ThreeBlood 042 | Opus 5.6 high |
 | [049](assets/PRD-049-addressables.md) | `assets/` | A game loads an asset when it needs it, and frees it after that | [v0.3.0](../releases/v0.3.0.md) | 015, ThreeBlood 040 | Sonnet 5.6 high |
 | [050](assets/PRD-050-streamed-audio.md) | `assets/` | A music clip set to Streaming plays without a full decode | [v0.3.0](../releases/v0.3.0.md) | 013, 015, ThreeBlood 041 | Sonnet 5.6 high |
 | [051](assets/PRD-051-world-streaming.md) | `assets/` | A large world loads around the player | [v0.3.0](../releases/v0.3.0.md) | 049 | Opus 5.6 high |
@@ -67,7 +66,8 @@ The folders: `performance/` has speed and threads, `unity-api/` has Unity names 
 | [043](done/PRD-043-engine-check.md) | Done · `engine check` finds type errors without a build | 036 | DeepSeek V4.1 Flash max |
 | [044](done/PRD-044-one-html-file.md) | Done · A web game in one HTML file that opens with a double click | 036 for phase 2 | DeepSeek V4.1 Flash max |
 | [045](done/PRD-045-frame-timing.md) | Done · Frame times that say what makes the game slow | 036 for phase 2 | DeepSeek V4.1 Flash max |
-| [046](PRD-046-automatic-resolution.md) | A game keeps its frame rate by drawing fewer pixels | 045 | Opus 5.6 high |
+| [046](done/PRD-046-automatic-resolution.md) | Done · A game keeps its frame rate by drawing fewer pixels | 045 | Opus 5.6 high |
 | [047](done/PRD-047-starter-game.md) | Done · A new project can start as a complete game | 036, 040 | DeepSeek V4.1 Flash max |
 | [048](done/PRD-048-app-settings.md) | Done · A game sets its name, id, version and icon, and the Application API returns them | 033, ThreeBlood 033 | Astra 6.3 medium |
+| [055](done/PRD-055-network-transport.md) | Done · A game plays online with the Unity Transport API, over UDP with a WebSocket fallback | ThreeBlood 042 | Opus 5.6 high |
 | [056](PRD-056-blood-physics.md) | Rejected · Physics in native builds runs in Blood | 023 | Sonnet 5.6 high |

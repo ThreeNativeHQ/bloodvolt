@@ -18,6 +18,7 @@ const parts = {
   assets: ['game', 'web', 'ktx2'],
   bridge: ['handle', 'kept', 'scenes'],
   cli: ['api', 'scaffold', 'starter', 'errors', 'check', 'run', 'single', 'test move', 'test cases', 'test hang', 'test types', 'test isolation', 'test pictures', 'test discovery', 'test web', 'test linux'],
+  dynamicResolution: ['browser'],
   frameTiming: ['browser'],
   mesh: ['clones', 'holders', 'crowd', 'loaded', 'data'],
   speed: ['round'],
