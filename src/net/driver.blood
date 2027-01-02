@@ -547,9 +547,11 @@ fn netSendFrame(mut link: NetLink, kind: u32, channel: u32, payload: Vec<u8>, re
 fn netFlush(mut link: NetLink) {
     if link.phase != NetPhase.Ready { return }
     let socket = link.transport == NetworkTransport.WebSocket
+    // With room on the socket at the start, one reliable message and one unreliable message go out whatever they cost.
+    let room = socket && link.waiting + link.sent <= NET_SLOW_BYTES
     let count: u64 = 0
-    // With room on the socket, one reliable message goes before the unreliable ones, so their burst cannot hold it.
-    if socket && count < link.reliable.len() && link.waiting + link.sent <= NET_SLOW_BYTES {
+    // One reliable message goes before the unreliable ones, so their burst cannot hold it.
+    if room && count < link.reliable.len() {
         netSendFrame(mut link, NET_DATA, link.reliable[count].channel, link.reliable[count].bytes.clone(), true)
         link.reliableBytes -= link.reliable[count].bytes.len() + NET_HEADER
         count += 1
@@ -561,12 +563,22 @@ fn netFlush(mut link: NetLink) {
         if !socket || link.waiting + link.sent <= NET_SLOW_BYTES {
             let stale = false
             if socket && i < kept { for k: u64 in i + 1..messages.len() { if messages[k].channel == messages[i].channel { stale = true } } }
-            if !stale { netSendFrame(mut link, NET_DATA, messages[i].channel, messages[i].bytes, false) }
+            if !stale {
+                netSendFrame(mut link, NET_DATA, messages[i].channel, messages[i].bytes, false)
+                room = false
+            }
             continue
         }
         let newest = true
         for k: u64 in i + 1..messages.len() { if messages[k].channel == messages[i].channel { newest = false } }
-        if newest { link.unreliable.push(messages[i].clone()) }
+        if newest {
+            if room {
+                netSendFrame(mut link, NET_DATA, messages[i].channel, messages[i].bytes, false)
+                room = false
+            } else {
+                link.unreliable.push(messages[i].clone())
+            }
+        }
     }
     link.kept = link.unreliable.len()
     while count < link.reliable.len() && link.waiting + link.sent <= NET_SLOW_BYTES {
