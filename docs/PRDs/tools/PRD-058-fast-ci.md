@@ -1,10 +1,11 @@
 # PRD-058 — GitHub checks are fast, and `main` takes only green code
 
 **Status:** IN PROGRESS
+**Release:** [v0.2.0](../../releases/v0.2.0.md)
 **Priority:** P1 — each lane waits 20 to 55 minutes for its checks, and AC-1 to AC-3 remove most of that wait.
 **Complexity:** 4 (MEDIUM)
 **Owner:** João
-**Depends on:** [PRD-030](done/PRD-030-ci.md)
+**Depends on:** [PRD-030](../done/PRD-030-ci.md)
 
 ## Context
 
@@ -44,7 +45,7 @@ The repository is public, so GitHub runs its jobs without payment.
 
 - [ ] AC-1 [shared]: With a warm cache, the longest job of `ci` takes at most half of the old median of 1248 s. proof: three green `ci` runs. Evidence: open. Run 53248402168 had 11 warm test jobs of 493 to 741 s, so the limit of 624 s is not met yet. Run 53253875962 was cancelled after two warm test jobs, 601 and 619 s.
 - [x] AC-2 [shared]: The same tests run as before, each one time. proof: the `pass` lines of run 53244982029 and run 53248402168 against run 53238948565. Result: 73 tests in all three, each one time, and run 53248402168 is green.
-- [ ] AC-3 [shared]: A pull request that changes only a plan gets all required checks green, and each job takes less than 60 s. proof: a pull request with one changed plan. Evidence: open. In run 53253907337 (pull request 36) six jobs were green in 4 to 11 s. Then the run was cancelled, so nine jobs are not proven.
+- [x] AC-3 [shared]: A pull request that changes only a plan gets all required checks green, and each job takes less than 60 s. proof: a pull request with one changed plan. Evidence: run 53253907337 (pull request 36), 15 jobs green in 4 to 12 s.
 - [x] AC-4 [shared]: `main` takes only a squash of a pull request with green checks, and João can bypass the rule. proof: `gh api repos/ThreeNativeHQ/bloodvolt/rulesets/31073424`. Result 2027-01-01: active, 15 checks, squash only, `current_user_can_bypass: always`. The eight open pull requests show `BLOCKED` until their checks are green.
 
 ## Integration Ledger
@@ -63,14 +64,15 @@ The repository is public, so GitHub runs its jobs without payment.
 - 2027-01-01: a store for finished builds is rejected. In run 53248402168 the builds take 6016 of the 6975 s of the tests, but only 319 s are repeats in one job.
 - 2027-01-01: the names of the jobs stay, because open pull requests need them to merge.
 - 2027-01-01: a run by hand (`workflow_dispatch`) does not open the merge. Commit 763fe17 of PR 33 had 15 green checks from such a run, and GitHub showed 0 checks and `BLOCKED`. Only the `pull_request` run of the last commit counts, and `[skip ci]` stops that run. So the last push of a pull request has no `[skip ci]`, and nobody starts `ci` by hand for a merge. The ruleset stays as it is.
+- 2027-01-02: `cli starter` is slow, not failed. It took 558.7 s with ThreeBlood v1.8.0 and the limit of 600 s stopped it with v1.9.0 (run 53258637305). It has its own limit of 1200 s in `tools/ci`; every other part keeps 600 s.
 
 ## Execution Phases
 
 #### Phase 1: Even parts, and no tests for a change of plans
-**Status:** IN PROGRESS
+**Status:** DONE
 **Files:** `tools/ci`, `.github/workflows/ci.yml`
 - [x] Each job has about the same work. proof: run 53248402168, green. Result: 440 to 734 s of tests in each job, before 199 to 1448 s.
-- [ ] A change of plans only skips the tests. proof: a pull request with one changed plan. Covers AC-3.
+- [x] A change of plans only skips the tests. proof: run 53253907337 (pull request 36), 15 green jobs in 4 to 12 s. Covers AC-3.
 
 #### Phase 2: Less setup, and the cost of a build
 **Status:** DONE

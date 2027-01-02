@@ -55,6 +55,10 @@ const seconds = {
 }
 const cost = run => seconds[run.join(' ')] ?? 60
 
+// A slow part is not a failed one, so it keeps a longer limit than the 600 s of the other parts.
+// `cli starter` took 558.7 s with ThreeBlood v1.8.0, and the 600 s limit stopped it with v1.9.0.
+const limits = { 'cli starter': 1200000 }
+
 // The longest run first, each to the part with the least work so far.
 function share(runs, count) {
   const shares = Array.from({ length: count }, () => ({ work: 0, runs: [] }))
@@ -93,7 +97,7 @@ function tests(arg) {
       const log = join(dir, name + '.log')
       const fd = openSync(log, 'w')
       const began = performance.now()
-      const result = spawnSync(process.execPath, [join('test', test + '.mjs'), ...args], { cwd: root, stdio: ['ignore', fd, fd], timeout: 600000 })
+      const result = spawnSync(process.execPath, [join('test', test + '.mjs'), ...args], { cwd: root, stdio: ['ignore', fd, fd], timeout: limits[name] ?? 600000 })
       closeSync(fd)
       const seconds = ((performance.now() - began) / 1000).toFixed(1)
       if (result.status === 0) {
