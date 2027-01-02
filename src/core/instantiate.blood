@@ -26,6 +26,10 @@ fn copyTree(g:GameObject,parent:Transform,mut pairs:Vec<Pair>) -> GameObject {
         let from=poseIndex(w,g.id)
         if w.poses[from].mesh is .Some(mesh) {
             let duplicate=mesh.duplicate(false)
+            if renderNodeGeometry(mesh) is .Some(shown) {
+                let full=renderFullGeometry(g.id,shown)
+                if full.id!=shown.id { duplicate.setGeometry(full) }
+            }
             attachMesh(mut w,copy.id,duplicate)
         }
     }
@@ -79,6 +83,11 @@ pub fn Object.Instantiate(original:Object) -> Object {
     }
     // A clone of a prefab of Resources is active (src/assets/prefab.blood).
     assetsCloned(id,copy.id)
+    // copyTree copies the data of a MeshFilter and does not call its setter.
+    for pair in pairs {
+        let part=Component { id:pair.copy }
+        if part.isType(71) && meshHasLevels(MeshFilter { id:part.id }.data().mesh) { renderTrackFilter(MeshFilter { id:part.id }) }
+    }
     Object { id:remap(pairs.view_of(),original.id) }
 }
 pub fn Object.Instantiate__Vector3_Quaternion(original:Object,position:Vector3,rotation:Quaternion,parent:Transform=Transform {}) -> Object {
