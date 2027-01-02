@@ -35,7 +35,8 @@ pub fn MeshFilter.mesh(f: MeshFilter) -> Mesh {
 }
 pub fn MeshFilter.setMesh(f: MeshFilter, value: Mesh) { f.setSharedMesh(value) }
 
-// Draws the mesh of the MeshFilter with the material of the MeshRenderer. The node takes a new geometry by replacement.
+// Draws the mesh of the MeshFilter with the material of the MeshRenderer. A Mesh node keeps its place and takes the
+// new geometry; only an object without a Mesh node gets a new node.
 fn meshShow(g: GameObject) {
     let renderer = g.GetComponent(72)
     if renderer.id == 0 { return }
@@ -46,10 +47,12 @@ fn meshShow(g: GameObject) {
     let geometry = if mesh.id == 0 { emptyGeometry() } else { mesh.geometry }
     let node = binding.shared.row().node
     let order = renderOrder(binding.shared, binding.sorting)
+    let old = world().edit { w => w.poses[poseIndex(w, g.id)].mesh }
+    if old is .Some(shown) && shown.isMesh() {
+        renderLevelGeometry(g.id, geometry)
+        return
+    }
     world().edit { w =>
-        let row = poseIndex(w, g.id)
-        let old = w.poses[row].mesh
-        if old is .Some(shown) { if shown.geometry().id == geometry.id { return } }
         let drawn = three.Mesh.new(geometry, .Some(node))
         if old is .Some(shown) {
             // What the game added to the old node goes to the new one.

@@ -1,5 +1,5 @@
 // What a game keeps from the scene, and what the engine keeps for its levels of detail, for test/bridge.mjs
-// (PRD-042). One key for each row, A to V. No row calls ThreeBlood.renderer(), and only the rows that walk
+// (PRD-042). One key for each row, A to W. No row calls ThreeBlood.renderer(), and only the rows that walk
 // the scene call ThreeBlood.scene().
 namespace kept
 pub fn root() {}
@@ -8,6 +8,8 @@ pub struct State {
     mesh: Mesh
     item: GameObject = GameObject {}
     other: GameObject = GameObject {}
+    wall: GameObject = GameObject {}
+    material: Material = Material {}
     geometry: Option<three.BufferGeometry> = .None
     position: Option<three.BufferAttribute> = .None
     indices: Option<three.BufferAttribute> = .None
@@ -238,7 +240,7 @@ fn once(mut s: State, levels: bool) {
 fn Driver.Update(mut this: Driver) {
     state().edit { s =>
         if s.row < 0 {
-            for k in 0..22i32 { if Input.GetKeyDown(KeyCode.A + k) { s.row = k } }
+            for k in 0..23i32 { if Input.GetKeyDown(KeyCode.A + k) { s.row = k } }
             if s.row < 0 { return }
             if s.row == 6 || s.row == 8 || s.row == 10 {
                 strip(s.mesh, if s.row == 10 { 30 } else { 10 })
@@ -258,6 +260,16 @@ fn Driver.Update(mut this: Driver) {
                     s.geometry = .Some(g)
                     let _ = g.setDrawRange(0.0, 3.0)
                 }
+            } else if s.row == 22 {
+                s.item = Object.Instantiate(Resources.Load<GameObject>("models/bumpy"), Vector3.new(0, 0, 40), Quaternion.identity())
+                let sun = GameObject.new("sun").AddComponent<Light>()
+                sun.type = LightType.Directional
+                sun.shadows = LightShadows.Hard
+                sun.transform.rotation = Quaternion.Euler(45, 35, 0)
+                let wall = GameObject.CreatePrimitive(PrimitiveType.Cube)
+                wall.transform.position = Vector3.new(0, 0, 42)
+                wall.transform.localScale = Vector3.new(20, 20, 0.5f32)
+                s.wall = wall
             } else if s.row != 9 && s.row != 13 {
                 let levels = s.row < 3 || s.row > 6
                 s.mesh = ball(levels)
@@ -454,6 +466,39 @@ fn Driver.Update(mut this: Driver) {
                 Debug.Log("kept shot early")
             }
             if s.frame == 38 { Debug.Log("kept done") }
+            return
+        }
+        // A far model that shows a level keeps its shadow when the material changes, and a near object keeps its
+        // shadow when sharedMesh changes.
+        if s.row == 22 {
+            if s.frame == 8 {
+                let m = Material.new(Shader.Find("Standard"))
+                s.material = m
+                s.item.GetComponentInChildren<MeshRenderer>(true).sharedMaterial = m
+            }
+            if s.frame == 12 { Debug.Log("kept shot swapped") }
+            if s.frame == 16 { s.item.SetActive(false) }
+            if s.frame == 18 {
+                s.other = Object.Instantiate(Resources.Load<GameObject>("models/bumpy"), Vector3.new(0, 0, 40), Quaternion.identity())
+                s.other.GetComponentInChildren<MeshRenderer>(true).sharedMaterial = s.material
+            }
+            if s.frame == 28 { Debug.Log("kept shot fresh") }
+            if s.frame == 32 {
+                s.other.SetActive(false)
+                s.wall.transform.position = Vector3.new(0, 0, 9)
+            }
+            if s.frame == 34 {
+                s.mesh = ball(true)
+                s.item = show(s.mesh, 0i16)
+                s.item.transform.position = Vector3.new(-1.0f32, 0.8f32, 6)
+            }
+            if s.frame == 42 { Debug.Log("kept shot near") }
+            if s.frame == 46 {
+                let next = ball(true)
+                s.item.GetComponent<MeshFilter>().sharedMesh = next
+            }
+            if s.frame == 52 { Debug.Log("kept shot shared") }
+            if s.frame == 56 { Debug.Log("kept done") }
             return
         }
         // A level that is written with fewer triangles than it has room for draws its real count: the picture is the

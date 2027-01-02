@@ -67,7 +67,7 @@ The same rule holds inside `object3D()`: a child at Unity local `(1, 2, 3)` is a
 - **3D textures and texture arrays have no `texture()` yet.**
 - **`Mesh.fromGeometry` has no Unity data.** `vertexCount` is 0 and a `MeshCollider` is empty. The geometry is in ThreeBlood space.
 - **A change of a Unity mesh writes `mesh.geometry()` again.** Your edits of that channel are lost.
-- **A Renderer gets a new object when its mesh changes.** Your children move to the new one. Keep the Renderer, not the handle.
+- **A Renderer keeps its object when its mesh changes.** Your children and the handle stay on it.
 - **Unity lights light ThreeBlood materials only when they cast shadows.** Add a ThreeBlood light, or use a material that needs none.
 - **Do not add children to a light node.** A Directional light node is not at the place of its Transform.
 - **`renderer.enabled` and `layer` do not change `gameObject.object3D()`.**
