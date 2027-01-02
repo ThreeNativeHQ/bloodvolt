@@ -65,7 +65,7 @@ pub fn Player.frame(mut player: Player, time: f64) {
         c.beginRender()
         renderCamera(mut player,c,true)
     }
-    dynamicOverlay()
+    canvasOverlay()
     graphicsEndFrame()
     player.renderer.edit { r => textureReadFrame(mut r) }
     scriptEndOfFrame()

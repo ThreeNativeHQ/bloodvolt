@@ -43,8 +43,6 @@ struct DynamicState {
     below: Option<three.RenderTarget> = .None
     // No camera has drawn to the screen in this frame. False when a callback makes this state in the middle of a frame.
     fresh: bool = false
-    // The last camera of the frame has the colors of the display already.
-    final: bool = false
     // The AdaptiveResolution that sets the scale, or 0.
     scaler: u64 = 0
 }
@@ -97,7 +95,7 @@ fn dynamicFrame(manual: Vec<Camera>, automatic: Vec<Camera>) {
     }
     let scaler=dynamicState().edit { s => s.scaler }
     if scaler!=0 { adaptiveFrame(std.web.Ref.from_id<AdaptiveScaler>(scaler)) }
-    dynamicState().edit { s => s.used=0; s.kept=Rect {}; s.fresh=true; s.final=false; s.scale=Vector2 { x: s.width, y: s.height } }
+    dynamicState().edit { s => s.used=0; s.kept=Rect {}; s.fresh=true; s.scale=Vector2 { x: s.width, y: s.height } }
 }
 // True for a camera that keeps the picture of the camera below it, when a target has that picture.
 fn dynamicStacked(s: DynamicState, c: Camera, area: Rect) -> bool {
@@ -137,7 +135,6 @@ fn dynamicBegin(c: Camera, area: Rect, mut r: three.WebGPURenderer) -> bool {
         // Without the picture of the camera below it, a camera that keeps the picture draws over the screen.
         if !wanted || (c.clearFlags()>=CameraClearFlags.Depth && (!stacked || after)) {
             s.fresh=false
-            s.final=false
             s.kept=Rect {}
             return false
         }
@@ -229,7 +226,7 @@ fn dynamicBack() {
     if stateRoot(DYNAMIC_SLOT)==0 { return }
     dynamicState().edit { s => if s.now is .Some(t) { dynamicView(s,t,s.area) } }
 }
-fn dynamicCopyOf(mut s: DynamicState, source: three.RenderTarget, graded: bool) -> DynamicCopy {
+fn dynamicCopyOf(mut s: DynamicState, source: three.RenderTarget) -> DynamicCopy {
     let i=s.used
     s.used+=1
     for k: u64 in 0..s.copies.len() { if s.copies[k].slot==i && s.copies[k].source==source { return s.copies[k] } }
@@ -238,7 +235,7 @@ fn dynamicCopyOf(mut s: DynamicState, source: three.RenderTarget, graded: bool) 
     let at=tsl.vec2(tsl.uv().x(),tsl.float(1.0f64).sub(tsl.uv().y())).mul(part.xy()).min(part.zw())
     let color=tsl.texture(source.texture(),at).xyz()
     let material=three.MeshBasicNodeMaterial.new()
-    material.setColorNode(.Some(if graded { tsl.sRGBTransferEOTF(color) } else { color }))
+    material.setColorNode(.Some(color))
     material.setDepthTest(false)
     material.setDepthWrite(false)
     material.setFog(false)
@@ -261,7 +258,7 @@ fn dynamicCopy() {
                 r.setOutputRenderTarget(.None)
                 r.setSize(screen.x.to_f64(),screen.y.to_f64())
             }
-            let copy=dynamicCopyOf(mut s,source,graded)
+            let copy=dynamicCopyOf(mut s,source)
             let width=source.width().to_f32()
             let height=source.height().to_f32()
             copy.part.setValue(three.Vector4.new((s.size.x/width).to_f64(),(s.size.y/height).to_f64(),((s.size.x-0.5)/width).to_f64(),((s.size.y-0.5)/height).to_f64()))
@@ -275,7 +272,6 @@ fn dynamicCopy() {
                 r.setClearColor(0u32,1.0)
             }
             s.fresh=false
-            s.final=graded
             let lens=s.lens ?? three.OrthographicCamera.new(-1.0,1.0,1.0,-1.0,-1.0,1.0)
             s.lens=.Some(lens)
             dynamicToned(mut r,graded,copy.scene,lens)
@@ -283,27 +279,17 @@ fn dynamicCopy() {
         }
     }
 }
-// A picture in the colors of the display gets no second tone mapping.
+// A picture in the colors of the display already has them. Draw it with no tone mapping and as it is, without an output
+// pass: the working color space is linear and the canvas gets the values of the picture.
 fn dynamicToned(mut r: three.WebGPURenderer, final: bool, scene: three.Object3D, lens: three.Object3D) {
     let tone=r.toneMapping
     let dither=r.dithering
-    if final { r.toneMapping=three.NoToneMapping; r.dithering=false }
+    let space=r.outputColorSpace.clone()
+    if final { r.toneMapping=three.NoToneMapping; r.dithering=false; r.outputColorSpace=three.ColorManagement.workingColorSpace() }
     r.render(scene,lens)
+    r.outputColorSpace=space
     r.toneMapping=tone
     r.dithering=dither
-}
-// The UI of the screen, after the copies.
-fn dynamicOverlay() {
-    let final=stateRoot(DYNAMIC_SLOT)!=0 && (dynamicState().edit { s => s.final })
-    if !final { canvasOverlay(); return }
-    let (tone,dither)=ThreeBlood.renderer().edit { r =>
-        let before=(r.toneMapping,r.dithering)
-        r.toneMapping=three.NoToneMapping
-        r.dithering=false
-        before
-    }
-    canvasOverlay()
-    ThreeBlood.renderer().edit { r => r.toneMapping=tone; r.dithering=dither }
 }
 
 // ---- the automatic form ----

@@ -207,8 +207,9 @@ async function orders(page) {
     // The next frame must work too.
     await draw(page, 40, 2)
   }
-  // A camera that changes its samples, and a chain that comes and goes, make their objects one time.
-  for (const [name, scene] of [['allowMSAA changes in each frame', 16], ['a chain in each second frame', 17]]) {
+  // A camera that changes its samples, a chain that comes and goes, and a chain camera and a plain camera in one frame
+  // make their objects one time, also with a constant ACES tone mapping and the ScreenSpaceOverlay canvas of main.blood.
+  for (const [name, scene] of [['allowMSAA changes in each frame', 16], ['a chain in each second frame', 17], ['a chain camera then a plain camera', 23], ['a plain camera then a chain camera', 24]]) {
     await show(page, scene, 2)
     // Textures of scene 16: ThreeBlood makes the targets of the canvas again when the samples change, also with the flag off.
     const count = () => page.evaluate(scene => [scene === 16 ? '' : window.stats.textures, window.stats.pipelines, window.stats.buffers, window.lines.filter(l => l.startsWith('memory ')).at(-1)], scene)

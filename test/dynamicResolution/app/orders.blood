@@ -5,6 +5,8 @@
 // 15 a callback that destroys its camera and the next one. 16 allowMSAA changes in each frame, 17 a chain is on in each
 // second frame. 18 to 21 a second camera that needs or clears the depth of the first: without the flag, with a smaller
 // rectangle, a third camera, and one that clears the depth in a smaller rectangle. 22 a camera switches its flag off.
+// 23 a world camera with a chain and a weapon camera that draws plain over it (depth clear only), 24 the same with the
+// plain camera first and the chain camera second.
 namespace dynamicResolution
 
 pub struct Order { component: Component, frame: i32 = 0 }
@@ -34,7 +36,19 @@ fn order(scene: i32, scale: f32, base: Camera, on: bool) {
     if scene == 13 { Camera.onPostRender = band }
     if scene == 15 { Camera.onPostRender = destroy }
     if scene == 16 { Screen.SetMSAASamples(4) }
-    if scene == 17 { ThreeBlood.onBeforeRender(flip) }
+    if scene == 17 { ThreeBlood.renderer().edit { r => r.toneMapping = three.ACESFilmicToneMapping }; ThreeBlood.onBeforeRender(flip) }
+    if scene == 23 || scene == 24 {
+        ThreeBlood.renderer().edit { r => r.toneMapping = three.ACESFilmicToneMapping }
+        ThreeBlood.onBeforeRender(skipChain)
+        ThreeBlood.onAfterRender(composeChain)
+        block(Vector3.new(0.4, 0.2, 9), Vector3.new(2.2, 1.4, 1), -12, Color.new(0.8, 0.8, 0.2), 8)
+        base.depth = if scene == 23 { 0 } else { 1 }
+        base.cullingMask = 1
+        let plain = eye(Rect.new(0, 0, 1, 1), if scene == 23 { 1 } else { 0 }, Color.black, on)
+        plain.clearFlags = CameraClearFlags.Depth
+        plain.cullingMask = 256
+        Order.second = plain
+    }
     if scene >= 18 && scene < 22 {
         base.cullingMask = 1
         block(Vector3.new(0.4, 0.2, 9), Vector3.new(2.2, 1.4, 1), -12, Color.new(0.8, 0.8, 0.2), 8)
@@ -70,17 +84,17 @@ fn Order.Update(mut this: Order) {
     if Order.scene == 16 { let first = Order.first; first.allowMSAA = this.frame % 2 == 0 }
     if Order.scene == 17 { Order.chained = this.frame % 2 == 0 }
     if Order.scene == 22 && this.frame == 3 { let first = Order.first; first.allowDynamicResolution = false }
-    if Order.scene == 16 || Order.scene == 17 {
+    if Order.scene == 16 || Order.scene == 17 || Order.scene == 23 || Order.scene == 24 {
         let (geometries, programs) = ThreeBlood.renderer().edit { r => (r.info.memory.geometries, r.info.memory.programs) }
         Debug.Log("memory $geometries $programs")
     }
 }
 fn flip(camera: Camera) {
     if Order.chained { ThreeBlood.skipScene(); compose(camera) }
-    // Without tone mapping: ThreeBlood makes its output pass again when the tone mapping of the draws on the screen
-    // changes, and a chain on and off changes it (see the PRD).
-    ThreeBlood.renderer().edit { r => r.toneMapping = three.NoToneMapping }
 }
+fn chainCamera(camera: Camera) -> bool { camera.depth == if Order.scene == 24 { 1 } else { 0 } }
+fn skipChain(camera: Camera) { if chainCamera(camera) { skip(camera) } }
+fn composeChain(camera: Camera) { if chainCamera(camera) { compose(camera) } }
 fn whole(camera: Camera) {
     ThreeBlood.renderer().edit { r => r.render(ThreeBlood.scene(), camera.object3D()) }
     ThreeBlood.skipScene()
