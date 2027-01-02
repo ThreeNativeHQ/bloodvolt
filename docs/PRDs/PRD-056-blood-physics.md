@@ -1,6 +1,6 @@
 # PRD-056 — Physics in Linux, Windows, macOS and phone builds runs in Blood
 
-**Status:** IN PROGRESS
+**Status:** REJECTED at Phase 1 (2027-01-01). Box3D stays.
 **Priority:** P2 — a Blood port of Box3D used 20% less CPU time than Box3D in a first test on one thread (AC-3).
 **Complexity:** 6 (MEDIUM)
 **Owner:** João
@@ -30,9 +30,45 @@ Measured or read on 2027-01-01:
 
 **Main risk:** two libraries for one game. Every difference between them is a bug that appears on one platform only. AC-2 protects against it.
 
+## Phase 1 result: REJECTED
+
+**With 8 threads, the normal worker count, the bbox3d step is 29% slower than the Box3D step (p95 22% slower). The gate needs 10% faster.**
+
+The test ran outside the engine on 2027-01-01, on the desktop under the speed lock:
+
+- Scene: the `boxes` speed scene (1,000 cubes, no sleep, 500 steps of 0.02 s, 6 sub-steps) with the world settings of `tools/box3d/bridge.c`. Only the step call is timed.
+- Box3D `804557e` with our two patches and the flags of `tools/box3d/build`. bbox3d `16ed1bc` with the same two patches, Blood 0.0.23, `--release --lto thin`.
+- Both sides give the same bits: one hash of all positions and rotations after step 500, with 1, 2, 4, 6, 8 and 12 threads.
+
+Medians of seven alternating pairs, ms for each step, load 19 on 24 threads:
+
+| Threads | Box3D p50 | bbox3d p50 | Change | Box3D p95 | bbox3d p95 | Change |
+|---|---|---|---|---|---|---|
+| 8 | 0.481 | 0.620 | 29% slower | 0.589 | 0.718 | 22% slower |
+| 4 | 0.622 | 0.723 | 16% slower | 1.144 | 1.436 | 26% slower |
+| 2 | 0.740 | 0.800 | 8% slower | 1.311 | 0.954 | 27% faster |
+| 1 | 1.185 | 0.906 | 24% faster | 1.771 | 1.487 | 16% faster |
+
+No small fix was found in the settings that a caller can change. Medians of five rounds with 8 threads, load 14 to 15, in a second run that was slower on both sides:
+
+| Variant | p50 | Against Box3D (0.696 ms) |
+|---|---|---|
+| bbox3d, default block sizes (64 contacts, 128 bodies) | 0.953 | 37% slower |
+| 32 contacts, 64 bodies | 0.873 | 26% slower |
+| 16 contacts, 32 bodies | 0.979 | 41% slower |
+| 8 contacts, 16 bodies | 1.202 | 73% slower |
+| default block sizes, `--lto off` | 1.188 | 71% slower |
+| 16 contacts, 32 bodies, `--lto off` | 1.108 | 59% slower |
+
+bbox3d does not scale like Box3D: from 1 to 8 threads, Box3D became 2.5 times faster and bbox3d 1.5 times. The cause was not found, and the library code was not changed.
+
+To try again, bbox3d first needs the thread scaling of Box3D. Our two patches on it are small and give the same bits: both sleep checks in `finalize.blood` use `0.4 + dt`, and `BodyMotion.of` returns scale 1 and add -0.0 for a body without gyroscopic torque.
+
 ## Gate: a net gain or no change
 
 Alternate both versions from the same commit, with the machine load beside each number.
+
+No box below was run: Phase 1 stopped the work. No library was added and no engine code changed.
 
 - [ ] AC-1 [local] `test/physics.mjs` and the other physics tests pass without a changed limit or golden value.
 - [ ] AC-2 [local] The native result with bbox3d equals the browser result with Box3D, bit for bit, in every scene of the physics tests, on one thread and on several.
