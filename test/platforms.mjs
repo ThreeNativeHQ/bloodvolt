@@ -242,7 +242,8 @@ async function ui(target, programs, pictures) {
     assert.ok(got.every((v, i) => Math.abs(v - expected[i]) <= 1), name + ' is at another place')
     assert.ok(title > 100, 'the screen has no text')
     app.picture(resolve(pictures, `ui-${name}.png`))
-    for (let go = 0; go < 3 && await app.tap(x + w / 2, y + h / 2, density, height) === false; go++) {
+    // A busy simulator refused five taps of two screens in a row. The tool sends nothing then, so more tries hide no fault of the game.
+    for (let go = 0; go < 20 && await app.tap(x + w / 2, y + h / 2, density, height) === false; go++) {
       await pause(3)
       if (!app.log().match(/UI \w+/g).at(-1).endsWith(name)) break
     }

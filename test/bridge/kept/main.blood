@@ -1,5 +1,5 @@
 // What a game keeps from the scene, and what the engine keeps for its levels of detail, for test/bridge.mjs
-// (PRD-042). One key for each row, A for the first. No row calls ThreeBlood.renderer(), and only the rows that walk
+// (PRD-042). One key for each row, A to T. No row calls ThreeBlood.renderer(), and only the rows that walk
 // the scene call ThreeBlood.scene().
 namespace kept
 pub fn root() {}
@@ -106,6 +106,19 @@ fn show(mesh: Mesh, level: i16) -> GameObject {
 
 // The bytes of all geometries and attributes that live, as ThreeBlood counts them.
 fn bytes() { Debug.Log("kept bytes: ${three.geometryLiveBytes()}") }
+
+// A ThreeBlood geometry of two triangles whose draw range is the first one, (0, 3).
+fn rangeGeometry() -> three.BufferGeometry {
+    let g = three.BufferGeometry.new()
+    let points: Vec<f32> = [-1.0f32, -1.0f32, 0.0f32, 1.0f32, -1.0f32, 0.0f32, 1.0f32, 1.0f32, 0.0f32, -1.0f32, 1.0f32, 0.0f32]
+    let normals: Vec<f32> = [0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 1.0f32]
+    let index: Vec<u32> = [0u32, 1u32, 2u32, 0u32, 2u32, 3u32]
+    let _ = g.setAttribute("position", three.Float32BufferAttribute.new(points, 3.0))
+    let _ = g.setAttribute("normal", three.Float32BufferAttribute.new(normals, 3.0))
+    let _ = g.setIndex(three.BufferAttribute.new(index, 1.0))
+    let _ = g.setDrawRange(0.0, 3.0)
+    g
+}
 
 fn read(name: str, a: three.BufferAttribute) {
     Debug.Log("kept ${name}: ${a.count()} vertices, x ${a.getX(3.0)}")
@@ -214,17 +227,29 @@ fn once(mut s: State, levels: bool) {
 fn Driver.Update(mut this: Driver) {
     state().edit { s =>
         if s.row < 0 {
-            for k in 0..17i32 { if Input.GetKeyDown(KeyCode.A + k) { s.row = k } }
+            for k in 0..20i32 { if Input.GetKeyDown(KeyCode.A + k) { s.row = k } }
             if s.row < 0 { return }
             if s.row == 6 || s.row == 8 || s.row == 10 {
                 strip(s.mesh, if s.row == 10 { 30 } else { 10 })
                 if s.row == 10 { level(s.mesh, 10) }
                 s.item = show(s.mesh, 1i16)
+            } else if s.row == 17 || s.row == 18 {
+                let g = rangeGeometry()
+                s.geometry = .Some(g)
+                s.mesh = Mesh.fromGeometry(g)
+                s.item = show(s.mesh, 0i16)
+            } else if s.row == 19 {
+                s.item = Object.Instantiate(Resources.Load<GameObject>("models/bumpy"), Vector3.new(0, 0, 40), Quaternion.identity())
+                let mesh = s.item.GetComponentInChildren<MeshFilter>(true).sharedMesh
+                let g = mesh.geometry()
+                s.geometry = .Some(g)
+                let _ = g.setDrawRange(0.0, 3.0)
+                s.mesh = mesh
             } else if s.row != 9 && s.row != 13 {
                 let levels = s.row < 3 || s.row > 6
                 s.mesh = ball(levels)
                 s.item = show(s.mesh, if levels { 1i16 } else { 0i16 })
-                if s.row >= 14 { stage(mut s) }
+                if s.row >= 14 && s.row <= 16 { stage(mut s) }
             }
         }
         s.frame += 1
@@ -350,9 +375,37 @@ fn Driver.Update(mut this: Driver) {
             }
             return
         }
+        // Row 17: the draw range of the game stays after a call of GetIndexBuffer. Row 18: the range comes back
+        // after SetLods and lodCount = 1. Row 19: a loaded model with levels of the engine and a draw range of the
+        // game draws that range alone.
+        if s.row == 17 {
+            if s.frame == 4 { let _ = s.mesh.GetIndexBuffer() }
+            if s.frame == 10 { Debug.Log("kept done") }
+            return
+        }
+        if s.row == 18 {
+            if s.frame == 4 {
+                s.mesh.lodCount = 2
+                let ranges: Vec<MeshLodRange> = [MeshLodRange.new(0u32, 6u32), MeshLodRange.new(0u32, 3u32)]
+                s.mesh.SetLods(ranges.view_of(), 0)
+            }
+            if s.frame == 6 {
+                s.mesh.lodCount = 1
+                if s.geometry is .Some(g) {
+                    let r = g.drawRange()
+                    Debug.Log("kept range: ${r.start == 0.0 && r.count == 3.0}")
+                }
+            }
+            if s.frame == 10 { Debug.Log("kept done") }
+            return
+        }
+        if s.row == 19 {
+            if s.frame == 16 { Debug.Log("kept done") }
+            return
+        }
         // A level that is written with fewer triangles than it has room for draws its real count: the picture is the
         // same as that of a new mesh with the same ranges. Row 15 draws two instanced copies, row 16 a shadow.
-        if s.row >= 14 {
+        if s.row >= 14 && s.row <= 16 {
             if s.frame == 10 { Debug.Log("kept shot full") }
             if s.frame == 12 { half(s.mesh) }
             if s.frame == 20 { Debug.Log("kept shot shrunk") }

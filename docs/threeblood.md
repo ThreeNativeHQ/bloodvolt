@@ -56,6 +56,7 @@ The same rule holds inside `object3D()`: a child at Unity local `(1, 2, 3)` is a
 - An object that you take with `renderer.object3D()` has no automatic levels of detail: it draws the whole mesh. The levels of `SetLods` stay, so its geometry can be a level.
 - Each level of a mesh has one reduced geometry, and it stays with the mesh. An edit of the mesh writes into it. As with `mesh.geometry()`, read its attributes again after an edit, because it can get new ones.
 - A mesh that has no object keeps its reduced geometries on the CPU, as it keeps its full data: for a ball of 561 vertices with three `SetLods` levels, 21,208 bytes of levels beside 85,336 bytes of the mesh.
+- A draw range of the game on `mesh.geometry()` of a model with levels of the engine (start not 0 or a finite count) draws that range alone. Such a limit counts from the next change of the level or of the mesh on.
 - `Instantiate` does not copy your children of `object3D()`.
 
 ## Limits
