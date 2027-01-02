@@ -26,7 +26,7 @@ fn uiLetter(mut face:UiFace,code:i32) -> f32 {
 }
 
 // How a text looks. The size is in points, and tracking is a part of the size.
-@derive(Copy,Eq) pub struct UiStyle { size:f32=16.0f32,bold:bool=false,tracking:f32=0.0f32,tabular:bool=false }
+@derive(Copy,Eq) pub struct UiStyle { size:f32=16.0f32,bold:bool=false,tracking:f32=0.0f32,tabular:bool=false,italic:bool=false }
 
 fn uiAdvance(mut face:UiFace,code:i32,style:UiStyle) -> f32 {
     let wide=if style.tabular && code>=48 && code<58 { face.digit } else { uiLetter(mut face,code) }

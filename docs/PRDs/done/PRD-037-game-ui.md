@@ -57,7 +57,7 @@ Checked on 2026-12-31:
 - UI in the 3D world.
 - uGUI and IMGUI.
 - Lambdas that capture a local. For a list, one method reads `evt.currentTarget`.
-- Input, the notch and the proof on each system. They are [PRD-038](../PRD-038-ui-input.md).
+- Input, the notch and the proof on each system. They are [PRD-038](PRD-038-ui-input.md).
 
 ## Acceptance Criteria
 

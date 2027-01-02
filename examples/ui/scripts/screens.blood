@@ -12,12 +12,15 @@ fn Screens.Show(mut this: Screens, name: str) {
     let root = document.rootVisualElement
     if name == "menu" {
         root.Q<Button>("play").clicked += this.Play
+        // So that Enter and a gamepad can press it.
+        root.Q<Button>("play").Focus()
         root.Q<Slider>("speed").value = this.speed
         root.Q<Slider>("speed").RegisterValueChangedCallback({ e => this.speed = e.newValue })
     }
     if name == "over" {
         root.Q<Label>("result").text = "You made ${this.score} points"
         root.Q<Button>("again").clicked += this.Play
+        root.Q<Button>("again").Focus()
     }
 }
 
@@ -29,10 +32,7 @@ fn Screens.Play(mut this: Screens) {
 
 fn Screens.Update(mut this: Screens) {
     this.ring.Rotate(0, 40 * this.speed * Time.deltaTime, 0)
-    if this.screen != "hud" {
-        if Input.GetKeyDown(KeyCode.Return) { this.Play() }
-        return
-    }
+    if this.screen != "hud" { return }
     this.time += Time.deltaTime
     this.score = (this.time * 10.0 * this.speed).to_i32()
     let root = GetComponent<UIDocument>().rootVisualElement

@@ -13,7 +13,7 @@ measures them, `tools/speed-gate --table` writes this file.
 - `-batchmode -nographics` for the headless player. Warm-up 3 s, then 5 s (the boxes: 500 fixed steps).
 - Godot 4.7.1-stable (official): release export, Vulkan Forward+, Jolt Physics, 4x MSAA, `rivals/godot/`. MultiMesh for equal objects,
   `GPUParticles3D`, `NavigationAgent3D`. Headless for the CPU cases; boxes and agents run one physics step a frame.
-- This engine: `bench/cases/` through the Unity API, release build. CPU cases: the app without a window
+- BloodVolt: `bench/cases/` through the Unity API, release build. CPU cases: the app without a window
   (`drive.py`). Drawn cases: the native host. Browser: Chromium with no vsync and no frame limit (`web.mjs`).
 - **Each player runs on the threads of one L3 cache group (`taskset`): 0-5,12-17 or 6-11,18-23.** The engines of one case use the same group.
 - Cases: `rivals/unity/Assets/Runtime/Cases.cs`. Characters are an FBX with a generic avatar and no Transform for each bone.
@@ -30,7 +30,7 @@ Not in this comparison: Unity DOTS and Burst jobs, C++ modules for Godot. The fa
 engine (`stress`: frames per second), and it counts only when all runs are valid and the drawing is the same.
 `tools/speed-gate --round <case|cpu|drawn|stress|web>` measures it.
 
-| Case | Compare | Unity | Godot | This engine, Linux | This engine, browser | Factor | In the browser |
+| Case | Compare | Unity | Godot | BloodVolt, Linux | BloodVolt, browser | Factor | In the browser |
 |---|---|---:|---:|---:|---:|---|---|
 | `transforms1` | script | 0.179 / 0.191 | 1.560 / 1.661 † | 0.096 / 0.113 | 0.165 / 0.255 † | 1.9× (**not valid**: godot: 5.1% apart) | 1.1× (**not valid**: godot: 5.1% apart; blood: 9.1% apart) |
 | `transforms8` | script | 0.320 / 0.332 | 1.781 / 1.885 | 0.127 / 0.133 | 0.215 / 0.300 | 2.5× | 1.5× |
