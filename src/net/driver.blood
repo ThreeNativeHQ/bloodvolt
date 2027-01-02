@@ -82,6 +82,8 @@ struct NetLink {
     inboxBytes: u64 = 0
     inboxDatagrams: u64 = 0
     unreliable: Vec<NetMessage> = []
+    // How many messages at the start of unreliable were kept from a blocked frame.
+    kept: u64 = 0
     reliable: Vec<NetMessage> = []
     reliableBytes: u64 = 0
     // The bytes that the host holds, and the ones that it got after that count.
@@ -296,7 +298,7 @@ fn netQueue(mut link: NetLink, channel: u32, bytes: Vec<u8>, reliable: bool) -> 
         link.reliableBytes += size
         link.reliable.push(NetMessage { channel, bytes: bytes.clone() })
     } else {
-        if link.unreliable.len() >= link.limits.datagrams { let _ = link.unreliable.remove(0) ?? NetMessage { channel, bytes: [] } }
+        if link.unreliable.len() >= link.limits.datagrams { let _ = link.unreliable.remove(0) ?? NetMessage { channel, bytes: [] }; if link.kept > 0 { link.kept -= 1 } }
         link.unreliable.push(NetMessage { channel, bytes: bytes.clone() })
     }
     size.to_i32()
@@ -552,13 +554,21 @@ fn netFlush(mut link: NetLink) {
         link.reliableBytes -= link.reliable[count].bytes.len() + NET_HEADER
         count += 1
     }
+    // Messages kept from a blocked frame start the queue. One goes out only when no later message has its channel.
+    let kept = link.kept
     let messages = std.mem.take(mut link.unreliable)
     for i: u64 in 0..messages.len() {
-        if !socket || link.waiting + link.sent <= NET_SLOW_BYTES { netSendFrame(mut link, NET_DATA, messages[i].channel, messages[i].bytes, false); continue }
+        if !socket || link.waiting + link.sent <= NET_SLOW_BYTES {
+            let stale = false
+            if socket && i < kept { for k: u64 in i + 1..messages.len() { if messages[k].channel == messages[i].channel { stale = true } } }
+            if !stale { netSendFrame(mut link, NET_DATA, messages[i].channel, messages[i].bytes, false) }
+            continue
+        }
         let newest = true
         for k: u64 in i + 1..messages.len() { if messages[k].channel == messages[i].channel { newest = false } }
         if newest { link.unreliable.push(messages[i].clone()) }
     }
+    link.kept = link.unreliable.len()
     while count < link.reliable.len() && link.waiting + link.sent <= NET_SLOW_BYTES {
         netSendFrame(mut link, NET_DATA, link.reliable[count].channel, link.reliable[count].bytes.clone(), true)
         link.reliableBytes -= link.reliable[count].bytes.len() + NET_HEADER

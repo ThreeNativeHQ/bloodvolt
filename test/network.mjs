@@ -359,6 +359,46 @@ if (runs('wire')) {
   assert.deepEqual(went, values, 'the reliable messages arrive, in order')
   assert.ok(frames <= values.length + 1, `the reliable messages took ${frames} frames for ${values.length} messages`)
 
+  // A message kept from a blocked frame goes out only when no newer message of its channel waited with it.
+  id = joined(play)
+  play.waiting(id, 70000)
+  assert.ok(play.game.say(2, 7, 0) > 0)
+  assert.ok(play.game.say(1, 0, 0) > 0)
+  assert.deepEqual(play.frame(), [], 'the line is full')
+  assert.ok(play.game.say(2, 8, 0) > 0)
+  assert.ok(play.game.say(1, 1, 0) > 0)
+  play.waiting(id, 0)
+  assert.deepEqual(sent(play.frame()).map(([, b]) => [b[3], b[8]]), [[2, 7], [1, 1], [2, 8]], 'the newer message replaces the kept one, and the reliable ones stay in order')
+
+  // A close on a blocked line sends only the close, and the next connection starts with no kept messages.
+  id = joined(play)
+  play.waiting(id, 70000)
+  assert.ok(play.game.say(1, 0, 0) > 0)
+  assert.ok(play.game.say(2, 0, 0) > 0)
+  assert.deepEqual(play.frame(), [], 'the line is full')
+  play.game.leave()
+  assert.deepEqual(play.frame().map(c => c.call), ['close'], 'a close on a blocked line sends only the close')
+  id = joined(play)
+  assert.ok(play.game.say(1, 1, 0) > 0)
+  assert.deepEqual(sent(play.frame()).map(([, b]) => [b[3], b[8]]), [[1, 1]], 'the next connection has no kept message')
+
+  // The queue of 256 datagrams drops the oldest, also when a kept message is at its start, and the rest all go out.
+  id = joined(play)
+  play.waiting(id, 70000)
+  assert.ok(play.game.say(1, 7, 0) > 0)
+  assert.deepEqual(play.frame(), [], 'the line is full')
+  play.waiting(id, 0)
+  for (let i = 0; i < 300; i++) assert.ok(play.game.say(1, i, 0) > 0, 'datagrams queue')
+  const dumped = sent(play.frame()).map(([, b]) => new DataView(b.buffer, b.byteOffset + 8, 4).getInt32(0, true))
+  assert.deepEqual([dumped.length, dumped[0], dumped.at(-1)], [256, 44, 299], 'the newest 256 datagrams go out')
+
+  // One message above the 64 KiB budget goes out alone, and the rest waits for the next frame.
+  id = joined(play)
+  assert.ok(play.game.say(2, 42, 65532) > 0)
+  assert.ok(play.game.say(1, 7, 0) > 0)
+  assert.deepEqual(sent(play.frame()).map(([, b]) => [b[3], b[8]]), [[2, 42]], 'one message above the budget goes first')
+  assert.deepEqual(sent(play.frame()).map(([, b]) => [b[3], b[8]]), [[1, 7]], 'the rest goes in the next frame')
+
   // A game that does not read: the newest 256 datagrams stay, and too much other data ends the connection.
   id = joined(play, { url: 'https://play.example.com/' })
   for (let i = 0; i < 300; i++) { play.give(id, 0, frame(MESSAGE, 1, number(i))); if (i % 10 === 9) play.frame({ update: 0 }) }
