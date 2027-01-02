@@ -1843,12 +1843,19 @@ ENGINE_URL=http://127.0.0.1:1 $engine build windows
 ENGINE_URL=http://127.0.0.1:1 $engine build android
 cp -R build/. /out/
 `
-    const run = spawnSync('docker', ['run', '--rm', '--name', name, '--network', 'host', '--user', `${process.getuid()}:${process.getgid()}`, '-e', 'HOME=/tmp/home',
+    const run = await startProcess('docker', ['run', '--rm', '--name', name, '--network', 'host', '--user', `${process.getuid()}:${process.getgid()}`, '-e', 'HOME=/tmp/home',
       '-v', `${folder}:/sdk`, '-v', `${out}:/out`, ...(real ? [] : ['-v', `${kit}:/kit:ro`, '-v', `${sdk}:/android:ro`]),
-      'engine-cli-export', 'sh', '-eu', '-c', script], {encoding: 'utf8', maxBuffer: 100 * 1024 * 1024, timeout: (real ? 45 : 10) * 60000})
-    assert.equal(run.status, 0, `the export failed:\n${run.stdout}${run.stderr}`)
+      'engine-cli-export', 'sh', '-eu', '-c', script], {cwd: root})
+    let runDone
+    try {
+      runDone = await waitForExit(run, (real ? 45 : 10) * 60000)
+    } finally {
+      await stopProcess(run)
+    }
+    assert.ok(runDone, 'the export did not finish:\n' + run.output)
+    assert.equal(run.exitCode, 0, `the export failed:\n${run.output}`)
     for (const line of ['run this one time first: engine setup windows', 'run this one time first: engine setup android',
-      'a build for macos needs a Mac', 'a build for ios needs a Mac']) assert.ok(run.stdout.includes('refused: engine: ' + line), `no message "${line}":\n` + run.stdout)
+      'a build for macos needs a Mac', 'a build for ios needs a Mac']) assert.ok(run.output.includes('refused: engine: ' + line), `no message "${line}":\n` + run.output)
     assert.equal(exportServer.paths().filter(path => path === '/' + packName('compiler')).length, 1, 'the export setup downloaded compiler more than once: ' + exportServer.paths().join(', '))
     assert.equal(exportServer.paths().filter(path => path === '/' + packName('windows')).length, 1, 'engine setup windows did not download its pack once')
     assert.equal(exportServer.paths().filter(path => path === '/' + packName('android')).length, 1, 'engine setup android did not download its pack once')
