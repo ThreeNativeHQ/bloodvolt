@@ -545,6 +545,13 @@ fn netSendFrame(mut link: NetLink, kind: u32, channel: u32, payload: Vec<u8>, re
 fn netFlush(mut link: NetLink) {
     if link.phase != NetPhase.Ready { return }
     let socket = link.transport == NetworkTransport.WebSocket
+    let count: u64 = 0
+    // With room on the socket, one reliable message goes before the unreliable ones, so their burst cannot hold it.
+    if socket && count < link.reliable.len() && link.waiting + link.sent <= NET_SLOW_BYTES {
+        netSendFrame(mut link, NET_DATA, link.reliable[count].channel, link.reliable[count].bytes.clone(), true)
+        link.reliableBytes -= link.reliable[count].bytes.len() + NET_HEADER
+        count += 1
+    }
     let messages = std.mem.take(mut link.unreliable)
     for i: u64 in 0..messages.len() {
         if !socket || link.waiting + link.sent <= NET_SLOW_BYTES { netSendFrame(mut link, NET_DATA, messages[i].channel, messages[i].bytes, false); continue }
@@ -552,7 +559,6 @@ fn netFlush(mut link: NetLink) {
         for k: u64 in i + 1..messages.len() { if messages[k].channel == messages[i].channel { newest = false } }
         if newest { link.unreliable.push(messages[i].clone()) }
     }
-    let count: u64 = 0
     while count < link.reliable.len() && link.waiting + link.sent <= NET_SLOW_BYTES {
         netSendFrame(mut link, NET_DATA, link.reliable[count].channel, link.reliable[count].bytes.clone(), true)
         link.reliableBytes -= link.reliable[count].bytes.len() + NET_HEADER

@@ -326,14 +326,15 @@ if (runs('wire')) {
   assert.equal(play.state(), 'Connected WebSocket 1192 100 1192')
   assert.deepEqual([play.game.say(2, 1, 97), play.game.say(2, 1, 88), play.game.say(2, 1, 88), play.game.say(2, 1, 88), play.game.say(2, 1, 88)], [-4, 100, 100, 100, -5])
 
-  // A slow line: the newest unreliable message of each channel stays, and no reliable one is lost.
+  // A slow line: the newest unreliable message of each channel stays, and no reliable one is lost. When the line clears,
+  // one reliable message goes before the unreliable ones.
   id = joined(play)
   play.waiting(id, 70000)
   play.frame()
   for (let i = 0; i < 20; i++) { for (const c of [1, 2, 3]) assert.ok(play.game.say(c, i, 0) > 0); assert.deepEqual(play.frame(), [], 'the line is full') }
   play.waiting(id, 0)
   const got = sent(play.frame()).map(([, b]) => [b[3], b[8]])
-  assert.deepEqual(got, [[1, 19], [3, 19], ...Array.from({ length: 20 }, (_, i) => [2, i])])
+  assert.deepEqual(got, [[2, 0], [1, 19], [3, 19], ...Array.from({ length: 19 }, (_, i) => [2, i + 1])])
   // Reliable messages wait up to 1 MiB. The line takes 64 KiB and one message in each frame.
   let queued = 0
   while (play.game.say(2, queued, 60000) > 0) queued++
@@ -342,6 +343,21 @@ if (runs('wire')) {
   const order = [0, 1]
   for (let i = 0; i < 20; i++) order.push(...sent(play.frame()).map(([, b]) => b[8]))
   assert.deepEqual(order, Array.from({ length: queued }, (_, i) => i))
+
+  // A burst of 55 full unreliable messages in each frame does not hold the reliable ones: one reliable message goes first.
+  id = joined(play)
+  const values = [0, 1, 2, 3]
+  for (const n of values) assert.ok(play.game.say(2, n, 0) > 0, 'the reliable messages queue')
+  const went = []
+  let frames = 0
+  while (went.length < values.length && frames < 8) {
+    play.waiting(id, 0)
+    for (let i = 0; i < 55; i++) assert.ok(play.game.say(3, i, 1188) > 0, '55 unreliable messages of full size queue')
+    for (const [, b] of sent(play.frame())) if (b[3] === 2) went.push(new DataView(b.buffer, b.byteOffset + 8, 4).getInt32(0, true))
+    frames += 1
+  }
+  assert.deepEqual(went, values, 'the reliable messages arrive, in order')
+  assert.ok(frames <= values.length + 1, `the reliable messages took ${frames} frames for ${values.length} messages`)
 
   // A game that does not read: the newest 256 datagrams stay, and too much other data ends the connection.
   id = joined(play, { url: 'https://play.example.com/' })
