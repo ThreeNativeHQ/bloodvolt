@@ -1,6 +1,6 @@
 # Project instructions
 
-Read [CHARTER.md](CHARTER.md) before planning, editing or reviewing. Its principles are non-negotiable. Then read the [roadmap](ROADMAP.md) for the order, the API rules and the lane rules.
+Read [CHARTER.md](CHARTER.md) before planning, editing or reviewing. Its principles are non-negotiable. Then read the [roadmap](docs/releases/v1.0.0.md) for the order, the API rules and the lane rules.
 
 ## The name
 

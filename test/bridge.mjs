@@ -79,7 +79,8 @@ async function kept() {
     'a draw range of the game stays after GetIndexBuffer', 'a draw range of the game comes back after SetLods',
     'a draw range of the game on a model with levels', 'a draw range of the game after a level is on the screen',
     'an edit through mesh.geometry() after a level is on the screen',
-    'a material swap and a sharedMesh change keep the shadow']
+    'a material swap and a sharedMesh change keep the shadow',
+    'a material list follows the submeshes of the new mesh']
   const STEADY = [6, 8, 9, 10, 11, 13]
   const only = process.env.KEPT_ROWS?.split(',').map(Number)
   const root = mkdtempSync(join(tmpdir(), 'ua042-kept-'))
@@ -139,7 +140,7 @@ async function kept() {
         for (let i = 0; i < 900 && !logs.includes('kept done'); i++) {
           last = await frame()
           await page.waitForTimeout(STEADY.includes(row) ? 1 : 20)
-          for (const name of ['full', 'shrunk', 'fresh', 'late', 'early', 'swapped', 'near', 'shared']) {
+          for (const name of ['full', 'shrunk', 'fresh', 'late', 'early', 'swapped', 'near', 'shared', 'one', 'oneFresh', 'two', 'twoFresh', 'blank']) {
             if (!shots[name] && logs.includes(`kept shot ${name}`)) shots[name] = (await page.locator('canvas').screenshot()).toString('base64')
           }
           for (const name of ['level', 'limited', 'back', 'late', 'early']) {
@@ -221,6 +222,16 @@ async function kept() {
           const shared = shots.near && shots.shared ? await differ(shots.near, shots.shared) : -1
           good &&= swapped === 0 && shared === 0
           note = `, swap ${swapped} pixels differ from a fresh model, sharedMesh change ${shared} pixels differ`
+        }
+        if (row === 23) {
+          // A mesh of one submesh draws with the first material after a swap from two, and a mesh of two
+          // submeshes draws both materials after a swap from one.
+          const one = shots.one && shots.oneFresh ? await differ(shots.one, shots.oneFresh) : -1
+          const two = shots.two && shots.twoFresh ? await differ(shots.two, shots.twoFresh) : -1
+          const aVisible = shots.one && shots.blank ? await differ(shots.one, shots.blank) : -1
+          const bVisible = shots.two && shots.blank ? await differ(shots.two, shots.blank) : -1
+          good &&= one === 0 && two === 0 && aVisible > 0 && bVisible > 0
+          note = `, one submesh ${one} pixels differ from fresh (${aVisible} from empty), two submeshes ${two} pixels differ from fresh (${bVisible} from empty)`
         }
         console.log(`kept ${row} ${name}: ${good ? 'ok' : 'FAILED'}${note}${text ? `, error text '${text}'` : ''}`)
         if (!good) failed.push(name)

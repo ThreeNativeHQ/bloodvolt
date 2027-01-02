@@ -48,7 +48,13 @@ pub fn GameObject.object3D(g: GameObject) -> three.Object3D {
     }
 }
 // The camera that draws for this Camera, at its place now.
-pub fn Camera.object3D(c: Camera) -> three.Object3D { c.drawNode() }
+pub fn Camera.object3D(c: Camera) -> three.Object3D {
+    let node = c.drawNode()
+    let s = c.settings()
+    s.held = true
+    std.web.store<RenderCamera>(c.data(), s)
+    node
+}
 // The light node of ThreeBlood. The Unity Light writes its color, place and shadow to it again when they change.
 pub fn Light.object3D(h: Light) -> three.Object3D {
     let kind = h.type()
