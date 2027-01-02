@@ -7,7 +7,11 @@ struct Piece { lo: u64 = 0, hi: u64 = 0, text: str = "" }
 struct Out { pieces: Vec<Piece>, ty: str = "", place: bool = false, plain: bool = false }
 struct Var { name: str, ty: str, renderer: str = "" }
 // inScript: the item is a member of a script, so it uses the members that the script inherits without a type name.
-struct Work { table: Table, src: str, ns: str = "", ret: str = "", vars: Vec<Var>, errors: Vec<(u64, str)>, names: u32 = 0, inScript: bool = false }
+struct Work { table: Table, src: str, ns: str = "", ret: str = "", vars: Vec<Var>, errors: Vec<(u64, str)>, names: u32 = 0, inScript: bool = false,
+    // The functions that lambdas became, and the locals that the lambda of now cannot use.
+    lifted: Vec<Piece> = [], lambdas: u32 = 0, outside: Vec<Var> = []
+    // The T of RegisterCallback<T>: the type of the event that its listener gets.
+    event: str = "" }
 
 fn text(s: str) -> Piece { Piece { text: s.clone() } }
 fn piece(lo: u64, hi: u64) -> Piece { Piece { lo, hi } }
@@ -129,7 +133,7 @@ fn Work.fit(w: Work, move out: Out, want: str) -> Out {
         o.pieces.push(text(".component"))
         o.ty = "UnityEngine.Component"
     }
-    if want.starts_with("UnityEngine.") && (w.table.derives(o.ty,want) || (o.ty == "null" && w.table.derives(want,"UnityEngine.Object"))) { return handle(move o,want) }
+    if want.starts_with("UnityEngine.") && (w.table.derives(o.ty,want) || (o.ty == "null" && w.table.nullable(want))) { return handle(move o,want) }
     if isNumber(want) && (o.ty == "int" || isNumber(o.ty)) { return w.number(move o, want) }
     let inner = option(want)
     if inner != "" {
@@ -356,6 +360,7 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
                 if w.script() is .Some(receiver) { return w.read(move receiver,name,[text(".$name")]) }
             }
             if name == "null" { return Out { pieces: [text(".None")], ty: "null" } }
+            for v in w.outside { if v.name == name { w.fail(from, "a listener runs later, so it cannot use the local `$name`. Keep the value in a field of the script, or read it from the event"); break } }
             let known = w.table.values.get_cloned("${w.ns}.$name") ?? functionType(w.fun(name))
             // A constant of the engine with a bare name: typeof(ReliableSequencedPipelineStage).
             if known == "" && w.unity(name) == "" && w.table.values.get_cloned("UnityEngine.$name") is .Some(ty) { return Out { pieces: [text("UnityEngine.$name")], ty } }
@@ -391,6 +396,12 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
                 if owner == "" || w.table.method(owner, name) is .None { return w.reference(from, to, path, known) }
             }
             let b = w.emit(t, base, "", false)
+            // The names of C# for the length of a text, an array and a list, as an int.
+            if (name == "Length" || name == "Count") && !b.ty.starts_with("UnityEngine.") && (b.ty == "str" || w.table.itemOf(b.ty) != "") {
+                let pieces = joined([text(if b.ty == "str" { "UnityEngine.textLength(" } else { "(" })],b.pieces)
+                pieces.push(text(if b.ty == "str" { ")" } else { ".len().to_i32())" }))
+                return Out { pieces, ty: "i32" }
+            }
             if w.table.isScript(b.ty) && w.table.owner("UnityEngine.Component",name) != "" {
                 b.pieces.push(text(".component"))
                 b.ty = "UnityEngine.Component"
@@ -427,6 +438,8 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             }
             let pieces = if moved { joined(joined(opened.pieces, [text("[")]), joined(i2.pieces, [text("]")])) }
                 else { build(from, to, [Splice { lo: lo(t, base), hi: hi(t, base), pieces: opened.pieces.clone() }, Splice { lo: lo(t, index), hi: hi(t, index), pieces: i2.pieces.clone() }]) }
+            // A text that leaves the function cannot be a view of its list.
+            if want == "str" && element(opened.ty) == "str" { pieces.push(text(".clone()")) }
             Out { pieces, ty: element(opened.ty), place: opened.place, plain: opened.plain && i2.plain }
         }
         .Assign { place, value } => w.assign(t, id, place, value)
@@ -511,7 +524,7 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
                 }
             }
             // Destroy(x), print(x) and CompareTag(tag): a member that a script inherits, without a type name.
-            if w.inScript && path != "" && !path.contains(".") && w.fun(path) is .None && w.find(path) is .None && w.table.owner("UnityEngine.MonoBehaviour",path) != "" {
+            if w.inScript && path != "" && path != "isType" && !path.contains(".") && w.fun(path) is .None && w.find(path) is .None && w.table.owner("UnityEngine.MonoBehaviour",path) != "" {
                 if isStaticMember(path) { return w.unityCall(t,Out { pieces: Vec.new(), ty: "UnityEngine.MonoBehaviour" },path,args,from) }
                 if w.script() is .Some(c) { return w.unityCall(t,handle(move c,"UnityEngine.MonoBehaviour"),path,args,from) }
             }
@@ -520,6 +533,10 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
                 if path=="asType" && args.len()==1 && (ty=="UnityEngine.Texture2D" || ty=="UnityEngine.Texture" || ty=="UnityEngine.TextAsset" || ty=="UnityEngine.GameObject" || ty=="UnityEngine.AudioClip") {
                     let v = w.value(t,args[0].value,"UnityEngine.Object")
                     return Out { pieces:joined([text("UnityEngine.assetsAs<$ty>(")],joined(v.pieces,[text(")")])),ty }
+                }
+                if (path == "isType" || path == "asType") && args.len() == 1 && w.table.derives(ty,"UnityEngine.UIElements.VisualElement") {
+                    let v = w.value(t,args[0].value,"UnityEngine.UIElements.VisualElement")
+                    return Out { pieces: joined([text("UnityEngine.UIElements.$path<$ty>(")],joined(v.pieces,[text(")")])), ty: if path == "isType" { "bool" } else { ty } }
                 }
                 if (path == "isType" || path == "asType") && args.len() == 1 {
                     let code = w.table.componentIds.get_cloned(ty) ?? ""
@@ -575,6 +592,8 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             for f in fields {
                 let expected = w.table.field(ty, f.name) ?? ""
                 let v = w.value(t, f.value, expected)
+                // A parameter is a view of its text, so the struct takes a copy.
+                if expected == "str" && t.exprs[f.value.index()].kind is .Path { .. } { v.pieces.push(text(".clone()")) }
                 if f.shorthand && v.pieces.len() > 1 { v.pieces = joined([text("${f.name}: ")], v.pieces) }
                 parts.push(Splice { lo: lo(t, f.value), hi: hi(t, f.value), pieces: v.pieces.clone() })
             }
@@ -591,6 +610,7 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             for item in items {
                 let v = w.value(t, item, each)
                 if each == "" { each = v.ty.clone() }
+                if each == "str" && t.exprs[item.index()].kind is .Path { .. } { v.pieces.push(text(".clone()")) }
                 parts.push(Splice { lo: lo(t, item), hi: hi(t, item), pieces: v.pieces.clone() })
             }
             Out { pieces: build(from, to, parts), ty: if want != "" && want != "*" { want.clone() } else { "Vec<$each>" } }
@@ -706,6 +726,9 @@ fn Work.emit(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, want: str, 
             let each = w.table.itemOf(s.ty)
             if end is .Some(e) {
                 let v = w.emit(t, e, "", false)
+                // for i: i32 in 0..items.len()
+                let counted = if ty is .Some(at) { w.table.typeOf(t, at, w.ns) == "i32" && sub(w.src, lo(t, e), hi(t, e)).ends_with(".len()") } else { false }
+                if counted { v.pieces.push(text(".to_i32()")) }
                 parts.push(Splice { lo: lo(t, e), hi: hi(t, e), pieces: v.pieces.clone() })
                 each = s.ty.clone()
             }
@@ -896,6 +919,28 @@ fn Work.staticProperty(w: Work, t: blood.Surface, id: blood.SurfaceExprId) -> bo
     } else { false }
 }
 
+// this.items[i].amount -= 1 for a list of records in a script: reads the record, changes it and writes it back.
+fn Work.itemField(mut w: Work, t: blood.Surface, base: blood.SurfaceExprId, name: str, sign: str, right: blood.SurfaceExprId) -> Option<Out> {
+    let .Index { base: list, index } = t.exprs[base.index()].kind else { return .None }
+    let .Field { .. } = t.exprs[list.index()].kind else { return .None }
+    let all = w.open(w.emit(t,list,"",false),"")
+    let f = w.table.method(all.ty,"setAt") ?? return .None
+    let row = f.params[2].ty.clone()
+    if row.starts_with("UnityEngine.") || w.table.isScript(row) { return .None }
+    let ty = w.table.field(row,name) ?? return .None
+    let it = w.fresh("it")
+    let at = w.fresh("at")
+    let item = w.fresh("item")
+    let out = joined([text("{ let $it = ")],all.pieces)
+    out.push(text("; let $at: u64 = "))
+    let i = w.emit(t,index,"",false)
+    if i.ty == "i32" { i = w.number(move i,"u64") }
+    append(mut out,i.pieces)
+    out.push(text("; let $item = $it.at($at); $item.$name ${if sign == "" { "=" } else { "$sign=" }} "))
+    append(mut out,w.value(t,right,ty).pieces)
+    out.push(text("; $it.setAt($at, $item) }"))
+    .Some(Out { pieces: out, ty: "()" })
+}
 fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: blood.SurfaceExprId, value: blood.SurfaceExprId) -> Out {
     let from = lo(t, id)
     let to = hi(t, id)
@@ -906,6 +951,9 @@ fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: bl
         compound = true
         right = rhs
     }
+    // parseable() gave the parser a plain = for a += after a call.
+    let written = std.text.trim(sub(w.src, hi(t, place), lo(t, right)))
+    if !compound && written.len > 1 && written.byte(1) == '=' && written.byte(0) != '=' { compound = true }
     let sign = if compound { std.text.trim(std.text.replace(sub(w.src, hi(t, place), lo(t, right)), "=", "")) } else { "" }
     if sign.contains("(") { sign = std.text.trim(std.text.replace(sign, "(", "")) }
     if t.exprs[place.index()].kind is .Field { base,name } {
@@ -935,12 +983,27 @@ fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: bl
                 pieces.push(text(")"))
                 return Out { pieces, ty: "()" }
             }
+            if w.itemField(t,base,name,sign,right) is .Some(out) { return out }
             let b = w.emit(t, base, "", false)
             if w.table.isScript(b.ty) && w.table.owner("UnityEngine.Component","set${capital(name)}") != "" {
                 b.pieces.push(text(".component"))
                 b.ty = "UnityEngine.Component"
             }
             let o = w.open(move b, name)
+            // An event of C#: button.clicked += this.StartGame, and -= to remove it.
+            if compound && (sign == "+" || sign == "-") {
+                let event = "${if sign == "+" { "add" } else { "remove" }}${capital(name)}"
+                let owner = w.table.owner(o.ty,event)
+                if owner != "" {
+                    if owner != o.ty { o = handle(move o,owner) }
+                    let heard = w.heard(t,right,w.table.listenerType(owner,event))
+                    let pieces = joined([text("$owner.${if heard.len() == 0 { event.clone() } else { "hear${capital(event)}" }}(")],o.pieces)
+                    if heard.len() == 0 { heard.push(w.value(t,right,"fn()->()")) }
+                    for v in heard { pieces.push(text(", ")); append(mut pieces,v.pieces) }
+                    pieces.push(text(")"))
+                    return Out { pieces, ty: "()" }
+                }
+            }
             if o.ty.starts_with("UnityEngine.") {
                 if w.table.field(o.ty,name) is .Some(_) {
                     if !o.place { w.fail(hi(t,place)-name.len,"cannot write ${o.ty}.$name through a value property") }
@@ -971,6 +1034,21 @@ fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: bl
                 if w.table.method(o.ty, setter) is .Some(f) {
                     let ty = if f.params.len() > 1 { f.params[1].ty.clone() } else { "" }
                     for generic in f.generics { if ty == generic { ty = "*" } }
+                    // style.width takes a number, a Length, a StyleLength or a StyleKeyword: C# converts each of them.
+                    let owner = "${w.table.owner(o.ty, setter)}.$setter"
+                    let list = w.table.overloads.get_cloned(owner) ?? []
+                    if list.len() > 1 && !compound {
+                        let given = w.emit(t, right, "", false)
+                        if w.path(t, right).contains("StyleKeyword.") {
+                            for form in list {
+                                let of = (w.table.funs.get_cloned(form) ?? continue).params[1].ty.clone()
+                                if of.starts_with("UnityEngine.UIElements.Style") { given = Out { pieces: joined([text("$of.new__StyleKeyword(")], joined(given.pieces, [text(")")])), ty: of } }
+                            }
+                        }
+                        if w.table.choose(owner, [given.clone()], 1) is .Some(choice) && choice.path != owner {
+                            return w.store(o, ".${choice.path[owner.len-setter.len..choice.path.len]}(", "", given, Vec.new(), simple(t, right))
+                        }
+                    }
                     let v = w.value(t, right, ty)
                     return w.store(o, ".$setter(", if compound { ".$name() $sign " } else { "" }, v, Vec.new(), simple(t, right))
                 }
@@ -996,6 +1074,8 @@ fn Work.assign(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, place: bl
             let b = w.emit(t, base, "", false)
             let o = w.open(move b, "")
             let i = w.emit(t, index, "", false)
+            // C# indexes a list with an int.
+            if i.ty == "i32" { i = w.number(move i, "u64") }
             if w.table.method(o.ty, "setAt") is .Some(f) {
                 let v = w.value(t, right, f.params[2].ty)
                 return w.store(o, ".setAt(", if compound { ".at(#) $sign " } else { "" }, v, i.pieces, simple(t, right))
@@ -1173,6 +1253,22 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
             return Out { pieces:joined([text("$unity.$member<$ty>(")],joined(value.pieces,[text(")")])),ty:made }
         }
     }
+    // KeyCode.from_i32(PlayerPrefs.GetInt("jump")): the value of an enum is its number.
+    if member == "from_i32" && args.len() == 1 && w.table.numbers.contains(unity) { return w.value(t, args[0].value, "i32") }
+    // C# writes a number as text: score.ToString("N0").
+    if member == "ToString" && unity == "" && types.len() == 0 && args.len() <= 1 {
+        let n = w.emit(t, recv, "", false)
+        if isNumber(n.ty) {
+            let format = Out { pieces: [text("\"\"")], ty: "str" }
+            if args.len() == 1 { format = w.value(t, args[0].value, "str") }
+            let single = if n.ty == "f32" { "true" } else { "false" }
+            let pieces = joined([text("UnityEngine.numberText((")], n.pieces)
+            pieces = joined(pieces, [text(").to_f64(),")])
+            pieces = joined(pieces, format.pieces)
+            pieces.push(text(",$single)"))
+            return Out { pieces, ty: "str" }
+        }
+    }
     if unity != "" && !member.contains("__") {
         if w.typed(t,Out { pieces: Vec.new(), ty: unity.clone() },member,types,args,end-member.len) is .Some(result) { return result }
         return w.unityCall(t,Out { pieces: Vec.new(), ty: unity.clone() },member,args,end-member.len)
@@ -1230,13 +1326,28 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
     }
     if inner.ty.starts_with("UnityEngine.") {
         if w.typed(t,inner.clone(),member,types,args,end-member.len) is .Some(result) { return result }
+        let outer=w.event.clone()
+        w.event=if types.len()==1 && (member=="RegisterCallback" || member=="UnregisterCallback") { w.table.typeOf(t,types[0],w.ns) } else { "" }
+        // RegisterCallback<ClickEvent,i32>(this.OnRow,3): the function gets the value too.
+        if types.len()==2 && member=="RegisterCallback" {
+            w.event="${w.table.typeOf(t,types[0],w.ns)},${w.table.typeOf(t,types[1],w.ns)}"
+            let out=w.unityCall(t,inner,"RegisterCallbackWith",args,end-member.len)
+            w.event=outer
+            return out
+        }
+        // RegisterCallback<ChangeEvent<f32>> is the other name of RegisterValueChangedCallback.
+        if w.event.starts_with("UnityEngine.UIElements.ChangeEvent<") { w.event=outer; return w.unityCall(t,inner,"RegisterValueChangedCallback",args,end-member.len) }
         let out=w.unityCall(t,inner,member,args,end-member.len)
+        w.event=outer
         // GetPixelData<Color32>(0): the type argument stays on the call.
         if types.len()==1 {
             for i:u64 in 0..out.pieces.len() {
                 let head=out.pieces[i].text.clone()
                 if !head.starts_with("UnityEngine.") || !head.ends_with("(") { continue }
-                out.pieces[i]=text("${sub(head,0,head.len-1)}<${w.table.typeOf(t,types[0],w.ns)}>(")
+                let ty=w.table.typeOf(t,types[0],w.ns)
+                // root.Q<Button>("play") is a Button. Without a type it is a VisualElement.
+                if head=="UnityEngine.UIElements.VisualElement.Q__String_String(" { head="UnityEngine.UIElements.VisualElement.Q("; out.ty=ty.clone() }
+                out.pieces[i]=text("${sub(head,0,head.len-1)}<$ty>(")
                 break
             }
         }
@@ -1328,6 +1439,26 @@ fn Work.call(mut w: Work, t: blood.Surface, id: blood.SurfaceExprId, recv: blood
             if stmt { return Out { pieces: copied, ty: "()" } }
             return Out { pieces: joined(joined([text("{ ")], copied), joined([text("; ")], joined(r.pieces, [text(".clone() }")]))), ty: r.ty.clone() }
         }
+    }
+    if member == "push" && args.len() == 1 && r.ty == "Vec<str>" && t.exprs[args[0].value.index()].kind is .Path { .. } {
+        return Out { pieces: joined(joined(r.pieces, [text(".push(")]), joined(w.value(t, args[0].value, "str").pieces, [text(".clone())")])), ty: "()" }
+    }
+    // items.remove(i) of a Vec, for a list of a script.
+    if member == "remove" && args.len() == 1 && r.ty.ends_with("List") && w.table.has(r.ty,"at") {
+        let v = w.value(t, args[0].value, "")
+        let out = joined(r.pieces, [text(".RemoveAt((")])
+        append(mut out, v.pieces)
+        out.push(text(if v.ty == "i32" { "))" } else { ").to_i32())" }))
+        return Out { pieces: out, ty: "()" }
+    }
+    // (int)key, where the enum is already its number.
+    if r.ty == "i32" && member == "to_i32" { return r }
+    if r.ty == "str" && member == "Substring" {
+        let out: Vec<Piece> = [text("UnityEngine.textPart(")]
+        append(mut out, r.pieces)
+        for a in args { out.push(text(", ")); append(mut out, w.value(t, a.value, "i32").pieces) }
+        out.push(text(")"))
+        return Out { pieces: out, ty: "str" }
     }
     let method = w.table.method(r.ty, member)
     let live = method is .None && w.table.valueOf(r.ty) != ""

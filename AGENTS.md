@@ -1,5 +1,5 @@
 # Project instructions
 
-Read and follow [CLAUDE.md](CLAUDE.md), then [CHARTER.md](CHARTER.md) and [ROADMAP.md](ROADMAP.md).
+Read and follow [CLAUDE.md](CLAUDE.md), then [CHARTER.md](CHARTER.md) and [the roadmap](docs/releases/v1.0.0.md).
 
-The folder name is a temporary working title. Do not use it in code, names, output, commits or anywhere else on the system.
+The engine is BloodVolt. [CLAUDE.md](CLAUDE.md) says where the name goes, and where it does not.

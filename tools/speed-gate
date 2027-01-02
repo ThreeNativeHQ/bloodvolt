@@ -35,22 +35,26 @@ CASES = {
     "particles": ("100,000 particles, 5 modules", "main", ("player",)),
     "agents": ("300 agents on a navigation mesh with 100 obstacles", "main", ("player", "server")),
     "stress": ("The stress scene, orbit camera", "frame", ("player",)),
+    "ui": ("200 elements of UI Toolkit, one label with a new text in each frame", "main", ("player",)),
     "game": ("The sample game at 1920×1080, no input: three wardens chase the player", "frame", ("player",)),
 }
 # The sample game has a Unity twin and no Godot one. Its wardens arrive after about 8 s, so it is measured for 4 s.
-PLAIN = {"game": ("unity", "blood")}
+PLAIN = {"game"}
+# The engines that run a case, when not all do. Godot has no UI Toolkit.
+RIVALS = {"game": ("unity", "blood"), "ui": ("unity", "blood")}
 SECONDS = {"game": "4"}
 SIZE = {"game": (1920, 1080)}
 GOLDEN = os.path.join(ROOT, ".tools/threeblood/test/stress/golden")
 BUILT = {"trees": 4000, "rocks": 6000, "houses": 120, "props": 600, "crowd": 120, "randomState": 1380539740}
 ENGINES = ("unity", "godot", "blood")
 # The numbers of HOST_CASE in bench/cases/main.blood.
-NUMBERS = {name: i for i, name in enumerate(("empty", "transforms1", "transforms8", "updates", "boxes", "cubes", "stress", "characters", "particles", "agents", "game"))}
+NUMBERS = {name: i for i, name in enumerate(("empty", "transforms1", "transforms8", "updates", "boxes", "cubes", "stress", "characters", "particles", "agents", "game", "ui"))}
 # The same work: counts, sizes and end state. The order of the keys is the order of Bench.Value in main.blood.
 EXPECT = {
     "empty": {}, "transforms1": {"transforms": 10000, "depth": 1, "sum": 1}, "transforms8": {"transforms": 10000, "depth": 8, "sum": 1},
     "updates": {"scripts": 10000, "called": 1}, "boxes": {"bodies": 1000, "top": 9.5, "awake": 1000}, "cubes": {"cubes": 10000},
     "characters": {"characters": 120}, "particles": {"particles": 100000}, "agents": {"agents": 300, "moving": 300}, "stress": BUILT,
+    "ui": {"elements": 200, "wide": 1},
     "game": {"width": 1920, "height": 1080, "lost": 0},
 }
 # Solvers and path finders differ: the height of the pile and the agents that move at the end. Unity can report
@@ -60,9 +64,9 @@ QUIET_LOAD, QUIET_GPU, SPREAD = 8.0, 15, 0.05
 
 
 def one_cache():
-    """The threads that share the L3 cache of the first core. A process that moves between two such groups
+    """The threads that share the L3 cache of the first core that this process may use. A process that moves between two such groups
     has frame times that change by 30% from run to run. Another engine that compares with a row runs on the same set."""
-    path = "/sys/devices/system/cpu/cpu0/cache/index3/shared_cpu_list"
+    path = f"/sys/devices/system/cpu/cpu{min(os.sched_getaffinity(0))}/cache/index3/shared_cpu_list"
     return open(path).read().strip() if os.path.exists(path) else None
 
 
@@ -110,7 +114,7 @@ def gpu_lock(shared=False):
 def players(engine, name):
     """The players that run a case. This engine runs each of its cases in the browser too."""
     if engine != "blood":
-        return CASES[name][2] if engine in PLAIN.get(name, ENGINES) else ()
+        return CASES[name][2] if engine in RIVALS.get(name, ENGINES) else ()
     return CASES[name][2] if name in PLAIN else (*CASES[name][2], "web")
 
 
@@ -452,11 +456,11 @@ def arm(name, engine, player):
             "why": verdict(found, key)[1]}
 
 
-def factor(name, web=False):
+def factor(name, web=False, misses=None):
     """(factor against the faster rival, passes, why it does not count). This engine must be at least twice as
-    fast, in the browser at least as fast. None: an engine has no run."""
+    fast, in the browser at least as fast. None: an engine has no run. `misses` gets the reason of a miss on the GPU."""
     player = "server" if "server" in CASES[name][2] else "player"
-    names = PLAIN.get(name, ENGINES)
+    names = RIVALS.get(name, ENGINES)
     rivals = [arm(name, engine, player) for engine in names if engine != "blood"]
     ours = arm(name, "blood", "web" if web else player)
     if ours is None or None in rivals:
@@ -475,23 +479,26 @@ def factor(name, web=False):
                 why.append("missing GPU time")
             elif ours["gpu"] > faster["gpu"]:
                 passes = False
+                if misses is not None:
+                    misses.append(f"GPU p50 {ours['gpu']:.3f} ms, the faster rival {faster['gpu']:.3f} ms")
     why += [f"{engine}: {r['why']}" for engine, r in zip(names, [*rivals, ours]) if r["why"]]
     return times, passes and not why, "; ".join(why)
 
 
 def show(name, web=False):
     """One line for the factor of a case. True when the case passes."""
-    result = factor(name, web)
+    misses = []
+    result = factor(name, web, misses)
     if result is None:
         print(f"{name}: no factor, an engine has no run")
         return False
     times, passes, why = result
     print(f"{name}: {times:.2f}x the faster rival{' in the browser' if web else ''}, need {1 if web else 2}x: "
-          + ("pass" if passes else f"NOT VALID ({why})" if why else "MISSED"))
+          + ("pass" if passes else f"NOT VALID ({why})" if why else "MISSED" + "".join(f" ({miss})" for miss in misses)))
     return passes
 
 
-GROUPS = {"cpu": ["transforms1", "transforms8", "updates", "boxes", "agents"], "drawn": ["cubes", "characters", "particles"],
+GROUPS = {"cpu": ["transforms1", "transforms8", "updates", "boxes", "agents"], "drawn": ["cubes", "characters", "particles", "ui"],
           "stress": ["stress"], "web": [n for n in CASES if n != "empty" and n not in PLAIN]}
 
 
@@ -506,7 +513,7 @@ def rounds(what, runs, now, build_first):
     arms = {}
     for name in names:
         player = "server" if "server" in CASES[name][2] else "player"
-        arms[name] = [(engine, "web" if web and engine == "blood" else player) for engine in PLAIN.get(name, ENGINES)]
+        arms[name] = [(engine, "web" if web and engine == "blood" else player) for engine in RIVALS.get(name, ENGINES)]
     if build_first:
         for engine in ENGINES:
             build(engine, [(player, 1, name) for name, list_ in arms.items() for e, player in list_ if e == engine])
@@ -542,7 +549,7 @@ def three_engines():
         "Not in this comparison: Unity DOTS and Burst jobs, C++ modules for Godot. The factor is the faster rival over this",
         "engine (`stress`: frames per second), and it counts only when all runs are valid and the drawing is the same.",
         "`tools/speed-gate --round <case|cpu|drawn|stress|web>` measures it.", "",
-        "| Case | Compare | Unity | Godot | This engine, Linux | This engine, browser | Factor | In the browser |",
+        "| Case | Compare | Unity | Godot | BloodVolt, Linux | BloodVolt, browser | Factor | In the browser |",
         "|---|---|---:|---:|---:|---:|---|---|",
     ]
     for name, (_, key, _) in CASES.items():
@@ -557,8 +564,10 @@ def three_engines():
             cells.append(time_of if valid or time_of == "–" else time_of + " †")
         factors = []
         for web in (False, True):
-            result = factor(name, web)
-            factors.append("–" if result is None else f"{result[0]:.1f}×" + (f" (**not valid**: {result[2]})" if result[2] else ""))
+            misses = []
+            result = factor(name, web, misses)
+            factors.append("–" if result is None else f"{result[0]:.1f}×" + (f" (**not valid**: {result[2]})" if result[2] else "")
+                           + "".join(f" (**missed**: {miss})" for miss in misses))
         out.append(f"| `{name}` | {key} | {' | '.join(cells)} | {' | '.join(factors)} |")
     return out
 
@@ -568,6 +577,8 @@ def table():
     any_row = rows("empty", "player") or rows("transforms1", "player")
     graphics = any_row[0]["graphics"] if any_row else "no GPU run"
     godot = next((r["godot"] for name in CASES for player in CASES[name][2] for r in rows(name, player, "godot") if "godot" in r), "?")
+    # The rows say where they ran: the next run can have other threads.
+    threads = sorted({str(json.load(open(path)).get("cpus")) for path in glob.glob(os.path.join(ROWS, "*.json"))})
     out = [
         "# Speed gate", "",
         "Unity numbers that the other PRDs compare with, and the three engines side by side. `tools/speed-gate <engine> --all`",
@@ -581,9 +592,9 @@ def table():
         "- `-batchmode -nographics` for the headless player. Warm-up 3 s, then 5 s (the boxes: 500 fixed steps).",
         f"- Godot {godot}: release export, Vulkan Forward+, Jolt Physics, 4x MSAA, `rivals/godot/`. MultiMesh for equal objects,",
         "  `GPUParticles3D`, `NavigationAgent3D`. Headless for the CPU cases; boxes and agents run one physics step a frame.",
-        "- This engine: `bench/cases/` through the Unity API, release build. CPU cases: the app without a window",
+        "- BloodVolt: `bench/cases/` through the Unity API, release build. CPU cases: the app without a window",
         "  (`drive.py`). Drawn cases: the native host. Browser: Chromium with no vsync and no frame limit (`web.mjs`).",
-        f"- **Each player runs on the threads {CPUS} (`taskset`), one L3 cache group.** Compare on the same set.",
+        f"- **Each player runs on the threads of one L3 cache group (`taskset`): {' or '.join(threads)}.** The engines of one case use the same group.",
         "- Cases: `rivals/unity/Assets/Runtime/Cases.cs`. Characters are an FBX with a generic avatar and no Transform for each bone.",
         "- Stress scene: `Stress.cs`. Trees and rocks are `Graphics.RenderMeshInstanced` in 45 m cells (the fastest of four ways measured), the town is static batched.",
         "  Pictures beside the ThreeBlood one: `tools/speed-gate <engine> stress --picture`.",
@@ -629,7 +640,7 @@ def table():
 TITLES = {
     "updates": "10,000 scripts with `Update`", "transforms8": "10,000 moving objects, 8 levels deep", "transforms1": "10,000 moving objects",
     "characters": "120 animated characters", "particles": "100,000 particles", "boxes": "1,000 falling boxes", "cubes": "10,000 moving cubes, drawn",
-    "agents": "300 agents on a navigation mesh", "stress": "Town and forest, whole frame", "game": "Sample game, whole frame"}
+    "agents": "300 agents on a navigation mesh", "stress": "Town and forest, whole frame", "ui": "200 UI elements, one new text a frame", "game": "Sample game, whole frame"}
 
 
 def relative(name, engine):
@@ -648,21 +659,21 @@ def chart():
     x = lambda times: left + (max(low, min(high, math.log2(times))) - low) / (high - low) * width
     bottom = top + band * len(TITLES)
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 {bottom + 64}" width="1200" height="{bottom + 64}" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15">',
-           '<style>.a{fill:#fbf5e9}.b{fill:#b5aea2}</style>', f'<rect width="1200" height="{bottom + 64}" rx="16"/>',
+           '<style>.a{fill:#ffffff}.b{fill:#b5aea2}</style>', f'<rect width="1200" height="{bottom + 64}" rx="16"/>',
            '<text x="28" y="40" class="a" font-size="22" font-weight="700">Speed on Linux, Unity = 1×</text>',
-           '<rect x="28" y="58" width="14" height="14" rx="3" fill="#f5121c"/><text x="50" y="70" class="b">this engine</text>',
+           '<rect x="28" y="58" width="14" height="14" rx="3" fill="#ff0000"/><text x="50" y="70" class="b">BloodVolt</text>',
            '<rect x="150" y="58" width="14" height="14" rx="3" fill="#8f897f"/><text x="172" y="70" class="b">Godot</text>',
            '<rect x="241" y="59" width="12" height="12" rx="3" fill="none" stroke="#b5aea2" stroke-width="1.5"/><text x="262" y="70" class="b">provisional: the runs are more than 5% apart</text>']
     for power in range(low, high + 1, 2):
         at = x(2 ** power)
         text = "Unity" if power == 0 else f"{2 ** power}× faster" if power > 0 else f"{2 ** -power}× slower"
-        out.append(f'<path d="M{at:.0f} {top - 6}V{bottom}" stroke="{"#fbf5e9" if power == 0 else "#33302c"}" stroke-width="{2 if power == 0 else 1}"/>'
+        out.append(f'<path d="M{at:.0f} {top - 6}V{bottom}" stroke="{"#ffffff" if power == 0 else "#33302c"}" stroke-width="{2 if power == 0 else 1}"/>'
                    f'<text x="{at:.0f}" y="{bottom + 24}" class="b" font-size="13" text-anchor="middle">{text}</text>')
     for row, (name, title) in enumerate(TITLES.items()):
         y = top + row * band
         out.append(f'<text x="{left - 18}" y="{y + 26}" class="a" text-anchor="end">{title.replace("`", "")}</text>')
-        for line, (engine, color) in enumerate((("blood", "#f5121c"), ("godot", "#8f897f"))):
-            found = relative(name, engine) if engine in PLAIN.get(name, ENGINES) else None
+        for line, (engine, color) in enumerate((("blood", "#ff0000"), ("godot", "#8f897f"))):
+            found = relative(name, engine) if engine in RIVALS.get(name, ENGINES) else None
             if found is None:
                 continue
             times, valid = found
@@ -679,12 +690,12 @@ def summary():
     """The table of README.md, between its speed marks."""
     show_times = lambda times: f"{times:.{1 if times >= 0.1 else 2}f}×"
     out = ["<!-- speed:start (generated by `tools/speed-gate --table`, do not edit) -->",
-           "| Milliseconds, less is better | Unity | Godot | This engine | Factor | In the browser |", "|---|---:|---:|---:|---:|---:|"]
+           "| Milliseconds, less is better | Unity | Godot | BloodVolt | Factor | In the browser |", "|---|---:|---:|---:|---:|---:|"]
     for name, title in TITLES.items():
         player = "server" if "server" in CASES[name][2] else "player"
         cells = []
         for engine, where in (("unity", player), ("godot", player), ("blood", player), ("blood", "web")):
-            found = arm(name, engine, where) if engine in PLAIN.get(name, ENGINES) else None
+            found = arm(name, engine, where) if engine in RIVALS.get(name, ENGINES) else None
             cells.append("–" if found is None else f"{found['p50']:.2f}" + ("&nbsp;†" if found["why"] else ""))
         times, web = factor(name), factor(name, True)
         cells.insert(3, "–" if times is None else f"**{show_times(times[0])}**" + ("&nbsp;†" if times[2] else ""))

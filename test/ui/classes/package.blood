@@ -1,0 +1,8 @@
+Package {
+    name: "classes"
+    src: "."
+    entry: "classes.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["run","text","length"] }
+}

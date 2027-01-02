@@ -1,0 +1,702 @@
+// The events of the UI, in the order of UI Toolkit: an event goes down from the root to its target, and up again.
+// test/ui-input/unity/Events.cs measures that order in Unity, and test/golden/ui/events.json has the results.
+namespace UnityEngine
+
+const uiDown: i32 = 0
+const uiUp: i32 = 1
+const uiMoved: i32 = 2
+const uiCancel: i32 = 3
+const uiClicked: i32 = 4
+const uiEnter: i32 = 5
+const uiLeave: i32 = 6
+const uiCapture: i32 = 7
+const uiCaptureOut: i32 = 8
+const uiWheel: i32 = 9
+const uiFocusIn: i32 = 10
+const uiFocusOut: i32 = 11
+const uiFocused: i32 = 12
+const uiBlurred: i32 = 13
+const uiNavMove: i32 = 14
+const uiNavSubmit: i32 = 15
+const uiNavCancel: i32 = 16
+const uiKeyDown: i32 = 17
+const uiKeyUp: i32 = 18
+// The numbers of NavigationMoveEvent.Direction.
+const uiGoLeft: i32 = 1
+const uiGoUp: i32 = 2
+const uiGoRight: i32 = 3
+const uiGoDown: i32 = 4
+const uiGoNext: i32 = 5
+const uiGoPrevious: i32 = 6
+
+@derive(Copy) struct UiEvent {
+    id:u64=0,kind:i32=0,target:u64=0,current:u64=0,related:u64=0
+    pointer:i32=0,touch:bool=false,button:i32=-1,buttons:i32=0,clicks:i32=0
+    x:f32=0.0f32,y:f32=0.0f32,dx:f32=0.0f32,dy:f32=0.0f32
+    key:i32=0,direction:i32=0
+    // 1: no other element hears it. 2: no other listener.
+    stop:i32=0
+}
+// free: a function. method: one that gets its script. An event of each type has the same layout as EventBase.
+struct UiHear { kind:i32,down:bool,owner:u64,words:Vec<u32>,free:Option<fn(UIElements.EventBase) -> ()> = .None,method:Option<fn(Component,UIElements.EventBase) -> ()> = .None,
+    // The form with a value of the game: RegisterCallback<ClickEvent,i32>(this.OnRow,3). at: where the function and its value are.
+    with:Option<fn(Component,UIElements.EventBase,u64) -> ()> = .None,at:u64=0,
+    // Frees what is at `at`, when the screen of the listener goes.
+    end:Option<fn(u64) -> ()> = .None }
+// element.schedule.Execute(...): next, every and until are times in seconds.
+struct UiTimer { id:u64,element:u64,owner:u64,free:Option<fn() -> ()> = .None,method:Option<fn(Component) -> ()> = .None,next:f64=0.0,every:f64=0.0,until:f64=0.0,on:bool=true }
+// A mouse (0) or a finger (1 and up). told: the element that knows that it has the pointer. pressed: the target of the press.
+@derive(Copy) struct UiPointer {
+    id:i32=0,touch:bool=false,x:f32=0.0f32,y:f32=0.0f32,buttons:i32=0
+    captured:u64=0,told:u64=0,pressed:u64=0,over:u64=0
+    clicks:i32=0,clickAt:f64=-1.0,clickX:f32=0.0f32,clickY:f32=0.0f32
+    // A drag of a scroll view: from where, and its speed in points for each second.
+    scroll:u64=0,startY:f32=0.0f32,from:f32=0.0f32,drag:bool=false,speed:f32=0.0f32,lastY:f32=0.0f32
+}
+@derive(Copy) struct UiGlide { id:u64,speed:f32 }
+struct UiInput {
+    count:u64=0
+    // The last events. A listener reads the event that it gets from here.
+    events:Vec<UiEvent> = Vec.filled(64,UiEvent {})
+    hears:Vec<(u64,UiHear)> = []
+    // One bit for each kind that an element hears.
+    kinds:u32=0u32
+    pointers:Vec<UiPointer> = []
+    glides:Vec<UiGlide> = []
+    focus:u64=0
+    hovered:Vec<u64> = []
+    active:Vec<u64> = []
+    layouts:u64=0
+    mouseX:f32=-1.0f32
+    mouseY:f32=-1.0f32
+    fingers:bool=false
+    way:i32=0
+    wait:f32=0.0f32
+    timers:Vec<UiTimer> = []
+    timed:u64=0
+}
+
+// ---- the tree ----
+
+// The element of the handle is on a screen that was not freed.
+fn uiLive(s:Ui,id:u64) -> bool { id!=0 && s.nodes[uiAt(id)].gen==(id>>32) }
+// After a screen is freed, the input keeps no handle to it: no listener, timer, focus, pointer or glide.
+fn uiForget(mut s:Ui) {
+    let dead:Vec<u64> = []
+    // The draw frees screens, so no event is on its way and no listener runs.
+    for (id,h) in s.input.hears { if !uiLive(s,id) { dead.push(id); if h.end is .Some(f) { f(h.at) } } }
+    for t in s.input.timers { if !uiLive(s,t.element) { dead.push(t.element) } }
+    s.input.hears.retain { x => let (at,_)=x; !uiListed(dead,at) }
+    s.input.timers.retain { t => !uiListed(dead,t.element) }
+    for i:u64 in 0..s.input.pointers.len() {
+        if !uiLive(s,s.input.pointers[i].captured) { s.input.pointers[i].captured=0 }
+        if !uiLive(s,s.input.pointers[i].told) { s.input.pointers[i].told=0 }
+        if !uiLive(s,s.input.pointers[i].pressed) { s.input.pointers[i].pressed=0 }
+        if !uiLive(s,s.input.pointers[i].over) { s.input.pointers[i].over=0 }
+        if !uiLive(s,s.input.pointers[i].scroll) { s.input.pointers[i].scroll=0; s.input.pointers[i].drag=false; s.input.pointers[i].speed=0.0f32 }
+    }
+    if !uiLive(s,s.input.focus) { s.input.focus=0 }
+    let glides:Vec<UiGlide> = []
+    for g in s.input.glides { if uiLive(s,g.id) { glides.push(g) } }
+    s.input.glides=glides
+    let moving:Vec<u64> = []
+    for id in s.moving { if uiLive(s,id) { moving.push(id) } }
+    s.moving=moving
+    let hovered:Vec<u64> = []
+    for id in s.input.hovered { if uiLive(s,id) { hovered.push(id) } }
+    s.input.hovered=hovered
+    let active:Vec<u64> = []
+    for id in s.input.active { if uiLive(s,id) { active.push(id) } }
+    s.input.active=active
+}
+fn uiListed(list:Vec<u64>,id:u64) -> bool { for x in list { if x==id { return true } }; false }
+
+// From the element up to the root of its document.
+fn uiPath(s:Ui,id:u64) -> Vec<u64> {
+    let out:Vec<u64> = []
+    let at=id
+    while at!=0 { out.push(at); at=s.nodes[uiAt(at)].parent }
+    out
+}
+fn uiInside(s:Ui,id:u64,parent:u64) -> bool {
+    let at=id
+    while at!=0 { if at==parent { return true }; at=s.nodes[uiAt(at)].parent }
+    false
+}
+// The first element, from this one up, for which the test is true.
+fn uiNearest(s:Ui,id:u64,kind:i32) -> u64 {
+    let at=id
+    while at!=0 { if s.nodes[uiAt(at)].kind==kind { return at }; at=s.nodes[uiAt(at)].parent }
+    0
+}
+// In a document that is on: the topmost parent, or the element itself, is the root of one.
+fn uiAttached(s:Ui,id:u64) -> bool {
+    if id==0 { return false }
+    let at=id
+    while s.nodes[uiAt(at)].parent!=0 { at=s.nodes[uiAt(at)].parent }
+    for d in s.documents { if d.root==at { return true } }
+    false
+}
+// On the screen: in a document, and not under a hidden element.
+fn uiOnScreen(s:Ui,id:u64) -> bool {
+    if !uiAttached(s,id) { return false }
+    let at=id
+    while at!=0 { if s.nodes[uiAt(at)].look.hidden { return false }; at=s.nodes[uiAt(at)].parent }
+    true
+}
+// The element can take input: in a document, shown, visible, enabled and not ignored by the pointer. A scroll view that
+// the pointer ignores still scrolls, because the drag starts on its content.
+fn uiTakes(s:Ui,id:u64) -> bool {
+    if !uiOnScreen(s,id) { return false }
+    let n=uiAt(id)
+    s.nodes[n].look.enabled && s.nodes[n].look.visible && (s.nodes[n].picking || s.nodes[n].kind==uiScroll)
+}
+// The point is on the element and on each parent that cuts it. A click, a hover and the pressed look end there, as in
+// Unity (test/golden/ui/clipped.json).
+fn uiHolds(s:Ui,id:u64,x:f32,y:f32) -> bool {
+    if !uiInRect(s,id,x,y) { return false }
+    let at=s.nodes[uiAt(id)].parent
+    while at!=0 { if s.nodes[uiAt(at)].look.clip && !uiInRect(s,at,x,y) { return false }; at=s.nodes[uiAt(at)].parent }
+    true
+}
+fn uiInRect(s:Ui,id:u64,x:f32,y:f32) -> bool {
+    let n=uiAt(id)
+    let z=s.nodes[n].zoom
+    x>=s.nodes[n].x && y>=s.nodes[n].y && x<s.nodes[n].x+s.nodes[n].w*z && y<s.nodes[n].y+s.nodes[n].h*z
+}
+// The top element at a point. A later element is above an earlier one, and z decides first, as in the drawing.
+fn uiHitIn(s:Ui,id:u64,x:f32,y:f32) -> u64 {
+    let n=uiAt(id)
+    if s.nodes[n].look.hidden { return 0 }
+    // The way down has tested the parents already.
+    let inside=uiInRect(s,id,x,y)
+    if s.nodes[n].look.clip && !inside { return 0 }
+    let best=0u64
+    let high=0.0f32
+    for i:u64 in 0..s.nodes[n].children.len() {
+        let child=s.nodes[n].children[s.nodes[n].children.len()-1-i]
+        let z=s.nodes[uiAt(child)].look.z
+        if best!=0 && z<=high { continue }
+        let found=uiHitIn(s,child,x,y)
+        if found!=0 { best=found; high=z }
+    }
+    if best!=0 { return best }
+    if inside && s.nodes[n].picking && s.nodes[n].look.visible { id } else { 0 }
+}
+fn uiHit(x:f32,y:f32) -> u64 {
+    uiFresh()
+    ui().edit { s =>
+        for i:u64 in 0..s.documents.len() {
+            let root=s.documents[s.documents.len()-1-i].root
+            if root==0 { continue }
+            let found=uiHitIn(s,root,x,y)
+            if found!=0 { return found }
+        }
+        0u64
+    }
+}
+fn uiFresh() { if ui().edit({ s => s.restyle || s.layout || s.stale.len()>0 }) { uiUpdate() } }
+
+// ---- sending ----
+
+fn uiEventRow(s:Ui,id:u64) -> UiEvent { s.input.events[id%64] }
+fn uiStop(id:u64,how:i32) { ui().edit { s => if s.input.events[id%64].stop<how { s.input.events[id%64].stop=how } } }
+// The listeners of one element for one direction. True when the event goes no further.
+fn uiCall(id:u64,element:u64,down:bool) -> bool {
+    let calls=ui().edit { s =>
+        let out:Vec<UiHear> = []
+        let kind=s.input.events[id%64].kind
+        // A disabled element hears only that the pointer enters and leaves it, and that it loses the focus.
+        if !s.nodes[uiAt(element)].look.enabled && kind!=uiEnter && kind!=uiLeave && (kind<uiFocusIn || kind>uiBlurred) { return out }
+        for (at,h) in s.input.hears { if at==element && h.kind==kind && h.down==down && (h.owner==0 || alive(h.owner)) { out.push(h.clone()) } }
+        if out.len()>0 { s.input.events[id%64].current=element }
+        out
+    }
+    for call in calls {
+        if ui().edit({ s => s.input.events[id%64].stop==2 }) { break }
+        if call.free is .Some(f) { f(UIElements.EventBase { id }) }
+        if call.method is .Some(f) { f(Component { id:call.owner },UIElements.EventBase { id }) }
+        if call.with is .Some(f) { f(Component { id:call.owner },UIElements.EventBase { id },call.at) }
+    }
+    ui().edit { s => s.input.events[id%64].stop!=0 }
+}
+// Sends an event to its target. alone: the parents do not hear it, because the target has captured the pointer.
+fn uiSend(move e:UiEvent,alone:bool=false) {
+    if e.target==0 { return }
+    let (id,path,heard)=ui().edit { s =>
+        s.input.count+=1
+        let id=s.input.count
+        e.id=id
+        s.input.events[id%64]=e
+        let path:Vec<u64> = []
+        if alone { path.push(e.target) } else { path=uiPath(s,e.target) }
+        (id,path,s.input.kinds&(1u32<<e.kind.to_u32())!=0u32)
+    }
+    let acts=e.kind==uiDown || e.kind==uiUp || e.kind==uiMoved || e.kind==uiWheel || e.kind==uiNavMove || e.kind==uiNavSubmit
+    if !heard && !acts { return }
+    let last=path.len()-1
+    if heard { for i:u64 in 0..path.len() { if uiCall(id,path[last-i],true) { return } } }
+    let bubbles=(e.kind<uiEnter || e.kind>uiLeave) && e.kind!=uiFocused && e.kind!=uiBlurred
+    for i:u64 in 0..path.len() {
+        let done=acts && uiAct(e,path[i])
+        let stopped=heard && uiCall(id,path[i],false)
+        if done { uiActAfter(e,path[i]) }
+        if done || stopped || !bubbles { return }
+    }
+}
+// What a button, a toggle, a slider and a scroll view do with an event. True: the parents do not get it.
+// In Unity the press of a Button also hides from its own listeners, unless they listen with TrickleDown. Here they hear it.
+fn uiAct(e:UiEvent,id:u64) -> bool {
+    let (kind,enabled,at)=ui().edit { s => (s.nodes[uiAt(id)].kind,s.nodes[uiAt(id)].look.enabled,uiPointerAt(mut s,e.pointer)) }
+    if !enabled { return false }
+    let pressable=kind==uiButton || kind==uiToggle || uiSlides(kind)
+    if e.kind==uiDown && pressable && e.button==0 { ui().edit { s => s.input.pointers[at].captured=id }; return true }
+    if e.kind==uiUp && pressable && e.button==0 {
+        let click=ui().edit { s => s.input.pointers[at].captured==id && uiTakes(s,id) && uiHolds(s,id,e.x,e.y) }
+        if click && kind==uiButton { UIElements.uiClick(id) }
+        return click
+    }
+    if e.kind==uiMoved && uiSlides(kind) { return ui().edit { s => s.input.pointers[at].captured==id } }
+    if e.kind==uiNavSubmit && (kind==uiButton || kind==uiToggle) { if kind==uiButton { UIElements.uiClick(id) }; return true }
+    if e.kind==uiNavMove && uiSlides(kind) { return e.direction==uiGoLeft || e.direction==uiGoRight }
+    if e.kind==uiWheel && kind==uiScroll {
+        return ui().edit { s =>
+            let old=s.nodes[uiAt(id)].scroll
+            // 18 points for each line, as in Unity.
+            uiScrollTo(mut s,id,old+e.dy*18.0f32)
+            s.nodes[uiAt(id)].scroll!=old
+        }
+    }
+    false
+}
+fn uiActAfter(e:UiEvent,id:u64) {
+    let kind=ui().edit { s => s.nodes[uiAt(id)].kind }
+    if kind==uiToggle && e.kind==uiNavSubmit { let t=UIElements.Toggle { id }; t.setValue(!t.value()) }
+    if !uiSlides(kind) { return }
+    let t=UIElements.Slider { id }
+    let whole=kind==uiSliderInt
+    let low=t.lowValue()
+    let high=t.highValue()
+    let to=t.value()
+    if e.kind==uiNavMove {
+        let step=if whole { std.num.max((high-low)*0.01f32,1.0f32) } else { (high-low)*0.01f32 }
+        to+=if e.direction==uiGoLeft { -step } else { step }
+    }
+    if e.kind==uiDown || e.kind==uiMoved {
+        // The middle of the knob goes from 8 points inside one end to 8 points inside the other.
+        let part=ui().edit { s => let n=uiAt(id); (e.x-s.nodes[n].x-8.0f32*s.nodes[n].zoom)/std.num.max((s.nodes[n].w-16.0f32)*s.nodes[n].zoom,1.0f32) }
+        to=low+(high-low)*std.num.clamp(part,0.0f32,1.0f32)
+    }
+    if whole { (UIElements.SliderInt { id }).setValue(Mathf.RoundToInt(to)) } else { t.setValue(to) }
+}
+
+// ---- pointers ----
+
+fn uiPointerAt(mut s:Ui,id:i32) -> u64 {
+    for i:u64 in 0..s.input.pointers.len() { if s.input.pointers[i].id==id { return i } }
+    s.input.pointers.push(UiPointer { id,touch:id>0 })
+    s.input.pointers.len()-1
+}
+fn uiPointerOf(id:i32) -> UiPointer { ui().edit { s => let i=uiPointerAt(mut s,id); s.input.pointers[i] } }
+fn uiPointerEvent(p:UiPointer,kind:i32,target:u64,button:i32=-1,dx:f32=0.0f32,dy:f32=0.0f32) -> UiEvent {
+    UiEvent { kind,target,pointer:p.id,touch:p.touch,button,buttons:p.buttons,clicks:p.clicks,x:p.x,y:p.y,dx,dy }
+}
+// Tells the elements who has the pointer now.
+fn uiTellCapture(id:i32) {
+    let p=uiPointerOf(id)
+    if p.told==p.captured { return }
+    ui().edit { s => let i=uiPointerAt(mut s,id); s.input.pointers[i].told=p.captured }
+    uiSend(uiPointerEvent(p,uiCaptureOut,p.told))
+    uiSend(uiPointerEvent(p,uiCapture,p.captured))
+}
+// Sends enter and leave. Outside the element that captured it, a pointer is only over the parents of that element.
+fn uiHover(id:i32,hit:u64) {
+    let (p,left,entered)=ui().edit { s =>
+        let i=uiPointerAt(mut s,id)
+        let p=s.input.pointers[i]
+        let now=hit
+        if p.captured!=0 && hit!=0 && !uiInside(s,hit,p.captured) { now=p.captured; while now!=0 && !uiHolds(s,now,p.x,p.y) { now=s.nodes[uiAt(now)].parent } }
+        s.input.pointers[i].over=now
+        let left:Vec<u64> = []
+        for e in uiPath(s,p.over) { if !uiInside(s,now,e) { left.push(e) } }
+        let entered:Vec<u64> = []
+        for e in uiPath(s,now) { if !uiInside(s,p.over,e) { entered.push(e) } }
+        (p,left,entered)
+    }
+    for e in left { uiSend(uiPointerEvent(p,uiLeave,e)) }
+    for i:u64 in 0..entered.len() { uiSend(uiPointerEvent(p,uiEnter,entered[entered.len()-1-i])) }
+    ui().edit { s => uiLight(mut s) }
+}
+// The elements of the classes `hover:` and `active:`. A finger does not hover.
+fn uiLight(mut s:Ui) {
+    let hovered:Vec<u64> = []
+    let active:Vec<u64> = []
+    for p in s.input.pointers {
+        if !p.touch { for e in uiPath(s,p.over) { hovered.push(e) } }
+        if p.buttons&1!=0 && !p.drag && (p.captured==0 || uiHolds(s,p.captured,p.x,p.y)) { for e in uiPath(s,p.pressed) { active.push(e) } }
+    }
+    let old=s.input.hovered.clone()
+    uiState(mut s,tailwind.HOVER,old,hovered)
+    let held=s.input.active.clone()
+    uiState(mut s,tailwind.ACTIVE,held,active)
+    s.input.hovered=hovered
+    s.input.active=active
+}
+fn uiState(mut s:Ui,bit:i32,old:Vec<u64>,now:Vec<u64>) {
+    for id in old { if !now.contains(id) { uiStateOf(mut s,id,bit,false) } }
+    for id in now { if !old.contains(id) { uiStateOf(mut s,id,bit,true) } }
+}
+fn uiStateOf(mut s:Ui,id:u64,bit:i32,on:bool) {
+    let row=uiAt(id)
+    s.nodes[row].state=if on { s.nodes[row].state|bit } else { s.nodes[row].state&~bit }
+    if s.nodes[row].group { s.stale.push(id); return }
+    for rule in s.nodes[row].rules { if rule.state&bit!=0 { s.stale.push(id); return } }
+}
+fn uiPress(id:i32,x:f32,y:f32,button:i32) {
+    let hit=uiHit(x,y)
+    let now=Time.realtimeSinceStartupAsDouble()
+    let p=ui().edit { s =>
+        let i=uiPointerAt(mut s,id)
+        let p=s.input.pointers[i]
+        p.x=x; p.y=y
+        p.buttons=p.buttons|(1<<button)
+        let again=now-p.clickAt<0.5 && Mathf.Abs(x-p.clickX)<10.0f32 && Mathf.Abs(y-p.clickY)<10.0f32
+        p.clicks=if again { p.clicks+1 } else { 1 }
+        p.clickAt=now; p.clickX=x; p.clickY=y
+        if button==0 { p.pressed=hit }
+        if p.touch {
+            p.scroll=uiNearest(s,hit,uiScroll)
+            p.startY=y; p.lastY=y; p.speed=0.0f32; p.drag=false
+            if p.scroll!=0 { p.from=s.nodes[uiAt(p.scroll)].scroll; let id=p.scroll; s.input.glides.retain { g => g.id!=id } }
+        }
+        s.input.pointers[i]=p
+        p
+    }
+    let target=if p.captured!=0 { p.captured } else { hit }
+    uiSend(uiPointerEvent(p,uiDown,target,button),p.captured!=0)
+    // The press gives the focus to the nearest element that can have it. Elsewhere it takes the focus away.
+    uiFocusTo(ui().edit { s => let at=hit; while at!=0 && !uiCanFocus(s,at) { at=s.nodes[uiAt(at)].parent }; at })
+    uiTellCapture(id)
+    uiHover(id,hit)
+}
+fn uiDrag(id:i32,x:f32,y:f32) {
+    let old=uiPointerOf(id)
+    if old.x==x && old.y==y && !old.touch { return }
+    let hit=uiHit(x,y)
+    let p=ui().edit { s => let i=uiPointerAt(mut s,id); s.input.pointers[i].x=x; s.input.pointers[i].y=y; s.input.pointers[i] }
+    uiSend(uiPointerEvent(p,uiMoved,if p.captured!=0 { p.captured } else { hit },-1,x-old.x,y-old.y),p.captured!=0)
+    // A finger that moves 10 points in a scroll view takes the press away from the button under it. A slider keeps it.
+    ui().edit { s =>
+        let i=uiPointerAt(mut s,id)
+        let p=s.input.pointers[i]
+        if p.scroll==0 || p.buttons==0 || (p.captured!=0 && uiSlides(s.nodes[uiAt(p.captured)].kind)) { return }
+        if !p.drag && Mathf.Abs(y-p.startY)>=10.0f32 && uiScrollRange(s,uiAt(p.scroll))>0.0f32 { s.input.pointers[i].drag=true; s.input.pointers[i].captured=p.scroll }
+        if s.input.pointers[i].drag { uiScrollTo(mut s,p.scroll,p.from+p.startY-y) }
+    }
+    uiTellCapture(id)
+    uiHover(id,uiHit(x,y))
+}
+fn uiRelease(id:i32,x:f32,y:f32,button:i32) {
+    let hit=uiHit(x,y)
+    let p=ui().edit { s => let i=uiPointerAt(mut s,id); s.input.pointers[i].x=x; s.input.pointers[i].y=y; s.input.pointers[i].buttons=s.input.pointers[i].buttons&~(1<<button); s.input.pointers[i] }
+    uiSend(uiPointerEvent(p,uiUp,if p.captured!=0 { p.captured } else { hit },button),p.captured!=0)
+    if button==0 {
+        // A click is for the nearest element that had the press and the release.
+        let target=ui().edit { s =>
+            if p.captured!=0 && !(uiTakes(s,p.captured) && uiHolds(s,p.captured,x,y)) { return 0u64 }
+            let at=if p.captured!=0 { p.captured } else { hit }
+            while at!=0 && !uiInside(s,p.pressed,at) { at=s.nodes[uiAt(at)].parent }
+            at
+        }
+        uiSend(uiPointerEvent(p,uiClicked,target,0))
+        if target!=0 && target==p.captured && ui().edit({ s => s.nodes[uiAt(target)].kind==uiToggle && s.nodes[uiAt(target)].look.enabled }) {
+            let t=UIElements.Toggle { id:target }
+            t.setValue(!t.value())
+        }
+    }
+    uiLet(id)
+}
+// The pointer is free again, and a finger is gone.
+fn uiLet(id:i32) {
+    let over=ui().edit { s =>
+        let i=uiPointerAt(mut s,id)
+        let p=s.input.pointers[i]
+        if p.drag && Mathf.Abs(p.speed)>1.0f32 && uiOnScreen(s,p.scroll) { s.input.glides.push(UiGlide { id:p.scroll,speed:p.speed }) }
+        if p.buttons==0 || p.touch { s.input.pointers[i].captured=0; s.input.pointers[i].pressed=0; s.input.pointers[i].scroll=0; s.input.pointers[i].drag=false }
+        p.touch
+    }
+    uiTellCapture(id)
+    let p=uiPointerOf(id)
+    uiHover(id,if over { 0u64 } else { uiHit(p.x,p.y) })
+    if over { ui().edit { s => let i=uiPointerAt(mut s,id); let clicks=s.input.pointers[i]; s.input.pointers[i]=UiPointer { id,touch:true,clicks:clicks.clicks,clickAt:clicks.clickAt,clickX:clicks.clickX,clickY:clicks.clickY } } }
+}
+// The system took the pointer: no click.
+fn uiAbort(id:i32) {
+    let p=ui().edit { s => let i=uiPointerAt(mut s,id); s.input.pointers[i].buttons=0; s.input.pointers[i] }
+    uiSend(uiPointerEvent(p,uiCancel,if p.captured!=0 { p.captured } else { uiHit(p.x,p.y) }),p.captured!=0)
+    uiLet(id)
+}
+
+// ---- the focus ----
+
+fn uiCanFocus(s:Ui,id:u64) -> bool { s.nodes[uiAt(id)].focusable && s.nodes[uiAt(id)].look.enabled && s.nodes[uiAt(id)].look.visible && uiOnScreen(s,id) }
+fn uiFocusTo(id:u64) {
+    let old=ui().edit { s => s.input.focus }
+    if old==id { return }
+    ui().edit { s =>
+        s.input.focus=id
+        if old!=0 { uiStateOf(mut s,old,tailwind.FOCUS,false) }
+        if id!=0 { uiStateOf(mut s,id,tailwind.FOCUS,true) }
+    }
+    uiSend(UiEvent { kind:uiFocusOut,target:old,related:id })
+    uiSend(UiEvent { kind:uiFocusIn,target:id,related:old })
+    uiSend(UiEvent { kind:uiBlurred,target:old,related:id })
+    uiSend(UiEvent { kind:uiFocused,target:id,related:old })
+}
+fn uiCollect(s:Ui,id:u64,mut out:Vec<u64>) {
+    if s.nodes[uiAt(id)].look.hidden { return }
+    if uiCanFocus(s,id) && s.nodes[uiAt(id)].tab>=0 { out.push(id) }
+    for child in s.nodes[uiAt(id)].children { uiCollect(s,child,mut out) }
+}
+// Where the focus goes from `from`, measured in Unity. Next and Previous: first the elements with a tabIndex, from low to
+// high, then the others in the order of the file. Left, Right, Up and Down: the nearest element whose sides overlap, and
+// at the end of a row or a column the first one from the other end.
+fn uiWay(s:Ui,from:u64,direction:i32) -> u64 {
+    let all:Vec<u64> = []
+    for d in s.documents { if d.root!=0 { uiCollect(s,d.root,mut all) } }
+    if all.len()==0 { return from }
+    if direction==uiGoNext || direction==uiGoPrevious {
+        let ring:Vec<u64> = []
+        for id in all { if s.nodes[uiAt(id)].tab>0 {
+            ring.push(id)
+            let i=ring.len()-1
+            while i>0 && s.nodes[uiAt(ring[i-1])].tab>s.nodes[uiAt(id)].tab { ring[i]=ring[i-1]; i-=1 }
+            ring[i]=id
+        } }
+        for id in all { if s.nodes[uiAt(id)].tab==0 { ring.push(id) } }
+        let n=ring.len()
+        for i:u64 in 0..n { if ring[i]==from { return if direction==uiGoNext { ring[(i+1)%n] } else { ring[(i+n-1)%n] } } }
+        if from==0 { return if direction==uiGoNext { ring[0] } else { ring[n-1] } }
+        // An element that is not in the ring: the next one in the file.
+        let best=0u64
+        let order:Vec<u64> = []
+        for d in s.documents { if d.root!=0 { uiOrder(s,d.root,mut order) } }
+        let seen=false
+        for id in order {
+            if id==from { if direction==uiGoPrevious { return if best!=0 { best } else { ring[n-1] } }; seen=true; continue }
+            if !ring.contains(id) { continue }
+            if seen { return id }
+            best=id
+        }
+        return ring[0]
+    }
+    if from==0 { return all[0] }
+    let across=direction==uiGoLeft || direction==uiGoRight
+    let back=direction==uiGoLeft || direction==uiGoUp
+    let (low,high,start,end)=uiSides(s,from,across)
+    // Two rounds: the elements ahead, then those from the other end.
+    for round in 0..2 {
+        let best=0u64
+        let far=0.0f32
+        for id in all {
+            if id==from { continue }
+            let (l,h,a,b)=uiSides(s,id,across)
+            if l>=high-0.5f32 || h<=low+0.5f32 { continue }
+            let gap=if back { start-b } else { a-end }
+            if round==0 && gap< -0.5f32 { continue }
+            if best==0 || gap<far-0.5f32 { best=id; far=gap }
+        }
+        if best!=0 { return best }
+    }
+    from
+}
+fn uiOrder(s:Ui,id:u64,mut out:Vec<u64>) { out.push(id); for child in s.nodes[uiAt(id)].children { uiOrder(s,child,mut out) } }
+// The sides that must overlap, and the two ends in the direction.
+fn uiSides(s:Ui,id:u64,across:bool) -> (f32,f32,f32,f32) {
+    let n=uiAt(id)
+    let z=s.nodes[n].zoom
+    let x=s.nodes[n].x
+    let y=s.nodes[n].y
+    if across { (y,y+s.nodes[n].h*z,x,x+s.nodes[n].w*z) } else { (x,x+s.nodes[n].w*z,y,y+s.nodes[n].h*z) }
+}
+fn uiGo(direction:i32) {
+    uiFresh()
+    let from=ui().edit { s => s.input.focus }
+    uiSend(UiEvent { kind:uiNavMove,target:if from!=0 { from } else { uiTop() },direction })
+    // A slider uses left and right for its value.
+    if from!=0 && (direction==uiGoLeft || direction==uiGoRight) && ui().edit({ s => uiSlides(s.nodes[uiAt(from)].kind) }) { return }
+    let to=ui().edit { s => if s.input.focus==from { uiWay(s,from,direction) } else { s.input.focus } }
+    uiFocusTo(to)
+    uiReveal(to)
+}
+// Scrolls the views around an element until it is inside them.
+fn uiReveal(id:u64) {
+    if id==0 { return }
+    let view=ui().edit { s => uiNearest(s,s.nodes[uiAt(id)].parent,uiScroll) }
+    while view!=0 {
+        uiFresh()
+        ui().edit { s =>
+            let z=std.num.max(s.nodes[uiAt(view)].zoom,0.001f32)
+            let top=(s.nodes[uiAt(id)].y-s.nodes[uiAt(view)].y)/z
+            let end=top+s.nodes[uiAt(id)].h*s.nodes[uiAt(id)].zoom/z
+            let by=if top<0.0f32 { top } else if end>s.nodes[uiAt(view)].h { end-s.nodes[uiAt(view)].h } else { 0.0f32 }
+            if by!=0.0f32 { uiScrollTo(mut s,view,s.nodes[uiAt(view)].scroll+by) }
+        }
+        view=ui().edit { s => uiNearest(s,s.nodes[uiAt(view)].parent,uiScroll) }
+    }
+}
+// The root of the document in front.
+fn uiTop() -> u64 { ui().edit { s => if s.documents.len()==0 { 0u64 } else { s.documents[s.documents.len()-1].root } } }
+
+// ---- one frame ----
+
+// After the input of a frame and before the scripts. Input has the state of one frame, so two changes of a button in it go in order.
+pub fn uiEvents() {
+    if !uiUsed() || componentCount(109)==0 { return }
+    uiUpdate()
+    uiGone()
+    uiFingers()
+    uiMouse()
+    uiKeys()
+    uiGlides()
+    uiTimers()
+}
+fn uiTimers() {
+    if ui().edit({ s => s.input.timers.len()==0 }) { return }
+    let now=Time.realtimeSinceStartupAsDouble()
+    let due=ui().edit { s =>
+        let out:Vec<UiTimer> = []
+        for i:u64 in 0..s.input.timers.len() {
+            let t=s.input.timers[i].clone()
+            // As in Unity, it stops while its element is in no document. A hidden or disabled element stops nothing
+            // (test/golden/ui/attached.json).
+            if !t.on || now<t.next || (t.owner!=0 && !alive(t.owner)) || !uiAttached(s,t.element) { continue }
+            out.push(t.clone())
+            s.input.timers[i].next=now+t.every
+            s.input.timers[i].on=t.every>0.0 && (t.until==0.0 || now<t.until)
+        }
+        out
+    }
+    for t in due {
+        if t.free is .Some(f) { f() }
+        if t.method is .Some(f) { f(Component { id:t.owner }) }
+    }
+}
+// An element that is disabled, hidden or removed loses the focus and the pointer. One that the pointer ignores loses the pointer.
+fn uiGone() {
+    let (focus,keep)=ui().edit { s =>
+        let id=s.input.focus
+        if id!=0 && !uiCanFocus(s,id) {
+            // One that is not in a document hears nothing.
+            if !uiAttached(s,id) { s.input.focus=0; uiStateOf(mut s,id,tailwind.FOCUS,false); return (0u64,true) }
+            return (id,false)
+        }
+        (id,true)
+    }
+    if focus!=0 && !keep { uiFocusTo(0) }
+    let (lost,changed)=ui().edit { s =>
+        let lost:Vec<i32> = []
+        for p in s.input.pointers { if p.captured!=0 && !uiTakes(s,p.captured) { lost.push(p.id) } }
+        let changed=s.input.layouts!=s.layouts
+        s.input.layouts=s.layouts
+        (lost,changed)
+    }
+    for id in lost { uiAbort(id) }
+    // The screen changed under a mouse that stands still.
+    if changed { let p=uiPointerOf(0); if p.over!=0 { uiHover(0,uiHit(p.x,p.y)) } }
+}
+fn uiFingers() {
+    let fingers=inputState().edit { s => if s.fingers.len()==0 { return Vec<Finger>.new() }; s.fingers.clone() }
+    let (density,height)=ui().edit { s => (s.density,s.height) }
+    for f in fingers {
+        let id=f.touch.fingerId+1
+        let x=f.touch.position.x/density
+        let y=height-(f.touch.position.y+1.0f32)/density
+        if f.touch.phase==TouchPhase.Began { uiPress(id,x,y,0) }
+        else if f.touch.phase==TouchPhase.Moved || f.touch.phase==TouchPhase.Stationary {
+            if f.touch.phase==TouchPhase.Moved { uiDrag(id,x,y) }
+            ui().edit { s =>
+                let i=uiPointerAt(mut s,id)
+                let dt=std.num.max(Time.unscaledDeltaTime(),0.001f32)
+                let now=(s.input.pointers[i].lastY-y)/dt
+                s.input.pointers[i].speed=Mathf.Lerp(s.input.pointers[i].speed,now,std.num.min(dt*10.0f32,1.0f32))
+                s.input.pointers[i].lastY=y
+            }
+        }
+        else if f.touch.phase==TouchPhase.Canceled { uiAbort(id) }
+        else { uiDrag(id,x,y); uiRelease(id,x,y,0) }
+    }
+    if fingers.len()>0 { ui().edit { s => s.input.fingers=true } }
+}
+fn uiMouse() {
+    let (x,y,known,locked,fingers,wheel,frame)=inputState().edit { s => (s.mouseX,s.mouseY,s.moved,s.hostMode==2u32,s.fingers.len()>0,s.scrollY,s.frame) }
+    let p=uiPointerOf(0)
+    if locked || !known || fingers { if p.buttons!=0 && locked { uiAbort(0) }; return }
+    let (px,py,after)=ui().edit { s =>
+        let moved=x!=s.input.mouseX || y!=s.input.mouseY
+        s.input.mouseX=x
+        s.input.mouseY=y
+        if moved { s.input.fingers=false }
+        (x/s.density,s.height-(y+1.0f32)/s.density,s.input.fingers)
+    }
+    // A finger also presses the button of the mouse, but the mouse is not there.
+    if after { return }
+    uiDrag(0,px,py)
+    for button:i32 in 0..3 {
+        let (held,pressed,released)=inputState().edit { s => let k=(KeyCode.Mouse0+button).to_u64(); (s.held[k]!=0u8,s.pressed[k]==frame,s.released[k]==frame) }
+        let had=uiPointerOf(0).buttons&(1<<button)!=0
+        if had && released { uiRelease(0,px,py,button); had=false }
+        if pressed && !had { uiPress(0,px,py,button); had=true; if !held && released { uiRelease(0,px,py,button); had=false } }
+        // The window lost the focus during the press.
+        if had && !held { uiAbort(0) }
+    }
+    // Three lines for each notch, as the scroll events of Unity. The number for a player is not measured.
+    if wheel!=0.0f32 { uiSend(UiEvent { dy:-wheel*3.0f32,..uiPointerEvent(uiPointerOf(0),uiWheel,uiHit(px,py)) }) }
+}
+fn uiKeys() {
+    let focus=ui().edit { s => s.input.focus }
+    let kinds=ui().edit { s => s.input.kinds }
+    if kinds&((1u32<<uiKeyDown.to_u32())|(1u32<<uiKeyUp.to_u32()))!=0u32 {
+        let changes=inputState().edit { s =>
+            let out:Vec<(i32,bool)> = []
+            for k:u64 in 1..KeyCode.Mouse0.to_u64() { if s.pressed[k]==s.frame { out.push((k.to_i32(),true)) }; if s.released[k]==s.frame { out.push((k.to_i32(),false)) } }
+            out
+        }
+        for (key,down) in changes {
+            let at=ui().edit { s => s.input.focus }
+            uiSend(UiEvent { kind:if down { uiKeyDown } else { uiKeyUp },target:if at!=0 { at } else { uiTop() },key })
+        }
+    }
+    if Input.GetKeyDown(KeyCode.Tab) { uiGo(if Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) { uiGoPrevious } else { uiGoNext }) }
+    // Without a focus, only the arrows and a gamepad start one: W, A, S and D play the game.
+    let (padX,padY)=inputState().edit { s => padWay(s) }
+    let x=if focus!=0 { Input.GetAxisRaw("Horizontal") } else { (if Input.GetKey(KeyCode.RightArrow) { 1.0f32 } else { 0.0f32 })-(if Input.GetKey(KeyCode.LeftArrow) { 1.0f32 } else { 0.0f32 }) }
+    let y=if focus!=0 { Input.GetAxisRaw("Vertical") } else { (if Input.GetKey(KeyCode.UpArrow) { 1.0f32 } else { 0.0f32 })-(if Input.GetKey(KeyCode.DownArrow) { 1.0f32 } else { 0.0f32 }) }
+    if padX!=0.0f32 || padY!=0.0f32 { x=padX; y=padY }
+    let way=if Mathf.Max(Mathf.Abs(x),Mathf.Abs(y))<0.5f32 { 0 } else if Mathf.Abs(x)>Mathf.Abs(y) { if x<0.0f32 { uiGoLeft } else { uiGoRight } } else { if y<0.0f32 { uiGoDown } else { uiGoUp } }
+    // A held direction goes on after half a second, ten times each second.
+    let go=ui().edit { s =>
+        if way==0 { s.input.way=0; return false }
+        if way!=s.input.way { s.input.way=way; s.input.wait=0.5f32; return true }
+        s.input.wait-=Time.unscaledDeltaTime()
+        if s.input.wait>0.0f32 { return false }
+        s.input.wait+=0.1f32
+        true
+    }
+    if go { uiGo(way) }
+    if Input.GetButtonDown("Submit") { let at=ui().edit { s => s.input.focus }; if at!=0 { uiSend(UiEvent { kind:uiNavSubmit,target:at }) } }
+    if Input.GetButtonDown("Cancel") { let at=ui().edit { s => s.input.focus }; uiSend(UiEvent { kind:uiNavCancel,target:if at!=0 { at } else { uiTop() } }) }
+}
+// After a drag, a view glides on. Each second leaves 13.5% of the speed, as in Unity.
+fn uiGlides() {
+    ui().edit { s =>
+        let dt=Time.unscaledDeltaTime()
+        for i:u64 in 0..s.input.glides.len() {
+            let g=s.input.glides[i]
+            let old=s.nodes[uiAt(g.id)].scroll
+            uiScrollTo(mut s,g.id,old+g.speed*dt)
+            s.input.glides[i].speed=if s.nodes[uiAt(g.id)].scroll==old { 0.0f32 } else { g.speed*Mathf.Pow(0.135f32,dt) }
+        }
+        s.input.glides.retain { g => Mathf.Abs(g.speed)>=1.0f32 }
+    }
+}

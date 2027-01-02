@@ -7,7 +7,7 @@
 **Complexity:** 6 (MEDIUM)
 **Owner:** João
 **Depends on:** PRD-027
-**Lane:** leanpi with DeepSeek V4.1 Flash max. Claude Opus 5.6 writes the briefs and reviews. Follow the [lane rules](../../../ROADMAP.md#lane-rules).
+**Lane:** leanpi with DeepSeek V4.1 Flash max. Claude Opus 5.6 writes the briefs and reviews. Follow the [lane rules](../../releases/v1.0.0.md#lane-rules).
 
 ## Context
 
@@ -83,7 +83,7 @@ Other measured facts of the same day, on the desktop:
 
 These are not part of the criteria. João decides them.
 
-- The final name of the command. The working title is not allowed in a command — unblocked by João.
+- The final name of the command. The engine is BloodVolt since 2027-01-01, and the command stays `engine` — unblocked by João.
 - The public release of the archive, and then the new Quick start in `README.md` — unblocked by João's approval to publish.
 
 ## Integration Ledger

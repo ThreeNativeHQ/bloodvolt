@@ -1,0 +1,7 @@
+Package {
+    name: "pictures"
+    src: "."
+    entry: "pictures.root"
+    deps: [Dep { name: "UnityEngine", caps: [] }]
+    caps: []
+}
