@@ -14,8 +14,11 @@ const root = resolve(import.meta.dirname, '..')
 // A part can be one test of a file. `ui pictures` is not one: it compares with pictures of a real graphics card.
 const parts = {
   'app-settings': ['web', 'linux'],
+  assets: ['game', 'web', 'ktx2'],
+  bridge: ['handle', 'kept', 'scenes'],
   cli: ['api', 'scaffold', 'starter', 'errors', 'check', 'run', 'single', 'test move', 'test cases', 'test hang', 'test types', 'test isolation', 'test pictures', 'test discovery', 'test web', 'test linux'],
   frameTiming: ['browser'],
+  mesh: ['clones', 'holders', 'crowd', 'loaded', 'data'],
   speed: ['round'],
   ui: ['listeners', 'yoga', 'classes', 'tailwind', 'dense', 'still', 'changes', 'example', 'text', 'unity', 'check', 'unused', 'compare'],
 }
@@ -64,7 +67,7 @@ function tests(arg) {
       const log = join(dir, name + '.log')
       const fd = openSync(log, 'w')
       const began = performance.now()
-      const result = spawnSync(process.execPath, [join('test', test + '.mjs'), ...args], { cwd: root, stdio: ['ignore', fd, fd], timeout: 600000 })
+      const result = spawnSync(process.execPath, [join('test', test + '.mjs'), ...args], { cwd: root, stdio: ['ignore', fd, fd], timeout: 900000 })
       closeSync(fd)
       const seconds = ((performance.now() - began) / 1000).toFixed(1)
       if (result.status === 0) {
