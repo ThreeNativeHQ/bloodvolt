@@ -42,7 +42,7 @@ const skip = {
 // The seconds of each long run on a runner of GitHub. They only share the work evenly between the parts of the matrix:
 // a run without a number counts as 60 s. Take new numbers from the lines of a green run.
 const seconds = {
-  'cli starter': 440, assets: 456, bridge: 430, 'cli single': 306, 'cli run': 298, 'ui example': 275, 'app-settings web': 261, render: 314,
+  'cli starter': 440, 'assets game': 153, 'assets web': 152, 'assets ktx2': 215, bridge: 377, 'cli single': 306, 'cli run': 298, 'ui example': 275, 'app-settings web': 261, render: 314,
   canvas: 266, single: 257, lights: 294, objects: 258, 'cli scaffold': 239, workers: 220, input: 209, textures: 187, 'first-use': 165,
   'cli test move': 169, 'app-settings linux': 169, build: 165, mesh: 133, 'ui changes': 142, 'cli errors': 119, 'frameTiming browser': 123,
   'cli test web': 132, 'light-events': 107, 'cli test cases': 108, probes: 95, 'cli test isolation': 111, 'ui still': 88, game: 97,
@@ -50,6 +50,8 @@ const seconds = {
   'ui unused': 30, forms: 23, 'cli check': 21, 'cli test types': 21, definitions: 16, shorthand: 19, audio: 20, realtime: 19, 'ui unity': 17,
   particles: 17, 'ui listeners': 16, 'ui tailwind': 12, 'mesh-forms': 11, language: 10, threads: 9, 'texture-forms': 8, 'ui check': 6,
   'ui classes': 5, math: 6, 'ui text': 5, 'ui yoga': 4, 'cli api': 4, 'ui compare': 3, 'gpu-lock': 2, 'speed round': 1, naming: 1,
+  // The parts of pull request 12.
+  'bridge handle': 123, 'bridge kept': 210, 'bridge scenes': 329, 'mesh clones': 113, 'mesh holders': 121, 'mesh crowd': 158, 'mesh loaded': 260, 'mesh data': 96,
 }
 const cost = run => seconds[run.join(' ')] ?? 60
 
