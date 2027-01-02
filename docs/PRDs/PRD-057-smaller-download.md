@@ -82,9 +82,9 @@ A fork can thus help Linux builds first. The web still needs clang, so a user wh
    | Linux | 17.2 | 20 |
    | Windows | 12.9 | 15 |
    | Android | 6.8 | 10 |
-   | Mac, one archive | 61.6 (CI artifact) | 65 |
+   | Mac, one archive | 61.6 (CI artifact) | 79 |
 
-   These sizes are from 0.1.1. Phase 2 measures the sizes of today. Set each budget to at most 20% over the real size, and keep the start archive at 30 MB or less. On the branch, version 0.0.1-test with ThreeBlood v1.9.0: start 25,939,292 bytes; compiler 94,910,252; web 25,060,660; linux 19,597,368; windows 14,264,556; android 8,356,764. The Android budget rose from 8 MB to 10 MB because the v1.9.0 sound library is larger; each budget above is at most 20% over these.
+   These sizes are from 0.1.1. Phase 2 measures the sizes of today. Set each budget to at most 20% over the real size, and keep the start archive at 30 MB or less. On the branch, version 0.0.1-test with ThreeBlood v1.9.0: start 25,939,292 bytes; compiler 94,910,252; web 25,060,660; linux 19,597,368; windows 14,264,556; android 8,356,764. The Android budget rose from 8 MB to 10 MB and the Mac budget rose from 65 MB to 79 MB because the v1.9.0 sound library is larger; the Mac artifact is 66,186,620 bytes in platforms run 53284631652, and each budget above is at most 20% over these.
 7. A new job, `linux-download` in `platforms.yml`, runs `tools/package` and the package test, as `mac-download` does for the Mac. It writes the size and the budget of each file to the job summary.
 8. Measure a smaller LLVM before a decision about it: three processor families, clang and lld in one program (`LLVM_TOOL_LLVM_DRIVER_BUILD`), and, if possible, no C and C++ front end, because a game build gives clang only LLVM IR. João decides, because the project must then build and host its own compiler.
 
