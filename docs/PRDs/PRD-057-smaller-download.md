@@ -102,7 +102,7 @@ A fork can thus help Linux builds first. The web still needs clang, so a user wh
 - [x] AC-4 [local]: A pack with a wrong SHA-256 and an interrupted download install nothing, and the next setup works. — proof: `node test/cli.mjs export` — Evidence: 2027-01-02, the same export run: a wrong compiler SHA-256 fails with `wrong SHA-256` and leaves no toolchain, web files or pack state; an interrupted compiler download leaves no toolchain or pack state; two concurrent setups succeed and each pack is requested once.
 - [x] AC-5 [local]: The start archive and each pack have the license of each part that they ship. — proof: `node test/cli.mjs package` — Evidence: 2027-01-02, `node test/cli.mjs package` exit 0 on the Debian laptop; every license file named by the test is present and non-empty in the start archive and in each of the five packs, and `mac-download` passed the Mac license check in platforms run 53243690113.
 - [ ] AC-6 [local]: The size of `clang-23` and `lld` with three processor families is measured, and a web, Linux, Windows and Android build passes with them. João's decision is recorded here. — proof: the sizes and the build results in this file — Evidence: pending; Phase 4 is out of scope for this lane.
-- [ ] AC-7 [shared]: CI fails when a download is over its budget or when the start archive has a file of another target. — proof: the job `linux-download` passes, and `node test/cli.mjs package-budget` fails a file that is 1 byte over and a start archive with a `.dll` — Evidence: 2027-01-02, `node test/cli.mjs package-budget` exit 0 on the desktop; new `linux-download` job run pending.
+- [ ] AC-7 [shared]: CI fails when a download is over its budget or when the start archive has a file of another target. — proof: the job `linux-download` passes, and `node test/cli.mjs package-budget` fails a file that is 1 byte over and a start archive with a `.dll` — Evidence: 2027-01-02, `node test/cli.mjs package-budget` exit 0 on the desktop. `linux-download` is not green yet: run 53243690113 failed on missing X11/Wayland headers (fixed in c5129ea), run 53252150352 failed on the `/home/runner` folder check for the official `clang-23` and `lld` binaries (test fixed in the last commit). CI stays open.
 
 ## Integration Ledger
 
@@ -132,7 +132,7 @@ A fork can thus help Linux builds first. The web still needs clang, so a user wh
 
 #### Phase 3: The size budget in CI
 
-**Status:** IN PROGRESS — `package-budget` passes; the new `linux-download` job is pending.
+**Status:** IN PROGRESS — `package-budget` passes; the new `linux-download` job is not green yet (see AC-7).
 **Files:** tools/package-budget, tools/package, tools/package-mac, test/cli.mjs, .github/workflows/platforms.yml
 **Implementation:** Write the two failing cases first. Then replace the limit of 250 MB, and add the job.
 

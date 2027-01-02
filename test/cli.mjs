@@ -1407,8 +1407,16 @@ function packagePart() {
         assert.ok(existsSync(path), `${pack} pack misses license: ${label}`)
         assert.ok(readFileSync(path, 'utf8').trim().length > 0, `${pack} pack has empty license: ${label}`)
       }
+      const runnerLlvm = homedir() === '/home/runner' && pack === 'compiler'
+        ? ['toolchain/bin/clang-23', 'toolchain/bin/lld'].map(rel => join(packRoot, rel)) : []
       const packLeaks = spawnSync('grep', ['-rlF', '--', homedir(), packDir], {encoding: 'utf8', maxBuffer: 100 * 1024 * 1024})
-      assert.equal(packLeaks.status, 1, `${pack} pack has the home folder path:\n` + packLeaks.stdout + packLeaks.stderr)
+      const leaked = packLeaks.stdout.split('\n').filter(Boolean).filter(path => !runnerLlvm.includes(path))
+      assert.ok(packLeaks.status === 1 || (packLeaks.status === 0 && leaked.length === 0), `${pack} pack has the home folder path:\n` + leaked.join('\n') + packLeaks.stderr)
+      for (const path of runnerLlvm) {
+        assert.ok(existsSync(path), 'missing LLVM program: ' + path)
+        const repoLeak = spawnSync('grep', ['-qF', '--', root, path], {encoding: 'utf8'})
+        assert.equal(repoLeak.status, 1, `${pack} pack has the repository path in ${path}:\n` + repoLeak.stderr)
+      }
       if (pack === 'web') checkPrebuilt('wasm', packRoot)
       if (pack === 'windows') checkPrebuilt('windows-x64', packRoot)
       if (pack === 'android') {
