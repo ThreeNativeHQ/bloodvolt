@@ -5,7 +5,7 @@
 **Complexity:** 5 (MEDIUM)
 **Owner:** João
 **Depends on:** PRD-034 (branch `prd-034-compressed-models`), which changes `src/assets/prefab.blood` too
-**Lane:** branch `mesh-levels`. Follow the [lane rules](../../ROADMAP.md#lane-rules).
+**Lane:** branch `mesh-levels`. Follow the [lane rules](../releases/v1.0.0.md#lane-rules).
 
 ## Context
 
