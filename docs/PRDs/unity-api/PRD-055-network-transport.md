@@ -1,8 +1,8 @@
 # PRD-055 — A game plays online with the Unity Transport API
 
 **Status:** NOT STARTED
-**Release:** [v0.2.0](../../releases/v0.2.0.md)
 **Priority:** P1 — a game cannot talk to a server at all (AC-1, AC-2), so no online game is possible.
+**Release:** [v0.2.0](../../releases/v0.2.0.md)
 **Complexity:** 7 (HIGH)
 **Owner:** João
 **Depends on:** a ThreeBlood release with its PRD-042
