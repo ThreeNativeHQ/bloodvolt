@@ -77,7 +77,7 @@ async function kept() {
     'a level reached through renderAttach', '200 meshes, each used one time',
     'a level with fewer triangles than its room', 'the same, two instanced copies', 'the same, its shadow',
     'a draw range of the game stays after GetIndexBuffer', 'a draw range of the game comes back after SetLods',
-    'a draw range of the game on a model with levels']
+    'a draw range of the game on a model with levels', 'a draw range of the game after a level is on the screen']
   const STEADY = [6, 8, 9, 10, 11, 13]
   const only = process.env.KEPT_ROWS?.split(',').map(Number)
   const root = mkdtempSync(join(tmpdir(), 'ua042-kept-'))
@@ -118,12 +118,16 @@ async function kept() {
         await page.keyboard.down(String.fromCharCode(97 + row))
         let first = 0
         const shots = {}
+        const phases = {}
         let last = null
         for (let i = 0; i < 900 && !logs.includes('kept done'); i++) {
           last = await frame()
           await page.waitForTimeout(STEADY.includes(row) ? 1 : 20)
           for (const name of ['full', 'shrunk', 'fresh']) {
             if (!shots[name] && logs.includes(`kept shot ${name}`)) shots[name] = (await page.locator('canvas').screenshot()).toString('base64')
+          }
+          for (const name of ['level', 'limited', 'back']) {
+            if (!phases[name] && logs.includes(`kept phase ${name}`)) phases[name] = Math.round(last.triangles) - base
           }
           if ((row === 7 || row === 12) && !first && logs.some(l => l.startsWith('kept kept'))) first = await white()
         }
@@ -189,12 +193,17 @@ async function kept() {
           good &&= b.length === 4 && levels - plain < plain
           note = `, each mesh keeps ${Math.round(plain)} bytes without levels and ${Math.round(levels)} with them`
         }
-        if (row >= 17) {
+        if (row >= 17 && row <= 19) {
           // The limit of the game is (0, 3): one triangle.
           const triangles = Math.round((last?.triangles ?? 0) - base)
           good &&= triangles === 1
           if (row === 18) good &&= value('range') === 'true'
           note = `, ${triangles} triangles drawn${row === 18 ? `, range ${value('range')}` : ''}`
+        }
+        if (row === 20) {
+          // A level on the screen, then the limit (0, 3): one triangle, then the level again.
+          good &&= phases.level > 1 && phases.level < 40640 && phases.limited === 1 && phases.back === phases.level
+          note = `, level ${phases.level} triangles, limited ${phases.limited}, back ${phases.back}`
         }
         console.log(`kept ${row} ${name}: ${good ? 'ok' : 'FAILED'}${note}${text ? `, error text '${text}'` : ''}`)
         if (!good) failed.push(name)
