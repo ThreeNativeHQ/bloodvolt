@@ -9,6 +9,7 @@ toolchain=$pkg/toolchain
 sysroot=$pkg/sysroot
 "$root/tools/llvm" "$toolchain" "$llvm"
 ln -sf lld "$toolchain/bin/lld-link"
+ln -sf llvm-ar "$toolchain/bin/llvm-lib"
 printf '%s\n' '--sysroot=<CFGDIR>/../../sysroot' > "$toolchain/bin/x86_64-unknown-linux-gnu.cfg"
 
 if [ ! -f "$sysroot/usr/include/stdio.h" ] || [ ! -f "$sysroot/usr/share/doc/gcc-10-base/copyright" ]; then
