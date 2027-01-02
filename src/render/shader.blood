@@ -109,9 +109,8 @@ pub fn Shader.WarmupAllShaders() {
         next+=1
         let children=node.children()
         for i:u64 in 0..children.length() { nodes.push(children.at(i)) }
-        // ponytail: a BatchedMesh that a game made has no copy in ThreeBlood, so its pipeline comes in its first picture.
-        if !(node.isMesh() || node.isLine() || node.isPoints() || node.isSprite()) || node.isBatchedMesh() { continue }
-        let copy=node.duplicate(false)
+        if !(node.isMesh() || node.isLine() || node.isPoints() || node.isSprite()) { continue }
+        let copy=if node.isBatchedMesh() { warmupBatched(node) ?? continue } else { node.duplicate(false) }
         copy.setVisible(true)
         copy.setMatrixAutoUpdate(false)
         copy.setMatrixWorldAutoUpdate(true)
@@ -124,6 +123,18 @@ pub fn Shader.WarmupAllShaders() {
     ThreeBlood.renderer().edit { r => r.compile(stage,camera,.Some(scene)) }
     for copy in copies { copy.removeFromParent(); copy.dispose() }
     stage.dispose()
+}
+// ThreeBlood cannot duplicate a BatchedMesh, as a static batch is. A batch of one with its geometry stands for it.
+fn warmupBatched(node:three.Object3D) -> Option<three.Object3D> {
+    let geometry=node.geometry()
+    let position=geometry.getAttribute("position") ?? return .None
+    let index=geometry.getIndex() ?? return .None
+    let batch=three.BatchedMesh.new(1.0,position.count(),index.count(),.Some(node.material()))
+    let _=batch.addInstance(batch.addGeometry(geometry))
+    batch.layers().setMask(node.layers().mask())
+    batch.setCastShadow(node.castShadow())
+    batch.setReceiveShadow(node.receiveShadow())
+    .Some(batch)
 }
 // A renderer with an instancing material that waits outside of a batch, as an inactive enemy of a pool, draws in a
 // batch when it shows. A batch has a pipeline of its own, so one batch of one stands for each kind of them.
