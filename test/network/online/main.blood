@@ -7,10 +7,11 @@ pub fn RuntimeInitializeOnLoadMethod() { GameObject.new("Online").AddComponent<O
 
 // job: echo   600 reliable messages and an unreliable one in each frame come back
 //      talk   one message, and then the server ends the connection
-//      slow   60 KB in each frame to a server that reads nothing for 2 seconds
+//      slow   12 MiB of 60 KB messages to a server that reads nothing for 2 seconds
 //      leave  one reliable message or four of 50 KB, and Disconnect in the same frame
 //      join   what a match server sends in 3 seconds
-pub struct Case { name: str, job: str, url: str, hash: str = "", protocol: str = "test/1", token: str = "me", channels: str = "uru" }
+// fps: the frame rate of this case, 0 for the rate of the display. The test sets it for the slow line case (SLOW_FPS).
+pub struct Case { name: str, job: str, url: str, hash: str = "", protocol: str = "test/1", token: str = "me", channels: str = "uru", fps: i32 = 0 }
 
 pub struct Online {
     component: Component,
@@ -38,6 +39,10 @@ pub struct Online {
 }
 
 fn size(job: str, number: i32) -> i32 { if job == "leave large" { 51196 } else if job == "slow" || number % 100 == 99 { 60000 } else { number * 37 % 3000 } }
+// The slow line case sends 12 MiB of reliable messages: more than the kernel buffers of a PC (tcp_wmem 4 MiB and
+// tcp_rmem 6 MiB), so the line holds more than it can take and old unreliable messages go, at any frame rate.
+// A message is the 60,000 bytes, an int and the 8 bytes of a frame: 210 of them are 12,602,520 bytes.
+const SLOW_MESSAGES: i32 = 210
 fn sign(number: i32, i: i32) -> u8 { ((number * 31 + i * 7) % 251).to_u8() }
 fn way(t: NetworkTransport) -> str { match t { .None => "None", .WebTransport => "WebTransport", .WebSocket => "WebSocket" } }
 
@@ -63,6 +68,8 @@ fn Online.Update(mut this: Online) {
             if one.channels == "uru" { this.mate.CreatePipeline(typeof(NullPipelineStage)) }
             this.mate.Connect(one.url, "dev-1")
         }
+        // A slower game for this case: the amount of data on a slow line must not depend on the frame rate.
+        if one.fps > 0 { QualitySettings.setVSyncCount(0); Application.setTargetFrameRate(one.fps) }
         this.open = true
         this.began = now
         this.ready = 0.0
@@ -96,6 +103,7 @@ fn Online.Update(mut this: Online) {
     Debug.Log("CASE {\"name\":\"${one.name}\",\"way\":\"${this.way}\",\"ready\":$open,\"ended\":$over,\"ends\":${this.ends},\"reason\":${this.reason},\"sent\":${this.sent},\"got\":${this.got},\"loose\":${this.loose},\"looseGot\":${this.looseGot},\"looseLast\":${this.looseLast},\"wrong\":${this.wrong},\"bytes\":${this.bytes},\"first\":\"${this.first}\",\"frame\":${Time.frameCount}}")
     this.driver.Dispose()
     if this.mate.IsCreated { this.mate.Dispose() }
+    if one.fps > 0 { Application.setTargetFrameRate(-1); QualitySettings.setVSyncCount(1) }
     this.open = false
     this.index += 1
     if this.index == all.len() { Debug.Log("CASES DONE"); Application.Quit() }
@@ -131,7 +139,7 @@ fn Online.Take(mut this: Online, one: Case, mut reader: DataStreamReader, pipe: 
 fn Online.Send(mut this: Online, one: Case, now: f64) {
     if one.job == "join" { return }
     let writer = DataStreamWriter {}
-    let most = if one.job == "echo" { 600 } else if one.job == "talk" || one.job == "leave" { 1 } else if one.job == "leave large" { 4 } else if now - this.ready < 3.0 { this.sent + 1 } else { this.sent }
+    let most = if one.job == "echo" { 600 } else if one.job == "talk" || one.job == "leave" { 1 } else if one.job == "leave large" { 4 } else if one.job == "slow" { SLOW_MESSAGES } else { this.sent }
     for i in 0..20 {
         if this.sent >= most { break }
         if this.driver.BeginSend(this.reliable, this.link, mut writer) != 0 { break }

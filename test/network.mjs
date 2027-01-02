@@ -17,6 +17,8 @@ import { join } from 'node:path'
 process.chdir(new URL('..', import.meta.url).pathname)
 const parts = process.argv.slice(2), runs = name => parts.length === 0 ? name !== 'match' || !!process.env.MATCH_SERVER : parts.includes(name)
 const golden = JSON.parse(readFileSync('test/golden/network/values.json'))
+// The slow line case can run at a lower frame rate (SLOW_FPS=25): the amount of data in the 2 seconds must not depend on it.
+const slowFps = Number(process.env.SLOW_FPS ?? 0)
 const dir = mkdtempSync(join(tmpdir(), 'network-'))
 const children = []
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1))
@@ -506,8 +508,8 @@ for (const system of ['browser', 'linux'].filter(runs)) {
     { name: 'socket', job: 'echo', url: server.tcp + '/echo' },
     { name: 'blocked', job: 'echo', url: blocked.udp + '/echo', hash: blocked.hash },
     ...system === 'browser' ? [{ name: 'blocked tls', job: 'echo', url: blocked.udp + '/echo' }] : [],
-    { name: 'slow', job: 'slow', url: server.tcp + '/stall' },
-    { name: 'slow udp', job: 'slow', url: server.udp + '/stall', hash }
+    { name: 'slow', job: 'slow', url: server.tcp + '/stall', fps: slowFps },
+    { name: 'slow udp', job: 'slow', url: server.udp + '/stall', hash, fps: slowFps }
   ]
   const leaves = []
   for (const [way, url, secret] of [['WebTransport', server.udp, hash], ['WebSocket', server.tcp, '']]) for (const job of ['leave', 'leave large']) { leaves.push([way, job]); list.push({ name: `${job} ${way}`, job, url: `${url}/${job.replace(' ', '-')}`, hash: secret }) }
