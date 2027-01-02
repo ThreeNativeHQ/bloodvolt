@@ -336,6 +336,15 @@ test('Camera.current is no camera after the one that draws is destroyed',()=>{
 test('a camera can be destroyed in onPreCull, onPreRender and onPostRender',()=>{
     for(const which of [14,15,16,17]) assert.deepEqual(heldBy(which).callback,[true,0],'case '+which)
 })
+test('a destroyed tinted skin renderer is not drawn, and leaves the shared material on its node',()=>{
+    assert.deepEqual(heldBy(18).skin,[true,12])
+})
+test('a copy of an object without its MeshRenderer draws nothing, and both take a new one',()=>{
+    assert.deepEqual(heldBy(19).mesh,[0,24])
+})
+test('a skin that a script built goes with its renderer, also in a copy',()=>{
+    assert.deepEqual(heldBy(20).made,[2,0,0])
+})
 test('a copy of a character has none of the meshes that the game added to it',()=>{
     assert.deepEqual(heldBy(9).copy,[13756,13744])
 })

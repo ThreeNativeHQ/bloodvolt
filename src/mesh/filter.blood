@@ -73,6 +73,7 @@ fn meshHide(mut w: World, id: u64) {
     let row = poseIndex(w, id)
     if w.poses[row].instance is .Some(entry) { entry.batch.deleteInstance(entry.index); w.poses[row].instance = .None }
     if w.poses[row].mesh is .Some(mesh) { let _ = mesh.removeFromParent() }
+    w.poses[row].gone = true
 }
 fn emptyGeometry() -> three.BufferGeometry {
     let g = three.BufferGeometry.new()

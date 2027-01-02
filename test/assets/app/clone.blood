@@ -569,6 +569,53 @@ fn bare(kind:PrimitiveType) -> GameObject {
         Graphics.DrawMeshNow(Mesh.fromGeometry(three.BoxGeometry.new(1.0,1.0,1.0)),Matrix4x4.identity())
         put(mut out,"callback",[b(Camera.current()==Camera {}),n(Camera.allCameras().len().to_i32())])
     }
+    // Case 18: a tinted skin renderer goes, and another renderer takes a tint of the same shader.
+    if case==18 {
+        let character=Object.Instantiate(Resources.Load<GameObject>("models/mannequin"))
+        let skin=character.GetComponentsInChildren<SkinnedMeshRenderer>(true)[0]
+        let shared=skin.sharedMaterial
+        tone(first(skin.gameObject),Color.red,Color.red)
+        let _=step(player,mut time,mut commands)
+        let body=SkinnedMeshRenderer { id:skin.id }.record().edit { d => d.body }
+        Object.DestroyImmediate(skin)
+        let other=at(bare(PrimitiveType.Cube),3.0)
+        first(other).sharedMaterial=shared
+        tone(first(other),Color.green,Color.green)
+        let _=step(player,mut time,mut commands)
+        let plain=if body is .Some(node) { node.material()==shared.row().node } else { false }
+        put(mut out,"skin",[b(plain),n(step(player,mut time,mut commands)-empty)])
+    }
+    // Case 19: a copy of a mesh and of a text whose MeshRenderer was destroyed draws nothing. Then each takes a new one.
+    if case==19 {
+        let cube=bare(PrimitiveType.Cube)
+        let words=GameObject.new("words").AddComponent<TextMesh>()
+        words.text="original"
+        let _=step(player,mut time,mut commands)
+        Object.DestroyImmediate(cube.GetComponent<MeshRenderer>())
+        Object.DestroyImmediate(words.gameObject.GetComponent<MeshRenderer>())
+        let copy=Object.Instantiate(cube)
+        let _=Object.Instantiate(words.gameObject)
+        let _=at(copy,3.0)
+        let _=step(player,mut time,mut commands)
+        let bare=step(player,mut time,mut commands)-empty
+        let paint=Material.new(Shader.Find("Standard"))
+        cube.AddComponent<MeshRenderer>().sharedMaterial=paint
+        copy.AddComponent<MeshRenderer>().sharedMaterial=paint
+        let _=step(player,mut time,mut commands)
+        put(mut out,"mesh",[n(bare),n(step(player,mut time,mut commands)-empty)])
+    }
+    // Case 20: a skin that a script built: its renderer goes, and a copy of it has none.
+    if case==20 {
+        let flag=skinned()
+        let _=step(player,mut time,mut commands)
+        let before=step(player,mut time,mut commands)-empty
+        Object.DestroyImmediate(flag.GetComponentsInChildren<SkinnedMeshRenderer>(true)[0])
+        let _=step(player,mut time,mut commands)
+        let gone=step(player,mut time,mut commands)-empty
+        let _=Object.Instantiate(flag)
+        let _=step(player,mut time,mut commands)
+        put(mut out,"made",[n(before),n(gone),n(step(player,mut time,mut commands)-empty)])
+    }
     // Case 9: what the game added under a bone is not in a copy.
     if case==9 {
         let character=Object.Instantiate(Resources.Load<GameObject>("models/mannequin"))

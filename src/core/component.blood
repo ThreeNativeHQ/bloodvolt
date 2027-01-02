@@ -471,6 +471,7 @@ fn destroy(mut w:World,id:u64,withOwner:bool=false) {
     if !withOwner && rendererKind(k) && w.poses[poseIndex(w,w.slots[i].owner)].own { bindingKeep(rowAt(w,id)) }
     // As in Unity, an object without its MeshRenderer is not drawn. Its node waits for a new renderer.
     if k==72 && !withOwner { meshHide(mut w,w.slots[i].owner) }
+    if k==87 && !withOwner { skinHide(mut w,w.slots[i].owner,rowAt(w,id)) }
     let row=w.slots[i].row
     if k==1 {
         leaveGroup(mut w,id)

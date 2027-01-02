@@ -93,6 +93,27 @@ fn skinsEnded(mut w:World,nodes:Vec<three.Object3D>) {
         }
     }
 }
+// A skin renderer goes alone: its body is not drawn, and wears the shared material before the tint serves another
+// renderer. A body that a script built is the node of the object: it leaves the scene as the node of a MeshRenderer does.
+fn skinHide(mut w:World,owner:u64,base:u64) {
+    let at=base+skinOffset()
+    if std.web.load<u64>(at)==0 { return }
+    let b=std.web.load<RenderBinding>(base)
+    let row=poseIndex(w,owner)
+    let held=w.poses[row].own
+    let built=false
+    std.web.Ref.from_id<AnimSkin>(at+8).edit { d =>
+        let body=d.body ?? return
+        body.setVisible(false)
+        built=!d.imported
+        // A node that the game holds keeps what it wears (bindingKeep).
+        if held || b.shared.id==0 { return }
+        let old=body.material()
+        body.setMaterial(skinMaterials(b,b.shared))
+        if old!=body.material() { renderListFree(old) }
+    }
+    if built { meshHide(mut w,owner) }
+}
 fn dropSkin(base:u64) {
     bindingDrop(base)
     let at=base+skinOffset()
