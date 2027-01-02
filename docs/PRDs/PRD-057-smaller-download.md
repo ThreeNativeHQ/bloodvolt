@@ -1,6 +1,6 @@
 # PRD-057 — The engine download is small, and each target arrives at its first use
 
-**Status:** IN PROGRESS
+**Status:** IN PROGRESS — 2027-01-02: Phase 1 and Phase 2 are done; AC-1 to AC-5 are verified. Phase 3 waits for the new `linux-download` job; Phase 4 and AC-6 stay open.
 **Priority:** P2 — each Linux user downloads the Windows and Android files, also when they build only for Linux or the web (AC-1).
 **Complexity:** 4 (MEDIUM)
 **Owner:** João
@@ -84,7 +84,7 @@ A fork can thus help Linux builds first. The web still needs clang, so a user wh
    | Android | 6.8 | 8 |
    | Mac, one archive | 61.6 (CI artifact) | 65 |
 
-   These sizes are from 0.1.1. Phase 2 measures the sizes of today. Set each budget to at most 20% over the real size, and keep the start archive at 30 MB or less.
+   These sizes are from 0.1.1. Phase 2 measures the sizes of today. Set each budget to at most 20% over the real size, and keep the start archive at 30 MB or less. On the branch, version 0.0.1-test: start 25,745,396 bytes; compiler 94,939,076; web 25,023,200; linux 17,288,192; windows 13,018,284; android 6,941,588. Each budget above is at most 17% over these.
 7. A new job, `linux-download` in `platforms.yml`, runs `tools/package` and the package test, as `mac-download` does for the Mac. It writes the size and the budget of each file to the job summary.
 8. Measure a smaller LLVM before a decision about it: three processor families, clang and lld in one program (`LLVM_TOOL_LLVM_DRIVER_BUILD`), and, if possible, no C and C++ front end, because a game build gives clang only LLVM IR. João decides, because the project must then build and host its own compiler.
 
@@ -96,13 +96,13 @@ A fork can thus help Linux builds first. The web still needs clang, so a user wh
 
 ## Acceptance Criteria
 
-- [ ] AC-1 [local]: The start archive is at most 30 MB. In it, `engine new` and `engine check` work without internet. The test fails before the change. — proof: `node test/cli.mjs package` — Evidence: pending.
-- [ ] AC-2 [local]: On a clean Debian 12, the first Linux build and the first web build of a new game get only their own packs. The second builds work without internet. — proof: `node test/cli.mjs clean` — Evidence: pending.
-- [ ] AC-3 [local]: After `engine setup windows` and `engine setup android`, the sample game builds for both. Without the pack, each build stops and names the setup command. — proof: `node test/cli.mjs export` — Evidence: pending.
-- [ ] AC-4 [local]: A pack with a wrong SHA-256 and an interrupted download install nothing, and the next setup works. — proof: `node test/cli.mjs export` — Evidence: pending.
-- [ ] AC-5 [local]: The start archive and each pack have the license of each part that they ship. — proof: `node test/cli.mjs package` — Evidence: pending.
-- [ ] AC-6 [local]: The size of `clang-23` and `lld` with three processor families is measured, and a web, Linux, Windows and Android build passes with them. João's decision is recorded here. — proof: the sizes and the build results in this file — Evidence: pending.
-- [ ] AC-7 [shared]: CI fails when a download is over its budget or when the start archive has a file of another target. — proof: the job `linux-download` passes, and `node test/cli.mjs package-budget` fails a file that is 1 byte over and a start archive with a `.dll` — Evidence: pending.
+- [x] AC-1 [local]: The start archive is at most 30 MB. In it, `engine new` and `engine check` work without internet. The test fails before the change. — proof: `node test/cli.mjs package` — Evidence: 2027-01-02, start archive 25,745,396 bytes; `node test/cli.mjs package` exit 0 on the Debian laptop, including `engine new` and `engine check` from the start archive with `ENGINE_URL=http://127.0.0.1:1`.
+- [x] AC-2 [local]: On a clean Debian 12, the first Linux build and the first web build of a new game get only their own packs. The second builds work without internet. — proof: `node test/cli.mjs clean` — Evidence: 2027-01-02, `node test/cli.mjs clean` exit 0 on the Debian laptop; a clean Debian 12 container builds web with only compiler and web packs and Linux with only compiler and linux packs, then both build offline, with no Windows or Android pack requested.
+- [x] AC-3 [local]: After `engine setup windows` and `engine setup android`, the sample game builds for both. Without the pack, each build stops and names the setup command. — proof: `node test/cli.mjs export` — Evidence: 2027-01-02, `node test/cli.mjs export` exit 0 on the Debian laptop; a clean Debian 12 container refuses Windows and Android without packs and names `engine setup`, then both setup commands get their packs and build offline.
+- [x] AC-4 [local]: A pack with a wrong SHA-256 and an interrupted download install nothing, and the next setup works. — proof: `node test/cli.mjs export` — Evidence: 2027-01-02, the same export run: a wrong compiler SHA-256 fails with `wrong SHA-256` and leaves no toolchain, web files or pack state; an interrupted compiler download leaves no toolchain or pack state; two concurrent setups succeed and each pack is requested once.
+- [x] AC-5 [local]: The start archive and each pack have the license of each part that they ship. — proof: `node test/cli.mjs package` — Evidence: 2027-01-02, `node test/cli.mjs package` exit 0 on the Debian laptop; every license file named by the test is present and non-empty in the start archive and in each of the five packs, and `mac-download` passed the Mac license check in platforms run 53243690113.
+- [ ] AC-6 [local]: The size of `clang-23` and `lld` with three processor families is measured, and a web, Linux, Windows and Android build passes with them. João's decision is recorded here. — proof: the sizes and the build results in this file — Evidence: pending; Phase 4 is out of scope for this lane.
+- [ ] AC-7 [shared]: CI fails when a download is over its budget or when the start archive has a file of another target. — proof: the job `linux-download` passes, and `node test/cli.mjs package-budget` fails a file that is 1 byte over and a start archive with a `.dll` — Evidence: 2027-01-02, `node test/cli.mjs package-budget` exit 0 on the desktop; new `linux-download` job run pending.
 
 ## Integration Ledger
 
@@ -116,23 +116,23 @@ A fork can thus help Linux builds first. The web still needs clang, so a user wh
 
 #### Phase 1: Remove the waste
 
-**Status:** NOT STARTED
+**Status:** DONE — 2027-01-02
 **Files:** tools/package, test/cli.mjs
 **Implementation:** Strip the threads compiler and keep only `classes.jar` of `SDL3.aar`. Record the new archive size.
 
-- [ ] The archive is smaller, and the web and Android builds pass. — proof: `node test/cli.mjs package`, `clean` and `export` — covers a part of AC-1 and AC-2.
+- [x] The archive is smaller, and the web and Android builds pass. — proof: `node test/cli.mjs package`, `clean` and `export` — covers a part of AC-1 and AC-2. Evidence: start archive 25,745,396 bytes (from 204,219,192); package, clean and export exit 0 on the Debian laptop.
 
 #### Phase 2: Each target on demand
 
-**Status:** NOT STARTED
+**Status:** DONE — 2027-01-02
 **Files:** tools/package, tools/package-common, tools/cli/engine, test/cli.mjs, README.md, docs/guide.md
 **Implementation:** Write the failing size test first. Then split the archive, and add the function that gets a pack. The package test reads the files of each target from its pack. Update "about 200 MB" in the README.
 
-- [ ] The start archive works alone, and each pack arrives at its first use. — proof: `node test/cli.mjs package`, `clean` and `export` — covers AC-1 to AC-5.
+- [x] The start archive works alone, and each pack arrives at its first use. — proof: `node test/cli.mjs package`, `clean` and `export` — covers AC-1 to AC-5. Evidence: package, clean and export exit 0; AC-1 to AC-5 above.
 
 #### Phase 3: The size budget in CI
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS — `package-budget` passes; the new `linux-download` job is pending.
 **Files:** tools/package-budget, tools/package, tools/package-mac, test/cli.mjs, .github/workflows/platforms.yml
 **Implementation:** Write the two failing cases first. Then replace the limit of 250 MB, and add the job.
 
