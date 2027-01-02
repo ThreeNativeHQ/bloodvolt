@@ -1,5 +1,5 @@
 // Levels of a skinned model (PRD-042): the triangles and the pictures at eight moments of its clips.
-// test/animation.mjs runs this as its part "levels".
+// test/animation.mjs runs steps and pictures as parts, and levels as both.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
@@ -33,7 +33,7 @@ function moments() {
 
 export async function levels() { await steps(); await pictures() }
 
-async function pictures() {
+export async function pictures() {
     moments()
     const root = mkdtempSync(join(tmpdir(), 'ua042-skinned-'))
     try {
@@ -151,7 +151,7 @@ function morphed() {
 }
 
 // The steps of test/animation/steps in the browser and in the Linux player.
-async function steps() {
+export async function steps() {
     const root = mkdtempSync(join(tmpdir(), 'ua042-steps-'))
     try {
         const app = join(root, 'steps')
