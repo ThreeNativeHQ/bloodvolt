@@ -1,0 +1,47 @@
+name: probe
+on:
+  push:
+    branches: [ci-speed]
+permissions:
+  contents: read
+env:
+  STRESS_CPU_ADAPTER: '1'
+  VK_DRIVER_FILES: /usr/share/vulkan/icd.d/lvp_icd.json
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/install
+      - name: Measure
+        run: |
+          set +e
+          nproc; free -m; lscpu | grep 'Model name'
+          R=$PWD; W=$RUNNER_TEMP/p; mkdir -p $W
+          t() { name=$1; shift; /usr/bin/time -f "MEASURE $name wall %e user %U sys %S rss %M" "$@" > $W/$name.log 2>&1; grep MEASURE $W/$name.log; }
+          web() { mkdir -p $W/$1; cd $W/$1; t $1 $R/tools/web/build $R/$2; cd $R; }
+          web clean-forms test/forms/app
+          web clean-game examples/game
+          t clean-runtime tools/runtime/build test/forms/app forms.root $W/f.wasm
+          t clean-native tools/native/build examples/game $W/native
+          # A build without the lock, with a store that stays.
+          sed -i 's|^if command -v flock.*||; s|--db "$PWD/.store"|--db "${BLOOD_STORE:-$PWD/.store}"|g' tools/lower/build
+          export BLOOD_STORE=$W/store
+          web store-forms-1 test/forms/app
+          web store-forms-2 test/forms/app
+          web store-game-1 examples/game
+          web store-game-2 examples/game
+          cmp $W/clean-forms/dist/app.wasm $W/store-forms-2/dist/app.wasm && echo MEASURE same forms
+          cmp $W/clean-game/dist/app.wasm $W/store-game-2/dist/app.wasm && echo MEASURE same game
+          t store-native-1 tools/native/build examples/game $W/native1
+          t store-native-2 tools/native/build examples/game $W/native2
+          du -sm $W/store | sed 's/^/MEASURE store MB /'
+          unset BLOOD_STORE
+          for n in 2 3 4; do
+            s=$(date +%s.%N)
+            for i in $(seq $n); do (web par-$n-$i examples/game) & done; wait
+            echo "MEASURE parallel $n: $(echo "$(date +%s.%N) - $s" | bc) s"
+          done
+          tail -5 $W/clean-forms.log $W/store-forms-2.log
+          nproc
