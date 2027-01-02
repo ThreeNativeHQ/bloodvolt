@@ -71,6 +71,18 @@ Risk: two tests at once can slow a test that has a time limit. The proof is thre
 - [ ] A change of plans only skips the tests. proof: `tools/ci scope` on a pull request with one changed plan. Covers AC-3.
 
 #### Phase 2: Fewer repeated builds
-**Status:** NOT STARTED
-**Files:** `tools/lower/build`, if the measurement shows a gain
-- [ ] A measurement on a GitHub runner decides if builds can share the compiler store. proof: run 53242962316. Covers AC-1.
+**Status:** IN PROGRESS
+**Files:** `tools/lower/build`, if the count below shows a gain
+
+Measured on a GitHub runner with 4 cores (runs 53242962316 and 53246165324), a web build of `examples/game`:
+
+| Way | Time |
+|---|---|
+| As today | 112 to 136 s, with about 2.7 cores in use |
+| 2, 3 and 4 equal builds at once | 207, 303 and 421 s in total, so 2 at once are 1.3 times faster than one after the other |
+| The same build again with a stored result | 9 s, and the file has the same bytes |
+| Another app, with the stored result of the first one | 129 s |
+| `--opt 1`, `--opt 2` | 98 s, 104 s. Rejected: a small gain, and the tests would not check the code that ships. |
+| `--dev` | 62 s, and no `app.wasm`. Rejected. |
+
+- [ ] The number of builds with equal input decides if a run reuses a stored result. proof: the `CENSUS` lines of a run of this pull request. Covers AC-1.
