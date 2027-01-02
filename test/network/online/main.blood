@@ -84,9 +84,9 @@ fn Online.Update(mut this: Online) {
         type = this.driver.PopEvent(mut from, mut reader, mut pipe)
     }
     if this.ready > 0.0 && this.ends == 0 { this.Send(one, now) }
-    if one.job.StartsWith("leave") && this.ready == now { this.driver.Disconnect(this.link) }
+    if one.job.starts_with("leave") && this.ready == now { this.driver.Disconnect(this.link) }
     let done = if one.job == "talk" || this.ends > 0 { this.ends > 0 && now - this.ended > 0.3 }
-        else if one.job.StartsWith("leave") { this.ready > 0.0 && now - this.ready > 1.0 }
+        else if one.job.starts_with("leave") { this.ready > 0.0 && now - this.ready > 1.0 }
         else if one.job == "echo" { this.got == 600 && this.looseGot > 20 }
         else if one.job == "slow" { this.ready > 0.0 && now - this.ready > 3.5 && this.got == this.sent && this.looseLast == this.loose - 1 }
         else { this.ready > 0.0 && now - this.ready > 3.0 }
@@ -141,7 +141,7 @@ fn Online.Send(mut this: Online, one: Case, now: f64) {
         if this.driver.EndSend(writer) < 0 { break }
         this.sent += 1
     }
-    if one.job == "talk" || one.job.StartsWith("leave") || (one.job == "slow" && now - this.ready >= 3.0) { return }
+    if one.job == "talk" || one.job.starts_with("leave") || (one.job == "slow" && now - this.ready >= 3.0) { return }
     if this.driver.BeginSend(this.link, mut writer) == 0 {
         writer.WriteInt(this.loose)
         if this.driver.EndSend(writer) > 0 { this.loose += 1 }
