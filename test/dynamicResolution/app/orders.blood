@@ -6,7 +6,7 @@
 // second frame. 18 to 21 a second camera that needs or clears the depth of the first: without the flag, with a smaller
 // rectangle, a third camera, and one that clears the depth in a smaller rectangle. 22 a camera switches its flag off.
 // 23 a world camera with a chain and a weapon camera that draws plain over it (depth clear only), 24 the same with the
-// plain camera first and the chain camera second.
+// plain camera first and the chain camera second, 25 scene 17 with an object of a transmissive material.
 namespace dynamicResolution
 
 pub struct Order { component: Component, frame: i32 = 0 }
@@ -36,7 +36,8 @@ fn order(scene: i32, scale: f32, base: Camera, on: bool) {
     if scene == 13 { Camera.onPostRender = band }
     if scene == 15 { Camera.onPostRender = destroy }
     if scene == 16 { Screen.SetMSAASamples(4) }
-    if scene == 17 { ThreeBlood.renderer().edit { r => r.toneMapping = three.ACESFilmicToneMapping }; ThreeBlood.onBeforeRender(flip) }
+    if scene == 17 || scene == 25 { ThreeBlood.renderer().edit { r => r.toneMapping = three.ACESFilmicToneMapping }; ThreeBlood.onBeforeRender(flip) }
+    if scene == 25 { glass() }
     if scene == 23 || scene == 24 {
         ThreeBlood.renderer().edit { r => r.toneMapping = three.ACESFilmicToneMapping }
         ThreeBlood.onBeforeRender(skipChain)
@@ -82,15 +83,26 @@ fn Order.Update(mut this: Order) {
     if Order.scene == 12 { ScalableBufferManager.ResizeBuffers(Order.scale, Order.scale) }
     if Order.scene == 15 { Debug.Log("order frame") }
     if Order.scene == 16 { let first = Order.first; first.allowMSAA = this.frame % 2 == 0 }
-    if Order.scene == 17 { Order.chained = this.frame % 2 == 0 }
+    if Order.scene == 17 || Order.scene == 25 { Order.chained = this.frame % 2 == 0 }
     if Order.scene == 22 && this.frame == 3 { let first = Order.first; first.allowDynamicResolution = false }
-    if Order.scene == 16 || Order.scene == 17 || Order.scene == 23 || Order.scene == 24 {
+    if Order.scene == 16 || Order.scene == 17 || Order.scene == 23 || Order.scene == 24 || Order.scene == 25 {
         let (geometries, programs) = ThreeBlood.renderer().edit { r => (r.info.memory.geometries, r.info.memory.programs) }
         Debug.Log("memory $geometries $programs")
     }
 }
 fn flip(camera: Camera) {
     if Order.chained { ThreeBlood.skipScene(); compose(camera) }
+}
+// A glass cube. The Unity API has no transmissive material, so it is a ThreeBlood material on a Unity object.
+fn glass() {
+    let material = three.MeshPhysicalNodeMaterial.new()
+    material.setTransmission(1.0)
+    material.setThickness(0.5)
+    material.setRoughness(0.08)
+    let g = GameObject.CreatePrimitive(PrimitiveType.Cube)
+    g.transform.position = Vector3.new(0.3f32, -0.2f32, 5)
+    g.transform.localScale = Vector3.new(1.5f32, 1.8f32, 0.15f32)
+    g.GetComponent<MeshRenderer>().sharedMaterial = Material.fromNode(material)
 }
 fn chainCamera(camera: Camera) -> bool { camera.depth == if Order.scene == 24 { 1 } else { 0 } }
 fn skipChain(camera: Camera) { if chainCamera(camera) { skip(camera) } }

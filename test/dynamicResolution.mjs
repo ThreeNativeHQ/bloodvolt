@@ -207,17 +207,23 @@ async function orders(page) {
     // The next frame must work too.
     await draw(page, 40, 2)
   }
-  // A camera that changes its samples, a chain that comes and goes, and a chain camera and a plain camera in one frame
-  // make their objects one time, also with a constant ACES tone mapping and the ScreenSpaceOverlay canvas of main.blood.
-  for (const [name, scene] of [['allowMSAA changes in each frame', 16], ['a chain in each second frame', 17], ['a chain camera then a plain camera', 23], ['a plain camera then a chain camera', 24]]) {
+  // A camera that changes its samples, a chain that comes and goes, a chain camera and a plain camera in one frame,
+  // and glass with a chain (scene 25) make their objects one time, also with a constant ACES tone mapping and the
+  // ScreenSpaceOverlay canvas of main.blood. ThreeBlood has one copy of the screen for all sizes, so a frame of
+  // another size frees the old texture and makes one new; the living textures stay flat.
+  for (const [name, scene] of [['allowMSAA changes in each frame', 16], ['a chain in each second frame', 17], ['a chain camera then a plain camera', 23], ['a plain camera then a chain camera', 24], ['a chain with a transmissive material in each second frame', 25]]) {
     await show(page, scene, 2)
     // Textures of scene 16: ThreeBlood makes the targets of the canvas again when the samples change, also with the flag off.
-    const count = () => page.evaluate(scene => [scene === 16 ? '' : window.stats.textures, window.stats.pipelines, window.stats.buffers, window.lines.filter(l => l.startsWith('memory ')).at(-1)], scene)
+    const count = () => page.evaluate(scene => [scene === 16 ? '' : window.stats.textures, window.stats.pipelines, window.stats.buffers, window.lines.filter(l => l.startsWith('memory ')).at(-1), scene === 25 ? window.stats.textures - window.stats.texturesDestroyed : 0], scene)
     await draw(page, 1, 12)
     const first = await count()
     await draw(page, 13, 200)
     const after = await count()
-    if (String(first) !== String(after)) faults.push(`${name}: textures, pipelines, buffers, memory ${first} become ${after} in 200 frames`)
+    if (scene === 25) {
+      if (after[1] !== first[1] || after[2] !== first[2] || after[3] !== first[3] || after[0] - first[0] > 200 || after[4] !== first[4]) {
+        faults.push(`${name}: textures, pipelines, buffers, memory, living textures ${first} become ${after} in 200 frames (at most one new texture each frame)`)
+      }
+    } else if (String(first) !== String(after)) faults.push(`${name}: textures, pipelines, buffers, memory ${first} become ${after} in 200 frames`)
   }
   assert.deepEqual(faults, [], 'AC-5: the order of cameras and callbacks')
   console.log('AC-5', Object.keys(scenes).length, 'orders of cameras and callbacks draw the same colors at 1 and 0.5')

@@ -114,19 +114,17 @@ fn renderCamera(mut player:Player,c:Camera,automatic:bool) {
     // A destroyed camera draws nothing and has nothing to end. The state of the frame goes back all the same.
     if alive(c.id) {
         canvasBeforeCamera(c)
-        if !skip { player.renderer.edit { renderer => renderer.render(player.scene,node) }; dynamicSceneDrawn() }
+        if !skip { player.renderer.edit { renderer => renderer.render(player.scene,node) } }
         bridgeAfter(c)
     }
     if scaled { dynamicChained() }
     if sky is .Some(_) { player.scene.setBackgroundNode(sky) }
     renderStyle(style,false)
-    let after=dynamicAfterOn()
     if alive(c.id) {
         player.renderer.edit { renderer => c.executeEvents(mut renderer,false) }
         if automatic { c.endRender() }
         if alive(c.id) { renderOverlay(c) }
     } else if automatic { Camera.SetupCurrent(Camera {}) }
-    if after { dynamicAfterOff() }
     if scaled { dynamicCopy() }
     if target is .Some(_) { player.renderer.edit { renderer => renderer.setRenderTarget(.None) } }
 }

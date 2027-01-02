@@ -80,6 +80,8 @@ fn AutoResolution.Use(mut this: AutoResolution, on: bool) {
 
 The automatic form needs the time of the graphics card. In a browser without GPU timestamps it does not change the resolution. To set the resolution by hand, call `ScalableBufferManager.ResizeBuffers(0.7, 0.7)`, and `ResizeBuffers(1, 1)` to go back.
 
+With glass, cameras of different sizes in one frame cost one new texture each frame.
+
 ## Play a test
 
 Create `tests/input.blood` beside `main.blood`. Use the namespace from `main.blood`. Run `engine test JumpKey` to play this example, or `engine test` to play every test.
