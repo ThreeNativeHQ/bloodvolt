@@ -557,7 +557,7 @@ fn bare(kind:PrimitiveType) -> GameObject {
         put(mut out,"current",[b(Camera.current()==Camera {}),n(Camera.allCameras().len().to_i32())])
     }
     // Cases 14 to 17: the camera is destroyed in onPreCull, onPreRender, onPostRender, or in onPreCull of Render().
-    if case>=14 {
+    if case>=14 && case<=17 {
         Object.DestroyImmediate(camera)
         let victim=GameObject.new("before")
         let eye=victim.AddComponent<Camera>()
@@ -576,14 +576,18 @@ fn bare(kind:PrimitiveType) -> GameObject {
         let shared=skin.sharedMaterial
         tone(first(skin.gameObject),Color.red,Color.red)
         let _=step(player,mut time,mut commands)
+        let all=step(player,mut time,mut commands)-empty
         let body=SkinnedMeshRenderer { id:skin.id }.record().edit { d => d.body }
+        let mine=(skin.sharedMesh.triangles.len()/3).to_i32()
         Object.DestroyImmediate(skin)
+        let _=step(player,mut time,mut commands)
+        let left=step(player,mut time,mut commands)-empty
         let other=at(bare(PrimitiveType.Cube),3.0)
         first(other).sharedMaterial=shared
         tone(first(other),Color.green,Color.green)
         let _=step(player,mut time,mut commands)
         let plain=if body is .Some(node) { node.material()==shared.row().node } else { false }
-        put(mut out,"skin",[b(plain),n(step(player,mut time,mut commands)-empty)])
+        put(mut out,"skin",[b(plain),b(mine>0),b(left==all-mine),n(step(player,mut time,mut commands)-empty-left)])
     }
     // Case 19: a copy of a mesh and of a text whose MeshRenderer was destroyed draws nothing. Then each takes a new one.
     if case==19 {

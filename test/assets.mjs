@@ -337,7 +337,8 @@ test('a camera can be destroyed in onPreCull, onPreRender and onPostRender',()=>
     for(const which of [14,15,16,17]) assert.deepEqual(heldBy(which).callback,[true,0],'case '+which)
 })
 test('a destroyed tinted skin renderer is not drawn, and leaves the shared material on its node',()=>{
-    assert.deepEqual(heldBy(18).skin,[true,12])
+    // The material is the shared one, the skin's triangles are gone, and the new cube adds its 12.
+    assert.deepEqual(heldBy(18).skin,[true,true,true,12])
 })
 test('a copy of an object without its MeshRenderer draws nothing, and both take a new one',()=>{
     assert.deepEqual(heldBy(19).mesh,[0,24])
