@@ -51,6 +51,37 @@ To remove the engine, delete `~/.local/share/unityengine` and `~/.local/bin/engi
 
 A screen is a `.uxml` file in `assets/Resources` with the elements of UI Toolkit and Tailwind classes. A class that does not exist stops the build and names the file and line. [The UI](ui.md) shows a complete HUD, and [examples/ui](../examples/ui/) has a menu, a HUD and an end screen.
 
+## Automatic resolution
+
+A game can draw with fewer pixels to keep its frame rate, and the UI stays sharp. It is off until you switch it on, as in Unity and Unreal. Add this component to one object of your scene:
+
+```blood
+namespace my_game
+
+pub struct AutoResolution {
+    component: Component
+    auto: UnityEngine.AdaptivePerformance.AdaptiveResolution = UnityEngine.AdaptivePerformance.AdaptiveResolution.new()
+}
+
+fn AutoResolution.Start(mut this: AutoResolution) {
+    Application.targetFrameRate = 60
+    Camera.main.allowDynamicResolution = true
+    this.auto.Enabled = PlayerPrefs.GetInt("autoResolution", 0) == 1
+}
+
+// The toggle of your settings menu calls this.
+fn AutoResolution.Use(mut this: AutoResolution, on: bool) {
+    this.auto.Enabled = on
+    PlayerPrefs.SetInt("autoResolution", if on { 1 } else { 0 })
+}
+```
+
+`this.auto.Enabled = false` switches it off while the game runs, and the resolution is full again.
+
+The automatic form needs the time of the graphics card. In a browser without GPU timestamps it does not change the resolution. To set the resolution by hand, call `ScalableBufferManager.ResizeBuffers(0.7, 0.7)`, and `ResizeBuffers(1, 1)` to go back.
+
+With glass, cameras of different sizes in one frame cost one new texture each frame.
+
 ## Play a test
 
 Create `tests/input.blood` beside `main.blood`. Use the namespace from `main.blood`. Run `engine test JumpKey` to play this example, or `engine test` to play every test.
