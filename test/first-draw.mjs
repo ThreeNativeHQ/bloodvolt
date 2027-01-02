@@ -6,7 +6,7 @@
 //     count  the pipelines made after Shader.WarmupAllShaders() while the game spawns (AC-3), the groups of
 //            instancingFrame, the calls from Awake and Start, and modes 4 to 8 of the app (a late caster, pools of
 //            instancing enemies, engine callbacks). FIRST_DRAW_COUNT_MODES picks modes, FIRST_DRAW_WEB_ONLY=1 leaves
-//            out the Linux player of modes 4 to 8.
+//            out the Linux player.
 //     build  builds the apps and runs nothing: with FIRST_DRAW_WORKSPACE the next parts reuse them
 //   No argument runs linux, web and count. The time measurements need the graphics card alone, so the command
 //   holds the word speed, which gives it the exclusive lock of desk.sh.
@@ -27,6 +27,7 @@ const wantCount = all || parts.has('count')
 const wantLinux = all || parts.has('linux') || parts.has('speed')
 const wantWeb = all || parts.has('web') || parts.has('speed')
 const buildOnly = parts.has('build')
+const webOnly = !!process.env.FIRST_DRAW_WEB_ONLY
 const workspace = process.env.FIRST_DRAW_WORKSPACE || mkdtempSync(join(tmpdir(), 'first-draw-'))
 
 // The app with its two prefabs of Resources: the warden of the sample game and the hero of test/assets.
@@ -47,7 +48,7 @@ function build(mode) {
     mkdirSync(join(dir, 'web'), { recursive: true })
     execFileSync(join(root, 'tools/web/build'), [app], { cwd: join(dir, 'web'), stdio: 'inherit' })
   }
-  if (!process.env.FIRST_DRAW_WEB_ONLY && !existsSync(join(dir, 'linux/threeblood-host'))) execFileSync(join(root, 'tools/native/build'), [app, join(dir, 'linux')], { stdio: 'inherit' })
+  if (!webOnly && !existsSync(join(dir, 'linux/threeblood-host'))) execFileSync(join(root, 'tools/native/build'), [app, join(dir, 'linux')], { stdio: 'inherit' })
   return { web: join(dir, 'web/dist'), host: join(dir, 'linux/threeblood-host') }
 }
 
@@ -219,10 +220,12 @@ async function count(built, modes) {
       const low = Math.min(...excess), high = Math.max(...excess), mid = median(excess)
       console.log(`first-draw count browser frame: the frame that makes the pipeline is ${mid.toFixed(1)} ms longer than its neighbours (median of [${excess.map(v => v.toFixed(1)).join(', ')}], spread ${(100*(high-low)/Math.abs(mid)).toFixed(1)}% of the median)`)
     }
-    const logged = /first-draw count (-?\d+)/.exec(linuxCount(built[1].host, 340))
-    assert.ok(logged, 'the count of the game in its log')
-    console.log(`first-draw count linux: ${logged[1]} pipelines after Shader.WarmupAllShaders() (renderer.info.memory.programs)`)
-    if (Number(logged[1]) !== 0) failures.push(`Linux made ${logged[1]} pipelines after Shader.WarmupAllShaders()`)
+    if (!webOnly) {
+      const logged = /first-draw count (-?\d+)/.exec(linuxCount(built[1].host, 340))
+      assert.ok(logged, 'the count of the game in its log')
+      console.log(`first-draw count linux: ${logged[1]} pipelines after Shader.WarmupAllShaders() (renderer.info.memory.programs)`)
+      if (Number(logged[1]) !== 0) failures.push(`Linux made ${logged[1]} pipelines after Shader.WarmupAllShaders()`)
+    }
   }
   if (modes.includes(2)) {
     const result = await webRun(built[2].web, 200)
@@ -235,15 +238,17 @@ async function count(built, modes) {
     if (Number(draws[1]) > 8) failures.push(`the browser drew the 64 grouped cubes in ${draws[1]} draws, not one batch`)
     if (Number(made[1]) !== 1) failures.push(`the browser made ${made[1]} pipelines with the warm-up of the 64 grouped cubes, not 1`)
     if (Number(late[1]) !== 1) failures.push(`the browser made ${late[1]} pipelines in the instancing mode after the warm-up, not 1`)
-    const log = linuxCount(built[2].host, 90)
-    const linuxDraws = /first-draw instancing draws (\d+)/.exec(log)
-    const linuxMade = /first-draw instancing made (\d+)/.exec(log)
-    const linuxLate = /first-draw instancing count (-?\d+)/.exec(log)
-    assert.ok(linuxDraws && linuxMade && linuxLate, 'the instancing logs of the Linux player:\n' + log.slice(-2000))
-    console.log(`first-draw instancing linux: ${linuxDraws[1]} draws in the first picture of 64 equal cubes, ${linuxMade[1]} pipelines with the warm-up, ${linuxLate[1]} after it (the late group)`)
-    if (Number(linuxDraws[1]) > 8) failures.push(`Linux drew the 64 grouped cubes in ${linuxDraws[1]} draws, not one batch`)
-    if (Number(linuxMade[1]) !== 1) failures.push(`Linux made ${linuxMade[1]} pipelines with the warm-up of the 64 grouped cubes, not 1`)
-    if (Number(linuxLate[1]) !== 1) failures.push(`Linux made ${linuxLate[1]} pipelines in the instancing mode after the warm-up, not 1`)
+    if (!webOnly) {
+      const log = linuxCount(built[2].host, 90)
+      const linuxDraws = /first-draw instancing draws (\d+)/.exec(log)
+      const linuxMade = /first-draw instancing made (\d+)/.exec(log)
+      const linuxLate = /first-draw instancing count (-?\d+)/.exec(log)
+      assert.ok(linuxDraws && linuxMade && linuxLate, 'the instancing logs of the Linux player:\n' + log.slice(-2000))
+      console.log(`first-draw instancing linux: ${linuxDraws[1]} draws in the first picture of 64 equal cubes, ${linuxMade[1]} pipelines with the warm-up, ${linuxLate[1]} after it (the late group)`)
+      if (Number(linuxDraws[1]) > 8) failures.push(`Linux drew the 64 grouped cubes in ${linuxDraws[1]} draws, not one batch`)
+      if (Number(linuxMade[1]) !== 1) failures.push(`Linux made ${linuxMade[1]} pipelines with the warm-up of the 64 grouped cubes, not 1`)
+      if (Number(linuxLate[1]) !== 1) failures.push(`Linux made ${linuxLate[1]} pipelines in the instancing mode after the warm-up, not 1`)
+    }
   }
   if (modes.includes(3)) {
     const result = await webRun(built[3].web, 200)
@@ -254,11 +259,13 @@ async function count(built, modes) {
     assert.ok(made, 'the count of the Awake and Start mode in the log of the browser:\n' + text)
     console.log(`first-draw starter browser: ${made[1]} pipelines after the automatic call of the first frame (a hidden cube of a new material shows at frame 10)`)
     if (Number(made[1]) !== 0) failures.push(`the browser made ${made[1]} pipelines after the automatic warm-up of the first frame was skipped by a call from Awake and Start`)
-    const log = linuxCount(built[3].host, 60)
-    const linuxMade = /first-draw starter count (-?\d+)/.exec(log)
-    assert.ok(linuxMade, 'the count of the Awake and Start mode in the log of the Linux player:\n' + log.slice(-2000))
-    console.log(`first-draw starter linux: ${linuxMade[1]} pipelines after the automatic call of the first frame`)
-    if (Number(linuxMade[1]) !== 0) failures.push(`Linux made ${linuxMade[1]} pipelines after the automatic warm-up of the first frame was skipped by a call from Awake and Start`)
+    if (!webOnly) {
+      const log = linuxCount(built[3].host, 60)
+      const linuxMade = /first-draw starter count (-?\d+)/.exec(log)
+      assert.ok(linuxMade, 'the count of the Awake and Start mode in the log of the Linux player:\n' + log.slice(-2000))
+      console.log(`first-draw starter linux: ${linuxMade[1]} pipelines after the automatic call of the first frame`)
+      if (Number(linuxMade[1]) !== 0) failures.push(`Linux made ${linuxMade[1]} pipelines after the automatic warm-up of the first frame was skipped by a call from Awake and Start`)
+    }
   }
   // Modes 4 to 8: one late appearance each. Modes 4 to 7 count pipelines, mode 8 counts calls of engine callbacks.
   const cases = { 4: 'a caster behind the camera', 5: '8 of 20 pooled instancing enemies', 6: 'one pooled instancing enemy',
@@ -269,10 +276,23 @@ async function count(built, modes) {
     const end = result.logs.find(line => line.text.includes('first-draw count'))
     assert.ok(warm && end, `mode ${mode}, the log of the browser:\n` + result.logs.map(line => line.text).join('\n'))
     const web = mode === 8 ? Number(/first-draw count (-?\d+)/.exec(end.text)[1]) : result.snapshots[end.tick] - result.snapshots[warm.tick]
-    const linux = process.env.FIRST_DRAW_WEB_ONLY ? null : Number(/first-draw count (-?\d+)/.exec(linuxCount(built[mode].host, 90))?.[1])
+    const linuxLog = webOnly ? null : linuxCount(built[mode].host, 90)
+    const linux = linuxLog === null ? null : Number(/first-draw count (-?\d+)/.exec(linuxLog)?.[1])
     const what = mode === 8 ? 'calls' : 'pipelines'
     console.log(`first-draw case ${mode} (${cases[mode]}): browser ${web} ${what}, linux ${linux ?? 'not run'}`)
     if (web !== 0 || (linux !== null && linux !== 0)) failures.push(`${cases[mode]}: ${web} ${what} in the browser, ${linux ?? 'not run'} on Linux`)
+    // Mode 8 also: the callbacks that a game set on nodes with ThreeBlood. None before the first picture, none in the
+    // explicit call, and the first picture calls them as always: the counts of the engine without a warm-up
+    // (origin/main 4e82c47 on the same app: visible mesh 4, hidden mesh 0, scene 2).
+    if (mode === 8) for (const [host, text] of [['browser', result.logs.map(line => line.text).join('\n')], ['linux', webOnly ? null : linuxLog]]) {
+      if (text === null) continue
+      const picture = /first-draw hooks early (\d+) picture (\d+) (\d+) (\d+)/.exec(text)
+      const end = /first-draw hooks at the end early (\d+) pipelines (-?\d+) hidden (\d+)/.exec(text)
+      assert.ok(picture && end, `the callbacks of the nodes in the log (${host}):\n` + text.slice(-2000))
+      const seen = `${end[1]} calls before the first picture or in the warm-up, first picture: visible mesh ${picture[2]}, hidden mesh ${picture[3]}, scene ${picture[4]}; after the hidden mesh showed: its calls ${end[3]}, ${end[2]} new pipelines`
+      console.log(`first-draw case 8 ${host}: node callbacks: ${seen}`)
+      if (end[1] !== '0' || picture[2] !== '4' || picture[3] !== '0' || picture[4] !== '2' || end[3] === '0' || end[2] !== '0') failures.push(`node callbacks of the game, ${host}: ${seen}`)
+    }
   }
   return failures
 }

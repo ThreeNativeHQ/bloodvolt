@@ -327,11 +327,47 @@ pub struct Late {
     pool: Vec<GameObject> = []
 }
 
-// The calls of the callbacks of the engine, while `counting`.
+// The calls of the callbacks of the engine, while `counting`. Also the callbacks that a game set with ThreeBlood on the
+// node of a visible mesh, of a hidden mesh and of the scene: `early` counts the calls before the first picture and during
+// the explicit warm-up, the other three count the calls of each node in the pictures.
 pub struct Calls { component: Component }
-pub struct CallsStatics { counting: bool = false, made: i32 = 0 }
+pub struct CallsStatics { counting: bool = false, made: i32 = 0, drawn: bool = false, logged: bool = false, early: i32 = 0, shown: i32 = 0, hidden: i32 = 0, scene: i32 = 0 }
 fn Hear() { if Calls.counting { Calls.made += 1 } }
 fn HearCamera(camera: Camera) { Hear() }
+fn Early() -> bool {
+    if Calls.counting || !Calls.drawn { Calls.early += 1; return true }
+    false
+}
+fn HearShown(mut renderer: three.WebGPURenderer, scene: three.Object3D, camera: three.Object3D, geometry: three.BufferGeometry, material: three.Material, group: Option<three.GeometryGroup>) { if !Early() { Calls.shown += 1 } }
+fn HearHidden(mut renderer: three.WebGPURenderer, scene: three.Object3D, camera: three.Object3D, geometry: three.BufferGeometry, material: three.Material, group: Option<three.GeometryGroup>) { if !Early() { Calls.hidden += 1 } }
+fn HearScene(mut renderer: three.WebGPURenderer, scene: three.Object3D, camera: three.Object3D, geometry: three.BufferGeometry, material: three.Material, group: Option<three.GeometryGroup>) { if !Early() { Calls.scene += 1 } }
+// The engine warms up before the first onPreRender, so a call before it is no call of a picture.
+fn PictureStarts(camera: Camera) {
+    Calls.drawn = true
+    Hear()
+}
+fn PictureEnds(camera: Camera) {
+    if !Calls.logged { Debug.Log("first-draw hooks early ${Calls.early} picture ${Calls.shown} ${Calls.hidden} ${Calls.scene}") }
+    Calls.logged = true
+    Hear()
+}
+fn Listen() -> GameObject {
+    Camera.setOnPreRender(.Some(PictureStarts))
+    Camera.setOnPostRender(.Some(PictureEnds))
+    let shown = Enemy(2, Paint(0.7, 0.6, 0.2))
+    let hidden = Enemy(7, FreshMaterial())
+    let a = shown.GetComponent<MeshRenderer>().object3D()
+    a.setOnBeforeRender(HearShown)
+    a.setOnAfterRender(HearShown)
+    let b = hidden.GetComponent<MeshRenderer>().object3D()
+    b.setOnBeforeRender(HearHidden)
+    b.setOnAfterRender(HearHidden)
+    let c = UnityEngine.ThreeBlood.scene()
+    c.setOnBeforeRender(HearScene)
+    c.setOnAfterRender(HearScene)
+    hidden.SetActive(false)
+    hidden
+}
 
 fn Enemy(at: i32, mat: Material) -> GameObject {
     let cube = GameObject.CreatePrimitive(PrimitiveType.Cube)
@@ -367,8 +403,8 @@ fn Late.Build(mut this: Late) {
         }
     } else {
         Camera.setOnPreCull(.Some(HearCamera))
-        Camera.setOnPreRender(.Some(HearCamera))
-        Camera.setOnPostRender(.Some(HearCamera))
+        Camera.setOnPreRender(.Some(PictureStarts))
+        Camera.setOnPostRender(.Some(PictureEnds))
         Application.onBeforeRender(Hear)
         UnityEngine.ThreeBlood.onBeforeRender(HearCamera)
         UnityEngine.ThreeBlood.onAfterRender(HearCamera)
@@ -386,10 +422,11 @@ fn Late.Update(mut this: Late) {
     else if this.tick == 20 {
         if MODE == 4 {
             Camera.main.transform().setRotation(Quaternion.Euler(8.0, 180.0, 0.0))
-        } else if MODE != 8 {
+        } else {
             for i: i32 in 0..Mathf.Min(8, this.pool.len().to_i32()) { this.pool[i.to_u64()].SetActive(true) }
         }
     } else if this.tick == 60 {
+        if MODE == 8 { Debug.Log("first-draw hooks at the end early ${Calls.early} pipelines ${pipelines() - this.before} hidden ${Calls.hidden}") }
         Debug.Log("first-draw count ${if MODE == 8 { Calls.made } else { pipelines() - this.before }}")
         Debug.Log("first-draw done")
     }
@@ -417,7 +454,9 @@ pub fn RuntimeInitializeOnLoadMethod() {
         floor.transform().setPosition(Vector3.new(0.0, -0.55, 0.0))
         floor.transform().setLocalScale(Vector3.new(40.0, 1.0, 40.0))
         floor.GetComponent<MeshRenderer>().sharedMaterial = Paint(0.35, 0.42, 0.5)
-        let _ = GameObject.new("Late").AddComponent<Late>()
+        let late = GameObject.new("Late").AddComponent<Late>()
+        // Mode 8 sets its callbacks before the first frame, so the warm-up of the engine sees them.
+        if MODE == 8 { late.pool.push(Listen()) }
     }
     else { MeasureStart() }
 }

@@ -88,8 +88,9 @@ pub fn Shader.GetPropertyDefaultFloatValue(s:Shader,propertyIndex:i32) -> f32 { 
 pub fn Shader.GetPropertyDefaultIntValue(s:Shader,propertyIndex:i32) -> i32 { s.property(propertyIndex).scalar.to_i32() }
 // The pipelines of the objects of the scene, of its inactive objects and of the prefabs of Resources, with the lights and
 // the shadows of the scene, before the first picture of them. ThreeBlood makes them without a draw.
-// An object that waits hidden is visible for the call only: no frame runs between the two calls, so no picture sees it.
-// A script callback of a ThreeBlood mesh (onBeforeRender, onAfterRender) runs during the call, as in Three.js r188.
+// The compile takes copies of the drawn nodes in a copy of the scene, with the lights of the scene. A copy has no
+// callbacks, so no callback of a game runs, also not one that a game set with ThreeBlood on a node, and no hidden node
+// of the game shows.
 // A material that a script makes later can still compile in a frame. Make it at the start, on an object of the scene or
 // on a prefab of Resources, and call this.
 pub fn Shader.WarmupAllShaders() {
@@ -98,37 +99,31 @@ pub fn Shader.WarmupAllShaders() {
     // A script calls this after making objects in a frame: give their nodes the shadow flags and the skins that the
     // stages of the frame would write, so the pipelines compiled now are the ones the next picture asks for.
     warmupRenderers()
-    // The compile draws no picture, so its camera holds the whole world: an object behind the game camera gets its
-    // pipeline too, and no culling flag changes. ThreeBlood hashes that flag into the signature of a shadow map.
-    // ThreeBlood also builds another pipeline for an orthographic camera, so the camera is of the kind of the game's:
-    // a perspective camera takes the matrix of the wide box.
-    let wide=three.OrthographicCamera.new(-1.0e7,1.0e7,1.0e7,-1.0e7,-1.0e7,1.0e7)
-    let view=warmupView()
-    let camera=wide
-    let mask=1u32
-    if view is .Some(main) {
-        mask=main.layers().mask()
-        if !main.isOrthographicCamera() {
-            camera=three.PerspectiveCamera.new(60.0,1.0,0.1,1000.0)
-            camera.setProjectionMatrix(wide.projectionMatrix().get())
-        }
+    let camera=warmupCamera()
+    let stage=scene.duplicate(false)
+    let copies:Vec<three.Object3D> = warmupBatches()
+    let nodes:Vec<three.Object3D> = [scene]
+    let next:u64=0
+    while next<nodes.len() {
+        let node=nodes[next]
+        next+=1
+        let children=node.children()
+        for i:u64 in 0..children.length() { nodes.push(children.at(i)) }
+        // ponytail: a BatchedMesh that a game made has no copy in ThreeBlood, so its pipeline comes in its first picture.
+        if !(node.isMesh() || node.isLine() || node.isPoints() || node.isSprite()) || node.isBatchedMesh() { continue }
+        let copy=node.duplicate(false)
+        copy.setVisible(true)
+        copy.setMatrixAutoUpdate(false)
+        copy.setMatrixWorldAutoUpdate(true)
+        copy.setMatrix(node.matrixWorld().get())
+        if node.customDepthMaterial() is .Some(depth) { copy.setCustomDepthMaterial(.Some(depth)) }
+        copies.push(copy)
     }
-    camera.layers().setMask(mask)
-    let nodes:Vec<three.Object3D> = []
-    world().edit { w =>
-        let count=w.columns[1].ids.len()
-        for i:u64 in 0..count {
-            // A row of a destroyed object keeps its node until the next compaction: its id is 0.
-            if w.columns[1].ids[i]!=0 { if w.poses[i].mesh is .Some(node) { nodes.push(node) } }
-        }
-    }
-    let hidden:Vec<three.Object3D> = []
-    for node in nodes { if !node.visible() { node.setVisible(true); hidden.push(node) } }
-    let batches=warmupBatches()
-    for batch in batches { let _=scene.add(batch) }
-    ThreeBlood.renderer().edit { r => r.compile(scene,camera) }
-    for batch in batches { batch.removeFromParent(); batch.dispose() }
-    for node in hidden { node.setVisible(false) }
+    // The compile draws no picture, so the frustum must not leave out an object behind the camera.
+    for copy in copies { copy.setFrustumCulled(false); let _=stage.add(copy) }
+    ThreeBlood.renderer().edit { r => r.compile(stage,camera,.Some(scene)) }
+    for copy in copies { copy.removeFromParent(); copy.dispose() }
+    stage.dispose()
 }
 // A renderer with an instancing material that waits outside of a batch, as an inactive enemy of a pool, draws in a
 // batch when it shows. A batch has a pipeline of its own, so one batch of one stands for each kind of them.
@@ -189,15 +184,16 @@ fn warmupRenderers() {
         skinShadow(r,r.binding())
     }
 }
-// The node of the camera that draws the game: the main camera, else the first enabled one.
-fn warmupView() -> Option<three.Object3D> {
+// The camera whose layers and lens the compile uses: the main camera, else the first enabled one, else a plain camera
+// of the default layer.
+fn warmupCamera() -> three.Object3D {
     let main=Camera.main()
-    if main.id!=0 { return .Some(main.drawNode()) }
+    if main.id!=0 { return main.drawNode() }
     for i:u64 in 0..componentCount(36) {
         let c=Camera { id:componentAt(36,i).id }
-        if c.id!=0 && (Behaviour { id:c.id }).isActiveAndEnabled() { return .Some(c.drawNode()) }
+        if c.id!=0 && (Behaviour { id:c.id }).isActiveAndEnabled() { return c.drawNode() }
     }
-    .None
+    three.PerspectiveCamera.new(60.0,1.0,0.3,1000.0)
 }
 // The one call of the engine, after the first scene is made and before its first picture, with the lights and the
 // batches of the frame ready. The mark stays on when a script calls the function earlier, in Start or Awake: the
