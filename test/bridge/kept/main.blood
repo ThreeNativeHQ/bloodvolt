@@ -1,5 +1,5 @@
 // What a game keeps from the scene, and what the engine keeps for its levels of detail, for test/bridge.mjs
-// (PRD-042). One key for each row, A to U. No row calls ThreeBlood.renderer(), and only the rows that walk
+// (PRD-042). One key for each row, A to V. No row calls ThreeBlood.renderer(), and only the rows that walk
 // the scene call ThreeBlood.scene().
 namespace kept
 pub fn root() {}
@@ -120,6 +120,17 @@ fn rangeGeometry() -> three.BufferGeometry {
     g
 }
 
+// Scale every position of a geometry by `by`, in place.
+fn scaleGeometry(g: three.BufferGeometry, by: f64) {
+    if g.getAttribute("position") is .Some(a) {
+        for i: u64 in 0..a.count().to_u64() {
+            let at = i.to_f64()
+            let _ = a.setXYZ(at, a.getX(at) * by, a.getY(at) * by, a.getZ(at) * by)
+        }
+        let _ = a.setNeedsUpdate(true)
+    }
+}
+
 fn read(name: str, a: three.BufferAttribute) {
     Debug.Log("kept ${name}: ${a.count()} vertices, x ${a.getX(3.0)}")
 }
@@ -227,7 +238,7 @@ fn once(mut s: State, levels: bool) {
 fn Driver.Update(mut this: Driver) {
     state().edit { s =>
         if s.row < 0 {
-            for k in 0..21i32 { if Input.GetKeyDown(KeyCode.A + k) { s.row = k } }
+            for k in 0..22i32 { if Input.GetKeyDown(KeyCode.A + k) { s.row = k } }
             if s.row < 0 { return }
             if s.row == 6 || s.row == 8 || s.row == 10 {
                 strip(s.mesh, if s.row == 10 { 30 } else { 10 })
@@ -238,13 +249,15 @@ fn Driver.Update(mut this: Driver) {
                 s.geometry = .Some(g)
                 s.mesh = Mesh.fromGeometry(g)
                 s.item = show(s.mesh, 0i16)
-            } else if s.row == 19 || s.row == 20 {
+            } else if s.row == 19 || s.row == 20 || s.row == 21 {
                 s.item = Object.Instantiate(Resources.Load<GameObject>("models/bumpy"), Vector3.new(0, 0, 40), Quaternion.identity())
                 let mesh = s.item.GetComponentInChildren<MeshFilter>(true).sharedMesh
-                let g = mesh.geometry()
-                s.geometry = .Some(g)
-                if s.row == 19 { let _ = g.setDrawRange(0.0, 3.0) }
                 s.mesh = mesh
+                if s.row == 19 {
+                    let g = mesh.geometry()
+                    s.geometry = .Some(g)
+                    let _ = g.setDrawRange(0.0, 3.0)
+                }
             } else if s.row != 9 && s.row != 13 {
                 let levels = s.row < 3 || s.row > 6
                 s.mesh = ball(levels)
@@ -406,7 +419,9 @@ fn Driver.Update(mut this: Driver) {
         if s.row == 20 {
             if s.frame == 8 { Debug.Log("kept phase level") }
             if s.frame == 12 {
-                if s.geometry is .Some(g) { let _ = g.setDrawRange(0.0, 3.0) }
+                let g = s.mesh.geometry()
+                s.geometry = .Some(g)
+                let _ = g.setDrawRange(0.0, 3.0)
             }
             if s.frame == 16 { Debug.Log("kept phase limited") }
             if s.frame == 20 {
@@ -414,6 +429,31 @@ fn Driver.Update(mut this: Driver) {
             }
             if s.frame == 24 { Debug.Log("kept phase back") }
             if s.frame == 28 { Debug.Log("kept done") }
+            return
+        }
+        if s.row == 21 {
+            if s.frame == 8 { Debug.Log("kept phase level") }
+            if s.frame == 12 {
+                let g = s.mesh.geometry()
+                s.geometry = .Some(g)
+                scaleGeometry(g, 2.0)
+            }
+            if s.frame == 20 {
+                Debug.Log("kept phase late")
+                Debug.Log("kept shot late")
+            }
+            if s.frame == 24 { s.item.SetActive(false) }
+            if s.frame == 26 {
+                s.other = Object.Instantiate(Resources.Load<GameObject>("models/bumpy2"), Vector3.new(0, 0, 40), Quaternion.identity())
+                let mesh = s.other.GetComponentInChildren<MeshFilter>(true).sharedMesh
+                let g = mesh.geometry()
+                scaleGeometry(g, 2.0)
+            }
+            if s.frame == 34 {
+                Debug.Log("kept phase early")
+                Debug.Log("kept shot early")
+            }
+            if s.frame == 38 { Debug.Log("kept done") }
             return
         }
         // A level that is written with fewer triangles than it has room for draws its real count: the picture is the
